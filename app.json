@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "APP",
-    "slug": "APP",
+    "name": "记忆仓库",
+    "slug": "memory-warehouse",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,7 +13,8 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.luopengjia.memorywarehouse"
     },
     "android": {
       "adaptiveIcon": {
@@ -24,6 +25,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "我们需要访问您的相册以选择物品图片。"
+        }
+      ],
+      "expo-sqlite"
+    ]
   }
 }
