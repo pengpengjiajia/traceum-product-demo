@@ -23,6 +23,7 @@ import HabitDetailModal from './components/HabitDetailModal';
 import VisionDetailModal from './components/VisionDetailModal';
 import PlanDetailModal from './components/PlanDetailModal';
 import ProjectDetailModal from './components/ProjectDetailModal';
+import DiaryItem from './components/DiaryItem';
 import TaskItem from './components/TaskItem';
 import CustomCalendarModal from './components/CustomCalendarModal';
 import MilestoneAddModal from './components/MilestoneAddModal';
@@ -30,7 +31,7 @@ import ContextPicker from './components/ContextPicker';
 import TimelineItem from '../src/modules/Schedule/components/TimelineItem';
 import MinimalistProjectCard from '../src/modules/Schedule/components/MinimalistProjectCard';
 import { SOUL_COLORS, CUSTOM_PALETTE_OPTIONS, getSoulAttribute } from './constants';
-import LinkGraph from './components/GraphView'; // Renamed locally if needed or keep GraphView
+import GraphView from './components/GraphView'; // Renamed locally if needed or keep GraphView
 import { useTheme } from '../context/ThemeContext';
 // New Module Imports
 import { useScheduleData } from '../src/modules/Schedule/hooks/useScheduleData';
@@ -107,24 +108,7 @@ export default function MemoryScreen({ navigation }) {
     const [selectedThought, setSelectedThought] = useState(null);
     const [pendingThoughtContent, setPendingThoughtContent] = useState('');
 
-    // Aggregate logs for Global Heatmap (Soul Palette Version)
-    const allHabitLogs = React.useMemo(() => {
-        const dateColors = {}; // { "2023-10-01": ['pure', 'muddy', 'pure'] }
 
-        Object.entries(habitLogs).forEach(([planId, dateSet]) => {
-            // Find plan to get its color_type
-            const plan = plans.find(p => p.id === planId);
-            const colorType = plan ? (plan.color_type || 'pure') : 'pure';
-
-            dateSet.forEach(date => {
-                if (!dateColors[date]) {
-                    dateColors[date] = [];
-                }
-                dateColors[date].push(colorType);
-            });
-        });
-        return dateColors;
-    }, [habitLogs, plans]); // Note: plans/habitLogs from hook now
 
     const [inputText, setInputText] = useState('');
     const [diaryTitle, setDiaryTitle] = useState(''); // Diary title/topic
@@ -143,7 +127,6 @@ export default function MemoryScreen({ navigation }) {
                 loadThoughts(),
                 loadCategoryTree(),
                 scheduleData.onRefresh()
-                scheduleData.onRefresh()
             ]);
         } catch (e) {
             console.error("Refresh failed", e);
@@ -157,6 +140,9 @@ export default function MemoryScreen({ navigation }) {
     const [editingDiaryId, setEditingDiaryId] = useState(null);
     const [editingItemType, setEditingItemType] = useState('diary'); // 'diary' | 'thought'
     const [expandedCardId, setExpandedCardId] = useState(null); // For dropdown menu
+
+    // Active Link State for Editor
+    const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
     // Modal State
     const [isMentionModalVisible, setIsMentionModalVisible] = useState(false);
@@ -225,9 +211,28 @@ export default function MemoryScreen({ navigation }) {
 
     // Schedule Data Hook
     const scheduleData = useScheduleData();
-    const { plans, habitLogs, goalMilestones } = scheduleData; // Destructure for usages in Modals/Effects if needed
+    const { plans, habitLogs, goalMilestones, loadPlans, loadHabitLogs, loadGoalMilestones } = scheduleData; // Destructure for usages in Modals/Effects if needed
 
 
+
+    // Aggregate logs for Global Heatmap (Soul Palette Version)
+    const allHabitLogs = React.useMemo(() => {
+        const dateColors = {}; // { "2023-10-01": ['pure', 'muddy', 'pure'] }
+
+        Object.entries(habitLogs).forEach(([planId, dateSet]) => {
+            // Find plan to get its color_type
+            const plan = plans.find(p => p.id === planId);
+            const colorType = plan ? (plan.color_type || 'pure') : 'pure';
+
+            dateSet.forEach(date => {
+                if (!dateColors[date]) {
+                    dateColors[date] = [];
+                }
+                dateColors[date].push(colorType);
+            });
+        });
+        return dateColors;
+    }, [habitLogs, plans]);
 
 
     // Legacy State
@@ -354,6 +359,22 @@ export default function MemoryScreen({ navigation }) {
         setGraphData(gData);
     }, []);
 
+    // Unified Habit Creator Launcher
+    const handleOpenHabitCreator = (parentId = null) => {
+        // Close all potentially open detail modals first
+        setIsVisionDetailVisible(false);
+        setIsPlanDetailVisible(false);
+        setSelectedProject(null);
+        setIsHabitDetailVisible(false);
+
+        // Brief delay to allow Modals to close cleanly
+        setTimeout(() => {
+            setParentPlanId(parentId);
+            setPlanType('habit');
+            setIsHabitCreateModalVisible(true);
+        }, 300);
+    };
+
     const handleUpgradeHabit = (oldHabit) => {
         // 1. Prepare data
         setUpgradeSourceHabit(oldHabit);
@@ -370,10 +391,10 @@ export default function MemoryScreen({ navigation }) {
         }, 300);
     };
 
-    const handleCreateHabitSubmit = async (title, parentId, targetVal, colorType, unitTemplate, freqType, freqValue, linkedItems) => {
+    const handleCreateHabitSubmit = async (title, parentId, startDate, endDate, content, colorType, unitTemplate, freqType, freqValue, linkedItems) => {
         const newPlan = await insertPlan(
-            'habit', title, '', null, null, parentId,
-            parseInt(targetVal) || 0, colorType, unitTemplate,
+            'habit', title, content || '', startDate, endDate, parentId,
+            0, colorType, unitTemplate, // targetValue removed (0)
             freqType, freqValue
         );
 
@@ -406,30 +427,7 @@ export default function MemoryScreen({ navigation }) {
         });
     };
 
-    const loadPlans = useCallback(async () => {
-        const data = await getPlans();
-        setPlans(data);
-    }, []);
 
-    const loadHabitLogs = useCallback(async () => {
-        const logs = await getAllHabitLogs();
-        const logsMap = {};
-        logs.forEach(log => {
-            if (!logsMap[log.plan_id]) logsMap[log.plan_id] = new Set();
-            logsMap[log.plan_id].add(log.date);
-        });
-        setHabitLogs(logsMap);
-    }, []);
-
-    const loadGoalMilestones = useCallback(async () => {
-        const milestones = await getAllGoalMilestones();
-        const map = {};
-        milestones.forEach(m => {
-            if (!map[m.plan_id]) map[m.plan_id] = [];
-            map[m.plan_id].push(m);
-        });
-        setGoalMilestones(map);
-    }, []);
 
     const handleCheckIn = async (planId, customValue = null, customUnit = null) => {
         const today = new Date().toISOString().split('T')[0];
@@ -933,7 +931,7 @@ export default function MemoryScreen({ navigation }) {
                 if (editingItemType === 'thought') {
                     // Do Migration
                     console.log("[Logic] Migrating Thought to Diary:", editingDiaryId);
-                    const success = await migrateThoughtToDiary(editingDiaryId, diaryTitle, inputText, new Date().toISOString().split('T')[0], selectedImages, Array.from(finalMentionIds));
+                    const success = await migrateThoughtToDiary(editingDiaryId, diaryTitle, inputText, new Date().toISOString().split('T')[0], selectedImages, Array.from(finalMentionIds), Array.from(mentionsToLink.values()));
                     if (success) {
                         // Optimistic Update: Remove from thoughts, Add to diaries
                         setThoughts(prev => prev.filter(t => t.id !== editingDiaryId));
@@ -956,7 +954,7 @@ export default function MemoryScreen({ navigation }) {
                 } else {
                     // Normal Diary Update
                     console.log(`[Logic] Updating Diary via Type Check: ${editingDiaryId}`);
-                    await updateDiary(editingDiaryId, inputText, selectedImages, Array.from(finalMentionIds), diaryTitle);
+                    await updateDiary(editingDiaryId, inputText, selectedImages, Array.from(finalMentionIds), diaryTitle, Array.from(mentionsToLink.values()));
 
                     // Optimistic Update for Normal Edit
                     setDiaries(prev => prev.map(d =>
@@ -970,15 +968,10 @@ export default function MemoryScreen({ navigation }) {
             } else {
                 const date = creationDate;
                 // insertDiary returns the new ID
-                targetDiaryId = await insertDiary(inputText, date, selectedImages, Array.from(finalMentionIds), diaryTitle);
+                targetDiaryId = await insertDiary(inputText, date, selectedImages, Array.from(finalMentionIds), diaryTitle, Array.from(mentionsToLink.values()));
             }
 
-            // Create Graph Links for Diary -> Mentions
-            if (targetDiaryId) {
-                for (const target of mentionsToLink.values()) {
-                    await createLink(targetDiaryId, 'diary', target.id, target.type);
-                }
-            }
+            // Links are now handled internally by insertDiary/updateDiary/migrateThoughtToDiary
         }
 
         setDiaryTitle('');
@@ -995,8 +988,34 @@ export default function MemoryScreen({ navigation }) {
         ]);
     };
 
-    const handleMentionClick = async (itemTitle, potentialMentions) => {
-        const mentionedItem = potentialMentions.find(m => m.item_title === itemTitle);
+    const handleMentionClick = async (itemTitle, potentialMentions = []) => {
+        console.log('[handleMentionClick] Triggered for:', itemTitle);
+        let mentionedItem = potentialMentions.find(m => m.item_title === itemTitle);
+
+        // If no explicit mention provided (e.g. from editor), try to find it dynamically
+        if (!mentionedItem) {
+            // Try to find as a Thought first (since they are more common in this context)
+            const exactThought = thoughts.find(t => t.title === itemTitle);
+            console.log('[handleMentionClick] Searching Thought:', itemTitle, 'Found:', !!exactThought);
+
+            if (exactThought) {
+                mentionedItem = { type: 'thought', item_id: exactThought.id };
+            } else {
+                // Try Items
+                const searchRes = await searchItems(itemTitle);
+                const exactItem = searchRes.find(i => i.title === itemTitle);
+                console.log('[handleMentionClick] Searching Item:', itemTitle, 'Found:', !!exactItem);
+
+                if (exactItem) {
+                    mentionedItem = { type: 'item', item_id: exactItem.id };
+                }
+            }
+        }
+
+        if (!mentionedItem) {
+            Alert.alert('提示', '未找到该引用对象');
+            return;
+        }
 
         // 1. Check if it's a Thought (New Logic)
         if (mentionedItem?.type === 'thought') {
@@ -1013,63 +1032,33 @@ export default function MemoryScreen({ navigation }) {
 
         let targetId = mentionedItem?.item_id;
 
-        if (!targetId) {
-            const searchRes = await searchItems(itemTitle);
-            const exactMatch = searchRes.find(i => i.title === itemTitle);
-            targetId = exactMatch?.id;
-        }
-
         if (targetId) {
+            console.log('[handleMentionClick] Found Target Item ID:', targetId);
             const fullItem = await getItem(targetId);
+
             if (fullItem) {
-                navigation.navigate('AddItem', { item: fullItem });
+                console.log('[handleMentionClick] Item loaded:', fullItem.title);
+
+                // CRITICAL FIX: Add delay to allow Keyboard to dismiss and Modal to unmount
+                // This prevents the "freeze" where navigation happens while UI is in transition
+                if (isAddModalVisible) {
+                    console.log('[handleMentionClick] Closing AddDiaryModal...');
+                    setIsAddModalVisible(false);
+                }
+
+                setTimeout(() => {
+                    console.log('[handleMentionClick] Navigating to AddItem...');
+                    navigation.navigate('AddItem', { item: fullItem });
+                }, 300); // 300ms delay for safety
+
             } else {
+                console.log('[handleMentionClick] Item NOT found in DB');
                 Alert.alert('提示', '该物品可能已被删除');
             }
         }
     };
 
-    const renderDiaryContent = (diary) => {
-        const text = diary.content || '';
 
-        if (!diary.mentions || diary.mentions.length === 0) {
-            return <Text style={styles.diaryText}>{text}</Text>;
-        }
-
-        const mentionMap = new Map();
-        diary.mentions.forEach(m => mentionMap.set(`@${m.item_title} `, m));
-
-        const titles = diary.mentions
-            .map(m => m.item_title)
-            .filter(t => t) // Filter out null titles
-            .sort((a, b) => b.length - a.length)
-            .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-
-        if (titles.length === 0) return <Text style={styles.diaryText}>{text}</Text>;
-
-        const pattern = new RegExp(`(@(?: ${titles.join('|')}))`, 'g');
-        const parts = text.split(pattern);
-
-        return (
-            <Text style={styles.diaryText}>
-                {parts.map((part, index) => {
-                    if (mentionMap.has(part)) {
-                        const m = mentionMap.get(part);
-                        return (
-                            <Text
-                                key={index}
-                                style={styles.mentionLink}
-                                onPress={() => handleMentionClick(m.item_title, diary.mentions)}
-                            >
-                                {part}
-                            </Text>
-                        );
-                    }
-                    return <Text key={index}>{part}</Text>;
-                })}
-            </Text>
-        );
-    };
 
     const renderTree = (nodes, level = 0) => {
         if (!nodes) return null;
@@ -1109,141 +1098,26 @@ export default function MemoryScreen({ navigation }) {
         ));
     };
 
-    const renderItem = ({ item, index }) => {
-        // Check if previous item has same date
-        const isSameDate = index > 0 && diaries[index - 1].date === item.date;
-
+    // Optimized Render Item
+    const renderDiaryItem = useCallback(({ item, index }) => {
         return (
-            <View style={styles.timelineItem}>
-                {/* Left: Date (Only show if different from previous) */}
-                <View style={styles.timelineLeft}>
-                    {!isSameDate && (
-                        <View style={styles.dateBubble}>
-                            <Text style={styles.dateDay}>{item.date.split('-')[2]}</Text>
-                            <Text style={styles.dateMonth}>{item.date.split('-')[1]}月</Text>
-                        </View>
-                    )}
-                    <View style={styles.line} />
-                </View>
-
-                {/* Right: Card */}
-                <View style={styles.cardContainer}>
-                    <TouchableOpacity
-                        activeOpacity={0.9}
-                        onPress={() => {
-                            setExpandedCardId(null); // Close any open menu
-                            startEditing(item);
-                        }}
-                        style={styles.card}
-                    >
-                        {/* Header Row: Title/Content + Menu Button */}
-                        <View style={styles.cardHeader}>
-                            <View style={{ flex: 1 }}>
-                                {/* Show title if exists */}
-                                {item.title && (
-                                    <Text style={{ fontSize: 16, fontWeight: '600', color: COLORS.primaryText, marginBottom: 4 }}>
-                                        {item.title}
-                                    </Text>
-                                )}
-                                {renderDiaryContent(item)}
-                            </View>
-                            <TouchableOpacity
-                                style={styles.moreBtn}
-                                onPress={(e) => {
-                                    e.stopPropagation && e.stopPropagation();
-                                    handleAction(item);
-                                }}
-                            >
-                                <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.secondaryText} />
-                            </TouchableOpacity>
-                        </View>
-
-                        {item.images && Array.isArray(item.images) && item.images.length > 0 && (
-                            <View style={styles.diaryImagesGrid}>
-                                {item.images.map((imgUri, idx) => (
-                                    <TouchableOpacity key={idx} onPress={() => setViewingImageUri(imgUri)} activeOpacity={0.9}>
-                                        <Image source={{ uri: imgUri }} style={styles.diaryImage} />
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        )}
-
-                        {item.mentions && item.mentions.length > 0 && (
-                            <View style={styles.mentionImages}>
-                                {item.mentions.map(m => (
-                                    m.item_image ? (
-                                        <TouchableOpacity
-                                            key={m.item_id}
-                                            style={styles.mentionThumbContainer}
-                                            onPress={() => handleMentionClick(m.item_title, item.mentions)}
-                                        >
-                                            <Image source={{ uri: m.item_image }} style={styles.miniThumb} />
-                                            <Text style={styles.miniThumbText} numberOfLines={1}>{m.item_title}</Text>
-                                        </TouchableOpacity>
-                                    ) : null
-                                ))}
-                            </View>
-                        )}
-
-                        {/* Footer: Time */}
-                        <Text style={styles.timestamp}>
-                            {new Date(item.created_at).getHours().toString().padStart(2, '0')}:
-                            {new Date(item.created_at).getMinutes().toString().padStart(2, '0')}
-                        </Text>
-                    </TouchableOpacity>
-
-                    {/* Dropdown Menu */}
-                    {expandedCardId === item.id && (
-                        <View style={{
-                            position: 'absolute',
-                            top: 40,
-                            right: 10,
-                            backgroundColor: '#FFF',
-                            borderRadius: 8,
-                            ...SHADOW,
-                            zIndex: 100,
-                            padding: 4,
-                        }}>
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setExpandedCardId(null);
-                                    startEditing(item);
-                                }}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    paddingVertical: 10,
-                                    paddingHorizontal: 16,
-                                    borderBottomWidth: 1,
-                                    borderBottomColor: COLORS.line
-                                }}
-                            >
-                                <Ionicons name="create-outline" size={18} color={COLORS.primaryText} />
-                                <Text style={{ marginLeft: 8, color: COLORS.primaryText, fontSize: 14 }}>编辑</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setExpandedCardId(null);
-                                    confirmDelete(item.id);
-                                }}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    paddingVertical: 10,
-                                    paddingHorizontal: 16,
-                                }}
-                            >
-                                <Ionicons name="trash-outline" size={18} color={COLORS.delete} />
-                                <Text style={{ marginLeft: 8, color: COLORS.delete, fontSize: 14 }}>删除</Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
-                </View>
-
-            </View>
+            <DiaryItem
+                item={item}
+                index={index}
+                prevItem={diaries[index - 1]}
+                onEdit={startEditing}
+                onAction={handleAction}
+                onMentionClick={handleMentionClick}
+                onImagePress={setViewingImageUri}
+                expandedCardId={expandedCardId}
+                onExpand={(id) => setExpandedCardId(item.id)}
+                onCollapse={() => setExpandedCardId(null)}
+                onDelete={confirmDelete}
+                COLORS={COLORS}
+                SHADOW={SHADOW}
+            />
         );
-    };
+    }, [diaries, expandedCardId, COLORS, SHADOW]);
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
@@ -1254,7 +1128,13 @@ export default function MemoryScreen({ navigation }) {
                     {/* Absolute positioned Add button to avoid layout shift */}
                     <TouchableOpacity
                         onPress={() => {
-                            if (currentTab === 'diary') setIsAddModalVisible(true);
+                            if (currentTab === 'diary') {
+                                setDiaryTitle(''); // Clear title
+                                setInputText(''); // Clear content
+                                setSelectedImages([]); // Clear images
+                                setEditingDiaryId(null);
+                                setIsAddModalVisible(true);
+                            }
                             else if (currentTab === 'schedule') {
                                 setPlanType('project');
                                 setIsPlanModalVisible(true);
@@ -1315,7 +1195,7 @@ export default function MemoryScreen({ navigation }) {
                     <FlatList
                         key="diary_list"
                         data={diaries}
-                        renderItem={renderItem}
+                        renderItem={renderDiaryItem}
                         keyExtractor={item => item.id}
                         contentContainerStyle={styles.listContent}
                         ListEmptyComponent={
@@ -1329,19 +1209,44 @@ export default function MemoryScreen({ navigation }) {
 
                 {/* Page 1: Schedule */}
                 <View key="1" style={{ flex: 1 }}>
-                    <ScheduleView
-                        scheduleData={scheduleData}
-                        onOpenCreateHabit={() => setIsHabitCreateModalVisible(true)}
-                        onOpenPlanDetail={(plan, type) => {
-                            if (type === 'project' || (plan && plan.type === 'project')) {
-                                setSelectedProject(plan);
-                            } else {
-                                setSelectedPlan(plan);
-                                setIsPlanDetailVisible(true);
-                            }
-                        }}
-                        COLORS={COLORS}
-                    />
+                    <View key="1" style={{ flex: 1 }}>
+                        <ScheduleView
+                            scheduleData={scheduleData}
+                            onOpenCreateHabit={() => handleOpenHabitCreator(null)}
+                            onOpenPlanDetail={(plan, type) => {
+                                const targetType = type || (plan ? plan.type : null);
+
+                                if (targetType === 'goal') {
+                                    if (plan) {
+                                        setSelectedPlan(plan);
+                                        setIsVisionDetailVisible(true);
+                                    } else {
+                                        Alert.prompt('新建长期目标', '输入目标名称', async (text) => {
+                                            if (text && text.trim()) {
+                                                await insertPlan('goal', text.trim(), '', null, null, null, 0, 'pure', '', 'daily', '');
+                                                loadPlans();
+                                            }
+                                        });
+                                    }
+                                } else if (targetType === 'project') {
+                                    if (plan) {
+                                        setSelectedProject(plan);
+                                    } else {
+                                        handleAddStandaloneProject();
+                                    }
+                                } else if (targetType === 'habit') {
+                                    // Initialize for Habit Modal
+                                    setSelectedPlan(plan);
+                                    setIsHabitDetailVisible(true);
+                                } else {
+                                    // Fallback for generic or unknown plans (default to Project Modal)
+                                    setSelectedPlan(plan);
+                                    setIsPlanDetailVisible(true);
+                                }
+                            }}
+                            COLORS={COLORS}
+                        />
+                    </View>
                 </View>
 
                 {/* Page 2: Thoughts */}
@@ -1743,6 +1648,7 @@ export default function MemoryScreen({ navigation }) {
                                 const type = node.type || 'node';
                                 currentLinkedNodes.current.add(`${node.id}:${type}`);
                             }}
+                            onLinkActive={(title) => setActiveLinkTitle(title)} // Hook up active detection
                         />
 
                         {/* Image Preview List */}
@@ -1759,23 +1665,40 @@ export default function MemoryScreen({ navigation }) {
                             </ScrollView>
                         )}
 
-                        <View style={styles.modalToolbar}>
-                            <TouchableOpacity onPress={pickImage} style={styles.modalToolBtn}>
-                                <Ionicons name="image-outline" size={24} color={COLORS.primaryText} />
-                            </TouchableOpacity>
+                        <View style={[styles.modalToolbar, { zIndex: 999 }]}>
+                            {/* Dynamic Link Jump Button */}
+                            {activeLinkTitle ? (
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        Keyboard.dismiss(); // Dismiss keyboard first
+                                        // Find best match and jump
+                                        handleMentionClick(activeLinkTitle, []);
+                                    }}
+                                    style={[styles.modalToolBtn, { backgroundColor: '#E1F0FF', borderRadius: 16, paddingHorizontal: 16, marginRight: 'auto' }]}
+                                >
+                                    <Text style={{ color: '#007AFF', fontWeight: '600' }}>🔗 跳转: {activeLinkTitle}</Text>
+                                </TouchableOpacity>
+                            ) : (
+                                <>
+                                    <TouchableOpacity onPress={pickImage} style={styles.modalToolBtn}>
+                                        <Ionicons name="image-outline" size={24} color={COLORS.primaryText} />
+                                    </TouchableOpacity>
 
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setCalendarMode('creation');
-                                    setIsCalendarVisible(true);
-                                }}
-                                style={[styles.modalToolBtn, { flexDirection: 'row', width: 'auto', paddingHorizontal: 12 }]}
-                            >
-                                <Ionicons name="calendar-outline" size={20} color={COLORS.primaryText} />
-                                <Text style={{ marginLeft: 6, color: COLORS.primaryText, fontWeight: '500' }}>
-                                    {creationDate === new Date().toISOString().split('T')[0] ? '今天' : creationDate}
-                                </Text>
-                            </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            Keyboard.dismiss(); // Dismiss keyboard first
+                                            setCalendarMode('creation');
+                                            setIsCalendarVisible(true);
+                                        }}
+                                        style={[styles.modalToolBtn, { flexDirection: 'row', width: 'auto', paddingHorizontal: 12 }]}
+                                    >
+                                        <Ionicons name="calendar-outline" size={20} color={COLORS.primaryText} />
+                                        <Text style={{ marginLeft: 6, color: COLORS.primaryText, fontWeight: '500' }}>
+                                            {creationDate === new Date().toISOString().split('T')[0] ? '今天' : creationDate}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </>
+                            )}
                         </View>
                     </View>
                 </KeyboardAvoidingView>
@@ -2257,10 +2180,16 @@ export default function MemoryScreen({ navigation }) {
                                                 <TouchableOpacity
                                                     key={day}
                                                     onPress={() => {
+                                                        console.log('[Calendar] Selected date:', dateStr, 'Mode:', calendarMode);
                                                         if (calendarMode === 'start') {
                                                             setPlanStartDate(dateStr);
-                                                        } else {
+                                                        } else if (calendarMode === 'end') {
                                                             setPlanEndDate(dateStr);
+                                                        } else if (calendarMode === 'creation') {
+                                                            console.log('[Calendar] Setting creationDate to:', dateStr);
+                                                            setCreationDate(dateStr);
+                                                        } else if (calendarMode === 'target_goal_date') {
+                                                            setTargetDate(dateStr);
                                                         }
                                                         setIsCalendarVisible(false);
                                                     }}
@@ -2321,15 +2250,6 @@ export default function MemoryScreen({ navigation }) {
                 parentPlan={plans.find(p => p.id === parentPlanId)} // Pass context if any
             />
 
-            {/* Unified Create Habit Modal */}
-            <HabitDetailModal
-                visible={isHabitCreateModalVisible}
-                isCreateMode={true}
-                onClose={() => setIsHabitCreateModalVisible(false)}
-                onCreate={handleCreateHabitSubmit}
-                parentPlan={plans.find(p => p.id === parentPlanId)}
-            />
-
             {/* Plan Detail Modal (Command Center - For Projects) */}
             < PlanDetailModal
                 visible={isPlanDetailVisible}
@@ -2353,17 +2273,7 @@ export default function MemoryScreen({ navigation }) {
                     loadPlans();
                     setIsPlanDetailVisible(false);
                 }}
-                onAddHabit={(parentId) => {
-                    return new Promise((resolve) => {
-                        setIsPlanDetailVisible(false); // Close current modal
-                        setTimeout(() => {
-                            setPlanType('habit');
-                            setParentPlanId(parentId);
-                            setIsHabitCreateModalVisible(true); // Open Unified Create Modal
-                            resolve();
-                        }, 300);
-                    });
-                }}
+                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
                 onAddProject={(parentId) => {
                     return new Promise((resolve) => {
                         setIsPlanDetailVisible(false);
@@ -2442,17 +2352,7 @@ export default function MemoryScreen({ navigation }) {
                     loadPlans();
                     setIsVisionDetailVisible(false);
                 }}
-                onAddHabit={(parentId) => {
-                    return new Promise((resolve) => {
-                        setIsVisionDetailVisible(false); // Close current modal
-                        setTimeout(() => {
-                            setPlanType('habit');
-                            setParentPlanId(parentId);
-                            setIsHabitCreateModalVisible(true); // Open Unified Create Modal
-                            resolve();
-                        }, 300);
-                    });
-                }}
+                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
                 onAddMilestone={async (planId, title, targetDate, startDate, endDate) => {
                     await addGoalMilestone(planId, title, targetDate, startDate, endDate);
                     await loadGoalMilestones();
@@ -2470,70 +2370,14 @@ export default function MemoryScreen({ navigation }) {
                 }}
             />
 
-            {/* Project Detail Modal (For Standalone Projects) */}
-            {/* Project Detail Modal (For Standalone Projects) - Switched to PlanDetailModal for full features */}
-            <PlanDetailModal
+            {/* Project Detail Modal (Legacy Logic Restored) */}
+            <ProjectDetailModal
                 visible={!!selectedProject}
                 onClose={() => { setSelectedProject(null); loadPlans(); }}
-                plan={selectedProject}
-                linkedHabits={getProjectHabits(selectedProject?.id, plans)
-                    .map(h => ({
-                        ...h,
-                        streak: calculateStreak(h.id),
-                        isCheckedToday: habitLogs[h.id]?.has(getTodayStr()),
-                        totalLogs: habitLogs[h.id]?.size || 0
-                    }))
-                }
-                milestones={goalMilestones[selectedProject?.id] || []}
-                onUpdate={async (id, title, content, startDate, endDate) => {
-                    await updatePlanDetails(id, title, content, startDate, endDate);
-                    loadPlans();
-                }}
-                onDelete={async (id) => {
-                    await deletePlan(id);
-                    loadPlans();
-                    setSelectedProject(null);
-                }}
-                onAddHabit={(parentId) => {
-                    setSelectedProject(null);
-                    setTimeout(() => {
-                        setPlanType('habit');
-                        setParentPlanId(parentId);
-                        setIsHabitCreateModalVisible(true);
-                    }, 300);
-                }}
-                onAddMilestone={(planId) => {
-                    setMilestoneTargetPlanId(planId);
-                    setEditMilestoneData(null);
-                    setIsMilestoneModalVisible(true);
-                }}
-                onEditMilestone={(milestone) => {
-                    setMilestoneTargetPlanId(milestone.plan_id);
-                    setEditMilestoneData(milestone);
-                    setIsMilestoneModalVisible(true);
-                }}
-                onToggleMilestone={async (milestoneId) => {
-                    await toggleGoalMilestone(milestoneId);
-                    await loadGoalMilestones();
-                    loadPlans();
-                }}
-                onDeleteMilestone={async (milestoneId) => {
-                    await deleteGoalMilestone(milestoneId);
-                    await loadGoalMilestones();
-                    loadPlans();
-                }}
-                onCheckInHabit={handleCheckIn}
-                onUpgradeHabit={handleUpgradeHabit}
-                onHabitPress={async (habit) => {
-                    setSelectedProject(null);
-                    // 加载习惯关联的物品
-                    const items = await getHabitLinkedItems(habit.id);
-                    setSelectedPlanItems(items);
-                    setTimeout(() => {
-                        setSelectedPlan(habit);
-                        setIsHabitDetailVisible(true);
-                    }, 300);
-                }}
+                project={selectedProject}
+                onUpdate={loadPlans}
+                onOpenPlan={(plan) => handlePlanPress(plan)}
+                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
             />
 
 
@@ -3006,7 +2850,7 @@ const styles = StyleSheet.create({
         backgroundColor: DEFAULT_COLORS.card,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
-        paddingBottom: 40, // Safe area
+        paddingBottom: 0, // No extra padding at bottom
         overflow: 'hidden', // Clip corners
         ...SHADOW,
     },
@@ -3052,8 +2896,10 @@ const styles = StyleSheet.create({
     modalToolbar: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 10,
-        marginBottom: 8,
+        paddingHorizontal: 10,
+        paddingTop: 10,
+        paddingBottom: 5, // Minimal bottom padding
+        marginBottom: 0, // No margin
     },
     modalToolBtn: {
         padding: 8,

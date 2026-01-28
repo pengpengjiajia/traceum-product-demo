@@ -1,26 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getThoughtLogs, addThoughtLog, updateThoughtStatus } from '../../database';
+import { getThoughtLogs, addThoughtLog, updateThoughtStatus, getBacklinks } from '../../database';
 
 export default function ThoughtDetailModal({ visible, onClose, thought, initialContent = '' }) {
     const [logs, setLogs] = useState([]);
+    const [backlinks, setBacklinks] = useState([]); // Referenced Diaries
     const [newLogContent, setNewLogContent] = useState(initialContent);
     const [status, setStatus] = useState(thought?.status || 'seed');
 
     useEffect(() => {
         if (visible && thought) {
-            loadLogs();
-            setNewLogContent(initialContent); // Pre-fill if redirected
+            console.log('[ThoughtDetailModal] Opening for:', thought.title);
+            loadData();
+            setNewLogContent(initialContent);
             setStatus(thought.status || 'seed');
         }
     }, [visible, thought, initialContent]);
 
-    if (!thought) return null;
+    // Safety: If visible is true but thought is missing, we must NOT render a blocking transparent modal.
+    // However, if we return null here, it's fine.
+    // The problem is likely that thought IS present, but UI is somehow invisible (height 0?).
+    if (!visible || !thought) return null; // Ensure we don't block if not visible or thought invalid
 
-    const loadLogs = async () => {
-        const data = await getThoughtLogs(thought.id);
-        setLogs(data);
+    const loadData = async () => {
+        const [logsData, linksData] = await Promise.all([
+            getThoughtLogs(thought.id),
+            getBacklinks(thought.id)
+        ]);
+        setLogs(logsData);
+        setBacklinks(linksData);
     };
 
     const handleSend = async () => {
@@ -28,7 +37,7 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
 
         await addThoughtLog(thought.id, newLogContent, new Date().toISOString().split('T')[0], []);
         setNewLogContent('');
-        loadLogs(); // Refresh
+        loadData(); // Refresh
     };
 
     const handleStatusChange = async () => {
@@ -47,54 +56,97 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
     const currentConfig = STATUS_CONFIG[status] || STATUS_CONFIG.seed;
 
     return (
-        <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: '#F7F9FA' }}>
-                {/* Header */}
-                <View style={styles.header}>
-                    <Text style={styles.title}>{thought.title}</Text>
-                    <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                        <Ionicons name="close" size={24} color="#333" />
-                    </TouchableOpacity>
-                </View>
+        <Modal
+            visible={visible}
+            animationType="slide"
+            transparent={true}
+            onRequestClose={onClose}
+        >
+            <TouchableOpacity
+                style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}
+                activeOpacity={1}
+                onPress={onClose}
+            >
+                <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={e => e.stopPropagation()}
+                    style={{ height: '90%', width: '100%' }}
+                >
+                    <KeyboardAvoidingView
+                        behavior={Platform.OS === "ios" ? "padding" : "height"}
+                        style={{ flex: 1, backgroundColor: '#F7F9FA', borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: 'hidden' }}
+                    >
+                        {/* Header */}
+                        <View style={styles.header}>
+                            <Text style={styles.title}>{thought.title}</Text>
+                            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                                <Ionicons name="close" size={24} color="#333" />
+                            </TouchableOpacity>
+                        </View>
 
+                        <View style={styles.statusBar}>
+                            <TouchableOpacity onPress={handleStatusChange} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Ionicons name={currentConfig.icon} size={16} color={currentConfig.color} />
+                                <Text style={[styles.statusText, { color: currentConfig.color }]}>{currentConfig.label}</Text>
+                            </TouchableOpacity>
+                        </View>
 
-
-                {/* Logs History */}
-                <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 20 }}>
-                    {logs.length === 0 ? (
-                        <Text style={styles.emptyText}>还没有记录，写下第一笔想法吧...</Text>
-                    ) : (
-                        logs.map((log) => (
-                            <View key={log.id} style={styles.logItem}>
-                                <View style={styles.logLeft}>
-                                    <View style={styles.dot} />
-                                    <View style={styles.line} />
+                        <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 20 }}>
+                            {/* Backlinks Section */}
+                            {backlinks.length > 0 && (
+                                <View style={styles.sectionContainer}>
+                                    <Text style={styles.sectionHeader}>关联日记 ({backlinks.length})</Text>
+                                    {backlinks.map((link) => (
+                                        <View key={link.id} style={styles.backlinkItem}>
+                                            <Ionicons name="book-outline" size={14} color="#666" style={{ marginTop: 2 }} />
+                                            <View style={{ marginLeft: 8, flex: 1 }}>
+                                                <Text style={styles.backlinkTitle} numberOfLines={1}>
+                                                    {link.title || link.content.substring(0, 20) || '无标题日记'}
+                                                </Text>
+                                                <Text style={styles.backlinkDate}>{link.date}</Text>
+                                            </View>
+                                        </View>
+                                    ))}
                                 </View>
-                                <View style={styles.logContent}>
-                                    <Text style={styles.logDate}>{log.date}</Text>
-                                    <View style={styles.bubble}>
-                                        <Text style={styles.logText}>{log.content}</Text>
+                            )}
+
+                            {/* Logs History */}
+                            {logs.length === 0 && backlinks.length === 0 ? (
+                                <Text style={styles.emptyText}>还没有记录，写下第一笔想法吧...</Text>
+                            ) : (
+                                logs.map((log) => (
+                                    <View key={log.id} style={styles.logItem}>
+                                        <View style={styles.logLeft}>
+                                            <View style={styles.dot} />
+                                            <View style={styles.line} />
+                                        </View>
+                                        <View style={styles.logContent}>
+                                            <Text style={styles.logDate}>{log.date}</Text>
+                                            <View style={styles.bubble}>
+                                                <Text style={styles.logText}>{log.content}</Text>
+                                            </View>
+                                        </View>
                                     </View>
-                                </View>
-                            </View>
-                        ))
-                    )}
-                </ScrollView>
+                                ))
+                            )}
+                        </ScrollView>
 
-                {/* Input Area */}
-                <View style={styles.inputContainer}>
-                    <TextInput
-                        style={styles.input}
-                        placeholder={initialContent ? "合并新的想法..." : "追加新的思考..."}
-                        value={newLogContent}
-                        onChangeText={setNewLogContent}
-                        multiline
-                    />
-                    <TouchableOpacity onPress={handleSend} style={styles.sendBtn}>
-                        <Ionicons name="arrow-up" size={20} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-            </KeyboardAvoidingView>
+                        {/* Input Area */}
+                        <View style={styles.inputContainer}>
+                            <TextInput
+                                style={styles.input}
+                                placeholder={initialContent ? "合并新的想法..." : "追加新的思考..."}
+                                value={newLogContent}
+                                onChangeText={setNewLogContent}
+                                multiline
+                            />
+                            <TouchableOpacity onPress={handleSend} style={styles.sendBtn}>
+                                <Ionicons name="arrow-up" size={20} color="#FFF" />
+                            </TouchableOpacity>
+                        </View>
+                    </KeyboardAvoidingView>
+                </TouchableOpacity>
+            </TouchableOpacity>
         </Modal>
     );
 }
@@ -155,5 +207,41 @@ const styles = StyleSheet.create({
         borderRadius: 20,
         justifyContent: 'center',
         alignItems: 'center'
+    },
+    // Backlinks Styles
+    sectionContainer: {
+        marginBottom: 24,
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#EEE'
+    },
+    sectionHeader: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#999',
+        marginBottom: 12,
+        marginLeft: 4
+    },
+    backlinkItem: {
+        flexDirection: 'row',
+        padding: 12,
+        backgroundColor: '#FFF',
+        borderRadius: 10,
+        marginBottom: 8,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+        elevation: 1
+    },
+    backlinkTitle: {
+        fontSize: 15,
+        color: '#333',
+        fontWeight: '500',
+        marginBottom: 2
+    },
+    backlinkDate: {
+        fontSize: 12,
+        color: '#999'
     }
 });

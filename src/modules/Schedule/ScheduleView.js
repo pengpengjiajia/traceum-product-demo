@@ -161,6 +161,32 @@ const ScheduleView = ({
             contentContainerStyle={{ paddingBottom: 100 }}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+            {/* --- Long Term Goals (Vision) --- */}
+            <View style={styles.planSection}>
+                <View style={styles.planSectionHeader}>
+                    <Ionicons name="telescope-outline" size={20} color="#333" />
+                    <Text style={styles.planSectionTitle}>长期目标 (Goals)</Text>
+
+                    <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'goal')}>
+                        <Ionicons name="add" size={20} color={COLORS.accent} />
+                    </TouchableOpacity>
+                </View>
+
+                {plans.filter(p => p.type === 'goal').length > 0 ? (
+                    plans.filter(p => p.type === 'goal').map(item => (
+                        <MinimalistProjectCard
+                            key={item.id}
+                            item={item}
+                            onPress={() => onOpenPlanDetail(item, 'goal')}
+                            theme={theme}
+                            COLORS={COLORS}
+                        />
+                    ))
+                ) : (
+                    <Text style={styles.emptyTextSmall}>暂无长期目标</Text>
+                )}
+            </View>
+
             {/* --- Personal Projects & Timeline --- */}
             <View style={styles.planSection}>
                 <View style={styles.planSectionHeader}>
@@ -271,7 +297,7 @@ const ScheduleView = ({
                         <Text style={styles.viewSwitchText}>{heatmapMode.toUpperCase()}</Text>
                     </TouchableOpacity>
 
-                    <TouchableOpacity onPress={onOpenCreateHabit}>
+                    <TouchableOpacity onPress={() => onOpenCreateHabit()}>
                         <Ionicons name="add" size={20} color={COLORS.accent} />
                     </TouchableOpacity>
                 </View>

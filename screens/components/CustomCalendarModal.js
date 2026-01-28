@@ -7,11 +7,14 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
 
     useEffect(() => {
         if (visible) {
+            console.log('[CustomCalendarModal] Modal became VISIBLE. SelectedDate:', selectedDate);
             if (selectedDate) {
                 setCalendarMonth(new Date(selectedDate));
             } else {
                 setCalendarMonth(new Date());
             }
+        } else {
+            // console.log('[CustomCalendarModal] Modal Hidden');
         }
     }, [visible, selectedDate]);
 

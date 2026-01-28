@@ -13,45 +13,53 @@ const AutocompleteInput = ({
     placeholder,
     placeholderTextColor,
     autoFocus,
+    onLinkActive, // Helper for active button
     ...props
 }) => {
     const [query, setQuery] = useState('');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [suggestions, setSuggestions] = useState([]);
-
-    // Track cursor position if needed, but for simple MVP we just check end of text
-    // A better approach is to track Selection, but TextInput selection prop can be tricky with async updates.
-    // We will use the simplified logic: Check if last word starts with @
-
-    // Hacky cursor tracking using selection prop
     const [selection, setSelection] = useState({ start: 0, end: 0 });
 
-    const handleSelectionChange = (event) => {
-        setSelection(event.nativeEvent.selection);
-    };
-
+    // Logic to detect @trigger and Smart Backspace
     const handleTextChange = async (text) => {
+        // Smart Backspace Logic
+        if (value.length > text.length) {
+            // User deleted something. Check if we were at the end of an @tag
+            // Current cursor (approx) is at insertion point
+            const deletedIndex = selection.start - 1;
+
+            // Look for @tag ending at or near deletedIndex
+            // We need to match the specific tag structure
+            const matches = [...value.matchAll(/@([^\s@]+)/g)];
+            for (const m of matches) {
+                const start = m.index;
+                const end = start + m[0].length;
+
+                // If we deleted the trailing space or the last char of the tag
+                // Trigger full deletion
+                if (deletedIndex >= start && deletedIndex <= end) {
+                    const newValue = value.substring(0, start) + value.substring(end + 1); // +1 assuming space?
+                    // actually simpler: delete the whole range [start, end]
+                    // If there was a space after, we might want to keep it or delete it?
+                    // Let's just delete the tag itself.
+
+                    // Refined: Check if we are "inside" the tag when deleting
+                    const prefix = value.substring(0, start);
+                    const suffix = value.substring(end);
+                    onChangeText(prefix + suffix);
+                    return; // Skip normal processing
+                }
+            }
+        }
+
         onChangeText(text);
 
-        // Logic to detect @trigger
-        // We look backwards from cursor position
-        // For MVP, let's just regex the text before cursor
-
-        // Find the last '@' before cursor
-        const cursorLimit = selection.start + (text.length - value.length); // Approximate cursor if selection update is laggy. 
-        // Actually, let's trust that text change happens at cursor.
-
-        // Simple regex: /@(\S*)$/ -> matches @ followed by non-whitespace at end of string
-        // This works if we assume user is typing at the end or we only care about the last active tag.
-
         const match = text.match(/@([^\s@]*)$/);
-
         if (match) {
             const searchText = match[1];
             setQuery(searchText);
             setShowSuggestions(true);
-
-            // Fetch suggestions
             const results = await searchNodes(searchText);
             setSuggestions(results);
         } else {
@@ -60,42 +68,84 @@ const AutocompleteInput = ({
     };
 
     const handleSelectNode = async (node) => {
-        // Replace @query with [Title]
-        // We need to find the last @ occurrence
+        // Replace @query with @Title
         const match = value.match(/@([^\s@]*)$/);
         if (match) {
             const prefix = value.substring(0, match.index);
-            // const suffix = value.substring(match.index + match[0].length); // If we supported editing in middle
-
-            // Insert capsule
-            const insertion = `[${node.title}] `;
+            // Insert @Title + Space
+            const insertion = `@${node.title} `;
             const newText = prefix + insertion;
 
             onChangeText(newText);
 
-            // Notify parent to create link (backend logic)
             if (onLinkCreated) {
-                onLinkCreated(node); // Pass full node object (with id and type)
+                onLinkCreated(node);
             }
         }
         setShowSuggestions(false);
     };
 
     const handleCreateNode = async () => {
-        // Create new node with current query
         const newNode = await getOrCreateNode(query, 'diary');
         if (newNode) {
             handleSelectNode(newNode);
         }
     };
 
+    // --- Highlighting Logic ---
+    const renderHighlights = () => {
+        if (!value) return null;
+        const parts = value.split(/(@[^\s]+)/g);
+        return (
+            <Text style={[style, { color: 'transparent', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }]}>
+                {parts.map((part, index) => {
+                    if (part.startsWith('@')) {
+                        return (
+                            <Text key={index} style={{
+                                color: '#007AFF',
+                                fontWeight: 'bold',
+                                backgroundColor: '#E1F0FF', // Chip Background
+                            }}>
+                                {part}
+                            </Text>
+                        );
+                    }
+                    return <Text key={index} style={{ color: '#333' }}>{part}</Text>;
+                })}
+            </Text>
+        );
+    };
+
+    // Active Link Detection
+    const checkActiveLink = (sel) => {
+        if (!onLinkActive) return;
+
+        const cursor = sel.start;
+        const matches = [...value.matchAll(/@([^\s@]+)/g)];
+        const active = matches.find(m => cursor >= m.index && cursor <= m.index + m[0].length);
+
+        if (active) {
+            onLinkActive(active[1]); // Pass the title
+        } else {
+            onLinkActive(null);
+        }
+    };
+
     return (
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, position: 'relative' }}>
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }]}>
+                {renderHighlights()}
+            </View>
+
             <TextInput
-                style={style}
+                style={[style, { color: 'transparent', zIndex: 1, backgroundColor: 'transparent' }]}
                 value={value}
                 onChangeText={handleTextChange}
-                onSelectionChange={handleSelectionChange}
+                onSelectionChange={(e) => {
+                    setSelection(e.nativeEvent.selection);
+                    checkActiveLink(e.nativeEvent.selection);
+                    if (props.onSelectionChange) props.onSelectionChange(e);
+                }}
                 placeholder={placeholder}
                 placeholderTextColor={placeholderTextColor}
                 autoFocus={autoFocus}

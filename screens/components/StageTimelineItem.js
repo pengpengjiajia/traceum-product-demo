@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 const StageTimelineItem = memo(({
     stage,
     status,
-    theme,
+    theme = { color: '#007AFF', bg: '#E3F2FD' },
     projects = [],
     projectStats = {},
     onEdit,
@@ -16,9 +16,9 @@ const StageTimelineItem = memo(({
 
     const statusConfig = {
         past: { color: '#34C759', icon: 'checkmark-circle', bgColor: '#E8F5E9' },
-        current: { color: theme.color, icon: 'radio-button-on', bgColor: theme.bg },
+        current: { color: theme?.color || '#007AFF', icon: 'radio-button-on', bgColor: theme?.bg || '#E3F2FD' },
         future: { color: '#C7C7CC', icon: 'radio-button-off', bgColor: '#F5F5F7' }
-    }[status];
+    }[status] || { color: '#C7C7CC', icon: 'radio-button-off', bgColor: '#F5F5F7' };
 
     return (
         <View style={{ marginBottom: 16 }}>
@@ -96,12 +96,12 @@ const StageTimelineItem = memo(({
 const styles = StyleSheet.create({
     stageTimelineCard: {
         backgroundColor: '#FFF',
-        borderRadius: 12,
-        padding: 16,
+        borderRadius: 20,
+        padding: 20,
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
         elevation: 2,
     },
     stageTimelineHeader: {
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#F2F2F7',
         paddingHorizontal: 10,
         paddingVertical: 6,
-        borderRadius: 12,
+        borderRadius: 16,
     },
     projectChipText: {
         fontSize: 13,

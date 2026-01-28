@@ -510,7 +510,7 @@ export const seedDatabase = async () => {
 
 // --- Diary Functions ---
 
-export const insertDiary = async (content, date, images = [], mentionedItemIds = [], title = '') => {
+export const insertDiary = async (content, date, images = [], mentionedItemIds = [], title = '', mentionsDetails = null) => {
     const id = Date.now().toString();
     const imagesJson = JSON.stringify(images);
 
@@ -521,18 +521,29 @@ export const insertDiary = async (content, date, images = [], mentionedItemIds =
             id, title, content, date, imagesJson, Date.now()
         );
 
-        // 2. Insert Mentions
+        // 2. Insert Mentions (Legacy / Items)
         for (const itemId of mentionedItemIds) {
             await db.runAsync(
                 'INSERT INTO diary_mentions (diary_id, item_id) VALUES (?, ?)',
                 id, itemId
             );
         }
+
+        // 3. Insert Links (Neural System)
+        if (mentionsDetails && mentionsDetails.length > 0) {
+            for (const m of mentionsDetails) {
+                const linkId = Date.now().toString() + Math.random().toString(36).substring(2, 6);
+                await db.runAsync(
+                    'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                    linkId, id, 'diary', m.id, m.type || 'node', Date.now()
+                );
+            }
+        }
     });
     return id;
 };
 
-export const updateDiary = async (id, content, images = [], mentionedItemIds = [], title = null) => {
+export const updateDiary = async (id, content, images = [], mentionedItemIds = [], title = null, mentionsDetails = null) => {
     const imagesJson = JSON.stringify(images);
 
     await db.withTransactionAsync(async () => {
@@ -557,6 +568,21 @@ export const updateDiary = async (id, content, images = [], mentionedItemIds = [
                 'INSERT INTO diary_mentions (diary_id, item_id) VALUES (?, ?)',
                 id, itemId
             );
+        }
+
+        // 3. Sync Links (Neural System) - Only if mentionsDetails provided (Strict Sync)
+        if (mentionsDetails !== null) {
+            // Delete ALL links from this diary (to support removal)
+            await db.runAsync('DELETE FROM links WHERE source_id = ?', id);
+
+            // Re-insert current VALID links
+            for (const m of mentionsDetails) {
+                const linkId = Date.now().toString() + Math.random().toString(36).substring(2, 6);
+                await db.runAsync(
+                    'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                    linkId, id, 'diary', m.id, m.type || 'node', Date.now()
+                );
+            }
         }
     });
 };
@@ -603,15 +629,22 @@ export const getDiaries = async () => {
         // 1. Get Diaries
         const diaries = await db.getAllAsync('SELECT * FROM diaries ORDER BY date DESC, created_at DESC');
 
-        // 2. Get Item Mentions (Legacy & Item Links)
-        const itemMentions = await db.getAllAsync(`
+        // 2. Get Item Mentions (Legacy)
+        const legacyItemMentions = await db.getAllAsync(`
             SELECT dm.diary_id, dm.item_id, i.title as item_title, i.image as item_image, 'item' as type
             FROM diary_mentions dm
             LEFT JOIN items i ON dm.item_id = i.id
         `);
 
-        // 3. Get Linked Thoughts (New System)
-        // Links table: source_id=diary.id, target_id=thought.id
+        // 3. Get Linked Items (New System via links table)
+        const linkedItemMentions = await db.getAllAsync(`
+            SELECT l.source_id as diary_id, l.target_id as item_id, i.title as item_title, i.image as item_image, 'item' as type
+            FROM links l
+            JOIN items i ON l.target_id = i.id
+            WHERE l.source_type = 'diary' AND l.target_type = 'item'
+        `);
+
+        // 4. Get Linked Thoughts (New System)
         const thoughtMentions = await db.getAllAsync(`
             SELECT l.source_id as diary_id, l.target_id as item_id, t.title as item_title, NULL as item_image, 'thought' as type
             FROM links l
@@ -619,15 +652,27 @@ export const getDiaries = async () => {
             WHERE l.source_type = 'diary' AND l.target_type IN ('thought', 'node')
         `);
 
-        const allMentions = [...itemMentions, ...thoughtMentions];
+        const allMentionsRaw = [...legacyItemMentions, ...linkedItemMentions, ...thoughtMentions];
 
-        // 4. Attach mentions to diaries
+        // 5. Attach mentions to diaries (with deduplication)
         const result = diaries.map(diary => {
-            const myMentions = allMentions.filter(m => m.diary_id === diary.id);
+            const myMentions = allMentionsRaw.filter(m => m.diary_id === diary.id);
+
+            // Deduplicate by item_id and type
+            const uniqueMentions = [];
+            const seen = new Set();
+            for (const m of myMentions) {
+                const key = `${m.type}:${m.item_id}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueMentions.push(m);
+                }
+            }
+
             return {
                 ...diary,
                 images: diary.images ? JSON.parse(diary.images) : [],
-                mentions: myMentions
+                mentions: uniqueMentions
             };
         });
 
@@ -1033,6 +1078,24 @@ export const getEntityLinks = async (sourceId) => {
 
 // --- Item Usage System ---
 
+export const getBacklinks = async (targetId) => {
+    try {
+        // Find all diaries that link to this targetId
+        // source_type = 'diary'
+        const results = await db.getAllAsync(`
+            SELECT d.id, d.title, d.content, d.date, d.created_at 
+            FROM links l
+            JOIN diaries d ON l.source_id = d.id
+            WHERE l.target_id = ? AND l.source_type = 'diary'
+            ORDER BY d.date DESC
+        `, targetId);
+        return results;
+    } catch (e) {
+        console.error("Error getBacklinks:", e);
+        return [];
+    }
+};
+
 export const addItemLog = async (itemId, actionType, relatedId, content, date) => {
     const id = Date.now().toString() + Math.random().toString(36).substr(2, 5);
     await db.runAsync(
@@ -1431,6 +1494,23 @@ export const getProjectsByStage = async (stageId) => {
     );
 };
 
+// 获取项目下的所有习惯 (关联行动)
+export const getHabitsByProject = async (projectId) => {
+    return await db.getAllAsync(
+        'SELECT * FROM plans WHERE parent_id = ? AND type = "habit" ORDER BY created_at DESC',
+        projectId
+    );
+};
+
+// Generic Getters for Deep Linking
+export const getPlanById = async (id) => {
+    return await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', id);
+};
+
+export const getStageById = async (id) => {
+    return await db.getFirstAsync('SELECT * FROM stages WHERE id = ?', id);
+};
+
 // --- Backup & Restore ---
 
 export const exportDataAsJSON = async () => {
@@ -1472,6 +1552,16 @@ export const exportDataAsJSON = async () => {
             }
         });
 
+
+
+        // New Tables Fetch
+        const itemLogs = await db.getAllAsync('SELECT * FROM item_logs');
+        const tasks = await db.getAllAsync('SELECT * FROM tasks');
+        const stages = await db.getAllAsync('SELECT * FROM stages');
+        const habitItems = await db.getAllAsync('SELECT * FROM habit_items');
+        const planResources = await db.getAllAsync('SELECT * FROM plan_resources');
+        const planLogs = await db.getAllAsync('SELECT * FROM plan_logs');
+
         // 2. Convert Images to Base64
         const imagesBase64 = {};
         for (const uri of imageUris) {
@@ -1496,13 +1586,19 @@ export const exportDataAsJSON = async () => {
                 diaries,
                 diaryMentions,
                 thoughts,
-                thoughts,
                 thoughtLogs,
                 plans,
                 nodes,
                 links,
                 habitLogs,
                 goalMilestones,
+                // New Tables for Complete Backup
+                itemLogs,
+                tasks,
+                stages,
+                habitItems,
+                planResources,
+                planLogs,
                 imagesBase64 // Add images blob
             }
         };
@@ -1519,7 +1615,11 @@ export const importDataFromJSON = async (jsonString) => {
         const parsed = JSON.parse(jsonString);
         if (!parsed || !parsed.data) throw new Error("Invalid backup file");
 
-        const { categories, items, diaries, diaryMentions, thoughts, thoughtLogs, plans, nodes, links, habitLogs, goalMilestones, imagesBase64 } = parsed.data;
+        const {
+            categories, items, diaries, diaryMentions, thoughts, thoughtLogs, plans, nodes, links, habitLogs, goalMilestones,
+            itemLogs, tasks, stages, habitItems, planResources, planLogs,
+            imagesBase64
+        } = parsed.data;
 
         // 1. Restore Images
         const uriReplacementMap = {};
@@ -1591,6 +1691,14 @@ export const importDataFromJSON = async (jsonString) => {
             await db.runAsync('DELETE FROM habit_logs');
             await db.runAsync('DELETE FROM goal_milestones');
 
+            // Clear New Tables
+            await db.runAsync('DELETE FROM item_logs');
+            await db.runAsync('DELETE FROM tasks');
+            await db.runAsync('DELETE FROM stages');
+            await db.runAsync('DELETE FROM habit_items');
+            await db.runAsync('DELETE FROM plan_resources');
+            await db.runAsync('DELETE FROM plan_logs');
+
             // 4. Insert new data
             const insertBatch = async (table, rows) => {
                 if (!rows || rows.length === 0) return;
@@ -1614,6 +1722,14 @@ export const importDataFromJSON = async (jsonString) => {
             await insertBatch('links', links);
             await insertBatch('habit_logs', habitLogs);
             await insertBatch('goal_milestones', goalMilestones);
+
+            // Insert New Tables
+            await insertBatch('item_logs', itemLogs);
+            await insertBatch('tasks', tasks);
+            await insertBatch('stages', stages);
+            await insertBatch('habit_items', habitItems);
+            await insertBatch('plan_resources', planResources);
+            await insertBatch('plan_logs', planLogs);
         });
 
         return true;
@@ -2039,7 +2155,7 @@ export const getHabitLinkedItems = async (habitId) => {
     }
 };
 
-export const migrateThoughtToDiary = async (id, title, content, date, images = [], mentionedItemIds = []) => {
+export const migrateThoughtToDiary = async (id, title, content, date, images = [], mentionedItemIds = [], mentionsDetails = null) => {
     const imagesJson = JSON.stringify(images);
     try {
         await db.withTransactionAsync(async () => {
@@ -2065,9 +2181,27 @@ export const migrateThoughtToDiary = async (id, title, content, date, images = [
             await db.runAsync('DELETE FROM thoughts WHERE id = ?', id);
             await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', id);
 
-            // 5. Update Links (Type Migration)
-            await db.runAsync('UPDATE links SET source_type = ? WHERE source_id = ?', 'diary', id);
+            // 5. Update Links (Type Migration & Sync)
+            // First, migrate any links where this node was the TARGET
             await db.runAsync('UPDATE links SET target_type = ? WHERE target_id = ?', 'diary', id);
+
+            if (mentionsDetails !== null) {
+                // If we have explicit new mentions, use them to RESET source links
+                // Delete old source links (from Thought era)
+                await db.runAsync('DELETE FROM links WHERE source_id = ?', id);
+
+                // Insert new source links (as Diary)
+                for (const m of mentionsDetails) {
+                    const linkId = Date.now().toString() + Math.random().toString(36).substring(2, 6);
+                    await db.runAsync(
+                        'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                        linkId, id, 'diary', m.id, m.type || 'node', Date.now()
+                    );
+                }
+            } else {
+                // Fallback: Just migrate existing source links to 'diary' type if no new details provided
+                await db.runAsync('UPDATE links SET source_type = ? WHERE source_id = ?', 'diary', id);
+            }
         });
         console.log(`[Migration] Successfully migrated thought ${id} to diary.`);
         return true;

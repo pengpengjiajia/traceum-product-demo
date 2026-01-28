@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, TextInput, Dimensions, ActionSheetIOS, Platform, LayoutAnimation, UIManager } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getTasksByProject, addTask, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage } from '../../database';
+import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById } from '../../database';
+import HabitItem from './HabitItem';
+import TaskItem from './TaskItem';
 
-const { width } = Dimensions.get('window');
-
-// 项目状态
 const STATUS_MAP = {
-    'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7' },
-    'in_progress': { label: '进行中', color: '#007AFF', bg: '#E3F2FD' },
-    'done': { label: '已完成', color: '#34C759', bg: '#E8F5E9' }
+    'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
+    'in_progress': { label: '进行中', color: '#007AFF', bg: '#E3F2FD', icon: 'play-circle-outline' },
+    'done': { label: '已完成', color: '#34C759', bg: '#E8F5E9', icon: 'checkmark-circle-outline' }
 };
 
 const ProjectDetailModal = ({
@@ -17,354 +16,346 @@ const ProjectDetailModal = ({
     onClose,
     project,
     themeColor = '#007AFF',
-    onUpdate // 回调，通知父组件刷新
+    onUpdate,
+    onOpenPlan,
+    onAddHabit
 }) => {
-    // 任务列表
-    const [tasks, setTasks] = useState([]);
-    const [newTaskTitle, setNewTaskTitle] = useState('');
-    const [activeSection, setActiveSection] = useState('focus'); // focus (今日) | backlog (待办)
+    // State
+    const [actions, setActions] = useState([]);
+    const [goal, setGoal] = useState(null);
+    const [stage, setStage] = useState(null);
+    const [stats, setStats] = useState({ total: 0, completed: 0, percent: 0 });
+    const [allGoals, setAllGoals] = useState([]);
+    const [isExpanded, setIsExpanded] = useState(false); // For Thoughts
 
-    // 切换 Tab 动画
-    const switchSection = (section) => {
-        if (section !== activeSection) {
-            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-            setActiveSection(section);
-        }
-    };
-
-    // 关联愿景
-    const [goals, setGoals] = useState([]);
-    const [currentGoal, setCurrentGoal] = useState(null);
-
-    // 加载任务和愿景
     useEffect(() => {
         if (project && visible) {
-            loadTasks();
-            loadGoals();
+            loadDeepData();
+            loadAllGoalsForSelection();
         }
     }, [project, visible]);
 
-    const loadGoals = async () => {
-        const allGoals = await getAllGoals();
-        setGoals(allGoals);
-        if (project.parent_id) {
-            const found = allGoals.find(g => g.id === project.parent_id);
-            setCurrentGoal(found);
-        } else {
-            setCurrentGoal(null);
+    const loadAllGoalsForSelection = async () => {
+        const goalsData = await getAllGoals();
+        setAllGoals(goalsData);
+    };
+
+    const loadDeepData = async () => {
+        if (!project) return;
+
+        // 0. Auto-Sync Status based on Date (User Request)
+        const today = new Date().toISOString().split('T')[0];
+        let currentStatus = project.status;
+
+        if (project.start_date && project.end_date) {
+            let targetStatus = currentStatus;
+
+            if (today < project.start_date) {
+                targetStatus = 'todo';
+            } else if (today >= project.start_date && today <= project.end_date) {
+                targetStatus = 'in_progress';
+            } else if (today > project.end_date) {
+                // If it's effectively over, mark as done (User Logic: Time Period = Status)
+                if (currentStatus !== 'overachieved') { // Preserve overachieved
+                    targetStatus = 'done';
+                }
+            }
+
+            if (targetStatus !== currentStatus) {
+                await updateProjectStatus(project.id, targetStatus);
+                project.status = targetStatus; // Update local ref
+                currentStatus = targetStatus;
+                onUpdate && onUpdate(); // Notify parent
+            }
         }
+
+        // 1. Fetch Hierarchy
+        let goalData = null;
+        let stageData = null;
+        if (project.parent_id) goalData = await getPlanById(project.parent_id);
+        if (project.stage_id) stageData = await getStageById(project.stage_id);
+        setGoal(goalData);
+        setStage(stageData);
+
+        // 2. Fetch Actions
+        const [tasksData, habitsData] = await Promise.all([
+            getTasksByProject(project.id),
+            getHabitsByProject(project.id)
+        ]);
+
+        const taggedHabits = habitsData.map(h => ({
+            ...h, type: 'habit', isCheckedToday: h.last_check_in === today
+        }));
+        const taggedTasks = tasksData.map(t => ({
+            ...t, type: 'task', isCheckedToday: t.status === 'done' || t.status === 'overachieved'
+        }));
+
+        const allActions = [...taggedHabits, ...taggedTasks];
+        setActions(allActions);
+
+        // 3. Stats
+        const total = allActions.length;
+        const completed = allActions.filter(a => a.isCheckedToday).length;
+        const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+        setStats({ total, completed, percent });
     };
 
     const handleGoalSelect = () => {
         if (Platform.OS === 'ios') {
-            const options = ['无关联 (个人项目)', ...goals.map(g => g.title), '取消'];
+            const options = ['无关联 (个人项目)', ...allGoals.map(g => g.title), '取消'];
             const cancelIndex = options.length - 1;
-
-            ActionSheetIOS.showActionSheetWithOptions(
-                {
-                    options,
-                    cancelButtonIndex: cancelIndex,
-                    title: '选择所属长期目标'
-                },
-                async (buttonIndex) => {
-                    if (buttonIndex === cancelIndex) return;
-
-                    let newGoalId = null;
-                    if (buttonIndex > 0) {
-                        newGoalId = goals[buttonIndex - 1].id;
-                    }
-
+            ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: cancelIndex, title: '归属长期目标' },
+                async (idx) => {
+                    if (idx === cancelIndex) return;
+                    let newGoalId = idx > 0 ? allGoals[idx - 1].id : null;
                     if (newGoalId !== project.parent_id) {
-                        // 更新关联 (stage_id 置空，交由 VisionDetail 自动修复或手动分配)
                         await updateProjectStage(project.id, newGoalId, null);
-
-                        // Update local state
-                        if (newGoalId) {
-                            setCurrentGoal(goals[buttonIndex - 1]);
-                        } else {
-                            setCurrentGoal(null);
-                        }
-
-                        // Notify parent to refresh
+                        project.parent_id = newGoalId;
+                        loadDeepData();
                         onUpdate && onUpdate();
                     }
                 }
             );
-        } else {
-            // Android fallback (Simple Alert for demo, ideally a picker)
-            Alert.alert('提示', 'Android 端暂未适配长期目标选择器');
         }
     };
 
-    const loadTasks = async () => {
-        if (!project) return;
-        const data = await getTasksByProject(project.id);
-        setTasks(data);
+    const handleStatusSelect = () => {
+        if (Platform.OS === 'ios') {
+            const options = ['待开始', '进行中', '✅ 已完成', '取消'];
+            const values = ['todo', 'in_progress', 'done'];
+            const cancelIndex = 3;
+
+            ActionSheetIOS.showActionSheetWithOptions({
+                options,
+                cancelButtonIndex: cancelIndex,
+                title: '项目状态',
+                message: '请根据当前进度调整状态'
+            },
+                async (idx) => {
+                    if (idx === cancelIndex) return;
+                    const nextStatus = values[idx];
+
+                    // Logic Check: Don't allow Done if percent < 100? (Optional, asking user preferred)
+                    if (nextStatus === 'done' && stats.percent < 100) {
+                        Alert.alert('确认完成？', '当前项目下还有未完成的行动，确定要标记为完成吗？', [
+                            { text: '取消', style: 'cancel' },
+                            {
+                                text: '确认完成', onPress: async () => {
+                                    await updateProjectStatus(project.id, nextStatus);
+                                    project.status = nextStatus;
+                                    onUpdate && onUpdate();
+                                }
+                            }
+                        ]);
+                    } else {
+                        await updateProjectStatus(project.id, nextStatus);
+                        project.status = nextStatus;
+                        onUpdate && onUpdate();
+                    }
+                }
+            );
+        }
     };
 
-    // 添加任务
-    const handleAddTask = async () => {
-        if (!newTaskTitle.trim()) return;
-        // 默认添加到今天
-        const today = new Date().toISOString().split('T')[0];
-        await addTask(project.id, newTaskTitle.trim(), today);
-        setNewTaskTitle('');
-        loadTasks();
-        onUpdate && onUpdate();
-    };
-
-    // 处理任务点击（探索机制的核心）
-    const handleTaskAction = (task) => {
+    // Action Handlers
+    const handleTaskAction = (task) => { /* ... existing logic ... */
         if (Platform.OS === 'ios') {
             ActionSheetIOS.showActionSheetWithOptions(
                 {
-                    options: ['取消', '标记完成', '🚀 超额完成 (Nice!)', '📅 推迟到明天', '编辑', '删除'],
+                    options: ['取消', '标记完成', '🚀 超额完成', '📅 推迟到明天', '编辑', '删除'],
                     destructiveButtonIndex: 5,
                     cancelButtonIndex: 0,
-                    title: task.title,
-                    message: `当前状态: ${task.status === 'overachieved' ? '超额完成' : task.status === 'done' ? '已完成' : '待办'}`
+                    title: task.title
                 },
-                async (buttonIndex) => {
-                    if (buttonIndex === 1) { // 完成
-                        await setTaskStatus(task.id, 'done');
-                    } else if (buttonIndex === 2) { // 超额完成
-                        await setTaskStatus(task.id, 'overachieved');
-                    } else if (buttonIndex === 3) { // 推迟
-                        await postponeTask(task.id);
-                    } else if (buttonIndex === 4) { // 编辑
-                        handleEditTask(task);
-                    } else if (buttonIndex === 5) { // 删除
-                        handleDeleteTask(task.id, task.title);
-                    }
-
-                    if (buttonIndex !== 0 && buttonIndex !== 4 && buttonIndex !== 5) {
-                        loadTasks();
-                        onUpdate && onUpdate();
-                    }
+                async (idx) => {
+                    if (idx === 1) await setTaskStatus(task.id, 'done');
+                    else if (idx === 2) await setTaskStatus(task.id, 'overachieved');
+                    else if (idx === 3) await postponeTask(task.id);
+                    else if (idx === 4) handleEditTask(task);
+                    else if (idx === 5) handleDeleteTask(task.id, task.title);
+                    if (idx !== 0 && idx !== 4 && idx !== 5) { loadDeepData(); onUpdate && onUpdate(); }
                 }
             );
-        } else {
-            // Android fallback (simplified)
-            Alert.alert(task.title, '选择操作', [
-                { text: '完成', onPress: async () => { await setTaskStatus(task.id, 'done'); loadTasks(); onUpdate && onUpdate(); } },
-                { text: '推迟', onPress: async () => { await postponeTask(task.id); loadTasks(); onUpdate && onUpdate(); } },
-                { text: '取消', style: 'cancel' }
-            ]);
+        }
+    };
+    const handleHabitCheckIn = async (habitId) => {
+        await checkInHabit(habitId, new Date().toISOString().split('T')[0]);
+        loadDeepData(); onUpdate && onUpdate();
+    };
+    const handleDeleteTask = (id, title) => {
+        Alert.alert('删除', `确定删除 ${title}？`, [{ text: '取消' }, { text: '删除', style: 'destructive', onPress: async () => { await deleteTask(id); loadDeepData(); onUpdate && onUpdate(); } }]);
+    };
+    const handleEditTask = (task) => {
+        Alert.prompt('编辑', null, async (text) => { if (text && text !== task.title) { await updateTask(task.id, text, task.due_date, task.priority); loadDeepData(); } }, 'plain-text', task.title);
+    };
+
+    const handleMoreOptions = () => {
+        if (Platform.OS === 'ios') {
+            ActionSheetIOS.showActionSheetWithOptions(
+                {
+                    options: ['取消', '更改状态', '删除项目'],
+                    destructiveButtonIndex: 2,
+                    cancelButtonIndex: 0,
+                    title: '项目设置'
+                },
+                async (idx) => {
+                    if (idx === 1) handleStatusSelect();
+                    else if (idx === 2) handleDeleteProject();
+                }
+            );
         }
     };
 
-    // 删除任务
-    const handleDeleteTask = (taskId, taskTitle) => {
-        Alert.alert('删除行动', `确定删除「${taskTitle}」吗？`, [
+    const handleDeleteProject = () => {
+        Alert.alert('删除项目', '确定删除该项目及其所有关联数据吗？此操作无法撤销。', [
             { text: '取消', style: 'cancel' },
             {
                 text: '删除', style: 'destructive', onPress: async () => {
-                    await deleteTask(taskId);
-                    loadTasks();
-                    onUpdate && onUpdate();
+                    // Assuming deletePlan exists or use simple update to 'deleted'
+                    // For now, close modal and warn
+                    // await deletePlan(project.id); 
+                    // onClose(); 
+                    // onUpdate && onUpdate();
+                    Alert.alert('提示', '删除功能暂未开放 (防止误删)');
                 }
             }
         ]);
     };
 
-    // 编辑任务
-    const handleEditTask = (task) => {
-        Alert.prompt('编辑行动', '修改行动名称', async (text) => {
-            if (text && text.trim() && text !== task.title) {
-                await updateTask(task.id, text.trim(), task.due_date, task.priority);
-                loadTasks();
-            }
-        }, 'plain-text', task.title);
-    };
-
-    // 切换项目状态
-    const handleStatusChange = async () => {
-        const statuses = ['todo', 'in_progress', 'done'];
-        const currentIndex = statuses.indexOf(project.status || 'todo');
-        const nextStatus = statuses[(currentIndex + 1) % statuses.length];
-        await updateProjectStatus(project.id, nextStatus);
-        onUpdate && onUpdate();
-    };
-
     if (!project) return null;
-
     const status = STATUS_MAP[project.status] || STATUS_MAP['todo'];
 
-    // 任务分组逻辑
-    const today = new Date().toISOString().split('T')[0];
-    const focusTasks = tasks.filter(t => !t.due_date || t.due_date <= today); // 今天及以前（含无日期）
-    const backlogTasks = tasks.filter(t => t.due_date > today); // 明天及以后
+    // Date & Remaining Logic
+    const startStr = project.start_date ? project.start_date.replace(/-/g, '.') : '';
+    const endStr = project.end_date ? project.end_date.replace(/-/g, '.') : '';
+    const dateRange = (startStr && endStr) ? `${startStr} - ${endStr}` : startStr || endStr || '设定周期';
 
-    // 统计
-    const completedCount = tasks.filter(t => t.status === 'done' || t.status === 'overachieved' || t.is_completed).length;
-    const totalCount = tasks.length;
-    const progress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-
-    const renderTaskItem = (task) => {
-        const isDone = task.status === 'done' || task.is_completed;
-        const isOver = task.status === 'overachieved';
-        const isPostponed = (task.postponed_count || 0) > 0;
-
-        return (
-            <TouchableOpacity
-                key={task.id}
-                style={[styles.taskItem, isOver && styles.taskItemOver]}
-                onPress={() => handleTaskAction(task)}
-            >
-                <View style={[
-                    styles.checkbox,
-                    (isDone || isOver) && { backgroundColor: isOver ? '#FFD700' : themeColor, borderColor: isOver ? '#FFD700' : themeColor }
-                ]}>
-                    {(isDone || isOver) && (
-                        <Ionicons name={isOver ? "flash" : "checkmark"} size={14} color="#FFF" />
-                    )}
-                </View>
-                <View style={styles.taskContent}>
-                    <Text style={[
-                        styles.taskTitle,
-                        (isDone || isOver) && styles.taskTitleCompleted
-                    ]}>
-                        {task.title}
-                    </Text>
-                    <View style={styles.taskMetaRow}>
-                        {task.due_date && (
-                            <Text style={styles.taskDue}>
-                                {task.due_date === today ? '今天' : task.due_date}
-                            </Text>
-                        )}
-                        {isPostponed && !isDone && !isOver && (
-                            <Text style={styles.postponedTag}>已推迟 {task.postponed_count} 次</Text>
-                        )}
-                    </View>
-                </View>
-                <Ionicons name="ellipsis-horizontal" size={16} color="#CCC" />
-            </TouchableOpacity>
-        );
-    };
+    let remainingBadge = null;
+    if (project.end_date) {
+        const diff = Math.ceil((new Date(project.end_date) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+        if (diff < 0) remainingBadge = { text: '已逾期', bg: '#FFEBEE', color: '#D32F2F' };
+        else if (diff === 0) remainingBadge = { text: '今天截止', bg: '#FFF3E0', color: '#F57C00' };
+        else remainingBadge = { text: `剩 ${diff} 天`, bg: '#E3F2FD', color: '#007AFF' };
+    }
 
     return (
-        <Modal
-            visible={visible}
-            transparent={true}
-            animationType="slide"
-            onRequestClose={onClose}
-        >
+        <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
             <View style={styles.overlay}>
                 <View style={styles.container}>
-                    {/* Header */}
+                    {/* Minimalist Header */}
                     <View style={styles.header}>
-                        <TouchableOpacity onPress={onClose} style={styles.backBtn}>
-                            <Ionicons name="chevron-back" size={24} color="#333" />
-                            <Text style={styles.backText}>返回</Text>
+                        <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                            <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={onClose}>
-                            <Ionicons name="close" size={24} color="#999" />
+                        {/* More Options */}
+                        <TouchableOpacity onPress={handleMoreOptions} style={styles.moreBtn}>
+                            <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
                         </TouchableOpacity>
                     </View>
 
-                    {/* Project Info */}
-                    <View style={styles.projectInfo}>
-                        <View style={styles.projectHeader}>
-                            <Ionicons name="folder" size={24} color={themeColor} />
-                            <Text style={styles.projectTitle}>{project.title}</Text>
-                        </View>
+                    <ScrollView style={styles.content}>
 
-                        {/* Goal Selector */}
-                        <TouchableOpacity
-                            style={{
-                                flexDirection: 'row', alignItems: 'center',
-                                backgroundColor: '#F5F5F7', paddingHorizontal: 10, paddingVertical: 6,
-                                borderRadius: 8, marginBottom: 12, alignSelf: 'flex-start'
-                            }}
-                            onPress={handleGoalSelect}
-                        >
-                            <Ionicons name="flag-outline" size={14} color="#666" style={{ marginRight: 6 }} />
-                            <Text style={{ fontSize: 13, color: '#666', marginRight: 4 }}>
-                                {currentGoal ? `所属长期目标：${currentGoal.title}` : '关联长期目标...'}
-                            </Text>
-                            <Ionicons name="chevron-down" size={12} color="#999" />
-                        </TouchableOpacity>
-
-                        <View style={styles.projectMeta}>
-                            <TouchableOpacity
-                                style={[styles.statusBadge, { backgroundColor: status.bg }]}
-                                onPress={handleStatusChange}
-                            >
-                                <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+                        {/* Premium Card: Info Block */}
+                        <View style={styles.card}>
+                            {/* Breadcrumbs (Always Visible for Goal Linking) */}
+                            <TouchableOpacity onPress={handleGoalSelect} style={styles.breadcrumbRow}>
+                                <Ionicons name="flag-outline" size={13} color={(goal || stage) ? "#999" : "#007AFF"} />
+                                <Text style={[styles.breadcrumbText, !(goal || stage) && { color: '#007AFF' }]} numberOfLines={1}>
+                                    {(goal || stage) ? (
+                                        <>
+                                            {goal ? goal.title : '未命名目标'}
+                                            {stage ? ` / ${stage.title}` : ''}
+                                        </>
+                                    ) : '关联长期目标 (独立项目)'}
+                                </Text>
+                                <Ionicons name="chevron-forward" size={12} color="#CCC" />
                             </TouchableOpacity>
-                            <Text style={styles.progressLabel}>
-                                {completedCount}/{totalCount} 行动 · {progress}%
-                            </Text>
-                        </View>
-                        {/* 进度条 */}
-                        {totalCount > 0 && (
-                            <View style={styles.progressBar}>
-                                <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: themeColor }]} />
+
+                            {/* Title & Status */}
+                            <View style={styles.titleRow}>
+                                <Text style={styles.projectTitle}>{project.title}</Text>
+                                {/* Only show status if NOT in_progress */}
+                                {project.status !== 'in_progress' && (
+                                    <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
+                                        <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+                                    </View>
+                                )}
                             </View>
-                        )}
-                    </View>
 
-                    {/* Task Input (Fixed at top of list) */}
-                    <View style={styles.inputContainer}>
-                        <TextInput
-                            style={styles.input}
-                            placeholder="添加今日行动..."
-                            value={newTaskTitle}
-                            onChangeText={setNewTaskTitle}
-                            onSubmitEditing={handleAddTask}
-                            returnKeyType="done"
-                        />
-                        <TouchableOpacity
-                            style={[styles.addBtn, { backgroundColor: themeColor }]}
-                            onPress={handleAddTask}
-                        >
-                            <Ionicons name="add" size={20} color="#FFF" />
-                        </TouchableOpacity>
-                    </View>
+                            {/* Collapsible Thoughts (Always Visible) */}
+                            <TouchableOpacity onPress={() => setIsExpanded(!isExpanded)} style={styles.thoughtsContainer}>
+                                <View style={styles.thoughtsHeader}>
+                                    <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
+                                    <Text style={styles.thoughtsTitle}>思考与规划</Text>
+                                    <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                </View>
+                                <Text style={styles.thoughtsContent} numberOfLines={isExpanded ? undefined : 2}>
+                                    {project.content || '暂无详细规划...'}
+                                </Text>
+                            </TouchableOpacity>
 
-                    <View style={styles.taskTabs}>
-                        <TouchableOpacity
-                            style={[styles.taskTab, activeSection === 'focus' && styles.taskTabActive]}
-                            onPress={() => switchSection('focus')}
-                        >
-                            <Text style={[styles.taskTabText, activeSection === 'focus' && { color: themeColor, fontWeight: '600' }]}>
-                                今日行动 ({focusTasks.length})
-                            </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[styles.taskTab, activeSection === 'backlog' && styles.taskTabActive]}
-                            onPress={() => switchSection('backlog')}
-                        >
-                            <Text style={[styles.taskTabText, activeSection === 'backlog' && { color: themeColor, fontWeight: '600' }]}>
-                                待办池 ({backlogTasks.length})
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
+                            {/* Date Row (Redesigned) */}
+                            <View style={styles.dateSection}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={styles.iconBox}>
+                                        <Ionicons name="calendar-clear-outline" size={18} color="#555" />
+                                    </View>
+                                    <View style={{ marginLeft: 10 }}>
+                                        <Text style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>计划周期</Text>
+                                        <Text style={styles.dateTextMain}>{dateRange}</Text>
+                                    </View>
+                                </View>
+                            </View>
 
-                    {/* Task List */}
-                    <ScrollView style={styles.taskList}>
-                        {activeSection === 'focus' ? (
-                            focusTasks.length === 0 ? (
-                                <View style={styles.emptyState}>
-                                    <Ionicons name="sunny-outline" size={48} color="#DDD" />
-                                    <Text style={styles.emptyText}>今天没有安排</Text>
-                                    <Text style={styles.emptySubText}>享受当下，或从待办池中挑选行动</Text>
+                            <View style={styles.divider} />
+
+                            {/* Progress Ring / Bar */}
+                            <View>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, alignItems: 'flex-end' }}>
+                                    <Text style={styles.sectionLabel}>当前进度</Text>
+                                    <Text style={styles.percentText}>{stats.percent}%</Text>
+                                </View>
+                                <View style={styles.progressBarBg}>
+                                    <View style={[styles.progressBarFill, { width: `${stats.percent}%`, backgroundColor: themeColor }]} />
+                                </View>
+                                <Text style={styles.progressDetailText}>{stats.completed}/{stats.total} 个行动已完成</Text>
+                            </View>
+                        </View>
+
+                        {/* Associated Actions */}
+                        <View style={styles.sectionContainer}>
+                            <View style={styles.planSectionHeader}>
+                                <Ionicons name="bicycle-outline" size={20} color="#333" />
+                                <Text style={styles.planSectionTitle}>关联行动 ({stats.completed}/{stats.total})</Text>
+                                <TouchableOpacity onPress={() => onAddHabit && onAddHabit(project.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                    <Ionicons name="add" size={20} color="#B0B0B0" />
+                                </TouchableOpacity>
+                            </View>
+
+                            {/* Action List */}
+                            {actions.length === 0 ? (
+                                <View style={styles.emptyContainer}>
+                                    <Text style={styles.emptyText}>暂无行动</Text>
                                 </View>
                             ) : (
-                                focusTasks.map(renderTaskItem)
-                            )
-                        ) : (
-                            backlogTasks.length === 0 ? (
-                                <View style={styles.emptyState}>
-                                    <Ionicons name="library-outline" size={48} color="#DDD" />
-                                    <Text style={styles.emptyText}>待办池是空的</Text>
-                                    <Text style={styles.emptySubText}>未来的计划会出现在这里</Text>
-                                </View>
-                            ) : (
-                                backlogTasks.map(renderTaskItem)
-                            )
-                        )}
-                        <View style={{ height: 40 }} />
+                                actions.map(item => {
+                                    const isDone = item.isCheckedToday;
+                                    const Component = item.type === 'habit' ? HabitItem : TaskItem;
+                                    return (
+                                        <Component
+                                            key={item.id}
+                                            habit={item} // HabitItem prop
+                                            task={item}   // TaskItem prop
+                                            onCheckIn={handleHabitCheckIn} // HabitItem prop
+                                            isChecked={isDone} // TaskItem prop
+                                            onToggle={() => handleTaskAction(item)} // TaskItem prop
+                                            onPress={() => onOpenPlan && onOpenPlan(item)}
+                                        />
+                                    );
+                                })
+                            )}
+                        </View>
+                        <View style={{ height: 100 }} />
                     </ScrollView>
                 </View>
             </View>
@@ -373,200 +364,55 @@ const ProjectDetailModal = ({
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        justifyContent: 'flex-end',
-    },
-    container: {
-        backgroundColor: '#F2F2F7', // Slightly gray background for modal content
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        height: '92%',
-        overflow: 'hidden',
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        backgroundColor: '#FFF',
-        borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
-    },
-    backBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    backText: {
-        fontSize: 16,
-        color: '#333',
-        marginLeft: 4,
-    },
-    projectInfo: {
-        padding: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
-    },
-    projectHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 12,
-    },
-    projectTitle: {
-        fontSize: 20,
-        fontWeight: '700',
-        color: '#1C1C1E',
-        marginLeft: 10,
-    },
-    projectMeta: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    statusBadge: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 10,
-    },
-    statusText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    progressLabel: {
-        fontSize: 13,
-        color: '#999',
-    },
-    progressBar: {
-        height: 4,
-        backgroundColor: '#F0F0F0',
-        borderRadius: 2,
-        marginTop: 12,
-        overflow: 'hidden',
-    },
-    progressFill: {
-        height: '100%',
-        borderRadius: 2,
-    },
-    inputContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
-    },
-    input: {
-        flex: 1,
-        backgroundColor: '#F5F5F5',
-        borderRadius: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        fontSize: 15,
-        marginRight: 10,
-    },
-    addBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    taskList: {
-        flex: 1,
-        padding: 16,
-    },
-    emptyState: {
-        alignItems: 'center',
-        paddingVertical: 60,
-    },
-    emptyText: {
-        fontSize: 16,
-        color: '#999',
-        marginTop: 12,
-    },
-    emptySubText: {
-        fontSize: 13,
-        color: '#BBB',
-        marginTop: 4,
-    },
-    taskItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#FFF',
-        padding: 16,
-        borderRadius: 16,
-        marginBottom: 10,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 1,
-    },
-    checkbox: {
-        width: 22,
-        height: 22,
-        borderRadius: 6,
-        borderWidth: 2,
-        borderColor: '#D1D1D6',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-    },
-    taskContent: {
-        flex: 1,
-    },
-    taskTitle: {
-        fontSize: 15,
-        color: '#1C1C1E',
-    },
-    taskTitleCompleted: {
-        textDecorationLine: 'line-through',
-        color: '#999',
-    },
-    taskDue: {
-        fontSize: 11,
-        color: '#999',
-    },
-    taskTabs: {
-        flexDirection: 'row',
-        paddingHorizontal: 16,
-        paddingTop: 16,
-        gap: 20,
-    },
-    taskTab: {
-        paddingBottom: 8,
-        borderBottomWidth: 2,
-        borderBottomColor: 'transparent',
-    },
-    taskTabActive: {
-        // Handled inline via themeColor
-        borderBottomWidth: 2,
-    },
-    taskTabText: {
-        fontSize: 15,
-        color: '#999',
-    },
-    taskItemOver: {
-        backgroundColor: '#FFF9C4', // Very light amber
-        borderColor: '#FFD54F',
-        borderWidth: 1,
-    },
-    taskMetaRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginTop: 4,
-        gap: 8,
-    },
-    postponedTag: {
-        fontSize: 10,
-        color: '#E65100',
-        backgroundColor: '#FFE0B2',
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 4,
-        overflow: 'hidden',
-    },
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    container: { backgroundColor: '#F9F9F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
+    closeBtn: { padding: 4 },
+    moreBtn: { padding: 4 },
+    // headerTitle: { fontSize: 17, fontWeight: '600', color: '#1C1C1E' }, // Removed as per new header design
+    content: { flex: 1, paddingHorizontal: 20 }, // Increased padding for cleaner look
+
+    // Premium Card
+    card: { backgroundColor: '#FFF', borderRadius: 24, padding: 24, marginBottom: 28, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+
+    breadcrumbRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, opacity: 0.8 },
+    breadcrumbText: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
+
+    titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+    projectTitle: { fontSize: 24, fontWeight: '700', color: '#1C1C1E', flex: 1, marginRight: 10, letterSpacing: -0.5 },
+
+    statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
+    statusText: { fontSize: 12, fontWeight: '700' },
+
+    thoughtsContainer: { marginBottom: 24, backgroundColor: '#FFF9F0', borderRadius: 16, padding: 16 },
+    thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+    thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
+    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
+
+    // Date Section
+    dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+    iconBox: { width: 36, height: 36, backgroundColor: '#F2F2F7', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+    dateTextMain: { fontSize: 15, color: '#333', fontWeight: '600', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }, // Monospace for dates alignment
+    timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+    timeBadgeText: { fontSize: 12, fontWeight: '700' },
+
+    divider: { height: 1, backgroundColor: '#F5F5F5', marginVertical: 24 },
+
+    sectionLabel: { fontSize: 13, color: '#999', fontWeight: '600' },
+    percentText: { fontSize: 18, color: '#333', fontWeight: '700' },
+    progressBarBg: { height: 10, backgroundColor: '#F2F2F7', borderRadius: 5, overflow: 'hidden', marginTop: 4, marginBottom: 8 },
+    progressBarFill: { height: '100%', borderRadius: 5 },
+    progressDetailText: { fontSize: 12, color: '#CCC', textAlign: 'right' },
+
+    sectionHeader: { fontSize: 20, fontWeight: '700', color: '#1C1C1E' },
+    countBadge: { marginLeft: 8, backgroundColor: '#F2F2F7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
+    countText: { fontSize: 12, fontWeight: '700', color: '#999' },
+    sectionContainer: { marginTop: 10, paddingBottom: 40 },
+    planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+    planSectionTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: '#1C1C1E', marginLeft: 8 },
+
+    emptyContainer: { alignItems: 'center', paddingVertical: 40 },
+    emptyText: { color: '#CCC', fontSize: 15, fontWeight: '500' }
 });
 
 export default ProjectDetailModal;
