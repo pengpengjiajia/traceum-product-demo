@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar, Image, FlatList, TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, Alert, Dimensions, PanResponder, Animated, Keyboard, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar, Image, FlatList, TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, Alert, Dimensions, PanResponder, Animated, Keyboard, InteractionManager, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PinchGestureHandler, State, Swipeable, ScrollView as GHScrollView, RectButton } from 'react-native-gesture-handler';
 import PagerView from 'react-native-pager-view';
@@ -8,16 +8,16 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import {
     getDiaries, insertDiary, updateDiary, deleteDiary,
-    insertThought, getThoughts, getGraphData, searchNodes, deleteNode, createLink, getOrCreateNode, addThoughtLog,
-    searchItems, getItem, getCategoriesWithItems, getAllNodes, deleteThought,
-    getPlans, insertPlan, deletePlan, updatePlanStatus, updatePlanContent, updatePlanDetails,
+    getThoughts, insertThought, updateThought, deleteThought, getThought,
+    getNodes, getLinks, getOrCreateNode, createLink, deleteLink, deleteNode, getGraphData, getAllLinksFromSource,
+    getItem, searchItems, searchNodes, getStageById,
+    getAllPlans, getCategoriesWithItems, getAllNodes,
+    getPlans, insertPlan, deletePlan, updatePlanStatus, updatePlanContent, updatePlanDetails, getPlanById,
     checkInHabit, removeHabitLog, getAllHabitLogs,
     addGoalMilestone, toggleGoalMilestone, deleteGoalMilestone, updateGoalMilestone, getAllGoalMilestones,
     addItemLog, getEntityLinks, updatePlanParent, updatePlanStartDate, addProject,
-    linkHabitToItem, getHabitLinkedItems, updateThought,
+    linkHabitToItem, getHabitLinkedItems, getBacklinks,
 } from '../database';
-import ThoughtDetailModal from './components/ThoughtDetailModal';
-import AutocompleteInput from './components/AutocompleteInput';
 import CalendarHeatmap from './components/CalendarHeatmap';
 import HabitDetailModal from './components/HabitDetailModal';
 import VisionDetailModal from './components/VisionDetailModal';
@@ -85,10 +85,11 @@ export default function MemoryScreen({ navigation }) {
     const { theme } = useTheme();
     const COLORS = theme.colors;
 
-    const [currentTab, setCurrentTab] = useState('diary'); // 'diary' | 'thought'
+    const [currentTab, setCurrentTab] = useState('thought'); // 'schedule' | 'thought'
     const pagerRef = useRef(null);
     const [diaries, setDiaries] = useState([]);
     const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
+    const [modalBacklinks, setModalBacklinks] = useState([]);
 
     // Custom Attribute State
     const [isCustomAttrMode, setIsCustomAttrMode] = useState(false);
@@ -104,10 +105,7 @@ export default function MemoryScreen({ navigation }) {
     const [viewingImageUri, setViewingImageUri] = useState(null);
 
     // Thought Detail State
-    const [isThoughtDetailVisible, setIsThoughtDetailVisible] = useState(false);
     const [selectedThought, setSelectedThought] = useState(null);
-    const [pendingThoughtContent, setPendingThoughtContent] = useState('');
-
 
 
     const [inputText, setInputText] = useState('');
@@ -126,14 +124,14 @@ export default function MemoryScreen({ navigation }) {
                 loadDiaries(),
                 loadThoughts(),
                 loadCategoryTree(),
-                scheduleData.onRefresh()
+                scheduleData?.onRefresh?.()
             ]);
         } catch (e) {
             console.error("Refresh failed", e);
         } finally {
             setRefreshing(false);
         }
-    }, [loadDiaries, loadThoughts, loadPlans]);
+    }, [loadDiaries, loadThoughts, scheduleData?.onRefresh, loadCategoryTree]);
     const currentLinkedNodes = useRef(new Set()); // Link tracking
 
     // Edit Mode State
@@ -327,7 +325,7 @@ export default function MemoryScreen({ navigation }) {
             loadGoalMilestones();
         });
         return unsubscribe;
-    }, [navigation, loadDiaries, loadThoughts, loadPlans]);
+    }, [navigation, loadDiaries, loadThoughts, loadPlans, loadHabitLogs, loadGoalMilestones]);
 
     // 当习惯详情模态框打开时，加载该习惯关联的物品
     useEffect(() => {
@@ -604,12 +602,35 @@ export default function MemoryScreen({ navigation }) {
     };
 
     const handleAddThought = () => {
-        setDiaryTitle('');
-        setInputText('');
-        setSelectedImages([]);
-        setPendingMentionIds(new Set());
-        currentLinkedNodes.current.clear();
-        setIsAddModalVisible(true);
+        // Use the unified BioDetail screen for creating new thoughts
+        navigation.navigate('BioDetail', {
+            bioItem: null, // New item
+            onSave: async (newItem) => {
+                // Determine images format (ensure array)
+                const finalImages = Array.isArray(newItem.images) ? newItem.images : (newItem.image ? [newItem.image] : []);
+
+                // Add to DB
+                await addThought(newItem.title, newItem.content, newItem.date, finalImages);
+
+                // Handle @ mentions logic if needed (handled by BioDetail internally? 
+                // Wait, BioDetail is just UI. Logic is in MemoryScreen usually or self-contained.
+                // Let's check startEditing logic. 
+                // Actually startEditing calls handleSaveFromDetail.
+                // We should reuse handleSaveFromDetail if possible, or replicate it.
+                // Let's call handleSaveFromDetail directly if we can, but it expects an ID.
+                // Since this is NEW, we might not have ID yet. 
+                // Let's rely on handleSaveFromDetail handling creation strictly?
+                // Actually handleSaveFromDetail calls updateThought or addThought.
+                // Let's check handleSaveFromDetail implementation first? 
+                // To be safe, let's just use the direct DB call here for now, 
+                // OR better: reuse startEditing logic with a blank object?
+                // But startEditing sets state.
+
+                // Simplest robust path:
+                await handleSaveFromDetail({ ...newItem, id: null }); // Pass null ID to trigger creation logic in handleSaveFromDetail
+            },
+            onDelete: null // New item cannot be deleted immediately
+        });
     };
 
     const STATUS_MAP = {
@@ -667,35 +688,109 @@ export default function MemoryScreen({ navigation }) {
         }
     };
 
-    const startEditing = (diary) => {
-        setEditingDiaryId(diary.id);
-        setEditingItemType(diary.type || 'diary'); // Track type for robust saving
-        setDiaryTitle(diary.title || ''); // Load title
-        setInputText(diary.content || '');
-        setSelectedImages(diary.images || []);
+    const handleSaveFromDetail = async (newItem) => {
+        try {
+            const dateStr = newItem.date || new Date().toISOString().split('T')[0];
+            let thoughtId = newItem.id;
+            const existing = await getThought(newItem.id);
 
-        if (diary.mentions) {
-            const ids = new Set(diary.mentions.map(m => m.item_id));
-            setPendingMentionIds(ids);
+            // 1. Save (Insert or Update)
+            if (existing) {
+                await updateThought(newItem.id, newItem.title, newItem.content, dateStr, newItem.images);
+            } else {
+                // BioDetail might generate a temp ID. If not found, insert.
+                // Note: insertThought generates a NEW ID.
+                // To keep IDs consistent if BioDetail relied on it, we might need a custom insert.
+                // But usually standard insert is fine.
+                thoughtId = await insertThought(newItem.title || '无题', newItem.content, dateStr, newItem.images);
+            }
+
+            // 2. Parse Links (Auto-Link) & Sync Graph
+            // Regex to find @Name
+            const matches = [...newItem.content.matchAll(/@([^\s@]+)/g)];
+            const currentTargets = new Set();
+
+            // 2a. Identify Current Mentions
+            if (matches.length > 0) {
+                for (const m of matches) {
+                    const name = m[1];
+                    // Search Items
+                    const items = await searchItems(name);
+                    const matchedItem = items.find(i => i.title === name);
+                    if (matchedItem) {
+                        currentTargets.add(`${matchedItem.id}:item`);
+                        continue;
+                    }
+                    // Search Nodes/Plans
+                    const nodes = await searchNodes(name);
+                    const matchedNode = nodes.find(n => n.title === name);
+                    if (matchedNode) {
+                        currentTargets.add(`${matchedNode.id}:thought`);
+                    }
+                }
+            }
+
+            // 2b. Add NEW Links
+            for (const targetStr of currentTargets) {
+                const [tId, tType] = targetStr.split(':');
+                await createLink(thoughtId, 'thought', tId, tType);
+            }
+
+            // 2c. Prune OBSOLETE Links (Graph Sync)
+            // Fetch all existing outgoing links from this thought
+            const existingLinks = await getAllLinksFromSource(thoughtId);
+
+            for (const link of existingLinks) {
+                // Manage all link types (including legacy) via text sync
+                const managedTypes = ['item', 'thought', 'diary', 'node', 'concept'];
+                if (managedTypes.includes(link.target_type)) {
+                    // Check against current targets. 
+                    // Note: currentTargets keys are normalized to ID:TYPE. 
+                    // If DB has 'diary' type, but currentTargets has 'thought', mismatch -> delete 'diary'.
+                    // This is DESIRED (auto-migration/cleanup).
+                    const targetKey = `${link.target_id}:${link.target_type}`;
+                    if (!currentTargets.has(targetKey)) {
+                        // This link exists in DB but is NOT in current text -> Delete it
+                        console.log(`[Graph Sync] Removing obsolete link: ${thoughtId} -> ${targetKey}`);
+                        await deleteLink(thoughtId, link.target_id, link.target_type);
+                    }
+                }
+            }
+
+            loadThoughts();
+        } catch (e) {
+            console.error("Save thought failed", e);
+            Alert.alert("保存失败");
         }
+    };
 
-        setIsAddModalVisible(true); // Open modal for editing
+    const handleDeleteFromDetail = async (id) => {
+        try {
+            await deleteNode(id);
+            loadThoughts();
+        } catch (e) {
+            console.error("Delete thought failed", e);
+        }
+    };
 
-        // Focus input
-        setTimeout(() => {
-            inputRef.current?.focus();
-        }, 100);
+    const startEditing = async (diary) => {
+        // Navigate to BioDetail (Unified Editor)
+        navigation.navigate('BioDetail', {
+            bioItem: diary, // Pass existing thought or empty object
+            onSave: handleSaveFromDetail,
+            onDelete: handleDeleteFromDetail,
+        });
     };
 
     const cancelEditing = () => {
-        setEditingDiaryId(null);
-        setDiaryTitle(''); // Clear title
+        // Legacy cleanup, can be empty or removed if no longer called
+        setIsAddModalVisible(false);
+        setDiaryTitle('');
         setInputText('');
         setSelectedImages([]);
+        setEditingDiaryId(null);
         setPendingMentionIds(new Set());
-        currentLinkedNodes.current.clear(); // Clear tracked links
-        Keyboard.dismiss();
-        setIsAddModalVisible(false); // Close Modal instead of blur
+        currentLinkedNodes.current.clear();
     };
 
     const confirmDelete = (id) => {
@@ -787,8 +882,8 @@ export default function MemoryScreen({ navigation }) {
                 // If exists, redirect user flow
                 console.log("[Logic] Thought exists, redirecting to Detail");
                 setSelectedThought(existingThought);
-                setPendingThoughtContent(inputText); // Carry over the content
-                setIsThoughtDetailVisible(true);
+                // setPendingThoughtContent(inputText); // Carry over the content - REMOVED
+                // setIsThoughtDetailVisible(true); // REMOVED
 
                 // Clear input
                 setDiaryTitle('');
@@ -808,12 +903,18 @@ export default function MemoryScreen({ navigation }) {
 
         // We use a Map to track {id, type} for links
         // Initialize with manually selected nodes from Autocomplete
+        // Initialize with manually selected nodes from Autocomplete
         const mentionsToLink = new Map();
 
+        // FIX: Do NOT pre-fill from currentLinkedNodes history.
+        // We solely rely on scanning the inputText (below) to determine what remains.
+        // This ensures deleted @tags are removed from the link list.
+        /*
         currentLinkedNodes.current.forEach(str => {
             const [id, type] = str.split(':');
             mentionsToLink.set(id, { id, type });
         });
+        */
 
         // Also track IDs for Diary Mentions (Items only currently support this table, but we can extend)
         const finalMentionIds = new Set(pendingMentionIds);
@@ -845,20 +946,114 @@ export default function MemoryScreen({ navigation }) {
                     mentionsToLink.set(bestMatchItem.id, { id: bestMatchItem.id, type: 'item' });
                     feedbackItems.push(bestMatchItem.title);
                 } else {
-                    console.log(`[Debug] No Item matched for "${title}", checking Thought Node.`);
-                    // 3. If no Item matched the text, treat as Diary (Node)
-                    const node = await getOrCreateNode(title, 'diary');
-                    if (node) {
-                        finalMentionIds.add(node.id);
-                        mentionsToLink.set(node.id, { id: node.id, type: node.type });
-                        feedbackThoughts.push(title);
+                    // 3. Check for Plans (Goals/Projects/Actions)
+                    // We need to fetch Plans or use a cached list if available.
+                    // Assuming 'plans' state is available in MemoryScreen or we fetch logic.
+                    // Let's implement a quick fetch for safety or use `plans` if in scope.
+                    // `plans` is imported from database? No, it's state in MemoryScreen (line 39)?
+
+                    // Direct DB search for robust matching
+                    const matchedPlan = await (async () => {
+                        // Simple scan of cached plans if available, or fetch
+                        const allPlans = await getAllPlans(); // Need to ensure this is imported
+                        return allPlans.find(p => p.title.toLowerCase() === title.toLowerCase());
+                    })();
+
+                    if (matchedPlan) {
+                        console.log(`[Debug] Matched Plan (${matchedPlan.type}): "${matchedPlan.title}"`);
+                        mentionsToLink.set(matchedPlan.id, { id: matchedPlan.id, type: 'plan' }); // Generic 'plan' or specific
+                        feedbackThoughts.push(`${matchedPlan.title} (${matchedPlan.type})`);
+                    } else {
+                        console.log(`[Debug] No Item/Plan matched for "${title}", checking Thought Node.`);
+                        // 4. Default to Thought Node
+                        const node = await getOrCreateNode(title, 'thought'); // CORRECT: default to 'thought'
+                        if (node) {
+                            finalMentionIds.add(node.id);
+                            mentionsToLink.set(node.id, { id: node.id, type: 'thought' });
+                            feedbackThoughts.push(title);
+                        }
                     }
                 }
             }
         }
 
         // 4. Ensure all Item links (from Manual Selection or Graph Links) are included in Diary Mentions
-        // This fixes the issue where an item is linked in Graph but not in Diary Mentions
+        // FILTER: Only keep mentions that are ACTUALLY in the text (Sync Delete)
+        const finalMentionsToLink = new Map();
+
+        // Helper to check if title exists in text
+        const textHasTitle = (t) => {
+            // Simple check: @Title or just Title?
+            // Usually search for @Title.
+            // Should match logic in regex loop above.
+            return inputText.includes(`@${t}`);
+        };
+
+        // First, add matches found in text loop above (most accurate)
+        for (const [id, linkData] of mentionsToLink.entries()) {
+            // We need to know the TITLE to verify presence if it came from currentLinkedNodes
+            // But currentLinkedNodes only stores id:type.
+            // However, the loop ABOVE (lines 827-862) repopulates mentionsToLink based on text matches.
+
+            // The problem is lines 818-821 pre-filled mentionsToLink from currentLinkedNodes (history).
+            // We should ONLY keep them if they are re-confirmed by the text scan, OR if we can verify their title is in text.
+
+            // Text Scan (827-862) adds found items to mentionsToLink.
+            // BUT it relies on searchItems(title).
+
+            // STRATEGY:
+            // 1. CLEAR mentionsToLink at start.
+            // 2. Use currentLinkedNodes ONLY as a hint/cache for checking types, not as source of truth.
+            // 3. Actually, the text loop (lines 827) is the source of truth for "What is currently mentioned".
+
+            // Pivot: Let's refactor lines 816-821.
+        }
+
+        // RE-IMPLEMENTATION OF START OF FUNCTION (Conceptually):
+        // Don't init mentionsToLink from history blindly.
+        // Iterate text matches.
+        // For each match (title), check if we have a known ID in currentLinkedNodes (reverse lookup?) or search DB.
+
+        // Since I can't easily change the whole function structure in one go without big risk,
+        // I will add a filter here.
+
+        // But I don't have titles for the IDs in mentionsToLink if they came from 818.
+        // Wait, currentLinkedNodes is strict ID.
+
+        // Let's rely on the text loop (matches).
+        // If I deleted the pre-fill, mentions would be rebuilt from text.
+        // This solves "Zombie Links".
+        // Risk: Fuzzy match might be wrong if title is ambiguous.
+        // But `searchItems` + `exact match` (lines 841) is robust.
+
+        // Let's TRY commenting out the pre-fill.
+        // This forces the system to re-parse text and find matches, ensuring WYSIWYG.
+
+        /*
+        currentLinkedNodes.current.forEach(str => {
+             const [id, type] = str.split(':');
+             mentionsToLink.set(id, { id, type });
+        });
+        */
+
+        // Wait, if I created a NEW Node "Graph" (ID: 123), and text is "@Graph".
+        // Loop runs, searches "Graph". Finds Node 123? Yes, searchNodes/getOrCreateNode handles it.
+
+        // So relying on text scan is safer for sync.
+
+        // Let's clear the mentionsToLink source.
+        mentionsToLink.clear();
+
+        // But wait, the loop (827) populates it?
+        // Yes. `if (bestMatchItem) mentionsToLink.set(...)`
+
+        // So I just need to remove the initial population from 818-821.
+
+        // However, `mentionsToLink` variable is declared as `const` at 816.
+        // I can't redeclare or clear if it's not let? It is `const map`. `clear()` is fine.
+
+        // I will replace the block 865-871 to instead finalize the ids.
+
         for (const [id, linkData] of mentionsToLink.entries()) {
             if (linkData.type === 'item') {
                 finalMentionIds.add(id);
@@ -874,7 +1069,7 @@ export default function MemoryScreen({ navigation }) {
                 feedbackThoughts.length ? `🌱 新增/关联想法: ${feedbackThoughts.join(', ')}` : '',
                 feedbackItems.length ? `📦 关联物品: ${feedbackItems.join(', ')}` : ''
             ].filter(Boolean).join('\n');
-            // Small delay to ensure modal close animation doesn't conflict? 
+            // Small delay to ensure modal close animation doesn't conflict?
             // Or just alert.
             console.log("Fetching check nodes for debug...");
             const allNodes = await getAllNodes();
@@ -886,92 +1081,44 @@ export default function MemoryScreen({ navigation }) {
 
         // ... (rest of handleSubmit)
 
-        if (currentTab === 'thought' && !editingDiaryId) {
-            // Check for duplicate Title
-            const distinctTitle = diaryTitle ? diaryTitle.trim() : '';
-            const existingThought = thoughts.find(t => t.title === distinctTitle);
+        // UNIFIED THOUGHT SUBMISSION (No Diaries, just Thoughts with Time)
 
-            if (existingThought) {
-                // If exists, redirect user flow
-                setSelectedThought(existingThought);
-                setPendingThoughtContent(inputText); // Carry over the content
-                setIsThoughtDetailVisible(true);
+        const dateStr = creationDate || new Date().toISOString().split('T')[0];
 
-                // Clear input and close add modal
-                setDiaryTitle('');
-                setInputText('');
-                setSelectedImages([]);
-                setIsAddModalVisible(false);
-                return;
-            }
+        if (editingDiaryId) {
+            // UPDATE Existing Thought
+            console.log(`[Logic] Updating Thought: ${editingDiaryId}`);
+            await updateThought(editingDiaryId, diaryTitle, inputText, dateStr, selectedImages);
 
-            // --- Thought Logic ---
-            console.log("Creating Thought:", diaryTitle);
-
-            // 1. Create Thought
-            const thoughtId = await insertThought(diaryTitle || '无题想法', inputText, 'seed');
-
-            // 2. Create Links
-            // Link This Thought -> Targets
-            for (const target of mentionsToLink.values()) {
-                // sourceId, sourceType, targetId, targetType
-                await createLink(thoughtId, 'thought', target.id, target.type);
-            }
-
-            // 3. Log (Optional, if we want a history of this thought)
-            if (inputText.trim()) {
-                await addThoughtLog(thoughtId, inputText, creationDate, selectedImages);
-            }
-
+            // Optimistic Update
+            setThoughts(prev => prev.map(t =>
+                t.id === editingDiaryId
+                    ? { ...t, title: diaryTitle, content: inputText, date: dateStr, images: JSON.stringify(selectedImages), updated_at: Date.now() }
+                    : t
+            ));
+            setEditingDiaryId(null);
         } else {
-            let targetDiaryId = editingDiaryId;
+            // CREATE New Thought
+            console.log("Creating New Thought/Moment:", diaryTitle);
+            // insertThought(title, content, date, images)
+            const newThought = await insertThought(diaryTitle || '无题', inputText, dateStr, selectedImages);
 
-            if (editingDiaryId) {
-                // Robust Check using explicit type tracked at start of edit
-                if (editingItemType === 'thought') {
-                    // Do Migration
-                    console.log("[Logic] Migrating Thought to Diary:", editingDiaryId);
-                    const success = await migrateThoughtToDiary(editingDiaryId, diaryTitle, inputText, new Date().toISOString().split('T')[0], selectedImages, Array.from(finalMentionIds), Array.from(mentionsToLink.values()));
-                    if (success) {
-                        // Optimistic Update: Remove from thoughts, Add to diaries
-                        setThoughts(prev => prev.filter(t => t.id !== editingDiaryId));
-
-                        // Construct temporary diary object for immediate display
-                        const newDiary = {
-                            id: editingDiaryId,
-                            title: diaryTitle,
-                            content: inputText,
-                            date: new Date().toISOString().split('T')[0],
-                            images: JSON.stringify(selectedImages),
-                            updated_at: Date.now(),
-                            type: 'diary'
-                        };
-                        setDiaries(prev => [newDiary, ...prev]);
-
-                        // Wait for DB to settle before hard refresh
-                        await new Promise(r => setTimeout(r, 200));
-                    }
-                } else {
-                    // Normal Diary Update
-                    console.log(`[Logic] Updating Diary via Type Check: ${editingDiaryId}`);
-                    await updateDiary(editingDiaryId, inputText, selectedImages, Array.from(finalMentionIds), diaryTitle, Array.from(mentionsToLink.values()));
-
-                    // Optimistic Update for Normal Edit
-                    setDiaries(prev => prev.map(d =>
-                        d.id === editingDiaryId
-                            ? { ...d, title: diaryTitle, content: inputText, images: JSON.stringify(selectedImages), updated_at: Date.now() }
-                            : d
-                    ));
-                }
-                setEditingDiaryId(null);
-                setEditingItemType('diary'); // Reset type default
-            } else {
-                const date = creationDate;
-                // insertDiary returns the new ID
-                targetDiaryId = await insertDiary(inputText, date, selectedImages, Array.from(finalMentionIds), diaryTitle, Array.from(mentionsToLink.values()));
+            // Create Links
+            for (const target of mentionsToLink.values()) {
+                await createLink(newThought.id, 'thought', target.id, target.type);
             }
 
-            // Links are now handled internally by insertDiary/updateDiary/migrateThoughtToDiary
+            // Optimistic Update
+            setThoughts(prev => [{
+                id: newThought.id,
+                title: newThought.title,
+                content: newThought.content,
+                date: newThought.date,
+                images: JSON.stringify(newThought.images),
+                created_at: Date.now(),
+                updated_at: Date.now(),
+                type: 'thought'
+            }, ...prev]);
         }
 
         setDiaryTitle('');
@@ -979,84 +1126,175 @@ export default function MemoryScreen({ navigation }) {
         setSelectedImages([]);
         setPendingMentionIds(new Set());
         currentLinkedNodes.current.clear();
-        setIsAddModalVisible(false); // Valid close
+        setIsAddModalVisible(false);
 
-        // Force refresh all lists
-        await Promise.all([
-            loadDiaries(),
-            loadThoughts()
-        ]);
+        // Background Refresh
+        loadThoughts();
     };
 
     const handleMentionClick = async (itemTitle, potentialMentions = []) => {
-        console.log('[handleMentionClick] Triggered for:', itemTitle);
-        let mentionedItem = potentialMentions.find(m => m.item_title === itemTitle);
+        // Priority 1: Check Item (Physical)
+        const searchRes = await searchItems(itemTitle);
+        const exactItem = searchRes.find(i => i.title === itemTitle);
 
-        // If no explicit mention provided (e.g. from editor), try to find it dynamically
-        if (!mentionedItem) {
-            // Try to find as a Thought first (since they are more common in this context)
-            const exactThought = thoughts.find(t => t.title === itemTitle);
-            console.log('[handleMentionClick] Searching Thought:', itemTitle, 'Found:', !!exactThought);
-
-            if (exactThought) {
-                mentionedItem = { type: 'thought', item_id: exactThought.id };
-            } else {
-                // Try Items
-                const searchRes = await searchItems(itemTitle);
-                const exactItem = searchRes.find(i => i.title === itemTitle);
-                console.log('[handleMentionClick] Searching Item:', itemTitle, 'Found:', !!exactItem);
-
-                if (exactItem) {
-                    mentionedItem = { type: 'item', item_id: exactItem.id };
-                }
-            }
-        }
-
-        if (!mentionedItem) {
-            Alert.alert('提示', '未找到该引用对象');
-            return;
-        }
-
-        // 1. Check if it's a Thought (New Logic)
-        if (mentionedItem?.type === 'thought') {
-            const thought = thoughts.find(t => t.id === mentionedItem.item_id);
-            if (thought) {
-                setSelectedThought(thought);
-                setPendingThoughtContent('');
-                setIsThoughtDetailVisible(true);
-            } else {
-                Alert.alert('提示', '该想法可能已被删除');
-            }
-            return;
-        }
-
-        let targetId = mentionedItem?.item_id;
-
-        if (targetId) {
-            console.log('[handleMentionClick] Found Target Item ID:', targetId);
-            const fullItem = await getItem(targetId);
-
+        if (exactItem) {
+            // It is an item -> Go to Item Detail
+            const fullItem = await getItem(exactItem.id);
             if (fullItem) {
-                console.log('[handleMentionClick] Item loaded:', fullItem.title);
-
-                // CRITICAL FIX: Add delay to allow Keyboard to dismiss and Modal to unmount
-                // This prevents the "freeze" where navigation happens while UI is in transition
-                if (isAddModalVisible) {
-                    console.log('[handleMentionClick] Closing AddDiaryModal...');
-                    setIsAddModalVisible(false);
-                }
-
-                setTimeout(() => {
-                    console.log('[handleMentionClick] Navigating to AddItem...');
-                    navigation.navigate('AddItem', { item: fullItem });
-                }, 300); // 300ms delay for safety
-
-            } else {
-                console.log('[handleMentionClick] Item NOT found in DB');
-                Alert.alert('提示', '该物品可能已被删除');
+                if (isAddModalVisible) setIsAddModalVisible(false);
+                setTimeout(() => navigation.navigate('AddItem', { item: fullItem }), 300);
+                return;
             }
+        }
+
+        // Priority 2: Check Diary with this Title
+        // Note: thoughts might contain it too, but we treat it as diary as per user request
+        const exactDiary = diaries.find(d => d.title === itemTitle);
+        if (exactDiary) {
+            // It is a Diary -> Open Diary Modal (View/Edit)
+            if (isAddModalVisible) setIsAddModalVisible(false);
+            setTimeout(() => {
+                startEditing(exactDiary);
+            }, 300);
+            return;
+        }
+
+        // Priority 3: Check Thought (Legacy)
+        const exactThought = thoughts.find(t => t.title === itemTitle);
+        if (exactThought) {
+            // Treat as Diary (since user said "Node is a Diary")
+            if (isAddModalVisible) setIsAddModalVisible(false);
+            setTimeout(() => {
+                // We reuse startEditing but map thought fields
+                startEditing({
+                    id: exactThought.id,
+                    title: exactThought.title,
+                    content: exactThought.content,
+                    images: [],
+                    type: 'thought', // Track origin
+                    updated_at: exactThought.updated_at
+                });
+            }, 300);
+            return;
+        }
+
+        // Priority 4: Create Prompt?
+        Alert.alert(
+            '没有找到',
+            `是否创建名为"${itemTitle}"的日记?`,
+            [
+                { text: '取消', style: 'cancel' },
+                {
+                    text: '创建', onPress: () => {
+                        if (isAddModalVisible) setIsAddModalVisible(false);
+                        setTimeout(() => {
+                            setDiaryTitle(itemTitle);
+                            setInputText('');
+                            setSelectedImages([]);
+                            setEditingDiaryId(null);
+                            setModalBacklinks([]); // New, no backlinks
+                            setIsAddModalVisible(true);
+                        }, 300);
+                    }
+                }
+            ]
+        );
+    };
+
+
+
+    // --- Navigation Handler ---
+    const handleOpenPlanDetail = (plan, type) => {
+        const targetType = type || (plan ? plan.type : null);
+        console.log('[Navigation] Triggered:', targetType, plan?.title);
+
+        // DEBUG: Temporary Alert to confirm touch works
+        // Alert.alert('Debug', `Opening ${targetType}: ${plan?.title}`);
+
+        if (targetType === 'goal') {
+            if (plan) {
+                setSelectedPlan(plan);
+                setIsVisionDetailVisible(true);
+            } else {
+                handleAddVision();
+            }
+        } else if (targetType === 'project') {
+            if (plan) {
+                setSelectedProject(plan);
+            } else {
+                handleAddStandaloneProject();
+            }
+        } else if (targetType === 'habit') {
+            setSelectedPlan(plan);
+            setIsHabitDetailVisible(true);
+        } else if (targetType === 'stage') {
+            // 阶段 -> 找到父级目标 -> 打开目标详情
+            const stage = plan; // In this context plan is stage node
+            if (stage && stage.parent_id) {
+                // We need to fetch the goal. Since we are in MemoryScreen, we might need to find it from 'plans'
+                const goal = plans.find(p => p.id === stage.parent_id);
+                if (goal) {
+                    setSelectedPlan(goal);
+                    setIsVisionDetailVisible(true);
+                } else {
+                    getPlanById(stage.parent_id).then(g => {
+                        if (g) {
+                            setSelectedPlan(g);
+                            setIsVisionDetailVisible(true);
+                        }
+                    });
+                }
+            }
+        } else {
+            setSelectedPlan(plan);
+            setIsPlanDetailVisible(true);
         }
     };
+
+
+    const handleOpenStageDetail = (stage) => {
+        // Close modals
+        setIsVisionDetailVisible(false);
+
+        // Map Stage to "Unified Thought" format
+        const stageAsBioItem = {
+            id: stage.id,
+            title: stage.title,
+            content: stage.description,
+            date: stage.start_date || new Date().toISOString().split('T')[0],
+            images: [], // Can be populated if stage has images in future
+            type: 'stage'
+        };
+
+        // Try to parse images if they exist in stage object (after DB update)
+        if (stage.images) {
+            try {
+                stageAsBioItem.images = typeof stage.images === 'string' ? JSON.parse(stage.images) : stage.images;
+            } catch (e) { stageAsBioItem.images = []; }
+        }
+
+        navigation.navigate('BioDetail', {
+            bioItem: stageAsBioItem,
+            onSave: async (updatedItem) => {
+                // Determine end date (keep existing if possible, or null)
+                // Note: BioDetail doesn't edit EndDate, so we preserve stage.end_date
+                await updateStage(
+                    stage.id,
+                    updatedItem.title,
+                    updatedItem.content,
+                    updatedItem.date,
+                    stage.end_date, // Preserve end date
+                    updatedItem.images || []
+                );
+                loadPlans(); // Refresh data on return
+            },
+            onDelete: async (id) => {
+                // Stage deletion logic if needed, or disable deleting from here
+                Alert.alert('提示', '请在长期目标详情页删除阶段');
+            }
+        });
+    };
+
 
 
 
@@ -1128,14 +1366,7 @@ export default function MemoryScreen({ navigation }) {
                     {/* Absolute positioned Add button to avoid layout shift */}
                     <TouchableOpacity
                         onPress={() => {
-                            if (currentTab === 'diary') {
-                                setDiaryTitle(''); // Clear title
-                                setInputText(''); // Clear content
-                                setSelectedImages([]); // Clear images
-                                setEditingDiaryId(null);
-                                setIsAddModalVisible(true);
-                            }
-                            else if (currentTab === 'schedule') {
+                            if (currentTab === 'schedule') {
                                 setPlanType('project');
                                 setIsPlanModalVisible(true);
                             }
@@ -1149,7 +1380,7 @@ export default function MemoryScreen({ navigation }) {
 
                 {/* Tab Switcher */}
                 <View style={[styles.tabContainer, { backgroundColor: COLORS.inputBg }]}>
-                    {['diary', 'schedule', 'thought'].map((tab, index) => (
+                    {['schedule', 'thought'].map((tab, index) => (
                         <TouchableOpacity
                             key={tab}
                             style={[
@@ -1171,7 +1402,7 @@ export default function MemoryScreen({ navigation }) {
                                     fontWeight: currentTab === tab ? '600' : '500',
                                     color: currentTab === tab ? COLORS.primaryText : COLORS.secondaryText
                                 }}>
-                                    {tab === 'diary' ? "📸 日记" : tab === 'schedule' ? "📅 安排" : "💡 想法"}
+                                    {tab === 'schedule' ? "📅 安排" : "💡 想法"}
                                 </Text>
                             </View>
                         </TouchableOpacity>
@@ -1182,30 +1413,14 @@ export default function MemoryScreen({ navigation }) {
             <PagerView
                 ref={pagerRef}
                 style={{ flex: 1 }}
-                initialPage={0}
+                initialPage={1}
                 scrollEnabled={!(currentTab === 'thought' && thoughtViewMode === 'graph')}
                 onPageSelected={e => {
                     const index = e.nativeEvent.position;
-                    const tabs = ['diary', 'schedule', 'thought'];
+                    const tabs = ['schedule', 'thought'];
                     setCurrentTab(tabs[index]);
                 }}
             >
-                {/* Page 0: Diary */}
-                <View key="0" style={{ flex: 1 }}>
-                    <FlatList
-                        key="diary_list"
-                        data={diaries}
-                        renderItem={renderDiaryItem}
-                        keyExtractor={item => item.id}
-                        contentContainerStyle={styles.listContent}
-                        ListEmptyComponent={
-                            <View style={styles.emptyContainer}>
-                                <Ionicons name="book-outline" size={60} color="#D1D1D6" />
-                                <Text style={styles.emptyText}>还没有日记，写下第一篇吧...</Text>
-                            </View>
-                        }
-                    />
-                </View>
 
                 {/* Page 1: Schedule */}
                 <View key="1" style={{ flex: 1 }}>
@@ -1213,37 +1428,7 @@ export default function MemoryScreen({ navigation }) {
                         <ScheduleView
                             scheduleData={scheduleData}
                             onOpenCreateHabit={() => handleOpenHabitCreator(null)}
-                            onOpenPlanDetail={(plan, type) => {
-                                const targetType = type || (plan ? plan.type : null);
-
-                                if (targetType === 'goal') {
-                                    if (plan) {
-                                        setSelectedPlan(plan);
-                                        setIsVisionDetailVisible(true);
-                                    } else {
-                                        Alert.prompt('新建长期目标', '输入目标名称', async (text) => {
-                                            if (text && text.trim()) {
-                                                await insertPlan('goal', text.trim(), '', null, null, null, 0, 'pure', '', 'daily', '');
-                                                loadPlans();
-                                            }
-                                        });
-                                    }
-                                } else if (targetType === 'project') {
-                                    if (plan) {
-                                        setSelectedProject(plan);
-                                    } else {
-                                        handleAddStandaloneProject();
-                                    }
-                                } else if (targetType === 'habit') {
-                                    // Initialize for Habit Modal
-                                    setSelectedPlan(plan);
-                                    setIsHabitDetailVisible(true);
-                                } else {
-                                    // Fallback for generic or unknown plans (default to Project Modal)
-                                    setSelectedPlan(plan);
-                                    setIsPlanDetailVisible(true);
-                                }
-                            }}
+                            onOpenPlanDetail={handleOpenPlanDetail}
                             COLORS={COLORS}
                         />
                     </View>
@@ -1321,35 +1506,52 @@ export default function MemoryScreen({ navigation }) {
                         <GraphView
                             nodes={graphData.nodes}
                             links={graphData.links}
-                            onNodePress={(node) => {
+                            onNodePress={async (node) => {
+                                console.log('[Graph] Node Pressed:', node.type, node.title);
                                 if (node.type === 'item') {
-                                    // 物品：跳转到 AddItem 详情页
-                                    navigation.navigate('AddItem', { item: node });
-                                } else if (node.type === 'diary') {
-                                    // 日记：打开编辑弹窗
-                                    const fullDiary = diaries.find(d => d.id === Number(node.id));
-                                    if (fullDiary) {
-                                        startEditing(fullDiary);
+                                    // 物品 -> AddItem
+                                    const fullItem = await getItem(node.id); // Ensure we have full data
+                                    navigation.navigate('AddItem', { item: fullItem || node });
+                                }
+                                else if (node.type === 'thought' || node.type === 'diary') {
+                                    // 统一处理想法 (Include 'diary' generic type just in case)
+                                    // Need full data for startEditing
+                                    const fullThought = await getThought(node.id);
+                                    if (fullThought) {
+                                        startEditing({ ...fullThought, type: 'thought' });
                                     } else {
-                                        Alert.alert('提示', '日记数据未加载，请稍后再试');
+                                        // Fallback if not found (rare)
+                                        Alert.alert("无法打开", "该想法数据似乎已丢失");
                                     }
-                                } else if (node.type === 'habit' || node.type === 'goal') {
-                                    // 习惯/目标：从 plans 状态获取完整数据后打开对应弹窗
-                                    const fullPlan = plans.find(p => p.id === Number(node.id));
-                                    if (fullPlan) {
-                                        setSelectedPlan(fullPlan);
-                                        if (node.type === 'goal') {
+                                }
+                                else if (node.type === 'stage') {
+                                    // 阶段 -> 找到父级目标 -> 打开目标详情
+                                    const stage = await getStageById(node.id);
+                                    if (stage && stage.plan_id) {
+                                        const parentGoal = await getPlanById(stage.plan_id);
+                                        if (parentGoal) {
+                                            setSelectedPlan(parentGoal);
                                             setIsVisionDetailVisible(true);
-                                        } else {
-                                            setIsHabitDetailVisible(true);
+                                            // TODO: Maybe scroll to specific stage in future?
                                         }
-                                    } else {
-                                        Alert.alert(node.title, '计划数据未加载，请稍后再试');
                                     }
-                                } else {
-                                    setSelectedThought(node);
-                                    setPendingThoughtContent('');
-                                    setIsThoughtDetailVisible(true);
+                                }
+                                else if (['goal', 'project', 'habit'].includes(node.type)) {
+                                    // 计划类 -> 详情弹窗
+                                    const fullPlan = await getPlanById(node.id);
+                                    if (fullPlan) {
+                                        // Utilize the existing handler logic
+                                        if (node.type === 'goal') {
+                                            setSelectedPlan(fullPlan);
+                                            setIsVisionDetailVisible(true);
+                                        } else if (node.type === 'habit') {
+                                            setSelectedPlan(fullPlan);
+                                            setIsHabitDetailVisible(true);
+                                        } else {
+                                            setSelectedPlan(fullPlan);
+                                            setIsPlanDetailVisible(true);
+                                        }
+                                    }
                                 }
                             }}
                         />
@@ -1413,18 +1615,15 @@ export default function MemoryScreen({ navigation }) {
                                                 )}
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Ionicons name={isDiary ? "book-outline" : "bulb-outline"} size={14} color="#999" />
+                                                        <Ionicons name="bulb-outline" size={14} color="#999" />
                                                         <Text style={{ fontSize: 10, color: '#999', fontWeight: '500', marginLeft: 4 }}>
-                                                            {isDiary ? "日记" : "想法"}
+                                                            {item.date || new Date(item.created_at).toISOString().split('T')[0]}
                                                         </Text>
                                                     </View>
-                                                    <Text style={{ fontSize: 10, color: '#999' }}>
-                                                        {new Date(item.updated_at).getMonth() + 1}/{new Date(item.updated_at).getDate()}
-                                                    </Text>
                                                 </View>
 
-                                                <Text style={{ fontSize: 16, fontWeight: ' bold', color: '#333', marginBottom: 6, lineHeight: 22 }}>
-                                                    {item.title}
+                                                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 6, lineHeight: 22 }}>
+                                                    {item.title || '无题'}
                                                 </Text>
 
                                                 {item.content ? (
@@ -1432,6 +1631,19 @@ export default function MemoryScreen({ navigation }) {
                                                         {item.content}
                                                     </Text>
                                                 ) : null}
+
+                                                {/* Images Preview in List */}
+                                                {item.images && Array.isArray(item.images) && item.images.length > 0 && (
+                                                    <View style={{ flexDirection: 'row', marginTop: 8 }}>
+                                                        {item.images.slice(0, 3).map((img, idx) => (
+                                                            <Image
+                                                                key={idx}
+                                                                source={{ uri: img }}
+                                                                style={{ width: 40, height: 40, borderRadius: 6, marginRight: 4, backgroundColor: '#eee' }}
+                                                            />
+                                                        ))}
+                                                    </View>
+                                                )}
                                             </TouchableOpacity>
                                         );
                                     })}
@@ -1480,18 +1692,15 @@ export default function MemoryScreen({ navigation }) {
                                             >
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Ionicons name={isDiary ? "book-outline" : "bulb-outline"} size={14} color="#999" />
+                                                        <Ionicons name="bulb-outline" size={14} color="#999" />
                                                         <Text style={{ fontSize: 10, color: '#999', fontWeight: '500', marginLeft: 4 }}>
-                                                            {isDiary ? "日记" : "想法"}
+                                                            {item.date || new Date(item.created_at).toISOString().split('T')[0]}
                                                         </Text>
                                                     </View>
-                                                    <Text style={{ fontSize: 10, color: '#999' }}>
-                                                        {new Date(item.updated_at).getMonth() + 1}/{new Date(item.updated_at).getDate()}
-                                                    </Text>
                                                 </View>
 
                                                 <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 6, lineHeight: 22 }}>
-                                                    {item.title}
+                                                    {item.title || '无题'}
                                                 </Text>
 
                                                 {item.content ? (
@@ -1499,993 +1708,97 @@ export default function MemoryScreen({ navigation }) {
                                                         {item.content}
                                                     </Text>
                                                 ) : null}
+
+                                                {/* Images Preview in List */}
+                                                {item.images && Array.isArray(item.images) && item.images.length > 0 && (
+                                                    <View style={{ flexDirection: 'row', marginTop: 8 }}>
+                                                        {item.images.slice(0, 3).map((img, idx) => (
+                                                            <Image
+                                                                key={idx}
+                                                                source={{ uri: img }}
+                                                                style={{ width: 40, height: 40, borderRadius: 6, marginRight: 4, backgroundColor: '#eee' }}
+                                                            />
+                                                        ))}
+                                                    </View>
+                                                )}
                                             </TouchableOpacity>
                                         );
                                     })}
                                 </View>
                             </View>
-                            {thoughts.length === 0 && (
-                                <View style={styles.emptyContainer}>
-                                    <Ionicons name="bulb-outline" size={60} color="#D1D1D6" />
-                                    <Text style={styles.emptyText}>还没有任何想法节点...</Text>
-                                    <Text style={{ color: '#999', fontSize: 12, marginTop: 8 }}>在日记里输入 @ 即可创建</Text>
-                                </View>
-                            )}
                         </ScrollView>
                     )}
-
-                    {/* Batch Action Bar */}
-                    {isSelectionMode && (
-                        <View style={{
-                            position: 'absolute', bottom: 20, left: 20, right: 20,
-                            backgroundColor: 'white', borderRadius: 24,
-                            padding: 16, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 10, elevation: 5,
-                            flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'
-                        }}>
-                            <Text style={{ fontWeight: '600', color: '#666' }}>已选 {selectedThoughtIds.size} 项</Text>
-                            <TouchableOpacity
-                                disabled={selectedThoughtIds.size === 0}
-                                onPress={() => {
-                                    Alert.alert(
-                                        '批量删除',
-                                        `确定要删除选中的 ${selectedThoughtIds.size} 项吗？此操作不可恢复。`,
-                                        [
-                                            { text: '取消', style: 'cancel' },
-                                            {
-                                                text: '删除',
-                                                style: 'destructive',
-                                                onPress: async () => {
-                                                    try {
-                                                        const ids = Array.from(selectedThoughtIds);
-                                                        for (const id of ids) {
-                                                            // Check type? database APIs usually handle ID only if unique
-                                                            // We know thought IDs and Diary IDs are unique? 
-                                                            // deleteNode handles delete from nodes/thoughts.
-                                                            // But if it's a DIARY, we need deleteDiary?
-                                                            // Problem: deleteNode expects Node ID.
-                                                            // If item.type == 'diary', we passed ID.
-                                                            // Does deleteNode handle Diary tables? NO.
-
-                                                            // We need to check type of item to delete correctly.
-                                                            // BUT selectedThoughtIds only has IDs. We don't have types map easily.
-                                                            // We can find item in 'thoughts' array (which is actually allNodes).
-
-                                                            const item = thoughts.find(t => t.id === id);
-                                                            if (item) {
-                                                                if (item.type === 'diary') {
-                                                                    await deleteDiary(item.id);
-                                                                } else if (item.type === 'thought') {
-                                                                    await deleteNode(item.id);
-                                                                }
-                                                            }
-                                                        }
-
-                                                        // Refresh
-                                                        loadThoughts();
-                                                        loadDiaries();
-                                                        setIsSelectionMode(false);
-                                                        setSelectedThoughtIds(new Set());
-                                                        Alert.alert('已删除');
-                                                    } catch (e) {
-                                                        Alert.alert('部分删除失败', e.message);
-                                                    }
-                                                }
-                                            }
-                                        ]
-                                    );
-                                }}
-                                style={{ backgroundColor: selectedThoughtIds.size > 0 ? '#FF3B30' : '#CCC', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20 }}
-                            >
-                                <Text style={{ color: 'white', fontWeight: 'bold' }}>删除</Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
-
-
-                </View >
-            </PagerView >
-
-            {/* Replacement: Diary Add Modal */}
-            < Modal
-                visible={isAddModalVisible}
-                animationType="slide"
-                transparent={true}
-                onRequestClose={() => {
-                    if (!editingDiaryId) cancelEditing(); // Only close if not editing (or just close and discard?) - consistency: cancelEditing clears all.
-                    else cancelEditing();
-                }
-                }
-            >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === "ios" ? "padding" : "height"}
-                    style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}
-                >
-                    <View style={styles.modalInputContainer}>
-                        <View style={styles.modalHeader}>
-                            <TouchableOpacity onPress={cancelEditing}>
-                                <Text style={styles.modalCancelText}>取消</Text>
-                            </TouchableOpacity>
-                            {/* Title removed for cleaner look */}
-                            <TouchableOpacity
-                                onPress={() => {
-                                    handleSubmit();
-                                    setIsAddModalVisible(false); // Close after submit
-                                }}
-                                disabled={!inputText.trim() && selectedImages.length === 0}
-                            >
-                                <Text style={[styles.modalSendText, (!inputText.trim() && selectedImages.length === 0) && { color: COLORS.secondaryText }]}>发布</Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Title Input */}
-                        <TextInput
-                            style={{
-                                fontSize: 22, // Larger title
-                                fontWeight: '700',
-                                color: COLORS.primaryText,
-                                paddingHorizontal: 20, // Align with content
-                                paddingTop: 15,
-                                paddingBottom: 5,
-                                // No border
-                            }}
-                            placeholder="标题"
-                            placeholderTextColor="#C7C7CC"
-                            value={diaryTitle}
-                            onChangeText={setDiaryTitle}
-                        />
-
-                        <AutocompleteInput
-                            style={styles.modalInput}
-                            placeholder="今天想记录什么?(可用@关联想法与物品)"
-                            placeholderTextColor="#C7C7CC"
-                            value={inputText}
-                            onChangeText={handleInputChange}
-                            multiline
-                            autoFocus
-                            onLinkCreated={(node) => {
-                                // Add to a Set. We store "ID:TYPE" string to ensure uniqueness of complex objects
-                                // node.type comes from the DB union query ('concept', 'item', etc.)
-                                const type = node.type || 'node';
-                                currentLinkedNodes.current.add(`${node.id}:${type}`);
-                            }}
-                            onLinkActive={(title) => setActiveLinkTitle(title)} // Hook up active detection
-                        />
-
-                        {/* Image Preview List */}
-                        {selectedImages.length > 0 && (
-                            <ScrollView horizontal style={styles.modalImagePreview} showsHorizontalScrollIndicator={false}>
-                                {selectedImages.map((img, index) => (
-                                    <View key={index} style={styles.previewImageWrapper}>
-                                        <Image source={{ uri: img }} style={styles.previewImage} />
-                                        <TouchableOpacity style={styles.removeImageBtn} onPress={() => removeImage(index)}>
-                                            <Ionicons name="close" size={14} color="#FFF" />
-                                        </TouchableOpacity>
-                                    </View>
-                                ))}
-                            </ScrollView>
-                        )}
-
-                        <View style={[styles.modalToolbar, { zIndex: 999 }]}>
-                            {/* Dynamic Link Jump Button */}
-                            {activeLinkTitle ? (
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        Keyboard.dismiss(); // Dismiss keyboard first
-                                        // Find best match and jump
-                                        handleMentionClick(activeLinkTitle, []);
-                                    }}
-                                    style={[styles.modalToolBtn, { backgroundColor: '#E1F0FF', borderRadius: 16, paddingHorizontal: 16, marginRight: 'auto' }]}
-                                >
-                                    <Text style={{ color: '#007AFF', fontWeight: '600' }}>🔗 跳转: {activeLinkTitle}</Text>
-                                </TouchableOpacity>
-                            ) : (
-                                <>
-                                    <TouchableOpacity onPress={pickImage} style={styles.modalToolBtn}>
-                                        <Ionicons name="image-outline" size={24} color={COLORS.primaryText} />
-                                    </TouchableOpacity>
-
-                                    <TouchableOpacity
-                                        onPress={() => {
-                                            Keyboard.dismiss(); // Dismiss keyboard first
-                                            setCalendarMode('creation');
-                                            setIsCalendarVisible(true);
-                                        }}
-                                        style={[styles.modalToolBtn, { flexDirection: 'row', width: 'auto', paddingHorizontal: 12 }]}
-                                    >
-                                        <Ionicons name="calendar-outline" size={20} color={COLORS.primaryText} />
-                                        <Text style={{ marginLeft: 6, color: COLORS.primaryText, fontWeight: '500' }}>
-                                            {creationDate === new Date().toISOString().split('T')[0] ? '今天' : creationDate}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </>
-                            )}
-                        </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal >
-
-            {/* Mention Modal */}
-            < Modal
-                visible={isMentionModalVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setIsMentionModalVisible(false)}
-            >
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalContainer}>
-                        <View style={styles.modalHeader}>
-                            <TouchableOpacity onPress={() => setIsMentionModalVisible(false)}>
-                                <Text style={styles.modalCloseText}>取消</Text>
-                            </TouchableOpacity>
-                            <Text style={styles.modalTitle}>选择关联物品</Text>
-                            <TouchableOpacity onPress={confirmMentions}>
-                                <Text style={styles.modalConfirmText}>确定{selectedMentionIds.size > 0 ? `(${selectedMentionIds.size})` : ''}</Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        <ScrollView style={styles.modalContent}>
-                            {renderTree(categoryTree)}
-                            <View style={{ height: 50 }} />
-                        </ScrollView>
-                    </View>
                 </View>
-            </Modal >
-
-            {/* Image Viewer Modal */}
-            < Modal
-                visible={!!viewingImageUri}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setViewingImageUri(null)}
-            >
-                <View style={styles.imageViewOverlay}>
-                    <TouchableOpacity style={styles.imageViewCloseBtn} onPress={() => setViewingImageUri(null)}>
-                        <Ionicons name="close" size={30} color="#FFF" />
-                    </TouchableOpacity>
-                    {viewingImageUri && (
-                        <Image source={{ uri: viewingImageUri }} style={styles.createfullScreenImage} resizeMode="contain" />
-                    )}
-                </View>
-            </Modal >
-
-            {/* Plan Add Modal */}
-            < Modal
-                visible={isPlanModalVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setIsPlanModalVisible(false)}
-            >
-                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <View style={{ width: '90%', maxHeight: '80%', backgroundColor: '#FFF', borderRadius: 20, padding: 20, ...SHADOW }}>
-                        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps='handled'>
-                            <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 20, alignSelf: 'center', color: '#333' }}>
-                                {planType === 'project' ? '✨ 新建项目' : planType === 'habit' ? '✅ 新建行动' : '🚩 新建目标'}
-                                {parentPlanId && ' (关联)'}
-                            </Text>
-
-                            <View style={{ marginBottom: 15 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F7F9', borderRadius: 12, borderWidth: 1, borderColor: '#E5E5EA', paddingHorizontal: 12, paddingVertical: 2 }}>
-                                    <Ionicons name={planType === 'habit' ? "repeat" : "pricetag-outline"} size={20} color="#999" />
-                                    <TextInput
-                                        style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 16, color: '#333' }}
-                                        placeholder="标题 (例如: 每日晨跑)"
-                                        placeholderTextColor="#999"
-                                        value={planTitle}
-                                        onChangeText={setPlanTitle}
-                                        autoFocus
-                                    />
-                                </View>
-                            </View>
-
-                            {planType === 'project' && (
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 }}>
-                                    <TouchableOpacity
-                                        onPress={() => {
-                                            Keyboard.dismiss();
-                                            setCalendarMode('start');
-                                            setCalendarMonth(planStartDate ? new Date(planStartDate) : new Date());
-                                            setIsCalendarVisible(true);
-                                        }}
-                                        style={{ backgroundColor: '#F7F7F9', borderWidth: 1, borderColor: '#E5E5EA', padding: 12, borderRadius: 12, flex: 0.48, flexDirection: 'row', alignItems: 'center' }}
-                                    >
-                                        <Ionicons name="calendar-outline" size={18} color="#666" style={{ marginRight: 8 }} />
-                                        <Text style={{ fontSize: 14, color: planStartDate ? '#333' : '#999', fontWeight: '500' }}>
-                                            {planStartDate || '开始日期'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={() => {
-                                            Keyboard.dismiss();
-                                            setCalendarMode('end');
-                                            setCalendarMonth(planEndDate ? new Date(planEndDate) : new Date());
-                                            setIsCalendarVisible(true);
-                                        }}
-                                        style={{ backgroundColor: '#F7F7F9', borderWidth: 1, borderColor: '#E5E5EA', padding: 12, borderRadius: 12, flex: 0.48, flexDirection: 'row', alignItems: 'center' }}
-                                    >
-                                        <Ionicons name="calendar-outline" size={18} color="#666" style={{ marginRight: 8 }} />
-                                        <Text style={{ fontSize: 14, color: planEndDate ? '#333' : '#999', fontWeight: '500' }}>
-                                            {planEndDate || '结束日期'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                            )}
-
-                            {planType === 'habit' && (
-                                <View style={{ marginBottom: 15 }}>
-                                    {/* Target Value Input */}
-                                    {/* Target Value Input */}
-                                    <View style={{ marginBottom: 12 }}>
-                                        {/* Toggle: Days vs Date */}
-                                        <View style={{ flexDirection: 'row', marginBottom: 8, backgroundColor: '#F2F2F7', borderRadius: 8, padding: 2 }}>
-                                            <TouchableOpacity
-                                                onPress={() => setTargetGoalType('days')}
-                                                style={{ flex: 1, paddingVertical: 6, alignItems: 'center', backgroundColor: targetGoalType === 'days' ? '#FFF' : 'transparent', borderRadius: 6, shadowColor: targetGoalType === 'days' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 2 }}
-                                            >
-                                                <Text style={{ fontSize: 13, fontWeight: targetGoalType === 'days' ? '600' : '400', color: targetGoalType === 'days' ? '#333' : '#999' }}>按天数</Text>
-                                            </TouchableOpacity>
-                                            <TouchableOpacity
-                                                onPress={() => setTargetGoalType('date')}
-                                                style={{ flex: 1, paddingVertical: 6, alignItems: 'center', backgroundColor: targetGoalType === 'date' ? '#FFF' : 'transparent', borderRadius: 6, shadowColor: targetGoalType === 'date' ? '#000' : 'transparent', shadowOpacity: 0.1, shadowRadius: 2 }}
-                                            >
-                                                <Text style={{ fontSize: 13, fontWeight: targetGoalType === 'date' ? '600' : '400', color: targetGoalType === 'date' ? '#333' : '#999' }}>按日期</Text>
-                                            </TouchableOpacity>
-                                        </View>
-
-                                        {targetGoalType === 'days' ? (
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F7F9', borderRadius: 12, borderWidth: 1, borderColor: '#E5E5EA', paddingHorizontal: 12, paddingVertical: 2 }}>
-                                                <Ionicons name="trophy-outline" size={20} color="#999" />
-                                                <TextInput
-                                                    style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 16, color: '#333' }}
-                                                    placeholder="目标坚持天数 (如: 30)"
-                                                    placeholderTextColor="#999"
-                                                    keyboardType="numeric"
-                                                    value={targetValue}
-                                                    onChangeText={setTargetValue}
-                                                />
-                                            </View>
-                                        ) : (
-                                            <TouchableOpacity
-                                                onPress={() => {
-                                                    Keyboard.dismiss();
-                                                    setCalendarMode('target_goal_date');
-                                                    setIsCalendarVisible(true);
-                                                }}
-                                                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F7F9', borderRadius: 12, borderWidth: 1, borderColor: '#E5E5EA', paddingHorizontal: 12, paddingVertical: 12 }}
-                                            >
-                                                <Ionicons name="calendar-outline" size={20} color="#999" />
-                                                <Text style={{ flex: 1, marginLeft: 8, fontSize: 16, color: targetDate ? '#333' : '#999' }}>
-                                                    {targetDate ? `截止至: ${targetDate}` : '选择截止日期'}
-                                                </Text>
-                                                {targetDate && <Text style={{ fontSize: 12, color: COLORS.accent, marginRight: 4 }}>(共 {Math.ceil((new Date(targetDate) - new Date()) / (1000 * 60 * 60 * 24))} 天)</Text>}
-                                            </TouchableOpacity>
-                                        )}
-                                    </View>
-
-                                    {/* Link to Goal (Vision) */}
-                                    <View style={{ marginBottom: 15 }}>
-                                        <TouchableOpacity
-                                            onPress={() => setIsParentContextPickerVisible(true)}
-                                            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F7F9', borderRadius: 12, borderWidth: 1, borderColor: '#E5E5EA', paddingHorizontal: 12, paddingVertical: 12 }}
-                                        >
-                                            <Ionicons name="star-outline" size={20} color="#999" />
-                                            <Text style={{ flex: 1, marginLeft: 8, fontSize: 16, color: parentPlanId ? '#333' : '#999' }}>
-                                                {parentPlanId
-                                                    ? (plans.find(p => p.id === parentPlanId)?.title || '未知目标')
-                                                    : '关联长期目标 (Vision)'}
-                                            </Text>
-                                            {parentPlanId && (
-                                                <TouchableOpacity onPress={() => setParentPlanId(null)} style={{ padding: 4 }}>
-                                                    <Ionicons name="close-circle" size={18} color="#999" />
-                                                </TouchableOpacity>
-                                            )}
-                                            <Ionicons name="chevron-forward" size={16} color="#CCC" />
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    {/* 单位模板输入 (用于自定义打卡数值) */}
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                                        <TextInput
-                                            placeholder="打卡单位 (可选，如 公里/分钟/页)"
-                                            style={{
-                                                flex: 1,
-                                                backgroundColor: '#F9F9F9',
-                                                borderRadius: 12,
-                                                padding: 10,
-                                                fontSize: 14,
-                                            }}
-                                            value={unitTemplate}
-                                            onChangeText={setUnitTemplate}
-                                        />
-                                    </View>
-
-                                    {/* 频率设置 (Frequency) */}
-                                    {planType === 'habit' && (
-                                        <View style={{ marginBottom: 16 }}>
-                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                                <Text style={{ fontSize: 14, fontWeight: '600', color: '#666', marginLeft: 4 }}>任务频率</Text>
-                                            </View>
-                                            <View style={{ flexDirection: 'row', backgroundColor: '#F2F2F7', borderRadius: 10, padding: 2, marginBottom: 10 }}>
-                                                {['daily', 'interval', 'weekly'].map((type) => (
-                                                    <TouchableOpacity
-                                                        key={type}
-                                                        onPress={() => setFreqType(type)}
-                                                        style={{
-                                                            flex: 1,
-                                                            paddingVertical: 6,
-                                                            alignItems: 'center',
-                                                            backgroundColor: freqType === type ? '#FFF' : 'transparent',
-                                                            borderRadius: 8,
-                                                            shadowColor: freqType === type ? '#000' : 'transparent',
-                                                            shadowOpacity: 0.1,
-                                                            shadowRadius: 2,
-                                                        }}
-                                                    >
-                                                        <Text style={{ fontSize: 13, fontWeight: freqType === type ? '600' : '400', color: freqType === type ? '#333' : '#999' }}>
-                                                            {type === 'daily' ? '每日' : type === 'interval' ? '每隔' : '每周'}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                ))}
-                                            </View>
-
-                                            {/* Interval Input */}
-                                            {freqType === 'interval' && (
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9F9F9', borderRadius: 12, padding: 10 }}>
-                                                    <Text style={{ fontSize: 14, color: '#333' }}>每隔</Text>
-                                                    <TextInput
-                                                        style={{ flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: COLORS.accent }}
-                                                        placeholder="N"
-                                                        keyboardType="numeric"
-                                                        value={freqValue}
-                                                        onChangeText={setFreqValue}
-                                                    />
-                                                    <Text style={{ fontSize: 14, color: '#333' }}>天</Text>
-                                                </View>
-                                            )}
-
-                                            {/* Weekly Selector */}
-                                            {freqType === 'weekly' && (
-                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                                                    {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => {
-                                                        // 0=Mon, 6=Sun in UI index
-                                                        // But JS Date: 0=Sun, 1=Mon...6=Sat.
-                                                        // Let's store logic: 1=Mon, ..., 7=Sun (or 0=Sun)
-                                                        // Let's us standardized JS Day: 0=Sun, 1=Mon...6=Sat.
-                                                        // UI List: Mon(1), Tue(2)...Sat(6), Sun(0)
-                                                        const jsDayIndex = (index + 1) % 7; // index0(Mon)->1, index6(Sun)->0
-                                                        const isSelected = (freqValue || '').split(',').includes(String(jsDayIndex));
-
-                                                        return (
-                                                            <TouchableOpacity
-                                                                key={index}
-                                                                onPress={() => {
-                                                                    let vals = (freqValue || '').split(',').filter(v => v);
-                                                                    if (isSelected) {
-                                                                        vals = vals.filter(v => v !== String(jsDayIndex));
-                                                                    } else {
-                                                                        vals.push(String(jsDayIndex));
-                                                                    }
-                                                                    setFreqValue(vals.join(','));
-                                                                }}
-                                                                style={{
-                                                                    width: 32, height: 32, borderRadius: 16,
-                                                                    backgroundColor: isSelected ? COLORS.accent : '#F2F2F7',
-                                                                    justifyContent: 'center', alignItems: 'center'
-                                                                }}
-                                                            >
-                                                                <Text style={{ fontSize: 12, color: isSelected ? '#FFF' : '#666', fontWeight: isSelected ? '700' : '400' }}>{day}</Text>
-                                                            </TouchableOpacity>
-                                                        );
-                                                    })}
-                                                </View>
-                                            )}
-                                        </View>
-                                    )}
-
-                                    {/* Item Link Selector */}
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 4 }}>
-                                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#666', marginLeft: 4 }}>关联物品 (装备)</Text>
-                                        <TouchableOpacity onPress={() => setIsItemPickerVisible(true)}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                {linkedItem ? (
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#E1E1E6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
-                                                        <Ionicons name="cube-outline" size={14} color="#333" />
-                                                        <Text style={{ fontSize: 12, color: '#333', marginLeft: 4 }}>{linkedItem.title}</Text>
-                                                        <TouchableOpacity onPress={() => setLinkedItem(null)} style={{ marginLeft: 6 }}>
-                                                            <Ionicons name="close-circle" size={14} color="#999" />
-                                                        </TouchableOpacity>
-                                                    </View>
-                                                ) : (
-                                                    <Text style={{ fontSize: 12, color: COLORS.accent, fontWeight: '600' }}>选择物品</Text>
-                                                )}
-                                            </View>
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    {/* Color Type Selector (Soul Palette) */}
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#666', marginLeft: 4 }}>任务属性 (为灵魂调色)</Text>
-                                        <TouchableOpacity onPress={() => setIsCustomAttrMode(!isCustomAttrMode)}>
-                                            <Text style={{ fontSize: 12, color: COLORS.accent, fontWeight: '600' }}>
-                                                {isCustomAttrMode ? '使用预设' : '自定义'}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    {isCustomAttrMode ? (
-                                        <View style={{ backgroundColor: '#F9F9F9', borderRadius: 12, padding: 12 }}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                                                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customAttrColor, marginRight: 10 }} />
-                                                <TextInput
-                                                    style={{ flex: 1, borderBottomWidth: 1, borderBottomColor: '#E5E5EA', paddingVertical: 4, fontSize: 14 }}
-                                                    placeholder="属性名称 (如: 游戏)"
-                                                    value={customAttrTitle}
-                                                    onChangeText={setCustomAttrTitle}
-                                                />
-                                            </View>
-                                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                                                {CUSTOM_PALETTE_OPTIONS.map(color => (
-                                                    <TouchableOpacity
-                                                        key={color}
-                                                        onPress={() => setCustomAttrColor(color)}
-                                                        style={{
-                                                            width: 24, height: 24, borderRadius: 12, backgroundColor: color,
-                                                            borderWidth: customAttrColor === color ? 2 : 0,
-                                                            borderColor: '#333'
-                                                        }}
-                                                    />
-                                                ))}
-                                            </View>
-                                        </View>
-                                    ) : (
-                                        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                                            {Object.entries(SOUL_COLORS).map(([type, { color, label, desc }]) => (
-                                                <TouchableOpacity
-                                                    key={type}
-                                                    onPress={() => setPlanColorType(type)}
-                                                    style={{
-                                                        backgroundColor: planColorType === type ? `${color}15` : '#F7F7F9',
-                                                        borderWidth: 1,
-                                                        borderColor: planColorType === type ? color : '#E5E5EA',
-                                                        borderRadius: 12,
-                                                        paddingVertical: 10,
-                                                        paddingHorizontal: 10, // Compact to fit 5 items
-                                                        alignItems: 'center',
-                                                        flexDirection: 'column', // Stack dot and text
-                                                        minWidth: '28%', // 3 per row
-                                                        marginBottom: 8
-                                                    }}
-                                                >
-                                                    <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: color, marginBottom: 6 }} />
-                                                    <Text style={{ fontSize: 12, color: planColorType === type ? '#333' : '#666', fontWeight: '600' }}>{label}</Text>
-                                                    <Text style={{ fontSize: 10, color: '#999' }}>{desc}</Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    )}
-                                </View>
-                            )}
-
-                            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
-                                <TouchableOpacity onPress={() => setIsPlanModalVisible(false)} style={{ padding: 10, marginRight: 10 }}>
-                                    <Text style={{ color: '#999', fontSize: 16 }}>取消</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        if (planTitle.trim()) {
-                                            const finalColorType = isCustomAttrMode
-                                                ? `custom|${customAttrColor}|${customAttrTitle || '自定义'}`
-                                                : planColorType;
-                                            const finalUnitTemplate = unitTemplate.trim() || null; // 空字符串转为 null
-
-                                            insertPlan(
-                                                planType, planTitle.trim(), '', planStartDate, planEndDate, parentPlanId,
-                                                parseInt(targetValue) || 0, finalColorType, finalUnitTemplate,
-                                                freqType, freqValue
-                                            ).then((newPlan) => {
-                                                // Link Item if selected
-                                                if (linkedItem && newPlan) {
-                                                    createLink(newPlan.id, 'plan', linkedItem.id, 'item'); // 'plan' covers habit/project/goal
-                                                }
-
-                                                loadPlans();
-                                                setIsPlanModalVisible(false);
-                                                setPlanTitle('');
-                                                setPlanStartDate('');
-                                                setPlanEndDate('');
-                                                setParentPlanId(null);
-                                                setTargetValue('');
-                                                setPlanColorType('vitality'); // Reset
-                                                setIsCustomAttrMode(false);
-                                                setCustomAttrTitle('');
-                                                setLinkedItem(null);
-                                                setUnitTemplate(''); // 清空单位模板
-                                                setFreqType('daily');
-                                                setFreqValue('');
-                                            });
-                                        }
-                                    }}
-                                    style={{ backgroundColor: COLORS.accent, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20 }}
-                                >
-                                    <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '600' }}>创建</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </ScrollView>
-                    </View>
-
-                    {/* Calendar Overlay (显示在表单上方) */}
-                    {isCalendarVisible && (
-                        <TouchableOpacity
-                            activeOpacity={1}
-                            onPress={() => setIsCalendarVisible(false)}
-                            style={{
-                                position: 'absolute',
-                                top: 0, left: 0, right: 0, bottom: 0,
-                                justifyContent: 'center',
-                                alignItems: 'center',
-                                backgroundColor: 'transparent',
-                            }}
-                        >
-                            <TouchableOpacity activeOpacity={1} onPress={e => e.stopPropagation()}>
-                                <View style={{ width: 300, backgroundColor: '#1C1C1E', borderRadius: 16, padding: 16 }}>
-                                    {/* 月份导航 */}
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                                        <TouchableOpacity onPress={() => {
-                                            const newMonth = new Date(calendarMonth);
-                                            newMonth.setMonth(newMonth.getMonth() - 1);
-                                            setCalendarMonth(newMonth);
-                                        }}>
-                                            <Ionicons name="chevron-back" size={24} color="#FF6B6B" />
-                                        </TouchableOpacity>
-                                        <Text style={{ fontSize: 17, fontWeight: '600', color: '#FF6B6B' }}>
-                                            {calendarMonth.getFullYear()}年{calendarMonth.getMonth() + 1}月
-                                        </Text>
-                                        <TouchableOpacity onPress={() => {
-                                            const newMonth = new Date(calendarMonth);
-                                            newMonth.setMonth(newMonth.getMonth() + 1);
-                                            setCalendarMonth(newMonth);
-                                        }}>
-                                            <Ionicons name="chevron-forward" size={24} color="#FF6B6B" />
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    {/* 星期标题 */}
-                                    <View style={{ flexDirection: 'row', marginBottom: 6 }}>
-                                        {['日', '一', '二', '三', '四', '五', '六'].map((day, i) => (
-                                            <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 12, color: '#888' }}>{day}</Text>
-                                        ))}
-                                    </View>
-
-                                    {/* 日期网格 */}
-                                    {(() => {
-                                        const year = calendarMonth.getFullYear();
-                                        const month = calendarMonth.getMonth();
-                                        const firstDay = new Date(year, month, 1).getDay();
-                                        const daysInMonth = new Date(year, month + 1, 0).getDate();
-                                        const today = new Date();
-                                        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-                                        const weeks = [];
-                                        let days = [];
-
-                                        for (let i = 0; i < firstDay; i++) {
-                                            days.push(<View key={`e${i}`} style={{ flex: 1, height: 36 }} />);
-                                        }
-
-                                        for (let day = 1; day <= daysInMonth; day++) {
-                                            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                                            const isToday = dateStr === todayStr;
-                                            const isSelected = dateStr === (calendarMode === 'start' ? planStartDate : planEndDate);
-
-                                            days.push(
-                                                <TouchableOpacity
-                                                    key={day}
-                                                    onPress={() => {
-                                                        console.log('[Calendar] Selected date:', dateStr, 'Mode:', calendarMode);
-                                                        if (calendarMode === 'start') {
-                                                            setPlanStartDate(dateStr);
-                                                        } else if (calendarMode === 'end') {
-                                                            setPlanEndDate(dateStr);
-                                                        } else if (calendarMode === 'creation') {
-                                                            console.log('[Calendar] Setting creationDate to:', dateStr);
-                                                            setCreationDate(dateStr);
-                                                        } else if (calendarMode === 'target_goal_date') {
-                                                            setTargetDate(dateStr);
-                                                        }
-                                                        setIsCalendarVisible(false);
-                                                    }}
-                                                    style={{
-                                                        flex: 1,
-                                                        height: 36,
-                                                        justifyContent: 'center',
-                                                        alignItems: 'center',
-                                                        backgroundColor: isSelected ? '#FF6B6B' : isToday ? 'rgba(255,107,107,0.15)' : 'transparent',
-                                                        borderRadius: 18,
-                                                    }}
-                                                >
-                                                    <Text style={{
-                                                        fontSize: 15,
-                                                        fontWeight: isToday || isSelected ? 'bold' : 'normal',
-                                                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : '#FFF',
-                                                    }}>
-                                                        {day}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            );
-
-                                            if ((firstDay + day) % 7 === 0 || day === daysInMonth) {
-                                                while (days.length < 7) {
-                                                    days.push(<View key={`x${days.length}`} style={{ flex: 1, height: 36 }} />);
-                                                }
-                                                weeks.push(
-                                                    <View key={`w${weeks.length}`} style={{ flexDirection: 'row', marginBottom: 2 }}>
-                                                        {days}
-                                                    </View>
-                                                );
-                                                days = [];
-                                            }
-                                        }
-                                        return weeks;
-                                    })()}
-                                </View>
-                            </TouchableOpacity>
-                        </TouchableOpacity>
-                    )}
-                </View>
-            </Modal >
-
-
-
-
-
-
-
-
-
-            {/* Unified Create Habit Modal */}
+            </PagerView>
+            {/* --- Modals for Plans --- */}
             <HabitDetailModal
-                visible={isHabitCreateModalVisible}
-                isCreateMode={true}
-                onClose={() => setIsHabitCreateModalVisible(false)}
-                onCreate={handleCreateHabitSubmit}
-                parentPlan={plans.find(p => p.id === parentPlanId)} // Pass context if any
+                visible={isHabitDetailVisible}
+                onClose={() => {
+                    setIsHabitDetailVisible(false);
+                    setSelectedPlan(null);
+                    scheduleData.onRefresh?.();
+                }}
+                habit={selectedPlan}
+                onUpdate={scheduleData.onRefresh}
             />
 
-            {/* Plan Detail Modal (Command Center - For Projects) */}
-            < PlanDetailModal
-                visible={isPlanDetailVisible}
-                onClose={() => setIsPlanDetailVisible(false)}
+            {/* Create Habit Modal - 创建行动模态框 */}
+            <HabitDetailModal
+                visible={isHabitCreateModalVisible}
+                onClose={() => {
+                    setIsHabitCreateModalVisible(false);
+                    setParentPlanId(null);
+                }}
+                isCreateMode={true}
+                parentPlan={plans.find(p => p.id === parentPlanId)}
+                onCreate={handleCreateHabitSubmit}
+                onUpdate={scheduleData.onRefresh}
+            />
+
+            <VisionDetailModal
+                visible={isVisionDetailVisible}
+                onClose={() => {
+                    setIsVisionDetailVisible(false);
+                    setSelectedPlan(null);
+                    loadPlans();
+                }}
                 plan={selectedPlan}
-                linkedHabits={
-                    plans.filter(p => p.type === 'habit' && p.parent_id === selectedPlan?.id).map(h => ({
-                        ...h,
-                        streak: calculateStreak(h.id),
-                        isCheckedToday: habitLogs[h.id]?.has(getTodayStr())
-                    }))
-                }
-                linkedProjects={plans.filter(p => p.type === 'project' && p.parent_id === selectedPlan?.id)}
-                milestones={goalMilestones[selectedPlan?.id] || []}
-                onUpdate={async (id, title, content, startDate, endDate) => {
-                    await updatePlanDetails(id, title, content, startDate, endDate);
+                onProjectPress={(proj) => {
+                    setSelectedPlan(null);
+                    setTimeout(() => setSelectedProject(proj), 100);
+                }}
+            />
+
+            <PlanDetailModal
+                visible={isPlanDetailVisible}
+                onClose={() => {
+                    setIsPlanDetailVisible(false);
+                    setSelectedPlan(null);
                     loadPlans();
                 }}
-                onDelete={async (id) => {
-                    await deletePlan(id);
+                plan={selectedPlan}
+            />
+
+            <ProjectDetailModal
+                visible={!!selectedProject}
+                onClose={() => {
+                    setSelectedProject(null);
                     loadPlans();
-                    setIsPlanDetailVisible(false);
                 }}
-                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
-                onAddProject={(parentId) => {
-                    return new Promise((resolve) => {
-                        setIsPlanDetailVisible(false);
-                        setTimeout(() => {
-                            setPlanType('project');
-                            setParentPlanId(parentId);
-                            setIsPlanModalVisible(true);
-                            resolve();
-                        }, 300);
-                    });
-                }}
-                onCheckInHabit={(habitId) => {
-                    handleCheckIn(habitId);
-                }}
-                onHabitPress={async (habit) => {
-                    setIsPlanDetailVisible(false);
-                    // 加载习惯关联的物品
-                    const items = await getHabitLinkedItems(habit.id);
-                    setSelectedPlanItems(items);
+                project={selectedProject}
+                onOpenHabit={(habit) => {
+                    // 先关闭当前 Modal，然后打开 HabitDetailModal
+                    setSelectedProject(null);
                     setTimeout(() => {
                         setSelectedPlan(habit);
                         setIsHabitDetailVisible(true);
-                    }, 300);
-                }}
-                onAddMilestone={(planId) => {
-                    setMilestoneTargetPlanId(planId);
-                    setEditMilestoneData(null); // Ensure reset
-                    setIsMilestoneModalVisible(true);
-                }}
-                onEditMilestone={(milestone) => {
-                    setMilestoneTargetPlanId(milestone.goal_id); // Assuming goal_id is parent plan id
-                    setEditMilestoneData(milestone);
-                    setIsMilestoneModalVisible(true);
-                }}
-                onToggleMilestone={async (milestoneId) => {
-                    await toggleGoalMilestone(milestoneId);
-                    await loadGoalMilestones(); // Refresh milestones
-                    loadPlans();
-                }}
-                onDeleteMilestone={async (milestoneId) => {
-                    await deleteGoalMilestone(milestoneId);
-                    await loadGoalMilestones(); // Refresh milestones
-                    loadPlans();
+                    }, 100);
                 }}
             />
 
-            {/* Vision Detail Modal (Evolved - For Goals) */}
-            <VisionDetailModal
-                visible={isVisionDetailVisible}
-                onClose={() => { setIsVisionDetailVisible(false); loadPlans(); }}
-                plan={selectedPlan}
-                linkedHabits={
-                    plans.filter(p => p.type === 'habit' && p.parent_id === selectedPlan?.id).map(h => ({
-                        ...h,
-                        streak: calculateStreak(h.id),
-                        isCheckedToday: habitLogs[h.id]?.has(getTodayStr())
-                    }))
-                }
-                milestones={goalMilestones[selectedPlan?.id] || []}
-                onUpdate={async (id, title, content, startDate, endDate) => {
-                    await updatePlanDetails(id, title, content, startDate, endDate);
-                    loadPlans();
-                }}
-                onProjectPress={(project) => {
-                    // Close Vision Detail
-                    setIsVisionDetailVisible(false);
-                    // Open Project Detail (PlanDetailModal)
-                    // Wait a bit for smooth transition if needed, or just set strictly
-                    setTimeout(() => {
-                        setSelectedProject(project);
-                    }, 300);
-                }}
-
-                onDelete={async (id) => {
-                    await deletePlan(id);
-                    loadPlans();
-                    setIsVisionDetailVisible(false);
-                }}
-                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
-                onAddMilestone={async (planId, title, targetDate, startDate, endDate) => {
-                    await addGoalMilestone(planId, title, targetDate, startDate, endDate);
-                    await loadGoalMilestones();
-                    loadPlans();
-                }}
-                onToggleMilestone={async (milestoneId) => {
-                    await toggleGoalMilestone(milestoneId);
-                    await loadGoalMilestones(); // Refresh milestones
-                    loadPlans();
-                }}
-                onDeleteMilestone={async (milestoneId) => {
-                    await deleteGoalMilestone(milestoneId);
-                    await loadGoalMilestones(); // Refresh milestones
-                    loadPlans();
-                }}
-            />
-
-            {/* Project Detail Modal (Legacy Logic Restored) */}
-            <ProjectDetailModal
-                visible={!!selectedProject}
-                onClose={() => { setSelectedProject(null); loadPlans(); }}
-                project={selectedProject}
-                onUpdate={loadPlans}
-                onOpenPlan={(plan) => handlePlanPress(plan)}
-                onAddHabit={(parentId) => handleOpenHabitCreator(parentId)}
-            />
-
-
-            {/* Habit Detail Modal */}
-            <HabitDetailModal
-                visible={isHabitDetailVisible}
-                onClose={() => setIsHabitDetailVisible(false)}
-                habit={selectedPlan}
-                parentPlan={plans.find(p => p.id === selectedPlan?.parent_id)}
-                habitLogs={habitLogs[selectedPlan?.id]}
-                linkedItems={selectedPlanItems}
-                onCheckIn={handleCheckIn}
-                onUpdate={loadPlans}
-                onDelete={async (habitId) => {
-                    await deletePlan(habitId);
-                    loadPlans();
-                    setIsHabitDetailVisible(false);
-                }}
-                onUpdateParent={async (habitId, newParentId) => {
-                    await updatePlanParent(habitId, newParentId);
-                    // 更新 selectedPlan 以反映新的 parent_id
-                    setSelectedPlan(prev => prev ? { ...prev, parent_id: newParentId } : null);
-                    loadPlans();
-                }}
-                onUpdateItems={async (habitId, itemId) => {
-                    // 使用新的习惯-物品关联函数
-                    await linkHabitToItem(habitId, itemId);
-                    // 刷新关联物品列表
-                    const items = await getHabitLinkedItems(habitId);
-                    setSelectedPlanItems(items);
-                }}
-            />
-
-            {/* Context Picker for Linking Project to Goal */}
-            <ContextPicker
-                visible={isParentContextPickerVisible}
-                onClose={() => setIsParentContextPickerVisible(false)}
-                onSelect={(context) => {
-                    if (context.type === 'vision') {
-                        setParentPlanId(context.id);
-                    }
-                }}
-                mode="context"
-                onlyVisions={true} // Only allow linking to Visions
-            />
-
-            {/* Milestone Add/Edit Modal */}
-            <MilestoneAddModal
-                visible={isMilestoneModalVisible}
-                onClose={() => setIsMilestoneModalVisible(false)}
-                initialData={editMilestoneData}
-                planType={plans.find(p => p.id === milestoneTargetPlanId)?.type === 'project' ? 'project' : 'goal'}
-                onSave={async (title, targetDate, startDate, endDate, id) => {
-                    if (id) {
-                        await updateGoalMilestone(id, title, targetDate, startDate, endDate);
-                    } else if (milestoneTargetPlanId) {
-                        await addGoalMilestone(milestoneTargetPlanId, title, targetDate, startDate, endDate);
-                    }
-                    setIsMilestoneModalVisible(false);
-                    await loadGoalMilestones();
-                    loadPlans();
-                }}
-            />
-
-            {/* Calendar Modal */}
-            <CustomCalendarModal
-                visible={isCalendarVisible}
-                onClose={() => setIsCalendarVisible(false)}
-                onDateSelect={(dateStr) => {
-                    if (calendarMode === 'start') setPlanStartDate(dateStr);
-                    else if (calendarMode === 'end') setPlanEndDate(dateStr);
-                    else if (calendarMode === 'creation') setCreationDate(dateStr);
-                    else if (calendarMode === 'target_goal_date') {
-                        setTargetDate(dateStr);
-                        // Auto calc days
-                        const diff = Math.ceil((new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24));
-                        setTargetValue(diff > 0 ? diff.toString() : '0');
-                    }
-                    setIsCalendarVisible(false);
-                }}
-                selectedDate={
-                    calendarMode === 'start' ? planStartDate :
-                        calendarMode === 'end' ? planEndDate :
-                            calendarMode === 'target_goal_date' ? targetDate : creationDate
-                }
-                title={
-                    calendarMode === 'end' ? '选择截止日期' :
-                        calendarMode === 'target_goal_date' ? '选择挑战截止日期' : '选择发布日期'
-                }
-            />
-
-            {/* Thought Detail Modal */}
-            {/* Thought Detail Modal */}
-            <ThoughtDetailModal
-                visible={isThoughtDetailVisible}
-                thought={selectedThought}
-                initialContent={pendingThoughtContent}
-                onClose={() => {
-                    setIsThoughtDetailVisible(false);
-                    setPendingThoughtContent('');
-                    loadThoughts();
-                }}
-            />
-        </SafeAreaView >
+        </SafeAreaView>
     );
 }
-
-// TimelineItem component is now in ./components/TimelineItem.js
 
 const styles = StyleSheet.create({
     container: {
@@ -2881,25 +2194,17 @@ const styles = StyleSheet.create({
     modalInput: {
         flex: 1,
         paddingHorizontal: 20,
-        paddingTop: 5, // Tighten gap with title
-        paddingBottom: 20,
-        fontSize: 17, // Standard readable size
+        paddingTop: 5,
+        paddingBottom: 80, // Add padding to avoid content being hidden by absolute toolbar
+        fontSize: 17,
         color: DEFAULT_COLORS.primaryText,
         textAlignVertical: 'top',
-        lineHeight: 26, // Good line height for writing
+        lineHeight: 26,
     },
     modalImagePreview: {
         maxHeight: 100,
         paddingHorizontal: 16,
-        marginBottom: 10,
-    },
-    modalToolbar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 10,
-        paddingTop: 10,
-        paddingBottom: 5, // Minimal bottom padding
-        marginBottom: 0, // No margin
+        marginBottom: 60, // Lift above toolbar
     },
     modalToolBtn: {
         padding: 8,

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById } from '../../database';
+import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails } from '../../database';
 import HabitItem from './HabitItem';
 import TaskItem from './TaskItem';
+import CustomCalendarModal from './CustomCalendarModal';
 
 const STATUS_MAP = {
     'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
@@ -18,6 +19,7 @@ const ProjectDetailModal = ({
     themeColor = '#007AFF',
     onUpdate,
     onOpenPlan,
+    onOpenHabit,  // 新增：打开习惯详情页的回调
     onAddHabit
 }) => {
     // State
@@ -28,10 +30,25 @@ const ProjectDetailModal = ({
     const [allGoals, setAllGoals] = useState([]);
     const [isExpanded, setIsExpanded] = useState(false); // For Thoughts
 
+    // Project Editing State (项目编辑)
+    const [isEditingProject, setIsEditingProject] = useState(false);
+    const [editTitle, setEditTitle] = useState('');
+    const [editContent, setEditContent] = useState('');
+
+    // Date Editing State (日期编辑)
+    const [isEditingStartDate, setIsEditingStartDate] = useState(false);
+    const [isEditingEndDate, setIsEditingEndDate] = useState(false);
+    // 本地日期状态 - 用于立即更新UI
+    const [localStartDate, setLocalStartDate] = useState(null);
+    const [localEndDate, setLocalEndDate] = useState(null);
+
     useEffect(() => {
         if (project && visible) {
             loadDeepData();
             loadAllGoalsForSelection();
+            // 初始化本地日期状态
+            setLocalStartDate(project.start_date);
+            setLocalEndDate(project.end_date);
         }
     }, [project, visible]);
 
@@ -211,15 +228,56 @@ const ProjectDetailModal = ({
             { text: '取消', style: 'cancel' },
             {
                 text: '删除', style: 'destructive', onPress: async () => {
-                    // Assuming deletePlan exists or use simple update to 'deleted'
-                    // For now, close modal and warn
-                    // await deletePlan(project.id); 
-                    // onClose(); 
-                    // onUpdate && onUpdate();
                     Alert.alert('提示', '删除功能暂未开放 (防止误删)');
                 }
             }
         ]);
+    };
+
+    // 保存项目编辑
+    const handleSaveProject = async () => {
+        if (!project) return;
+        try {
+            console.log('[handleSaveProject] Saving:', project.id, editTitle, editContent);
+            await updatePlanDetails(project.id, editTitle, editContent, project.start_date, project.end_date);
+            console.log('[handleSaveProject] Success');
+            setIsEditingProject(false);
+            onUpdate && onUpdate(); // 刷新父组件数据
+        } catch (error) {
+            console.error('[handleSaveProject] Error:', error);
+        }
+    };
+
+    // 保存开始日期
+    const handleSaveStartDate = async (dateStr) => {
+        if (!project) return;
+        try {
+            console.log('[handleSaveStartDate] Saving:', dateStr);
+            // 立即更新本地状态
+            setLocalStartDate(dateStr);
+            setIsEditingStartDate(false);
+            // 保存到数据库
+            await updatePlanDetails(project.id, project.title, project.content, dateStr, localEndDate);
+            onUpdate && onUpdate();
+        } catch (error) {
+            console.error('[handleSaveStartDate] Error:', error);
+        }
+    };
+
+    // 保存结束日期
+    const handleSaveEndDate = async (dateStr) => {
+        if (!project) return;
+        try {
+            console.log('[handleSaveEndDate] Saving:', dateStr);
+            // 立即更新本地状态
+            setLocalEndDate(dateStr);
+            setIsEditingEndDate(false);
+            // 保存到数据库
+            await updatePlanDetails(project.id, project.title, project.content, localStartDate, dateStr);
+            onUpdate && onUpdate();
+        } catch (error) {
+            console.error('[handleSaveEndDate] Error:', error);
+        }
     };
 
     if (!project) return null;
@@ -282,28 +340,51 @@ const ProjectDetailModal = ({
                                 )}
                             </View>
 
-                            {/* Collapsible Thoughts (Always Visible) */}
-                            <TouchableOpacity onPress={() => setIsExpanded(!isExpanded)} style={styles.thoughtsContainer}>
+                            {/* Collapsible Thoughts - 点击打开编辑 */}
+                            <TouchableOpacity
+                                onPress={() => {
+                                    console.log('[ProjectDetailModal] Thoughts clicked, opening edit modal');
+                                    setEditTitle(project.title);
+                                    setEditContent(project.content || '');
+                                    setIsEditingProject(true);
+                                }}
+                                style={styles.thoughtsContainer}
+                            >
                                 <View style={styles.thoughtsHeader}>
                                     <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
                                     <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                    <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                    <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
-                                <Text style={styles.thoughtsContent} numberOfLines={isExpanded ? undefined : 2}>
-                                    {project.content || '暂无详细规划...'}
+                                <Text style={styles.thoughtsContent} numberOfLines={2}>
+                                    {project.content || '点击编辑项目详情...'}
                                 </Text>
                             </TouchableOpacity>
 
-                            {/* Date Row (Redesigned) */}
+                            {/* Date Row (Redesigned - 可点击修改) */}
                             <View style={styles.dateSection}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                     <View style={styles.iconBox}>
                                         <Ionicons name="calendar-clear-outline" size={18} color="#555" />
                                     </View>
-                                    <View style={{ marginLeft: 10 }}>
+                                    <View style={{ marginLeft: 10, flex: 1 }}>
                                         <Text style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>计划周期</Text>
-                                        <Text style={styles.dateTextMain}>{dateRange}</Text>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            {/* 开始日期 - 可点击 */}
+                                            <TouchableOpacity onPress={() => setIsEditingStartDate(true)}>
+                                                <Text style={[styles.dateTextMain, { color: localStartDate ? '#1C1C1E' : '#999' }]}>
+                                                    {localStartDate ? localStartDate.replace(/-/g, '.') : '开始日期'}
+                                                </Text>
+                                            </TouchableOpacity>
+                                            <Text style={styles.dateTextMain}> - </Text>
+                                            {/* 结束日期 - 可点击 */}
+                                            <TouchableOpacity onPress={() => setIsEditingEndDate(true)}>
+                                                <Text style={[styles.dateTextMain, { color: localEndDate ? '#1C1C1E' : '#999' }]}>
+                                                    {localEndDate ? localEndDate.replace(/-/g, '.') : '结束日期'}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
+                                    <Ionicons name="chevron-forward" size={16} color="#CCC" />
                                 </View>
                             </View>
 
@@ -349,7 +430,14 @@ const ProjectDetailModal = ({
                                             onCheckIn={handleHabitCheckIn} // HabitItem prop
                                             isChecked={isDone} // TaskItem prop
                                             onToggle={() => handleTaskAction(item)} // TaskItem prop
-                                            onPress={() => onOpenPlan && onOpenPlan(item)}
+                                            onPress={() => {
+                                                // 根据类型调用不同的回调
+                                                if (item.type === 'habit') {
+                                                    onOpenHabit && onOpenHabit(item);
+                                                } else {
+                                                    onOpenPlan && onOpenPlan(item);
+                                                }
+                                            }}
                                         />
                                     );
                                 })
@@ -359,6 +447,65 @@ const ProjectDetailModal = ({
                     </ScrollView>
                 </View>
             </View>
+
+            {/* Project Detail Editing Modal - 项目编辑模态框 (嵌套在主 Modal 内) */}
+            <Modal visible={isEditingProject} transparent={true} animationType="slide">
+                <View style={styles.editModalOverlay}>
+                    <View style={styles.editModalContainer}>
+                        {/* Header */}
+                        <View style={styles.editModalHeader}>
+                            <TouchableOpacity onPress={() => setIsEditingProject(false)}>
+                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑项目</Text>
+                            <TouchableOpacity onPress={handleSaveProject}>
+                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Content */}
+                        <View style={styles.editModalContent}>
+                            {/* Title Input */}
+                            <TextInput
+                                style={styles.editModalTitle}
+                                placeholder="项目标题"
+                                placeholderTextColor="#C7C7CC"
+                                value={editTitle}
+                                onChangeText={setEditTitle}
+                            />
+
+                            {/* Description Input */}
+                            <TextInput
+                                style={styles.editModalDescription}
+                                placeholder="项目描述与思考..."
+                                placeholderTextColor="#C7C7CC"
+                                value={editContent}
+                                onChangeText={setEditContent}
+                                multiline
+                                textAlignVertical="top"
+                            />
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Start Date Calendar Modal */}
+            <CustomCalendarModal
+                visible={isEditingStartDate}
+                onClose={() => setIsEditingStartDate(false)}
+                onDateSelect={handleSaveStartDate}
+                selectedDate={localStartDate}
+                title="选择开始日期"
+            />
+
+            {/* End Date Calendar Modal */}
+            <CustomCalendarModal
+                visible={isEditingEndDate}
+                onClose={() => setIsEditingEndDate(false)}
+                onDateSelect={handleSaveEndDate}
+                selectedDate={localEndDate}
+                title="选择结束日期"
+            />
         </Modal>
     );
 };
@@ -369,7 +516,7 @@ const styles = StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
-    // headerTitle: { fontSize: 17, fontWeight: '600', color: '#1C1C1E' }, // Removed as per new header design
+    // headerTitle: {fontSize: 17, fontWeight: '600', color: '#1C1C1E' }, // Removed as per new header design
     content: { flex: 1, paddingHorizontal: 20 }, // Increased padding for cleaner look
 
     // Premium Card
@@ -412,7 +559,47 @@ const styles = StyleSheet.create({
     planSectionTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: '#1C1C1E', marginLeft: 8 },
 
     emptyContainer: { alignItems: 'center', paddingVertical: 40 },
-    emptyText: { color: '#CCC', fontSize: 15, fontWeight: '500' }
+    emptyText: { color: '#CCC', fontSize: 15, fontWeight: '500' },
+
+    // Edit Modal Styles (项目编辑模态框样式)
+    editModalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'flex-end',
+    },
+    editModalContainer: {
+        backgroundColor: '#FFF',
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        height: '90%',
+    },
+    editModalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F0F0F0',
+    },
+    editModalContent: {
+        flex: 1,
+        padding: 20,
+    },
+    editModalTitle: {
+        fontSize: 22,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        marginBottom: 16,
+        paddingVertical: 10,
+    },
+    editModalDescription: {
+        flex: 1,
+        fontSize: 16,
+        lineHeight: 24,
+        color: '#4A4A4A',
+        textAlignVertical: 'top',
+    },
 });
 
 export default ProjectDetailModal;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans } from '../../database';
+import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails } from '../../database';
 import EnergyHeatmap from './EnergyHeatmap';
 
 import StageTimelineItem from './StageTimelineItem';
@@ -23,6 +23,7 @@ const VisionDetailModal = ({
     onUpdate,
     onDelete,
     onProjectPress, // Callback
+    onOpenStageDetail,
 }) => {
     // Basic State
     const [title, setTitle] = useState('');
@@ -46,11 +47,13 @@ const VisionDetailModal = ({
     const [linkTargetStage, setLinkTargetStage] = useState(null);
 
     // Edit Stage State
-    const [isEditingContent, setIsEditingContent] = useState(false);
-    const [tempContent, setTempContent] = useState('');
+    const [editingStage, setEditingStage] = useState(null); // 当前编辑的阶段
     const [tempTitle, setTempTitle] = useState('');
-    const [tempStartDate, setTempStartDate] = useState('');
-    const [tempEndDate, setTempEndDate] = useState('');
+    const [tempContent, setTempContent] = useState('');
+
+    // Edit Goal State (长期目标编辑)
+    const [isEditingGoal, setIsEditingGoal] = useState(false);
+    const [goalContent, setGoalContent] = useState('');
 
     useEffect(() => {
         if (plan && visible) {
@@ -164,13 +167,43 @@ const VisionDetailModal = ({
     };
 
     const handleEditStage = (stage) => {
-        Alert.prompt('编辑阶段', null, async (text) => {
-            if (text && text.trim()) {
-                // Keep existing description and dates
-                await updateStage(stage.id, text.trim(), stage.description, stage.start_date, stage.end_date);
-                loadStages();
-            }
-        }, 'plain-text', stage.title);
+        // 打开阶段编辑模态框
+        setEditingStage(stage);
+        setTempTitle(stage.title || '');
+        setTempContent(stage.description || '');
+    };
+
+    const handleSaveStage = async () => {
+        console.log('[handleSaveStage] Called', { editingStage, tempTitle, tempContent });
+        if (!editingStage) {
+            console.log('[handleSaveStage] No editingStage, returning');
+            return;
+        }
+        try {
+            console.log('[handleSaveStage] Updating stage:', editingStage.id, tempTitle.trim(), tempContent.trim());
+            await updateStage(editingStage.id, tempTitle.trim(), tempContent.trim());
+            console.log('[handleSaveStage] Update successful');
+            await loadStages();
+            setEditingStage(null);
+            setTempTitle('');
+            setTempContent('');
+        } catch (error) {
+            console.error('[handleSaveStage] Error:', error);
+        }
+    };
+
+    // 保存长期目标编辑
+    const handleSaveGoal = async () => {
+        if (!plan) return;
+        try {
+            console.log('[handleSaveGoal] Saving:', plan.id, title, goalContent);
+            await updatePlanDetails(plan.id, title, goalContent, plan.start_date, plan.end_date);
+            console.log('[handleSaveGoal] Success');
+            setIsEditingGoal(false);
+            onUpdate && onUpdate(); // 刷新父组件数据
+        } catch (error) {
+            console.error('[handleSaveGoal] Error:', error);
+        }
     };
 
     const handleDeleteStage = (stage) => {
@@ -215,8 +248,15 @@ const VisionDetailModal = ({
 
                     <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }}>
 
-                        {/* Premium Card: Info Block */}
-                        <View style={styles.card}>
+                        {/* Premium Card: Info Block - 点击编辑目标 */}
+                        <TouchableOpacity
+                            style={styles.card}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                                setIsEditingGoal(true);
+                                setGoalContent(plan?.content || '');
+                            }}
+                        >
                             {/* Title Row */}
                             <View style={styles.titleRow}>
                                 <Text style={styles.goalTitle}>{title}</Text>
@@ -238,7 +278,7 @@ const VisionDetailModal = ({
                                 {/* Assuming EnergyHeatmap can handle the layout */}
                                 <EnergyHeatmap logs={activityLogs} />
                             </View>
-                        </View>
+                        </TouchableOpacity>
 
                         {/* Stages List (Core Content) */}
                         <View style={styles.stagesContainer}>
@@ -295,6 +335,87 @@ const VisionDetailModal = ({
                     </View>
                 </View>
             </Modal>
+            {/* Goal Detail Editing Modal - 长期目标编辑模态框 */}
+            <Modal visible={isEditingGoal} transparent={true} animationType="slide">
+                <View style={styles.stageModalOverlay}>
+                    <View style={styles.stageModalContainer}>
+                        {/* Header */}
+                        <View style={styles.stageModalHeader}>
+                            <TouchableOpacity onPress={() => setIsEditingGoal(false)}>
+                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑目标</Text>
+                            <TouchableOpacity onPress={handleSaveGoal}>
+                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Content */}
+                        <View style={styles.stageModalContent}>
+                            {/* Title Input */}
+                            <TextInput
+                                style={styles.stageModalTitle}
+                                placeholder="目标标题"
+                                placeholderTextColor="#C7C7CC"
+                                value={title}
+                                onChangeText={setTitle}
+                            />
+
+                            {/* Description Input */}
+                            <TextInput
+                                style={styles.stageModalDescription}
+                                placeholder="目标描述与思考..."
+                                placeholderTextColor="#C7C7CC"
+                                value={goalContent}
+                                onChangeText={setGoalContent}
+                                multiline
+                                textAlignVertical="top"
+                            />
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Stage Detail Editing Modal - 阶段详情编辑模态框 */}
+            <Modal visible={!!editingStage} transparent={true} animationType="slide">
+                <View style={styles.stageModalOverlay}>
+                    <View style={styles.stageModalContainer}>
+                        {/* Header */}
+                        <View style={styles.stageModalHeader}>
+                            <TouchableOpacity onPress={() => setEditingStage(null)}>
+                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑阶段</Text>
+                            <TouchableOpacity onPress={handleSaveStage}>
+                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Content */}
+                        <View style={styles.stageModalContent}>
+                            {/* Title Input */}
+                            <TextInput
+                                style={styles.stageModalTitle}
+                                placeholder="阶段标题"
+                                placeholderTextColor="#C7C7CC"
+                                value={tempTitle}
+                                onChangeText={setTempTitle}
+                            />
+
+                            {/* Description Input */}
+                            <TextInput
+                                style={styles.stageModalDescription}
+                                placeholder="阶段描述与思考..."
+                                placeholderTextColor="#C7C7CC"
+                                value={tempContent}
+                                onChangeText={setTempContent}
+                                multiline
+                                textAlignVertical="top"
+                            />
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </Modal>
     );
 };
@@ -322,6 +443,46 @@ const styles = StyleSheet.create({
     stagesContainer: { paddingBottom: 40 },
     sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
     sectionHeaderTitle: { fontSize: 18, fontWeight: '700', color: '#1C1C1E' },
+
+    // Stage Detail Modal Styles
+    stageModalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'flex-end',
+    },
+    stageModalContainer: {
+        backgroundColor: '#FFF',
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        height: '90%',
+    },
+    stageModalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F0F0F0',
+    },
+    stageModalContent: {
+        flex: 1,
+        padding: 20,
+    },
+    stageModalTitle: {
+        fontSize: 22,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        marginBottom: 16,
+        paddingVertical: 10,
+    },
+    stageModalDescription: {
+        flex: 1,
+        fontSize: 16,
+        lineHeight: 24,
+        color: '#4A4A4A',
+        textAlignVertical: 'top',
+    },
 });
 
 export default VisionDetailModal;

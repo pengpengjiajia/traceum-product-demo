@@ -44,6 +44,9 @@ const HabitDetailModal = ({
     const [createStartDate, setCreateStartDate] = useState(new Date().toISOString().split('T')[0]);
     const [createEndDate, setCreateEndDate] = useState(null);
     const [createNote, setCreateNote] = useState('');
+    // 日期选择器状态
+    const [showStartDatePicker, setShowStartDatePicker] = useState(false);
+    const [showEndDatePicker, setShowEndDatePicker] = useState(false);
 
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
@@ -207,6 +210,39 @@ const HabitDetailModal = ({
             return `周${days}`;
         }
         return '每日';
+    };
+
+    // 计算总次数
+    const calculateTotalTimes = () => {
+        const startDate = isCreateMode ? createStartDate : (habit?.start_date || createStartDate);
+        const endDate = isCreateMode ? createEndDate : (habit?.end_date || createEndDate);
+
+        if (!startDate || !endDate) return null;
+
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        const totalDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+
+        if (totalDays <= 0) return 0;
+
+        const type = tempFreqType || 'daily';
+        const val = tempFreqValue;
+
+        if (type === 'daily') return totalDays;
+        if (type === 'interval') {
+            const interval = parseInt(val) || 1;
+            return Math.ceil(totalDays / interval);
+        }
+        if (type === 'weekly' && val) {
+            // 计算在日期范围内的指定星期几出现次数
+            const selectedDays = val.split(',').map(d => parseInt(d));
+            let count = 0;
+            for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+                if (selectedDays.includes(d.getDay())) count++;
+            }
+            return count;
+        }
+        return totalDays;
     };
 
     const handleFrequencyPress = () => {
@@ -384,6 +420,58 @@ const HabitDetailModal = ({
                             </TouchableOpacity>
                         )}
 
+                        {/* Create Mode: 日期和频率设置区域 */}
+                        {isCreateMode && (
+                            <View style={[styles.card, { marginTop: 16 }]}>
+                                <Text style={styles.sectionLabel}>计划周期与频率</Text>
+
+                                {/* 日期范围 */}
+                                <View style={styles.dateRangeRow}>
+                                    <TouchableOpacity
+                                        style={styles.datePickerBtn}
+                                        onPress={() => setShowStartDatePicker(true)}
+                                    >
+                                        <Ionicons name="calendar-outline" size={16} color="#666" />
+                                        <Text style={styles.datePickerText}>
+                                            {createStartDate ? createStartDate.replace(/-/g, '.') : '开始日期'}
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    <Text style={{ color: '#999', marginHorizontal: 8 }}>至</Text>
+
+                                    <TouchableOpacity
+                                        style={styles.datePickerBtn}
+                                        onPress={() => setShowEndDatePicker(true)}
+                                    >
+                                        <Ionicons name="calendar-outline" size={16} color="#666" />
+                                        <Text style={[styles.datePickerText, { color: createEndDate ? '#333' : '#999' }]}>
+                                            {createEndDate ? createEndDate.replace(/-/g, '.') : '截止日期'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                {/* 频率选择 */}
+                                <TouchableOpacity
+                                    style={styles.frequencyBtn}
+                                    onPress={handleFrequencyPress}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons name="repeat-outline" size={18} color="#007AFF" />
+                                        <Text style={styles.frequencyBtnText}>频率: {getDetailedFreqText()}</Text>
+                                    </View>
+                                    <Ionicons name="chevron-forward" size={18} color="#CCC" />
+                                </TouchableOpacity>
+
+                                {/* 总次数计算 */}
+                                {calculateTotalTimes() !== null && (
+                                    <View style={styles.totalTimesRow}>
+                                        <Text style={styles.totalTimesLabel}>预计完成次数</Text>
+                                        <Text style={styles.totalTimesValue}>{calculateTotalTimes()} 次</Text>
+                                    </View>
+                                )}
+                            </View>
+                        )}
+
                         {isCreateMode && (
                             <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#34C759' }]} onPress={handleCreateHabit}>
                                 <Text style={styles.actionBtnText}>创建行动</Text>
@@ -393,6 +481,30 @@ const HabitDetailModal = ({
                     </ScrollView>
                 </View>
             </View>
+
+            {/* 开始日期选择器 */}
+            <CustomCalendarModal
+                visible={showStartDatePicker}
+                onClose={() => setShowStartDatePicker(false)}
+                onDateSelect={(date) => {
+                    setCreateStartDate(date);
+                    setShowStartDatePicker(false);
+                }}
+                selectedDate={createStartDate}
+                title="选择开始日期"
+            />
+
+            {/* 结束日期选择器 */}
+            <CustomCalendarModal
+                visible={showEndDatePicker}
+                onClose={() => setShowEndDatePicker(false)}
+                onDateSelect={(date) => {
+                    setCreateEndDate(date);
+                    setShowEndDatePicker(false);
+                }}
+                selectedDate={createEndDate}
+                title="选择截止日期"
+            />
         </Modal>
     );
 };
@@ -430,6 +542,60 @@ const styles = StyleSheet.create({
 
     actionBtn: { marginHorizontal: 20, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 10 },
     actionBtnText: { fontSize: 16, fontWeight: '700' },
+
+    // 日期范围设置样式
+    dateRangeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginVertical: 12,
+    },
+    datePickerBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#F2F2F7',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 10,
+    },
+    datePickerText: {
+        fontSize: 14,
+        color: '#333',
+        marginLeft: 6,
+    },
+    frequencyBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#F2F2F7',
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderRadius: 10,
+        marginTop: 8,
+    },
+    frequencyBtnText: {
+        fontSize: 15,
+        color: '#333',
+        marginLeft: 8,
+    },
+    totalTimesRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 16,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: '#E5E5EA',
+    },
+    totalTimesLabel: {
+        fontSize: 14,
+        color: '#666',
+    },
+    totalTimesValue: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#34C759',
+    },
 });
 
 export default HabitDetailModal;

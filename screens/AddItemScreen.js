@@ -7,7 +7,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 import { captureRef } from 'react-native-view-shot';
 import { calculateItemMetrics } from '../utils/itemHelper';
-import { getMentionsByItemId, getCategoriesWithItems, insertItem, addGoalMilestone, getItemLogs, updateItemLog, deleteItemLog, insertDiary, updateDiary, deleteDiary, insertLink, deleteLink } from '../database';
+import { getMentionsByItemId, getCategoriesWithItems, insertItem, addGoalMilestone, getItemLogs, updateItemLog, deleteItemLog, insertThought, updateThought, deleteNode, createLink, deleteLink, getBacklinks } from '../database';
 import ContextPicker from './components/ContextPicker';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -343,7 +343,13 @@ export default function AddItemScreen({ route, navigation }) {
     useFocusEffect(
         useCallback(() => {
             if (item?.id) {
-                getMentionsByItemId(item.id).then(setMentionedDiaries);
+                // Fetch both legacy mentions (diary_mentions table) and new neural links (links table)
+                Promise.all([
+                    // Legacy mentions mostly migrated, but we check backlinks from unified thoughts
+                    getBacklinks(item.id)
+                ]).then(([linkedBacklinks]) => {
+                    setMentionedDiaries(linkedBacklinks);
+                });
             }
         }, [item?.id])
     );
@@ -677,17 +683,20 @@ export default function AddItemScreen({ route, navigation }) {
             onSave: async (newBioItem) => {
                 if (item?.id) {
                     // Existing Item: Save as Diary + Link
-                    try {
-                        const diaryId = await insertDiary(newBioItem.content, newBioItem.date, newBioItem.images, [item.id], newBioItem.title);
-                        // Explicit Graph Link
-                        await insertLink(diaryId, 'diary', item.id, 'item');
+                    if (item?.id) {
+                        // Existing Item: Save as Thought (Node) + Link to Item
+                        try {
+                            const thoughtId = await insertThought(newBioItem.title || '物品小记', newBioItem.content, newBioItem.date, newBioItem.images);
+                            // Explicit Link: Thought -> Item
+                            await createLink(thoughtId, 'thought', item.id, 'item');
 
-                        // Refresh
-                        const mentions = await getMentionsByItemId(item.id);
-                        setMentionedDiaries(mentions);
-                    } catch (e) {
-                        console.error("Failed to add diary note", e);
-                        Alert.alert("保存失败", "无法创建日记记录");
+                            // Refresh
+                            const mentions = await getBacklinks(item.id);
+                            setMentionedDiaries(mentions);
+                        } catch (e) {
+                            console.error("Failed to add thought note", e);
+                            Alert.alert("保存失败", "无法创建记录");
+                        }
                     }
                 } else {
                     // New Item (Draft): Local State
@@ -709,14 +718,17 @@ export default function AddItemScreen({ route, navigation }) {
                     return;
                 }
 
-                if (bioItem.source === 'diary') {
-                    // Update Diary
+                if (bioItem.source === 'diary' || bioItem.source === 'thought') {
+                    // Update Thought
                     try {
-                        await updateDiary(updatedBioItem.id, updatedBioItem.content, updatedBioItem.images, [item.id], updatedBioItem.title);
-                        const mentions = await getMentionsByItemId(item.id);
+                        // updateThought(id, title, content, date, images)
+                        // Note: old diary might not have title, use fallback
+                        await updateThought(bioItem.id, updatedBioItem.title || '物品小记', updatedBioItem.content, updatedBioItem.date, updatedBioItem.images);
+
+                        const mentions = await getBacklinks(item.id);
                         setMentionedDiaries(mentions);
                     } catch (e) {
-                        console.error("Failed to update diary", e);
+                        console.error("Failed to update thought", e);
                     }
                     return;
                 }
@@ -730,14 +742,13 @@ export default function AddItemScreen({ route, navigation }) {
                     setAutoLogs(logs || []);
                     return;
                 }
-                if (bioItem.source === 'diary') {
+                if (bioItem.source === 'diary' || bioItem.source === 'thought') {
                     try {
-                        await deleteDiary(bioId);
-                        await deleteLink(bioId, item.id);
-                        const mentions = await getMentionsByItemId(item.id);
+                        await deleteNode(bioId); // unified delete
+                        const mentions = await getBacklinks(item.id);
                         setMentionedDiaries(mentions);
                     } catch (e) {
-                        console.error("Failed to delete diary", e);
+                        console.error("Failed to delete thought", e);
                     }
                     return;
                 }
@@ -758,17 +769,9 @@ export default function AddItemScreen({ route, navigation }) {
             emotion: null,
             images: []
         }));
-        const diaries = mentionedDiaries.map(d => ({
-            id: d.id,
-            date: d.date,
-            content: d.content,
-            source: 'diary',
-            emotion: null,
-            title: d.title,
-            images: d.images ? (Array.isArray(d.images) ? d.images : JSON.parse(d.images || '[]')) : []
-        }));
-        return [...bios, ...autos, ...diaries].sort((a, b) => new Date(b.date) - new Date(a.date));
-    }, [biography, autoLogs, mentionedDiaries]);
+        // Removed mentionedDiaries from here to render them separately
+        return [...bios, ...autos].sort((a, b) => new Date(b.date) - new Date(a.date));
+    }, [biography, autoLogs]);
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
@@ -1151,6 +1154,43 @@ export default function AddItemScreen({ route, navigation }) {
                                         </TouchableOpacity>
                                     ))
                                 )}
+                            </View>
+                        )}
+
+                        {/* 6. Associated Diaries (Backlinks) - Consistent Style with ThoughtDetailModal */}
+                        {mentionedDiaries.length > 0 && (
+                            <View style={[styles.card, { paddingBottom: 10 }]}>
+                                <Text style={styles.label}>关联日记 ({mentionedDiaries.length})</Text>
+                                {mentionedDiaries.map((diary) => (
+                                    <View key={diary.id} style={{
+                                        flexDirection: 'row',
+                                        padding: 12,
+                                        backgroundColor: '#FFF',
+                                        borderRadius: 10,
+                                        marginBottom: 10,
+                                        borderWidth: 1,
+                                        borderColor: '#EEE', // Slight border for definition
+                                        // Shadow style
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 1 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 2,
+                                        elevation: 1
+                                    }}>
+                                        <Ionicons name="book-outline" size={16} color={COLORS.secondaryText} style={{ marginTop: 2, marginRight: 8 }} />
+                                        <View style={{ flex: 1 }}>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                <Text style={{ fontSize: 15, fontWeight: '600', color: COLORS.primaryText }} numberOfLines={1}>
+                                                    {diary.title || '无题日记'}
+                                                </Text>
+                                                <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>{diary.date}</Text>
+                                            </View>
+                                            <Text style={{ fontSize: 14, color: '#666', lineHeight: 20 }} numberOfLines={2}>
+                                                {diary.content}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                ))}
                             </View>
                         )}
 

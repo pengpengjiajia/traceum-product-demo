@@ -60,7 +60,9 @@ export const initDatabase = async () => {
                 status TEXT,
                 created_at INTEGER,
                 updated_at INTEGER,
-                color TEXT
+                color TEXT,
+                date TEXT,     -- NEW: For timeline support
+                images TEXT    -- NEW: To support media
             );
             CREATE TABLE IF NOT EXISTS thought_logs (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -199,14 +201,45 @@ export const initDatabase = async () => {
                 const result = await db.getAllAsync(`PRAGMA table_info(${table})`);
                 const exists = result.some(col => col.name === column);
                 if (!exists) {
-                    await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
-                    console.log(`Added column ${column} to ${table}`);
+                    await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
                 }
             } catch (e) {
-                console.warn(`Migration failed for ${table}.${column}:`, e);
+                console.log(`Column ${column} already exists or error:`, e);
             }
         };
 
+        await addColumnIfNotExists('thoughts', 'date', 'TEXT');
+        await addColumnIfNotExists('thoughts', 'images', 'TEXT');
+
+        // MIGRATION: Auto-migrate Diaries to Thoughts on Init if Diaries exist
+        try {
+            const diaryCount = await db.getFirstAsync('SELECT COUNT(*) as count FROM diaries');
+            if (diaryCount && diaryCount.count > 0) {
+                console.log(`[Init] Found ${diaryCount.count} diaries. Migrating to Thoughts...`);
+
+                const allDiaries = await db.getAllAsync('SELECT * FROM diaries');
+                for (const d of allDiaries) {
+                    // Check if thought with same ID exists
+                    const existing = await db.getFirstAsync('SELECT id FROM thoughts WHERE id = ?', d.id);
+                    if (!existing) {
+                        await db.runAsync(
+                            'INSERT INTO thoughts (id, title, content, date, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                            d.id, d.title, d.content, d.date, d.images, d.created_at, d.created_at
+                        );
+                    }
+                }
+
+                // Migrate Links
+                await db.runAsync('UPDATE links SET source_type = "thought", source_id = id WHERE source_type = "diary"'); // source_id logic is redundant but safe
+                await db.runAsync('UPDATE links SET target_type = "thought" WHERE target_type = "diary"');
+
+                // Clear Diaries Table to prevent duplicates/confusion (optional, but requested "simplify")
+                await db.runAsync('DELETE FROM diaries');
+                console.log('[Init] Migration Complete.');
+            }
+        } catch (e) {
+            console.warn("Migration check failed:", e);
+        }
         // Phase 22: Resource System Migration
         await addColumnIfNotExists('items', 'type', 'TEXT DEFAULT "physical"'); // 'physical', 'book', 'course', 'location'
         await addColumnIfNotExists('items', 'author', 'TEXT'); // For books/courses
@@ -223,6 +256,7 @@ export const initDatabase = async () => {
         await addColumnIfNotExists('items', 'purchase_tags', 'TEXT');
         await addColumnIfNotExists('items', 'expected_tags', 'TEXT');
         await addColumnIfNotExists('diaries', 'title', 'TEXT'); // Add title field to diaries
+        await addColumnIfNotExists('stages', 'images', 'TEXT'); // Support images for stages
 
         await addColumnIfNotExists('items', 'expected_tags', 'TEXT');
         // await addColumnIfNotExists('diaries', 'title', 'TEXT'); // Duplicate removed
@@ -250,6 +284,10 @@ export const initDatabase = async () => {
 
         // Unified Gravity System (Vision Context Injection)
         await addColumnIfNotExists('goal_milestones', 'root_vision_id', 'TEXT');
+
+        // Stages Table Migration (添加缺失的列)
+        await addColumnIfNotExists('stages', 'start_date', 'TEXT');
+        await addColumnIfNotExists('stages', 'end_date', 'TEXT');
 
         // 自定义打卡数值系统 (Custom Check-in Values)
         await addColumnIfNotExists('habit_logs', 'value', 'TEXT'); // 用户输入的数值
@@ -508,121 +546,8 @@ export const seedDatabase = async () => {
     return false;
 };
 
-// --- Diary Functions ---
 
-export const insertDiary = async (content, date, images = [], mentionedItemIds = [], title = '', mentionsDetails = null) => {
-    const id = Date.now().toString();
-    const imagesJson = JSON.stringify(images);
 
-    await db.withTransactionAsync(async () => {
-        // 1. Insert Diary
-        await db.runAsync(
-            'INSERT INTO diaries (id, title, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            id, title, content, date, imagesJson, Date.now()
-        );
-
-        // 2. Insert Mentions (Legacy / Items)
-        for (const itemId of mentionedItemIds) {
-            await db.runAsync(
-                'INSERT INTO diary_mentions (diary_id, item_id) VALUES (?, ?)',
-                id, itemId
-            );
-        }
-
-        // 3. Insert Links (Neural System)
-        if (mentionsDetails && mentionsDetails.length > 0) {
-            for (const m of mentionsDetails) {
-                const linkId = Date.now().toString() + Math.random().toString(36).substring(2, 6);
-                await db.runAsync(
-                    'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    linkId, id, 'diary', m.id, m.type || 'node', Date.now()
-                );
-            }
-        }
-    });
-    return id;
-};
-
-export const updateDiary = async (id, content, images = [], mentionedItemIds = [], title = null, mentionsDetails = null) => {
-    const imagesJson = JSON.stringify(images);
-
-    await db.withTransactionAsync(async () => {
-        // 1. Update Diary Content (and title if provided)
-        if (title !== null) {
-            await db.runAsync(
-                'UPDATE diaries SET title = ?, content = ?, images = ? WHERE id = ?',
-                title, content, imagesJson, id
-            );
-        } else {
-            await db.runAsync(
-                'UPDATE diaries SET content = ?, images = ? WHERE id = ?',
-                content, imagesJson, id
-            );
-        }
-
-        // 2. Update Mentions (Delete all, then insert new)
-        await db.runAsync('DELETE FROM diary_mentions WHERE diary_id = ?', id);
-
-        for (const itemId of mentionedItemIds) {
-            await db.runAsync(
-                'INSERT INTO diary_mentions (diary_id, item_id) VALUES (?, ?)',
-                id, itemId
-            );
-        }
-
-        // 3. Sync Links (Neural System) - Only if mentionsDetails provided (Strict Sync)
-        if (mentionsDetails !== null) {
-            // Delete ALL links from this diary (to support removal)
-            await db.runAsync('DELETE FROM links WHERE source_id = ?', id);
-
-            // Re-insert current VALID links
-            for (const m of mentionsDetails) {
-                const linkId = Date.now().toString() + Math.random().toString(36).substring(2, 6);
-                await db.runAsync(
-                    'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    linkId, id, 'diary', m.id, m.type || 'node', Date.now()
-                );
-            }
-        }
-    });
-};
-
-export const deleteDiary = async (id) => {
-    await db.withTransactionAsync(async () => {
-        // 1. Get info before delete to handle cascades
-        const diary = await db.getFirstAsync('SELECT title FROM diaries WHERE id = ?', id);
-
-        // 2. Delete Diary
-        await db.runAsync('DELETE FROM diaries WHERE id = ?', id);
-
-        // 3. Delete Mentions (Internal reference)
-        await db.runAsync('DELETE FROM diary_mentions WHERE diary_id = ?', id);
-
-        // 4. Delete Graph Links (Neural System)
-        await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', id, id);
-
-        // 5. Check and Delete Orphan Node (if diary had a unique title that created a node)
-        if (diary && diary.title) {
-            // Find the node corresponding to this title
-            const node = await db.getFirstAsync('SELECT id FROM thoughts WHERE title = ?', diary.title);
-
-            if (node) {
-                // Check if this node has any remaining links
-                const linkCount = await db.getFirstAsync(
-                    'SELECT COUNT(*) as count FROM links WHERE source_id = ? OR target_id = ?',
-                    node.id, node.id
-                );
-
-                // If no links remain, kill the node too (Clean up)
-                if (linkCount && linkCount.count === 0) {
-                    console.log(`[deleteDiary] Cleaning up orphan node: ${diary.title} (${node.id})`);
-                    await db.runAsync('DELETE FROM thoughts WHERE id = ?', node.id);
-                    await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', node.id);
-                }
-            }
-        }
-    });
-};
 
 export const getDiaries = async () => {
     try {
@@ -805,14 +730,24 @@ export const getMentionsByItemId = async (itemId) => {
 };
 // --- Thought Record Functions ---
 
-export const insertThought = async (title, content, status = 'seed') => {
+export const insertThought = async (title, content, date, images = [], status = 'seed') => {
     const id = Date.now().toString();
     const now = Date.now();
+    const imagesJson = JSON.stringify(images);
     await db.runAsync(
-        'INSERT INTO thoughts (id, title, content, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-        id, title, content, status, now, now
+        'INSERT INTO thoughts (id, title, content, date, images, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        id, title, content, date, imagesJson, status, now, now
     );
     return id;
+};
+
+export const updateThought = async (id, title, content, date, images = [], status = 'seed') => {
+    const now = Date.now();
+    const imagesJson = JSON.stringify(images);
+    await db.runAsync(
+        'UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, status = ?, updated_at = ? WHERE id = ?',
+        title, content, date, imagesJson, status, now, id
+    );
 };
 
 export const updateThoughtStatus = async (id, status) => {
@@ -889,61 +824,9 @@ export const getThought = async (id) => {
 
 // --- Neural Link System Functions ---
 
-export const getOrCreateNode = async (title, type = 'concept') => {
+export const getOrCreateNode = async (title, type = 'thought') => {
     try {
-        if (type === 'diary') {
-            // 1. Check if exists in DIARIES
-            const existingDiary = await db.getFirstAsync('SELECT * FROM diaries WHERE title = ? ORDER BY created_at DESC', title);
-            if (existingDiary) {
-                console.log('[getOrCreateNode] Found existing diary:', existingDiary.id);
-                return {
-                    id: String(existingDiary.id),
-                    title: existingDiary.title,
-                    type: 'diary',
-                    status: 'diary',
-                    content: existingDiary.content
-                };
-            }
-
-            // 2. Check if exists in THOUGHTS (Legacy Auto-Migration)
-            const existingThought = await db.getFirstAsync('SELECT * FROM thoughts WHERE title = ?', title);
-            if (existingThought) {
-                console.log('[getOrCreateNode] Found legacy thought, migrating to diary:', existingThought.id);
-                // Perform Migration
-                // Note: We use the existing thought's content (likely empty if just created via @)
-                // But we migrate it so future interactions are 'diary' based.
-                await migrateThoughtToDiary(
-                    existingThought.id,
-                    existingThought.title,
-                    existingThought.content || '',
-                    new Date().toISOString().split('T')[0],
-                    [],
-                    []
-                );
-
-                return {
-                    id: String(existingThought.id),
-                    title: existingThought.title,
-                    type: 'diary',
-                    status: 'diary',
-                    content: existingThought.content || ''
-                };
-            }
-
-            // 3. Create NEW DIARY if not found in either
-            const date = new Date().toISOString().split('T')[0];
-            const id = await insertDiary('', date, [], [], title); // content is empty
-            console.log('[getOrCreateNode] Created new diary node:', id);
-            return {
-                id: String(id),
-                title,
-                type: 'diary',
-                status: 'diary',
-                content: ''
-            };
-        }
-
-        // Default: Concept (Thought) - Should rarely be reached if we default to diary usage
+        // Unified Logic: Everything is a Thought (or Concept Node)
         // 1. Check if exists in THOUGHTS
         const existing = await db.getFirstAsync('SELECT * FROM thoughts WHERE title = ?', title);
         if (existing) {
@@ -953,8 +836,11 @@ export const getOrCreateNode = async (title, type = 'concept') => {
 
         // 2. Create if not (Insert into THOUGHTS)
         const now = Date.now();
-        const id = await insertThought(title, '', 'seed'); // Reuse insertThought
-        console.log('[getOrCreateNode] Created new thought:', id);
+        // insertThought signature: (title, content, date, images)
+        // We use a default date for "Concepts" or "Nodes" created via @mention
+        const dateStr = new Date().toISOString().split('T')[0];
+        const id = await insertThought(title, '', dateStr, []);
+        console.log('[getOrCreateNode] Created new thought node:', id);
         return { id, title, type: 'thought', status: 'seed', created_at: now, updated_at: now };
     } catch (e) {
         console.error("Error getOrCreateNode:", e);
@@ -991,17 +877,16 @@ export const getAllNodes = async () => {
 export const searchNodes = async (query) => {
     try {
         if (!query) return [];
-        // UNION search: Nodes (Concepts) + Items (Physical)
-        // We use 'concept' for nodes table type if not set, but the table has a type column.
-        // For items, we hardcode type as 'item'.
+        // UNION search: Thoughts + Items + Plans
+        // 返回 subtype 用于分类显示 (goal/project/habit)
         const sql = `
-            SELECT id, title, 'diary' as type FROM thoughts WHERE title LIKE ? 
+            SELECT id, title, 'thought' as type, NULL as subtype FROM thoughts WHERE title LIKE ? 
             UNION 
-            SELECT id, title, 'item' as type FROM items WHERE title LIKE ?
+            SELECT id, title, 'item' as type, NULL as subtype FROM items WHERE title LIKE ?
             UNION
-            SELECT id, title, 'diary' as type FROM diaries WHERE title LIKE ?
+            SELECT id, title, 'plan' as type, type as subtype FROM plans WHERE title LIKE ?
             ORDER BY title ASC 
-            LIMIT 10
+            LIMIT 20
         `;
         const wildcard = `%${query}%`;
         return await db.getAllAsync(sql, wildcard, wildcard, wildcard);
@@ -1076,18 +961,40 @@ export const getEntityLinks = async (sourceId) => {
     }
 };
 
+export const getAllLinksFromSource = async (sourceId) => {
+    try {
+        const result = await db.getAllAsync('SELECT * FROM links WHERE source_id = ?', sourceId);
+        return result;
+    } catch (e) {
+        console.error("Error getAllLinksFromSource:", e);
+        return [];
+    }
+};
+
+export const deleteLink = async (sourceId, targetId, targetType) => {
+    try {
+        await db.runAsync(
+            'DELETE FROM links WHERE source_id = ? AND target_id = ? AND target_type = ?',
+            sourceId, targetId, targetType
+        );
+        console.log(`[deleteLink] Deleted link: ${sourceId} -> ${targetId} (${targetType})`);
+    } catch (e) {
+        console.error("Error deleteLink:", e);
+    }
+};
+
 // --- Item Usage System ---
 
 export const getBacklinks = async (targetId) => {
     try {
-        // Find all diaries that link to this targetId
-        // source_type = 'diary'
+        // Find all thoughts that link to this targetId
+        // source_type = 'thought' (Since we migrated everything to thoughts)
         const results = await db.getAllAsync(`
-            SELECT d.id, d.title, d.content, d.date, d.created_at 
+            SELECT t.id, t.title, t.content, t.date, t.created_at, t.updated_at 
             FROM links l
-            JOIN diaries d ON l.source_id = d.id
-            WHERE l.target_id = ? AND l.source_type = 'diary'
-            ORDER BY d.date DESC
+            JOIN thoughts t ON l.source_id = t.id
+            WHERE l.target_id = ? AND l.source_type = 'thought'
+            ORDER BY t.date DESC, t.updated_at DESC
         `, targetId);
         return results;
     } catch (e) {
@@ -1254,12 +1161,17 @@ export const getProjectsByGoal = async (goalId) => {
     return await db.getAllAsync(`
         SELECT 
             p.*, 
-            COUNT(t.id) as total_tasks,
-            SUM(CASE WHEN t.is_completed = 1 THEN 1 ELSE 0 END) as completed_tasks
+            (SELECT COUNT(*) FROM plans h WHERE h.parent_id = p.id AND h.type = 'habit') as total_tasks,
+            (
+                SELECT COUNT(DISTINCT hl.plan_id)
+                FROM habit_logs hl
+                JOIN plans h ON h.id = hl.plan_id
+                WHERE h.parent_id = p.id
+                AND h.type = 'habit'
+                AND hl.date = date('now', 'localtime')
+            ) as completed_tasks
         FROM plans p
-        LEFT JOIN tasks t ON t.project_id = p.id
         WHERE p.parent_id = ? AND p.type = 'project'
-        GROUP BY p.id
         ORDER BY p.created_at DESC
     `, goalId);
 };
@@ -1461,11 +1373,11 @@ export const addStage = async (goalId, title, description = '') => {
     return id;
 };
 
-// 更新阶段信息 (含日期)
-export const updateStage = async (id, title, description, startDate = null, endDate = null) => {
+// 更新阶段信息（仅标题和描述）
+export const updateStage = async (id, title, description) => {
     await db.runAsync(
-        'UPDATE stages SET title = ?, description = ?, start_date = ?, end_date = ? WHERE id = ?',
-        title, description, startDate, endDate, id
+        'UPDATE stages SET title = ?, description = ? WHERE id = ?',
+        title, description, id
     );
 };
 
@@ -1993,104 +1905,73 @@ export const deletePlanLog = async (logId) => {
 
 export const getGraphData = async () => {
     try {
+        console.log('[getGraphData] Starting Unified Graph generation...');
         // 1. Get All Items as Nodes (type='item')
         const items = await db.getAllAsync('SELECT id, title, image FROM items');
         const itemNodes = items.map(i => ({ ...i, type: 'item' }));
 
-        // 2. Get All Diaries as Nodes
-        const diaries = await db.getAllAsync('SELECT id, title, date FROM diaries');
-        const diaryNodes = diaries.map(d => ({
-            id: String(d.id),
-            title: d.title || `日记 ${d.date}`,
-            type: 'diary'
+        // 2. Get All Thoughts as Nodes (Unified 'thought')
+        // Note: Previously 'diaries' were distinct. Now everything is a thought.
+        // If there are legacy diaries that haven't been migrated, they won't appear unless we query them.
+        // Assuming implementation plan implies we stick to 'thoughts' table as source of truth.
+        const thoughts = await db.getAllAsync('SELECT id, title FROM thoughts');
+        const thoughtNodes = thoughts.map(t => ({
+            id: String(t.id),
+            title: t.title || '无题',
+            type: 'thought'
         }));
 
-        // Map Diary Titles for Shadow Detection
-        const diaryTitleMap = new Map();
-        diaryNodes.forEach(d => {
-            if (d.title) diaryTitleMap.set(d.title.trim(), d.id);
-        });
-
-        // 3. Get Thoughts, Handling Shadows
-        const thoughts = await db.getAllAsync('SELECT id, title FROM thoughts');
-        const shadowMap = new Map(); // thoughtId -> diaryId
-        const uniqueThoughtNodes = [];
-
-        thoughts.forEach(t => {
-            const tId = String(t.id);
-            const tTitle = t.title ? t.title.trim() : '';
-            if (diaryTitleMap.has(tTitle)) {
-                const realDiaryId = diaryTitleMap.get(tTitle);
-                shadowMap.set(tId, realDiaryId);
-            } else {
-                uniqueThoughtNodes.push({
-                    id: tId,
-                    title: tTitle || '无题',
-                    type: 'thought'
-                });
-            }
-        });
-
-        // 4. Get Plans (Habits & Goals)
+        // 3. Get Plans (Habits, Goals, Projects)
         const plans = await db.getAllAsync('SELECT id, title, type, parent_id FROM plans');
         const planNodes = plans.map(p => ({
             id: String(p.id),
             title: p.title,
-            type: p.type, // 'habit' or 'goal'
+            type: p.type, // 'habit', 'goal', 'project'
             parent_id: String(p.parent_id)
         }));
 
+        const allNodes = [...itemNodes, ...thoughtNodes, ...planNodes];
+        const nodeIdSet = new Set(allNodes.map(n => String(n.id)));
+
         // --- LINKS Aggregation ---
         const resolvedLinks = [];
-        const linkSet = new Set(); // Prevent duplicates "source|target"
+        const linkSet = new Set();
 
         const addLink = (s, t) => {
             if (!s || !t) return;
-            const srcRaw = String(s);
-            const tgtRaw = String(t);
+            const src = String(s);
+            const tgt = String(t);
+            if (src === tgt) return;
 
-            // Resolve Shadows
-            const finalS = shadowMap.has(srcRaw) ? shadowMap.get(srcRaw) : srcRaw;
-            const finalT = shadowMap.has(tgtRaw) ? shadowMap.get(tgtRaw) : tgtRaw;
+            // Validation: Both ends must exist in graph
+            if (!nodeIdSet.has(src) || !nodeIdSet.has(tgt)) return;
 
-            if (finalS === finalT) return; // Self loop
-
-            const key = `${finalS}|${finalT}`;
-            const reverseKey = `${finalT}|${finalS}`;
+            const key = `${src}|${tgt}`;
+            const reverseKey = `${tgt}|${src}`;
 
             if (!linkSet.has(key) && !linkSet.has(reverseKey)) {
                 linkSet.add(key);
-                resolvedLinks.push({ source: finalS, target: finalT });
+                resolvedLinks.push({ source: src, target: tgt });
             }
         };
 
-        // Source A: Explicit Links Table
+        // Source A: Explicit Links Table (The Neural Link System)
         const dbLinks = await db.getAllAsync('SELECT source_id, target_id FROM links');
         dbLinks.forEach(l => addLink(l.source_id, l.target_id));
 
-        // Source B: Diary Mentions
-        const mentionLinks = await db.getAllAsync('SELECT diary_id, item_id FROM diary_mentions');
-        mentionLinks.forEach(l => addLink(l.diary_id, l.item_id));
-
-        // Source C: Plan Hierarchy (Parent -> Child)
+        // Source B: Plan Hierarchy (Parent -> Child)
         planNodes.forEach(p => {
             if (p.parent_id && p.parent_id !== 'null' && p.parent_id !== 'undefined') {
                 addLink(p.parent_id, p.id);
             }
         });
 
-        // Source D: Habit-Item Links
+        // Source C: Habit-Item Links
         const habitItems = await db.getAllAsync('SELECT habit_id, item_id FROM habit_items');
         habitItems.forEach(hi => addLink(hi.habit_id, hi.item_id));
 
-        const allNodes = [...itemNodes, ...diaryNodes, ...uniqueThoughtNodes, ...planNodes];
-
-        // Validate Links: Only keep links where BOTH source and target exist in allNodes
-        const nodeIdSet = new Set(allNodes.map(n => String(n.id)));
-        const validLinks = resolvedLinks.filter(l => nodeIdSet.has(l.source) && nodeIdSet.has(l.target));
-
-        console.log(`[getGraphData] Nodes: ${allNodes.length}, Links: ${validLinks.length} (Filtered ${resolvedLinks.length - validLinks.length} invalid)`);
-        return { nodes: allNodes, links: validLinks };
+        console.log(`[getGraphData] Nodes: ${allNodes.length}, Links: ${resolvedLinks.length}`);
+        return { nodes: allNodes, links: resolvedLinks };
 
     } catch (e) {
         console.error("Error getGraphData:", e);
@@ -2251,13 +2132,7 @@ export const insertLink = async (sourceId, sourceType, targetId, targetType) => 
     }
 };
 
-export const deleteLink = async (sourceId, targetId) => {
-    try {
-        await db.runAsync('DELETE FROM links WHERE source_id = ? AND target_id = ?', sourceId, targetId);
-    } catch (e) {
-        console.warn('deleteLink failed', e);
-    }
-};
+
 export const getGoalActivityDates = async (goalId) => {
     try {
         // 1. Get Completed Tasks for this Goal (via child projects)

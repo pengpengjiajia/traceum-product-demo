@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, ScrollView, SafeAreaView, Alert, Dimensions, FlatList } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, ScrollView, SafeAreaView, Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
+import AutocompleteInput, { TYPE_CONFIG } from './components/AutocompleteInput';
+import { getBacklinks, getOrCreateNode, searchNodes } from '../database';
 
 const { width } = Dimensions.get('window');
 
@@ -15,23 +17,53 @@ const COLORS = {
 };
 
 export default function BioDetailScreen({ route, navigation }) {
-    const { bioItem, onSave, onDelete } = route.params || {};
+    const { bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent } = route.params || {};
 
-    // 状态
+    // 状态 - 支持默认值（用于阶段想法）
     const [date, setDate] = useState(bioItem?.date || new Date().toISOString().split('T')[0]);
-    const [title, setTitle] = useState(bioItem?.title || '');
-    const [content, setContent] = useState(bioItem?.content || '');
-    // 兼容旧数据：如果只有 .image (单张)，转为数组；如果有 .images (多张)，直接用
-    const [images, setImages] = useState(bioItem?.images || (bioItem?.image ? [bioItem.image] : []));
+    const [title, setTitle] = useState(bioItem?.title || defaultTitle || '');
+    const [content, setContent] = useState(bioItem?.content || defaultContent || '');
+    const [images, setImages] = useState(() => {
+        let imgs = bioItem?.images;
+        if (typeof imgs === 'string') {
+            try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+        }
+        if (!Array.isArray(imgs)) {
+            imgs = bioItem?.image ? [bioItem.image] : [];
+        }
+        return imgs;
+    });
+    const [backlinks, setBacklinks] = useState([]);
 
-    // 使用 Refs 来追踪最新状态，以便在退出时保存
-    const stateRef = useRef({ date, content, images });
+    // 是否为阶段想法（标题只读）
+    const isStageThought = !!linkedEntity && linkedEntity.type === 'stage';
 
+    // @提及状态
+    const [mentionState, setMentionState] = useState(null);
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
+    const methodsRef = useRef(null);
+
+    // 图片预览状态
+    const [previewImage, setPreviewImage] = useState(null);
+
+    // 监听键盘显示/隐藏
     useEffect(() => {
-        stateRef.current = { date, content, images };
-    }, [date, content, images]);
+        const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+        const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, []);
 
-    // 取消自动保存，改为手动保存 (Manual Save & Cancel)
+    // Fetch Backlinks
+    useEffect(() => {
+        if (bioItem?.id) {
+            getBacklinks(bioItem.id).then(links => setBacklinks(links));
+        }
+    }, [bioItem?.id]);
+
+    // 发布保存
     const handlePublish = () => {
         if (content.trim() || images.length > 0 || title.trim()) {
             const newBioItem = {
@@ -42,24 +74,18 @@ export default function BioDetailScreen({ route, navigation }) {
                 images: images,
                 image: images[0] || null,
             };
-            if (onSave) {
-                onSave(newBioItem);
-            }
+            if (onSave) onSave(newBioItem);
         }
         navigation.goBack();
     };
 
-    const handleCancel = () => {
-        // 直接退出不保存
-        navigation.goBack();
-    };
+    const handleCancel = () => navigation.goBack();
 
     const pickImages = async () => {
         if (images.length >= 20) {
             Alert.alert('提示', '最多只能上传20张照片哦');
             return;
         }
-
         let result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
             allowsEditing: false,
@@ -67,7 +93,6 @@ export default function BioDetailScreen({ route, navigation }) {
             allowsMultipleSelection: true,
             selectionLimit: 20 - images.length,
         });
-
         if (!result.canceled) {
             const newUris = result.assets.map(asset => asset.uri);
             setImages(prev => [...prev, ...newUris]);
@@ -93,22 +118,64 @@ export default function BioDetailScreen({ route, navigation }) {
     };
 
     const handleChangeDate = () => {
-        // Simple date picker for now
-        Alert.prompt(
-            '修改日期',
-            null,
-            [
-                { text: '取消', style: 'cancel' },
-                { text: '确定', onPress: text => setDate(text) }
-            ],
-            'plain-text',
-            date
-        );
+        Alert.prompt('修改日期', null, [
+            { text: '取消', style: 'cancel' },
+            { text: '确定', onPress: text => setDate(text) }
+        ], 'plain-text', date);
     };
+
+    // 跳转到实体
+    const handleJumpToEntity = async (entityTitle) => {
+        const results = await searchNodes(entityTitle);
+        const exactMatch = results.find(r => r.title === entityTitle);
+
+        if (exactMatch) {
+            if (exactMatch.type === 'thought') {
+                navigation.push('BioDetail', {
+                    bioItem: { id: exactMatch.id, title: exactMatch.title },
+                    onSave: onSave,
+                });
+            } else if (exactMatch.type === 'item') {
+                navigation.navigate('AddItem', { itemId: exactMatch.id });
+            } else if (exactMatch.type === 'plan') {
+                Alert.alert('跳转', `即将跳转到: ${entityTitle}`);
+            }
+        } else {
+            Alert.alert('未找到', `没有找到名为"${entityTitle}"的内容`);
+        }
+    };
+
+    // 创建新想法
+    const handleCreateNewThought = async () => {
+        if (!mentionState?.query) return;
+        const newNode = await getOrCreateNode(mentionState.query, 'thought');
+        if (newNode && methodsRef.current) {
+            methodsRef.current.selectNode(newNode);
+        }
+    };
+
+    // 选择已有实体
+    const handleSelectSuggestion = (item) => {
+        if (methodsRef.current) {
+            methodsRef.current.selectNode(item);
+        }
+    };
+
+    // 计算工具栏状态
+    const getToolbarContent = () => {
+        if (mentionState?.activeLink) {
+            return { type: 'jump', query: mentionState.activeLink };
+        } else if (mentionState?.showSuggestions && mentionState?.query) {
+            return { type: 'create', query: mentionState.query };
+        }
+        return null;
+    };
+
+    const toolbarContent = getToolbarContent();
 
     return (
         <SafeAreaView style={styles.container}>
-            {/* Header: Cancel | Publish */}
+            {/* Header */}
             <View style={styles.header}>
                 <TouchableOpacity onPress={handleCancel}>
                     <Text style={styles.headerCancel}>取消</Text>
@@ -119,64 +186,205 @@ export default function BioDetailScreen({ route, navigation }) {
                 </TouchableOpacity>
             </View>
 
-            <View style={styles.contentContainer}>
-                {/* Title Input */}
-                <TextInput
-                    style={styles.titleInput}
-                    placeholder="标题"
-                    placeholderTextColor="#C7C7CC"
-                    value={title}
-                    onChangeText={setTitle}
-                />
+            <KeyboardAvoidingView
+                style={{ flex: 1 }}
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                keyboardVerticalOffset={0}
+            >
+                <ScrollView
+                    style={styles.scrollContainer}
+                    keyboardShouldPersistTaps="handled"
+                >
+                    {/* Title Input */}
+                    <TextInput
+                        style={styles.titleInput}
+                        placeholder="标题"
+                        placeholderTextColor="#C7C7CC"
+                        value={title}
+                        onChangeText={setTitle}
+                    />
 
-                {/* Content Input */}
-                <TextInput
-                    style={styles.contentInput}
-                    multiline
-                    placeholder="今天想记录什么?"
-                    placeholderTextColor="#C7C7CC"
-                    value={content}
-                    onChangeText={setContent}
-                    autoFocus={false} // Ref: User request "Don't default auto popup keyboard"
-                    textAlignVertical="top"
-                />
+                    {/* Content Input with Autocomplete */}
+                    <View style={{ minHeight: 200, marginBottom: 10 }}>
+                        <AutocompleteInput
+                            style={styles.contentInput}
+                            multiline
+                            placeholder="今天想记录什么? (可用 @ 关联想法与物品)"
+                            placeholderTextColor="#C7C7CC"
+                            value={content}
+                            onChangeText={setContent}
+                            autoFocus={false}
+                            textAlignVertical="top"
+                            onMentionStateChange={setMentionState}
+                            methodsRef={methodsRef}
+                        />
+                    </View>
 
-                {/* Image Preview (Horizontal) */}
-                {images.length > 0 && (
-                    <ScrollView horizontal style={styles.imagePreview} showsHorizontalScrollIndicator={false}>
-                        {images.map((uri, index) => (
-                            <View key={index} style={styles.previewImageWrapper}>
-                                <Image source={{ uri: uri }} style={styles.previewImage} resizeMode="cover" />
-                                <TouchableOpacity style={styles.removeImageBtn} onPress={() => removeImage(index)}>
-                                    <Text style={styles.removeBtnText}>×</Text>
-                                </TouchableOpacity>
-                            </View>
-                        ))}
-                    </ScrollView>
-                )}
-
-                {/* Bottom Toolbar */}
-                <View style={styles.toolbar}>
-                    <TouchableOpacity onPress={pickImages} style={styles.toolBtn}>
-                        <Ionicons name="image-outline" size={24} color={COLORS.primaryText} />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity onPress={handleChangeDate} style={styles.dateToolBtn}>
-                        <Ionicons name="calendar-outline" size={20} color={COLORS.primaryText} />
-                        <Text style={styles.dateText}>
-                            {date === new Date().toISOString().split('T')[0] ? '今天' : date}
-                        </Text>
-                    </TouchableOpacity>
-
-                    <View style={{ flex: 1 }} />
-
-                    {bioItem && (
-                        <TouchableOpacity onPress={handleDelete} style={{ padding: 8 }}>
-                            <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                        </TouchableOpacity>
+                    {/* Image Preview */}
+                    {Array.isArray(images) && images.length > 0 && (
+                        <ScrollView horizontal style={styles.imagePreview} showsHorizontalScrollIndicator={false}>
+                            {images.map((uri, index) => (
+                                <View key={index} style={styles.previewImageWrapper}>
+                                    {/* 点击打开全屏预览，长按删除 */}
+                                    <TouchableOpacity
+                                        onPress={() => setPreviewImage(uri)}
+                                        onLongPress={() => {
+                                            Alert.alert(
+                                                '删除图片',
+                                                '确定要删除这张图片吗？',
+                                                [
+                                                    { text: '取消', style: 'cancel' },
+                                                    { text: '删除', style: 'destructive', onPress: () => removeImage(index) }
+                                                ]
+                                            );
+                                        }}
+                                        delayLongPress={500}
+                                    >
+                                        <Image source={{ uri: uri }} style={styles.previewImage} resizeMode="cover" />
+                                    </TouchableOpacity>
+                                </View>
+                            ))}
+                        </ScrollView>
                     )}
+
+                    {/* Backlinks Section */}
+                    {backlinks.length > 0 && (
+                        <View style={styles.backlinksContainer}>
+                            <Text style={styles.backlinksHeader}>被以下想法提及 ({backlinks.length})</Text>
+                            {backlinks.map((link) => (
+                                <TouchableOpacity
+                                    key={link.id}
+                                    style={styles.backlinkItem}
+                                    onPress={() => navigation.push('BioDetail', { bioItem: link, onSave: onSave })}
+                                >
+                                    <Ionicons name="link-outline" size={16} color="#666" style={{ marginRight: 8 }} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.backlinkTitle} numberOfLines={1}>{link.title || '无题'}</Text>
+                                        <Text style={styles.backlinkDate}>{link.date}</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    )}
+                </ScrollView>
+
+                {/* 底部工具栏 + 键盘上方工具栏 */}
+                <View style={styles.bottomContainer}>
+                    {/* 建议列表 - 在键盘上方 */}
+                    {mentionState?.showSuggestions && (
+                        <View style={styles.suggestionsContainer}>
+                            <ScrollView
+                                style={{ maxHeight: 180 }}
+                                keyboardShouldPersistTaps="always"
+                            >
+                                {Object.entries(mentionState.groupedSuggestions || {}).map(([type, items]) => {
+                                    const config = TYPE_CONFIG[type] || { icon: 'help-circle-outline', label: type, color: '#666' };
+                                    return (
+                                        <View key={type}>
+                                            <View style={styles.groupHeader}>
+                                                <Ionicons name={config.icon} size={14} color={config.color} />
+                                                <Text style={[styles.groupTitle, { color: config.color }]}>{config.label}</Text>
+                                            </View>
+                                            {items.map((item) => (
+                                                <TouchableOpacity
+                                                    key={item.id}
+                                                    style={styles.suggestionItem}
+                                                    onPress={() => handleSelectSuggestion(item)}
+                                                >
+                                                    <Text style={styles.suggestionText}>{item.title}</Text>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </View>
+                                    );
+                                })}
+
+                                {mentionState.suggestions?.length === 0 && mentionState.query?.length > 0 && (
+                                    <View style={styles.emptyHint}>
+                                        <Text style={styles.emptyText}>没有找到匹配的内容</Text>
+                                    </View>
+                                )}
+                            </ScrollView>
+                        </View>
+                    )}
+
+                    {/* 键盘工具栏：新建想法 或 跳转 */}
+                    {toolbarContent && (
+                        <View style={styles.keyboardToolbar}>
+                            {toolbarContent.type === 'create' ? (
+                                <TouchableOpacity
+                                    style={styles.keyboardToolbarBtn}
+                                    onPress={handleCreateNewThought}
+                                >
+                                    <Ionicons name="add-circle" size={22} color="#007AFF" />
+                                    <Text style={styles.keyboardToolbarText}>
+                                        新建想法: "{toolbarContent.query}"
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : toolbarContent.type === 'jump' ? (
+                                <TouchableOpacity
+                                    style={styles.keyboardToolbarBtn}
+                                    onPress={() => handleJumpToEntity(toolbarContent.query)}
+                                >
+                                    <Ionicons name="arrow-forward-circle" size={22} color="#34C759" />
+                                    <Text style={[styles.keyboardToolbarText, { color: '#34C759' }]}>
+                                        跳转到: "{toolbarContent.query}"
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
+                        </View>
+                    )}
+
+                    {/* 底部普通工具栏 */}
+                    <View style={styles.toolbar}>
+                        <TouchableOpacity onPress={pickImages} style={styles.toolBtn}>
+                            <Ionicons name="image-outline" size={24} color={COLORS.primaryText} />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity onPress={handleChangeDate} style={styles.dateToolBtn}>
+                            <Ionicons name="calendar-outline" size={20} color={COLORS.primaryText} />
+                            <Text style={styles.dateText}>
+                                {date === new Date().toISOString().split('T')[0] ? '今天' : date}
+                            </Text>
+                        </TouchableOpacity>
+
+                        <View style={{ flex: 1 }} />
+
+                        {bioItem && (
+                            <TouchableOpacity onPress={handleDelete} style={{ padding: 8 }}>
+                                <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+                            </TouchableOpacity>
+                        )}
+                    </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
+
+            {/* 全屏图片预览 Modal */}
+            <Modal
+                visible={!!previewImage}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setPreviewImage(null)}
+            >
+                <View style={styles.imageModalContainer}>
+                    <TouchableOpacity
+                        style={styles.imageModalCloseArea}
+                        activeOpacity={1}
+                        onPress={() => setPreviewImage(null)}
+                    >
+                        <Image
+                            source={{ uri: previewImage }}
+                            style={styles.fullScreenImage}
+                            resizeMode="contain"
+                        />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.imageModalCloseBtn}
+                        onPress={() => setPreviewImage(null)}
+                    >
+                        <Ionicons name="close-circle" size={36} color="#FFF" />
+                    </TouchableOpacity>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -184,7 +392,7 @@ export default function BioDetailScreen({ route, navigation }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFF', // Diary uses white/modal bg
+        backgroundColor: '#FFF',
     },
     header: {
         flexDirection: 'row',
@@ -207,9 +415,9 @@ const styles = StyleSheet.create({
     headerPublish: {
         fontSize: 16,
         fontWeight: 'bold',
-        color: COLORS.highlight, // Or accent
+        color: COLORS.highlight,
     },
-    contentContainer: {
+    scrollContainer: {
         flex: 1,
         paddingHorizontal: 20,
         paddingTop: 10,
@@ -221,16 +429,87 @@ const styles = StyleSheet.create({
         paddingVertical: 10,
         marginBottom: 5,
     },
+    readOnlyTitle: {
+        color: COLORS.secondaryText,
+        backgroundColor: '#F5F5F5',
+        borderRadius: 8,
+        paddingHorizontal: 10,
+    },
     contentInput: {
         flex: 1,
         fontSize: 16,
         lineHeight: 24,
         color: COLORS.primaryText,
         textAlignVertical: 'top',
-        marginBottom: 10,
+        minHeight: 150,
     },
+    bottomContainer: {
+        backgroundColor: '#FFF',
+        borderTopWidth: 1,
+        borderTopColor: '#F0F0F0',
+    },
+    // 建议列表样式
+    suggestionsContainer: {
+        backgroundColor: '#FFF',
+        borderTopWidth: 1,
+        borderTopColor: '#E5E5EA',
+    },
+    groupHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: '#F9F9FB',
+        borderBottomWidth: 1,
+        borderBottomColor: '#F0F0F0',
+    },
+    groupTitle: {
+        fontSize: 12,
+        fontWeight: '600',
+        marginLeft: 6,
+    },
+    suggestionItem: {
+        paddingVertical: 12,
+        paddingHorizontal: 20,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#F0F0F0',
+    },
+    suggestionText: {
+        fontSize: 15,
+        color: '#333',
+    },
+    emptyHint: {
+        padding: 16,
+        alignItems: 'center',
+    },
+    emptyText: {
+        fontSize: 14,
+        color: '#999',
+    },
+    // 键盘工具栏
+    keyboardToolbar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        backgroundColor: '#E8F4FD',
+        borderTopWidth: 1,
+        borderTopColor: '#D0E8F7',
+    },
+    keyboardToolbarBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+    },
+    keyboardToolbarText: {
+        fontSize: 15,
+        color: '#007AFF',
+        fontWeight: '600',
+        marginLeft: 8,
+    },
+    // 其他样式
     imagePreview: {
-        maxHeight: 120, // Limit height
+        maxHeight: 120,
         marginBottom: 10,
     },
     previewImageWrapper: {
@@ -266,9 +545,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 10,
-        borderTopWidth: 1,
-        borderTopColor: '#F0F0F0',
-        paddingBottom: 20, // Safe area
+        paddingHorizontal: 16,
+        backgroundColor: '#FFF',
     },
     toolBtn: {
         padding: 8,
@@ -286,5 +564,61 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: COLORS.primaryText,
         fontWeight: '500',
+        marginLeft: 4,
+    },
+    backlinksContainer: {
+        marginTop: 20,
+        paddingTop: 15,
+        borderTopWidth: 1,
+        borderTopColor: '#EEE',
+        marginBottom: 20,
+    },
+    backlinksHeader: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: COLORS.secondaryText,
+        marginBottom: 10,
+    },
+    backlinkItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+        backgroundColor: '#F9F9F9',
+        marginBottom: 6,
+        paddingHorizontal: 10,
+        borderRadius: 8,
+    },
+    backlinkTitle: {
+        fontSize: 14,
+        color: '#333',
+        fontWeight: '500',
+    },
+    backlinkDate: {
+        fontSize: 12,
+        color: '#999',
+        marginTop: 2,
+    },
+    // 全屏图片预览样式
+    imageModalContainer: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.95)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    imageModalCloseArea: {
+        flex: 1,
+        width: '100%',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    fullScreenImage: {
+        width: width,
+        height: '80%',
+    },
+    imageModalCloseBtn: {
+        position: 'absolute',
+        top: 50,
+        right: 20,
+        zIndex: 10,
     },
 });

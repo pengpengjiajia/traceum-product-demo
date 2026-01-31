@@ -1,8 +1,21 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { getStagesByGoal } from '../../../../database';
 
 const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
+    // Stage State
+    const [activeStage, setActiveStage] = React.useState(null);
+
+    React.useEffect(() => {
+        const loadStage = async () => {
+            const stages = await getStagesByGoal(item.id);
+            const active = stages.find(s => s.status === 'active');
+            setActiveStage(active || null);
+        };
+        loadStage();
+    }, [item.id]);
+
     // Countdown Logic
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -45,17 +58,30 @@ const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
                     <Text style={{ fontSize: 17, fontWeight: '700', color: COLORS.primaryText, marginBottom: 4 }}>
                         {item.title}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Ionicons
-                            name="hourglass-outline"
-                            size={12}
-                            color={isOverdue ? COLORS.delete : COLORS.secondaryText}
-                            style={{ marginRight: 4 }}
-                        />
-                        <Text style={{ fontSize: 13, color: isOverdue ? COLORS.delete : COLORS.secondaryText, fontWeight: '500' }}>
-                            {daysLeft !== null ? (isOverdue ? `已延期 ${Math.abs(daysLeft)} 天` : `${daysLeft} 天后截止`) : '未设定截止日'}
-                        </Text>
-                    </View>
+
+                    {/* Active Stage Display */}
+                    {activeStage && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                            <Ionicons name="flag-outline" size={12} color={COLORS.accent} style={{ marginRight: 4 }} />
+                            <Text style={{ fontSize: 13, color: COLORS.accent, fontWeight: '600' }}>
+                                当前阶段: {activeStage.title}
+                            </Text>
+                        </View>
+                    )}
+
+                    {daysLeft !== null && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Ionicons
+                                name="hourglass-outline"
+                                size={12}
+                                color={isOverdue ? COLORS.delete : COLORS.secondaryText}
+                                style={{ marginRight: 4 }}
+                            />
+                            <Text style={{ fontSize: 13, color: isOverdue ? COLORS.delete : COLORS.secondaryText, fontWeight: '500' }}>
+                                {isOverdue ? `已延期 ${Math.abs(daysLeft)} 天` : `${daysLeft} 天后截止`}
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
                 {/* Progress Circle (Mock visual for now) */}

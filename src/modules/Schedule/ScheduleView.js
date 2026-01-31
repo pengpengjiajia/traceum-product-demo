@@ -338,7 +338,7 @@ const ScheduleView = ({
                                 >
                                     <TouchableOpacity
                                         style={styles.actionCard}
-                                        onPress={() => item._class === 'habit' ? onOpenPlanDetail(item) : {}}
+                                        onPress={() => item._class === 'habit' ? onOpenPlanDetail(item, 'habit') : {}}
                                     >
                                         <TouchableOpacity
                                             style={[styles.checkbox, item._isChecked && styles.checkboxChecked]}

@@ -21,72 +21,89 @@ const StageTimelineItem = memo(({
     }[status] || { color: '#C7C7CC', icon: 'radio-button-off', bgColor: '#F5F5F7' };
 
     return (
-        <View style={{ marginBottom: 16 }}>
+        <View style={{ marginBottom: 20 }}>
+            {/* Connection Line (Visual Only) */}
+            <View style={{ position: 'absolute', top: 24, bottom: -20, left: 14, width: 2, backgroundColor: '#E5E5EA', zIndex: -1 }} />
+
             <TouchableOpacity
-                activeOpacity={0.9}
+                activeOpacity={0.95}
                 onPress={() => onEdit && onEdit(stage)}
-                style={[styles.stageTimelineCard, { borderLeftWidth: 4, borderLeftColor: statusConfig.color }]}
+                style={[styles.stageTimelineCard]}
             >
+                {/* Header Section */}
                 <View style={styles.stageTimelineHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                        <Text style={[styles.stageTimelineTitle, { color: '#333', fontSize: 16 }]}>
+                    {/* Status Indicator bubble */}
+                    <View style={[styles.statusBubble, { backgroundColor: statusConfig.bgColor }]}>
+                        <Ionicons name={statusConfig.icon} size={14} color={statusConfig.color} />
+                    </View>
+
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={[styles.stageTimelineTitle, { color: status === 'current' ? '#000' : '#333' }]}>
                             {stage.title}
                         </Text>
-                        {status === 'past' && <Ionicons name="checkmark-circle" size={16} color="#34C759" style={{ marginLeft: 6 }} />}
+                        {(stage.start_date || stage.end_date) && (
+                            <Text style={styles.stageDateText}>
+                                {stage.start_date ? stage.start_date.replace(/-/g, '.') : '...'} - {stage.end_date ? stage.end_date.replace(/-/g, '.') : '...'}
+                            </Text>
+                        )}
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                        <TouchableOpacity onPress={(e) => { e.stopPropagation(); onDelete && onDelete(stage); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                            <Ionicons name="trash-outline" size={16} color="#CCC" />
-                        </TouchableOpacity>
-                    </View>
+
+                    <TouchableOpacity
+                        style={styles.moreBtn}
+                        onPress={(e) => { e.stopPropagation(); onDelete && onDelete(stage); }}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                        <Ionicons name="ellipsis-horizontal" size={18} color="#C7C7CC" />
+                    </TouchableOpacity>
                 </View>
 
-                {/* Date */}
-                {(stage.start_date || stage.end_date) && (
-                    <View style={styles.stageDateRow}>
-                        <Ionicons name="calendar-outline" size={12} color="#999" />
-                        <Text style={styles.stageDateText}>
-                            {stage.start_date || '?'} ~ {stage.end_date || '?'}
-                        </Text>
-                    </View>
-                )}
-
-                {/* Expanded Content (Always Visible) */}
+                {/* Content Section */}
                 <View style={styles.stageExpandedContent}>
-                    <View style={stage.description ? { marginBottom: 16 } : { marginBottom: 8 }}>
-                        <Text style={stage.description ? styles.stageDescText : styles.stagePlaceholder}>
-                            {stage.description || '暂无描述...'}
-                        </Text>
+                    <Text style={stage.description ? styles.stageDescText : styles.stagePlaceholder} numberOfLines={2}>
+                        {stage.description || '暂无阶段描述...'}
+                    </Text>
+
+                    {/* Associated Projects List */}
+                    <View style={styles.projectListContainer}>
+                        {projects.length > 0 && projects.map(proj => {
+                            const stats = projectStats[proj.id] || { total: 0, completed: 0 };
+                            const progress = stats.total > 0 ? (stats.completed / stats.total) : 0;
+
+                            return (
+                                <TouchableOpacity
+                                    key={proj.id}
+                                    style={styles.projectRow}
+                                    onPress={() => onProjectPress && onProjectPress(proj)}
+                                >
+                                    <View style={[styles.iconBox, { backgroundColor: theme.bg }]}>
+                                        <Ionicons name="folder-open" size={16} color={theme.color} />
+                                    </View>
+
+                                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                            <Text style={styles.projectRowTitle}>{proj.title}</Text>
+                                            <Text style={styles.projectRowStats}>{stats.completed}/{stats.total}</Text>
+                                        </View>
+                                        {/* Mini Progress Bar */}
+                                        <View style={styles.miniProgressBarBg}>
+                                            <View style={[styles.miniProgressBarFill, { width: `${progress * 100}%`, backgroundColor: theme.color }]} />
+                                        </View>
+                                    </View>
+
+                                    <Ionicons name="chevron-forward" size={14} color="#C7C7CC" />
+                                </TouchableOpacity>
+                            );
+                        })}
+
+                        {/* Add Project Button (Footer Style) */}
+                        <TouchableOpacity
+                            style={styles.addProjectRow}
+                            onPress={() => onAddProject && onAddProject(stage)}
+                        >
+                            <Ionicons name="add" size={16} color={theme.color} />
+                            <Text style={[styles.addProjectText, { color: theme.color }]}>关联新项目</Text>
+                        </TouchableOpacity>
                     </View>
-
-                    {/* Project List */}
-                    {projects.length > 0 && (
-                        <View style={styles.stageProjectsCompact}>
-                            {projects.map(proj => {
-                                const stats = projectStats[proj.id] || { total: 0, completed: 0 };
-                                return (
-                                    <TouchableOpacity
-                                        key={proj.id}
-                                        style={styles.projectChip}
-                                        onPress={() => onProjectPress && onProjectPress(proj)}
-                                    >
-                                        <Ionicons name="folder-outline" size={14} color={theme.color} />
-                                        <Text style={styles.projectChipText}>{proj.title}</Text>
-                                        <Text style={styles.projectChipStats}>{stats.completed}/{stats.total}</Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    )}
-
-                    {/* Add Project Button */}
-                    <TouchableOpacity
-                        style={styles.addProjectInStage}
-                        onPress={() => onAddProject && onAddProject(stage)}
-                    >
-                        <Ionicons name="add-circle-outline" size={16} color={theme.color} />
-                        <Text style={[styles.addProjectText, { color: theme.color }]}>添加项目</Text>
-                    </TouchableOpacity>
                 </View>
             </TouchableOpacity>
         </View>
@@ -96,87 +113,115 @@ const StageTimelineItem = memo(({
 const styles = StyleSheet.create({
     stageTimelineCard: {
         backgroundColor: '#FFF',
-        borderRadius: 20,
+        borderRadius: 24, // Softer corners
         padding: 20,
+        // Refined Shadow
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
-        elevation: 2,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.06,
+        shadowRadius: 16,
+        elevation: 3,
+        borderWidth: 1,
+        borderColor: '#F5F5F7',
     },
     stageTimelineHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 8,
+        marginBottom: 16,
+    },
+    statusBubble: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     stageTimelineTitle: {
-        fontWeight: 'bold',
-        fontSize: 16,
-    },
-    stageDateRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 12,
+        fontWeight: '700',
+        fontSize: 17,
+        marginBottom: 2,
     },
     stageDateText: {
         fontSize: 12,
         color: '#999',
-        marginLeft: 4,
+        fontWeight: '500',
+    },
+    moreBtn: {
+        padding: 4,
     },
     stageExpandedContent: {
-        marginTop: 0,
+        paddingLeft: 44, // Align with text start (32 icon + 12 gap)
     },
     stageDescText: {
         fontSize: 14,
         color: '#666',
         lineHeight: 20,
+        marginBottom: 16,
     },
     stagePlaceholder: {
         fontSize: 14,
         color: '#CCC',
         fontStyle: 'italic',
-    },
-    stageProjectsCompact: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
         marginBottom: 16,
     },
-    projectChip: {
+
+    // Project List Styles
+    projectListContainer: {
+        marginTop: 0,
+    },
+    projectRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F2F2F7',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
+        backgroundColor: '#F9F9F9',
+        padding: 12,
         borderRadius: 16,
+        marginBottom: 8,
     },
-    projectChipText: {
-        fontSize: 13,
-        color: '#333',
-        marginLeft: 6,
-        marginRight: 6,
-    },
-    projectChipStats: {
-        fontSize: 11,
-        color: '#8E8E93',
-        fontWeight: '500'
-    },
-    addProjectInStage: {
-        flexDirection: 'row',
+    iconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 8,
+    },
+    projectRowTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#333',
+    },
+    projectRowStats: {
+        fontSize: 12,
+        color: '#999',
+        fontWeight: '500',
+    },
+    miniProgressBarBg: {
+        height: 4,
+        backgroundColor: '#E5E5EA',
+        borderRadius: 2,
+        width: '100%',
+        overflow: 'hidden',
+    },
+    miniProgressBarFill: {
+        height: '100%',
+        borderRadius: 2,
+    },
+
+    addProjectRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center', // Center align
+        paddingVertical: 12,
+        marginTop: 4,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E5E5EA',
-        borderRadius: 8,
+        borderColor: '#F0F0F0',
         borderStyle: 'dashed',
     },
     addProjectText: {
         fontSize: 13,
-        fontWeight: '500',
+        fontWeight: '600',
         marginLeft: 6,
-    }
+    },
 });
 
 export default StageTimelineItem;

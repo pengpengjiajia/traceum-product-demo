@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput,
 import { Ionicons } from '@expo/vector-icons';
 import { getThoughtLogs, addThoughtLog, updateThoughtStatus, getBacklinks } from '../../database';
 
-export default function ThoughtDetailModal({ visible, onClose, thought, initialContent = '' }) {
+export default function ThoughtDetailModal({ visible, onClose, thought, initialContent = '', onJump }) {
     const [logs, setLogs] = useState([]);
     const [backlinks, setBacklinks] = useState([]); // Referenced Diaries
     const [newLogContent, setNewLogContent] = useState(initialContent);
@@ -95,17 +95,28 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
                             {/* Backlinks Section */}
                             {backlinks.length > 0 && (
                                 <View style={styles.sectionContainer}>
-                                    <Text style={styles.sectionHeader}>关联日记 ({backlinks.length})</Text>
+                                    <Text style={styles.sectionHeader}>被以下想法提及 ({backlinks.length})</Text>
                                     {backlinks.map((link) => (
-                                        <View key={link.id} style={styles.backlinkItem}>
-                                            <Ionicons name="book-outline" size={14} color="#666" style={{ marginTop: 2 }} />
-                                            <View style={{ marginLeft: 8, flex: 1 }}>
-                                                <Text style={styles.backlinkTitle} numberOfLines={1}>
-                                                    {link.title || link.content.substring(0, 20) || '无标题日记'}
-                                                </Text>
-                                                <Text style={styles.backlinkDate}>{link.date}</Text>
+                                        <TouchableOpacity
+                                            key={link.id}
+                                            style={styles.backlinkItem}
+                                            onPress={() => {
+                                                if (onJump) {
+                                                    onJump(link);
+                                                } else {
+                                                    onClose();
+                                                }
+                                            }}
+                                        >
+                                            <Ionicons name="link-outline" size={16} color="#666" style={{ marginRight: 8 }} />
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.backlinkTitle} numberOfLines={1}>{link.title || '无题'}</Text>
+                                                <Text style={styles.backlinkDate}>{link.date || new Date(link.created_at).toLocaleDateString()}</Text>
+                                                {link.content ? (
+                                                    <Text style={styles.backlinkContent} numberOfLines={2}>{link.content}</Text>
+                                                ) : null}
                                             </View>
-                                        </View>
+                                        </TouchableOpacity>
                                     ))}
                                 </View>
                             )}
@@ -147,7 +158,7 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
                     </KeyboardAvoidingView>
                 </TouchableOpacity>
             </TouchableOpacity>
-        </Modal>
+        </Modal >
     );
 }
 
