@@ -3,7 +3,9 @@ import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, ScrollView,
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import AutocompleteInput, { TYPE_CONFIG } from './components/AutocompleteInput';
-import { getBacklinks, getOrCreateNode, searchNodes } from '../database';
+import { getBacklinks, getOrCreateNode, searchNodes, getNodeWithConnections } from '../database';
+import CustomCalendarModal from './components/CustomCalendarModal';
+import GraphView from './components/GraphView';
 
 const { width } = Dimensions.get('window');
 
@@ -45,6 +47,11 @@ export default function BioDetailScreen({ route, navigation }) {
 
     // 图片预览状态
     const [previewImage, setPreviewImage] = useState(null);
+    // 日历 Modal 状态
+    const [isCalendarVisible, setIsCalendarVisible] = useState(false);
+    // 迷你图谱 Modal 状态
+    const [isMiniGraphVisible, setIsMiniGraphVisible] = useState(false);
+    const [miniGraphData, setMiniGraphData] = useState({ nodes: [], links: [] });
 
     // 监听键盘显示/隐藏
     useEffect(() => {
@@ -64,19 +71,27 @@ export default function BioDetailScreen({ route, navigation }) {
     }, [bioItem?.id]);
 
     // 发布保存
-    const handlePublish = () => {
-        if (content.trim() || images.length > 0 || title.trim()) {
-            const newBioItem = {
-                id: bioItem?.id || Date.now().toString(),
-                title: title,
-                date: date,
-                content: content,
-                images: images,
-                image: images[0] || null,
-            };
-            if (onSave) onSave(newBioItem);
+    const handlePublish = async () => {
+        try {
+            if (content.trim() || images.length > 0 || title.trim()) {
+                const newBioItem = {
+                    id: bioItem?.id || null, // 新建时传 null，让数据库生成真正的 ID
+                    title: title,
+                    date: date,
+                    content: content,
+                    images: images,
+                    image: images[0] || null,
+                };
+                // 等待保存完成后再返回
+                if (onSave) {
+                    await onSave(newBioItem);
+                }
+            }
+            navigation.goBack();
+        } catch (error) {
+            console.error('[handlePublish] Error:', error);
+            Alert.alert('保存失败', error.message || '请重试');
         }
-        navigation.goBack();
     };
 
     const handleCancel = () => navigation.goBack();
@@ -118,10 +133,7 @@ export default function BioDetailScreen({ route, navigation }) {
     };
 
     const handleChangeDate = () => {
-        Alert.prompt('修改日期', null, [
-            { text: '取消', style: 'cancel' },
-            { text: '确定', onPress: text => setDate(text) }
-        ], 'plain-text', date);
+        setIsCalendarVisible(true);
     };
 
     // 跳转到实体
@@ -172,6 +184,17 @@ export default function BioDetailScreen({ route, navigation }) {
     };
 
     const toolbarContent = getToolbarContent();
+
+    // 打开迷你图谱
+    const handleOpenMiniGraph = async () => {
+        if (!bioItem?.id) {
+            Alert.alert('提示', '请先保存想法后再查看关系图谱');
+            return;
+        }
+        const graphData = await getNodeWithConnections(String(bioItem.id), 'thought');
+        setMiniGraphData(graphData);
+        setIsMiniGraphVisible(true);
+    };
 
     return (
         <SafeAreaView style={styles.container}>
@@ -347,6 +370,11 @@ export default function BioDetailScreen({ route, navigation }) {
                             </Text>
                         </TouchableOpacity>
 
+                        {/* 关系图谱按钮 */}
+                        <TouchableOpacity onPress={handleOpenMiniGraph} style={styles.toolBtn}>
+                            <Ionicons name="git-network-outline" size={22} color={COLORS.accent} />
+                        </TouchableOpacity>
+
                         <View style={{ flex: 1 }} />
 
                         {bioItem && (
@@ -384,6 +412,53 @@ export default function BioDetailScreen({ route, navigation }) {
                         <Ionicons name="close-circle" size={36} color="#FFF" />
                     </TouchableOpacity>
                 </View>
+            </Modal>
+
+            {/* Custom Calendar Modal */}
+            <CustomCalendarModal
+                visible={isCalendarVisible}
+                onClose={() => setIsCalendarVisible(false)}
+                selectedDate={date}
+                onDateSelect={(day) => {
+                    setDate(day); // CustomCalendarModal returns date string directly as 'YYYY-MM-DD'
+                    setIsCalendarVisible(false);
+                }}
+                title="选择日期"
+            />
+
+            {/* 迷你图谱 Modal */}
+            <Modal
+                visible={isMiniGraphVisible}
+                animationType="slide"
+                presentationStyle="pageSheet"
+                onRequestClose={() => setIsMiniGraphVisible(false)}
+            >
+                <SafeAreaView style={styles.miniGraphContainer}>
+                    <View style={styles.miniGraphHeader}>
+                        <Text style={styles.miniGraphTitle}>关系图谱</Text>
+                        <TouchableOpacity onPress={() => setIsMiniGraphVisible(false)}>
+                            <Ionicons name="close" size={28} color={COLORS.primaryText} />
+                        </TouchableOpacity>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        {miniGraphData.nodes.length > 0 ? (
+                            <GraphView
+                                nodes={miniGraphData.nodes}
+                                links={miniGraphData.links}
+                                onNodePress={(node) => {
+                                    // 点击节点时的操作（可选：跳转到该节点）
+                                    console.log('Node pressed:', node);
+                                }}
+                            />
+                        ) : (
+                            <View style={styles.emptyGraphContainer}>
+                                <Ionicons name="git-network-outline" size={48} color="#CCC" />
+                                <Text style={styles.emptyGraphText}>暂无关联节点</Text>
+                                <Text style={styles.emptyGraphHint}>使用 @ 关联其他想法或物品</Text>
+                            </View>
+                        )}
+                    </View>
+                </SafeAreaView>
             </Modal>
         </SafeAreaView>
     );
@@ -620,5 +695,41 @@ const styles = StyleSheet.create({
         top: 50,
         right: 20,
         zIndex: 10,
+    },
+    // 迷你图谱样式
+    miniGraphContainer: {
+        flex: 1,
+        backgroundColor: '#F7F5F2',
+    },
+    miniGraphHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 15,
+        backgroundColor: '#FFF',
+        borderBottomWidth: 1,
+        borderBottomColor: '#E5E5EA',
+    },
+    miniGraphTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: COLORS.primaryText,
+    },
+    emptyGraphContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingBottom: 100,
+    },
+    emptyGraphText: {
+        fontSize: 16,
+        color: '#999',
+        marginTop: 16,
+    },
+    emptyGraphHint: {
+        fontSize: 13,
+        color: '#BBB',
+        marginTop: 8,
     },
 });

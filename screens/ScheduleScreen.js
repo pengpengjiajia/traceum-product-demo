@@ -19,7 +19,7 @@ import {
     linkHabitToItem, getHabitLinkedItems, getBacklinks,
 } from '../database';
 import CalendarHeatmap from './components/CalendarHeatmap';
-import HabitDetailModal from './components/HabitDetailModal';
+import ActionDetailModal from './components/ActionDetailModal';
 import VisionDetailModal from './components/VisionDetailModal';
 import PlanDetailModal from './components/PlanDetailModal';
 import ProjectDetailModal from './components/ProjectDetailModal';
@@ -81,7 +81,7 @@ const getProjectHabits = (projectId, allPlans) => {
     return descendants;
 };
 
-export default function MemoryScreen({ navigation }) {
+export default function ScheduleScreen({ navigation }) {
     const { theme } = useTheme();
     const COLORS = theme.colors;
 
@@ -327,7 +327,7 @@ export default function MemoryScreen({ navigation }) {
         return unsubscribe;
     }, [navigation, loadDiaries, loadThoughts, loadPlans, loadHabitLogs, loadGoalMilestones]);
 
-    // 当习惯详情模态框打开时，加载该习惯关联的物品
+    // 当行动详情模态框打开时，加载该行动关联的物品
     useEffect(() => {
         if (isHabitDetailVisible && selectedPlan) {
             const loadLinkedItems = async () => {
@@ -468,7 +468,7 @@ export default function MemoryScreen({ navigation }) {
             const title = plan ? plan.title : '未知任务';
             const valueStr = value && unit ? ` ${value}${unit}` : '';
             for (const item of linkedItems) {
-                // Simplify log content: "跑步 5公里" instead of "通过习惯打卡使用..."
+                // Simplify log content: "跑步 5公里" instead of "通过行动打卡使用..."
                 await addItemLog(item.id, 'use', planId, `${title}${valueStr}`, date);
             }
             console.log(`[ItemLog] Logged usage for ${linkedItems.length} items linked to Plan ${planId}`);
@@ -1360,378 +1360,19 @@ export default function MemoryScreen({ navigation }) {
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
             <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-            <View style={[styles.header, { backgroundColor: COLORS.background }]}>
-                <View style={styles.headerTop}>
-                    <Text style={[styles.headerTitle, { color: COLORS.primaryText }]}>记忆仓库</Text>
-                    {/* Absolute positioned Add button to avoid layout shift */}
-                    <TouchableOpacity
-                        onPress={() => {
-                            if (currentTab === 'schedule') {
-                                setPlanType('project');
-                                setIsPlanModalVisible(true);
-                            }
-                            else handleAddThought();
-                        }}
-                        style={{ position: 'absolute', right: 0, padding: 4 }}
-                    >
-                        <Ionicons name="add" size={28} color={COLORS.accent} />
-                    </TouchableOpacity>
-                </View>
+            <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
 
-                {/* Tab Switcher */}
-                <View style={[styles.tabContainer, { backgroundColor: COLORS.inputBg }]}>
-                    {['schedule', 'thought'].map((tab, index) => (
-                        <TouchableOpacity
-                            key={tab}
-                            style={[
-                                styles.tabBtn,
-                                currentTab === tab && {
-                                    backgroundColor: COLORS.card,
-                                    ...SHADOW,
-                                    shadowOpacity: 0.1
-                                }
-                            ]}
-                            onPress={() => {
-                                setCurrentTab(tab);
-                                pagerRef.current?.setPage(index);
-                            }}
-                        >
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Text style={{
-                                    fontSize: 14,
-                                    fontWeight: currentTab === tab ? '600' : '500',
-                                    color: currentTab === tab ? COLORS.primaryText : COLORS.secondaryText
-                                }}>
-                                    {tab === 'schedule' ? "📅 安排" : "💡 想法"}
-                                </Text>
-                            </View>
-                        </TouchableOpacity>
-                    ))}
-                </View>
+            <View style={{ flex: 1 }}>
+                <ScheduleView
+                    scheduleData={scheduleData}
+                    onOpenCreateHabit={() => handleOpenHabitCreator(null)}
+                    onOpenPlanDetail={handleOpenPlanDetail}
+                    COLORS={COLORS}
+                />
             </View>
 
-            <PagerView
-                ref={pagerRef}
-                style={{ flex: 1 }}
-                initialPage={1}
-                scrollEnabled={!(currentTab === 'thought' && thoughtViewMode === 'graph')}
-                onPageSelected={e => {
-                    const index = e.nativeEvent.position;
-                    const tabs = ['schedule', 'thought'];
-                    setCurrentTab(tabs[index]);
-                }}
-            >
-
-                {/* Page 1: Schedule */}
-                <View key="1" style={{ flex: 1 }}>
-                    <View key="1" style={{ flex: 1 }}>
-                        <ScheduleView
-                            scheduleData={scheduleData}
-                            onOpenCreateHabit={() => handleOpenHabitCreator(null)}
-                            onOpenPlanDetail={handleOpenPlanDetail}
-                            COLORS={COLORS}
-                        />
-                    </View>
-                </View>
-
-                {/* Page 2: Thoughts */}
-                <View key="2" style={{ flex: 1, backgroundColor: COLORS.background }}>
-
-                    {/* View Toggle - Floating / Top Centered */}
-                    <View style={{ flexDirection: 'row', justifyContent: 'center', paddingVertical: 10, zIndex: 10 }}>
-                        <View style={{ flexDirection: 'row', backgroundColor: COLORS.inputBg, borderRadius: 20, padding: 2, alignItems: 'center' }}>
-                            <TouchableOpacity
-                                onPress={() => setThoughtViewMode('list')}
-                                style={{
-                                    paddingVertical: 6,
-                                    paddingHorizontal: 16,
-                                    borderRadius: 18,
-                                    backgroundColor: thoughtViewMode === 'list' ? COLORS.card : 'transparent',
-                                    shadowColor: thoughtViewMode === 'list' ? '#000' : 'transparent',
-                                    shadowOpacity: thoughtViewMode === 'list' ? 0.1 : 0,
-                                    shadowRadius: 2,
-                                    elevation: thoughtViewMode === 'list' ? 2 : 0
-                                }}
-                            >
-                                <Ionicons name="grid-outline" size={16} color={thoughtViewMode === 'list' ? COLORS.primaryText : COLORS.secondaryText} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                onPress={() => setThoughtViewMode('graph')}
-                                style={{
-                                    paddingVertical: 6,
-                                    paddingHorizontal: 16,
-                                    borderRadius: 18,
-                                    backgroundColor: thoughtViewMode === 'graph' ? COLORS.card : 'transparent',
-                                    shadowColor: thoughtViewMode === 'graph' ? '#000' : 'transparent',
-                                    shadowOpacity: thoughtViewMode === 'graph' ? 0.1 : 0,
-                                    shadowRadius: 2,
-                                    elevation: thoughtViewMode === 'graph' ? 2 : 0
-                                }}
-                            >
-                                <Ionicons name="git-network-outline" size={16} color={thoughtViewMode === 'graph' ? COLORS.primaryText : COLORS.secondaryText} />
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Manage Button (Only in List Mode) */}
-                        {thoughtViewMode === 'list' && (
-                            <TouchableOpacity
-                                onPress={() => {
-                                    if (isSelectionMode) {
-                                        setIsSelectionMode(false);
-                                        setSelectedThoughtIds(new Set());
-                                    } else {
-                                        setIsSelectionMode(true);
-                                    }
-                                }}
-                                style={{
-                                    position: 'absolute',
-                                    right: 20,
-                                    top: 10,
-                                    backgroundColor: isSelectionMode ? COLORS.accent : COLORS.card,
-                                    paddingHorizontal: 12,
-                                    paddingVertical: 6,
-                                    borderRadius: 16,
-                                    borderWidth: 1,
-                                    borderColor: COLORS.line
-                                }}
-                            >
-                                <Text style={{ fontSize: 12, fontWeight: '600', color: isSelectionMode ? '#FFF' : COLORS.primaryText }}>
-                                    {isSelectionMode ? '取消' : '管理'}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
-
-                    {thoughtViewMode === 'graph' ? (
-                        <GraphView
-                            nodes={graphData.nodes}
-                            links={graphData.links}
-                            onNodePress={async (node) => {
-                                console.log('[Graph] Node Pressed:', node.type, node.title);
-                                if (node.type === 'item') {
-                                    // 物品 -> AddItem
-                                    const fullItem = await getItem(node.id); // Ensure we have full data
-                                    navigation.navigate('AddItem', { item: fullItem || node });
-                                }
-                                else if (node.type === 'thought' || node.type === 'diary') {
-                                    // 统一处理想法 (Include 'diary' generic type just in case)
-                                    // Need full data for startEditing
-                                    const fullThought = await getThought(node.id);
-                                    if (fullThought) {
-                                        startEditing({ ...fullThought, type: 'thought' });
-                                    } else {
-                                        // Fallback if not found (rare)
-                                        Alert.alert("无法打开", "该想法数据似乎已丢失");
-                                    }
-                                }
-                                else if (node.type === 'stage') {
-                                    // 阶段 -> 找到父级目标 -> 打开目标详情
-                                    const stage = await getStageById(node.id);
-                                    if (stage && stage.plan_id) {
-                                        const parentGoal = await getPlanById(stage.plan_id);
-                                        if (parentGoal) {
-                                            setSelectedPlan(parentGoal);
-                                            setIsVisionDetailVisible(true);
-                                            // TODO: Maybe scroll to specific stage in future?
-                                        }
-                                    }
-                                }
-                                else if (['goal', 'project', 'habit'].includes(node.type)) {
-                                    // 计划类 -> 详情弹窗
-                                    const fullPlan = await getPlanById(node.id);
-                                    if (fullPlan) {
-                                        // Utilize the existing handler logic
-                                        if (node.type === 'goal') {
-                                            setSelectedPlan(fullPlan);
-                                            setIsVisionDetailVisible(true);
-                                        } else if (node.type === 'habit') {
-                                            setSelectedPlan(fullPlan);
-                                            setIsHabitDetailVisible(true);
-                                        } else {
-                                            setSelectedPlan(fullPlan);
-                                            setIsPlanDetailVisible(true);
-                                        }
-                                    }
-                                }
-                            }}
-                        />
-                    ) : (
-                        <ScrollView
-                            contentContainerStyle={{ padding: 12, paddingBottom: 100 }}
-                            refreshControl={
-                                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.accent]} tintColor={COLORS.accent} />
-                            }
-                        >
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                                {/* Left Column */}
-                                <View style={{ flex: 1, marginRight: 6 }}>
-                                    {thoughts.filter((_, i) => i % 2 === 0).map((item) => {
-                                        // Standardized Style
-                                        const isDiary = item.type === 'diary';
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={item.id}
-                                                style={{
-                                                    backgroundColor: '#FFF',
-                                                    borderRadius: 16,
-                                                    marginBottom: 12,
-                                                    padding: 16,
-                                                    shadowColor: '#000',
-                                                    shadowOffset: { width: 0, height: 2 },
-                                                    shadowOpacity: 0.05,
-                                                    shadowRadius: 6,
-                                                    elevation: 2,
-                                                }}
-                                                onPress={() => {
-                                                    if (isSelectionMode) {
-                                                        const newSet = new Set(selectedThoughtIds);
-                                                        if (newSet.has(item.id)) newSet.delete(item.id);
-                                                        else newSet.add(item.id);
-                                                        setSelectedThoughtIds(newSet);
-                                                        return;
-                                                    }
-
-                                                    // Unify Interaction: Always open Diary Editor
-                                                    startEditing(item);
-                                                }}
-                                                onLongPress={() => {
-                                                    if (isSelectionMode) return;
-                                                    // Enter selection mode on long press
-                                                    setIsSelectionMode(true);
-                                                    const newSet = new Set();
-                                                    newSet.add(item.id);
-                                                    setSelectedThoughtIds(newSet);
-                                                }}
-                                            >
-                                                {isSelectionMode && (
-                                                    <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
-                                                        <Ionicons
-                                                            name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
-                                                            size={24}
-                                                            color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
-                                                        />
-                                                    </View>
-                                                )}
-                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Ionicons name="bulb-outline" size={14} color="#999" />
-                                                        <Text style={{ fontSize: 10, color: '#999', fontWeight: '500', marginLeft: 4 }}>
-                                                            {item.date || new Date(item.created_at).toISOString().split('T')[0]}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-
-                                                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 6, lineHeight: 22 }}>
-                                                    {item.title || '无题'}
-                                                </Text>
-
-                                                {item.content ? (
-                                                    <Text style={{ fontSize: 13, color: '#666', lineHeight: 18 }} numberOfLines={4}>
-                                                        {item.content}
-                                                    </Text>
-                                                ) : null}
-
-                                                {/* Images Preview in List */}
-                                                {item.images && Array.isArray(item.images) && item.images.length > 0 && (
-                                                    <View style={{ flexDirection: 'row', marginTop: 8 }}>
-                                                        {item.images.slice(0, 3).map((img, idx) => (
-                                                            <Image
-                                                                key={idx}
-                                                                source={{ uri: img }}
-                                                                style={{ width: 40, height: 40, borderRadius: 6, marginRight: 4, backgroundColor: '#eee' }}
-                                                            />
-                                                        ))}
-                                                    </View>
-                                                )}
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </View>
-
-                                {/* Right Column */}
-                                <View style={{ flex: 1, marginLeft: 6 }}>
-                                    {thoughts.filter((_, i) => i % 2 !== 0).map((item) => {
-                                        // Standardized Style
-                                        const isDiary = item.type === 'diary';
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={item.id}
-                                                style={{
-                                                    backgroundColor: '#FFF',
-                                                    borderRadius: 16,
-                                                    marginBottom: 12,
-                                                    padding: 16,
-                                                    shadowColor: '#000',
-                                                    shadowOffset: { width: 0, height: 2 },
-                                                    shadowOpacity: 0.05,
-                                                    shadowRadius: 6,
-                                                    elevation: 2,
-                                                }}
-                                                onPress={() => {
-                                                    if (isSelectionMode) {
-                                                        const newSet = new Set(selectedThoughtIds);
-                                                        if (newSet.has(item.id)) newSet.delete(item.id);
-                                                        else newSet.add(item.id);
-                                                        setSelectedThoughtIds(newSet);
-                                                        return;
-                                                    }
-
-                                                    // Unify Interaction: Always open Diary Editor
-                                                    startEditing(item);
-                                                }}
-                                                onLongPress={() => {
-                                                    if (isSelectionMode) return;
-                                                    // Enter selection mode on long press
-                                                    setIsSelectionMode(true);
-                                                    const newSet = new Set();
-                                                    newSet.add(item.id);
-                                                    setSelectedThoughtIds(newSet);
-                                                }}
-                                            >
-                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Ionicons name="bulb-outline" size={14} color="#999" />
-                                                        <Text style={{ fontSize: 10, color: '#999', fontWeight: '500', marginLeft: 4 }}>
-                                                            {item.date || new Date(item.created_at).toISOString().split('T')[0]}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-
-                                                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 6, lineHeight: 22 }}>
-                                                    {item.title || '无题'}
-                                                </Text>
-
-                                                {item.content ? (
-                                                    <Text style={{ fontSize: 13, color: '#666', lineHeight: 18 }} numberOfLines={4}>
-                                                        {item.content}
-                                                    </Text>
-                                                ) : null}
-
-                                                {/* Images Preview in List */}
-                                                {item.images && Array.isArray(item.images) && item.images.length > 0 && (
-                                                    <View style={{ flexDirection: 'row', marginTop: 8 }}>
-                                                        {item.images.slice(0, 3).map((img, idx) => (
-                                                            <Image
-                                                                key={idx}
-                                                                source={{ uri: img }}
-                                                                style={{ width: 40, height: 40, borderRadius: 6, marginRight: 4, backgroundColor: '#eee' }}
-                                                            />
-                                                        ))}
-                                                    </View>
-                                                )}
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </View>
-                            </View>
-                        </ScrollView>
-                    )}
-                </View>
-            </PagerView>
             {/* --- Modals for Plans --- */}
-            <HabitDetailModal
+            <ActionDetailModal
                 visible={isHabitDetailVisible}
                 onClose={() => {
                     setIsHabitDetailVisible(false);
@@ -1743,7 +1384,7 @@ export default function MemoryScreen({ navigation }) {
             />
 
             {/* Create Habit Modal - 创建行动模态框 */}
-            <HabitDetailModal
+            <ActionDetailModal
                 visible={isHabitCreateModalVisible}
                 onClose={() => {
                     setIsHabitCreateModalVisible(false);
@@ -1786,17 +1427,25 @@ export default function MemoryScreen({ navigation }) {
                     loadPlans();
                 }}
                 project={selectedProject}
+                onUpdate={loadPlans}
                 onOpenHabit={(habit) => {
-                    // 先关闭当前 Modal，然后打开 HabitDetailModal
+                    // 先关闭当前 Modal，然后打开 ActionDetailModal
                     setSelectedProject(null);
                     setTimeout(() => {
                         setSelectedPlan(habit);
                         setIsHabitDetailVisible(true);
                     }, 100);
                 }}
+                onAddHabit={(projectId) => {
+                    // 关闭当前 Modal，打开 AddHabitModal
+                    setSelectedProject(null);
+                    setTimeout(() => {
+                        handleOpenHabitCreator(projectId);
+                    }, 100);
+                }}
             />
 
-        </SafeAreaView>
+        </SafeAreaView >
     );
 }
 

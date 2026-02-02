@@ -14,7 +14,11 @@ const TimelineItem = ({
     onDragStart,
     onDragEnd,
     milestones = [], // NEW: Array of milestones with target_date/end_date
+    scrollX, // NEW: Horizontal scroll position
+    COLORS, // NEW: Theme Colors
 }) => {
+    // ... (Existing Date Parsing and Layout Logic)
+
     // ===== 日期解析工具 =====
     const parseDate = useCallback((dateStr) => {
         if (!dateStr) return new Date();
@@ -92,6 +96,19 @@ const TimelineItem = ({
             lastWidth.current = layout.width;
         }
     }, [item.start_date, item.end_date, timelineStart, dayWidth]);
+
+    // ===== STICKY LABEL LOGIC =====
+    // Calculate difference between Scroll Position and Item Left Position
+    // diff < 0: Item is to the right of screen edge (normal)
+    // diff > 0: Item has scrolled partially off-screen to the left (sticky needed)
+    const stickyTranslateX = scrollX ? Animated.subtract(scrollX, animLeft).interpolate({
+        inputRange: [-99999, 0, 99999], // Standard clamp logic
+        outputRange: [0, 0, 99999],     // Only positive values
+        extrapolate: 'clamp'
+    }) : 0;
+
+    // Safety padding for sticky text so it doesn't hit the left edge immediately
+    const textPaddingLeft = 12;
 
     // ===== 左侧拖拽 PanResponder =====
     const panResponderLeft = useRef(
@@ -256,21 +273,26 @@ const TimelineItem = ({
                         styles.bar,
                         {
                             backgroundColor: item.status === 'done' ? '#F5F5F5' : '#E8F4FD',
-                            borderColor: item.status === 'done' ? '#E0E0E0' : '#D0E3F5',
+                            borderColor: item.status === 'done' ? '#E0E0E0' : (COLORS?.accent || '#9AADBC'), // Stronger border
+                            borderWidth: 1, // Refined width
+                            overflow: 'hidden', // IMPORTANT: Clip the sticky text when it reaches end of bar
                         },
                     ]}
                 >
-                    <Text
+                    <Animated.Text
                         style={[
                             styles.title,
-                            { color: item.status === 'done' ? '#999' : '#333' },
+                            {
+                                color: item.status === 'done' ? '#999' : '#333',
+                                transform: [{ translateX: stickyTranslateX }] // Apply Sticky Translation
+                            },
                         ]}
                         numberOfLines={1}
                     >
                         {item.title}
-                    </Text>
+                    </Animated.Text>
 
-                    {/* Milestone Diamond Markers */}
+                    {/* Milestone Diamond Markers (Remain absolute, no sticky needed normally) */}
                     {milestones.map((m) => {
                         const milestoneDate = m.target_date || m.end_date;
                         if (!milestoneDate) return null;

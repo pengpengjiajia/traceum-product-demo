@@ -769,9 +769,25 @@ export default function AddItemScreen({ route, navigation }) {
             emotion: null,
             images: []
         }));
-        // Removed mentionedDiaries from here to render them separately
-        return [...bios, ...autos].sort((a, b) => new Date(b.date) - new Date(a.date));
-    }, [biography, autoLogs]);
+        // Merge mentionedDiaries (Linked Thoughts/Diaries)
+        const mentions = mentionedDiaries.map(d => ({
+            ...d,
+            source: d.type || 'thought' // 'diary' or 'thought' or 'node'
+        }));
+
+        // Deduplicate by ID just in case
+        const allItems = [...bios, ...autos, ...mentions];
+        const uniqueItems = [];
+        const seenIds = new Set();
+
+        for (const item of allItems) {
+            if (item.id && seenIds.has(item.id)) continue;
+            if (item.id) seenIds.add(item.id);
+            uniqueItems.push(item);
+        }
+
+        return uniqueItems.sort((a, b) => new Date(b.date) - new Date(a.date));
+    }, [biography, autoLogs, mentionedDiaries]);
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
@@ -797,6 +813,7 @@ export default function AddItemScreen({ route, navigation }) {
 
                 {/* 1. 物品/任务名称 (Shared) */}
                 <View style={styles.nameInputContainer}>
+
                     <TextInput
                         style={styles.nameHeaderInput} // Reusing/Updating style
                         placeholder={mode === 'task' ? "输入行动名称" : "输入物品名称"}
@@ -1135,64 +1152,70 @@ export default function AddItemScreen({ route, navigation }) {
                                     combinedNotes.map((noteItem) => (
                                         <TouchableOpacity
                                             key={noteItem.id}
-                                            style={styles.bioItem}
+                                            style={{
+                                                flexDirection: 'row',
+                                                padding: 12,
+                                                backgroundColor: '#FFF',
+                                                borderRadius: 10,
+                                                marginBottom: 10,
+                                                borderWidth: 1,
+                                                borderColor: '#EEE',
+                                                // Shadow style
+                                                shadowColor: "#000",
+                                                shadowOffset: { width: 0, height: 1 },
+                                                shadowOpacity: 0.05,
+                                                shadowRadius: 2,
+                                                elevation: 1
+                                            }}
                                             onPress={() => goToEditBio(noteItem)}
                                         >
-                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                                                <Text style={styles.bioDate}>{noteItem.date}</Text>
-                                                {noteItem.source === 'auto' && <Text style={{ fontSize: 10, color: '#999', backgroundColor: '#F0F0F0', paddingHorizontal: 4, borderRadius: 4 }}>系统</Text>}
-                                                {noteItem.emotion && <Text style={styles.bioEmotion}>{noteItem.emotion}</Text>}
+                                            {/* Icon Column */}
+                                            <View style={{ marginRight: 10, marginTop: 2 }}>
+                                                <Ionicons
+                                                    name={noteItem.source === 'auto' ? "time-outline" : "document-text-outline"}
+                                                    size={18}
+                                                    color={noteItem.source === 'auto' ? COLORS.secondaryText : COLORS.accent}
+                                                />
                                             </View>
-                                            <Text style={styles.bioContent} numberOfLines={2}>{noteItem.content}</Text>
-                                            {noteItem.images && Array.isArray(noteItem.images) && noteItem.images.length > 0 && (
-                                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-                                                    {noteItem.images.map((img, idx) => (
-                                                        <Image key={idx} source={{ uri: img }} style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8 }} />
-                                                    ))}
-                                                </ScrollView>
-                                            )}
+
+                                            {/* Content Column */}
+                                            <View style={{ flex: 1 }}>
+                                                {/* Header Row: Title/Date */}
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                                        <Text style={{ fontSize: 15, fontWeight: '600', color: COLORS.primaryText, marginRight: 6 }} numberOfLines={1}>
+                                                            {noteItem.title || '物品小记'}
+                                                        </Text>
+                                                        {noteItem.source === 'auto' && (
+                                                            <View style={{ backgroundColor: '#F0F0F0', paddingHorizontal: 4, borderRadius: 3 }}>
+                                                                <Text style={{ fontSize: 10, color: '#999' }}>自动</Text>
+                                                            </View>
+                                                        )}
+                                                    </View>
+                                                    <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>{noteItem.date}</Text>
+                                                </View>
+
+                                                {/* Content */}
+                                                <Text style={{ fontSize: 14, color: '#666', lineHeight: 20 }} numberOfLines={3}>
+                                                    {noteItem.content}
+                                                </Text>
+
+                                                {/* Images (Preserve existing image logic) */}
+                                                {noteItem.images && Array.isArray(noteItem.images) && noteItem.images.length > 0 && (
+                                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                                                        {noteItem.images.map((img, idx) => (
+                                                            <Image key={idx} source={{ uri: img }} style={{ width: 60, height: 60, borderRadius: 6, marginRight: 8, backgroundColor: '#FAFAFA' }} />
+                                                        ))}
+                                                    </ScrollView>
+                                                )}
+                                            </View>
                                         </TouchableOpacity>
                                     ))
                                 )}
                             </View>
                         )}
 
-                        {/* 6. Associated Diaries (Backlinks) - Consistent Style with ThoughtDetailModal */}
-                        {mentionedDiaries.length > 0 && (
-                            <View style={[styles.card, { paddingBottom: 10 }]}>
-                                <Text style={styles.label}>关联日记 ({mentionedDiaries.length})</Text>
-                                {mentionedDiaries.map((diary) => (
-                                    <View key={diary.id} style={{
-                                        flexDirection: 'row',
-                                        padding: 12,
-                                        backgroundColor: '#FFF',
-                                        borderRadius: 10,
-                                        marginBottom: 10,
-                                        borderWidth: 1,
-                                        borderColor: '#EEE', // Slight border for definition
-                                        // Shadow style
-                                        shadowColor: "#000",
-                                        shadowOffset: { width: 0, height: 1 },
-                                        shadowOpacity: 0.05,
-                                        shadowRadius: 2,
-                                        elevation: 1
-                                    }}>
-                                        <Ionicons name="book-outline" size={16} color={COLORS.secondaryText} style={{ marginTop: 2, marginRight: 8 }} />
-                                        <View style={{ flex: 1 }}>
-                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                                                <Text style={{ fontSize: 15, fontWeight: '600', color: COLORS.primaryText }} numberOfLines={1}>
-                                                    {diary.title || '无题日记'}
-                                                </Text>
-                                                <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>{diary.date}</Text>
-                                            </View>
-                                            <Text style={{ fontSize: 14, color: '#666', lineHeight: 20 }} numberOfLines={2}>
-                                                {diary.content}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                ))}
-                            </View>
-                        )}
+
 
                         {/* 6. Delete Button */}
                         {item && (

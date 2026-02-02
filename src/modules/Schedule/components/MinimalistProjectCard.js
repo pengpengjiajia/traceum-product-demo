@@ -43,14 +43,14 @@ const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
                 borderRadius: 16,
                 padding: 16,
                 marginBottom: 12,
-                borderLeftWidth: 4,
-                borderLeftColor: item.color || COLORS.accent,
                 // Soft Shadow
-                shadowColor: theme.dark ? "#000" : "#8E8E93",
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: theme.dark ? 0.3 : 0.1,
-                shadowRadius: 8,
-                elevation: 4,
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.05,
+                shadowRadius: 6,
+                elevation: 2,
+                borderWidth: 1,
+                borderColor: COLORS.line || '#E5E5EA',
             }}
         >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>

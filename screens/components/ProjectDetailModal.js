@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails } from '../../database';
+import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent } from '../../database';
 import HabitItem from './HabitItem';
 import TaskItem from './TaskItem';
 import CustomCalendarModal from './CustomCalendarModal';
+import { calculateStreak } from '../../src/modules/Schedule/utils';
 
 const STATUS_MAP = {
     'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
@@ -19,7 +20,7 @@ const ProjectDetailModal = ({
     themeColor = '#007AFF',
     onUpdate,
     onOpenPlan,
-    onOpenHabit,  // 新增：打开习惯详情页的回调
+    onOpenHabit,  // 新增：打开行动详情页的回调
     onAddHabit
 }) => {
     // State
@@ -41,6 +42,10 @@ const ProjectDetailModal = ({
     // 本地日期状态 - 用于立即更新UI
     const [localStartDate, setLocalStartDate] = useState(null);
     const [localEndDate, setLocalEndDate] = useState(null);
+
+    // 关联现有行动状态
+    const [isLinkActionModalVisible, setIsLinkActionModalVisible] = useState(false);
+    const [unlinkedActions, setUnlinkedActions] = useState([]);
 
     useEffect(() => {
         if (project && visible) {
@@ -100,9 +105,18 @@ const ProjectDetailModal = ({
             getHabitsByProject(project.id)
         ]);
 
-        const taggedHabits = habitsData.map(h => ({
-            ...h, type: 'habit', isCheckedToday: h.last_check_in === today
+        const taggedHabits = await Promise.all(habitsData.map(async (h) => {
+            const isChecked = await checkIsHabitDoneToday(h.id);
+            // Calculate Streak
+            const logs = await getHabitLogs(h.id);
+            const logsMap = { [h.id]: new Set(logs) }; // calculateStreak expects map of sets
+            const streak = calculateStreak(h.id, logsMap);
+
+            return {
+                ...h, type: 'habit', isCheckedToday: isChecked, streak: streak
+            };
         }));
+
         const taggedTasks = tasksData.map(t => ({
             ...t, type: 'task', isCheckedToday: t.status === 'done' || t.status === 'overachieved'
         }));
@@ -280,6 +294,65 @@ const ProjectDetailModal = ({
         }
     };
 
+    // 添加行动（新建或关联现有）
+    const handleAddAction = () => {
+        if (Platform.OS === 'ios') {
+            ActionSheetIOS.showActionSheetWithOptions(
+                {
+                    options: ['取消', '新建行动', '关联现有行动'],
+                    cancelButtonIndex: 0,
+                    title: '添加行动'
+                },
+                async (idx) => {
+                    if (idx === 1) {
+                        // 新建行动
+                        onAddHabit && onAddHabit(project.id);
+                    } else if (idx === 2) {
+                        // 关联现有行动
+                        const unlinked = await getUnlinkedHabits();
+                        if (unlinked.length === 0) {
+                            Alert.alert('提示', '暂无未关联的行动可供选择');
+                            return;
+                        }
+                        setUnlinkedActions(unlinked);
+                        setIsLinkActionModalVisible(true);
+                    }
+                }
+            );
+        } else {
+            // Android: 直接弹窗选择
+            Alert.alert('添加行动', '请选择操作', [
+                { text: '取消', style: 'cancel' },
+                { text: '新建行动', onPress: () => onAddHabit && onAddHabit(project.id) },
+                {
+                    text: '关联现有行动',
+                    onPress: async () => {
+                        const unlinked = await getUnlinkedHabits();
+                        if (unlinked.length === 0) {
+                            Alert.alert('提示', '暂无未关联的行动可供选择');
+                            return;
+                        }
+                        setUnlinkedActions(unlinked);
+                        setIsLinkActionModalVisible(true);
+                    }
+                }
+            ]);
+        }
+    };
+
+    // 关联选中的行动到当前项目
+    const handleLinkAction = async (actionId) => {
+        try {
+            await updatePlanParent(actionId, project.id);
+            setIsLinkActionModalVisible(false);
+            loadDeepData();
+            onUpdate && onUpdate();
+        } catch (error) {
+            console.error('[handleLinkAction] Error:', error);
+            Alert.alert('错误', '关联失败，请重试');
+        }
+    };
+
     if (!project) return null;
     const status = STATUS_MAP[project.status] || STATUS_MAP['todo'];
 
@@ -408,7 +481,7 @@ const ProjectDetailModal = ({
                             <View style={styles.planSectionHeader}>
                                 <Ionicons name="bicycle-outline" size={20} color="#333" />
                                 <Text style={styles.planSectionTitle}>关联行动 ({stats.completed}/{stats.total})</Text>
-                                <TouchableOpacity onPress={() => onAddHabit && onAddHabit(project.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <TouchableOpacity onPress={handleAddAction} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                                     <Ionicons name="add" size={20} color="#B0B0B0" />
                                 </TouchableOpacity>
                             </View>
@@ -506,6 +579,43 @@ const ProjectDetailModal = ({
                 selectedDate={localEndDate}
                 title="选择结束日期"
             />
+
+            {/* Link Action Modal - 关联现有行动选择弹窗 */}
+            <Modal visible={isLinkActionModalVisible} transparent={true} animationType="fade">
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+                    <View style={{ backgroundColor: '#FFF', borderRadius: 16, maxHeight: '70%' }}>
+                        {/* Header */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' }}>
+                            <Text style={{ fontSize: 17, fontWeight: '600' }}>选择要关联的行动</Text>
+                            <TouchableOpacity onPress={() => setIsLinkActionModalVisible(false)}>
+                                <Ionicons name="close" size={24} color="#999" />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Action List */}
+                        <ScrollView style={{ padding: 16 }}>
+                            {unlinkedActions.map(action => (
+                                <TouchableOpacity
+                                    key={action.id}
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        padding: 14,
+                                        backgroundColor: '#F9F9F9',
+                                        borderRadius: 12,
+                                        marginBottom: 10
+                                    }}
+                                    onPress={() => handleLinkAction(action.id)}
+                                >
+                                    <Ionicons name="bicycle-outline" size={20} color="#007AFF" />
+                                    <Text style={{ fontSize: 15, marginLeft: 10, flex: 1 }}>{action.title}</Text>
+                                    <Ionicons name="add-circle-outline" size={22} color="#34C759" />
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
         </Modal>
     );
 };
@@ -519,8 +629,20 @@ const styles = StyleSheet.create({
     // headerTitle: {fontSize: 17, fontWeight: '600', color: '#1C1C1E' }, // Removed as per new header design
     content: { flex: 1, paddingHorizontal: 20 }, // Increased padding for cleaner look
 
-    // Premium Card
-    card: { backgroundColor: '#FFF', borderRadius: 24, padding: 24, marginBottom: 28, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    // Premium Card - 统一与主页面卡片样式
+    card: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 16,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 3,
+        borderWidth: 1,
+        borderColor: '#F0F0F0'
+    },
 
     breadcrumbRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, opacity: 0.8 },
     breadcrumbText: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },

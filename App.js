@@ -9,7 +9,8 @@ import AddItemScreen from './screens/AddItemScreen';
 import BioDetailScreen from './screens/BioDetailScreen';
 import StackDetailScreen from './screens/StackDetailScreen';
 import ProfileScreen from './screens/ProfileScreen';
-import MemoryScreen from './screens/MemoryScreen';
+import ScheduleScreen from './screens/ScheduleScreen';
+import ThoughtsScreen from './screens/ThoughtsScreen';
 import MuseumScreen from './screens/MuseumScreen';
 import MuseumDetailScreen from './screens/MuseumDetailScreen';
 import StatisticsScreen from './screens/StatisticsScreen';
@@ -38,8 +39,10 @@ function MainTabs() {
           let iconName;
           if (route.name === 'Warehouse') {
             iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Memory') {
-            iconName = focused ? 'book' : 'book-outline'; // 记忆/日志图标
+          } else if (route.name === 'Schedule') {
+            iconName = focused ? 'calendar' : 'calendar-outline';
+          } else if (route.name === 'Thoughts') {
+            iconName = focused ? 'bulb' : 'bulb-outline';
           } else if (route.name === 'Me') {
             iconName = focused ? 'person' : 'person-outline'; // "我的"图标
           }
@@ -50,12 +53,17 @@ function MainTabs() {
       <Tab.Screen
         name="Warehouse"
         component={HomeScreen}
-        options={{ title: '物品仓库' }}
+        options={{ title: '仓库' }}
       />
       <Tab.Screen
-        name="Memory"
-        component={MemoryScreen}
-        options={{ title: '记忆仓库' }}
+        name="Thoughts"
+        component={ThoughtsScreen}
+        options={{ title: '想法' }}
+      />
+      <Tab.Screen
+        name="Schedule"
+        component={ScheduleScreen}
+        options={{ title: '规划' }}
       />
       <Tab.Screen
         name="Me"

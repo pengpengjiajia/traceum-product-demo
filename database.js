@@ -298,6 +298,10 @@ export const initDatabase = async () => {
         await addColumnIfNotExists('plans', 'frequency_type', 'TEXT DEFAULT "daily"'); // 'daily', 'weekly', 'interval'
         await addColumnIfNotExists('plans', 'frequency_value', 'TEXT'); // 周几的索引(如 "1,3,5") 或 间隔天数(如 "2")
 
+        // 行动日历视图：时间字段 (Action Calendar Time Fields)
+        await addColumnIfNotExists('plans', 'start_time', 'TEXT'); // 格式 HH:mm, 如 "14:30"
+        await addColumnIfNotExists('plans', 'end_time', 'TEXT'); // 格式 HH:mm, 如 "15:30"
+
         // 任务探索机制 (Task Exploration)
         await addColumnIfNotExists('tasks', 'status', 'TEXT DEFAULT "todo"'); // 'todo', 'done', 'overachieved'
         await addColumnIfNotExists('tasks', 'postponed_count', 'INTEGER DEFAULT 0');
@@ -438,7 +442,24 @@ export const insertItem = async (categoryId, item) => {
 
     const id = item.id || Date.now().toString();
     const isStack = item.isStack ? 1 : 0;
-    const bio = JSON.stringify(item.biography || []);
+
+    // Process Biography -> Thoughts + Links
+    // Instead of saving as BLOB, we convert to Thoughts
+    const bioList = item.biography || [];
+    for (const note of bioList) {
+        if (note.content) {
+            const thoughtId = await insertThought(
+                note.title || '物品小记',
+                note.content,
+                note.date || new Date().toISOString().split('T')[0],
+                note.images
+            );
+            await createLink(thoughtId, 'thought', id, 'item');
+        }
+    }
+    // Clear biography column to avoid duplication (now they are linked thoughts)
+    const bio = '[]';
+
     await db.runAsync(
         `INSERT INTO items (id, category_id, parent_id, title, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags) 
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -447,7 +468,24 @@ export const insertItem = async (categoryId, item) => {
 };
 
 export const updateItem = async (item) => {
-    const bio = JSON.stringify(item.biography || []);
+    // Process Biography -> Thoughts + Links (Migration for Legacy/Draft)
+    const bioList = item.biography || [];
+    for (const note of bioList) {
+        // Simple check to avoid duplicating if logic changes, 
+        // but typically 'biography' prop is only populated from the column or draft.
+        // If it's already a thought, it wouldn't be in this list (it would be in mentions).
+        if (note.content) {
+            const thoughtId = await insertThought(
+                note.title || '物品小记',
+                note.content,
+                note.date || new Date().toISOString().split('T')[0],
+                note.images
+            );
+            await createLink(thoughtId, 'thought', item.id, 'item');
+        }
+    }
+    const bio = '[]';
+
     await db.runAsync(
         `UPDATE items SET title = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ? WHERE id = ?`,
         item.title, item.image, item.date, item.price, item.status, bio, item.dustyDate || null, item.purchaseReason || '', item.expectedValue || '', JSON.stringify(item.purchaseTags || []), JSON.stringify(item.expectedTags || []), item.id
@@ -1125,6 +1163,14 @@ export const updatePlanUnit = async (id, unit) => {
     );
 };
 
+// 更新行动的开始/结束时间 (用于日历视图)
+export const updatePlanTime = async (id, startTime, endTime) => {
+    await db.runAsync(
+        'UPDATE plans SET start_time = ?, end_time = ?, updated_at = ? WHERE id = ?',
+        startTime, endTime, Date.now(), id
+    );
+};
+
 export const deletePlan = async (id) => {
     await db.withTransactionAsync(async () => {
         // 1. Find children IDs (e.g. Habits/Projects linked to this Goal)
@@ -1184,6 +1230,11 @@ export const getAllGoals = async () => {
 // 获取所有项目 (Projects)
 export const getAllProjectPlans = async () => {
     return await db.getAllAsync('SELECT * FROM plans WHERE type = "project" ORDER BY created_at DESC');
+};
+
+// 获取所有未关联项目的行动（habit）
+export const getUnlinkedHabits = async () => {
+    return await db.getAllAsync('SELECT * FROM plans WHERE type = "habit" AND (parent_id IS NULL OR parent_id = "") ORDER BY created_at DESC');
 };
 
 // 获取所有独立项目（无 stage_id 或 stage_id 无效的项目）
@@ -1412,6 +1463,59 @@ export const getHabitsByProject = async (projectId) => {
         'SELECT * FROM plans WHERE parent_id = ? AND type = "habit" ORDER BY created_at DESC',
         projectId
     );
+};
+
+// 迭代行动（完结旧行动，创建新行动，建立链接）
+// Iterate an Action: Complete the old one, create a new one, link them in graph
+export const iterateAction = async (actionId, newTitle) => {
+    try {
+        // 1. 获取原行动
+        const original = await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', actionId);
+        if (!original) {
+            console.error('[iterateAction] Original action not found:', actionId);
+            return null;
+        }
+
+        // 2. 标记原行动为完成
+        await db.runAsync('UPDATE plans SET status = ? WHERE id = ?', 'done', actionId);
+
+        // 3. 创建新行动（继承 parent_id, type, freq 等）
+        const newId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+        const now = Date.now();
+        const today = new Date().toISOString().split('T')[0];
+
+        await db.runAsync(
+            `INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, freq_type, freq_value, color_type, unit_template, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            newId,
+            original.type,
+            newTitle || original.title + ' (迭代)',
+            original.content || '',
+            'todo',
+            today,
+            original.end_date,
+            original.parent_id, // 保持与项目的关联
+            original.freq_type,
+            original.freq_value,
+            original.color_type,
+            original.unit_template,
+            now,
+            now
+        );
+
+        // 4. 创建链接：原行动 → 新行动（用于图谱展示迭代链）
+        const linkId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+        await db.runAsync(
+            'INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            linkId, actionId, 'plan', newId, 'plan', now
+        );
+
+        console.log('[iterateAction] Iteration complete. Old:', actionId, '-> New:', newId);
+        return newId;
+    } catch (e) {
+        console.error('[iterateAction] Error:', e);
+        return null;
+    }
 };
 
 // Generic Getters for Deep Linking
@@ -1687,6 +1791,22 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
     }
 };
 
+export const checkIsHabitDoneToday = async (planId) => {
+    try {
+        const today = new Date().toISOString().split('T')[0];
+        const log = await db.getFirstAsync(
+            'SELECT * FROM habit_logs WHERE plan_id = ? AND date = ?',
+            planId, today
+        );
+        return !!log;
+    } catch (e) {
+        console.error("Error checking habit status:", e);
+        return false;
+    }
+};
+
+
+
 export const removeHabitLog = async (planId, date) => {
     try {
         await db.runAsync('DELETE FROM habit_logs WHERE plan_id = ? AND date = ?', planId, date);
@@ -1922,15 +2042,25 @@ export const getGraphData = async () => {
         }));
 
         // 3. Get Plans (Habits, Goals, Projects)
-        const plans = await db.getAllAsync('SELECT id, title, type, parent_id FROM plans');
+        const plans = await db.getAllAsync('SELECT id, title, type, parent_id, stage_id FROM plans');
         const planNodes = plans.map(p => ({
             id: String(p.id),
             title: p.title,
             type: p.type, // 'habit', 'goal', 'project'
-            parent_id: String(p.parent_id)
+            parent_id: String(p.parent_id),
+            stage_id: p.stage_id ? String(p.stage_id) : null // Projects link to Stages via stage_id
         }));
 
-        const allNodes = [...itemNodes, ...thoughtNodes, ...planNodes];
+        // 4. Get Stages (阶段 - children of Goals)
+        const stages = await db.getAllAsync('SELECT id, title, plan_id FROM stages');
+        const stageNodes = stages.map(s => ({
+            id: String(s.id),
+            title: s.title || '未命名阶段',
+            type: 'stage',
+            parent_id: String(s.plan_id) // plan_id points to the parent Goal
+        }));
+
+        const allNodes = [...itemNodes, ...thoughtNodes, ...planNodes, ...stageNodes];
         const nodeIdSet = new Set(allNodes.map(n => String(n.id)));
 
         // --- LINKS Aggregation ---
@@ -1960,9 +2090,28 @@ export const getGraphData = async () => {
         dbLinks.forEach(l => addLink(l.source_id, l.target_id));
 
         // Source B: Plan Hierarchy (Parent -> Child)
+        // Note: Skip projects that have stage_id - they link via Stage, not directly to parent
         planNodes.forEach(p => {
             if (p.parent_id && p.parent_id !== 'null' && p.parent_id !== 'undefined') {
+                // Projects with stage_id should link via Stage, not parent_id
+                if (p.type === 'project' && p.stage_id && p.stage_id !== 'null' && p.stage_id !== 'undefined') {
+                    return; // Skip - will be handled by Source B3
+                }
                 addLink(p.parent_id, p.id);
+            }
+        });
+
+        // Source B2: Stage Hierarchy (Goal -> Stage)
+        stageNodes.forEach(s => {
+            if (s.parent_id && s.parent_id !== 'null' && s.parent_id !== 'undefined') {
+                addLink(s.parent_id, s.id);
+            }
+        });
+
+        // Source B3: Project → Stage Links (Stage -> Project via stage_id)
+        planNodes.forEach(p => {
+            if (p.type === 'project' && p.stage_id && p.stage_id !== 'null' && p.stage_id !== 'undefined') {
+                addLink(p.stage_id, p.id); // Stage → Project
             }
         });
 
@@ -1975,6 +2124,160 @@ export const getGraphData = async () => {
 
     } catch (e) {
         console.error("Error getGraphData:", e);
+        return { nodes: [], links: [] };
+    }
+};
+
+/**
+ * 获取单个节点及其所有关联的节点（递归展开整个连接网络）
+ * 包含：links表、计划层级（Goal→Stage→Project→Action）、习惯-物品关联
+ * @param {string} nodeId - 中心节点ID
+ * @param {string} nodeType - 节点类型 ('thought', 'item', 'habit', 'goal', 'project')
+ * @returns {Object} { nodes: [], links: [] }
+ */
+export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
+    try {
+        console.log(`[getNodeWithConnections] Fetching full network for ${nodeType}:${nodeId}`);
+
+        // ===== 1. 构建完整的邻接表（包含所有类型的链接）=====
+        const adjacencyMap = new Map(); // nodeId -> Set of connected nodeIds
+
+        const addEdge = (src, tgt) => {
+            if (!src || !tgt) return;
+            const s = String(src);
+            const t = String(tgt);
+            if (s === t) return;
+            if (!adjacencyMap.has(s)) adjacencyMap.set(s, new Set());
+            if (!adjacencyMap.has(t)) adjacencyMap.set(t, new Set());
+            adjacencyMap.get(s).add(t);
+            adjacencyMap.get(t).add(s);
+        };
+
+        // 来源A: links 表（@提及关联）
+        const dbLinks = await db.getAllAsync('SELECT source_id, target_id FROM links');
+        dbLinks.forEach(link => addEdge(link.source_id, link.target_id));
+
+        // 来源B: 计划层级 (plans.parent_id)
+        const plans = await db.getAllAsync('SELECT id, parent_id, stage_id, type FROM plans');
+        plans.forEach(p => {
+            // Goal → Project/Action (通过 parent_id)
+            if (p.parent_id && p.parent_id !== 'null' && p.parent_id !== 'undefined') {
+                // 如果是 project 且有 stage_id，跳过 parent_id 链接（通过 stage 连接）
+                if (p.type === 'project' && p.stage_id && p.stage_id !== 'null') {
+                    // 跳过，由 stage_id 处理
+                } else {
+                    addEdge(p.parent_id, p.id);
+                }
+            }
+            // Stage → Project (通过 stage_id)
+            if (p.stage_id && p.stage_id !== 'null' && p.stage_id !== 'undefined') {
+                addEdge(p.stage_id, p.id);
+            }
+        });
+
+        // 来源C: 阶段层级 (stages.plan_id → Goal)
+        const stages = await db.getAllAsync('SELECT id, plan_id FROM stages');
+        stages.forEach(s => {
+            if (s.plan_id && s.plan_id !== 'null') {
+                addEdge(s.plan_id, s.id);
+            }
+        });
+
+        // 来源D: 习惯-物品关联 (habit_items)
+        const habitItems = await db.getAllAsync('SELECT habit_id, item_id FROM habit_items');
+        habitItems.forEach(hi => addEdge(hi.habit_id, hi.item_id));
+
+        // ===== 2. BFS 遍历找到所有连通的节点 =====
+        const visitedNodeIds = new Set();
+        const nodesToVisit = [String(nodeId)];
+        const allLinks = [];
+        const linkSet = new Set();
+
+        while (nodesToVisit.length > 0) {
+            const currentId = nodesToVisit.shift();
+            if (visitedNodeIds.has(currentId)) continue;
+
+            visitedNodeIds.add(currentId);
+
+            const neighbors = adjacencyMap.get(currentId);
+            if (neighbors) {
+                neighbors.forEach(neighborId => {
+                    if (!visitedNodeIds.has(neighborId)) {
+                        nodesToVisit.push(neighborId);
+                    }
+                    // 记录链接（去重）
+                    const key = `${currentId}|${neighborId}`;
+                    const reverseKey = `${neighborId}|${currentId}`;
+                    if (!linkSet.has(key) && !linkSet.has(reverseKey)) {
+                        linkSet.add(key);
+                        allLinks.push({ source: currentId, target: neighborId });
+                    }
+                });
+            }
+        }
+
+        // ===== 3. 获取所有节点的详细信息 =====
+        const nodes = [];
+        for (const nid of visitedNodeIds) {
+            // 尝试 thoughts 表
+            let node = await db.getFirstAsync('SELECT id, title FROM thoughts WHERE id = ?', nid);
+            if (node) {
+                nodes.push({
+                    id: String(node.id),
+                    title: node.title || '无题',
+                    type: 'thought',
+                    isCenter: nid === String(nodeId)
+                });
+                continue;
+            }
+
+            // 尝试 items 表
+            node = await db.getFirstAsync('SELECT id, title FROM items WHERE id = ?', nid);
+            if (node) {
+                nodes.push({
+                    id: String(node.id),
+                    title: node.title,
+                    type: 'item',
+                    isCenter: nid === String(nodeId)
+                });
+                continue;
+            }
+
+            // 尝试 plans 表
+            node = await db.getFirstAsync('SELECT id, title, type FROM plans WHERE id = ?', nid);
+            if (node) {
+                nodes.push({
+                    id: String(node.id),
+                    title: node.title,
+                    type: node.type, // goal, project, habit
+                    isCenter: nid === String(nodeId)
+                });
+                continue;
+            }
+
+            // 尝试 stages 表
+            node = await db.getFirstAsync('SELECT id, title FROM stages WHERE id = ?', nid);
+            if (node) {
+                nodes.push({
+                    id: String(node.id),
+                    title: node.title || '未命名阶段',
+                    type: 'stage',
+                    isCenter: nid === String(nodeId)
+                });
+            }
+        }
+
+        // ===== 4. 过滤链接，只保留两端都有节点的 =====
+        const nodeIdSet = new Set(nodes.map(n => n.id));
+        const filteredLinks = allLinks.filter(link =>
+            nodeIdSet.has(link.source) && nodeIdSet.has(link.target)
+        );
+
+        console.log(`[getNodeWithConnections] Found ${nodes.length} nodes, ${filteredLinks.length} links in full network`);
+        return { nodes, links: filteredLinks };
+
+    } catch (e) {
+        console.error("Error getNodeWithConnections:", e);
         return { nodes: [], links: [] };
     }
 };

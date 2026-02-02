@@ -13,9 +13,10 @@ const COLORS = {
 };
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
+const DRAWER_WIDTH = SCREEN_WIDTH * 0.75; // Drawer is 75% of screen
 const COLUMN_COUNT = 2;
-const GAP = 15;
-const ITEM_WIDTH = (SCREEN_WIDTH - 40 - (GAP * (COLUMN_COUNT - 1))) / COLUMN_COUNT;
+const GAP = 10;
+const ITEM_WIDTH = (DRAWER_WIDTH - 24 - (GAP * (COLUMN_COUNT - 1))) / COLUMN_COUNT; // 24 = 12px padding * 2
 
 export default function WishlistView({ isVisible }) {
     const navigation = useNavigation();
@@ -117,13 +118,7 @@ export default function WishlistView({ isVisible }) {
 
     return (
         <View style={styles.container}>
-            <View style={styles.header}>
-                <View>
-                    <Text style={styles.headerTitle}>心愿单</Text>
-                    <Text style={styles.headerSubtitle}>种草中 · 冷静期</Text>
-                </View>
-                {/* Add Button */}
-            </View>
+            {/* Header removed - now shown in drawer header */}
 
             <FlatList
                 data={[...wishlistItems, { id: 'ADD_BUTTON' }]}
@@ -151,9 +146,9 @@ export default function WishlistView({ isVisible }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background, // Match items screen bg
-        paddingHorizontal: 20,
-        paddingTop: 10,
+        backgroundColor: COLORS.background,
+        paddingHorizontal: 12, // Reduced for drawer
+        paddingTop: 5,
     },
     header: {
         flexDirection: 'row',

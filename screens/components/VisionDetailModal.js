@@ -428,8 +428,20 @@ const styles = StyleSheet.create({
     moreBtn: { padding: 4 },
     content: { flex: 1, paddingHorizontal: 20 },
 
-    // Premium Card
-    card: { backgroundColor: '#FFF', borderRadius: 24, padding: 24, marginBottom: 28, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    // Premium Card - 统一与主页面卡片样式
+    card: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 16,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 3,
+        borderWidth: 1,
+        borderColor: '#F0F0F0'
+    },
 
     titleRow: { marginBottom: 12 },
     goalTitle: { fontSize: 28, fontWeight: '800', color: '#1C1C1E', letterSpacing: -0.5 },

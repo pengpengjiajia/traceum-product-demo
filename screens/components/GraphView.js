@@ -18,16 +18,21 @@ const INITIAL_OFFSET_X = (width - CANVAS_WIDTH) / 2;
 const INITIAL_OFFSET_Y = (height - CANVAS_HEIGHT) / 2;
 
 const NODE_COLORS = {
-    item: '#4A90E2',
-    diary: '#F5A623',
-    habit: '#7ED321',
-    goal: '#BD10E0',
+    item: '#4A90E2',       // 物品 - 蓝色
+    thought: '#F5A623',    // 想法 - 橙色
+    diary: '#F5A623',      // 日记 (兼容旧数据)
+    habit: '#7ED321',      // 行动 - 绿色
+    goal: '#BD10E0',       // 长期目标 - 紫色
+    stage: '#9B59B6',      // 目标阶段 - 淡紫色
+    project: '#E74C3C',    // 个人项目 - 红色
     concept: '#9013FE',
     default: '#999999'
 };
 
 const NODE_RADIUS = {
     goal: 14,
+    stage: 10,
+    project: 9,
     default: 7
 };
 const FONT_SIZE = 9;
@@ -183,7 +188,7 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
 
                 for (const n of currentNodes) {
                     // Use a slightly larger hit radius for better UX
-                    const r = ((n.type === 'goal' ? NODE_RADIUS.goal : NODE_RADIUS.default) + 20);
+                    const r = ((NODE_RADIUS[n.type] || NODE_RADIUS.default) + 20);
                     if (Math.hypot(canvasX - n.x, canvasY - n.y) < r) {
                         hitNode = n;
                         break;
@@ -332,13 +337,13 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
                             y={node.y}
                         >
                             <Circle
-                                r={node.type === 'goal' ? NODE_RADIUS.goal : NODE_RADIUS.default}
+                                r={NODE_RADIUS[node.type] || NODE_RADIUS.default}
                                 fill={NODE_COLORS[node.type] || NODE_COLORS.default}
                                 stroke="#FFF"
                                 strokeWidth="1.5"
                             />
                             <SvgText
-                                y={(node.type === 'goal' ? NODE_RADIUS.goal : NODE_RADIUS.default) + 10}
+                                y={(NODE_RADIUS[node.type] || NODE_RADIUS.default) + 10}
                                 fontSize={FONT_SIZE}
                                 fill={theme.dark ? '#EEE' : '#333'}
                                 textAnchor="middle"

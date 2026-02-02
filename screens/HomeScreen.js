@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, SafeAreaView, Image, Dimensions, TextInput, ScrollView, Alert, Modal, ActionSheetIOS, Platform, Animated, PanResponder } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import PagerView from 'react-native-pager-view';
+// PagerView removed - using drawer navigation
 // GestureDetector removed - using PanResponder instead
 
 // Removed PagerView
 import WishlistView from './components/WishlistView';
-import MuseumView from './components/MuseumView';
+// MuseumView moved to Profile screen
 // runOnJS removed - no longer using reanimated
 import { initDatabase, getCategoriesWithItems, insertCategory, insertSubCategory, updateCategoryTitle, insertItem, updateItem, deleteItem, createStack, seedDatabase, deleteCategory, moveItem, reorderItems, updateItemOrder } from '../database';
 import { useTheme } from '../context/ThemeContext';
@@ -67,10 +67,15 @@ const CategoryTitleInput = React.memo(({ categoryId, title, onUpdate, style, pla
 });
 
 // Single & Multi Unified Category Block
-const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderItemCard, renderAddCard, isCollapsed, onToggleCollapse, onUpdateSubCategoryTitle, checkCollapsed, setRef, colors }) => {
+const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderItemCard, renderAddCard, isCollapsed, onToggleCollapse, onUpdateSubCategoryTitle, checkCollapsed, setRef, colors, cardDimensions, index }) => {
     return (
         <View
-            style={[styles.categoryContainer, { backgroundColor: colors.background }]} // Use transparent or theme bg if needed
+            style={[
+                styles.categoryContainer,
+                { backgroundColor: colors.background },
+                // 优化主分类间距，移除之前的负边距逻辑，使用更自然的间距
+                { marginTop: index === 0 ? 0 : 24, marginBottom: 8 }
+            ]}
             ref={ref => setRef && setRef(category.id, ref)}
         >
             <View style={styles.headerRow}>
@@ -78,22 +83,20 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
                     <TouchableOpacity
                         onPress={() => onToggleCollapse(category.id)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        style={{ marginRight: 8 }}
                     >
                         <Ionicons
                             name={isCollapsed ? "chevron-forward" : "chevron-down"}
-                            size={20}
-                            color={colors.secondaryText}
+                            size={18}
+                            color={COLORS.primaryText}
+                            style={{ marginRight: 8 }}
                         />
                     </TouchableOpacity>
-
                     <CategoryTitleInput
                         categoryId={category.id}
                         title={category.title}
                         onUpdate={onUpdateTitle}
                         placeholder="分类名称"
-                        style={{ color: colors.primaryText }}
-                        placeholderTextColor={colors.secondaryText}
+                        style={{ fontSize: 20, fontWeight: '700', color: COLORS.primaryText }}
                     />
                 </View>
 
@@ -117,7 +120,7 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
                                 horizontal={true}
                                 showsHorizontalScrollIndicator={false}
                                 contentContainerStyle={styles.horizontalListContainer}
-                                ItemSeparatorComponent={() => <View style={{ width: 20 }} />}
+                                ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
                                 ListFooterComponent={() => (
                                     <View style={{ marginLeft: category.items.length > 0 ? 20 : 0 }}>
                                         {renderAddCard(category.id)}
@@ -132,7 +135,7 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
                     )}
 
                     {/* 2. Sub-Columns Layer (Recursive) */}
-                    {category.children && category.children.map(subCat => (
+                    {category.children && category.children.map((subCat, idx) => (
                         <SubCategoryRow
                             key={subCat.id}
                             subCategory={subCat}
@@ -146,26 +149,30 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
                             depth={1}
                             onUpdateSubCategoryTitle={onUpdateSubCategoryTitle}
                             checkCollapsed={checkCollapsed}
+                            cardDimensions={cardDimensions}
+                            isLast={idx === category.children.length - 1}
                         />
                     ))}
                 </>
             )}
-            <View style={styles.divider} />
+
         </View>
     );
 });
 
-const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard, renderAddCard, isCollapsed, onToggleCollapse, onInteract, setRef, depth = 1, onUpdateSubCategoryTitle, checkCollapsed }) => {
+const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard, renderAddCard, isCollapsed, onToggleCollapse, onInteract, setRef, depth = 1, onUpdateSubCategoryTitle, checkCollapsed, cardDimensions, isLast }) => {
     // Limit recursion depth to 5
     if (depth > 5) return null;
 
     // Dynamic Styles based on depth
+    // Dynamic Styles based on depth
     const indentWithBorder = {
-        marginLeft: 12, // Fixed small indentation
-        paddingLeft: 12, // Inner padding
+        marginLeft: 14,
         borderLeftWidth: 2,
-        borderLeftColor: '#E0E0E0', // Visual Guide Line
-        marginVertical: 4, // Breathing room
+        borderLeftColor: '#E0E0E0', // Lighter color
+        paddingLeft: 14,
+        marginTop: 4,
+        marginBottom: 8,
     };
 
     // Calculate font size (decreasing with depth)
@@ -176,7 +183,11 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
         <View
             style={[
                 styles.subCategoryContainer,
-                depth > 1 ? indentWithBorder : { marginTop: 2 } // Significantly reduced from 10
+                // 优化子分类缩进和间距
+                depth >= 1 && !isCollapsed ? indentWithBorder : { marginTop: 8, marginBottom: 8 },
+                // 折叠时样式
+                depth >= 1 && isCollapsed && { marginLeft: 14, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: '#E0E0E0' },
+                isLast && { marginBottom: 0 }
             ]}
             ref={ref => setRef && setRef(subCategory.id, ref)}
         >
@@ -186,23 +197,20 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
                     <TouchableOpacity
                         onPress={() => onToggleCollapse(subCategory.id)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        style={{ marginRight: 6 }}
                     >
                         <Ionicons
                             name={isCollapsed ? "chevron-forward" : "chevron-down"}
-                            size={Math.max(16, 20 - depth)} // Smaller arrows for deeper levels
+                            size={16}
                             color={COLORS.secondaryText}
+                            style={{ marginRight: 6 }}
                         />
                     </TouchableOpacity>
 
                     <CategoryTitleInput
                         categoryId={subCategory.id}
                         title={subCategory.title}
-                        onUpdate={onUpdateTitle}
-                        style={[
-                            styles.subCategoryTitle,
-                            { fontSize: fontSize, fontWeight: depth > 1 ? '400' : '600' }
-                        ]}
+                        onUpdate={onUpdateSubCategoryTitle}
+                        style={{ fontSize: 17, fontWeight: '600', color: COLORS.primaryText }}
                         placeholder="分类标题"
                     />
                 </View>
@@ -227,7 +235,7 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
                             horizontal={true}
                             showsHorizontalScrollIndicator={false}
                             contentContainerStyle={styles.horizontalListContainer}
-                            ItemSeparatorComponent={() => <View style={{ width: 20 }} />}
+                            ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
                             ListFooterComponent={() => (
                                 <View style={{ marginLeft: subCategory.items.length > 0 ? 20 : 0 }}>
                                     {renderAddCard(subCategory.id)}
@@ -251,6 +259,7 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
                             depth={depth + 1}
                             onUpdateSubCategoryTitle={onUpdateSubCategoryTitle}
                             checkCollapsed={checkCollapsed}
+                            cardDimensions={cardDimensions}
                         />
                     ))}
                 </>
@@ -260,7 +269,7 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
 });
 
 // Multi-Column Block (Main Header Also Foldable)
-const MultiColumnCategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderItemCard, renderAddCard, onUpdateSubCategoryTitle, isCollapsed, onToggleCollapse, checkCollapsed }) => {
+const MultiColumnCategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderItemCard, renderAddCard, onUpdateSubCategoryTitle, isCollapsed, onToggleCollapse, checkCollapsed, cardDimensions }) => {
     return (
         <View style={styles.categoryContainer}>
             <View style={styles.headerRow}>
@@ -326,12 +335,56 @@ export default function HomeScreen({ navigation }) {
     const COLORS = theme.colors;
 
     const [categories, setCategories] = useState([]);
-    const [currentView, setCurrentView] = useState('inventory'); // 'inventory' | 'wishlist' | 'museum'
-    const pagerRef = useRef(null);
 
-    // Helpers to map View <-> Index
-    const VIEW_INDEX = { 'wishlist': 0, 'inventory': 1, 'museum': 2 };
-    const INDEX_VIEW = { 0: 'wishlist', 1: 'inventory', 2: 'museum' };
+    // Drawer state for Wishlist side panel
+    const [isDrawerOpen, setDrawerOpen] = useState(false);
+    const drawerAnim = useRef(new Animated.Value(-width * 0.75)).current; // Start off-screen (75% width)
+    const overlayOpacity = useRef(new Animated.Value(0)).current;
+    const DRAWER_WIDTH = width * 0.75; // 75% of screen width
+
+    // Drawer open/close functions
+    const openDrawer = useCallback(() => {
+        setDrawerOpen(true);
+        Animated.parallel([
+            Animated.spring(drawerAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }),
+            Animated.timing(overlayOpacity, { toValue: 1, duration: 250, useNativeDriver: true })
+        ]).start();
+    }, []);
+
+    const closeDrawer = useCallback(() => {
+        Animated.parallel([
+            Animated.timing(drawerAnim, { toValue: -DRAWER_WIDTH, duration: 200, useNativeDriver: true }),
+            Animated.timing(overlayOpacity, { toValue: 0, duration: 200, useNativeDriver: true })
+        ]).start(() => setDrawerOpen(false));
+    }, []);
+
+    // Edge swipe gesture to open drawer
+    const drawerPanResponder = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: (evt) => {
+                // Only respond if touch starts within 20px of left edge
+                return evt.nativeEvent.pageX < 20 && !isDrawerOpen;
+            },
+            onMoveShouldSetPanResponder: (evt, gestureState) => {
+                // Activate if swiping right from left edge
+                return evt.nativeEvent.pageX < 40 && gestureState.dx > 10 && Math.abs(gestureState.dy) < 30;
+            },
+            onPanResponderMove: (evt, gestureState) => {
+                if (gestureState.dx > 0) {
+                    const newValue = Math.min(0, -DRAWER_WIDTH + gestureState.dx);
+                    drawerAnim.setValue(newValue);
+                    overlayOpacity.setValue(Math.min(1, gestureState.dx / DRAWER_WIDTH));
+                }
+            },
+            onPanResponderRelease: (evt, gestureState) => {
+                if (gestureState.dx > DRAWER_WIDTH * 0.3) {
+                    openDrawer();
+                } else {
+                    closeDrawer();
+                }
+            }
+        })
+    ).current;
 
     // Modal & Menu States
     const [isStackModalVisible, setStackModalVisible] = useState(false);
@@ -339,6 +392,47 @@ export default function HomeScreen({ navigation }) {
     const [selectedItemsForStack, setSelectedItemsForStack] = useState([]);
     const [menuState, setMenuState] = useState({ visible: false, categoryId: null, y: 0 });
     const [collapsedCategories, setCollapsedCategories] = useState(new Set());
+
+    // Card Size State: 'large' | 'medium' | 'small'
+    const [cardSize, setCardSize] = useState('medium');
+
+    // Dynamic Card Dimensions based on size
+    // 优化：缩小间距，更高效地利用显示面积
+    const cardDimensions = useMemo(() => {
+        const screenWidth = width;
+        const padding = 12; // 减少边距以利用更多空间
+
+        switch (cardSize) {
+            case 'large': // 2 columns
+                return {
+                    columns: 2,
+                    gap: 10,
+                    cardWidth: (screenWidth - padding * 2 - 10) / 2,
+                    cardHeight: ((screenWidth - padding * 2 - 10) / 2) + 40,
+                    titleSize: 15,
+                    imageRadius: 14,
+                };
+            case 'small': // 4 columns
+                return {
+                    columns: 4,
+                    gap: 4,
+                    cardWidth: (screenWidth - padding * 2 - 4 * 3) / 4,
+                    cardHeight: ((screenWidth - padding * 2 - 4 * 3) / 4) + 24,
+                    titleSize: 10,
+                    imageRadius: 8,
+                };
+            case 'medium': // 3 columns (default)
+            default:
+                return {
+                    columns: 3,
+                    gap: 6,
+                    cardWidth: (screenWidth - padding * 2 - 6 * 2) / 3,
+                    cardHeight: ((screenWidth - padding * 2 - 6 * 2) / 3) + 32,
+                    titleSize: 12,
+                    imageRadius: 10,
+                };
+        }
+    }, [cardSize]);
 
     // Collapsible Menu State
     const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -355,17 +449,7 @@ export default function HomeScreen({ navigation }) {
         setIsMenuOpen(!isMenuOpen);
     }, [isMenuOpen, menuAnimation]);
 
-    const handleSelectView = useCallback((view) => {
-        // Sync PagerView
-        const index = VIEW_INDEX[view];
-        pagerRef.current?.setPage(index);
-
-        setCurrentView(view);
-        // Auto close menu
-        if (isMenuOpen) {
-            toggleMenu();
-        }
-    }, [isMenuOpen, toggleMenu]);
+    // handleSelectView removed - using drawer navigation instead
 
     // Custom Drag State
     const [draggingItem, setDraggingItem] = useState(null);
@@ -671,6 +755,10 @@ export default function HomeScreen({ navigation }) {
                 key={item.id}
                 style={[
                     styles.card,
+                    {
+                        width: cardDimensions.cardWidth,
+                        height: cardDimensions.cardHeight,
+                    },
                     item.isStack && styles.stackCard,
                     !item.isStack && isFarewell && styles.cardFarewell,
                     !item.isStack && isNeglected && styles.cardNeglected,
@@ -725,6 +813,7 @@ export default function HomeScreen({ navigation }) {
             >
                 <View style={[
                     styles.imageContainer,
+                    { borderTopLeftRadius: cardDimensions.imageRadius, borderTopRightRadius: cardDimensions.imageRadius },
                     item.isStack && styles.stackImageContainer,
                     !item.isStack && isFarewell && styles.imageContainerFarewell,
                 ]}>
@@ -761,33 +850,57 @@ export default function HomeScreen({ navigation }) {
                         </View>
                     )}
                 </View>
-                <Text style={[styles.cardTitle, isFarewell && styles.cardTitleFarewell]}>{item.title}</Text>
+                <Text
+                    style={[
+                        styles.cardTitle,
+                        { fontSize: cardDimensions.titleSize },
+                        isFarewell && styles.cardTitleFarewell
+                    ]}
+                    numberOfLines={cardSize === 'small' ? 1 : 2}
+                >
+                    {item.title}
+                </Text>
             </TouchableOpacity>
         );
-    }, [navigation, handleSaveItem, handleDeleteItem, handleSaveStack, draggingItem]);
+    }, [navigation, handleSaveItem, handleDeleteItem, handleSaveStack, draggingItem, cardDimensions, cardSize]);
 
     const renderAddCard = useCallback((categoryId) => {
         return (
             <TouchableOpacity
                 key="add_btn"
-                style={[styles.card, styles.addCard]}
+                style={[
+                    styles.card,
+                    styles.addCard,
+                    {
+                        width: cardDimensions.cardWidth,
+                        height: cardDimensions.cardHeight,
+                    }
+                ]}
                 onPress={() => navigation.navigate('AddItem', {
                     categoryTitle: '新物品',
                     onSave: (newItem) => handleSaveItem(categoryId, newItem)
                 })}
             >
-                <View style={styles.addIconContainer}>
-                    <Text style={styles.addIcon}>+</Text>
+                <View style={[
+                    styles.addIconContainer,
+                    {
+                        width: cardDimensions.columns === 4 ? 32 : 40,
+                        height: cardDimensions.columns === 4 ? 32 : 40,
+                        borderRadius: cardDimensions.columns === 4 ? 16 : 20,
+                    }
+                ]}>
+                    <Text style={[styles.addIcon, { fontSize: cardDimensions.columns === 4 ? 20 : 24 }]}>+</Text>
                 </View>
-                <Text style={styles.addText}>添加</Text>
+                <Text style={[styles.addText, { fontSize: cardDimensions.titleSize }]}>添加</Text>
             </TouchableOpacity>
         );
-    }, [navigation, handleSaveItem]);
+    }, [navigation, handleSaveItem, cardDimensions]);
 
-    const renderCategoryBlock = useCallback(({ item: category }) => {
+    const renderCategoryBlock = useCallback(({ item: category, index }) => {
         return (
             <CategoryBlock
                 category={category}
+                index={index}
                 onUpdateTitle={handleUpdateCategoryTitle}
                 onInteract={handleCategoryInteraction}
                 renderItemCard={renderItemCard}
@@ -798,104 +911,100 @@ export default function HomeScreen({ navigation }) {
                 checkCollapsed={checkCollapsed}
                 setRef={handleSetRef}
                 colors={COLORS}
+                cardDimensions={cardDimensions}
             />
         );
-    }, [handleUpdateCategoryTitle, handleCategoryInteraction, renderItemCard, renderAddCard, collapsedCategories, toggleCategoryCollapse, handleUpdateSubCategory, checkCollapsed, COLORS]);
+    }, [handleUpdateCategoryTitle, handleCategoryInteraction, renderItemCard, renderAddCard, collapsedCategories, toggleCategoryCollapse, handleUpdateSubCategory, checkCollapsed, COLORS, cardDimensions]);
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: COLORS.background }]}>
             <View style={styles.header}>
                 {/* ... (keep header Top Row) ... */}
-                <View style={styles.headerTopRow}>
+                <View style={[styles.headerTopRow, { paddingBottom: 0 }]}>
                     <TouchableOpacity onPress={toggleMenu} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={[styles.headerTitle, { color: COLORS.headerText }]}>物品仓库</Text>
+                        <Text style={{ fontSize: 34, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -1 }}>仓库</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.searchButton, { backgroundColor: COLORS.card }]}>
-                        <Ionicons name="search" size={24} color={COLORS.primaryText} />
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        {/* Card Size Toggle */}
+                        <View style={{ flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 8, padding: 4 }}>
+                            {['large', 'medium', 'small'].map(size => (
+                                <TouchableOpacity
+                                    key={size}
+                                    onPress={() => setCardSize(size)}
+                                    style={{
+                                        paddingHorizontal: 8,
+                                        paddingVertical: 4,
+                                        borderRadius: 6,
+                                        backgroundColor: cardSize === size ? '#FFF' : 'transparent',
+                                    }}
+                                >
+                                    <Ionicons
+                                        name={size === 'large' ? 'grid-outline' : size === 'medium' ? 'apps-outline' : 'grid'}
+                                        size={16}
+                                        color={cardSize === size ? COLORS.primaryText : COLORS.secondaryText}
+                                    />
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                        <TouchableOpacity style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.05)', justifyContent: 'center', alignItems: 'center' }}>
+                            <Ionicons name="search" size={22} color={COLORS.primaryText} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
-
-                {/* Segmented Control (Collapsible) */}
-                <Animated.View style={[
-                    styles.segmentContainer,
-                    {
-                        height: menuAnimation.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0, 42]
-                        }),
-                        opacity: menuAnimation,
-                        overflow: 'hidden',
-                        marginTop: menuAnimation.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0, 10]
-                        }),
-                        marginBottom: menuAnimation.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0, 10]
-                        })
-                    }
-                ]}>
-                    <TouchableOpacity
-                        style={[styles.segmentBtn, currentView === 'wishlist' && styles.segmentBtnActive]}
-                        onPress={() => handleSelectView('wishlist')}
-                    >
-                        <Text style={[styles.segmentText, currentView === 'wishlist' && styles.segmentTextActive]}>🎁 心愿</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.segmentBtn, currentView === 'inventory' && styles.segmentBtnActive]}
-                        onPress={() => handleSelectView('inventory')}
-                    >
-                        <Text style={[styles.segmentText, currentView === 'inventory' && styles.segmentTextActive]}>📦 物品</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.segmentBtn, currentView === 'museum' && styles.segmentBtnActive]}
-                        onPress={() => handleSelectView('museum')}
-                    >
-                        <Text style={[styles.segmentText, currentView === 'museum' && styles.segmentTextActive]}>🏛️ 旧物</Text>
-                    </TouchableOpacity>
-                </Animated.View>
             </View>
 
-            {/* PagerView for Swipe Transitions */}
-            <PagerView
-                ref={pagerRef}
-                style={{ flex: 1 }}
-                initialPage={1} // Default: Inventory (Index 1)
-                onPageSelected={(e) => {
-                    const idx = e.nativeEvent.position;
-                    // Only update if different to avoid loop, though React handles basic diff
-                    const newView = INDEX_VIEW[idx];
-                    if (newView !== currentView) {
-                        setCurrentView(newView);
-                    }
-                }}
-            >
-                {/* Page 0: Wishlist */}
-                <View key="0" style={{ flex: 1 }}>
-                    <WishlistView isVisible={currentView === 'wishlist'} />
-                    {/* Always mounted, but isVisible prop triggers data load */}
-                </View>
+            {/* Main Content: Inventory List with edge swipe detection */}
+            <View style={{ flex: 1 }} {...drawerPanResponder.panHandlers}>
+                <FlatList
+                    data={categories}
+                    renderItem={renderCategoryBlock}
+                    keyExtractor={cat => cat.id}
+                    contentContainerStyle={styles.verticalListContainer}
+                    ListFooterComponent={() => (
+                        <TouchableOpacity style={styles.addCategoryButton} onPress={handleAddCategoryPress}>
+                            <Text style={styles.addCategoryText}>+ 增加主栏</Text>
+                        </TouchableOpacity>
+                    )}
+                />
+            </View>
 
-                {/* Page 1: Inventory */}
-                <View key="1" style={{ flex: 1 }}>
-                    <FlatList
-                        data={categories}
-                        renderItem={renderCategoryBlock}
-                        keyExtractor={cat => cat.id}
-                        contentContainerStyle={styles.verticalListContainer}
-                        ListFooterComponent={() => (
-                            <TouchableOpacity style={styles.addCategoryButton} onPress={handleAddCategoryPress}>
-                                <Text style={styles.addCategoryText}>+ 增加主栏</Text>
-                            </TouchableOpacity>
-                        )}
+            {/* Drawer Overlay (dimmed background) */}
+            {isDrawerOpen && (
+                <TouchableOpacity
+                    style={StyleSheet.absoluteFill}
+                    activeOpacity={1}
+                    onPress={closeDrawer}
+                >
+                    <Animated.View
+                        style={[
+                            StyleSheet.absoluteFill,
+                            {
+                                backgroundColor: 'rgba(0,0,0,0.4)',
+                                opacity: overlayOpacity
+                            }
+                        ]}
                     />
-                </View>
+                </TouchableOpacity>
+            )}
 
-                {/* Page 2: Museum */}
-                <View key="2" style={{ flex: 1 }}>
-                    <MuseumView isVisible={currentView === 'museum'} />
+            {/* Wishlist Drawer Panel */}
+            <Animated.View
+                style={[
+                    styles.drawerPanel,
+                    {
+                        transform: [{ translateX: drawerAnim }],
+                        width: width * 0.75,
+                    }
+                ]}
+            >
+                <View style={styles.drawerHeader}>
+                    <Text style={[styles.drawerTitle, { color: COLORS.primaryText }]}>🎁 心愿单</Text>
+                    <TouchableOpacity onPress={closeDrawer} style={styles.drawerCloseBtn}>
+                        <Ionicons name="close" size={24} color={COLORS.secondaryText} />
+                    </TouchableOpacity>
                 </View>
-            </PagerView>
+                <WishlistView isVisible={isDrawerOpen} />
+            </Animated.View>
 
 
             <Modal
@@ -1047,15 +1156,19 @@ const styles = StyleSheet.create({
         paddingBottom: 50,
     },
     categoryContainer: {
-        marginBottom: 0, // Removed gap between categories
+        borderRadius: 0,
+        marginBottom: 10,
+        paddingVertical: 4,
+        paddingHorizontal: 0,
+        // Removed unnecessary styles
     },
     headerRow: {
-        paddingHorizontal: 20,
-        marginTop: 5, // Reduced from 10
-        marginBottom: 10, // Reduced from 15
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 8, // Slightly reduced
+        marginBottom: 4,
     },
     categoryTitleInput: {
         fontSize: 24,
@@ -1069,16 +1182,19 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     subCategoryContainer: {
-        marginBottom: 0, // Tightened
+        marginTop: 4,
+        marginBottom: 4,
     },
     subHeaderRow: {
-        paddingHorizontal: 20,
-        marginBottom: 2, // Reduced from 5
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 6,
+        marginBottom: 4,
+        paddingRight: 20,
     },
     subHeaderSubtitleRow: {
-        paddingHorizontal: 20,
+        paddingHorizontal: 12, // Reduced from 20
         marginBottom: 10,
     },
     subCategoryTitle: {
@@ -1104,8 +1220,8 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     horizontalListContainer: {
-        paddingHorizontal: 20,
-        paddingBottom: 0, // Reduced from 10
+        paddingHorizontal: 12, // Reduced from 20 to match card padding
+        paddingBottom: 0,
     },
     gridContainer: {
         flexDirection: 'row',
@@ -1144,10 +1260,10 @@ const styles = StyleSheet.create({
         marginBottom: 5, // Reduced from 15
     },
     headerTitle: {
-        fontSize: 28,
+        fontSize: 34,
         fontWeight: '800',
         color: COLORS.primaryText,
-        letterSpacing: 0.5,
+        letterSpacing: -1,
     },
     segmentContainer: {
         flexDirection: 'row',
@@ -1206,17 +1322,17 @@ const styles = StyleSheet.create({
     },
     card: {
         width: CARD_SIZE,
-        height: CARD_SIZE + 30,
+        height: CARD_SIZE + 40,
         backgroundColor: '#fff',
         borderRadius: 16,
         alignItems: 'center',
-        padding: 5,
-        shadowColor: "#8D9EA5",
+        padding: 0, // Removed padding for full bleed image look
+        shadowColor: "#000",
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
+        shadowOpacity: 0.06,
         shadowRadius: 8,
-        elevation: 4,
-        marginBottom: 10,
+        elevation: 3,
+        marginBottom: 16,
     },
     addCard: {
         backgroundColor: COLORS.addCard,
@@ -1227,11 +1343,13 @@ const styles = StyleSheet.create({
         width: '100%',
         height: undefined,
         aspectRatio: 1,
-        flex: 1,
-        borderRadius: 12,
+        borderTopLeftRadius: 16, // Match card radius
+        borderTopRightRadius: 16,
+        borderBottomLeftRadius: 0,
+        borderBottomRightRadius: 0,
         overflow: 'hidden',
-        backgroundColor: '#F0F0F0',
-        marginBottom: 8,
+        backgroundColor: '#F7F7F7',
+        marginBottom: 10,
     },
     itemImage: {
         width: '100%',
@@ -1239,11 +1357,12 @@ const styles = StyleSheet.create({
         backgroundColor: '#D1CDC7',
     },
     cardTitle: {
-        fontSize: 14,
+        fontSize: 15,
         color: COLORS.primaryText,
-        fontWeight: '500',
-        marginBottom: 5,
+        fontWeight: '600',
+        marginBottom: 8,
         textAlign: 'center',
+        paddingHorizontal: 8,
     },
     addIconContainer: {
         width: 40,
@@ -1423,14 +1542,14 @@ const styles = StyleSheet.create({
     customMenuContainer: {
         position: 'absolute',
         backgroundColor: '#FFF',
-        borderRadius: 12,
-        paddingVertical: 5,
-        width: 150,
+        borderRadius: 16,
+        paddingVertical: 8,
+        width: 160,
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 5,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.15,
+        shadowRadius: 16,
+        elevation: 10,
     },
     menuOption: {
         paddingVertical: 12,
@@ -1478,5 +1597,36 @@ const styles = StyleSheet.create({
         borderRadius: 3,
         backgroundColor: COLORS.secondaryText,
         opacity: 0.5,
+    },
+    // Drawer styles
+    drawerPanel: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        bottom: 0,
+        backgroundColor: '#FFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 2, height: 0 },
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+        elevation: 10,
+        zIndex: 100,
+    },
+    drawerHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingTop: 60,
+        paddingBottom: 15,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0,0,0,0.1)',
+    },
+    drawerTitle: {
+        fontSize: 24,
+        fontWeight: '700',
+    },
+    drawerCloseBtn: {
+        padding: 8,
     },
 });
