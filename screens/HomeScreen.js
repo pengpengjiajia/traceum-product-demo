@@ -536,13 +536,14 @@ export default function HomeScreen({ navigation }) {
                 return cat;
             });
 
-            const filteredData = cleanedData.filter(cat => {
-                const hasItems = cat.items && cat.items.length > 0;
-                const hasChildren = cat.children && cat.children.length > 0;
-                const isSpecial = cat.title === '我的物品' || cat.title === '新分类' || cat.title === '新栏目';
-                return hasItems || hasChildren || isSpecial;
-            });
-            setCategories(filteredData);
+            // 移除过滤逻辑，显示所有分类，确保空分类（无论是否改名）都能显示
+            // const filteredData = cleanedData.filter(cat => {
+            //     const hasItems = cat.items && cat.items.length > 0;
+            //     const hasChildren = cat.children && cat.children.length > 0;
+            //     const isSpecial = cat.title === '我的物品' || cat.title === '新分类' || cat.title === '新栏目';
+            //     return hasItems || hasChildren || isSpecial;
+            // });
+            setCategories(cleanedData);
         } catch (e) {
             console.error("Failed to load data", e);
         }

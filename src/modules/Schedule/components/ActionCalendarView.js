@@ -345,10 +345,17 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         return { scheduledActions: scheduled, unscheduledActions: unscheduled };
     }, [actions]);
 
-    // 自动滚动到当前时间
+    // 自动滚动到当前时间并居中
     useEffect(() => {
         const now = new Date();
-        const scrollTo = Math.max(0, (now.getHours() - 1) * hourHeight);
+        const currentMinutes = now.getHours() * 60 + now.getMinutes();
+        const currentY = (currentMinutes / 60) * hourHeight;
+
+        // 假设ScrollView可见高度约为400 (在ScheduleView中设置的高度)
+        // 我们希望当前时间在屏幕中间，所以减去一半的高度
+        const VISIBLE_HEIGHT = 400;
+        const scrollTo = Math.max(0, currentY - (VISIBLE_HEIGHT / 2));
+
         setTimeout(() => {
             scrollViewRef.current?.scrollTo({ y: scrollTo, animated: false });
         }, 100);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, PanResponder, Animated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 
 /**
  * TimelineItem 组件 - 甘特图拖拽条
@@ -11,8 +11,7 @@ const TimelineItem = ({
     dayWidth,
     onUpdate,
     onPress,
-    onDragStart,
-    onDragEnd,
+
     milestones = [], // NEW: Array of milestones with target_date/end_date
     scrollX, // NEW: Horizontal scroll position
     COLORS, // NEW: Theme Colors
@@ -60,14 +59,9 @@ const TimelineItem = ({
     const animLeft = useRef(new Animated.Value(initialLayout.left)).current;
     const animWidth = useRef(new Animated.Value(initialLayout.width)).current;
 
-    // 持久化值，防止拖拽跳动
+    // 持久化值
     const lastLeft = useRef(initialLayout.left);
     const lastWidth = useRef(initialLayout.width);
-    const isDragging = useRef(false);
-
-    // 拖拽开始时的快照
-    const dragStartLeft = useRef(0);
-    const dragStartWidth = useRef(0);
 
     // Refs for current values (avoid stale closures)
     const currentDayWidthRef = useRef(dayWidth);
@@ -86,15 +80,13 @@ const TimelineItem = ({
 
     // 同步 props 变化
     useEffect(() => {
-        if (!isDragging.current) {
-            const layout = getLayout();
-            Animated.parallel([
-                Animated.spring(animLeft, { toValue: layout.left, useNativeDriver: false, damping: 20, stiffness: 200 }),
-                Animated.spring(animWidth, { toValue: layout.width, useNativeDriver: false, damping: 20, stiffness: 200 }),
-            ]).start();
-            lastLeft.current = layout.left;
-            lastWidth.current = layout.width;
-        }
+        const layout = getLayout();
+        Animated.parallel([
+            Animated.spring(animLeft, { toValue: layout.left, useNativeDriver: false, damping: 20, stiffness: 200 }),
+            Animated.spring(animWidth, { toValue: layout.width, useNativeDriver: false, damping: 20, stiffness: 200 }),
+        ]).start();
+        lastLeft.current = layout.left;
+        lastWidth.current = layout.width;
     }, [item.start_date, item.end_date, timelineStart, dayWidth]);
 
     // ===== STICKY LABEL LOGIC =====
@@ -110,150 +102,7 @@ const TimelineItem = ({
     // Safety padding for sticky text so it doesn't hit the left edge immediately
     const textPaddingLeft = 12;
 
-    // ===== 左侧拖拽 PanResponder =====
-    const panResponderLeft = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponder: () => true,
-            onPanResponderTerminationRequest: () => false,
-            onShouldBlockNativeResponder: () => true,
-            onPanResponderGrant: () => {
-                isDragging.current = true;
-                if (onDragStart) onDragStart();
-                dragStartLeft.current = lastLeft.current;
-                dragStartWidth.current = lastWidth.current;
-                animLeft.setOffset(dragStartLeft.current);
-                animWidth.setOffset(dragStartWidth.current);
-                animLeft.setValue(0);
-                animWidth.setValue(0);
-            },
-            onPanResponderMove: (evt, gestureState) => {
-                const dw = currentDayWidthRef.current;
-                let dx = gestureState.dx;
-                let newWidth = dragStartWidth.current - dx;
-                if (newWidth < dw) {
-                    newWidth = dw;
-                    dx = dragStartWidth.current - dw;
-                }
-                animLeft.setValue(dx);
-                animWidth.setValue(-dx);
-            },
-            onPanResponderRelease: (evt, gestureState) => {
-                animLeft.flattenOffset();
-                animWidth.flattenOffset();
-                if (onDragEnd) onDragEnd();
 
-                // 微小移动视为点击
-                if (Math.abs(gestureState.dx) < 5 && Math.abs(gestureState.dy) < 5) {
-                    isDragging.current = false;
-                    if (onPress) onPress();
-                    return;
-                }
-
-                const dw = currentDayWidthRef.current;
-                const currentEndDate = currentEndDateRef.current;
-                const currentTimelineStart = currentTimelineStartRef.current;
-                const currentItem = currentItemRef.current;
-
-                // Snap to Grid
-                const daysShift = Math.round(animLeft._value / dw);
-                const snappedLeft = daysShift * dw;
-
-                // 计算新开始日期
-                const newStartDate = new Date(currentTimelineStart);
-                newStartDate.setDate(currentTimelineStart.getDate() + daysShift);
-
-                // 验证
-                if (newStartDate > currentEndDate) {
-                    isDragging.current = false;
-                    animLeft.setValue(lastLeft.current);
-                    animWidth.setValue(lastWidth.current);
-                    return;
-                }
-
-                const newDuration = getDaysDiff(currentEndDate, newStartDate) + 1;
-                const snappedWidth = newDuration * dw;
-
-                Animated.parallel([
-                    Animated.spring(animLeft, { toValue: snappedLeft, useNativeDriver: false, damping: 20, stiffness: 200 }),
-                    Animated.spring(animWidth, { toValue: snappedWidth, useNativeDriver: false, damping: 20, stiffness: 200 }),
-                ]).start();
-
-                lastLeft.current = snappedLeft;
-                lastWidth.current = snappedWidth;
-                isDragging.current = false;
-
-                const newStartStr = newStartDate.toISOString().split('T')[0];
-                if (newStartStr !== currentItem.start_date) {
-                    onUpdate(currentItem.id, currentItem.title, currentItem.content, newStartStr, currentItem.end_date);
-                }
-            },
-            onPanResponderTerminate: () => {
-                if (onDragEnd) onDragEnd();
-                isDragging.current = false;
-            },
-        })
-    ).current;
-
-    // ===== 右侧拖拽 PanResponder =====
-    const panResponderRight = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponder: () => true,
-            onPanResponderTerminationRequest: () => false,
-            onShouldBlockNativeResponder: () => true,
-            onPanResponderGrant: () => {
-                isDragging.current = true;
-                if (onDragStart) onDragStart();
-                dragStartWidth.current = lastWidth.current;
-                animWidth.setOffset(dragStartWidth.current);
-                animWidth.setValue(0);
-            },
-            onPanResponderMove: (evt, gestureState) => {
-                const dw = currentDayWidthRef.current;
-                let dx = gestureState.dx;
-                if (dragStartWidth.current + dx < dw) {
-                    return;
-                }
-                animWidth.setValue(dx);
-            },
-            onPanResponderRelease: (evt, gestureState) => {
-                animWidth.flattenOffset();
-                if (onDragEnd) onDragEnd();
-
-                if (Math.abs(gestureState.dx) < 5 && Math.abs(gestureState.dy) < 5) {
-                    isDragging.current = false;
-                    if (onPress) onPress();
-                    return;
-                }
-
-                const dw = currentDayWidthRef.current;
-                const currentStartDate = currentStartDateRef.current;
-                const currentItem = currentItemRef.current;
-
-                const durationDays = Math.round(animWidth._value / dw);
-                const safeDuration = durationDays < 1 ? 1 : durationDays;
-                const snappedWidth = safeDuration * dw;
-
-                Animated.spring(animWidth, { toValue: snappedWidth, useNativeDriver: false, damping: 20, stiffness: 200 }).start();
-
-                lastWidth.current = snappedWidth;
-                isDragging.current = false;
-
-                const newEndDate = new Date(currentStartDate);
-                newEndDate.setDate(currentStartDate.getDate() + safeDuration - 1);
-                const newEndStr = newEndDate.toISOString().split('T')[0];
-
-                if (newEndStr !== currentItem.end_date) {
-                    onUpdate(currentItem.id, currentItem.title, currentItem.content, currentItem.start_date, newEndStr);
-                }
-            },
-            onPanResponderTerminate: () => {
-                if (onDragEnd) onDragEnd();
-                isDragging.current = false;
-            },
-        })
-    ).current;
 
     return (
         <View style={{ flexDirection: 'row', height: 48, alignItems: 'center', marginBottom: 8 }}>
@@ -273,9 +122,8 @@ const TimelineItem = ({
                         styles.bar,
                         {
                             backgroundColor: item.status === 'done' ? '#F5F5F5' : '#E8F4FD',
-                            borderColor: item.status === 'done' ? '#E0E0E0' : (COLORS?.accent || '#9AADBC'), // Stronger border
-                            borderWidth: 1, // Refined width
-                            overflow: 'hidden', // IMPORTANT: Clip the sticky text when it reaches end of bar
+                            // Removed border for cleaner look
+                            overflow: 'hidden',
                         },
                     ]}
                 >
@@ -327,21 +175,7 @@ const TimelineItem = ({
                     })}
                 </TouchableOpacity>
 
-                {/* 左侧拖拽柄 */}
-                <View
-                    {...panResponderLeft.panHandlers}
-                    style={styles.handleLeft}
-                >
-                    <View style={styles.handleIndicator} />
-                </View>
 
-                {/* 右侧拖拽柄 */}
-                <View
-                    {...panResponderRight.panHandlers}
-                    style={styles.handleRight}
-                >
-                    <View style={styles.handleIndicator} />
-                </View>
             </Animated.View>
         </View>
     );
@@ -350,45 +184,30 @@ const TimelineItem = ({
 const styles = StyleSheet.create({
     bar: {
         flex: 1,
-        height: 40,
+        height: 36, // Slightly reduced height from 40
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 8,
-        borderWidth: 1.5,
-        paddingHorizontal: 12,
+        borderRadius: 18, // Pill shape
+        borderWidth: 0, // Remove thick border
+        paddingHorizontal: 16,
+
+        // Shadow for depth
+        shadowColor: "#000",
+        shadowOffset: {
+            width: 0,
+            height: 2,
+        },
+        shadowOpacity: 0.1,
+        shadowRadius: 3.84,
+        elevation: 5,
     },
     title: {
         flex: 1,
         fontSize: 13,
-        fontWeight: '600',
+        fontWeight: '700', // Bolder font
+        letterSpacing: 0.5,
     },
-    handleLeft: {
-        position: 'absolute',
-        left: -10,
-        top: 0,
-        bottom: 0,
-        width: 28,
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 30,
-    },
-    handleRight: {
-        position: 'absolute',
-        right: -10,
-        top: 0,
-        bottom: 0,
-        width: 28,
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 30,
-    },
-    handleIndicator: {
-        width: 5,
-        height: 22,
-        backgroundColor: '#4285F4',
-        borderRadius: 3,
-        opacity: 0.7,
-    },
+
 });
 
 export default TimelineItem;

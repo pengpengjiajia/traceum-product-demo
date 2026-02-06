@@ -315,17 +315,19 @@ const ScheduleView = ({
                                 />
                             </TouchableOpacity>
 
-                            {/* Heatmap 模式切换 */}
-                            <TouchableOpacity
-                                style={styles.viewSwitchBtn}
-                                onPress={() => {
-                                    const modes = ['year', 'month', 'week'];
-                                    const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
-                                    setHeatmapMode(modes[nextIndex]);
-                                }}
-                            >
-                                <Text style={styles.viewSwitchText}>{heatmapMode.toUpperCase()}</Text>
-                            </TouchableOpacity>
+                            {/* Heatmap 模式切换 - 仅在列表视图显示 */}
+                            {actionViewMode === 'list' && (
+                                <TouchableOpacity
+                                    style={styles.viewSwitchBtn}
+                                    onPress={() => {
+                                        const modes = ['year', 'month', 'week'];
+                                        const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
+                                        setHeatmapMode(modes[nextIndex]);
+                                    }}
+                                >
+                                    <Text style={styles.viewSwitchText}>{heatmapMode.toUpperCase()}</Text>
+                                </TouchableOpacity>
+                            )}
 
                             <TouchableOpacity onPress={() => onOpenCreateHabit()}>
                                 <Ionicons name="add" size={24} color={COLORS.accent} />
@@ -333,9 +335,12 @@ const ScheduleView = ({
                         </View>
                     </View>
 
-                    <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
-                        <CalendarHeatmap values={allHabitLogs} mode={heatmapMode} />
-                    </View>
+                    {/* Heatmap: 仅在列表视图显示 */}
+                    {actionViewMode === 'list' && (
+                        <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
+                            <CalendarHeatmap values={allHabitLogs} mode={heatmapMode} />
+                        </View>
+                    )}
 
                     {/* 日历视图 */}
                     {actionViewMode === 'calendar' && (
