@@ -23,7 +23,11 @@ export const initDatabase = async () => {
                 title TEXT NOT NULL,
                 parent_id TEXT,
                 subtitle TEXT,
-                type TEXT DEFAULT 'single'
+                type TEXT DEFAULT 'single',
+                content TEXT,
+                images TEXT,
+                date TEXT,
+                created_at INTEGER
             );
             CREATE TABLE IF NOT EXISTS items (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -113,33 +117,9 @@ export const initDatabase = async () => {
                 UNIQUE(plan_id, date)
             );
 
-            CREATE TABLE IF NOT EXISTS goal_milestones (
-                id TEXT PRIMARY KEY NOT NULL,
-                plan_id TEXT NOT NULL,
-                title TEXT NOT NULL,
-                is_completed INTEGER DEFAULT 0,
-                target_date TEXT,
-                start_date TEXT,
-                end_date TEXT,
-                created_at INTEGER
-            );
-
-            CREATE TABLE IF NOT EXISTS plan_logs (
-                id TEXT PRIMARY KEY NOT NULL,
-                plan_id TEXT NOT NULL,
-                content TEXT,
-                date TEXT,
-                images TEXT,
-                created_at INTEGER
-            );
-
-            CREATE TABLE IF NOT EXISTS milestone_habits (
-                id TEXT PRIMARY KEY NOT NULL,
-                milestone_id TEXT NOT NULL,
-                habit_id TEXT NOT NULL,
-                created_at INTEGER,
-                UNIQUE(milestone_id, habit_id)
-            );
+            DROP TABLE IF EXISTS goal_milestones;
+            DROP TABLE IF EXISTS milestone_habits;
+            DROP TABLE IF EXISTS tasks;
             CREATE TABLE IF NOT EXISTS item_logs (
                 id TEXT PRIMARY KEY NOT NULL,
                 item_id TEXT NOT NULL,
@@ -150,17 +130,13 @@ export const initDatabase = async () => {
                 created_at INTEGER
             );
             -- 任务表：项目下的具体可执行任务
-            CREATE TABLE IF NOT EXISTS tasks (
+            CREATE TABLE IF NOT EXISTS plan_logs (
                 id TEXT PRIMARY KEY NOT NULL,
-                project_id TEXT NOT NULL,
-                title TEXT NOT NULL,
-                is_completed INTEGER DEFAULT 0,
-                status TEXT DEFAULT 'todo',
-                postponed_count INTEGER DEFAULT 0,
-                due_date TEXT,
-                priority INTEGER DEFAULT 0,
-                created_at INTEGER,
-                updated_at INTEGER
+                plan_id TEXT NOT NULL,
+                content TEXT,
+                date TEXT,
+                images TEXT,
+                created_at INTEGER
             );
             
             -- 阶段表：长期愿景下的阶段划分
@@ -302,9 +278,13 @@ export const initDatabase = async () => {
         await addColumnIfNotExists('plans', 'start_time', 'TEXT'); // 格式 HH:mm, 如 "14:30"
         await addColumnIfNotExists('plans', 'end_time', 'TEXT'); // 格式 HH:mm, 如 "15:30"
 
-        // 任务探索机制 (Task Exploration)
-        await addColumnIfNotExists('tasks', 'status', 'TEXT DEFAULT "todo"'); // 'todo', 'done', 'overachieved'
-        await addColumnIfNotExists('tasks', 'postponed_count', 'INTEGER DEFAULT 0');
+        // Task Exploration Removed
+        await addColumnIfNotExists('plans', 'images', 'TEXT'); // Ensure Plans have images (Thought Template)
+
+        // Category Thoughtification
+        await addColumnIfNotExists('categories', 'content', 'TEXT');
+        await addColumnIfNotExists('categories', 'images', 'TEXT');
+        await addColumnIfNotExists('categories', 'date', 'TEXT');
 
         // --- Data Migration for Stages ---
         // 检查是否需要迁移：如果有 goal 但没有 stages
@@ -334,7 +314,6 @@ export const initDatabase = async () => {
             CREATE INDEX IF NOT EXISTS idx_plans_parent ON plans(parent_id);
             CREATE INDEX IF NOT EXISTS idx_plans_stage ON plans(stage_id);
             CREATE INDEX IF NOT EXISTS idx_plans_type ON plans(type);
-            CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
             CREATE INDEX IF NOT EXISTS idx_stages_plan ON stages(plan_id);
             CREATE INDEX IF NOT EXISTS idx_items_parent ON items(parent_id);
             CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id);
@@ -432,6 +411,20 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
         await db.runAsync('UPDATE categories SET subtitle = ? WHERE id = ?', subtitle, id);
     } else {
         await db.runAsync('UPDATE categories SET title = ? WHERE id = ?', title, id);
+    }
+};
+
+export const updateCategoryDetails = async (id, title, content, date, images) => {
+    try {
+        const imagesJson = JSON.stringify(images || []);
+        await db.runAsync(
+            'UPDATE categories SET title = ?, content = ?, date = ?, images = ? WHERE id = ?',
+            title, content, date, imagesJson, id
+        );
+        return true;
+    } catch (e) {
+        console.error("updateCategoryDetails failed:", e);
+        return false;
     }
 };
 
@@ -1083,11 +1076,16 @@ export const getPlans = async () => {
         return await db.getAllAsync(`
             SELECT 
                 p.*, 
-                COUNT(t.id) as total_tasks,
-                SUM(CASE WHEN t.is_completed = 1 THEN 1 ELSE 0 END) as completed_tasks
+                (SELECT COUNT(*) FROM plans h WHERE h.parent_id = p.id AND h.type = 'habit') as total_tasks,
+                (
+                    SELECT COUNT(DISTINCT hl.plan_id)
+                    FROM habit_logs hl
+                    JOIN plans h ON h.id = hl.plan_id
+                    WHERE h.parent_id = p.id
+                    AND h.type = 'habit'
+                    AND hl.date = date('now', 'localtime')
+                ) as completed_tasks
             FROM plans p
-            LEFT JOIN tasks t ON p.id = t.project_id
-            GROUP BY p.id
             ORDER BY p.created_at DESC
         `);
     } catch (e) {
@@ -1715,6 +1713,10 @@ export const importDataFromJSON = async (jsonString) => {
             await db.runAsync('DELETE FROM plan_resources');
             await db.runAsync('DELETE FROM plan_logs');
 
+            // 确保 plans 表包含新字段
+            await addColumnIfNotExists('plans', 'date', 'TEXT');
+            await addColumnIfNotExists('plans', 'images', 'TEXT');
+
             // 4. Insert new data
             const insertBatch = async (table, rows) => {
                 if (!rows || rows.length === 0) return;
@@ -1957,22 +1959,13 @@ export const deleteGoalMilestone = async (milestoneId) => {
 
 
 
+
 export const getGoalMilestones = async (planId) => {
-    try {
-        return await db.getAllAsync('SELECT * FROM goal_milestones WHERE plan_id = ? ORDER BY created_at ASC', planId);
-    } catch (e) {
-        console.error("getGoalMilestones failed:", e);
-        return [];
-    }
+    return []; // Deprecated
 };
 
 export const getAllGoalMilestones = async () => {
-    try {
-        return await db.getAllAsync('SELECT * FROM goal_milestones ORDER BY created_at ASC');
-    } catch (e) {
-        console.error("getAllGoalMilestones failed:", e);
-        return [];
-    }
+    return []; // Deprecated
 };
 
 // --- Plan Logs (Evolution) Functions ---
@@ -2060,7 +2053,16 @@ export const getGraphData = async () => {
             parent_id: String(s.plan_id) // plan_id points to the parent Goal
         }));
 
-        const allNodes = [...itemNodes, ...thoughtNodes, ...planNodes, ...stageNodes];
+        // 5. Get Categories
+        const categories = await db.getAllAsync('SELECT id, title, parent_id FROM categories');
+        const categoryNodes = categories.map(c => ({
+            id: String(c.id),
+            title: c.title,
+            type: 'category',
+            parent_id: c.parent_id ? String(c.parent_id) : null
+        }));
+
+        const allNodes = [...itemNodes, ...thoughtNodes, ...planNodes, ...stageNodes, ...categoryNodes];
         const nodeIdSet = new Set(allNodes.map(n => String(n.id)));
 
         // --- LINKS Aggregation ---
@@ -2090,12 +2092,11 @@ export const getGraphData = async () => {
         dbLinks.forEach(l => addLink(l.source_id, l.target_id));
 
         // Source B: Plan Hierarchy (Parent -> Child)
-        // Note: Skip projects that have stage_id - they link via Stage, not directly to parent
+        // Note: Skip projects that have stage_id - they link via Stage, not parent_id
         planNodes.forEach(p => {
             if (p.parent_id && p.parent_id !== 'null' && p.parent_id !== 'undefined') {
-                // Projects with stage_id should link via Stage, not parent_id
                 if (p.type === 'project' && p.stage_id && p.stage_id !== 'null' && p.stage_id !== 'undefined') {
-                    return; // Skip - will be handled by Source B3
+                    return;
                 }
                 addLink(p.parent_id, p.id);
             }
@@ -2108,16 +2109,35 @@ export const getGraphData = async () => {
             }
         });
 
-        // Source B3: Project → Stage Links (Stage -> Project via stage_id)
+        // Source B3: Project → Stage Links
         planNodes.forEach(p => {
             if (p.type === 'project' && p.stage_id && p.stage_id !== 'null' && p.stage_id !== 'undefined') {
-                addLink(p.stage_id, p.id); // Stage → Project
+                addLink(p.stage_id, p.id);
             }
         });
 
         // Source C: Habit-Item Links
         const habitItems = await db.getAllAsync('SELECT habit_id, item_id FROM habit_items');
         habitItems.forEach(hi => addLink(hi.habit_id, hi.item_id));
+
+        // Source D: Category Hierarchy (Category -> SubCategory)
+        categoryNodes.forEach(c => {
+            if (c.parent_id && c.parent_id !== 'null') {
+                addLink(c.parent_id, c.id);
+            }
+        });
+
+        // Source E: Item -> Category Links
+        // Note: query items again or repurpose initial query to include category_id
+        // Optimization: We already have 'items' array from Step 1 but it only selected id/title/image.
+        // Let's re-fetch or assume we need to fetch category_id. 
+        // Better: In Step 1, select category_id.
+        const itemsWithCat = await db.getAllAsync('SELECT id, category_id FROM items');
+        itemsWithCat.forEach(i => {
+            if (i.category_id) {
+                addLink(i.category_id, i.id);
+            }
+        });
 
         console.log(`[getGraphData] Nodes: ${allNodes.length}, Links: ${resolvedLinks.length}`);
         return { nodes: allNodes, links: resolvedLinks };
@@ -2186,6 +2206,23 @@ export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
         // 来源D: 习惯-物品关联 (habit_items)
         const habitItems = await db.getAllAsync('SELECT habit_id, item_id FROM habit_items');
         habitItems.forEach(hi => addEdge(hi.habit_id, hi.item_id));
+
+        // 来源E: 分类层级 (Category -> SubCategory)
+        const categories = await db.getAllAsync('SELECT id, parent_id FROM categories');
+        categories.forEach(c => {
+            if (c.parent_id && c.parent_id !== 'null') {
+                addEdge(c.parent_id, c.id);
+            }
+        });
+
+        // 来源F: 物品-分类关联 (Category -> Item)
+        // We need all items' category_id
+        const itemsWithCat = await db.getAllAsync('SELECT id, category_id FROM items');
+        itemsWithCat.forEach(i => {
+            if (i.category_id) {
+                addEdge(i.category_id, i.id);
+            }
+        });
 
         // ===== 2. BFS 遍历找到所有连通的节点 =====
         const visitedNodeIds = new Set();
@@ -2262,6 +2299,18 @@ export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
                     id: String(node.id),
                     title: node.title || '未命名阶段',
                     type: 'stage',
+                    isCenter: nid === String(nodeId)
+                });
+                continue;
+            }
+
+            // 尝试 categories 表
+            node = await db.getFirstAsync('SELECT id, title FROM categories WHERE id = ?', nid);
+            if (node) {
+                nodes.push({
+                    id: String(node.id),
+                    title: node.title,
+                    type: 'category',
                     isCenter: nid === String(nodeId)
                 });
             }
@@ -2438,29 +2487,86 @@ export const insertLink = async (sourceId, sourceType, targetId, targetType) => 
 
 export const getGoalActivityDates = async (goalId) => {
     try {
-        // 1. Get Completed Tasks for this Goal (via child projects)
-        // Note: Tasks updated_at is stored as milliseconds, need to convert to 'YYYY-MM-DD'
-        // Using SQLite date function
-        const tasksResult = await db.getAllAsync(`
-            SELECT date(updated_at/1000, 'unixepoch', 'localtime') as date 
-            FROM tasks 
-            WHERE is_completed = 1 
-            AND project_id IN (SELECT id FROM plans WHERE parent_id = ?)
-        `, goalId);
-
-        // 2. Get Habit Logs for this Goal (via child habits)
+        // 1. Get Habit Logs for this Goal (via child habits)
+        // Only habits (Actions) contribute to activity now
         const habitsResult = await db.getAllAsync(`
             SELECT date 
             FROM habit_logs 
             WHERE plan_id IN (SELECT id FROM plans WHERE parent_id = ? AND type='habit')
         `, goalId);
 
-        // 3. Merge and formatting
-        const allDates = [...tasksResult, ...habitsResult].map(item => ({ date: item.date }));
+        // 2. Formatting
+        const allDates = [...habitsResult].map(item => ({ date: item.date }));
         return allDates;
 
     } catch (e) {
         console.error("Error getting goal activity dates:", e);
         return [];
+    }
+};
+
+// --- Data Management Center Getters ---
+
+export const getAllThoughts = async () => {
+    try {
+        const result = await db.getAllAsync('SELECT * FROM thoughts ORDER BY created_at DESC');
+        return result.map(r => ({ ...r, images: r.images ? JSON.parse(r.images) : [] }));
+    } catch (e) {
+        console.error("getAllThoughts failed:", e);
+        return [];
+    }
+};
+
+export const getAllItemsRaw = async () => {
+    try {
+        // Raw fetch without tree structure
+        return await db.getAllAsync('SELECT * FROM items ORDER BY created_at DESC');
+    } catch (e) {
+        console.error("getAllItemsRaw failed:", e);
+        return [];
+    }
+};
+
+export const getAllPlans = async () => {
+    try {
+        return await db.getAllAsync('SELECT * FROM plans ORDER BY created_at DESC');
+    } catch (e) {
+        console.error("getAllPlans failed:", e);
+        return [];
+    }
+};
+
+export const getAllStages = async () => {
+    try {
+        return await db.getAllAsync('SELECT * FROM stages ORDER BY created_at DESC');
+    } catch (e) {
+        console.error("getAllStages failed:", e);
+        return [];
+    }
+};
+
+// --- Data Center Raw Getters ---
+
+export const getAllCategories = async () => {
+    try {
+        return await db.getAllAsync('SELECT * FROM categories ORDER BY id ASC');
+    } catch (e) {
+        return [];
+    }
+};
+
+
+
+export const deleteEntity = async (table, id) => {
+    try {
+        // Admin Delete - Dangerous but necessary for Data Center
+        const validTables = ['items', 'thoughts', 'plans', 'stages', 'habit_logs', 'thought_logs', 'links', 'categories', 'diaries'];
+        if (!validTables.includes(table)) throw new Error("Invalid table");
+
+        await db.runAsync(`DELETE FROM ${table} WHERE id = ?`, id);
+        return true;
+    } catch (e) {
+        console.error(`deleteEntity failed (${table}, ${id}):`, e);
+        return false;
     }
 };

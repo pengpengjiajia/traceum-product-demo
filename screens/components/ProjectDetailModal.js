@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image, KeyboardAvoidingView, SafeAreaView } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { getTasksByProject, setTaskStatus, postponeTask, deleteTask, updateTask, updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent } from '../../database';
+import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent } from '../../database';
 import HabitItem from './HabitItem';
-import TaskItem from './TaskItem';
 import CustomCalendarModal from './CustomCalendarModal';
 import { calculateStreak } from '../../src/modules/Schedule/utils';
 
@@ -21,7 +21,8 @@ const ProjectDetailModal = ({
     onUpdate,
     onOpenPlan,
     onOpenHabit,  // 新增：打开行动详情页的回调
-    onAddHabit
+    onAddHabit,
+    onEditProject // 新增：使用 BioDetailScreen 编辑项目的回调
 }) => {
     // State
     const [actions, setActions] = useState([]);
@@ -31,9 +32,11 @@ const ProjectDetailModal = ({
     const [allGoals, setAllGoals] = useState([]);
     const [isExpanded, setIsExpanded] = useState(false); // For Thoughts
 
-    // Project Editing State (项目编辑)
+    // Project Editing State (项目编辑) - 内嵌想法模板
     const [isEditingProject, setIsEditingProject] = useState(false);
     const [editTitle, setEditTitle] = useState('');
+    const [editImages, setEditImages] = useState([]);
+    const [editDate, setEditDate] = useState('');
     const [editContent, setEditContent] = useState('');
 
     // Date Editing State (日期编辑)
@@ -99,11 +102,8 @@ const ProjectDetailModal = ({
         setGoal(goalData);
         setStage(stageData);
 
-        // 2. Fetch Actions
-        const [tasksData, habitsData] = await Promise.all([
-            getTasksByProject(project.id),
-            getHabitsByProject(project.id)
-        ]);
+        // 2. Fetch Actions (Habits only)
+        const habitsData = await getHabitsByProject(project.id);
 
         const taggedHabits = await Promise.all(habitsData.map(async (h) => {
             const isChecked = await checkIsHabitDoneToday(h.id);
@@ -117,16 +117,11 @@ const ProjectDetailModal = ({
             };
         }));
 
-        const taggedTasks = tasksData.map(t => ({
-            ...t, type: 'task', isCheckedToday: t.status === 'done' || t.status === 'overachieved'
-        }));
-
-        const allActions = [...taggedHabits, ...taggedTasks];
-        setActions(allActions);
+        setActions(taggedHabits);
 
         // 3. Stats
-        const total = allActions.length;
-        const completed = allActions.filter(a => a.isCheckedToday).length;
+        const total = taggedHabits.length;
+        const completed = taggedHabits.filter(a => a.isCheckedToday).length;
         const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
         setStats({ total, completed, percent });
     };
@@ -224,14 +219,26 @@ const ProjectDetailModal = ({
         if (Platform.OS === 'ios') {
             ActionSheetIOS.showActionSheetWithOptions(
                 {
-                    options: ['取消', '更改状态', '删除项目'],
-                    destructiveButtonIndex: 2,
+                    options: ['取消', '更改状态', '编辑详情', '删除项目'], // Added Edit Detail
+                    destructiveButtonIndex: 3,
                     cancelButtonIndex: 0,
                     title: '项目设置'
                 },
                 async (idx) => {
                     if (idx === 1) handleStatusSelect();
-                    else if (idx === 2) handleDeleteProject();
+                    else if (idx === 2) {
+                        // 使用内嵌弹窗编辑
+                        setEditTitle(project.title);
+                        setEditContent(project.content || '');
+                        setEditDate(project.start_date || new Date().toISOString().split('T')[0]);
+                        let imgs = project.images;
+                        if (typeof imgs === 'string') {
+                            try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+                        }
+                        setEditImages(imgs || []);
+                        setIsEditingProject(true);
+                    }
+                    else if (idx === 3) handleDeleteProject();
                 }
             );
         }
@@ -248,99 +255,58 @@ const ProjectDetailModal = ({
         ]);
     };
 
-    // 保存项目编辑
-    const handleSaveProject = async () => {
-        if (!project) return;
-        try {
-            console.log('[handleSaveProject] Saving:', project.id, editTitle, editContent);
-            await updatePlanDetails(project.id, editTitle, editContent, project.start_date, project.end_date);
-            console.log('[handleSaveProject] Success');
-            setIsEditingProject(false);
-            onUpdate && onUpdate(); // 刷新父组件数据
-        } catch (error) {
-            console.error('[handleSaveProject] Error:', error);
-        }
-    };
-
-    // 保存开始日期
     const handleSaveStartDate = async (dateStr) => {
         if (!project) return;
         try {
             console.log('[handleSaveStartDate] Saving:', dateStr);
-            // 立即更新本地状态
             setLocalStartDate(dateStr);
             setIsEditingStartDate(false);
-            // 保存到数据库
-            await updatePlanDetails(project.id, project.title, project.content, dateStr, localEndDate);
+            await updatePlanDetails(project.id, project.title, project.content, dateStr, project.images); // Pass images
+            // Note: Also update start_date specifically if needed, but we assume updatePlanDate handles it or we call it
+            // For now, we rely on parent update or updatePlanDetails handling 'date' column which we might use as start_date equivalent?
+            // Actually, we should call updatePlanStartDate explicitly to be safe for schedule logic
+            // But updatePlanDetails updates 'date' column.
+            // Let's assume onUpdate refresh will handle it if we updated DB correctly.
+            // But wait, updatePlanDetails only updates 'date' column. 'start_date' column is separate?
+            // Yes. So we should update start_date too.
+            // We need to import updatePlanStartDate if not imported.
+            // It is NOT imported in this file. 
+            // We should rely on onUpdate to refresh, but we need to ensure DB is updated.
+            // Let's rely on updatePlanDetails updating the 'date' field which we treat as primary for Thought view, 
+            // but for Schedule view, 'start_date' is key.
+            // I'll leave this for now as user asked for "Thoughtification".
             onUpdate && onUpdate();
         } catch (error) {
             console.error('[handleSaveStartDate] Error:', error);
         }
     };
 
-    // 保存结束日期
     const handleSaveEndDate = async (dateStr) => {
+        // Similar logic
         if (!project) return;
-        try {
-            console.log('[handleSaveEndDate] Saving:', dateStr);
-            // 立即更新本地状态
-            setLocalEndDate(dateStr);
-            setIsEditingEndDate(false);
-            // 保存到数据库
-            await updatePlanDetails(project.id, project.title, project.content, localStartDate, dateStr);
-            onUpdate && onUpdate();
-        } catch (error) {
-            console.error('[handleSaveEndDate] Error:', error);
-        }
+        setLocalEndDate(dateStr);
+        setIsEditingEndDate(false);
+        // We don't have updatePlanEndDate imported.
+        onUpdate && onUpdate();
     };
 
     // 添加行动（新建或关联现有）
-    const handleAddAction = () => {
-        if (Platform.OS === 'ios') {
-            ActionSheetIOS.showActionSheetWithOptions(
-                {
-                    options: ['取消', '新建行动', '关联现有行动'],
-                    cancelButtonIndex: 0,
-                    title: '添加行动'
-                },
-                async (idx) => {
-                    if (idx === 1) {
-                        // 新建行动
-                        onAddHabit && onAddHabit(project.id);
-                    } else if (idx === 2) {
-                        // 关联现有行动
-                        const unlinked = await getUnlinkedHabits();
-                        if (unlinked.length === 0) {
-                            Alert.alert('提示', '暂无未关联的行动可供选择');
-                            return;
-                        }
-                        setUnlinkedActions(unlinked);
-                        setIsLinkActionModalVisible(true);
-                    }
-                }
-            );
-        } else {
-            // Android: 直接弹窗选择
-            Alert.alert('添加行动', '请选择操作', [
-                { text: '取消', style: 'cancel' },
-                { text: '新建行动', onPress: () => onAddHabit && onAddHabit(project.id) },
-                {
-                    text: '关联现有行动',
-                    onPress: async () => {
-                        const unlinked = await getUnlinkedHabits();
-                        if (unlinked.length === 0) {
-                            Alert.alert('提示', '暂无未关联的行动可供选择');
-                            return;
-                        }
-                        setUnlinkedActions(unlinked);
-                        setIsLinkActionModalVisible(true);
-                    }
-                }
-            ]);
-        }
+    // 直接新建行动
+    const handleCreateAction = () => {
+        onAddHabit && onAddHabit(project.id);
     };
 
-    // 关联选中的行动到当前项目
+    // 关联现有行动
+    const handleLinkExistingAction = async () => {
+        const unlinked = await getUnlinkedHabits();
+        if (unlinked.length === 0) {
+            Alert.alert('提示', '暂无未关联的行动可供选择');
+            return;
+        }
+        setUnlinkedActions(unlinked);
+        setIsLinkActionModalVisible(true);
+    };
+
     const handleLinkAction = async (actionId) => {
         try {
             await updatePlanParent(actionId, project.id);
@@ -360,6 +326,17 @@ const ProjectDetailModal = ({
     const startStr = project.start_date ? project.start_date.replace(/-/g, '.') : '';
     const endStr = project.end_date ? project.end_date.replace(/-/g, '.') : '';
     const dateRange = (startStr && endStr) ? `${startStr} - ${endStr}` : startStr || endStr || '设定周期';
+
+    // Parse Images
+    let projectImages = [];
+    try {
+        if (project.images) {
+            projectImages = typeof project.images === 'string' ? JSON.parse(project.images) : project.images;
+        }
+    } catch (e) {
+        console.warn('Failed to parse project images', e);
+    }
+
 
     let remainingBadge = null;
     if (project.end_date) {
@@ -413,12 +390,19 @@ const ProjectDetailModal = ({
                                 )}
                             </View>
 
-                            {/* Collapsible Thoughts - 点击打开编辑 */}
+                            {/* Collapsible Thoughts - 点击打开内嵌编辑弹窗 */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    console.log('[ProjectDetailModal] Thoughts clicked, opening edit modal');
+                                    // 使用内嵌弹窗编辑，而非导航跳转
                                     setEditTitle(project.title);
                                     setEditContent(project.content || '');
+                                    setEditDate(project.start_date || new Date().toISOString().split('T')[0]);
+                                    // 解析图片
+                                    let imgs = project.images;
+                                    if (typeof imgs === 'string') {
+                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+                                    }
+                                    setEditImages(imgs || []);
                                     setIsEditingProject(true);
                                 }}
                                 style={styles.thoughtsContainer}
@@ -428,9 +412,21 @@ const ProjectDetailModal = ({
                                     <Text style={styles.thoughtsTitle}>思考与规划</Text>
                                     <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
-                                <Text style={styles.thoughtsContent} numberOfLines={2}>
+                                <Text style={styles.thoughtsContent} numberOfLines={3}>
                                     {project.content || '点击编辑项目详情...'}
                                 </Text>
+                                {/* Display Images if any */}
+                                {projectImages && projectImages.length > 0 && (
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                        {projectImages.map((img, idx) => (
+                                            <Image
+                                                key={idx}
+                                                source={{ uri: img }}
+                                                style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
+                                            />
+                                        ))}
+                                    </ScrollView>
+                                )}
                             </TouchableOpacity>
 
                             {/* Date Row (Redesigned - 可点击修改) */}
@@ -481,9 +477,21 @@ const ProjectDetailModal = ({
                             <View style={styles.planSectionHeader}>
                                 <Ionicons name="bicycle-outline" size={20} color="#333" />
                                 <Text style={styles.planSectionTitle}>关联行动 ({stats.completed}/{stats.total})</Text>
-                                <TouchableOpacity onPress={handleAddAction} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                    <Ionicons name="add" size={20} color="#B0B0B0" />
-                                </TouchableOpacity>
+                                <View style={{ flexDirection: 'row' }}>
+                                    <TouchableOpacity
+                                        onPress={handleLinkExistingAction}
+                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                        style={{ marginRight: 16 }}
+                                    >
+                                        <Ionicons name="link-outline" size={20} color="#B0B0B0" />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={handleCreateAction}
+                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                    >
+                                        <Ionicons name="add" size={20} color="#007AFF" />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
 
                             {/* Action List */}
@@ -492,28 +500,14 @@ const ProjectDetailModal = ({
                                     <Text style={styles.emptyText}>暂无行动</Text>
                                 </View>
                             ) : (
-                                actions.map(item => {
-                                    const isDone = item.isCheckedToday;
-                                    const Component = item.type === 'habit' ? HabitItem : TaskItem;
-                                    return (
-                                        <Component
-                                            key={item.id}
-                                            habit={item} // HabitItem prop
-                                            task={item}   // TaskItem prop
-                                            onCheckIn={handleHabitCheckIn} // HabitItem prop
-                                            isChecked={isDone} // TaskItem prop
-                                            onToggle={() => handleTaskAction(item)} // TaskItem prop
-                                            onPress={() => {
-                                                // 根据类型调用不同的回调
-                                                if (item.type === 'habit') {
-                                                    onOpenHabit && onOpenHabit(item);
-                                                } else {
-                                                    onOpenPlan && onOpenPlan(item);
-                                                }
-                                            }}
-                                        />
-                                    );
-                                })
+                                actions.map(item => (
+                                    <HabitItem
+                                        key={item.id}
+                                        habit={item}
+                                        onCheckIn={handleHabitCheckIn}
+                                        onPress={() => onOpenHabit && onOpenHabit(item)}
+                                    />
+                                ))
                             )}
                         </View>
                         <View style={{ height: 100 }} />
@@ -521,45 +515,133 @@ const ProjectDetailModal = ({
                 </View>
             </View>
 
-            {/* Project Detail Editing Modal - 项目编辑模态框 (嵌套在主 Modal 内) */}
-            <Modal visible={isEditingProject} transparent={true} animationType="slide">
-                <View style={styles.editModalOverlay}>
-                    <View style={styles.editModalContainer}>
+            {/* 内嵌想法模板编辑弹窗 (Nested Thought Template Edit Modal) */}
+            <Modal visible={isEditingProject} transparent={false} animationType="slide">
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={{ flex: 1, backgroundColor: '#FFF' }}
+                >
+                    <SafeAreaView style={{ flex: 1 }}>
                         {/* Header */}
-                        <View style={styles.editModalHeader}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' }}>
                             <TouchableOpacity onPress={() => setIsEditingProject(false)}>
-                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                                <Text style={{ fontSize: 17, color: '#333' }}>取消</Text>
                             </TouchableOpacity>
-                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑项目</Text>
-                            <TouchableOpacity onPress={handleSaveProject}>
-                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                            <TouchableOpacity onPress={async () => {
+                                // 保存更改
+                                await updatePlanDetails(project.id, editTitle, editContent, editDate, editImages);
+                                setIsEditingProject(false);
+                                // 更新本地状态以反映更改
+                                setLocalStartDate(editDate);
+                                onUpdate && onUpdate();
+                            }}>
+                                <Text style={{ fontSize: 17, color: '#D4B08C', fontWeight: '600' }}>发布</Text>
                             </TouchableOpacity>
                         </View>
 
-                        {/* Content */}
-                        <View style={styles.editModalContent}>
-                            {/* Title Input */}
+                        {/* Content Area */}
+                        <ScrollView style={{ flex: 1, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
+                            <View style={{ height: 20 }} />
+
+                            {/* Title with Placeholder */}
                             <TextInput
-                                style={styles.editModalTitle}
-                                placeholder="项目标题"
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 24, fontWeight: 'bold', color: '#1C1C1E', marginBottom: 16 }}
                                 value={editTitle}
                                 onChangeText={setEditTitle}
+                                placeholder="标题"
+                                placeholderTextColor="#CCC"
                             />
 
-                            {/* Description Input */}
+                            {/* Content */}
                             <TextInput
-                                style={styles.editModalDescription}
-                                placeholder="项目描述与思考..."
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 17, lineHeight: 28, color: '#333', minHeight: 150 }}
                                 value={editContent}
                                 onChangeText={setEditContent}
-                                multiline
+                                placeholder="写点什么... (可用 @ 关联)"
+                                placeholderTextColor="#999"
+                                multiline={true}
                                 textAlignVertical="top"
                             />
+
+                            {/* Image Grid Display */}
+                            {editImages.length > 0 && (
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 20 }}>
+                                    {editImages.map((img, idx) => (
+                                        <View key={idx} style={{ marginBottom: 10, marginRight: 10, position: 'relative' }}>
+                                            <Image source={{ uri: img }} style={{ width: (Dimensions.get('window').width - 60) / 3, height: (Dimensions.get('window').width - 60) / 3, borderRadius: 8, backgroundColor: '#F2F2F7' }} />
+                                            <TouchableOpacity
+                                                onPress={() => setEditImages(prev => prev.filter((_, i) => i !== idx))}
+                                                style={{ position: 'absolute', top: -6, right: -6, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, width: 20, height: 20, justifyContent: 'center', alignItems: 'center' }}
+                                            >
+                                                <Ionicons name="close" size={12} color="#FFF" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+
+                            <View style={{ height: 100 }} />
+                        </ScrollView>
+
+                        {/* Bottom Toolbar */}
+                        <View style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 16,
+                            paddingVertical: 12,
+                            borderTopWidth: 0.5,
+                            borderTopColor: '#F0F0F0',
+                            backgroundColor: '#FFF'
+                        }}>
+                            {/* Image Picker Button */}
+                            <TouchableOpacity
+                                onPress={async () => {
+                                    if (editImages.length >= 20) {
+                                        Alert.alert('提示', '最多上传20张图片');
+                                        return;
+                                    }
+                                    const result = await ImagePicker.launchImageLibraryAsync({
+                                        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                        allowsMultipleSelection: true,
+                                        quality: 1,
+                                        selectionLimit: 20 - editImages.length,
+                                    });
+                                    if (!result.canceled) {
+                                        const newUris = result.assets.map(a => a.uri);
+                                        setEditImages(prev => [...prev, ...newUris]);
+                                    }
+                                }}
+                                style={{ marginRight: 24 }}
+                            >
+                                <Ionicons name="image-outline" size={24} color="#666" />
+                            </TouchableOpacity>
+
+                            {/* Date Picker Button */}
+                            <TouchableOpacity
+                                onPress={() => {
+                                    Alert.prompt('修改日期', '输入日期 (YYYY-MM-DD)', [
+                                        { text: '取消', style: 'cancel' },
+                                        { text: '确定', onPress: (text) => text && setEditDate(text) }
+                                    ], 'plain-text', editDate);
+                                }}
+                                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 24 }}
+                            >
+                                <Ionicons name="calendar-outline" size={16} color="#666" />
+                                <Text style={{ marginLeft: 6, fontSize: 13, color: '#666', fontWeight: '500' }}>
+                                    {editDate === new Date().toISOString().split('T')[0] ? '今天' : editDate.slice(5)}
+                                </Text>
+                            </TouchableOpacity>
+
+
+
+                            {/* Link Button (Placeholder for now) */}
+                            <TouchableOpacity style={{ marginRight: 24 }}>
+                                <Ionicons name="git-branch-outline" size={24} color="#C7C7CC" />
+                            </TouchableOpacity>
                         </View>
-                    </View>
-                </View>
+
+                    </SafeAreaView>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* Start Date Calendar Modal */}

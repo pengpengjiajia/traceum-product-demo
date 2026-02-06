@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import WishlistView from './components/WishlistView';
 // MuseumView moved to Profile screen
 // runOnJS removed - no longer using reanimated
-import { initDatabase, getCategoriesWithItems, insertCategory, insertSubCategory, updateCategoryTitle, insertItem, updateItem, deleteItem, createStack, seedDatabase, deleteCategory, moveItem, reorderItems, updateItemOrder } from '../database';
+import { initDatabase, getCategoriesWithItems, insertCategory, insertSubCategory, updateCategoryTitle, insertItem, updateItem, deleteItem, createStack, seedDatabase, deleteCategory, moveItem, reorderItems, updateItemOrder, updateCategoryDetails } from '../database';
 import { useTheme } from '../context/ThemeContext';
 
 const { width } = Dimensions.get('window');
@@ -733,6 +733,44 @@ export default function HomeScreen({ navigation }) {
             }, 200);
         } else if (action === 'addSubColumn') {
             handleAddSubColumn(categoryId);
+        } else if (action === 'editDetails') {
+            // Find category data
+            const findCat = (cats) => {
+                for (const c of cats) {
+                    if (c.id === categoryId) return c;
+                    if (c.children) {
+                        const found = findCat(c.children);
+                        if (found) return found;
+                    }
+                }
+                return null;
+            };
+            const category = findCat(categories);
+
+            if (category) {
+                setMenuState(prev => ({ ...prev, visible: false }));
+                navigation.navigate('BioDetail', {
+                    bioItem: {
+                        id: category.id,
+                        title: category.title,
+                        content: category.content || '',
+                        date: category.date || new Date().toISOString().split('T')[0],
+                        images: category.images ? JSON.parse(category.images) : [],
+                        image: null // unused for category main cover logic for now
+                    },
+                    defaultTitle: category.title,
+                    onSave: async (updatedItem) => {
+                        await updateCategoryDetails(
+                            updatedItem.id,
+                            updatedItem.title,
+                            updatedItem.content,
+                            updatedItem.date,
+                            updatedItem.images
+                        );
+                        loadData();
+                    }
+                });
+            }
         }
     };
 
@@ -1059,6 +1097,9 @@ export default function HomeScreen({ navigation }) {
                     onPress={() => setMenuState(prev => ({ ...prev, visible: false }))}
                 >
                     <View style={[styles.customMenuContainer, { top: menuState.y + 10, right: 40 }]}>
+                        <TouchableOpacity style={styles.menuOption} onPress={() => handleMenuAction('editDetails')}>
+                            <Text style={styles.menuOptionText}>编辑详情</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity style={styles.menuOption} onPress={() => handleMenuAction('addSubColumn')}>
                             <Text style={styles.menuOptionText}>+ 增加子栏</Text>
                         </TouchableOpacity>

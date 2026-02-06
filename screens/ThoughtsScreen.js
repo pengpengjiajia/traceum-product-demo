@@ -1390,6 +1390,8 @@ export default function ThoughtsScreen({ navigation }) {
                             </View>
                         )}
 
+
+
                         {isSelectionMode ? (
                             <TouchableOpacity
                                 onPress={() => {

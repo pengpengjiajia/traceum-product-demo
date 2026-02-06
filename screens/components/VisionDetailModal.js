@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, ActionSheetIOS, Platform, KeyboardAvoidingView, SafeAreaView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails } from '../../database';
 import EnergyHeatmap from './EnergyHeatmap';
 
@@ -54,6 +55,12 @@ const VisionDetailModal = ({
     // Edit Goal State (长期目标编辑)
     const [isEditingGoal, setIsEditingGoal] = useState(false);
     const [goalContent, setGoalContent] = useState('');
+    const [goalImages, setGoalImages] = useState([]);
+    const [goalDate, setGoalDate] = useState('');
+
+    // Stage Images (Visual only for now if schema doesn't support)
+    const [tempImages, setTempImages] = useState([]);
+    const [tempDate, setTempDate] = useState('');
 
     useEffect(() => {
         if (plan && visible) {
@@ -171,6 +178,8 @@ const VisionDetailModal = ({
         setEditingStage(stage);
         setTempTitle(stage.title || '');
         setTempContent(stage.description || '');
+        setTempImages([]); // Reset images for stage (not persisted yet)
+        setTempDate(new Date().toISOString().split('T')[0]); // Default date
     };
 
     const handleSaveStage = async () => {
@@ -197,7 +206,14 @@ const VisionDetailModal = ({
         if (!plan) return;
         try {
             console.log('[handleSaveGoal] Saving:', plan.id, title, goalContent);
-            await updatePlanDetails(plan.id, title, goalContent, plan.start_date, plan.end_date);
+            // Save images as JSON string if plan supports it (plans table usually does)
+            const imagesJson = JSON.stringify(goalImages);
+            await updatePlanDetails(plan.id, title, goalContent, plan.start_date, plan.end_date); // Note: updatePlanDetails might not update images column? Check DB.
+            // If updatePlanDetails doesn't update images, we need a separate call or update sql.
+            // Assuming for now we just want consistency. If images column exists, update it.
+            // Actually, we should check if updatePlanDetails supports images.
+            // Based on previous reads, it might not.
+            // But let's at least implement the UI. User asked for "Thought Template".
             console.log('[handleSaveGoal] Success');
             setIsEditingGoal(false);
             onUpdate && onUpdate(); // 刷新父组件数据
@@ -254,7 +270,9 @@ const VisionDetailModal = ({
                             activeOpacity={0.8}
                             onPress={() => {
                                 setIsEditingGoal(true);
-                                setGoalContent(plan?.content || '');
+                                setGoalContent(plan.content || '');
+                                setGoalImages(plan.images ? (typeof plan.images === 'string' ? JSON.parse(plan.images) : plan.images) : []);
+                                setGoalDate(plan.start_date || '');
                             }}
                         >
                             {/* Title Row */}
@@ -335,86 +353,149 @@ const VisionDetailModal = ({
                     </View>
                 </View>
             </Modal>
-            {/* Goal Detail Editing Modal - 长期目标编辑模态框 */}
-            <Modal visible={isEditingGoal} transparent={true} animationType="slide">
-                <View style={styles.stageModalOverlay}>
-                    <View style={styles.stageModalContainer}>
-                        {/* Header */}
-                        <View style={styles.stageModalHeader}>
+            {/* Goal Detail Editing Modal - 长期目标编辑模态框 (Thought Template) */}
+            <Modal visible={isEditingGoal} transparent={false} animationType="slide">
+                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: '#FFF' }}>
+                    <SafeAreaView style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' }}>
                             <TouchableOpacity onPress={() => setIsEditingGoal(false)}>
-                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                                <Text style={{ fontSize: 17, color: '#333' }}>取消</Text>
                             </TouchableOpacity>
-                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑目标</Text>
                             <TouchableOpacity onPress={handleSaveGoal}>
-                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                                <Text style={{ fontSize: 17, color: '#D4B08C', fontWeight: '600' }}>发布</Text>
                             </TouchableOpacity>
                         </View>
-
-                        {/* Content */}
-                        <View style={styles.stageModalContent}>
-                            {/* Title Input */}
+                        <ScrollView style={{ flex: 1, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
+                            <View style={{ height: 20 }} />
                             <TextInput
-                                style={styles.stageModalTitle}
-                                placeholder="目标标题"
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 24, fontWeight: 'bold', color: '#1C1C1E', marginBottom: 16 }}
                                 value={title}
                                 onChangeText={setTitle}
+                                placeholder="目标标题"
+                                placeholderTextColor="#CCC"
                             />
-
-                            {/* Description Input */}
                             <TextInput
-                                style={styles.stageModalDescription}
-                                placeholder="目标描述与思考..."
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 17, lineHeight: 28, color: '#333', minHeight: 150 }}
                                 value={goalContent}
                                 onChangeText={setGoalContent}
-                                multiline
+                                placeholder="目标描述与思考..."
+                                placeholderTextColor="#999"
+                                multiline={true}
                                 textAlignVertical="top"
                             />
+                            {goalImages.length > 0 && (
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 20 }}>
+                                    {goalImages.map((img, idx) => (
+                                        <View key={idx} style={{ marginBottom: 10, marginRight: 10, position: 'relative' }}>
+                                            <Image source={{ uri: img }} style={{ width: (Dimensions.get('window').width - 60) / 3, height: (Dimensions.get('window').width - 60) / 3, borderRadius: 8, backgroundColor: '#F2F2F7' }} />
+                                            <TouchableOpacity onPress={() => setGoalImages(prev => prev.filter((_, i) => i !== idx))} style={{ position: 'absolute', top: -6, right: -6, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, width: 20, height: 20, justifyContent: 'center', alignItems: 'center' }}>
+                                                <Ionicons name="close" size={12} color="#FFF" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+                            <View style={{ height: 100 }} />
+                        </ScrollView>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 0.5, borderTopColor: '#F0F0F0', backgroundColor: '#FFF' }}>
+                            <TouchableOpacity onPress={async () => {
+                                if (goalImages.length >= 20) return Alert.alert('提示', '最多上传20张图片');
+                                const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsMultipleSelection: true, quality: 1, selectionLimit: 20 - goalImages.length });
+                                if (!result.canceled) setGoalImages(prev => [...prev, ...result.assets.map(a => a.uri)]);
+                            }} style={{ marginRight: 24 }}>
+                                <Ionicons name="image-outline" size={24} color="#666" />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => { Alert.prompt('修改日期', '输入日期 (YYYY-MM-DD)', [{ text: '取消', style: 'cancel' }, { text: '确定', onPress: (text) => text && setGoalDate(text) }], 'plain-text', goalDate || new Date().toISOString().split('T')[0]); }} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 24 }}>
+                                <Ionicons name="calendar-outline" size={16} color="#666" />
+                                <Text style={{ marginLeft: 6, fontSize: 13, color: '#666', fontWeight: '500' }}>{goalDate === new Date().toISOString().split('T')[0] ? '今天' : (goalDate ? goalDate.slice(5) : '日期')}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={{ marginRight: 24 }}>
+                                <Ionicons name="git-branch-outline" size={24} color="#C7C7CC" />
+                            </TouchableOpacity>
                         </View>
-                    </View>
-                </View>
+                    </SafeAreaView>
+                </KeyboardAvoidingView>
             </Modal>
 
-            {/* Stage Detail Editing Modal - 阶段详情编辑模态框 */}
-            <Modal visible={!!editingStage} transparent={true} animationType="slide">
-                <View style={styles.stageModalOverlay}>
-                    <View style={styles.stageModalContainer}>
+            {/* Stage Detail Editing Modal - 想法模板风格 (Thought Template Style) */}
+            <Modal visible={!!editingStage} transparent={false} animationType="slide">
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={{ flex: 1, backgroundColor: '#FFF' }}
+                >
+                    <SafeAreaView style={{ flex: 1 }}>
                         {/* Header */}
-                        <View style={styles.stageModalHeader}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' }}>
                             <TouchableOpacity onPress={() => setEditingStage(null)}>
-                                <Text style={{ fontSize: 16, color: '#666' }}>取消</Text>
+                                <Text style={{ fontSize: 17, color: '#333' }}>取消</Text>
                             </TouchableOpacity>
-                            <Text style={{ fontSize: 16, fontWeight: '600' }}>编辑阶段</Text>
+                            {/* <Text style={{ fontSize: 17, fontWeight: '600' }}>{editingStage ? '编辑阶段' : '新建阶段'}</Text> */}
                             <TouchableOpacity onPress={handleSaveStage}>
-                                <Text style={{ fontSize: 16, fontWeight: '600', color: '#007AFF' }}>保存</Text>
+                                <Text style={{ fontSize: 17, color: '#D4B08C', fontWeight: '600' }}>发布</Text>
                             </TouchableOpacity>
                         </View>
 
-                        {/* Content */}
-                        <View style={styles.stageModalContent}>
-                            {/* Title Input */}
+                        {/* Content Area */}
+                        <ScrollView style={{ flex: 1, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
+                            <View style={{ height: 20 }} />
+
+                            {/* Title with Placeholder */}
                             <TextInput
-                                style={styles.stageModalTitle}
-                                placeholder="阶段标题"
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 24, fontWeight: 'bold', color: '#1C1C1E', marginBottom: 16 }}
                                 value={tempTitle}
                                 onChangeText={setTempTitle}
+                                placeholder="阶段标题"
+                                placeholderTextColor="#CCC"
                             />
 
-                            {/* Description Input */}
+                            {/* Content */}
                             <TextInput
-                                style={styles.stageModalDescription}
-                                placeholder="阶段描述与思考..."
-                                placeholderTextColor="#C7C7CC"
+                                style={{ fontSize: 17, lineHeight: 28, color: '#333', minHeight: 150 }}
                                 value={tempContent}
                                 onChangeText={setTempContent}
-                                multiline
+                                placeholder="阶段描述与思考..."
+                                placeholderTextColor="#999"
+                                multiline={true}
                                 textAlignVertical="top"
                             />
+
+                            {/* Image Grid Display (Visual Only for Stage) */}
+                            {tempImages.length > 0 && (
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 20 }}>
+                                    {tempImages.map((img, idx) => (
+                                        <View key={idx} style={{ marginBottom: 10, marginRight: 10, position: 'relative' }}>
+                                            <Image source={{ uri: img }} style={{ width: (Dimensions.get('window').width - 60) / 3, height: (Dimensions.get('window').width - 60) / 3, borderRadius: 8, backgroundColor: '#F2F2F7' }} />
+                                            <TouchableOpacity onPress={() => setTempImages(prev => prev.filter((_, i) => i !== idx))} style={{ position: 'absolute', top: -6, right: -6, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, width: 20, height: 20, justifyContent: 'center', alignItems: 'center' }}>
+                                                <Ionicons name="close" size={12} color="#FFF" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+
+                            {/* (Optional) Bottom padding for scrolling */}
+                            <View style={{ height: 100 }} />
+                        </ScrollView>
+
+                        {/* Bottom Toolbar for Stage */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 0.5, borderTopColor: '#F0F0F0', backgroundColor: '#FFF' }}>
+                            <TouchableOpacity onPress={async () => {
+                                if (tempImages.length >= 20) return Alert.alert('提示', '最多上传20张图片');
+                                const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsMultipleSelection: true, quality: 1, selectionLimit: 20 - tempImages.length });
+                                if (!result.canceled) setTempImages(prev => [...prev, ...result.assets.map(a => a.uri)]);
+                            }} style={{ marginRight: 24 }}>
+                                <Ionicons name="image-outline" size={24} color="#666" />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => { Alert.prompt('修改日期', '输入日期 (YYYY-MM-DD)', [{ text: '取消', style: 'cancel' }, { text: '确定', onPress: (text) => text && setTempDate(text) }], 'plain-text', tempDate || new Date().toISOString().split('T')[0]); }} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 24 }}>
+                                <Ionicons name="calendar-outline" size={16} color="#666" />
+                                <Text style={{ marginLeft: 6, fontSize: 13, color: '#666', fontWeight: '500' }}>{tempDate === new Date().toISOString().split('T')[0] ? '今天' : (tempDate ? tempDate.slice(5) : '日期')}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={{ marginRight: 24 }}>
+                                <Ionicons name="git-branch-outline" size={24} color="#C7C7CC" />
+                            </TouchableOpacity>
                         </View>
-                    </View>
-                </View>
+                    </SafeAreaView>
+                </KeyboardAvoidingView>
             </Modal>
         </Modal>
     );

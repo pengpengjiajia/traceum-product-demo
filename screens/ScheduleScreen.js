@@ -1428,6 +1428,49 @@ export default function ScheduleScreen({ navigation }) {
                 }}
                 project={selectedProject}
                 onUpdate={loadPlans}
+                onEditProject={(project) => {
+                    // Navigate directly (Keep ProjectDetailModal open behind)
+                    // BioDetail is a Modal presentation, so it will stack on top of the existing Modal
+
+                    // Map Project to BioItem format
+                    const bioItem = {
+                        id: project.id,
+                        title: project.title,
+                        content: project.content,
+                        date: project.start_date || new Date().toISOString().split('T')[0],
+                        images: project.images ? (typeof project.images === 'string' ? JSON.parse(project.images) : project.images) : [],
+                        type: 'project'
+                    };
+
+                    navigation.navigate('BioDetail', {
+                        bioItem: bioItem,
+                        onSave: async (updatedItem) => {
+                            // 1. Save changes to DB
+                            await updatePlanDetails(
+                                project.id,
+                                updatedItem.title,
+                                updatedItem.content,
+                                updatedItem.date, // Updates start_date via DB function call below if needed, but here it updates 'date' col
+                                updatedItem.images
+                            );
+                            // Explicitly update start_date for project logic
+                            await updatePlanStartDate(project.id, updatedItem.date);
+
+                            // 2. Refresh the Plan List on ScheduleScreen
+                            loadPlans();
+
+                            // 3. Update the currently open Modal with new data
+                            // So when user closes BioDetail, the Project Detail catches up
+                            setSelectedProject(prev => ({
+                                ...prev,
+                                title: updatedItem.title,
+                                content: updatedItem.content,
+                                start_date: updatedItem.date,
+                                images: updatedItem.images
+                            }));
+                        },
+                    });
+                }}
                 onOpenHabit={(habit) => {
                     // 先关闭当前 Modal，然后打开 ActionDetailModal
                     setSelectedProject(null);

@@ -955,179 +955,200 @@ export default function AddItemScreen({ route, navigation }) {
                             </Text>
                         </View>
 
-                        {/* 4. 基本信息卡片 (Simplified - No Headers/Collapse) */}
+                        {/* 4. 基本信息卡片 (Collapsible) */}
                         <View style={styles.card}>
-                            {/* Conditional Rendering for Date and Price - Hide if '待购买' */}
-                            {status !== '待购买' && (
-                                <>
-                                    <View style={styles.formGroup}>
-                                        <Text style={styles.label}>开始使用</Text>
-                                        <TextInput
-                                            style={styles.input}
-                                            placeholder="YYYY-MM-DD"
-                                            placeholderTextColor={COLORS.secondaryText}
-                                            value={date}
-                                            onChangeText={(text) => {
-                                                // Auto-format YYYY-MM-DD
-                                                const cleanText = text.replace(/[^0-9]/g, '');
-                                                let formatted = cleanText;
-                                                if (cleanText.length > 4) {
-                                                    formatted = cleanText.slice(0, 4) + '-' + cleanText.slice(4);
-                                                }
-                                                if (cleanText.length > 6) {
-                                                    formatted = formatted.slice(0, 7) + '-' + formatted.slice(7);
-                                                }
-                                                // Limit length
-                                                if (formatted.length > 10) formatted = formatted.slice(0, 10);
+                            <TouchableOpacity
+                                onPress={toggleBasicInfo}
+                                style={{
+                                    flexDirection: 'row',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    marginBottom: isBasicInfoExpanded ? 15 : 0 // Add margin only when expanded
+                                }}
+                            >
+                                <Text style={[styles.label, { marginBottom: 0 }]}>详细信息</Text>
+                                <Ionicons
+                                    name={isBasicInfoExpanded ? "chevron-up" : "chevron-down"}
+                                    size={20}
+                                    color={COLORS.secondaryText}
+                                />
+                            </TouchableOpacity>
 
-                                                setDate(formatted);
-                                            }}
-                                            keyboardType="number-pad"
-                                            maxLength={10}
-                                        />
-                                    </View>
+                            {isBasicInfoExpanded && (
+                                <View>
+                                    {/* Conditional Rendering for Date and Price - Hide if '待购买' */}
+                                    {status !== '待购买' && (
+                                        <>
+                                            <View style={styles.formGroup}>
+                                                <Text style={styles.label}>开始使用</Text>
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="YYYY-MM-DD"
+                                                    placeholderTextColor={COLORS.secondaryText}
+                                                    value={date}
+                                                    onChangeText={(text) => {
+                                                        // Auto-format YYYY-MM-DD
+                                                        const cleanText = text.replace(/[^0-9]/g, '');
+                                                        let formatted = cleanText;
+                                                        if (cleanText.length > 4) {
+                                                            formatted = cleanText.slice(0, 4) + '-' + cleanText.slice(4);
+                                                        }
+                                                        if (cleanText.length > 6) {
+                                                            formatted = formatted.slice(0, 7) + '-' + formatted.slice(7);
+                                                        }
+                                                        // Limit length
+                                                        if (formatted.length > 10) formatted = formatted.slice(0, 10);
 
-                                    <View style={styles.formGroup}>
-                                        <Text style={styles.label}>购买价格 (元)</Text>
-                                        <TextInput
-                                            style={styles.input}
-                                            placeholder="0.00"
-                                            placeholderTextColor={COLORS.secondaryText}
-                                            keyboardType="numeric"
-                                            value={price}
-                                            onChangeText={setPrice}
-                                        />
-                                        {(dailyCost || heldDays) && (
-                                            <View style={styles.costContainer}>
-                                                {heldDays && (
-                                                    <>
-                                                        <Text style={styles.costLabel}>已持有</Text>
-                                                        <Text style={[styles.costValue, { marginRight: 15 }]}>{heldDays} 天</Text>
-                                                        {/* 如果也有价格信息，再加一个分隔竖线或者空格 */}
-                                                    </>
-                                                )}
-                                                {dailyCost && (
-                                                    <>
-                                                        <Text style={styles.costLabel}>日均</Text>
-                                                        <Text style={styles.costValue}>{dailyCost} 元</Text>
-                                                    </>
+                                                        setDate(formatted);
+                                                    }}
+                                                    keyboardType="number-pad"
+                                                    maxLength={10}
+                                                />
+                                            </View>
+
+                                            <View style={styles.formGroup}>
+                                                <Text style={styles.label}>购买价格 (元)</Text>
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="0.00"
+                                                    placeholderTextColor={COLORS.secondaryText}
+                                                    keyboardType="numeric"
+                                                    value={price}
+                                                    onChangeText={setPrice}
+                                                />
+                                                {(dailyCost || heldDays) && (
+                                                    <View style={styles.costContainer}>
+                                                        {heldDays && (
+                                                            <>
+                                                                <Text style={styles.costLabel}>已持有</Text>
+                                                                <Text style={[styles.costValue, { marginRight: 15 }]}>{heldDays} 天</Text>
+                                                                {/* 如果也有价格信息，再加一个分隔竖线或者空格 */}
+                                                            </>
+                                                        )}
+                                                        {dailyCost && (
+                                                            <>
+                                                                <Text style={styles.costLabel}>日均</Text>
+                                                                <Text style={styles.costValue}>{dailyCost} 元</Text>
+                                                            </>
+                                                        )}
+                                                    </View>
                                                 )}
                                             </View>
-                                        )}
-                                    </View>
 
-                                    {/* --- Dynamic Status History Iteration --- */}
+                                            {/* --- Dynamic Status History Iteration --- */}
 
-                                    {/* 1. Base Period (Start Use -> First History Event or Today) */}
-                                    {date && (
-                                        <View style={styles.formGroup}>
-                                            <Text style={styles.label}>使用期</Text>
-                                            <View style={[styles.input, { borderBottomWidth: 0, paddingVertical: 0, flexDirection: 'row', alignItems: 'center' }]}>
-                                                <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
-                                                    {date} ~{' '}
-                                                </Text>
-                                                <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
-                                                    {statusHistory.length > 0 ? statusHistory[0].date : new Date().toISOString().split('T')[0]}
-                                                </Text>
-                                            </View>
-                                        </View>
+                                            {/* 1. Base Period (Start Use -> First History Event or Today) */}
+                                            {date && (
+                                                <View style={styles.formGroup}>
+                                                    <Text style={styles.label}>使用期</Text>
+                                                    <View style={[styles.input, { borderBottomWidth: 0, paddingVertical: 0, flexDirection: 'row', alignItems: 'center' }]}>
+                                                        <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
+                                                            {date} ~{' '}
+                                                        </Text>
+                                                        <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
+                                                            {statusHistory.length > 0 ? statusHistory[0].date : new Date().toISOString().split('T')[0]}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                            )}
+
+                                            {/* 2. History Periods */}
+                                            {statusHistory.map((historyItem, index) => {
+                                                const nextItem = statusHistory[index + 1];
+                                                const endDate = nextItem ? nextItem.date : new Date().toISOString().split('T')[0];
+
+                                                // Title Logic
+                                                let title = '';
+                                                if (historyItem.status === '冷落期') {
+                                                    title = index === 0 ? '落灰期' : '再次落灰期';
+                                                } else if (historyItem.status === '正在使用') {
+                                                    title = '再次使用期'; // Usually index is never 0 for 'In Use' in history if we start with 'In Use'
+                                                } else {
+                                                    title = historyItem.status; // Fallback
+                                                }
+
+                                                return (
+                                                    <View key={index} style={styles.formGroup}>
+                                                        <Text style={styles.label}>{title}</Text>
+                                                        <View style={[styles.input, { borderBottomWidth: 0, paddingVertical: 0, flexDirection: 'row', alignItems: 'center' }]}>
+                                                            {/* Allow editing the Start Date of this period (which is historyItem.date) */}
+                                                            <TextInput
+                                                                style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8, minWidth: 100 }}
+                                                                value={historyItem.date}
+                                                                onChangeText={(text) => {
+                                                                    // Update date in history array
+                                                                    const cleanText = text.replace(/[^0-9-]/g, ''); // Allow digits and dash only
+                                                                    setStatusHistory(prev => {
+                                                                        const newHist = [...prev];
+                                                                        newHist[index] = { ...newHist[index], date: cleanText };
+                                                                        return newHist;
+                                                                    });
+                                                                }}
+                                                                keyboardType="number-pad"
+                                                                maxLength={10}
+                                                            />
+                                                            <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
+                                                                {' '}~ {endDate}
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+                                                );
+                                            })}
+                                        </>
                                     )}
 
-                                    {/* 2. History Periods */}
-                                    {statusHistory.map((historyItem, index) => {
-                                        const nextItem = statusHistory[index + 1];
-                                        const endDate = nextItem ? nextItem.date : new Date().toISOString().split('T')[0];
-
-                                        // Title Logic
-                                        let title = '';
-                                        if (historyItem.status === '冷落期') {
-                                            title = index === 0 ? '落灰期' : '再次落灰期';
-                                        } else if (historyItem.status === '正在使用') {
-                                            title = '再次使用期'; // Usually index is never 0 for 'In Use' in history if we start with 'In Use'
-                                        } else {
-                                            title = historyItem.status; // Fallback
-                                        }
-
-                                        return (
-                                            <View key={index} style={styles.formGroup}>
-                                                <Text style={styles.label}>{title}</Text>
-                                                <View style={[styles.input, { borderBottomWidth: 0, paddingVertical: 0, flexDirection: 'row', alignItems: 'center' }]}>
-                                                    {/* Allow editing the Start Date of this period (which is historyItem.date) */}
-                                                    <TextInput
-                                                        style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8, minWidth: 100 }}
-                                                        value={historyItem.date}
-                                                        onChangeText={(text) => {
-                                                            // Update date in history array
-                                                            const cleanText = text.replace(/[^0-9-]/g, ''); // Allow digits and dash only
-                                                            setStatusHistory(prev => {
-                                                                const newHist = [...prev];
-                                                                newHist[index] = { ...newHist[index], date: cleanText };
-                                                                return newHist;
-                                                            });
-                                                        }}
-                                                        keyboardType="number-pad"
-                                                        maxLength={10}
-                                                    />
-                                                    <Text style={{ fontSize: 16, color: COLORS.primaryText, paddingVertical: 8 }}>
-                                                        {' '}~ {endDate}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                        );
-                                    })}
-                                </>
-                            )}
-
-                            {/* 3. 初心与期待 (Purchase Reason) - Always Rendered but visually separated */}
-                            <View style={{ marginTop: status !== '待购买' ? 5 : 0 }}>
-                                <TagSection
-                                    label="购买动机"
-                                    placeholder="补充更多想法..."
-                                    textValue={purchaseReason}
-                                    setTextValue={setPurchaseReason}
-                                    tags={purchaseTags}
-                                    setTags={setPurchaseTags}
-                                    presets={['#日常使用', '#提升效率', '#增加幸福感', '#收藏纪念', '#冲动消费', '#礼物馈赠', '#替换旧物']}
-                                />
-                            </View>
-
-                            {/* 4. 冷静期 (Cooling-off Period) */}
-                            {status === '待购买' && (
-                                <View style={{ marginTop: 20 }}>
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                        <Text style={styles.label}>开启冷静期?</Text>
-                                        <Switch
-                                            value={isCoolingOffEnabled}
-                                            onValueChange={(val) => {
-                                                setIsCoolingOffEnabled(val);
-                                                if (val && !coolingOffDate) {
-                                                    handleSetCoolingOff(7); // Default 7 days
-                                                } else if (!val) {
-                                                    setCoolingOffDate(null);
-                                                }
-                                            }}
-                                            trackColor={{ false: '#E0E0E0', true: COLORS.accent }}
+                                    {/* 3. 初心与期待 (Purchase Reason) - Always Rendered but visually separated */}
+                                    <View style={{ marginTop: status !== '待购买' ? 5 : 0 }}>
+                                        <TagSection
+                                            label="购买动机"
+                                            placeholder="补充更多想法..."
+                                            textValue={purchaseReason}
+                                            setTextValue={setPurchaseReason}
+                                            tags={purchaseTags}
+                                            setTags={setPurchaseTags}
+                                            presets={['#日常使用', '#提升效率', '#增加幸福感', '#收藏纪念', '#冲动消费', '#礼物馈赠', '#替换旧物']}
                                         />
                                     </View>
-                                    {isCoolingOffEnabled && (
-                                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                                            {[3, 7, 30].map(days => (
-                                                <TouchableOpacity
-                                                    key={days}
-                                                    style={[
-                                                        styles.tagButton,
-                                                        coolingOffDate && new Date(coolingOffDate).getDate() === new Date(new Date().setDate(new Date().getDate() + days)).getDate() && styles.tagButtonSelected
-                                                    ]}
-                                                    onPress={() => handleSetCoolingOff(days)}
-                                                >
-                                                    <Text style={[styles.tagText, coolingOffDate && styles.tagTextSelected]}>{days}天</Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                            <View style={{ width: '100%', marginTop: 5 }}>
-                                                <Text style={{ color: COLORS.secondaryText }}>
-                                                    将在 {coolingOffDate} 解锁购买提醒
-                                                </Text>
+
+                                    {/* 4. 冷静期 (Cooling-off Period) */}
+                                    {status === '待购买' && (
+                                        <View style={{ marginTop: 20 }}>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                                <Text style={styles.label}>开启冷静期?</Text>
+                                                <Switch
+                                                    value={isCoolingOffEnabled}
+                                                    onValueChange={(val) => {
+                                                        setIsCoolingOffEnabled(val);
+                                                        if (val && !coolingOffDate) {
+                                                            handleSetCoolingOff(7); // Default 7 days
+                                                        } else if (!val) {
+                                                            setCoolingOffDate(null);
+                                                        }
+                                                    }}
+                                                    trackColor={{ false: '#E0E0E0', true: COLORS.accent }}
+                                                />
                                             </View>
+                                            {isCoolingOffEnabled && (
+                                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                                                    {[3, 7, 30].map(days => (
+                                                        <TouchableOpacity
+                                                            key={days}
+                                                            style={[
+                                                                styles.tagButton,
+                                                                coolingOffDate && new Date(coolingOffDate).getDate() === new Date(new Date().setDate(new Date().getDate() + days)).getDate() && styles.tagButtonSelected
+                                                            ]}
+                                                            onPress={() => handleSetCoolingOff(days)}
+                                                        >
+                                                            <Text style={[styles.tagText, coolingOffDate && styles.tagTextSelected]}>{days}天</Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                    <View style={{ width: '100%', marginTop: 5 }}>
+                                                        <Text style={{ color: COLORS.secondaryText }}>
+                                                            将在 {coolingOffDate} 解锁购买提醒
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                            )}
                                         </View>
                                     )}
                                 </View>

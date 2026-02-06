@@ -369,17 +369,7 @@ const ActionDetailModal = ({
                         </View>
 
                         {/* Action Button */}
-                        {!isCreateMode && (
-                            <TouchableOpacity
-                                style={[styles.actionBtn, { backgroundColor: isCheckedToday ? '#E0E0E0' : '#34C759' }]}
-                                onPress={handleLocalCheckIn}
-                                disabled={isCheckedToday} // Disable if done? Or allow multi-punch? Usually disable for simplicity
-                            >
-                                <Text style={[styles.actionBtnText, { color: isCheckedToday ? '#999' : '#FFF' }]}>
-                                    {isCheckedToday ? '今日任务已完成' : '完成今日打卡'}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
+
 
                         {/* Create Mode / Edit Freq: 日期和频率设置区域 */}
                         {(isCreateMode || isEditingFreq) && (
@@ -545,6 +535,19 @@ const ActionDetailModal = ({
                                 )}
                             </View>
                         </View>
+
+                        {/* Action Button (Moved here) */}
+                        {!isCreateMode && (
+                            <TouchableOpacity
+                                style={[styles.actionBtn, { backgroundColor: isCheckedToday ? '#E0E0E0' : '#34C759' }]}
+                                onPress={handleLocalCheckIn}
+                                disabled={isCheckedToday} // Disable if done? Or allow multi-punch? Usually disable for simplicity
+                            >
+                                <Text style={[styles.actionBtnText, { color: isCheckedToday ? '#999' : '#FFF' }]}>
+                                    {isCheckedToday ? '今日任务已完成' : '完成今日打卡'}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
 
                         {isCreateMode && (
                             <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#34C759' }]} onPress={handleCreateHabit}>

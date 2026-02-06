@@ -232,7 +232,7 @@ export default function BioDetailScreen({ route, navigation }) {
                         <AutocompleteInput
                             style={styles.contentInput}
                             multiline
-                            placeholder="今天想记录什么? (可用 @ 关联想法与物品)"
+                            placeholder={route.params?.placeholder || "写点什么... (可用 @ 关联)"}
                             placeholderTextColor="#C7C7CC"
                             value={content}
                             onChangeText={setContent}

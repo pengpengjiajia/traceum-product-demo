@@ -138,13 +138,12 @@ export default function ProfileScreen({ navigation }) {
                         title="数据统计中心"
                         onPress={() => navigation.navigate('Statistics')}
                     />
-                    {/* Added per "Database" migration request - optional */}
-                    {/* <MenuItem 
-                        icon="server-outline" 
-                        color="#5856D6" 
-                        title="底层数据库" 
-                        onPress={() => navigation.navigate('Database')} 
-                    /> */}
+                    <MenuItem
+                        icon="server-outline"
+                        color="#FF2D55"
+                        title="数据管理中心"
+                        onPress={() => navigation.navigate('DataManagement')}
+                    />
                 </View>
 
                 <View style={[styles.section, { backgroundColor: COLORS.card }]}>

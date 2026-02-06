@@ -15,6 +15,7 @@ import MuseumScreen from './screens/MuseumScreen';
 import MuseumDetailScreen from './screens/MuseumDetailScreen';
 import StatisticsScreen from './screens/StatisticsScreen';
 import ThoughtDetailScreen from './screens/ThoughtDetailScreen';
+import DataManagementScreen from './screens/DataManagementScreen';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 
 // 创建导航栈 (Stack Navigator)
@@ -156,6 +157,15 @@ export default function App() {
             <Stack.Screen
               name="Statistics"
               component={StatisticsScreen}
+              options={{
+                headerShown: false,
+              }}
+            />
+
+            {/* 数据管理中心 */}
+            <Stack.Screen
+              name="DataManagement"
+              component={DataManagementScreen}
               options={{
                 headerShown: false,
               }}

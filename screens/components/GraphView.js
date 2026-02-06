@@ -26,11 +26,13 @@ const NODE_COLORS = {
     stage: '#9B59B6',      // 目标阶段 - 淡紫色
     project: '#E74C3C',    // 个人项目 - 红色
     concept: '#9013FE',
+    category: '#FFD700',   // 分类 - 金色
     default: '#999999'
 };
 
 const NODE_RADIUS = {
     goal: 14,
+    category: 12,          // 分类比物品大，比目标小
     stage: 10,
     project: 9,
     default: 7
