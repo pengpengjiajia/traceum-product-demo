@@ -5,11 +5,13 @@ import {
     checkInHabit, removeHabitLog, getAllHabitLogs,
     toggleGoalMilestone, getAllGoalMilestones,
     deleteGoalMilestone, addGoalMilestone,
-    addItemLog, getEntityLinks
+    addItemLog, getEntityLinks,
+    getHabitLinkedItems
 } from '../../../../database';
 import { calculateStreak } from '../utils';
 
-export const useScheduleData = () => {
+// onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象
+export const useScheduleData = (onNeedQuantification) => {
     const [plans, setPlans] = useState([]);
     const [habitLogs, setHabitLogs] = useState({});
     const [goalMilestones, setGoalMilestones] = useState({});
@@ -90,10 +92,29 @@ export const useScheduleData = () => {
         try {
             const isChecked = habitLogs[id]?.has(dateStr);
             if (isChecked) {
+                // 取消打卡 — 直接执行
                 await removeHabitLog(id, dateStr);
-            } else {
-                await checkInHabit(id, dateStr);
+                loadHabitLogs();
+                return;
             }
+
+            // 查找该行动对象
+            const plan = plans.find(p => p.id === id);
+
+            // 检查关联实体是否有量化单位（非"次"）
+            const linkedItems = await getHabitLinkedItems(id);
+            const hasQuantifiableUnit = linkedItems.some(
+                item => item.link_unit && item.link_unit !== '次'
+            );
+
+            // 如果行动本身有单位模板，或关联实体有量化单位 → 弹出详情让用户填写
+            if ((plan?.unit_template || hasQuantifiableUnit) && onNeedQuantification) {
+                onNeedQuantification(plan);
+                return; // 不直接打卡，等用户在弹窗里操作
+            }
+
+            // 普通打卡（单位是"次"或无单位）
+            await checkInHabit(id, dateStr);
             loadHabitLogs();
         } catch (e) {
             console.error("Check-in failed", e);

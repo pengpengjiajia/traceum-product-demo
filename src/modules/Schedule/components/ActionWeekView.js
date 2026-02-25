@@ -213,8 +213,6 @@ const styles = StyleSheet.create({
     headerContainer: {
         flexDirection: 'row',
         height: HEADER_HEIGHT,
-        borderBottomWidth: 1,
-        borderBottomColor: '#eee',
         backgroundColor: '#fff',
         zIndex: 10,
     },
@@ -222,8 +220,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
         height: HEADER_HEIGHT,
-        borderRightWidth: 1,
-        borderRightColor: '#f5f5f5',
     },
     headerDayText: {
         fontSize: 12,
@@ -273,8 +269,6 @@ const styles = StyleSheet.create({
         backgroundColor: '#fafafa',
     },
     dayColumn: {
-        borderRightWidth: 1,
-        borderRightColor: '#f0f0f0',
         position: 'relative',
     },
     gridCell: {

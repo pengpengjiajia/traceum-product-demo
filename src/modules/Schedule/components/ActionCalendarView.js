@@ -19,7 +19,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { updatePlanTime, updatePlanSchedule } from '../../../../database';
-import { getSoulAttribute, SOUL_COLORS } from '../../../../screens/constants'; // Corrected import path
+import { getSoulAttribute, SOUL_COLORS } from '../../../../screens/constants';
+import * as Haptics from 'expo-haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_HOUR_HEIGHT = 40;
@@ -106,37 +107,6 @@ const WheelPicker = ({ data, selectedValue, onValueChange }) => {
     );
 };
 
-/**
- * 待安排池 - 优化版
- */
-const UnscheduledPool = ({ actions, onSchedule }) => {
-    if (!actions || actions.length === 0) return null;
-
-    return (
-        <View style={styles.unscheduledContainer}>
-            <View style={styles.unscheduledHeader}>
-                <Ionicons name="time-outline" size={14} color={COLORS.textSecondary} />
-                <Text style={styles.unscheduledTitle}>待安排</Text>
-                <Text style={styles.unscheduledCount}>{actions.length}</Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 16 }}>
-                {actions.map((action) => (
-                    <TouchableOpacity
-                        key={action.id}
-                        style={styles.unscheduledChip}
-                        onPress={() => onSchedule(action)}
-                        activeOpacity={0.7}
-                    >
-                        <View style={[styles.unscheduledChipDot, { backgroundColor: action.custom_color || COLORS.eventDefault }]} />
-                        <Text style={styles.unscheduledChipText} numberOfLines={1}>
-                            {action.title}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
-        </View>
-    );
-};
 
 /**
  * 当前时间指示线 - 优化版带发光效果
@@ -167,7 +137,7 @@ const CurrentTimeLine = ({ hourHeight }) => {
 /**
  * 事件块 - 优化版带阴影和渐变
  */
-const EventBlock = ({ action, onPress, onLongPress, hourHeight }) => {
+const EventBlock = ({ action, onPress, hourHeight }) => {
     const startMinutes = timeToMinutes(action.start_time);
     const endMinutes = timeToMinutes(action.end_time);
     const duration = endMinutes - startMinutes;
@@ -177,8 +147,11 @@ const EventBlock = ({ action, onPress, onLongPress, hourHeight }) => {
     const eventColor = action.custom_color || COLORS.eventDefault;
     const isCompact = height < 60; // 紧凑模式
 
+    // 用 ref 记录按下时间和位置，手动实现真正的点击（区分滑动）
+    const pressStateRef = useRef({ time: 0, x: 0, y: 0 });
+
     return (
-        <TouchableOpacity
+        <View
             style={[
                 styles.eventBlock,
                 {
@@ -188,9 +161,25 @@ const EventBlock = ({ action, onPress, onLongPress, hourHeight }) => {
                     borderLeftColor: eventColor,
                 },
             ]}
-            onPress={() => onPress(action)}
-            onLongPress={() => onLongPress && onLongPress(action)}
-            activeOpacity={0.85}
+            // 不抢占 responder，让 ScrollView 的 onTouchMove 正常工作
+            onTouchStart={(e) => {
+                pressStateRef.current = {
+                    time: Date.now(),
+                    x: e.nativeEvent.pageX,
+                    y: e.nativeEvent.pageY
+                };
+            }}
+            onTouchEnd={(e) => {
+                const { time, x, y } = pressStateRef.current;
+                const endX = e.nativeEvent.pageX;
+                const endY = e.nativeEvent.pageY;
+                const distance = Math.sqrt(Math.pow(endX - x, 2) + Math.pow(endY - y, 2));
+
+                // 短按（<300ms）且手指移动距离很小（<10px）才视为点击
+                if (Date.now() - time < 300 && distance < 10) {
+                    onPress(action);
+                }
+            }}
         >
             <View style={[styles.eventBlockInner, isCompact && styles.eventBlockInnerCompact]}>
                 <Text
@@ -205,7 +194,7 @@ const EventBlock = ({ action, onPress, onLongPress, hourHeight }) => {
                     </Text>
                 )}
             </View>
-        </TouchableOpacity>
+        </View>
     );
 };
 
@@ -270,14 +259,15 @@ const ZoomControl = ({ hourHeight, onZoomIn, onZoomOut }) => {
 /**
  * ActionCalendarView 主组件
  */
-const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction, COLORS: themeColors }) => {
+const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction, onEventTimeUpdate, COLORS: themeColors }) => {
     const scrollViewRef = useRef(null);
-    // const [timePickerVisible, setTimePickerVisible] = useState(false); // Removed
     const [selectedAction, setSelectedAction] = useState(null);
-    const [longPressMenuVisible, setLongPressMenuVisible] = useState(false);
-    const [longPressTime, setLongPressTime] = useState('09:00');
-    const [initialTime, setInitialTime] = useState(null);
     const [hourHeight, setHourHeight] = useState(DEFAULT_HOUR_HEIGHT);
+    // 内联创建/拖动块状态
+    const [creatingBlock, setCreatingBlock] = useState(null); // { startMinutes, endMinutes }
+    const [draggingEvent, setDraggingEvent] = useState(null); // { action, startMinutes, endMinutes, duration }
+    const draggingEventRef = useRef(null); // 同步镜像，供触摸事件处理器使用
+    const [scrollEnabled, setScrollEnabled] = useState(true);
 
     // 触摸状态
     const touchRef = useRef({
@@ -288,6 +278,11 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         startY: 0,
         focalY: 0,
         initialScrollY: 0,
+        isDraggingBlock: false,
+        isDraggingEvent: false, // 控制是否正在拖动已有事件
+        dragStartPageY: 0,
+        dragStartMinutes: 0,
+        gridOriginPageY: 0,
     });
 
     // ... (logic for separating actions, scroll, touch, etc. remains same)
@@ -342,6 +337,19 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         return (touches[0].pageY + touches[1].pageY) / 2;
     };
 
+    // 将分钟数吸附到最近的15分钟刻度
+    const snapTo15 = (totalMinutes) => {
+        return Math.round(totalMinutes / 15) * 15;
+    };
+
+    // 将分钟数转换为 "HH:mm" 格式
+    const minutesToTimeStr = (totalMinutes) => {
+        const clamped = Math.max(0, Math.min(1439, totalMinutes));
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+    };
+
     // 处理触摸开始
     const handleTouchStart = (e) => {
         const touches = e.nativeEvent.touches;
@@ -351,16 +359,64 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
             // 单指触摸 - 准备长按
             touchRef.current.startY = touches[0].pageY;
             touchRef.current.longPressTimer = setTimeout(() => {
+                // 计算触摸位置对应的时间（吸附到15分钟）
                 const y = touches[0].pageY - 180 + scrollYRef.current;
-                const hour = Math.floor(y / hourHeight);
-                const minutes = Math.round((y % hourHeight) / hourHeight * 60 / 15) * 15;
-                const time = `${Math.max(0, Math.min(23, hour)).toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
-                setLongPressTime(time);
-                setLongPressMenuVisible(true);
+                const totalMinutes = (y / hourHeight) * 60;
+                const snappedStart = snapTo15(totalMinutes);
+
+                // 检查触摸位置是否落在已有事件上
+                const hitAction = scheduledActions.find(action => {
+                    const actionStart = timeToMinutes(action.start_time);
+                    const actionEnd = timeToMinutes(action.end_time);
+                    return totalMinutes >= actionStart && totalMinutes <= actionEnd;
+                });
+
+                // 触发触感反馈
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                setScrollEnabled(false);
+                touchRef.current.dragStartPageY = touches[0].pageY;
+
+                if (hitAction) {
+                    // 落在已有事件上 → 进入拖动已有事件模式
+                    const startMin = timeToMinutes(hitAction.start_time);
+                    const endMin = timeToMinutes(hitAction.end_time);
+                    const dragData = {
+                        action: hitAction,
+                        startMinutes: startMin,
+                        endMinutes: endMin,
+                        duration: endMin - startMin
+                    };
+                    draggingEventRef.current = dragData; // 同步写入ref
+                    setDraggingEvent(dragData);           // 异步触发渲染
+                    touchRef.current.isDraggingEvent = true;
+                    touchRef.current.dragStartMinutes = startMin;
+                } else {
+                    // 落在空白区域 → 进入新建事件模式
+                    const snappedEnd = snappedStart + 60;
+                    setCreatingBlock({
+                        startMinutes: Math.max(0, snappedStart),
+                        endMinutes: Math.min(1440, snappedEnd),
+                    });
+                    touchRef.current.isDraggingBlock = true;
+                    touchRef.current.dragStartMinutes = snappedStart;
+                }
             }, 500);
         } else if (touches.length === 2) {
             // 双指触摸 - 准备缩放
             clearTimeout(touchRef.current.longPressTimer);
+            touchRef.current.longPressTimer = null;
+            // 如果正在创建或拖动中，取消
+            if (touchRef.current.isDraggingBlock) {
+                touchRef.current.isDraggingBlock = false;
+                setCreatingBlock(null);
+                setScrollEnabled(true);
+            }
+            if (touchRef.current.isDraggingEvent) {
+                touchRef.current.isDraggingEvent = false;
+                draggingEventRef.current = null;
+                setDraggingEvent(null);
+                setScrollEnabled(true);
+            }
             touchRef.current.initialDistance = getDistance(touches);
             touchRef.current.initialHourHeight = hourHeight;
             touchRef.current.focalY = getFocalY(touches);
@@ -372,7 +428,43 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
     const handleTouchMove = (e) => {
         const touches = e.nativeEvent.touches;
 
-        // 清除长按计时器
+        // 如果正在拖动创建块
+        if (touchRef.current.isDraggingBlock && touches.length === 1) {
+            if (touchRef.current.longPressTimer) {
+                clearTimeout(touchRef.current.longPressTimer);
+                touchRef.current.longPressTimer = null;
+            }
+            const deltaY = touches[0].pageY - touchRef.current.dragStartPageY;
+            const deltaMinutes = (deltaY / hourHeight) * 60;
+            const newStart = snapTo15(touchRef.current.dragStartMinutes + deltaMinutes);
+            const duration = 60;
+            const clampedStart = Math.max(0, Math.min(1440 - duration, newStart));
+            setCreatingBlock({ startMinutes: clampedStart, endMinutes: clampedStart + duration });
+            return;
+        }
+
+        // 如果正在拖动已有事件（用ref检查，避免异步state延迟）
+        if (touchRef.current.isDraggingEvent && draggingEventRef.current && touches.length === 1) {
+            if (touchRef.current.longPressTimer) {
+                clearTimeout(touchRef.current.longPressTimer);
+                touchRef.current.longPressTimer = null;
+            }
+            const deltaY = touches[0].pageY - touchRef.current.dragStartPageY;
+            const deltaMinutes = (deltaY / hourHeight) * 60;
+            const newStart = snapTo15(touchRef.current.dragStartMinutes + deltaMinutes);
+            const dur = draggingEventRef.current.duration;
+            const clampedStart = Math.max(0, Math.min(1440 - dur, newStart));
+            const newData = {
+                ...draggingEventRef.current,
+                startMinutes: clampedStart,
+                endMinutes: clampedStart + dur
+            };
+            draggingEventRef.current = newData; // 同步更新ref
+            setDraggingEvent(newData);           // 异步触发渲染
+            return;
+        }
+
+        // 清除长按计时器（普通滑动）
         if (touchRef.current.longPressTimer) {
             clearTimeout(touchRef.current.longPressTimer);
             touchRef.current.longPressTimer = null;
@@ -409,8 +501,44 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
     const handleTouchEnd = () => {
         if (touchRef.current.longPressTimer) {
             clearTimeout(touchRef.current.longPressTimer);
+            touchRef.current.longPressTimer = null;
         }
+
+        // 如果正在拖动创建块，松手后跳转创建页面
+        if (touchRef.current.isDraggingBlock && creatingBlock) {
+            touchRef.current.isDraggingBlock = false;
+            const startTime = minutesToTimeStr(creatingBlock.startMinutes);
+            setTimeout(() => {
+                setCreatingBlock(null);
+                setScrollEnabled(true);
+                if (onCreateAction) onCreateAction(startTime);
+            }, 200);
+            return;
+        }
+
+        // 如果正在拖动已有事件（用ref检查）
+        if (touchRef.current.isDraggingEvent && draggingEventRef.current) {
+            touchRef.current.isDraggingEvent = false;
+            const evData = draggingEventRef.current;
+            const action = evData.action;
+            const oldStartStr = action.start_time;
+            const newStartStr = minutesToTimeStr(evData.startMinutes);
+            const newEndStr = minutesToTimeStr(evData.endMinutes);
+
+            setTimeout(() => {
+                draggingEventRef.current = null;
+                setDraggingEvent(null);
+                setScrollEnabled(true);
+                if (oldStartStr !== newStartStr && onEventTimeUpdate) {
+                    onEventTimeUpdate(action, newStartStr, newEndStr);
+                }
+            }, 200);
+            return;
+        }
+
+        touchRef.current.isDraggingBlock = false;
         touchRef.current.initialDistance = 0;
+        setScrollEnabled(true);
     };
 
     // 缩放按钮处理
@@ -436,51 +564,13 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         }
     };
 
-    // 处理长按已安排行动 -> 查看详情 (Same as press now)
-    const handleEventLongPress = (action) => {
-        if (onActionPress) {
-            onActionPress(action);
-        }
-    };
-
-    // 处理选择待安排行动
-    const handleSelectUnscheduledAction = (action) => {
-        setLongPressMenuVisible(false);
-        // Pre-fill time for the action if possibly supported by parent state, 
-        // or just open detail. For now just open detail.
-        // Ideally we would want to set the time, but without changing parent state logic
-        // we can't easily pass "initialTime" to ActionDetailModal unless we modify ScheduleScreen
-        // to accept it. Assuming onActionPress sets active habit.
-        if (onActionPress) {
-            // Check if we can mutate action temporarily
-            // const actionWithTime = { ...action, start_time: longPressTime, end_time: incrementTime(longPressTime) };
-            // onActionPress(actionWithTime); 
-            // Let's stick to safe implementation: just open it.
-            onActionPress(action);
-        }
-    };
-
-    // 处理创建新行动
-    const handleCreateNew = () => {
-        setLongPressMenuVisible(false);
-        if (onCreateAction) {
-            onCreateAction(longPressTime);
-        } else {
-            Alert.prompt('创建新行动', '请输入行动名称', (title) => {
-                if (title && title.trim()) {
-                    Alert.alert('提示', `将创建行动"${title}"并设置时间为 ${longPressTime}`);
-                }
-            });
-        }
-    };
+    // handleEventLongPress 已移除 — 长按逻辑统一在 handleTouchStart 里处理
 
     // 时间网格渲染
     const hours = Array.from({ length: 24 }, (_, i) => i);
 
     return (
         <View style={styles.container}>
-            {/* 待安排池 */}
-            <UnscheduledPool actions={unscheduledActions} onSchedule={handleScheduleAction} />
 
             {/* 时间网格 */}
             <ScrollView
@@ -492,6 +582,7 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
+                scrollEnabled={scrollEnabled}
             >
                 <View style={[styles.gridContainer, { height: 24 * hourHeight }]}>
                     {/* 时间标签 */}
@@ -519,28 +610,78 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
                             />
                         ))}
                         <CurrentTimeLine hourHeight={hourHeight} />
-                        {scheduledActions.map((action) => (
+                        {scheduledActions.filter(a => !(draggingEvent && a.id === draggingEvent.action.id)).map((action) => (
                             <EventBlock
                                 key={action.id}
                                 action={action}
                                 onPress={handleEventPress}
-                                onLongPress={handleEventLongPress}
                                 hourHeight={hourHeight}
                             />
                         ))}
+
+                        {/* 正在拖动的事件块 */}
+                        {draggingEvent && (
+                            <View
+                                style={{
+                                    position: 'absolute',
+                                    top: (draggingEvent.startMinutes / 60) * hourHeight,
+                                    height: Math.max((draggingEvent.duration / 60) * hourHeight, 44),
+                                    left: 2,
+                                    right: 2,
+                                    backgroundColor: (draggingEvent.action.custom_color || COLORS.eventDefault) + '40',
+                                    borderLeftWidth: 3,
+                                    borderLeftColor: draggingEvent.action.custom_color || COLORS.eventDefault,
+                                    borderRadius: 6,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 4,
+                                    zIndex: 200,
+                                    shadowColor: '#000',
+                                    shadowOffset: { width: 0, height: 4 },
+                                    shadowOpacity: 0.15,
+                                    shadowRadius: 5,
+                                    elevation: 5,
+                                }}
+                                pointerEvents="none"
+                            >
+                                <Text style={{ fontSize: 13, fontWeight: '600', color: draggingEvent.action.custom_color || COLORS.eventDefault }}>
+                                    {draggingEvent.action.title}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: draggingEvent.action.custom_color || COLORS.eventDefault, marginTop: 2 }}>
+                                    {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
+                                </Text>
+                            </View>
+                        )}
+
+                        {/* 长按创建的内联事件块 */}
+                        {creatingBlock && (
+                            <View
+                                style={{
+                                    position: 'absolute',
+                                    top: (creatingBlock.startMinutes / 60) * hourHeight,
+                                    height: ((creatingBlock.endMinutes - creatingBlock.startMinutes) / 60) * hourHeight,
+                                    left: 2,
+                                    right: 2,
+                                    backgroundColor: 'rgba(175, 82, 222, 0.35)',
+                                    borderLeftWidth: 3,
+                                    borderLeftColor: '#AF52DE',
+                                    borderRadius: 6,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 4,
+                                    zIndex: 100,
+                                }}
+                                pointerEvents="none"
+                            >
+                                <Text style={{ fontSize: 13, fontWeight: '600', color: '#AF52DE' }}>
+                                    新建行动
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#AF52DE', marginTop: 2 }}>
+                                    {minutesToTimeStr(creatingBlock.startMinutes)} - {minutesToTimeStr(creatingBlock.endMinutes)}
+                                </Text>
+                            </View>
+                        )}
                     </View>
                 </View>
             </ScrollView>
-
-            {/* Long Press Menu Modal */}
-            <LongPressMenuModal
-                visible={longPressMenuVisible}
-                time={longPressTime}
-                unscheduledActions={unscheduledActions}
-                onClose={() => setLongPressMenuVisible(false)}
-                onSelectAction={handleSelectUnscheduledAction}
-                onCreateNew={handleCreateNew}
-            />
         </View>
     );
 };

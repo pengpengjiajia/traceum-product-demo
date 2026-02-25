@@ -5,8 +5,9 @@ import { useNavigation } from '@react-navigation/native';
 // ImagePicker 已移除（现由 BioDetailScreen 处理）
 import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../database';
 import EnergyHeatmap from './EnergyHeatmap';
-
 import StageTimelineItem from './StageTimelineItem';
+import ContextPicker from './ContextPicker';
+import { updateProjectStage } from '../../database';
 
 
 
@@ -125,18 +126,7 @@ const VisionDetailModal = ({
     const handleAddProjectAction = (stage) => {
         if (!stage) return;
         setLinkTargetStage(stage);
-        Alert.alert('添加项目', '选择操作方式', [
-            { text: '取消', style: 'cancel' },
-            {
-                text: '关联现有项目', onPress: async () => {
-                    const projs = await getAllProjectPlans();
-                    if (projs.length === 0) return Alert.alert('提示', '暂无其他项目可关联');
-                    setStandaloneProjects(projs);
-                    setIsLinkProjectModalVisible(true);
-                }
-            },
-            { text: '新建项目', onPress: () => setIsCreateProjectModalVisible(true) }
-        ]);
+        setIsLinkProjectModalVisible(true);
     };
 
     const handleCreateProject = async (title, content, startDate, endDate) => {
@@ -366,6 +356,27 @@ const VisionDetailModal = ({
                 </View>
             </Modal>
             {/* 长期目标编辑 / 阶段编辑 的 Modal 已移除，改用 BioDetailScreen 全屏编辑 */}
+
+            {/* Link Project Picker */}
+            <ContextPicker
+                visible={isLinkProjectModalVisible}
+                onClose={() => setIsLinkProjectModalVisible(false)}
+                onSelect={async (ctx) => {
+                    if (ctx && ctx.type === 'project') {
+                        await updateProjectStage(ctx.id, plan.id, linkTargetStage.id);
+                        loadStages();
+                    }
+                }}
+                mode="context"
+                targetType="action" // Use action targetType because we want to pick Projects
+                selectedId={null}
+                onAddNew={() => {
+                    setIsLinkProjectModalVisible(false);
+                    setTimeout(() => {
+                        setIsCreateProjectModalVisible(true);
+                    }, 350);
+                }}
+            />
         </Modal>
     );
 };

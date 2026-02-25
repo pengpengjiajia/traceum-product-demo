@@ -6,7 +6,7 @@ import CustomCalendarModal from './CustomCalendarModal';
 import CalendarHeatmap from './CalendarHeatmap';
 import { getSoulAttribute, SOUL_COLORS } from '../constants';
 import ContextPicker from './ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks } from '../../database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems } from '../../database';
 
 // Helper: Wheel Picker
 const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
@@ -78,6 +78,7 @@ const ActionDetailModal = ({
     // Create Mode Props
     isCreateMode = false,
     onCreate,
+    initialTime,     // 从日历长按传入的预设时间 "HH:mm"
 }) => {
     // 导航 — 用于跳转到 BioDetailScreen
     const navigation = useNavigation();
@@ -113,6 +114,8 @@ const ActionDetailModal = ({
     // Project/Item Picker
     const [showContextPicker, setShowContextPicker] = useState(false);
     const [pickerMode, setPickerMode] = useState('context'); // 'context' | 'item'
+    const [showDateSection, setShowDateSection] = useState(false); // 日期展开区域
+    const [showUnitPicker, setShowUnitPicker] = useState(null);   // 当前正在设置单位的实体ID
 
     // Thought Template State (Specific Thinking)
     const [content, setContent] = useState('');
@@ -120,6 +123,7 @@ const ActionDetailModal = ({
 
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
+    const [localParent, setLocalParent] = useState(parentPlan); // Local state for parent to update instantly
 
     useEffect(() => {
         if (isCreateMode) {
@@ -131,10 +135,8 @@ const ActionDetailModal = ({
             setCreateLinkedItems([]);
             setCreateColorType('pure');
             setCreateStartDate(new Date().toISOString().split('T')[0]);
-            setCreateEndDate(null);
-            setCreateNote('');
-            setIsEditingTitle(true);
-            setIsEditingFreq(true);
+            // 如果是从日历长按创建，默认开始和结束都是当天（单次行动）
+            setCreateEndDate(initialTime ? new Date().toISOString().split('T')[0] : null);
             setCreateNote('');
             setIsEditingTitle(true);
             setIsEditingFreq(true);
@@ -142,9 +144,20 @@ const ActionDetailModal = ({
             setFullLogs([]);
             setContent('');
             setImages([]);
-            // Default Times
-            setTempStartHour('09'); setTempStartMinute('00');
-            setTempEndHour('10'); setTempEndMinute('00');
+            // 如果有从日历长按传入的预设时间，使用它
+            if (initialTime) {
+                const [h, m] = initialTime.split(':');
+                setTempStartHour(h || '09');
+                setTempStartMinute(m || '00');
+                // 结束时间 = 开始时间 + 1小时
+                const endH = (parseInt(h || '9') + 1) % 24;
+                setTempEndHour(endH.toString().padStart(2, '0'));
+                setTempEndMinute(m || '00');
+            } else {
+                // Default Times
+                setTempStartHour('09'); setTempStartMinute('00');
+                setTempEndHour('10'); setTempEndMinute('00');
+            }
         } else {
             setLocalHabit(habit);
             if (habit) {
@@ -154,6 +167,17 @@ const ActionDetailModal = ({
                 setTempUnit(habit.unit_template || '');
                 setIsEditingTitle(false);
                 setIsEditingFreq(false);
+
+                // Initialize localParent for display
+                if (parentPlan) {
+                    setLocalParent(parentPlan);
+                } else if (habit.parent_id) {
+                    getPlanById(habit.parent_id).then(p => {
+                        if (p) setLocalParent(p);
+                    });
+                } else {
+                    setLocalParent(null);
+                }
 
                 // Load Content & Images
                 setContent(habit.content || '');
@@ -174,7 +198,7 @@ const ActionDetailModal = ({
                 }
             }
         }
-    }, [habit, isCreateMode, visible]);
+    }, [habit, isCreateMode, visible, initialTime]);
 
     // Logs & Heatmap
     useEffect(() => {
@@ -213,6 +237,8 @@ const ActionDetailModal = ({
                 start_time: startTime,
                 end_time: endTime
             });
+            // 即时更新本地UI状态
+            setLocalHabit(prev => ({ ...prev, start_time: startTime, end_time: endTime }));
             onUpdate && onUpdate();
         }
         setShowTimePicker(false);
@@ -236,6 +262,9 @@ const ActionDetailModal = ({
     const handleCreateHabit = async () => {
         if (!titleInput.trim()) return Alert.alert('提示', '请输入行动标题');
         if (onCreate) {
+            // 构建时间字符串
+            const startTime = `${tempStartHour}:${tempStartMinute}`;
+            const endTime = `${tempEndHour}:${tempEndMinute}`;
             await onCreate(
                 titleInput.trim(),
                 createParent?.id || null,
@@ -246,7 +275,9 @@ const ActionDetailModal = ({
                 tempUnit,
                 tempFreqType,
                 tempFreqValue,
-                createLinkedItems
+                createLinkedItems,
+                startTime,    // 传入开始时间
+                endTime       // 传入结束时间
             );
         }
         onClose();
@@ -273,7 +304,24 @@ const ActionDetailModal = ({
     const executeCheckIn = async (val, unit) => {
         const today = new Date().toISOString().split('T')[0];
         await onCheckIn(habit.id, today, val, unit);
-        if (habit?.id) getHabitLogs(habit.id).then(l => setFullLogs(l || [])); // Refresh logs
+        if (habit?.id) getHabitLogs(habit.id).then(l => setFullLogs(l || []));
+
+        // 行动小记：为每个关联实体写入一条打卡记录
+        if (linkedItems && linkedItems.length > 0) {
+            for (const item of linkedItems) {
+                // 读取该关联上的自定义单位，优先使用关联单位，否则用打卡单位
+                const itemUnit = item.link_unit || unit || '次';
+                await addItemLogFromCheckIn(
+                    item.id,
+                    habit.id,
+                    today,
+                    val || 1,       // 默认记录1次
+                    itemUnit,
+                    null,           // 思考内容（未来可扩展）
+                    null            // 照片（未来可扩展）
+                );
+            }
+        }
     };
 
     const handleMoreOptions = () => {
@@ -294,7 +342,7 @@ const ActionDetailModal = ({
 
 
     // Data Calculation
-    const displayParent = isCreateMode ? createParent : parentPlan;
+    const displayParent = isCreateMode ? createParent : localParent;
     const soul = isCreateMode ? getSoulAttribute('pure') : getSoulAttribute(localHabit?.color_type || habit?.color_type);
     const themeColor = soul?.main || '#333';
 
@@ -425,7 +473,7 @@ const ActionDetailModal = ({
                                 <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 4 }} />
                             </TouchableOpacity>
 
-                            {/* Title & Check-in Button Row */}
+                            {/* Title Row */}
                             <View style={styles.titleRow}>
                                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
                                     {isEditingTitle || isCreateMode ? (
@@ -441,27 +489,11 @@ const ActionDetailModal = ({
                                             placeholderTextColor="#999"
                                         />
                                     ) : (
-                                        <Text style={styles.projectTitle}>{localHabit?.title || titleInput}</Text>
-                                    )}
-                                    {!isCreateMode && !isEditingTitle && (
-                                        <TouchableOpacity onPress={() => setIsEditingTitle(true)} style={{ padding: 4 }}>
-                                            <Ionicons name="pencil-outline" size={16} color="#C7C7CC" />
+                                        <TouchableOpacity onPress={() => setIsEditingTitle(true)} style={{ flex: 1 }}>
+                                            <Text style={styles.projectTitle}>{localHabit?.title || titleInput}</Text>
                                         </TouchableOpacity>
                                     )}
                                 </View>
-
-                                {!isCreateMode && (
-                                    <TouchableOpacity
-                                        style={[styles.checkInBtn, { backgroundColor: isCheckedToday ? '#E0E0E0' : '#34C759' }]}
-                                        onPress={handleLocalCheckIn}
-                                        disabled={isCheckedToday}
-                                    >
-                                        <Ionicons name={isCheckedToday ? "checkmark" : "checkmark-circle"} size={16} color={isCheckedToday ? "#999" : "#FFF"} style={{ marginRight: 4 }} />
-                                        <Text style={[styles.checkInBtnText, { color: isCheckedToday ? "#999" : "#FFF" }]}>
-                                            {isCheckedToday ? '已打卡' : '打卡'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                )}
                             </View>
 
                             {/* Thought Template Card - 点击跳转 BioDetailScreen */}
@@ -520,8 +552,8 @@ const ActionDetailModal = ({
 
                         </View>
 
-                        {/* Calendar & Stats Card */}
-                        {!isCreateMode && (
+                        {/* Calendar & Stats Card - 仅当有关联项目(displayParent存在)时才显示 */}
+                        {!isCreateMode && !!displayParent && (
                             <View style={[styles.card, { marginTop: 10 }]}>
                                 {/* Header & Month Nav */}
                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
@@ -570,7 +602,7 @@ const ActionDetailModal = ({
                                     values={heatmapValues}
                                     mode="month"
                                     endDate={currentMonth}
-                                    boxSize={24} // Reduced from 36 to 24
+                                    boxSize={16} // Reduced to match list view
                                     onDayPress={() => { }}
                                 />
                             </View>
@@ -582,15 +614,45 @@ const ActionDetailModal = ({
                         <View style={[styles.card, { marginTop: 10 }]}>
                             <Text style={styles.cardHeaderTitle}>计划周期与频率</Text>
 
-                            {/* Date Range */}
-                            <TouchableOpacity style={styles.infoRow} onPress={() => setShowStartDatePicker(true)}>
+                            {/* Date Range - 可展开的日期选择区域 */}
+                            <TouchableOpacity style={styles.infoRow} onPress={() => setShowDateSection(!showDateSection)}>
                                 <View style={styles.infoIconBox}><Ionicons name="calendar-outline" size={22} color="#007AFF" /></View>
                                 <Text style={styles.infoLabel}>日期</Text>
                                 <Text style={[styles.infoValue, { flex: 1 }]}>
-                                    {isCreateMode ? createStartDate : habit?.start_date || '未设置'} - {isCreateMode ? (createEndDate || '长期') : (habit?.end_date || '长期')}
+                                    {(() => {
+                                        const startD = isCreateMode ? createStartDate : (localHabit?.start_date || habit?.start_date || '未设置');
+                                        const endD = isCreateMode ? createEndDate : (localHabit?.end_date || habit?.end_date);
+                                        if (!endD) return `${startD} - 长期`;
+                                        if (startD === endD) return `${startD} (当天)`;
+                                        return `${startD} - ${endD}`;
+                                    })()}
                                 </Text>
-                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                                <Ionicons name={showDateSection ? "chevron-up" : "chevron-forward"} size={16} color={showDateSection ? '#007AFF' : '#C7C7CC'} />
                             </TouchableOpacity>
+
+                            {/* 展开的日期设置 */}
+                            {showDateSection && (
+                                <View style={{ paddingLeft: 40, paddingRight: 8, paddingBottom: 8 }}>
+                                    <TouchableOpacity
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
+                                        onPress={() => setShowStartDatePicker(true)}
+                                    >
+                                        <Text style={{ fontSize: 14, color: '#666', flex: 1 }}>开始日期</Text>
+                                        <Text style={{ fontSize: 14, color: '#007AFF', fontWeight: '500' }}>
+                                            {isCreateMode ? createStartDate : (localHabit?.start_date || habit?.start_date || '未设置')}
+                                        </Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
+                                        onPress={() => setShowEndDatePicker(true)}
+                                    >
+                                        <Text style={{ fontSize: 14, color: '#666', flex: 1 }}>截止日期</Text>
+                                        <Text style={{ fontSize: 14, color: '#007AFF', fontWeight: '500' }}>
+                                            {(isCreateMode ? createEndDate : (localHabit?.end_date || habit?.end_date)) || '长期'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
 
                             {/* Daily Time */}
                             <TouchableOpacity style={styles.infoRow} onPress={() => openTimePicker('start')}>
@@ -667,23 +729,81 @@ const ActionDetailModal = ({
                                     <Text style={styles.emptyLogText}>暂无关联实体</Text>
                                 ) : (
                                     (isCreateMode ? createLinkedItems : linkedItems).map((item, index) => (
-                                        <View key={item.id + index} style={styles.linkedItemRow}>
-                                            <View style={styles.linkedItemIcon}>
-                                                {item.image ? (
-                                                    <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
-                                                ) : (
-                                                    <Ionicons name="image-outline" size={20} color="#CCC" />
-                                                )}
+                                        <View key={item.id + index}>
+                                            <View style={styles.linkedItemRow}>
+                                                <View style={styles.linkedItemIcon}>
+                                                    {item.image ? (
+                                                        <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
+                                                    ) : (
+                                                        <Ionicons name="image-outline" size={20} color="#CCC" />
+                                                    )}
+                                                </View>
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={styles.linkedItemTitle}>{item.title}</Text>
+                                                    {/* 显示当前单位 */}
+                                                    <TouchableOpacity
+                                                        onPress={() => {
+                                                            if (isCreateMode) return;
+                                                            setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
+                                                        }}
+                                                    >
+                                                        <Text style={styles.linkedItemSubtitle}>
+                                                            📏 单位: {item.link_unit || '次'}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                                <TouchableOpacity onPress={() => {
+                                                    // Remove logic
+                                                }}>
+                                                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                                                </TouchableOpacity>
                                             </View>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={styles.linkedItemTitle}>{item.title}</Text>
-                                                <Text style={styles.linkedItemSubtitle}>{item.type === 'book' ? '书籍' : '主要设备'}</Text>
-                                            </View>
-                                            <TouchableOpacity onPress={() => {
-                                                // Remove logic
-                                            }}>
-                                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                                            </TouchableOpacity>
+
+                                            {/* 单位选择器 */}
+                                            {showUnitPicker === item.id && !isCreateMode && (
+                                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingLeft: 50, paddingBottom: 10, gap: 8 }}>
+                                                    {['次', 'km', 'h', 'min', '页', '千米'].map(u => (
+                                                        <TouchableOpacity
+                                                            key={u}
+                                                            style={[
+                                                                { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#F5F5F5' },
+                                                                item.link_unit === u && { backgroundColor: '#007AFF' }
+                                                            ]}
+                                                            onPress={async () => {
+                                                                await updateHabitItemUnit(habit.id, item.id, u);
+                                                                // 刷新linkedItems
+                                                                if (onUpdate) onUpdate();
+                                                                setShowUnitPicker(null);
+                                                            }}
+                                                        >
+                                                            <Text style={[
+                                                                { fontSize: 12, color: '#666' },
+                                                                item.link_unit === u && { color: '#FFF', fontWeight: '600' }
+                                                            ]}>{u}</Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                    {/* 自定义单位 */}
+                                                    <TouchableOpacity
+                                                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' }}
+                                                        onPress={() => {
+                                                            Alert.prompt('自定义单位', '请输入单位名称', [
+                                                                { text: '取消', style: 'cancel' },
+                                                                {
+                                                                    text: '确定', onPress: async (text) => {
+                                                                        if (text && text.trim()) {
+                                                                            await updateHabitItemUnit(habit.id, item.id, text.trim());
+                                                                            if (onUpdate) onUpdate();
+                                                                            setShowUnitPicker(null);
+                                                                        }
+                                                                    }
+                                                                }
+                                                            ], 'plain-text', '');
+                                                        }}
+                                                    >
+                                                        <Text style={{ fontSize: 12, color: '#999' }}>+ 自定义</Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                            )}
                                         </View>
                                     ))
                                 )}
@@ -708,23 +828,24 @@ const ActionDetailModal = ({
                         onDateSelect={async (date) => {
                             if (isCreateMode) {
                                 if (createEndDate && date > createEndDate) {
-                                    setCreateEndDate(null); // Reset end date if start is later
+                                    setCreateEndDate(null);
                                 }
                                 setCreateStartDate(date);
                             } else {
-                                // Update DB directly
                                 const { updatePlanSchedule } = require('../../database');
                                 await updatePlanSchedule(habit.id, { start_date: date });
+                                // 立即更新本地状态，无需重新打开页面
+                                setLocalHabit(prev => ({ ...prev, start_date: date }));
                                 onUpdate && onUpdate();
                             }
                             setShowStartDatePicker(false);
                         }}
-                        selectedDate={isCreateMode ? createStartDate : habit?.start_date}
+                        selectedDate={isCreateMode ? createStartDate : (localHabit?.start_date || habit?.start_date)}
                         title="选择开始日期"
                     />
 
                     {/* 结束日期选择器 */}
-                    < CustomCalendarModal
+                    <CustomCalendarModal
                         visible={showEndDatePicker}
                         onClose={() => setShowEndDatePicker(false)}
                         onDateSelect={async (date) => {
@@ -735,14 +856,15 @@ const ActionDetailModal = ({
                                 }
                                 setCreateEndDate(date);
                             } else {
-                                // Update DB directly
                                 const { updatePlanSchedule } = require('../../database');
                                 await updatePlanSchedule(habit.id, { end_date: date });
+                                // 立即更新本地状态
+                                setLocalHabit(prev => ({ ...prev, end_date: date }));
                                 onUpdate && onUpdate();
                             }
                             setShowEndDatePicker(false);
                         }}
-                        selectedDate={isCreateMode ? createEndDate : habit?.end_date}
+                        selectedDate={isCreateMode ? createEndDate : (localHabit?.end_date || habit?.end_date)}
                         title="选择截止日期"
                     />
 
@@ -792,14 +914,34 @@ const ActionDetailModal = ({
                     < ContextPicker
                         visible={showContextPicker}
                         onClose={() => setShowContextPicker(false)}
-                        onSelect={(ctx) => {
+                        onSelect={async (ctx) => {
                             if (pickerMode === 'context') {
                                 // Project Mode
                                 if (isCreateMode) {
                                     setCreateParent(ctx);
                                 } else {
-                                    // Edit Mode: Update Parent Logic?
-                                    if (onUpdateParent) onUpdateParent(ctx);
+                                    // Edit Mode: Update Parent Logic
+                                    if (ctx) {
+                                        const { updatePlanParent } = require('../../database');
+                                        await updatePlanParent(habit.id, ctx.id);
+                                        // 立即更新本地状态
+                                        setLocalParent(ctx);
+                                        if (onUpdateParent) {
+                                            // Fallback to prop if provided
+                                            onUpdateParent(ctx);
+                                        } else {
+                                            // 强制覆盖 localHabit 或重新加载
+                                            setLocalHabit(prev => ({ ...prev, parent_id: ctx.id }));
+                                            if (onUpdate) onUpdate();
+                                        }
+                                    } else {
+                                        // 选择了 "无关联"
+                                        const { updatePlanParent } = require('../../database');
+                                        await updatePlanParent(habit.id, null);
+                                        setLocalHabit(prev => ({ ...prev, parent_id: null }));
+                                        setLocalParent(null);
+                                        if (onUpdate) onUpdate();
+                                    }
                                 }
                             } else {
                                 // Item Mode
@@ -817,7 +959,7 @@ const ActionDetailModal = ({
                             }
                         }}
                         mode={pickerMode}
-                        selectedId={pickerMode === 'context' ? createParent?.id : null}
+                        selectedId={pickerMode === 'context' ? (isCreateMode ? createParent?.id : (localHabit?.parent_id || habit?.parent_id)) : null}
                     />
                 </View >
             </View >

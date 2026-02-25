@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '../../database';
 import HabitItem from './HabitItem';
 import CustomCalendarModal from './CustomCalendarModal';
+import ContextPicker from './ContextPicker';
 import { calculateStreak } from '../../src/modules/Schedule/utils';
 
 const STATUS_MAP = {
@@ -46,6 +47,9 @@ const ProjectDetailModal = ({
     const [isLinkActionModalVisible, setIsLinkActionModalVisible] = useState(false);
     const [unlinkedActions, setUnlinkedActions] = useState([]);
 
+    // Custom Parent Picker State
+    const [showContextPicker, setShowContextPicker] = useState(false);
+
     useEffect(() => {
         if (project && visible) {
             loadDeepData();
@@ -57,8 +61,8 @@ const ProjectDetailModal = ({
     }, [project, visible]);
 
     const loadAllGoalsForSelection = async () => {
-        const goalsData = await getAllGoals();
-        setAllGoals(goalsData);
+        // Function no longer needed since ContextPicker fetches its own data
+        // but keeping it empty or fetching just in case
     };
 
     const loadDeepData = async () => {
@@ -123,22 +127,8 @@ const ProjectDetailModal = ({
     };
 
     const handleGoalSelect = () => {
-        if (Platform.OS === 'ios') {
-            const options = ['无关联 (个人项目)', ...allGoals.map(g => g.title), '取消'];
-            const cancelIndex = options.length - 1;
-            ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: cancelIndex, title: '归属长期目标' },
-                async (idx) => {
-                    if (idx === cancelIndex) return;
-                    let newGoalId = idx > 0 ? allGoals[idx - 1].id : null;
-                    if (newGoalId !== project.parent_id) {
-                        await updateProjectStage(project.id, newGoalId, null);
-                        project.parent_id = newGoalId;
-                        loadDeepData();
-                        onUpdate && onUpdate();
-                    }
-                }
-            );
-        }
+        // Open the custom ContextPicker in 'project' targetType mode
+        setShowContextPicker(true);
     };
 
     const handleStatusSelect = () => {
@@ -539,42 +529,57 @@ const ProjectDetailModal = ({
                 title="选择结束日期"
             />
 
-            {/* Link Action Modal - 关联现有行动选择弹窗 */}
-            <Modal visible={isLinkActionModalVisible} transparent={true} animationType="fade">
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
-                    <View style={{ backgroundColor: '#FFF', borderRadius: 16, maxHeight: '70%' }}>
-                        {/* Header */}
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' }}>
-                            <Text style={{ fontSize: 17, fontWeight: '600' }}>选择要关联的行动</Text>
-                            <TouchableOpacity onPress={() => setIsLinkActionModalVisible(false)}>
-                                <Ionicons name="close" size={24} color="#999" />
-                            </TouchableOpacity>
-                        </View>
+            {/* Context Picker for Goal/Stage Parent Selection */}
+            <ContextPicker
+                visible={showContextPicker}
+                onClose={() => setShowContextPicker(false)}
+                onSelect={async (ctx) => {
+                    if (ctx) {
+                        const newGoalId = ctx.type === 'vision' ? ctx.id : ctx.rootId;
+                        const newStageId = ctx.type === 'stage' ? ctx.id : null;
 
-                        {/* Action List */}
-                        <ScrollView style={{ padding: 16 }}>
-                            {unlinkedActions.map(action => (
-                                <TouchableOpacity
-                                    key={action.id}
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        padding: 14,
-                                        backgroundColor: '#F9F9F9',
-                                        borderRadius: 12,
-                                        marginBottom: 10
-                                    }}
-                                    onPress={() => handleLinkAction(action.id)}
-                                >
-                                    <Ionicons name="bicycle-outline" size={20} color="#007AFF" />
-                                    <Text style={{ fontSize: 15, marginLeft: 10, flex: 1 }}>{action.title}</Text>
-                                    <Ionicons name="add-circle-outline" size={22} color="#34C759" />
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                </View>
-            </Modal>
+                        if (newGoalId !== project.parent_id || newStageId !== project.stage_id) {
+                            await updateProjectStage(project.id, newGoalId, newStageId);
+                            project.parent_id = newGoalId;
+                            project.stage_id = newStageId;
+                            loadDeepData();
+                            onUpdate && onUpdate();
+                        }
+                    } else {
+                        // "无关联"
+                        if (project.parent_id || project.stage_id) {
+                            await updateProjectStage(project.id, null, null);
+                            project.parent_id = null;
+                            project.stage_id = null;
+                            loadDeepData();
+                            onUpdate && onUpdate();
+                        }
+                    }
+                }}
+                mode="context"
+                targetType="project"
+                selectedId={project.stage_id || project.parent_id}
+            />
+
+            {/* Link Action Picker */}
+            <ContextPicker
+                visible={isLinkActionModalVisible}
+                onClose={() => setIsLinkActionModalVisible(false)}
+                onSelect={(ctx) => {
+                    if (ctx && ctx.type === 'action') {
+                        handleLinkAction(ctx.id);
+                    }
+                }}
+                mode="context"
+                targetType="link_action"
+                selectedId={null}
+                onAddNew={() => {
+                    setIsLinkActionModalVisible(false);
+                    setTimeout(() => {
+                        onOpenHabit && onOpenHabit(null, project);
+                    }, 350);
+                }}
+            />
         </Modal>
     );
 };

@@ -33,7 +33,8 @@
           "photosPermission": "我们需要访问您的相册以选择物品图片。"
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-font"
     ]
   }
 }

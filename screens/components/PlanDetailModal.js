@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../database';
 import CustomCalendarModal from './CustomCalendarModal';
+import ContextPicker from './ContextPicker';
 import TaskItem from './TaskItem';
 import HabitItem from './HabitItem';
 import { getSoulAttribute, SOUL_COLORS } from '../constants';
@@ -55,6 +56,7 @@ const PlanDetailModal = ({
     // Goal Selection State
     const [goals, setGoals] = useState([]);
     const [currentGoal, setCurrentGoal] = useState(null);
+    const [showContextPicker, setShowContextPicker] = useState(false);
 
     // Logs for Heatmap
     const [logs, setLogs] = useState({});
@@ -107,26 +109,7 @@ const PlanDetailModal = ({
     };
 
     const handleGoalSelect = () => {
-        if (Platform.OS === 'ios') {
-            const options = ['无关联 (个人项目)', ...goals.map(g => g.title), '取消'];
-            const cancelIndex = options.length - 1;
-
-            ActionSheetIOS.showActionSheetWithOptions(
-                { options, cancelButtonIndex: cancelIndex, title: '选择所属长期目标' },
-                async (buttonIndex) => {
-                    if (buttonIndex === cancelIndex) return;
-                    let newGoalId = null;
-                    if (buttonIndex > 0) newGoalId = goals[buttonIndex - 1].id;
-                    if (newGoalId !== plan.parent_id) {
-                        await updateProjectStage(plan.id, newGoalId, null);
-                        setCurrentGoal(newGoalId ? goals[buttonIndex - 1] : null);
-                        onUpdate && onUpdate(plan.id, title, content, startDate, endDate, colorType);
-                    }
-                }
-            );
-        } else {
-            Alert.alert('提示', 'Android 端暂未适配长期目标选择器');
-        }
+        setShowContextPicker(true);
     };
 
     // More Options Menu
@@ -398,6 +381,35 @@ const PlanDetailModal = ({
                         onDateSelect={handleDateSelect}
                         selectedDate={targetDateField === 'start' ? startDate : endDate}
                         title={calendarTitle}
+                    />
+
+                    {/* Context Picker for Goal/Stage Parent Selection */}
+                    <ContextPicker
+                        visible={showContextPicker}
+                        onClose={() => setShowContextPicker(false)}
+                        onSelect={async (ctx) => {
+                            if (ctx) {
+                                const newGoalId = ctx.type === 'vision' ? ctx.id : ctx.rootId;
+                                const newStageId = ctx.type === 'stage' ? ctx.id : null;
+
+                                if (newGoalId !== plan.parent_id || newStageId !== plan.stage_id) {
+                                    await updateProjectStage(plan.id, newGoalId, newStageId);
+                                    // Set currentGoal just to update the UI text locally
+                                    setCurrentGoal({ title: ctx.title, id: ctx.id });
+                                    onUpdate && onUpdate(plan.id, title, content, startDate, endDate, colorType);
+                                }
+                            } else {
+                                // "无关联"
+                                if (plan.parent_id || plan.stage_id) {
+                                    await updateProjectStage(plan.id, null, null);
+                                    setCurrentGoal(null);
+                                    onUpdate && onUpdate(plan.id, title, content, startDate, endDate, colorType);
+                                }
+                            }
+                        }}
+                        mode="context"
+                        targetType="project"
+                        selectedId={plan.stage_id || plan.parent_id}
                     />
                 </View>
             </View>

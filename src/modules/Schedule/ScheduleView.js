@@ -25,6 +25,7 @@ const ScheduleView = ({
     onOpenCreateHabit,
     onOpenPlanDetail,
     onCreateAction,
+    onEventTimeUpdate,
     COLORS
 }) => {
     const {
@@ -194,33 +195,105 @@ const ScheduleView = ({
         <View style={{ flex: 1, backgroundColor: COLORS.background }}>
             {/* --- Personal Projects & Timeline --- */}
             {scheduleTab === 'project' && (
-                <View style={{ flex: 1 }}>
-                    <View style={styles.sectionCard}>
-                        <View style={styles.planSectionHeader}>
-                            <Text style={styles.planSectionTitle}>个人项目</Text>
+                <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }}>
+                    <View style={{
+                        flex: 1,
+                        backgroundColor: '#FFF',
+                        borderRadius: 36,
+                        overflow: 'hidden',
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: -4 },
+                        shadowOpacity: 0.1,
+                        shadowRadius: 12,
+                        elevation: 5,
+                    }}>
+                        <View style={[styles.planSectionHeader, { paddingTop: 14, paddingHorizontal: 28, paddingBottom: 14, marginBottom: 0 }]}>
+                            <Text style={{ fontSize: 26, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -0.5 }}>个人项目</Text>
 
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                {/* 今日按钮 */}
-                                {projectViewMode === 'timeline' && (
+                                {/* Unified View Controls Pill */}
+                                <View style={{
+                                    flexDirection: 'row',
+                                    backgroundColor: '#F0F0F5',
+                                    borderRadius: 10,
+                                    padding: 2,
+                                    marginRight: 12,
+                                }}>
+                                    {/* Main View Switcher */}
                                     <TouchableOpacity
-                                        style={[styles.viewSwitchBtn, { marginRight: 8, backgroundColor: COLORS.accent }]}
-                                        onPress={scrollToToday}
+                                        style={{
+                                            width: 28,
+                                            height: 28,
+                                            backgroundColor: '#FFF',
+                                            borderRadius: 8,
+                                            justifyContent: 'center',
+                                            alignItems: 'center',
+                                            shadowColor: '#000',
+                                            shadowOffset: { width: 0, height: 1 },
+                                            shadowOpacity: 0.08,
+                                            shadowRadius: 2,
+                                            elevation: 2,
+                                        }}
+                                        onPress={() => setProjectViewMode(prev => prev === 'timeline' ? 'list' : 'timeline')}
                                     >
-                                        <Text style={[styles.viewSwitchText, { color: '#FFF' }]}>今日</Text>
+                                        <Ionicons
+                                            name={projectViewMode === 'timeline' ? 'git-commit' : 'list'}
+                                            size={14}
+                                            color={'#333'}
+                                        />
                                     </TouchableOpacity>
-                                )}
 
+                                    {/* Contextual Action (Today) / Label */}
+                                    {projectViewMode === 'timeline' ? (
+                                        <TouchableOpacity
+                                            style={{
+                                                minWidth: 28,
+                                                height: 28,
+                                                borderRadius: 8,
+                                                justifyContent: 'center',
+                                                alignItems: 'center',
+                                                marginLeft: 2,
+                                                paddingHorizontal: 4,
+                                            }}
+                                            onPress={scrollToToday}
+                                        >
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#666' }}>今日</Text>
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View
+                                            style={{
+                                                minWidth: 28,
+                                                height: 28,
+                                                borderRadius: 8,
+                                                justifyContent: 'center',
+                                                alignItems: 'center',
+                                                marginLeft: 2,
+                                                paddingHorizontal: 4,
+                                            }}
+                                        >
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#666' }}>列表</Text>
+                                        </View>
+                                    )}
+                                </View>
+
+                                {/* Prominent Add Button */}
                                 <TouchableOpacity
-                                    style={styles.viewSwitchBtn}
-                                    onPress={() => setProjectViewMode(prev => prev === 'timeline' ? 'list' : 'timeline')}
+                                    style={{
+                                        width: 40,
+                                        height: 40,
+                                        borderRadius: 20,
+                                        backgroundColor: '#FFF',
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 6,
+                                        elevation: 2,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                    }}
+                                    onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'project')}
                                 >
-                                    <Text style={styles.viewSwitchText}>
-                                        {projectViewMode === 'timeline' ? 'Timeline' : 'List'}
-                                    </Text>
-                                </TouchableOpacity>
-
-                                <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'project')}>
-                                    <Ionicons name="add" size={24} color={COLORS.accent} />
+                                    <Ionicons name="add" size={24} color="#1C1C1E" style={{ marginLeft: 1, marginBottom: 1 }} />
                                 </TouchableOpacity>
                             </View>
                         </View>
@@ -316,46 +389,75 @@ const ScheduleView = ({
 
             {/* --- Actions Section --- */}
             {scheduleTab === 'action' && (
-                <View style={{ flex: 1 }}>
-                    <View style={styles.sectionCard}>
-                        <View style={styles.planSectionHeader}>
-                            <Text style={styles.planSectionTitle}>行动</Text>
+                <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }}>
+                    <View style={{
+                        flex: 1,
+                        backgroundColor: '#FFF',
+                        borderRadius: 36,
+                        overflow: 'hidden',
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: -4 },
+                        shadowOpacity: 0.1,
+                        shadowRadius: 12,
+                        elevation: 5,
+                    }}>
+                        <View style={[styles.planSectionHeader, { paddingTop: 14, paddingHorizontal: 28, paddingBottom: 14, marginBottom: 0 }]}>
+                            <Text style={{ fontSize: 26, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -0.5 }}>行动</Text>
 
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                {/* Main View Switcher (List <-> Calendar) */}
+                                {/* List <-> Calendar Toggle Button */}
                                 <TouchableOpacity
-                                    style={[styles.viewSwitchBtn, { marginRight: 8, width: 28, height: 28, paddingHorizontal: 0, justifyContent: 'center', alignItems: 'center' }]}
-                                    onPress={() => {
-                                        if (actionViewMode === 'list') {
-                                            setActionViewMode('calendar'); // Switch to Day view default
-                                        } else {
-                                            setActionViewMode('list');
-                                        }
+                                    style={{
+                                        width: 36,
+                                        height: 36,
+                                        backgroundColor: '#FFF',
+                                        borderRadius: 18,
+                                        justifyContent: 'center',
+                                        alignItems: 'center',
+                                        shadowColor: '#000',
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 6,
+                                        elevation: 2,
+                                        marginRight: 8,
                                     }}
+                                    onPress={() => setActionViewMode(actionViewMode === 'list' ? 'calendar' : 'list')}
                                 >
                                     <Ionicons
-                                        name={actionViewMode === 'list' ? 'calendar-outline' : 'list-outline'}
+                                        name={actionViewMode === 'list' ? 'list' : 'calendar'}
                                         size={16}
-                                        color={COLORS.accent}
+                                        color={'#1C1C1E'}
                                     />
                                 </TouchableOpacity>
 
-                                {/* Contextual Mode Switcher */}
+                                {/* Contextual Mode (Day/Week/Month/Year) Text Toggle Button */}
                                 <TouchableOpacity
-                                    style={[styles.viewSwitchBtn, { width: 28, height: 28, paddingHorizontal: 0, justifyContent: 'center', alignItems: 'center' }]}
+                                    style={{
+                                        minWidth: 36,
+                                        height: 36,
+                                        paddingHorizontal: 12,
+                                        backgroundColor: '#FFF',
+                                        borderRadius: 18,
+                                        justifyContent: 'center',
+                                        alignItems: 'center',
+                                        shadowColor: '#000',
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 6,
+                                        elevation: 2,
+                                        marginRight: 12,
+                                    }}
                                     onPress={() => {
                                         if (actionViewMode === 'list') {
-                                            // Cycle Heatmap Modes
                                             const modes = ['year', 'month', 'week'];
                                             const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
                                             setHeatmapMode(modes[nextIndex]);
                                         } else {
-                                            // Toggle Calendar Modes (Day <-> Week)
                                             setActionViewMode(prev => prev === 'calendar' ? 'week' : 'calendar');
                                         }
                                     }}
                                 >
-                                    <Text style={[styles.viewSwitchText, { fontSize: 12, fontWeight: '600' }]}>
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#1C1C1E' }}>
                                         {actionViewMode === 'list'
                                             ? (heatmapMode === 'year' ? '年' : heatmapMode === 'month' ? '月' : '周')
                                             : (actionViewMode === 'calendar' ? '日' : '周')
@@ -363,8 +465,24 @@ const ScheduleView = ({
                                     </Text>
                                 </TouchableOpacity>
 
-                                <TouchableOpacity onPress={() => onOpenCreateHabit()}>
-                                    <Ionicons name="add" size={24} color={COLORS.accent} />
+                                {/* Prominent Add Button */}
+                                <TouchableOpacity
+                                    style={{
+                                        width: 36,
+                                        height: 36,
+                                        backgroundColor: '#FFF',
+                                        borderRadius: 18,
+                                        justifyContent: 'center',
+                                        alignItems: 'center',
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 6,
+                                        elevation: 2,
+                                    }}
+                                    onPress={() => onOpenCreateHabit()}
+                                >
+                                    <Ionicons name="add" size={22} color={'#1C1C1E'} style={{ marginLeft: 1, marginBottom: 1 }} />
                                 </TouchableOpacity>
                             </View>
                         </View>
@@ -378,12 +496,13 @@ const ScheduleView = ({
 
                         {/* 日历视图 */}
                         {actionViewMode === 'calendar' && (
-                            <View style={{ flex: 1 }}>
+                            <View style={{ flex: 1, paddingHorizontal: 16 }}>
                                 <ActionCalendarView
                                     actions={unifiedActions}
                                     onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
                                     onRefresh={onRefresh}
                                     onCreateAction={onCreateAction}
+                                    onEventTimeUpdate={onEventTimeUpdate}
                                     COLORS={COLORS}
                                 />
                             </View>
@@ -481,50 +600,77 @@ const ScheduleView = ({
                                                     </TouchableOpacity>
                                                 </Swipeable>
                                             </View>
-                                        )
+                                        );
                                     })
                                 )}
                             </ScrollView>
                         )}
                     </View>
-                </View>
+                </View >
             )}
 
             {/* --- Long Term Goals (Vision) --- */}
-            {scheduleTab === 'goal' && (
-                <View style={{ flex: 1 }}>
-                    <View style={styles.sectionCard}>
-                        <View style={styles.planSectionHeader}>
-                            <Text style={styles.planSectionTitle}>长期目标</Text>
+            {
+                scheduleTab === 'goal' && (
+                    <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }}>
+                        <View style={{
+                            flex: 1,
+                            backgroundColor: '#FFF',
+                            borderRadius: 36,
+                            overflow: 'hidden',
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: -4 },
+                            shadowOpacity: 0.1,
+                            shadowRadius: 12,
+                            elevation: 5,
+                        }}>
+                            <View style={[styles.planSectionHeader, { paddingTop: 14, paddingHorizontal: 28, paddingBottom: 14, marginBottom: 0 }]}>
+                                <Text style={{ fontSize: 26, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -0.5 }}>长期目标</Text>
 
-                            <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'goal')}>
-                                <Ionicons name="add" size={24} color={COLORS.accent} />
-                            </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={{
+                                        width: 40,
+                                        height: 40,
+                                        borderRadius: 20,
+                                        backgroundColor: '#FFF',
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.05,
+                                        shadowRadius: 6,
+                                        elevation: 2,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                    }}
+                                    onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'goal')}
+                                >
+                                    <Ionicons name="add" size={24} color="#1C1C1E" style={{ marginLeft: 1, marginBottom: 1 }} />
+                                </TouchableOpacity>
+                            </View>
+                            <ScrollView
+                                style={{ flex: 1 }}
+                                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
+                                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                            >
+
+                                {plans.filter(p => p.type === 'goal').length > 0 ? (
+                                    plans.filter(p => p.type === 'goal').map(item => (
+                                        <MinimalistProjectCard
+                                            key={item.id}
+                                            item={item}
+                                            onPress={() => onOpenPlanDetail(item, 'goal')}
+                                            theme={theme}
+                                            COLORS={COLORS}
+                                        />
+                                    ))
+                                ) : (
+                                    <Text style={styles.emptyTextSmall}>暂无长期目标</Text>
+                                )}
+                            </ScrollView>
                         </View>
-                        <ScrollView
-                            style={{ flex: 1 }}
-                            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
-                            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-                        >
-
-                            {plans.filter(p => p.type === 'goal').length > 0 ? (
-                                plans.filter(p => p.type === 'goal').map(item => (
-                                    <MinimalistProjectCard
-                                        key={item.id}
-                                        item={item}
-                                        onPress={() => onOpenPlanDetail(item, 'goal')}
-                                        theme={theme}
-                                        COLORS={COLORS}
-                                    />
-                                ))
-                            ) : (
-                                <Text style={styles.emptyTextSmall}>暂无长期目标</Text>
-                            )}
-                        </ScrollView>
                     </View>
-                </View>
-            )}
-        </View>
+                )
+            }
+        </View >
     );
 };
 
