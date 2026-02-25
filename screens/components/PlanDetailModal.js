@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS, Image } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails } from '../../database';
+import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../database';
 import CustomCalendarModal from './CustomCalendarModal';
 import TaskItem from './TaskItem';
 import HabitItem from './HabitItem';
 import { getSoulAttribute, SOUL_COLORS } from '../constants';
-import CollapsibleTextEditor from './CollapsibleTextEditor';
+// CollapsibleTextEditor 已被统一想法模板替代
 import CalendarHeatmap from './CalendarHeatmap';
 
 const { width } = Dimensions.get('window');
@@ -32,6 +33,9 @@ const PlanDetailModal = ({
     onCreate,
     onUpgradeHabit
 }) => {
+    // 导航 — 用于跳转到 BioDetailScreen
+    const navigation = useNavigation();
+
     // Basic Plan State
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
@@ -55,9 +59,6 @@ const PlanDetailModal = ({
     // Logs for Heatmap
     const [logs, setLogs] = useState({});
 
-    // Collapsible Thoughts
-    const [isThoughtsExpanded, setIsThoughtsExpanded] = useState(true);
-
     const [isHistoryVisible, setIsHistoryVisible] = useState(false);
 
     useEffect(() => {
@@ -69,9 +70,6 @@ const PlanDetailModal = ({
             setColorType(plan.color_type || 'pure');
             setIsEditing(isCreateMode);
 
-            if (plan.content && plan.content.length > 0) {
-                setIsThoughtsExpanded(true);
-            }
 
             if (plan.type === 'project') {
                 loadGoals();
@@ -234,27 +232,67 @@ const PlanDetailModal = ({
                                 )}
                             </View>
 
-                            {/* Collapsible Thoughts Section (Styled like ProjectDetailModal) */}
-                            <TouchableOpacity onPress={() => setIsThoughtsExpanded(!isThoughtsExpanded)} style={styles.thoughtsContainer}>
+                            {/* 思考与规划卡片 — 点击跳转 BioDetailScreen */}
+                            <TouchableOpacity
+                                onPress={() => {
+                                    // 解析图片
+                                    let imgs = plan.images;
+                                    if (typeof imgs === 'string') {
+                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+                                    }
+                                    // 先关闭当前 Modal，避免 Modal 与导航器冲突
+                                    onClose && onClose();
+                                    // 延时导航，等 Modal 关闭动画结束后再跳转
+                                    setTimeout(() => {
+                                        navigation.navigate('BioDetail', {
+                                            bioItem: {
+                                                id: plan.id,
+                                                title: title,
+                                                content: content,
+                                                date: startDate || new Date().toISOString().split('T')[0],
+                                                images: imgs || [],
+                                            },
+                                            onSave: async (newItem) => {
+                                                // 保存标题、内容、图片到 plan
+                                                await updatePlanTitle(plan.id, newItem.title);
+                                                await updatePlanThinking(plan.id, newItem.content, newItem.images || []);
+                                                // 同步 @提及 → 关系图谱链接
+                                                await syncMentionLinks(plan.id, 'plan', newItem.content || '');
+                                                // 通知父组件刷新数据
+                                                onUpdate && onUpdate(plan.id, newItem.title, newItem.content, startDate, endDate, colorType);
+                                            },
+                                            onDelete: null, // 长期目标的删除由 PlanDetailModal 自己处理
+                                        });
+                                    }, 350);
+                                }}
+                                style={styles.thoughtsContainer}
+                            >
                                 <View style={styles.thoughtsHeader}>
                                     <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
                                     <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                    <Ionicons name={isThoughtsExpanded ? "chevron-up" : "chevron-down"} size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                    <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
-                                {isEditing ? (
-                                    <CollapsibleTextEditor
-                                        value={content}
-                                        onChangeText={setContent}
-                                        onEndEditing={handleQuickSave}
-                                        placeholder="在此记录具体的执行方案..."
-                                        minHeight={60}
-                                        style={styles.thoughtsEditor} // Need to ensure style inheritance
-                                    />
-                                ) : (
-                                    <Text style={styles.thoughtsContent} numberOfLines={isThoughtsExpanded ? undefined : 2}>
-                                        {content || '暂无详细规划...'}
-                                    </Text>
-                                )}
+                                <Text style={styles.thoughtsContent} numberOfLines={3}>
+                                    {content || '点击编辑详细规划...'}
+                                </Text>
+                                {/* 缩略图预览 */}
+                                {plan.images && (() => {
+                                    let imgs = plan.images;
+                                    if (typeof imgs === 'string') {
+                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+                                    }
+                                    return imgs && imgs.length > 0 ? (
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                            {imgs.map((img, idx) => (
+                                                <Image
+                                                    key={idx}
+                                                    source={{ uri: img }}
+                                                    style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
+                                                />
+                                            ))}
+                                        </ScrollView>
+                                    ) : null;
+                                })()}
                             </TouchableOpacity>
 
                             {/* Date Row (Redesigned) */}
@@ -350,6 +388,9 @@ const PlanDetailModal = ({
 
                     </ScrollView>
 
+                    {/* 统一想法模板编辑弹窗 */}
+                    {/* 内嵌编辑 Modal 已移除 — 现在直接导航到 BioDetailScreen */}
+
                     {/* Calendar Modal */}
                     <CustomCalendarModal
                         visible={isCalendarVisible}
@@ -366,7 +407,7 @@ const PlanDetailModal = ({
 
 const styles = StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F9F9F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },

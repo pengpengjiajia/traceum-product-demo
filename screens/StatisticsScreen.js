@@ -106,7 +106,7 @@ export default function StatisticsScreen({ navigation }) {
                 {/* 1. Overview Cards */}
                 <View style={styles.overviewGrid}>
                     <StatCard
-                        title="物品总数"
+                        title="实体总数"
                         value={data.totalItems}
                         unit="个"
                         icon="cube"
@@ -189,7 +189,7 @@ export default function StatisticsScreen({ navigation }) {
                             </View>
                         ))
                     ) : (
-                        <Text style={styles.emptyText}>日记中还没提到过物品哦</Text>
+                        <Text style={styles.emptyText}>日记中还没提到过实体哦</Text>
                     )}
                 </View>
 

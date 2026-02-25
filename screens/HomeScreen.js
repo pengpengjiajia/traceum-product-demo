@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import WishlistView from './components/WishlistView';
 // MuseumView moved to Profile screen
 // runOnJS removed - no longer using reanimated
-import { initDatabase, getCategoriesWithItems, insertCategory, insertSubCategory, updateCategoryTitle, insertItem, updateItem, deleteItem, createStack, seedDatabase, deleteCategory, moveItem, reorderItems, updateItemOrder, updateCategoryDetails } from '../database';
+import { initDatabase, getCategoriesWithItems, insertCategory, insertSubCategory, updateCategoryTitle, insertItem, updateItem, deleteItem, createStack, seedDatabase, deleteCategory, moveItem, reorderItems, updateItemOrder, updateCategoryDetails, syncMentionLinks } from '../database';
 import { useTheme } from '../context/ThemeContext';
 
 const { width } = Dimensions.get('window');
@@ -72,9 +72,8 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
         <View
             style={[
                 styles.categoryContainer,
-                { backgroundColor: colors.background },
-                // 优化主分类间距，移除之前的负边距逻辑，使用更自然的间距
-                { marginTop: index === 0 ? 0 : 24, marginBottom: 8 }
+                // Removed background color to match design (transparent/global bg)
+                { marginTop: index === 0 ? 0 : 12, marginBottom: 4 }
             ]}
             ref={ref => setRef && setRef(category.id, ref)}
         >
@@ -112,25 +111,38 @@ const CategoryBlock = React.memo(({ category, onUpdateTitle, onInteract, renderI
                 <>
                     {/* 1. Direct Items Layer: ONLY if no children (Leaf Node) */}
                     {(!category.children || category.children.length === 0) && (
-                        category.items && category.items.length > 0 ? (
-                            <FlatList
-                                data={category.items}
-                                renderItem={({ item }) => renderItemCard(item, category.id)}
-                                keyExtractor={item => item.id}
-                                horizontal={true}
-                                showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.horizontalListContainer}
-                                ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
-                                ListFooterComponent={() => (
-                                    <View style={{ marginLeft: category.items.length > 0 ? 20 : 0 }}>
-                                        {renderAddCard(category.id)}
+                        cardDimensions.isList ? (
+                            <View style={styles.listContainer}>
+                                {category.items && category.items.map((item, idx) => (
+                                    <View key={item.id}>
+                                        {renderItemCard(item, category.id)}
+                                        {idx < category.items.length - 1 && <View style={styles.listDivider} />}
                                     </View>
-                                )}
-                            />
-                        ) : (
-                            <View style={styles.horizontalListContainer}>
+                                ))}
+                                {category.items && category.items.length > 0 && <View style={styles.listDivider} />}
                                 {renderAddCard(category.id)}
                             </View>
+                        ) : (
+                            category.items && category.items.length > 0 ? (
+                                <FlatList
+                                    data={category.items}
+                                    renderItem={({ item }) => renderItemCard(item, category.id)}
+                                    keyExtractor={item => item.id}
+                                    horizontal={true}
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalListContainer}
+                                    ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
+                                    ListFooterComponent={() => (
+                                        <View style={{ marginLeft: category.items.length > 0 ? 20 : 0 }}>
+                                            {renderAddCard(category.id)}
+                                        </View>
+                                    )}
+                                />
+                            ) : (
+                                <View style={styles.horizontalListContainer}>
+                                    {renderAddCard(category.id)}
+                                </View>
+                            )
                         )
                     )}
 
@@ -171,8 +183,8 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
         borderLeftWidth: 2,
         borderLeftColor: '#E0E0E0', // Lighter color
         paddingLeft: 14,
-        marginTop: 4,
-        marginBottom: 8,
+        marginTop: 2,
+        marginBottom: 4,
     };
 
     // Calculate font size (decreasing with depth)
@@ -228,20 +240,33 @@ const SubCategoryRow = React.memo(({ subCategory, onUpdateTitle, renderItemCard,
                 <>
                     {/* 1. Direct Items: ONLY if no children */}
                     {(!subCategory.children || subCategory.children.length === 0) ? (
-                        <FlatList
-                            data={subCategory.items}
-                            renderItem={({ item }) => renderItemCard(item, subCategory.id)}
-                            keyExtractor={item => item.id}
-                            horizontal={true}
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.horizontalListContainer}
-                            ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
-                            ListFooterComponent={() => (
-                                <View style={{ marginLeft: subCategory.items.length > 0 ? 20 : 0 }}>
-                                    {renderAddCard(subCategory.id)}
-                                </View>
-                            )}
-                        />
+                        cardDimensions.isList ? (
+                            <View style={styles.listContainer}>
+                                {subCategory.items && subCategory.items.map((item, idx) => (
+                                    <View key={item.id}>
+                                        {renderItemCard(item, subCategory.id)}
+                                        {idx < subCategory.items.length - 1 && <View style={styles.listDivider} />}
+                                    </View>
+                                ))}
+                                {subCategory.items && subCategory.items.length > 0 && <View style={styles.listDivider} />}
+                                {renderAddCard(subCategory.id)}
+                            </View>
+                        ) : (
+                            <FlatList
+                                data={subCategory.items}
+                                renderItem={({ item }) => renderItemCard(item, subCategory.id)}
+                                keyExtractor={item => item.id}
+                                horizontal={true}
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.horizontalListContainer}
+                                ItemSeparatorComponent={() => <View style={{ width: cardDimensions.gap }} />}
+                                ListFooterComponent={() => (
+                                    <View style={{ marginLeft: subCategory.items.length > 0 ? 20 : 0 }}>
+                                        {renderAddCard(subCategory.id)}
+                                    </View>
+                                )}
+                            />
+                        )
                     ) : null}
 
                     {/* 2. Recursive Children (Sub-Sub-Categories) */}
@@ -400,34 +425,44 @@ export default function HomeScreen({ navigation }) {
     // 优化：缩小间距，更高效地利用显示面积
     const cardDimensions = useMemo(() => {
         const screenWidth = width;
-        const padding = 12; // 减少边距以利用更多空间
+        const padding = 20; // Correct alignment with header (was 12)
 
         switch (cardSize) {
             case 'large': // 2 columns
                 return {
                     columns: 2,
-                    gap: 10,
-                    cardWidth: (screenWidth - padding * 2 - 10) / 2,
-                    cardHeight: ((screenWidth - padding * 2 - 10) / 2) + 40,
+                    gap: 16, // Increased from 10
+                    cardWidth: (screenWidth - padding * 2 - 16) / 2,
+                    cardHeight: ((screenWidth - padding * 2 - 16) / 2) + 40,
                     titleSize: 15,
                     imageRadius: 14,
                 };
             case 'small': // 4 columns
                 return {
                     columns: 4,
-                    gap: 4,
-                    cardWidth: (screenWidth - padding * 2 - 4 * 3) / 4,
-                    cardHeight: ((screenWidth - padding * 2 - 4 * 3) / 4) + 24,
+                    gap: 8, // Increased from 4
+                    cardWidth: (screenWidth - padding * 2 - 8 * 3) / 4,
+                    cardHeight: ((screenWidth - padding * 2 - 8 * 3) / 4) + 24,
                     titleSize: 10,
                     imageRadius: 8,
+                };
+            case 'list':
+                return {
+                    columns: 1,
+                    gap: 10,
+                    cardWidth: screenWidth - padding * 2,
+                    cardHeight: 48, // Reduced from 60
+                    titleSize: 14,
+                    imageRadius: 8,
+                    isList: true,
                 };
             case 'medium': // 3 columns (default)
             default:
                 return {
                     columns: 3,
-                    gap: 6,
-                    cardWidth: (screenWidth - padding * 2 - 6 * 2) / 3,
-                    cardHeight: ((screenWidth - padding * 2 - 6 * 2) / 3) + 32,
+                    gap: 10, // Increased from 6
+                    cardWidth: (screenWidth - padding * 2 - 10 * 2) / 3,
+                    cardHeight: ((screenWidth - padding * 2 - 10 * 2) / 3) + 32,
                     titleSize: 12,
                     imageRadius: 10,
                 };
@@ -540,7 +575,7 @@ export default function HomeScreen({ navigation }) {
             // const filteredData = cleanedData.filter(cat => {
             //     const hasItems = cat.items && cat.items.length > 0;
             //     const hasChildren = cat.children && cat.children.length > 0;
-            //     const isSpecial = cat.title === '我的物品' || cat.title === '新分类' || cat.title === '新栏目';
+            //     const isSpecial = cat.title === '我的实体' || cat.title === '新分类' || cat.title === '新栏目';
             //     return hasItems || hasChildren || isSpecial;
             // });
             setCategories(cleanedData);
@@ -589,7 +624,7 @@ export default function HomeScreen({ navigation }) {
     };
 
     const handleCreateStack = async () => {
-        if (selectedItemsForStack.length < 1) return Alert.alert('提示', '请至少选择一个物品');
+        if (selectedItemsForStack.length < 1) return Alert.alert('提示', '请至少选择一个实体');
 
         const newStack = {
             id: `stack_${Date.now()}`,
@@ -767,6 +802,8 @@ export default function HomeScreen({ navigation }) {
                             updatedItem.date,
                             updatedItem.images
                         );
+                        // 同步 @提及 → 关系图谱链接
+                        await syncMentionLinks(updatedItem.id, 'category', updatedItem.content || '');
                         loadData();
                     }
                 });
@@ -797,10 +834,38 @@ export default function HomeScreen({ navigation }) {
                     {
                         width: cardDimensions.cardWidth,
                         height: cardDimensions.cardHeight,
+                        backgroundColor: '#FFF',
+                        borderRadius: 16,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        padding: 8,
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 8,
+                        elevation: 2,
+                        // List View Overrides
+                        ...(cardDimensions.isList ? {
+                            flexDirection: 'row',
+                            justifyContent: 'flex-start',
+                            padding: 8, // Reduced from 12
+                            backgroundColor: 'transparent',
+                            borderRadius: 0,
+                            shadowOpacity: 0,
+                            elevation: 0,
+                            width: '100%',
+                            marginBottom: 0,
+                            height: 48, // Reduced from 60
+                        } : {
+                            flexDirection: 'column',
+                            justifyContent: 'center',
+                            // Grid Mode: Full bleed, no padding
+                            padding: 0,
+                        }),
                     },
-                    item.isStack && styles.stackCard,
-                    !item.isStack && isFarewell && styles.cardFarewell,
-                    !item.isStack && isNeglected && styles.cardNeglected,
+                    isFarewell && styles.cardFarewell,
+                    isNeglected && styles.cardNeglected,
+                    selectedItemsForStack.includes(item.id) && { borderColor: COLORS.accent, borderWidth: 2 },
                     { opacity: draggingItem?.id === item.id ? 0 : 1 }
                 ]}
                 onLongPress={() => {
@@ -817,18 +882,10 @@ export default function HomeScreen({ navigation }) {
                                 setMoveModalVisible(true);
                                 setItemToMove(item);
                             } else if (buttonIndex === 1) {
-                                Alert.alert(
-                                    '删除物品',
-                                    `确定要删除 "${item.title}" 吗？`,
-                                    [
-                                        { text: '取消', style: 'cancel' },
-                                        {
-                                            text: '删除',
-                                            style: 'destructive',
-                                            onPress: () => handleDeleteItem(categoryId, item.id)
-                                        }
-                                    ]
-                                );
+                                Alert.alert('删除实体', `确定要删除 "${item.title}" 吗？`, [
+                                    { text: '取消', style: 'cancel' },
+                                    { text: '删除', style: 'destructive', onPress: () => handleDeleteItem(categoryId, item.id) }
+                                ]);
                             }
                         }
                     );
@@ -843,62 +900,64 @@ export default function HomeScreen({ navigation }) {
                     } else {
                         navigation.navigate('AddItem', {
                             item: item,
-                            categoryTitle: '物品详情',
+                            categoryTitle: '实体详情',
                             onSave: (newItem) => handleSaveItem(categoryId, newItem),
                             onDelete: () => handleDeleteItem(categoryId, item.id)
                         });
                     }
                 }}
             >
-                <View style={[
-                    styles.imageContainer,
-                    { borderTopLeftRadius: cardDimensions.imageRadius, borderTopRightRadius: cardDimensions.imageRadius },
-                    item.isStack && styles.stackImageContainer,
-                    !item.isStack && isFarewell && styles.imageContainerFarewell,
-                ]}>
-                    {item.isStack ? (
-                        <View style={styles.stackGrid}>
-                            {item.children?.slice(0, 4).map((child, index) => (
-                                <View key={child.id} style={styles.stackGridItem}>
-                                    {child.image ? (
-                                        <Image source={{ uri: child.image }} style={styles.stackGridImage} />
-                                    ) : (
-                                        <View style={[styles.stackGridImage, { backgroundColor: '#E0E0E0' }]} />
-                                    )}
-                                </View>
-                            ))}
-                        </View>
+                {/* Image Area */}
+                <View style={{
+                    width: cardDimensions.isList ? 36 : '100%', // Reduced from 40
+                    height: cardDimensions.isList ? 36 : cardDimensions.cardWidth,
+                    borderRadius: cardDimensions.isList ? 6 : 0, // Reset here, set specific corners below
+                    borderTopLeftRadius: cardDimensions.isList ? 6 : 16,
+                    borderTopRightRadius: cardDimensions.isList ? 6 : 16,
+                    borderBottomLeftRadius: cardDimensions.isList ? 6 : 0,
+                    borderBottomRightRadius: cardDimensions.isList ? 6 : 0,
+                    overflow: 'hidden',
+                    marginBottom: cardDimensions.isList ? 0 : 0, // No margin
+                    marginRight: cardDimensions.isList ? 12 : 0,
+                    backgroundColor: '#F7F7F7',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                }}>
+                    {item.image ? (
+                        <Image
+                            source={{ uri: item.image }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode="cover"
+                        />
                     ) : (
-                        item.image ? (
-                            <Image
-                                source={{ uri: item.image }}
-                                style={[styles.itemImage, isNeglected && { opacity: 0.7 }, isFarewell && { opacity: 0.8 }]}
-                                resizeMode="cover"
-                            />
-                        ) : (
-                            <View style={[styles.itemImage]} />
-                        )
-                    )}
-
-                    {!item.isStack && isNeglected && <View style={styles.neglectedOverlay} />}
-                    {!item.isStack && isFarewell && <View style={styles.farewellOverlay} />}
-
-                    {item.isStack && (
-                        <View style={styles.stackCountBadge}>
-                            <Text style={styles.stackCountText}>{item.children?.length || 0}</Text>
-                        </View>
+                        <Ionicons name="image-outline" size={cardDimensions.isList ? 20 : 24} color="#CCCCCC" />
                     )}
                 </View>
-                <Text
-                    style={[
-                        styles.cardTitle,
-                        { fontSize: cardDimensions.titleSize },
-                        isFarewell && styles.cardTitleFarewell
-                    ]}
-                    numberOfLines={cardSize === 'small' ? 1 : 2}
-                >
-                    {item.title}
-                </Text>
+
+                {/* Title Area */}
+                <View style={{
+                    height: cardDimensions.isList ? 'auto' : 'auto', // Auto height to fill
+                    width: cardDimensions.isList ? 'auto' : '100%',
+                    flex: cardDimensions.isList ? 1 : 0,
+                    justifyContent: 'center',
+                    paddingHorizontal: 8,
+                    paddingVertical: cardDimensions.isList ? 0 : 8, // Add padding for Grid text
+                    borderBottomLeftRadius: cardDimensions.isList ? 0 : 16,
+                    borderBottomRightRadius: cardDimensions.isList ? 0 : 16,
+                    backgroundColor: '#FFF'
+                }}>
+                    <Text
+                        numberOfLines={1}
+                        style={{
+                            fontSize: cardDimensions.titleSize,
+                            fontWeight: '700', // Bold but not extra bold
+                            color: '#1C1C1E',
+                            textAlign: 'center'
+                        }}
+                    >
+                        {item.title}
+                    </Text>
+                </View>
             </TouchableOpacity>
         );
     }, [navigation, handleSaveItem, handleDeleteItem, handleSaveStack, draggingItem, cardDimensions, cardSize]);
@@ -909,28 +968,50 @@ export default function HomeScreen({ navigation }) {
                 key="add_btn"
                 style={[
                     styles.card,
-                    styles.addCard,
                     {
                         width: cardDimensions.cardWidth,
                         height: cardDimensions.cardHeight,
+                        backgroundColor: 'transparent',
+                        borderRadius: 16,
+                        borderWidth: 1.5,
+                        borderColor: '#C7C7CC',
+                        borderStyle: 'dashed',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        ...(cardDimensions.isList ? {
+                            flexDirection: 'row',
+                            width: '100%',
+                            height: 40, // Reduced from 50
+                            borderWidth: 0, // No border in list view or custom
+                            justifyContent: 'flex-start',
+                            paddingHorizontal: 16,
+                        } : {})
                     }
                 ]}
                 onPress={() => navigation.navigate('AddItem', {
-                    categoryTitle: '新物品',
+                    categoryTitle: '新实体',
                     onSave: (newItem) => handleSaveItem(categoryId, newItem)
                 })}
             >
-                <View style={[
-                    styles.addIconContainer,
-                    {
-                        width: cardDimensions.columns === 4 ? 32 : 40,
-                        height: cardDimensions.columns === 4 ? 32 : 40,
-                        borderRadius: cardDimensions.columns === 4 ? 16 : 20,
-                    }
-                ]}>
-                    <Text style={[styles.addIcon, { fontSize: cardDimensions.columns === 4 ? 20 : 24 }]}>+</Text>
+                <View style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    backgroundColor: cardDimensions.isList ? 'rgba(0,122,255,0.1)' : '#E5E5EA',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    marginBottom: cardDimensions.isList ? 0 : 8,
+                    marginRight: cardDimensions.isList ? 12 : 0,
+                }}>
+                    <Ionicons name="add" size={20} color={cardDimensions.isList ? COLORS.accent : "#8E8E93"} />
                 </View>
-                <Text style={[styles.addText, { fontSize: cardDimensions.titleSize }]}>添加</Text>
+                <Text style={{
+                    fontSize: 14, // 12 -> 14
+                    color: cardDimensions.isList ? COLORS.accent : '#8E8E93',
+                    fontWeight: '500'
+                }}>
+                    {cardDimensions.isList ? "添加物品..." : "添加"}
+                </Text>
             </TouchableOpacity>
         );
     }, [navigation, handleSaveItem, cardDimensions]);
@@ -957,41 +1038,105 @@ export default function HomeScreen({ navigation }) {
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: COLORS.background }]}>
-            <View style={styles.header}>
-                {/* ... (keep header Top Row) ... */}
-                <View style={[styles.headerTopRow, { paddingBottom: 0 }]}>
-                    <TouchableOpacity onPress={toggleMenu} style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {/* Custom Warehouse Header */}
+            <View style={{
+                paddingHorizontal: 20,
+                paddingTop: 0,
+                paddingBottom: 0,
+                backgroundColor: 'transparent',
+            }}>
+                <View style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: 10,
+                    marginBottom: 5,
+                    paddingBottom: 8,
+                }}>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
                         <Text style={{ fontSize: 34, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -1 }}>仓库</Text>
-                    </TouchableOpacity>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        {/* Card Size Toggle */}
-                        <View style={{ flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 8, padding: 4 }}>
-                            {['large', 'medium', 'small'].map(size => (
-                                <TouchableOpacity
-                                    key={size}
-                                    onPress={() => setCardSize(size)}
-                                    style={{
-                                        paddingHorizontal: 8,
-                                        paddingVertical: 4,
-                                        borderRadius: 6,
-                                        backgroundColor: cardSize === size ? '#FFF' : 'transparent',
-                                    }}
-                                >
-                                    <Ionicons
-                                        name={size === 'large' ? 'grid-outline' : size === 'medium' ? 'apps-outline' : 'grid'}
-                                        size={16}
-                                        color={cardSize === size ? COLORS.primaryText : COLORS.secondaryText}
-                                    />
-                                </TouchableOpacity>
-                            ))}
+                    </View>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {/* View Switcher Segment */}
+                        <View style={{
+                            flexDirection: 'row',
+                            backgroundColor: '#F0F0F0',
+                            borderRadius: 12,
+                            padding: 4,
+                            marginRight: 12,
+                        }}>
+                            <TouchableOpacity
+                                onPress={() => setCardSize('large')}
+                                style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 4,
+                                    backgroundColor: cardSize === 'large' ? '#FFF' : 'transparent',
+                                    borderRadius: 8,
+                                    shadowColor: cardSize === 'large' ? "#000" : "transparent",
+                                    shadowOffset: { width: 0, height: 1 },
+                                    shadowOpacity: cardSize === 'large' ? 0.1 : 0,
+                                    shadowRadius: 2,
+                                    elevation: cardSize === 'large' ? 1 : 0,
+                                }}
+                            >
+                                <Ionicons name="scan-outline" size={20} color={cardSize === 'large' ? '#000' : '#8E8E93'} />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={() => setCardSize('medium')}
+                                style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 4,
+                                    backgroundColor: cardSize === 'medium' ? '#FFF' : 'transparent',
+                                    borderRadius: 8,
+                                    shadowColor: cardSize === 'medium' ? "#000" : "transparent",
+                                    shadowOffset: { width: 0, height: 1 },
+                                    shadowOpacity: cardSize === 'medium' ? 0.1 : 0,
+                                    shadowRadius: 2,
+                                    elevation: cardSize === 'medium' ? 1 : 0,
+                                }}
+                            >
+                                <Ionicons name="grid-outline" size={20} color={cardSize === 'medium' ? '#000' : '#8E8E93'} />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={() => setCardSize('list')}
+                                style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 4,
+                                    backgroundColor: cardSize === 'list' ? '#FFF' : 'transparent',
+                                    borderRadius: 8,
+                                    shadowColor: cardSize === 'list' ? "#000" : "transparent",
+                                    shadowOffset: { width: 0, height: 1 },
+                                    shadowOpacity: cardSize === 'list' ? 0.1 : 0,
+                                    shadowRadius: 2,
+                                    elevation: cardSize === 'list' ? 1 : 0,
+                                }}
+                            >
+                                <Ionicons name="list-outline" size={20} color={cardSize === 'list' ? '#000' : '#8E8E93'} />
+                            </TouchableOpacity>
                         </View>
-                        <TouchableOpacity style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.05)', justifyContent: 'center', alignItems: 'center' }}>
-                            <Ionicons name="search" size={22} color={COLORS.primaryText} />
+
+                        {/* Search Button */}
+                        <TouchableOpacity style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 18,
+                            backgroundColor: '#FFF',
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                            shadowColor: "#000",
+                            shadowOffset: { width: 0, height: 2 },
+                            shadowOpacity: 0.05,
+                            shadowRadius: 4,
+                            elevation: 1
+                        }}>
+                            <Ionicons name="search-outline" size={22} color="#333" />
                         </TouchableOpacity>
                     </View>
                 </View>
             </View>
-
             {/* Main Content: Inventory List with edge swipe detection */}
             <View style={{ flex: 1 }} {...drawerPanResponder.panHandlers}>
                 <FlatList
@@ -1055,7 +1200,7 @@ export default function HomeScreen({ navigation }) {
                 <View style={styles.modalContainer}>
                     <View style={styles.modalContent}>
                         <Text style={styles.modalTitle}>创建卡片堆</Text>
-                        <Text style={styles.modalSubtitle}>选择要归档的物品</Text>
+                        <Text style={styles.modalSubtitle}>选择要归档的实体</Text>
                         <FlatList
                             data={getAllItems()}
                             keyExtractor={item => item.id}
@@ -1198,19 +1343,17 @@ const styles = StyleSheet.create({
         paddingBottom: 50,
     },
     categoryContainer: {
-        borderRadius: 0,
         marginBottom: 10,
-        paddingVertical: 4,
+        paddingVertical: 0,
         paddingHorizontal: 0,
-        // Removed unnecessary styles
     },
     headerRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 20,
-        paddingVertical: 8, // Slightly reduced
-        marginBottom: 4,
+        paddingVertical: 4, // Slightly reduced
+        marginBottom: 2,
     },
     categoryTitleInput: {
         fontSize: 24,
@@ -1224,15 +1367,15 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     subCategoryContainer: {
-        marginTop: 4,
-        marginBottom: 4,
+        marginTop: 0,
+        marginBottom: 0,
     },
     subHeaderRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 6,
-        marginBottom: 4,
+        paddingVertical: 4,
+        marginBottom: 2,
         paddingRight: 20,
     },
     subHeaderSubtitleRow: {
@@ -1262,7 +1405,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     horizontalListContainer: {
-        paddingHorizontal: 12, // Reduced from 20 to match card padding
+        paddingHorizontal: 20, // Match global padding (was 12)
         paddingBottom: 0,
     },
     gridContainer: {
@@ -1285,21 +1428,20 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: COLORS.background,
     },
-    header: {
-        backgroundColor: COLORS.background, // Match page background
-        // Removed shadow to blend in
-        // ...SHADOW, 
-        zIndex: 100,
-        paddingBottom: 0,
-        // Removed border radius for seamless look
-    },
-    headerTopRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
+    // Custom Header Icons
+    headerIconBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: '#FFF',
+        justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingTop: 10,
-        marginBottom: 5, // Reduced from 15
+        marginRight: 12,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 1
     },
     headerTitle: {
         fontSize: 34,
@@ -1670,5 +1812,22 @@ const styles = StyleSheet.create({
     },
     drawerCloseBtn: {
         padding: 8,
+    },
+    listContainer: {
+        backgroundColor: '#FFF',
+        borderRadius: 16,
+        marginHorizontal: 20,
+        marginVertical: 4,
+        paddingVertical: 4,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+    },
+    listDivider: {
+        height: 1,
+        backgroundColor: '#F0F0F0',
+        marginLeft: 60, // Indent past image
     },
 });

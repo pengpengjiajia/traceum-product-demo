@@ -18,32 +18,35 @@ const INITIAL_OFFSET_X = (width - CANVAS_WIDTH) / 2;
 const INITIAL_OFFSET_Y = (height - CANVAS_HEIGHT) / 2;
 
 const NODE_COLORS = {
-    item: '#4A90E2',       // 物品 - 蓝色
-    thought: '#F5A623',    // 想法 - 橙色
-    diary: '#F5A623',      // 日记 (兼容旧数据)
-    habit: '#7ED321',      // 行动 - 绿色
-    goal: '#BD10E0',       // 长期目标 - 紫色
-    stage: '#9B59B6',      // 目标阶段 - 淡紫色
-    project: '#E74C3C',    // 个人项目 - 红色
-    concept: '#9013FE',
-    category: '#FFD700',   // 分类 - 金色
+    item: '#E07A5F',       // 外围 - 类似珊瑚红
+    category: '#E07A5F',
+    thought: '#8E9EAB',    // 想法 - 灰蓝色
+    diary: '#8E9EAB',
+    habit: '#5C8EBC',      // 核心 - Obsidian的经典蓝色
+    goal: '#5C8EBC',
+    stage: '#5C8EBC',
+    project: '#5C8EBC',
     default: '#999999'
 };
 
 const NODE_RADIUS = {
-    goal: 14,
-    category: 12,          // 分类比物品大，比目标小
-    stage: 10,
-    project: 9,
-    default: 7
+    goal: 6,
+    category: 3,
+    stage: 4,
+    project: 4,
+    habit: 4,
+    thought: 3,
+    diary: 3,
+    item: 2,
+    default: 3
 };
-const FONT_SIZE = 9;
 
 const GraphView = ({ nodes = [], links = [], onNodePress }) => {
     const { theme } = useTheme();
     const [graphData, setGraphData] = useState({ nodes: [], links: [] });
     const graphDataRef = useRef({ nodes: [], links: [] }); // Ref to access latest data in PanResponder
     const [tick, setTick] = useState(0);
+    const [showLabels, setShowLabels] = useState(false);
 
     // Sync Ref
     useEffect(() => {
@@ -57,22 +60,11 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
     // scale: The zoom level
     const scale = useRef(new Animated.Value(1)).current;
 
-    // --- Transform Compensation (Fix Center Origin) ---
-    // RN scales from center (CW/2, CH/2). We want Top-Left (0,0) origin logic.
-    // Shift = (Size / 2) * (Scale - 1)
-    // We ADD this shift to TranslateX/Y to push the logic back to Top-Left.
-    const compensateX = Animated.multiply(
-        Animated.add(scale, -1),
-        CANVAS_WIDTH / 2
-    );
-    const compensateY = Animated.multiply(
-        Animated.add(scale, -1),
-        CANVAS_HEIGHT / 2
-    );
-
     // The actual values passed to style transform
-    const translateX = Animated.add(pan.x, compensateX);
-    const translateY = Animated.add(pan.y, compensateY);
+    const translateX = pan.x;
+    const translateY = pan.y;
+
+    const AnimatedG = Animated.createAnimatedComponent(G);
 
     // Trackers for math execution
     const _pan = useRef({ x: INITIAL_OFFSET_X, y: INITIAL_OFFSET_Y });
@@ -80,12 +72,20 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
 
     useEffect(() => {
         const panListener = pan.addListener((value) => _pan.current = value);
-        const scaleListener = scale.addListener((value) => _scale.current = value.value);
+        const scaleListener = scale.addListener((value) => {
+            _scale.current = value.value;
+            // Toggle label visibility based on scale
+            if (value.value >= 1.5 && !showLabels) {
+                setShowLabels(true);
+            } else if (value.value < 1.5 && showLabels) {
+                setShowLabels(false);
+            }
+        });
         return () => {
             pan.removeAllListeners();
             scale.removeAllListeners();
         };
-    }, []);
+    }, [showLabels]);
 
     // --- D3 Simulation ---
     const simulation = useRef(null);
@@ -94,11 +94,23 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
         const simNodes = nodes.map(n => ({ ...n }));
         const simLinks = links.map(l => ({ ...l }));
 
+        const getNodeRingRadius = (type) => {
+            if (['goal', 'project', 'habit', 'stage'].includes(type)) return 0; // Very center
+            if (['thought', 'diary'].includes(type)) return 150; // Inner Ring
+            return 350; // Outer Ring
+        };
+
         simulation.current = d3.forceSimulation(simNodes)
-            .force("link", d3.forceLink(simLinks).id(d => d.id).distance(50))
-            .force("charge", d3.forceManyBody().strength(-100))
-            .force("center", d3.forceCenter(CENTER_X, CENTER_Y))
-            .force("collide", d3.forceCollide(18));
+            // Gently pull linked nodes together
+            .force("link", d3.forceLink(simLinks).id(d => d.id).distance(30).strength(0.3))
+            // Push nodes apart (weaker so it clusters organically)
+            .force("charge", d3.forceManyBody().strength(-35))
+            // Keep centered
+            .force("center", d3.forceCenter(CENTER_X, CENTER_Y).strength(0.05))
+            // Collide based on actual radius to pack tightly
+            .force("collide", d3.forceCollide(d => (NODE_RADIUS[d.type] || 3) + 2).iterations(2))
+            // Use very weak radial force so it suggests a shape but lets topology dictate the look
+            .force("radial", d3.forceRadial(d => getNodeRingRadius(d.type), CENTER_X, CENTER_Y).strength(0.08));
 
         simulation.current.on("tick", () => setTick(t => t + 1));
         setGraphData({ nodes: simNodes, links: simLinks });
@@ -311,50 +323,51 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
                     {
                         transform: [
                             { translateX: translateX },
-                            { translateY: translateY },
-                            { scale: scale }
+                            { translateY: translateY }
                         ]
                     }
                 ]}
             >
                 <Svg width={CANVAS_WIDTH} height={CANVAS_HEIGHT} style={{ overflow: 'visible' }}>
-                    {/* Links */}
-                    {graphData.links.map((link, index) => (
-                        <Line
-                            key={`link-${index}`}
-                            x1={link.source.x}
-                            y1={link.source.y}
-                            x2={link.target.x}
-                            y2={link.target.y}
-                            stroke={theme.dark ? '#555' : '#BBB'}
-                            strokeWidth={Math.max(1, 1 / _scale.current)}
-                        />
-                    ))}
-
-                    {/* Nodes */}
-                    {graphData.nodes.map((node) => (
-                        <G
-                            key={`node-${node.id}`}
-                            x={node.x}
-                            y={node.y}
-                        >
-                            <Circle
-                                r={NODE_RADIUS[node.type] || NODE_RADIUS.default}
-                                fill={NODE_COLORS[node.type] || NODE_COLORS.default}
-                                stroke="#FFF"
-                                strokeWidth="1.5"
+                    <AnimatedG style={{ transform: [{ scale: scale }] }}>
+                        {/* Links */}
+                        {graphData.links.map((link, index) => (
+                            <Line
+                                key={`link-${index}`}
+                                x1={link.source.x}
+                                y1={link.source.y}
+                                x2={link.target.x}
+                                y2={link.target.y}
+                                stroke={theme.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}
+                                strokeWidth={0.5}
                             />
-                            <SvgText
-                                y={(NODE_RADIUS[node.type] || NODE_RADIUS.default) + 10}
-                                fontSize={FONT_SIZE}
-                                fill={theme.dark ? '#EEE' : '#333'}
-                                textAnchor="middle"
-                                fontWeight="600"
+                        ))}
+
+                        {/* Nodes */}
+                        {graphData.nodes.map((node) => (
+                            <G
+                                key={`node-${node.id}`}
+                                x={node.x}
+                                y={node.y}
                             >
-                                {node.title || node.id}
-                            </SvgText>
-                        </G>
-                    ))}
+                                <Circle
+                                    r={NODE_RADIUS[node.type] || NODE_RADIUS.default}
+                                    fill={NODE_COLORS[node.type] || NODE_COLORS.default}
+                                />
+                                {showLabels && (
+                                    <SvgText
+                                        y={(NODE_RADIUS[node.type] || NODE_RADIUS.default) + 8}
+                                        fontSize={4}
+                                        fill={theme.dark ? '#AAA' : '#888'}
+                                        textAnchor="middle"
+                                        fontWeight="normal"
+                                    >
+                                        {node.title || node.id}
+                                    </SvgText>
+                                )}
+                            </G>
+                        ))}
+                    </AnimatedG>
                 </Svg>
             </Animated.View>
 

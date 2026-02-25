@@ -71,21 +71,21 @@ export default function MuseumDetailScreen({ route, navigation }) {
     const handleRestore = () => {
         Alert.alert(
             "取出档案",
-            "是否将此物品从博物馆取出，并恢复其状态？",
+            "是否将此实体从博物馆取出，并恢复其状态？",
             [
                 { text: "取消", style: "cancel" },
                 {
                     text: "恢复为使用中",
                     onPress: async () => {
                         await updateItem({ ...item, status: '正在使用' });
-                        Alert.alert("已取出", "物品已回到仓库，状态：使用中", [{ text: "好的", onPress: () => navigation.goBack() }]);
+                        Alert.alert("已取出", "实体已回到仓库，状态：使用中", [{ text: "好的", onPress: () => navigation.goBack() }]);
                     }
                 },
                 {
                     text: "恢复为冷落期",
                     onPress: async () => {
                         await updateItem({ ...item, status: '冷落期' });
-                        Alert.alert("已取出", "物品已回到仓库，状态：冷落期", [{ text: "好的", onPress: () => navigation.goBack() }]);
+                        Alert.alert("已取出", "实体已回到仓库，状态：冷落期", [{ text: "好的", onPress: () => navigation.goBack() }]);
                     }
                 }
             ]

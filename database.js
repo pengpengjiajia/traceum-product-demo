@@ -66,7 +66,10 @@ export const initDatabase = async () => {
                 updated_at INTEGER,
                 color TEXT,
                 date TEXT,     -- NEW: For timeline support
-                images TEXT    -- NEW: To support media
+                images TEXT,   -- NEW: To support media
+                type TEXT DEFAULT 'thought', -- 'thought' or 'pile'
+                parent_id TEXT, -- To link thoughts to a pile
+                is_pinned INTEGER DEFAULT 0 -- For pinning to top
             );
             CREATE TABLE IF NOT EXISTS thought_logs (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -152,11 +155,11 @@ export const initDatabase = async () => {
                 created_at INTEGER
             );
             
-            -- 习惯-物品关联表：每个习惯可以关联多个物品
+            -- 习惯-实体关联表：每个习惯可以关联多个实体
             CREATE TABLE IF NOT EXISTS habit_items (
                 id TEXT PRIMARY KEY NOT NULL,
                 habit_id TEXT NOT NULL,   -- 习惯ID (plans.id where type='habit')
-                item_id TEXT NOT NULL,    -- 物品ID (items.id)
+                item_id TEXT NOT NULL,    -- 实体ID (items.id)
                 created_at INTEGER,
                 UNIQUE(habit_id, item_id) -- 防止重复关联
             );
@@ -186,6 +189,9 @@ export const initDatabase = async () => {
 
         await addColumnIfNotExists('thoughts', 'date', 'TEXT');
         await addColumnIfNotExists('thoughts', 'images', 'TEXT');
+        await addColumnIfNotExists('thoughts', 'type', 'TEXT DEFAULT "thought"');
+        await addColumnIfNotExists('thoughts', 'parent_id', 'TEXT');
+        await addColumnIfNotExists('thoughts', 'is_pinned', 'INTEGER DEFAULT 0');
 
         // MIGRATION: Auto-migrate Diaries to Thoughts on Init if Diaries exist
         try {
@@ -285,6 +291,9 @@ export const initDatabase = async () => {
         await addColumnIfNotExists('categories', 'content', 'TEXT');
         await addColumnIfNotExists('categories', 'images', 'TEXT');
         await addColumnIfNotExists('categories', 'date', 'TEXT');
+
+        // 想法迭代系统 (Thought Iteration System)
+        await addColumnIfNotExists('thought_logs', 'title', 'TEXT'); // 迭代时归档的标题
 
         // --- Data Migration for Stages ---
         // 检查是否需要迁移：如果有 goal 但没有 stages
@@ -442,7 +451,7 @@ export const insertItem = async (categoryId, item) => {
     for (const note of bioList) {
         if (note.content) {
             const thoughtId = await insertThought(
-                note.title || '物品小记',
+                note.title || '实体小记',
                 note.content,
                 note.date || new Date().toISOString().split('T')[0],
                 note.images
@@ -469,7 +478,7 @@ export const updateItem = async (item) => {
         // If it's already a thought, it wouldn't be in this list (it would be in mentions).
         if (note.content) {
             const thoughtId = await insertThought(
-                note.title || '物品小记',
+                note.title || '实体小记',
                 note.content,
                 note.date || new Date().toISOString().split('T')[0],
                 note.images
@@ -566,7 +575,7 @@ export const seedDatabase = async () => {
         // But for specific ID, we do manual
         const catId = 'c1';
         // 'single' is default but let's be explicit
-        await db.runAsync('INSERT INTO categories (id, title, type) VALUES (?, ?, ?)', catId, '我的物品', 'single');
+        await db.runAsync('INSERT INTO categories (id, title, type) VALUES (?, ?, ?)', catId, '我的实体', 'single');
 
         await db.runAsync(
             `INSERT INTO items (id, category_id, title, status, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -597,7 +606,7 @@ export const getDiaries = async () => {
             SELECT l.source_id as diary_id, l.target_id as item_id, i.title as item_title, i.image as item_image, 'item' as type
             FROM links l
             JOIN items i ON l.target_id = i.id
-            WHERE l.source_type = 'diary' AND l.target_type = 'item'
+            WHERE l.source_type = 'diary' AND l.target_type IN ('item', 'item_manual')
         `);
 
         // 4. Get Linked Thoughts (New System)
@@ -761,13 +770,13 @@ export const getMentionsByItemId = async (itemId) => {
 };
 // --- Thought Record Functions ---
 
-export const insertThought = async (title, content, date, images = [], status = 'seed') => {
+export const insertThought = async (title, content, date, images = [], status = 'seed', type = 'thought', parentId = null) => {
     const id = Date.now().toString();
     const now = Date.now();
     const imagesJson = JSON.stringify(images);
     await db.runAsync(
-        'INSERT INTO thoughts (id, title, content, date, images, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        id, title, content, date, imagesJson, status, now, now
+        'INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        id, title, content, date, imagesJson, status, type, parentId, now, now
     );
     return id;
 };
@@ -789,34 +798,80 @@ export const updateThoughtStatus = async (id, status) => {
     );
 };
 
-export const addThoughtLog = async (thoughtId, content, date, images = []) => {
-    const id = Date.now().toString();
-    const imagesJson = JSON.stringify(images);
-    const now = Date.now();
+// 迭代归档：将当前版本的标题+内容存入 thought_logs（通用，支持 thoughts/plans/items/stages）
+export const addThoughtLog = async (entityId, title, content, date, images = []) => {
+    try {
+        const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Math.random().toString(36).substring(2) + Date.now().toString(36);
+        const imagesJson = JSON.stringify(images);
+        const now = Date.now();
 
-    await db.withTransactionAsync(async () => {
-        // 1. Insert Log
         await db.runAsync(
-            'INSERT INTO thought_logs (id, thought_id, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            id, thoughtId, content, date, imagesJson, now
+            'INSERT INTO thought_logs (id, thought_id, title, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            id, entityId, title, content, date, imagesJson, now
         );
-        // 2. Update Thought 'updated_at' and 'content' (preview latest log)
-        await db.runAsync(
-            'UPDATE thoughts SET content = ?, updated_at = ? WHERE id = ?',
-            content, now, thoughtId
-        );
-    });
-    return id;
+        return { id, thought_id: entityId, title, content, date, images, created_at: now };
+    } catch (e) {
+        console.error('addThoughtLog failed:', e);
+        return null;
+    }
 };
 
-export const getThoughts = async () => {
+export const getThoughts = async (parentId = null) => {
     try {
-        const result = await db.getAllAsync('SELECT * FROM thoughts ORDER BY updated_at DESC');
+        let query = 'SELECT * FROM thoughts';
+        let params = [];
+
+        if (parentId) {
+            query += ' WHERE parent_id = ?';
+            params.push(parentId);
+        } else {
+            // For root, get items with no parent AND piles
+            query += ' WHERE (parent_id IS NULL OR parent_id = "")';
+        }
+
+        query += ' ORDER BY updated_at DESC';
+
+        const result = await db.getAllAsync(query, params);
         return result;
     } catch (e) {
         console.error("Error getting thoughts:", e);
         return [];
     }
+};
+
+export const createThoughtPile = async (title) => {
+    const id = Date.now().toString();
+    const now = Date.now();
+    await db.runAsync(
+        'INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        id, title, 'pile', now, now
+    );
+    return id;
+};
+
+export const updateThoughtsParent = async (thoughtIds, parentId) => {
+    if (!thoughtIds || thoughtIds.length === 0) return;
+    const now = Date.now();
+    // Simple loop is safer for variable length IN clause if needed, but parameter binding works too
+    // For simplicity with expo-sqlite new runAsync:
+    const placeholders = thoughtIds.map(() => '?').join(',');
+    await db.runAsync(
+        `UPDATE thoughts SET parent_id = ?, updated_at = ? WHERE id IN (${placeholders})`,
+        parentId, now, ...thoughtIds
+    );
+};
+
+export const toggleThoughtPin = async (thoughtIds, isPinned) => {
+    if (!thoughtIds || thoughtIds.length === 0) return;
+    const now = Date.now();
+    const isPinnedInt = isPinned ? 1 : 0;
+    const placeholders = thoughtIds.map(() => '?').join(',');
+    await db.runAsync(
+        `UPDATE thoughts SET is_pinned = ?, updated_at = ? WHERE id IN (${placeholders})`,
+        isPinnedInt, now, ...thoughtIds
+    );
 };
 
 export const getThoughtLogs = async (thoughtId) => {
@@ -832,6 +887,16 @@ export const getThoughtLogs = async (thoughtId) => {
     } catch (e) {
         console.error("Error getting thought logs:", e);
         return [];
+    }
+};
+
+export const deleteThoughtLog = async (logId) => {
+    try {
+        await db.runAsync('DELETE FROM thought_logs WHERE id = ?', logId);
+        return true;
+    } catch (e) {
+        console.error("Error deleting thought log:", e);
+        return false;
     }
 };
 
@@ -857,7 +922,37 @@ export const getThought = async (id) => {
 
 export const getOrCreateNode = async (title, type = 'thought') => {
     try {
-        // Unified Logic: Everything is a Thought (or Concept Node)
+        // ==================== 实体 (item) 类型 ====================
+        if (type === 'item') {
+            // 1. 先查找已有实体
+            const existingItem = await db.getFirstAsync('SELECT * FROM items WHERE title = ?', title);
+            if (existingItem) {
+                console.log('[getOrCreateNode] Found existing item:', existingItem.id);
+                return { ...existingItem, type: 'item' };
+            }
+
+            // 2. 获取或创建"未分类"分类
+            let defaultCategory = await db.getFirstAsync("SELECT * FROM categories WHERE title = '未分类'");
+            if (!defaultCategory) {
+                const catId = Date.now().toString();
+                await db.runAsync('INSERT INTO categories (id, title, type) VALUES (?, ?, ?)', catId, '未分类', 'single');
+                defaultCategory = { id: catId };
+                console.log('[getOrCreateNode] Created default category "未分类":', catId);
+            }
+
+            // 3. 创建新实体
+            const itemId = Date.now().toString();
+            const dateStr = new Date().toISOString().split('T')[0];
+            await db.runAsync(
+                `INSERT INTO items (id, category_id, title, image, date, price, status, is_stack, biography, created_at, display_order)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                itemId, defaultCategory.id, title, null, dateStr, null, '使用中', 0, '[]', Date.now(), 0
+            );
+            console.log('[getOrCreateNode] Created new item node:', itemId);
+            return { id: itemId, title, type: 'item' };
+        }
+
+        // ==================== 想法 (thought) 类型 ====================
         // 1. Check if exists in THOUGHTS
         const existing = await db.getFirstAsync('SELECT * FROM thoughts WHERE title = ?', title);
         if (existing) {
@@ -867,8 +962,6 @@ export const getOrCreateNode = async (title, type = 'thought') => {
 
         // 2. Create if not (Insert into THOUGHTS)
         const now = Date.now();
-        // insertThought signature: (title, content, date, images)
-        // We use a default date for "Concepts" or "Nodes" created via @mention
         const dateStr = new Date().toISOString().split('T')[0];
         const id = await insertThought(title, '', dateStr, []);
         console.log('[getOrCreateNode] Created new thought node:', id);
@@ -879,26 +972,61 @@ export const getOrCreateNode = async (title, type = 'thought') => {
     }
 };
 
-
-export const getAllNodes = async () => {
+export const getAllPiles = async () => {
     try {
+        return await db.getAllAsync(
+            "SELECT * FROM thoughts WHERE type = 'pile' ORDER BY is_pinned DESC, title ASC, updated_at DESC"
+        );
+    } catch (e) {
+        console.error("Error getAllPiles:", e);
+        return [];
+    }
+};
+
+
+export const getAllNodes = async (parentId) => {
+    try {
+        let query = 'SELECT *, (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count FROM thoughts';
+        const params = [];
+
+        if (parentId !== undefined) {
+            if (parentId === null) {
+                query += ' WHERE (parent_id IS NULL OR parent_id = "")';
+            } else {
+                query += ' WHERE parent_id = ?';
+                params.push(parentId);
+            }
+        }
+
         // 1. Fetch Thoughts
-        const thoughts = await db.getAllAsync('SELECT * FROM thoughts');
-        const tNodes = thoughts.map(t => ({ ...t, type: 'thought' }));
+        const thoughts = await db.getAllAsync(query, params);
+        // Use stored type or default to 'thought'
+        const tNodes = thoughts.map(t => ({ ...t, type: t.type || 'thought' }));
 
         // 2. Fetch Diaries (Treat as Nodes)
-        const diaries = await db.getAllAsync('SELECT * FROM diaries');
-        const dNodes = diaries.map(d => ({
-            id: String(d.id),
-            title: d.title || `日记 ${d.date}`,
-            content: d.content,
-            updated_at: d.created_at, // Use creation time for sort
-            status: 'diary', // Changed from completed to diary
-            type: 'diary'
-        }));
+        // Logic: Diaries don't have parents. 
+        // If fetching ROOT (parentId === null) or ALL (parentId === undefined), include diaries.
+        // If fetching specific pile children (parentId === 'xxx'), do NOT include diaries.
+        let dNodes = [];
+        if (parentId === undefined || parentId === null) {
+            const diaries = await db.getAllAsync('SELECT * FROM diaries');
+            dNodes = diaries.map(d => ({
+                id: String(d.id),
+                title: d.title || `日记 ${d.date}`,
+                content: d.content,
+                updated_at: d.created_at, // Use creation time for sort
+                status: 'diary', // Changed from completed to diary
+                type: 'diary'
+            }));
+        }
 
         // 3. Merge and Sort
-        return [...tNodes, ...dNodes].sort((a, b) => b.updated_at - a.updated_at);
+        return [...tNodes, ...dNodes].sort((a, b) => {
+            const aPinned = a.is_pinned || 0;
+            const bPinned = b.is_pinned || 0;
+            if (aPinned !== bPinned) return bPinned - aPinned; // Pinned first
+            return b.updated_at - a.updated_at; // Then by date
+        });
     } catch (e) {
         console.error("Error getAllNodes:", e);
         return [];
@@ -908,7 +1036,7 @@ export const getAllNodes = async () => {
 export const searchNodes = async (query) => {
     try {
         if (!query) return [];
-        // UNION search: Thoughts + Items + Plans
+        // UNION search: Thoughts + Items + Plans + Stages + Categories
         // 返回 subtype 用于分类显示 (goal/project/habit)
         const sql = `
             SELECT id, title, 'thought' as type, NULL as subtype FROM thoughts WHERE title LIKE ? 
@@ -916,11 +1044,15 @@ export const searchNodes = async (query) => {
             SELECT id, title, 'item' as type, NULL as subtype FROM items WHERE title LIKE ?
             UNION
             SELECT id, title, 'plan' as type, type as subtype FROM plans WHERE title LIKE ?
+            UNION
+            SELECT id, title, 'stage' as type, NULL as subtype FROM stages WHERE title LIKE ?
+            UNION
+            SELECT id, title, 'category' as type, NULL as subtype FROM categories WHERE title LIKE ?
             ORDER BY title ASC 
             LIMIT 20
         `;
         const wildcard = `%${query}%`;
-        return await db.getAllAsync(sql, wildcard, wildcard, wildcard);
+        return await db.getAllAsync(sql, wildcard, wildcard, wildcard, wildcard, wildcard);
     } catch (e) {
         console.error("Error searchNodes:", e);
         return [];
@@ -983,7 +1115,7 @@ export const getEntityLinks = async (sourceId) => {
             SELECT i.* 
             FROM links l
             JOIN items i ON l.target_id = i.id
-            WHERE l.source_id = ? AND l.target_type = 'item'
+            WHERE l.source_id = ? AND l.target_type IN ('item', 'item_manual')
         `, sourceId);
         return result;
     } catch (e) {
@@ -1011,6 +1143,83 @@ export const deleteLink = async (sourceId, targetId, targetType) => {
         console.log(`[deleteLink] Deleted link: ${sourceId} -> ${targetId} (${targetType})`);
     } catch (e) {
         console.error("Error deleteLink:", e);
+    }
+};
+
+/**
+ * 通用 @提及 → 链接同步函数
+ * 从文本内容中提取所有 @Name，搜索匹配的实体，然后：
+ * 1. 为新增的 @提及 创建链接
+ * 2. 删除已移除的 @提及 对应的链接
+ * 
+ * @param {string} sourceId - 来源实体的 ID
+ * @param {string} sourceType - 来源实体的类型 (如 'plan', 'thought', 'stage', 'category', 'item')
+ * @param {string} content - 包含 @提及 的文本内容
+ */
+export const syncMentionLinks = async (sourceId, sourceType, content) => {
+    try {
+        if (!sourceId || !content) return;
+
+        // 1. 用正则提取所有 @Name
+        const matches = [...content.matchAll(/@([^\s@]+)/g)];
+        const currentTargets = new Map(); // key: "targetId:targetType", value: {id, type}
+
+        // 2. 逐个搜索匹配的实体
+        for (const m of matches) {
+            let name = m[1];
+            // 去除末尾的中英文标点
+            name = name.replace(/[.,;!?，。；！？]+$/, '');
+            if (!name) continue;
+
+            // 搜索所有实体类型（想法、实体、规划、阶段、分类）
+            const results = await searchNodes(name);
+            // 精确匹配标题（不区分大小写）
+            const exactMatch = results.find(r => r.title.toLowerCase() === name.toLowerCase());
+
+            if (exactMatch) {
+                // 确定实际的 targetType
+                let targetType = exactMatch.type;
+                // plan 类型统一为 'plan'（不细分 goal/project/habit）
+                if (targetType === 'plan') targetType = 'plan';
+
+                // 不允许链接自己
+                if (String(exactMatch.id) === String(sourceId)) continue;
+
+                const key = `${exactMatch.id}:${targetType}`;
+                currentTargets.set(key, { id: String(exactMatch.id), type: targetType });
+            }
+        }
+
+        // 3. 获取当前已有的链接
+        const existingLinks = await getAllLinksFromSource(sourceId);
+
+        // 4. 添加新链接（当前文本中有，数据库中没有的）
+        for (const [key, target] of currentTargets.entries()) {
+            const alreadyExists = existingLinks.some(
+                l => String(l.target_id) === target.id && l.target_type === target.type
+            );
+            if (!alreadyExists) {
+                console.log(`[syncMentionLinks] 新增链接: ${sourceId}(${sourceType}) -> ${target.id}(${target.type})`);
+                await createLink(sourceId, sourceType, target.id, target.type);
+            }
+        }
+
+        // 5. 删除过时链接（数据库中有，但当前文本中已移除的）
+        // 只管理通过 @提及 创建的链接类型，不删除层级关系链接
+        const managedTypes = ['item', 'thought', 'plan', 'stage', 'category', 'diary', 'node', 'concept'];
+        for (const link of existingLinks) {
+            if (!managedTypes.includes(link.target_type)) continue;
+
+            const key = `${link.target_id}:${link.target_type}`;
+            if (!currentTargets.has(key)) {
+                console.log(`[syncMentionLinks] 移除过时链接: ${sourceId} -> ${link.target_id}(${link.target_type})`);
+                await deleteLink(sourceId, link.target_id, link.target_type);
+            }
+        }
+
+        console.log(`[syncMentionLinks] 同步完成: ${sourceId}(${sourceType}), 当前链接数: ${currentTargets.size}`);
+    } catch (e) {
+        console.error('[syncMentionLinks] 同步失败:', e);
     }
 };
 
@@ -1094,18 +1303,18 @@ export const getPlans = async () => {
     }
 };
 
-export const insertPlan = async (type, title, content, startDate, endDate, parentId = null, targetValue = 0, colorType = 'pure', unitTemplate = null, freqType = 'daily', freqValue = null) => {
+export const insertPlan = async (type, title, content, startDate, endDate, parentId = null, targetValue = 0, colorType = 'pure', unitTemplate = null, freqType = 'daily', freqValue = null, startTime = null, endTime = null) => {
     try {
         const id = Date.now().toString();
         const now = Date.now();
         await db.runAsync(
-            'INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            id, type, title, content, 'todo', startDate, endDate, parentId, targetValue, colorType, unitTemplate, freqType, freqValue, now, now
+            'INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            id, type, title, content, 'todo', startDate, endDate, parentId, targetValue, colorType, unitTemplate, freqType, freqValue, startTime, endTime, now, now
         );
         return {
             id, type, title, content, status: 'todo', start_date: startDate, end_date: endDate,
             parent_id: parentId, target_value: targetValue, color_type: colorType, unit_template: unitTemplate,
-            frequency_type: freqType, frequency_value: freqValue,
+            frequency_type: freqType, frequency_value: freqValue, start_time: startTime, end_time: endTime,
             created_at: now, updated_at: now
         };
     } catch (e) {
@@ -1124,6 +1333,14 @@ export const updatePlanContent = async (id, content) => {
 
 export const updatePlanTitle = async (id, title) => {
     await db.runAsync('UPDATE plans SET title = ?, updated_at = ? WHERE id = ?', title, Date.now(), id);
+};
+
+export const updatePlanThinking = async (id, content, images = []) => {
+    const imagesJson = JSON.stringify(images);
+    await db.runAsync(
+        'UPDATE plans SET content = ?, images = ?, updated_at = ? WHERE id = ?',
+        content, imagesJson, Date.now(), id
+    );
 };
 
 export const updatePlanDetails = async (id, title, content, startDate, endDate) => {
@@ -1154,6 +1371,13 @@ export const updatePlanStartDate = async (id, startDate) => {
     );
 };
 
+export const updatePlanEndDate = async (id, endDate) => {
+    await db.runAsync(
+        'UPDATE plans SET end_date = ?, updated_at = ? WHERE id = ?',
+        endDate, Date.now(), id
+    );
+};
+
 export const updatePlanUnit = async (id, unit) => {
     await db.runAsync(
         'UPDATE plans SET unit_template = ?, updated_at = ? WHERE id = ?',
@@ -1177,18 +1401,19 @@ export const deletePlan = async (id) => {
 
         // 2. Cascade Delete Children (and their dependencies)
         for (const childId of childrenIds) {
-            // Delete Child's Logs/Milestones/Tasks
+            // Delete Child's Logs
             await db.runAsync('DELETE FROM habit_logs WHERE plan_id = ?', childId);
-            await db.runAsync('DELETE FROM goal_milestones WHERE plan_id = ?', childId);
-            await db.runAsync('DELETE FROM tasks WHERE project_id = ?', childId);
+            await db.runAsync('DELETE FROM plan_logs WHERE plan_id = ?', childId); // New log table
+            await db.runAsync('DELETE FROM stages WHERE plan_id = ?', childId);    // New stage table
+
             // Delete Child Plan
             await db.runAsync('DELETE FROM plans WHERE id = ?', childId);
         }
 
         // 3. Delete Current Plan's dependencies
         await db.runAsync('DELETE FROM habit_logs WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM goal_milestones WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM tasks WHERE project_id = ?', id);
+        await db.runAsync('DELETE FROM plan_logs WHERE plan_id = ?', id);
+        await db.runAsync('DELETE FROM stages WHERE plan_id = ?', id);
 
         // 4. Delete Current Plan
         await db.runAsync('DELETE FROM plans WHERE id = ?', id);
@@ -1539,81 +1764,96 @@ export const exportDataAsJSON = async () => {
         const nodes = await db.getAllAsync('SELECT * FROM nodes');
         const links = await db.getAllAsync('SELECT * FROM links');
         const habitLogs = await db.getAllAsync('SELECT * FROM habit_logs');
-        const goalMilestones = await db.getAllAsync('SELECT * FROM goal_milestones');
-
-        // 1. Collect all unique Image URIs
-        const imageUris = new Set();
-
-        items.forEach(i => {
-            if (i.image) imageUris.add(i.image);
-        });
-
-        diaries.forEach(d => {
-            if (d.images) {
-                try {
-                    const imgs = JSON.parse(d.images);
-                    if (Array.isArray(imgs)) imgs.forEach(uri => imageUris.add(uri));
-                } catch (e) { }
-            }
-        });
-
-        thoughtLogs.forEach(l => {
-            if (l.images) {
-                try {
-                    const imgs = JSON.parse(l.images);
-                    if (Array.isArray(imgs)) imgs.forEach(uri => imageUris.add(uri));
-                } catch (e) { }
-            }
-        });
-
-
-
-        // New Tables Fetch
         const itemLogs = await db.getAllAsync('SELECT * FROM item_logs');
-        const tasks = await db.getAllAsync('SELECT * FROM tasks');
         const stages = await db.getAllAsync('SELECT * FROM stages');
         const habitItems = await db.getAllAsync('SELECT * FROM habit_items');
         const planResources = await db.getAllAsync('SELECT * FROM plan_resources');
         const planLogs = await db.getAllAsync('SELECT * FROM plan_logs');
 
-        // 2. Convert Images to Base64
+        // Export Images (Base64) - Only small ones or critical ones?
+        // Actually, for a full backup, we should try to export images.
+        // But strict JSON might be too large.
+        // For now, let's keep the legacy logic of exporting images if they were stored in FileSystem.
+        // We will read all images referenced.
+        // But simplified: Just export the DB data first. The image backup logic is heavy.
+        // The previous code had `imagesBase64`. Let's keep it if possible, or simplifying it.
+        // Let's stick to the previous pattern of reading images.
+
         const imagesBase64 = {};
-        for (const uri of imageUris) {
+        // Helper to read image
+        const readImage = async (uri) => {
+            if (!uri || !uri.startsWith('file://')) return;
             try {
-                // Check if file exists/is accessible
-                const info = await FileSystem.getInfoAsync(uri);
-                if (info.exists) {
-                    const base64 = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
-                    imagesBase64[uri] = base64;
-                }
+                const base64 = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+                imagesBase64[uri] = base64;
             } catch (e) {
-                console.warn(`Failed to export image ${uri}:`, e);
+                // Ignore missing images
             }
+        };
+
+        // Collect all image URIs
+        const allImageUris = new Set();
+
+        // Items
+        items.forEach(i => { if (i.image) allImageUris.add(i.image); });
+
+        // Categories
+        categories.forEach(c => {
+            if (c.images) { try { JSON.parse(c.images).forEach(u => allImageUris.add(u)); } catch (e) { } }
+        });
+
+        // Thoughts
+        thoughts.forEach(t => {
+            if (t.images) { try { JSON.parse(t.images).forEach(u => allImageUris.add(u)); } catch (e) { } }
+        });
+
+        // Plans
+        plans.forEach(p => {
+            if (p.images) { try { JSON.parse(p.images).forEach(u => allImageUris.add(u)); } catch (e) { } }
+        });
+
+        // Stages
+        stages.forEach(s => {
+            if (s.images) { try { JSON.parse(s.images).forEach(u => allImageUris.add(u)); } catch (e) { } }
+        });
+
+        // Logs
+        planLogs.forEach(l => {
+            if (l.images) { try { JSON.parse(l.images).forEach(u => allImageUris.add(u)); } catch (e) { } }
+        });
+
+        // Diaries
+        diaries.forEach(d => {
+            if (d.images) {
+                try {
+                    const imgs = JSON.parse(d.images);
+                    if (Array.isArray(imgs)) imgs.forEach(uri => allImageUris.add(uri));
+                } catch (e) { }
+            }
+        });
+
+        // ThoughtLogs
+        thoughtLogs.forEach(l => {
+            if (l.images) {
+                try {
+                    const imgs = JSON.parse(l.images);
+                    if (Array.isArray(imgs)) imgs.forEach(uri => allImageUris.add(uri));
+                } catch (e) { }
+            }
+        });
+
+        // Read all
+        for (const uri of allImageUris) {
+            await readImage(uri);
         }
 
         const exportData = {
-            version: 2, // Bump version
+            version: 3, // Bump version
             timestamp: Date.now(),
             data: {
-                categories,
-                items,
-                diaries,
-                diaryMentions,
-                thoughts,
-                thoughtLogs,
-                plans,
-                nodes,
-                links,
-                habitLogs,
-                goalMilestones,
-                // New Tables for Complete Backup
-                itemLogs,
-                tasks,
-                stages,
-                habitItems,
-                planResources,
-                planLogs,
-                imagesBase64 // Add images blob
+                categories, items, diaries, diaryMentions, thoughts, thoughtLogs,
+                plans, nodes, links, habitLogs, itemLogs, stages, habitItems, planResources, planLogs,
+                imagesBase64
             }
         };
 
@@ -1630,9 +1870,10 @@ export const importDataFromJSON = async (jsonString) => {
         if (!parsed || !parsed.data) throw new Error("Invalid backup file");
 
         const {
-            categories, items, diaries, diaryMentions, thoughts, thoughtLogs, plans, nodes, links, habitLogs, goalMilestones,
-            itemLogs, tasks, stages, habitItems, planResources, planLogs,
-            imagesBase64
+            categories = [], items = [], diaries = [], diaryMentions = [], thoughts = [], thoughtLogs = [],
+            plans = [], nodes = [], links = [], habitLogs = [],
+            stages = [], itemLogs = [], habitItems = [], planResources = [], planLogs = [],
+            imagesBase64 = {}
         } = parsed.data;
 
         // 1. Restore Images
@@ -1662,56 +1903,42 @@ export const importDataFromJSON = async (jsonString) => {
 
         // 2. Fix DB Data with New URIs
         const fixUri = (uri) => uriReplacementMap[uri] || uri;
-
-        const fixedItems = items.map(i => ({
-            ...i,
-            image: i.image ? fixUri(i.image) : i.image
-        }));
-
-        const fixedDiaries = diaries.map(d => {
-            let newImages = d.images;
+        const fixUriList = (jsonStr) => {
+            if (!jsonStr) return jsonStr;
             try {
-                const parsed = JSON.parse(d.images);
-                if (Array.isArray(parsed)) {
-                    newImages = JSON.stringify(parsed.map(uri => fixUri(uri)));
+                const list = JSON.parse(jsonStr);
+                if (Array.isArray(list)) {
+                    return JSON.stringify(list.map(u => fixUri(u)));
                 }
             } catch (e) { }
-            return { ...d, images: newImages };
-        });
+            return jsonStr;
+        };
 
-        const fixedThoughtLogs = thoughtLogs.map(l => {
-            let newImages = l.images;
-            try {
-                const parsed = JSON.parse(l.images);
-                if (Array.isArray(parsed)) {
-                    newImages = JSON.stringify(parsed.map(uri => fixUri(uri)));
-                }
-            } catch (e) { }
-            return { ...l, images: newImages };
-        });
+        const fixedItems = items.map(i => ({ ...i, image: i.image ? fixUri(i.image) : i.image }));
+        const fixedCategories = categories.map(c => ({ ...c, images: fixUriList(c.images) }));
+        const fixedThoughts = thoughts.map(t => ({ ...t, images: fixUriList(t.images) }));
+        const fixedPlans = plans.map(p => ({ ...p, images: fixUriList(p.images) }));
+        const fixedStages = stages.map(s => ({ ...s, images: fixUriList(s.images) }));
+        const fixedPlanLogs = planLogs.map(l => ({ ...l, images: fixUriList(l.images) }));
+
+        // Diaries and ThoughtLogs might have legacy format or new format
+        // We assume new format uses 'images' column as JSON string
+        const fixedDiaries = diaries.map(d => ({ ...d, images: fixUriList(d.images) }));
+        const fixedThoughtLogs = thoughtLogs.map(l => ({ ...l, images: fixUriList(l.images) }));
 
 
         await db.withTransactionAsync(async () => {
             // 3. Clear existing data
-            await db.runAsync('DELETE FROM categories');
-            await db.runAsync('DELETE FROM items');
-            await db.runAsync('DELETE FROM diaries');
-            await db.runAsync('DELETE FROM diary_mentions');
-            await db.runAsync('DELETE FROM thoughts');
-            await db.runAsync('DELETE FROM thought_logs');
-            await db.runAsync('DELETE FROM plans');
-            await db.runAsync('DELETE FROM nodes');
-            await db.runAsync('DELETE FROM links');
-            await db.runAsync('DELETE FROM habit_logs');
-            await db.runAsync('DELETE FROM goal_milestones');
+            const tables = [
+                'categories', 'items', 'diaries', 'diary_mentions', 'thoughts', 'thought_logs',
+                'plans', 'nodes', 'links', 'habit_logs',
+                'stages', 'item_logs', 'habit_items', 'plan_resources', 'plan_logs',
+                'goal_milestones', 'tasks' // Clear old tables if they exist to be clean, though they might not
+            ];
 
-            // Clear New Tables
-            await db.runAsync('DELETE FROM item_logs');
-            await db.runAsync('DELETE FROM tasks');
-            await db.runAsync('DELETE FROM stages');
-            await db.runAsync('DELETE FROM habit_items');
-            await db.runAsync('DELETE FROM plan_resources');
-            await db.runAsync('DELETE FROM plan_logs');
+            for (const table of tables) {
+                try { await db.runAsync(`DELETE FROM ${table}`); } catch (e) { }
+            }
 
             // 确保 plans 表包含新字段
             await addColumnIfNotExists('plans', 'date', 'TEXT');
@@ -1720,6 +1947,7 @@ export const importDataFromJSON = async (jsonString) => {
             // 4. Insert new data
             const insertBatch = async (table, rows) => {
                 if (!rows || rows.length === 0) return;
+                // Dynamically build insert statement based on keys of the first row
                 const columns = Object.keys(rows[0]);
                 const placeholders = `(${columns.map(() => '?').join(', ')})`;
                 const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${placeholders}`;
@@ -1729,25 +1957,21 @@ export const importDataFromJSON = async (jsonString) => {
                 }
             };
 
-            await insertBatch('categories', categories);
+            await insertBatch('categories', fixedCategories);
             await insertBatch('items', fixedItems);
             await insertBatch('diaries', fixedDiaries);
             await insertBatch('diary_mentions', diaryMentions);
-            await insertBatch('thoughts', thoughts);
+            await insertBatch('thoughts', fixedThoughts);
             await insertBatch('thought_logs', fixedThoughtLogs);
-            await insertBatch('plans', plans);
+            await insertBatch('plans', fixedPlans);
             await insertBatch('nodes', nodes);
             await insertBatch('links', links);
             await insertBatch('habit_logs', habitLogs);
-            await insertBatch('goal_milestones', goalMilestones);
-
-            // Insert New Tables
+            await insertBatch('stages', fixedStages);
             await insertBatch('item_logs', itemLogs);
-            await insertBatch('tasks', tasks);
-            await insertBatch('stages', stages);
             await insertBatch('habit_items', habitItems);
             await insertBatch('plan_resources', planResources);
-            await insertBatch('plan_logs', planLogs);
+            await insertBatch('plan_logs', fixedPlanLogs);
         });
 
         return true;
@@ -1783,7 +2007,7 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
             await addPlanLog(habit.parent_id, `✅ 习惯打卡: ${habit.title}${valueStr}`, date, [], 'system');
         }
 
-        // 自动为关联物品记录一次使用
+        // 自动为关联实体记录一次使用
         await recordItemUseFromHabit(planId, date);
 
         return true;
@@ -2150,7 +2374,7 @@ export const getGraphData = async () => {
 
 /**
  * 获取单个节点及其所有关联的节点（递归展开整个连接网络）
- * 包含：links表、计划层级（Goal→Stage→Project→Action）、习惯-物品关联
+ * 包含：links表、计划层级（Goal→Stage→Project→Action）、习惯-实体关联
  * @param {string} nodeId - 中心节点ID
  * @param {string} nodeType - 节点类型 ('thought', 'item', 'habit', 'goal', 'project')
  * @returns {Object} { nodes: [], links: [] }
@@ -2203,7 +2427,7 @@ export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
             }
         });
 
-        // 来源D: 习惯-物品关联 (habit_items)
+        // 来源D: 习惯-实体关联 (habit_items)
         const habitItems = await db.getAllAsync('SELECT habit_id, item_id FROM habit_items');
         habitItems.forEach(hi => addEdge(hi.habit_id, hi.item_id));
 
@@ -2215,7 +2439,7 @@ export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
             }
         });
 
-        // 来源F: 物品-分类关联 (Category -> Item)
+        // 来源F: 实体-分类关联 (Category -> Item)
         // We need all items' category_id
         const itemsWithCat = await db.getAllAsync('SELECT id, category_id FROM items');
         itemsWithCat.forEach(i => {
@@ -2331,12 +2555,12 @@ export const getNodeWithConnections = async (nodeId, nodeType = 'thought') => {
     }
 };
 
-// --- 习惯-物品关联函数 ---
+// --- 习惯-实体关联函数 ---
 
 /**
- * 将物品关联到习惯
+ * 将实体关联到习惯
  * @param {string} habitId - 习惯ID
- * @param {string} itemId - 物品ID
+ * @param {string} itemId - 实体ID
  */
 export const linkHabitToItem = async (habitId, itemId) => {
     try {
@@ -2354,7 +2578,7 @@ export const linkHabitToItem = async (habitId, itemId) => {
 };
 
 /**
- * 解除习惯与物品的关联
+ * 解除习惯与实体的关联
  */
 export const unlinkHabitFromItem = async (habitId, itemId) => {
     try {
@@ -2370,9 +2594,9 @@ export const unlinkHabitFromItem = async (habitId, itemId) => {
 };
 
 /**
- * 获取习惯关联的所有物品
+ * 获取习惯关联的所有实体
  * @param {string} habitId - 习惯ID
- * @returns {Promise<Array>} 关联的物品列表（含物品详情）
+ * @returns {Promise<Array>} 关联的实体列表（含实体详情）
  */
 export const getHabitLinkedItems = async (habitId) => {
     try {
@@ -2445,16 +2669,16 @@ export const migrateThoughtToDiary = async (id, title, content, date, images = [
 };
 
 /**
- * 打卡时为关联物品记录一次使用（自动调用）
+ * 打卡时为关联实体记录一次使用（自动调用）
  * @param {string} habitId - 习惯ID
  * @param {string} date - 打卡日期
  */
 export const recordItemUseFromHabit = async (habitId, date) => {
     try {
-        // 1. 获取习惯关联的所有物品
+        // 1. 获取习惯关联的所有实体
         const linkedItems = await getHabitLinkedItems(habitId);
 
-        // 2. 为每个物品插入一条使用记录
+        // 2. 为每个实体插入一条使用记录
         for (const item of linkedItems) {
             const logId = 'il_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
             const now = Date.now();
@@ -2565,8 +2789,40 @@ export const deleteEntity = async (table, id) => {
 
         await db.runAsync(`DELETE FROM ${table} WHERE id = ?`, id);
         return true;
+
     } catch (e) {
         console.error(`deleteEntity failed (${table}, ${id}):`, e);
+        return false;
+    }
+};
+
+export const updatePlanSchedule = async (id, scheduleData) => {
+    try {
+        const {
+            start_time, end_time,
+            frequency_type, frequency_value,
+            start_date, end_date
+        } = scheduleData;
+
+        // If it's an interval type, calculate next due date based on logic? 
+        // For now, we just save the rules. The system (unifiedActions) calculates visibility.
+
+        await db.runAsync(
+            `UPDATE plans SET 
+                start_time = ?, end_time = ?,
+                frequency_type = ?, frequency_value = ?,
+                start_date = ?, end_date = ?,
+                updated_at = ?
+            WHERE id = ?`,
+            start_time || null, end_time || null,
+            frequency_type || 'daily', frequency_value || null,
+            start_date || null, end_date || null,
+            Date.now(),
+            id
+        );
+        return true;
+    } catch (e) {
+        console.error("updatePlanSchedule failed:", e);
         return false;
     }
 };

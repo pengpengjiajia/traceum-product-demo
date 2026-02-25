@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image, KeyboardAvoidingView, SafeAreaView } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent } from '../../database';
+import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '../../database';
 import HabitItem from './HabitItem';
 import CustomCalendarModal from './CustomCalendarModal';
 import { calculateStreak } from '../../src/modules/Schedule/utils';
@@ -24,6 +24,9 @@ const ProjectDetailModal = ({
     onAddHabit,
     onEditProject // 新增：使用 BioDetailScreen 编辑项目的回调
 }) => {
+    // 导航 — 用于跳转到 BioDetailScreen
+    const navigation = useNavigation();
+
     // State
     const [actions, setActions] = useState([]);
     const [goal, setGoal] = useState(null);
@@ -31,13 +34,6 @@ const ProjectDetailModal = ({
     const [stats, setStats] = useState({ total: 0, completed: 0, percent: 0 });
     const [allGoals, setAllGoals] = useState([]);
     const [isExpanded, setIsExpanded] = useState(false); // For Thoughts
-
-    // Project Editing State (项目编辑) - 内嵌想法模板
-    const [isEditingProject, setIsEditingProject] = useState(false);
-    const [editTitle, setEditTitle] = useState('');
-    const [editImages, setEditImages] = useState([]);
-    const [editDate, setEditDate] = useState('');
-    const [editContent, setEditContent] = useState('');
 
     // Date Editing State (日期编辑)
     const [isEditingStartDate, setIsEditingStartDate] = useState(false);
@@ -261,20 +257,7 @@ const ProjectDetailModal = ({
             console.log('[handleSaveStartDate] Saving:', dateStr);
             setLocalStartDate(dateStr);
             setIsEditingStartDate(false);
-            await updatePlanDetails(project.id, project.title, project.content, dateStr, project.images); // Pass images
-            // Note: Also update start_date specifically if needed, but we assume updatePlanDate handles it or we call it
-            // For now, we rely on parent update or updatePlanDetails handling 'date' column which we might use as start_date equivalent?
-            // Actually, we should call updatePlanStartDate explicitly to be safe for schedule logic
-            // But updatePlanDetails updates 'date' column.
-            // Let's assume onUpdate refresh will handle it if we updated DB correctly.
-            // But wait, updatePlanDetails only updates 'date' column. 'start_date' column is separate?
-            // Yes. So we should update start_date too.
-            // We need to import updatePlanStartDate if not imported.
-            // It is NOT imported in this file. 
-            // We should rely on onUpdate to refresh, but we need to ensure DB is updated.
-            // Let's rely on updatePlanDetails updating the 'date' field which we treat as primary for Thought view, 
-            // but for Schedule view, 'start_date' is key.
-            // I'll leave this for now as user asked for "Thoughtification".
+            await updatePlanStartDate(project.id, dateStr);
             onUpdate && onUpdate();
         } catch (error) {
             console.error('[handleSaveStartDate] Error:', error);
@@ -282,12 +265,15 @@ const ProjectDetailModal = ({
     };
 
     const handleSaveEndDate = async (dateStr) => {
-        // Similar logic
         if (!project) return;
-        setLocalEndDate(dateStr);
-        setIsEditingEndDate(false);
-        // We don't have updatePlanEndDate imported.
-        onUpdate && onUpdate();
+        try {
+            setLocalEndDate(dateStr);
+            setIsEditingEndDate(false);
+            await updatePlanEndDate(project.id, dateStr);
+            onUpdate && onUpdate();
+        } catch (error) {
+            console.error('[handleSaveEndDate] Error:', error);
+        }
     };
 
     // 添加行动（新建或关联现有）
@@ -390,20 +376,37 @@ const ProjectDetailModal = ({
                                 )}
                             </View>
 
-                            {/* Collapsible Thoughts - 点击打开内嵌编辑弹窗 */}
+                            {/* Collapsible Thoughts - 点击跳转 BioDetailScreen */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    // 使用内嵌弹窗编辑，而非导航跳转
-                                    setEditTitle(project.title);
-                                    setEditContent(project.content || '');
-                                    setEditDate(project.start_date || new Date().toISOString().split('T')[0]);
                                     // 解析图片
                                     let imgs = project.images;
                                     if (typeof imgs === 'string') {
                                         try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
                                     }
-                                    setEditImages(imgs || []);
-                                    setIsEditingProject(true);
+                                    // 先关闭当前 Modal，避免 Modal 与导航器冲突
+                                    onClose && onClose();
+                                    // 延时导航，等 Modal 关闭动画结束后再跳转
+                                    setTimeout(() => {
+                                        navigation.navigate('BioDetail', {
+                                            bioItem: {
+                                                id: project.id,
+                                                title: project.title,
+                                                content: project.content || '',
+                                                date: project.start_date || new Date().toISOString().split('T')[0],
+                                                images: imgs || [],
+                                            },
+                                            onSave: async (newItem) => {
+                                                // 保存标题、内容、图片到 project
+                                                await updatePlanTitle(project.id, newItem.title);
+                                                await updatePlanThinking(project.id, newItem.content, newItem.images || []);
+                                                // 同步 @提及 → 关系图谱链接
+                                                await syncMentionLinks(project.id, 'plan', newItem.content || '');
+                                                onUpdate && onUpdate();
+                                            },
+                                            onDelete: null,
+                                        });
+                                    }, 350);
                                 }}
                                 style={styles.thoughtsContainer}
                             >
@@ -516,133 +519,7 @@ const ProjectDetailModal = ({
             </View>
 
             {/* 内嵌想法模板编辑弹窗 (Nested Thought Template Edit Modal) */}
-            <Modal visible={isEditingProject} transparent={false} animationType="slide">
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                    style={{ flex: 1, backgroundColor: '#FFF' }}
-                >
-                    <SafeAreaView style={{ flex: 1 }}>
-                        {/* Header */}
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' }}>
-                            <TouchableOpacity onPress={() => setIsEditingProject(false)}>
-                                <Text style={{ fontSize: 17, color: '#333' }}>取消</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={async () => {
-                                // 保存更改
-                                await updatePlanDetails(project.id, editTitle, editContent, editDate, editImages);
-                                setIsEditingProject(false);
-                                // 更新本地状态以反映更改
-                                setLocalStartDate(editDate);
-                                onUpdate && onUpdate();
-                            }}>
-                                <Text style={{ fontSize: 17, color: '#D4B08C', fontWeight: '600' }}>发布</Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Content Area */}
-                        <ScrollView style={{ flex: 1, paddingHorizontal: 20 }} keyboardShouldPersistTaps="handled">
-                            <View style={{ height: 20 }} />
-
-                            {/* Title with Placeholder */}
-                            <TextInput
-                                style={{ fontSize: 24, fontWeight: 'bold', color: '#1C1C1E', marginBottom: 16 }}
-                                value={editTitle}
-                                onChangeText={setEditTitle}
-                                placeholder="标题"
-                                placeholderTextColor="#CCC"
-                            />
-
-                            {/* Content */}
-                            <TextInput
-                                style={{ fontSize: 17, lineHeight: 28, color: '#333', minHeight: 150 }}
-                                value={editContent}
-                                onChangeText={setEditContent}
-                                placeholder="写点什么... (可用 @ 关联)"
-                                placeholderTextColor="#999"
-                                multiline={true}
-                                textAlignVertical="top"
-                            />
-
-                            {/* Image Grid Display */}
-                            {editImages.length > 0 && (
-                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 20 }}>
-                                    {editImages.map((img, idx) => (
-                                        <View key={idx} style={{ marginBottom: 10, marginRight: 10, position: 'relative' }}>
-                                            <Image source={{ uri: img }} style={{ width: (Dimensions.get('window').width - 60) / 3, height: (Dimensions.get('window').width - 60) / 3, borderRadius: 8, backgroundColor: '#F2F2F7' }} />
-                                            <TouchableOpacity
-                                                onPress={() => setEditImages(prev => prev.filter((_, i) => i !== idx))}
-                                                style={{ position: 'absolute', top: -6, right: -6, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, width: 20, height: 20, justifyContent: 'center', alignItems: 'center' }}
-                                            >
-                                                <Ionicons name="close" size={12} color="#FFF" />
-                                            </TouchableOpacity>
-                                        </View>
-                                    ))}
-                                </View>
-                            )}
-
-                            <View style={{ height: 100 }} />
-                        </ScrollView>
-
-                        {/* Bottom Toolbar */}
-                        <View style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            paddingHorizontal: 16,
-                            paddingVertical: 12,
-                            borderTopWidth: 0.5,
-                            borderTopColor: '#F0F0F0',
-                            backgroundColor: '#FFF'
-                        }}>
-                            {/* Image Picker Button */}
-                            <TouchableOpacity
-                                onPress={async () => {
-                                    if (editImages.length >= 20) {
-                                        Alert.alert('提示', '最多上传20张图片');
-                                        return;
-                                    }
-                                    const result = await ImagePicker.launchImageLibraryAsync({
-                                        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                                        allowsMultipleSelection: true,
-                                        quality: 1,
-                                        selectionLimit: 20 - editImages.length,
-                                    });
-                                    if (!result.canceled) {
-                                        const newUris = result.assets.map(a => a.uri);
-                                        setEditImages(prev => [...prev, ...newUris]);
-                                    }
-                                }}
-                                style={{ marginRight: 24 }}
-                            >
-                                <Ionicons name="image-outline" size={24} color="#666" />
-                            </TouchableOpacity>
-
-                            {/* Date Picker Button */}
-                            <TouchableOpacity
-                                onPress={() => {
-                                    Alert.prompt('修改日期', '输入日期 (YYYY-MM-DD)', [
-                                        { text: '取消', style: 'cancel' },
-                                        { text: '确定', onPress: (text) => text && setEditDate(text) }
-                                    ], 'plain-text', editDate);
-                                }}
-                                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 24 }}
-                            >
-                                <Ionicons name="calendar-outline" size={16} color="#666" />
-                                <Text style={{ marginLeft: 6, fontSize: 13, color: '#666', fontWeight: '500' }}>
-                                    {editDate === new Date().toISOString().split('T')[0] ? '今天' : editDate.slice(5)}
-                                </Text>
-                            </TouchableOpacity>
-
-
-
-                            {/* Link Button (Placeholder for now) */}
-                            <TouchableOpacity style={{ marginRight: 24 }}>
-                                <Ionicons name="git-branch-outline" size={24} color="#C7C7CC" />
-                            </TouchableOpacity>
-                        </View>
-
-                    </SafeAreaView>
-                </KeyboardAvoidingView>
-            </Modal>
+            {/* 内嵌编辑 Modal 已移除 — 现在直接导航到 BioDetailScreen */}
 
             {/* Start Date Calendar Modal */}
             <CustomCalendarModal
@@ -704,7 +581,7 @@ const ProjectDetailModal = ({
 
 const styles = StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F9F9F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
@@ -743,7 +620,7 @@ const styles = StyleSheet.create({
     // Date Section
     dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
     iconBox: { width: 36, height: 36, backgroundColor: '#F2F2F7', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-    dateTextMain: { fontSize: 15, color: '#333', fontWeight: '600', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }, // Monospace for dates alignment
+    dateTextMain: { fontSize: 15, color: '#333', fontWeight: '600' }, // Standard font
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: { fontSize: 12, fontWeight: '700' },
 

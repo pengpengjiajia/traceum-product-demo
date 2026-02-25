@@ -54,10 +54,10 @@ export default function MuseumScreen({ navigation }) {
         }
     };
 
-    // 当前展示的物品
+    // 当前展示的实体
     const currentItems = activeZone === ZONES.DUSTY ? dustyItems : farewellItems;
 
-    // 渲染单个物品卡片
+    // 渲染单个实体卡片
     const renderItem = ({ item }) => {
         const isFarewell = item.status === '告别';
 
@@ -71,7 +71,7 @@ export default function MuseumScreen({ navigation }) {
                         source={{ uri: item.image }}
                         style={[
                             styles.itemImage,
-                            isFarewell && styles.farewellImage // 告别物品添加复古效果
+                            isFarewell && styles.farewellImage // 告别实体添加复古效果
                         ]}
                     />
                 ) : (
@@ -116,12 +116,12 @@ export default function MuseumScreen({ navigation }) {
                     color={theme.colors.secondaryText}
                 />
                 <Text style={[styles.emptyText, { color: theme.colors.secondaryText }]}>
-                    {isDustyZone ? '这里空空如也...' : '还没有告别的物品'}
+                    {isDustyZone ? '这里空空如也...' : '还没有告别的实体'}
                 </Text>
                 <Text style={[styles.emptySubText, { color: theme.colors.secondaryText }]}>
                     {isDustyZone
-                        ? '暂时被遗忘的物品会出现在这里'
-                        : '完成使命的物品将永久珍藏于此'
+                        ? '暂时被遗忘的实体会出现在这里'
+                        : '完成使命的实体将永久珍藏于此'
                     }
                 </Text>
             </View>
@@ -180,12 +180,12 @@ export default function MuseumScreen({ navigation }) {
                 {/* 分区描述 */}
                 <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
                     {activeZone === ZONES.DUSTY
-                        ? '暂时被遗忘的物品，等待重拾'
-                        : '完成使命的物品，永久珍藏的回忆'
+                        ? '暂时被遗忘的实体，等待重拾'
+                        : '完成使命的实体，永久珍藏的回忆'
                     }
                 </Text>
 
-                {/* 物品列表 */}
+                {/* 实体列表 */}
                 {currentItems.length === 0 ? (
                     renderEmpty()
                 ) : (
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
         marginVertical: 12,
         fontStyle: 'italic',
     },
-    // 物品卡片
+    // 实体卡片
     itemGrid: {
         width: ITEM_WIDTH,
         height: ITEM_WIDTH * 1.2,

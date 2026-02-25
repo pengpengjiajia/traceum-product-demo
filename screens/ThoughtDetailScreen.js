@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, ScrollView, SafeAreaView, Alert, Dimensions, KeyboardAvoidingView, Platform, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { getThoughtLogs, addThoughtLog, updateThoughtStatus, deleteThought, getThought } from '../database';
+import { getThoughtLogs, addThoughtLog, updateThoughtStatus, deleteThought, getThought, insertPlan } from '../database';
 
 const { width } = Dimensions.get('window');
 
@@ -35,6 +35,15 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     const [selectedImages, setSelectedImages] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    // Action Mode State
+    const { mode, initialTime, initialDate, onSave } = route.params || {};
+    const [actionDuration, setActionDuration] = useState(30); // minutes
+    const [actionStartTime, setActionStartTime] = useState(initialTime || '09:00');
+
+    useEffect(() => {
+        if (initialTime) setActionStartTime(initialTime);
+    }, [initialTime]);
+
     const loadData = useCallback(async () => {
         if (thoughtId) {
             const t = await getThought(thoughtId);
@@ -52,6 +61,44 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     const handleSend = async () => {
         if (!inputText.trim() && selectedImages.length === 0) return;
 
+        if (mode === 'action') {
+            // Create One-Time Action (Plan)
+            try {
+                const startDateStr = initialDate || new Date().toISOString().split('T')[0];
+                const startDateTimeStr = `${startDateStr}T${actionStartTime}:00`;
+                const startObj = new Date(startDateTimeStr);
+
+                // Calculate End Time
+                const endObj = new Date(startObj.getTime() + actionDuration * 60000);
+                const endDateStr = endObj.toISOString().split('T')[0];
+                const endTimeStr = endObj.toTimeString().slice(0, 5); // HH:mm
+
+                await insertPlan(
+                    'habit', // type
+                    inputText, // title
+                    '', // content (optional, maybe use for notes?)
+                    startDateStr, // startDate
+                    endDateStr, // endDate
+                    null, // parentId
+                    0, // targetValue
+                    'pure', // colorType
+                    null, // unitTemplate
+                    'one_time', // freqType
+                    null, // freqValue
+                    actionStartTime, // startTime
+                    endTimeStr // endTime
+                );
+
+                if (onSave) onSave();
+                navigation.goBack();
+            } catch (error) {
+                console.error("Failed to create action:", error);
+                Alert.alert("Error", "Could not create action.");
+            }
+            return;
+        }
+
+        // Default: Add Thought Log
         await addThoughtLog(thoughtId, inputText, new Date().toISOString().split('T')[0], selectedImages);
         setInputText('');
         setSelectedImages([]);
@@ -174,6 +221,28 @@ export default function ThoughtDetailScreen({ route, navigation }) {
                 keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
                 style={styles.inputWrapper}
             >
+                {/* Action Mode Settings */}
+                {mode === 'action' && (
+                    <View style={styles.actionSettingsContainer}>
+                        <View style={styles.actionSettingItem}>
+                            <Ionicons name="time-outline" size={16} color={COLORS.secondaryText} />
+                            <Text style={styles.actionSettingLabel}>开始: {actionStartTime}</Text>
+                            {/* Ideally add a TimePicker trigger here */}
+                        </View>
+                        <View style={styles.actionSettingItem}>
+                            <Ionicons name="hourglass-outline" size={16} color={COLORS.secondaryText} />
+                            <Text style={styles.actionSettingLabel}>时长: {actionDuration}分钟</Text>
+                            <View style={{ flexDirection: 'row', marginLeft: 8 }}>
+                                <TouchableOpacity onPress={() => setActionDuration(Math.max(5, actionDuration - 5))} style={styles.durationBtn}>
+                                    <Text style={styles.durationBtnText}>-</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity onPress={() => setActionDuration(actionDuration + 5)} style={styles.durationBtn}>
+                                    <Text style={styles.durationBtnText}>+</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                )}
                 {selectedImages.length > 0 && (
                     <ScrollView horizontal style={styles.imagePreviewContainer}>
                         {selectedImages.map((img, index) => (
@@ -193,7 +262,7 @@ export default function ThoughtDetailScreen({ route, navigation }) {
                     </TouchableOpacity>
                     <TextInput
                         style={styles.input}
-                        placeholder="记录新的想法..."
+                        placeholder={mode === 'action' ? "输入行动名称..." : "记录新的想法..."}
                         placeholderTextColor="#A0A0A0"
                         value={inputText}
                         onChangeText={setInputText}
@@ -386,4 +455,40 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
+    actionSettingsContainer: {
+        flexDirection: 'row',
+        paddingHorizontal: 16,
+        paddingTop: 10,
+        paddingBottom: 4,
+        gap: 16
+    },
+    actionSettingItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#F2F2F7',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8
+    },
+    actionSettingLabel: {
+        fontSize: 13,
+        color: COLORS.primaryText,
+        marginLeft: 6
+    },
+    durationBtn: {
+        backgroundColor: '#FFF',
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginLeft: 4,
+        borderWidth: 1,
+        borderColor: '#DDD'
+    },
+    durationBtnText: {
+        fontSize: 12,
+        color: '#666',
+        lineHeight: 14
+    }
 });

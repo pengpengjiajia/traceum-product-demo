@@ -3,7 +3,7 @@
  * 
  * 功能特性：
  * 1. @提及触发 - 输入 @ 后开始搜索建议
- * 2. 分类建议 - 按想法/物品/目标/项目/行动分类显示
+ * 2. 分类建议 - 按想法/实体/目标/项目/行动分类显示
  * 3. Smart Backspace - 删除 @链接 时整体删除
  * 4. 高亮渲染 - @链接 显示为蓝色
  * 5. 光标检测 - 光标在 @链接 内时触发跳转选项
@@ -19,10 +19,12 @@ import { searchNodes, getOrCreateNode } from '../../database';
 // 定义各实体类型的图标、标签和颜色
 const TYPE_CONFIG = {
     thought: { icon: 'bulb-outline', label: '想法', color: '#FF9500' },
-    item: { icon: 'cube-outline', label: '物品', color: '#5856D6' },
+    item: { icon: 'cube-outline', label: '实体', color: '#bdbdc1ff' },
     goal: { icon: 'flag-outline', label: '长期目标', color: '#FF3B30' },
     project: { icon: 'folder-outline', label: '项目', color: '#007AFF' },
     habit: { icon: 'flash-outline', label: '行动', color: '#34C759' },
+    stage: { icon: 'git-branch-outline', label: '阶段', color: '#8E8E93' },
+    category: { icon: 'albums-outline', label: '分类', color: '#AF52DE' },
 };
 
 // ==================== 默认空状态 ====================
@@ -44,6 +46,7 @@ const AutocompleteInput = ({
     placeholderTextColor,          // 占位符颜色
     autoFocus,                     // 自动聚焦
     onMentionStateChange,          // @提及状态变化回调
+    onSelectionStateChange,        // 光标位置变化回调（给 MarkdownToolbar 用）
     methodsRef,                    // 暴露方法的 ref
     ignoreTitle,                   // 忽略的标题（避免链接自己）
     ...props
@@ -190,6 +193,10 @@ const AutocompleteInput = ({
                 if (searchText.length > 0) {
                     try {
                         results = await searchNodes(searchText);
+                        // 过滤掉当前想法自身，避免自引用
+                        if (ignoreTitle) {
+                            results = results.filter(r => r.title !== ignoreTitle);
+                        }
                     } catch (error) {
                         console.warn('[AutocompleteInput] searchNodes error:', error);
                         results = [];
@@ -332,12 +339,22 @@ const AutocompleteInput = ({
         }
     }, [ignoreTitle, findMentionAtCursor, notifyParent]);
 
+    // 输入框 ref — 用于 MarkdownToolbar 触发聚焦
+    const inputRef = useRef(null);
+
     // ==================== 暴露方法给父组件 ====================
     useEffect(() => {
         if (methodsRef) {
             methodsRef.current = {
                 selectNode: handleSelectNode,
                 createNode: handleCreateNode,
+                // 供 MarkdownToolbar 更新光标位置
+                setSelection: (sel) => {
+                    setSelection(sel);
+                    selectionRef.current = sel;
+                },
+                // 供 MarkdownToolbar 触发聚焦
+                focus: () => inputRef.current?.focus(),
             };
         }
     }, [handleSelectNode, handleCreateNode]);
@@ -382,6 +399,7 @@ const AutocompleteInput = ({
 
             {/* 输入层 - 透明文字 */}
             <TextInput
+                ref={inputRef}
                 style={[style, styles.inputLayer]}
                 value={value}
                 onChangeText={handleTextChange}
@@ -396,6 +414,8 @@ const AutocompleteInput = ({
                         // 使用 value prop 而不是 valueRef，因为 value 是最新的
                         checkActiveLink(newSel, value);
                     }
+                    // 通知父组件光标位置（给 MarkdownToolbar 用）
+                    onSelectionStateChange?.(newSel);
                     props.onSelectionChange?.(e);
                 }}
                 placeholder={placeholder}

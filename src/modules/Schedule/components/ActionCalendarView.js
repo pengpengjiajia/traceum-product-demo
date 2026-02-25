@@ -18,23 +18,27 @@ import {
     Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { updatePlanTime } from '../../../../database';
+import { updatePlanTime, updatePlanSchedule } from '../../../../database';
+import { getSoulAttribute, SOUL_COLORS } from '../../../../screens/constants'; // Corrected import path
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const DEFAULT_HOUR_HEIGHT = 60;
-const MIN_HOUR_HEIGHT = 30;
-const MAX_HOUR_HEIGHT = 120;
-const TIME_LABEL_WIDTH = 50;
+const DEFAULT_HOUR_HEIGHT = 40;
+const MIN_HOUR_HEIGHT = 20;
+const MAX_HOUR_HEIGHT = 100;
+const TIME_LABEL_WIDTH = 60;
 
-// 颜色常量
+// 颜色常量 - 优化后的现代配色
 const COLORS = {
-    gridLine: '#E5E5E5',
+    gridLine: '#F0F0F5',
+    gridLineHalf: '#F8F8FA',
     currentTimeLine: '#FF3B30',
     eventDefault: '#007AFF',
-    text: '#333',
-    textSecondary: '#999',
-    background: '#FAFAFA',
-    cardBg: '#FFF',
+    text: '#1C1C1E',
+    textSecondary: '#8E8E93',
+    textLight: '#C7C7CC',
+    background: '#FFFFFF',
+    cardBg: '#FFFFFF',
+    shadow: 'rgba(0,0,0,0.08)',
 };
 
 // 生成小时和分钟数组
@@ -103,21 +107,27 @@ const WheelPicker = ({ data, selectedValue, onValueChange }) => {
 };
 
 /**
- * 待安排池
+ * 待安排池 - 优化版
  */
 const UnscheduledPool = ({ actions, onSchedule }) => {
     if (!actions || actions.length === 0) return null;
 
     return (
         <View style={styles.unscheduledContainer}>
-            <Text style={styles.unscheduledTitle}>待安排</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={styles.unscheduledHeader}>
+                <Ionicons name="time-outline" size={14} color={COLORS.textSecondary} />
+                <Text style={styles.unscheduledTitle}>待安排</Text>
+                <Text style={styles.unscheduledCount}>{actions.length}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 16 }}>
                 {actions.map((action) => (
                     <TouchableOpacity
                         key={action.id}
                         style={styles.unscheduledChip}
                         onPress={() => onSchedule(action)}
+                        activeOpacity={0.7}
                     >
+                        <View style={[styles.unscheduledChipDot, { backgroundColor: action.custom_color || COLORS.eventDefault }]} />
                         <Text style={styles.unscheduledChipText} numberOfLines={1}>
                             {action.title}
                         </Text>
@@ -129,7 +139,7 @@ const UnscheduledPool = ({ actions, onSchedule }) => {
 };
 
 /**
- * 当前时间指示线
+ * 当前时间指示线 - 优化版带发光效果
  */
 const CurrentTimeLine = ({ hourHeight }) => {
     const [now, setNow] = useState(new Date());
@@ -141,9 +151,13 @@ const CurrentTimeLine = ({ hourHeight }) => {
 
     const minutes = now.getHours() * 60 + now.getMinutes();
     const top = (minutes / 60) * hourHeight;
+    const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
 
     return (
         <View style={[styles.currentTimeLine, { top }]}>
+            <View style={styles.currentTimeLabel}>
+                <Text style={styles.currentTimeLabelText}>{timeStr}</Text>
+            </View>
             <View style={styles.currentTimeCircle} />
             <View style={styles.currentTimeBar} />
         </View>
@@ -151,16 +165,17 @@ const CurrentTimeLine = ({ hourHeight }) => {
 };
 
 /**
- * 事件块
+ * 事件块 - 优化版带阴影和渐变
  */
-const EventBlock = ({ action, onPress, hourHeight }) => {
+const EventBlock = ({ action, onPress, onLongPress, hourHeight }) => {
     const startMinutes = timeToMinutes(action.start_time);
     const endMinutes = timeToMinutes(action.end_time);
     const duration = endMinutes - startMinutes;
 
     const top = (startMinutes / 60) * hourHeight;
-    const height = Math.max((duration / 60) * hourHeight, 30);
+    const height = Math.max((duration / 60) * hourHeight, 44); // 增加最小高度
     const eventColor = action.custom_color || COLORS.eventDefault;
+    const isCompact = height < 60; // 紧凑模式
 
     return (
         <TouchableOpacity
@@ -169,15 +184,27 @@ const EventBlock = ({ action, onPress, hourHeight }) => {
                 {
                     top,
                     height,
+                    backgroundColor: eventColor + '18',
                     borderLeftColor: eventColor,
-                    backgroundColor: eventColor + '20',
                 },
             ]}
             onPress={() => onPress(action)}
-            activeOpacity={0.7}
+            onLongPress={() => onLongPress && onLongPress(action)}
+            activeOpacity={0.85}
         >
-            <Text style={styles.eventTitle} numberOfLines={1}>{action.title}</Text>
-            <Text style={styles.eventTime}>{action.start_time} - {action.end_time}</Text>
+            <View style={[styles.eventBlockInner, isCompact && styles.eventBlockInnerCompact]}>
+                <Text
+                    style={[styles.eventTitle, { color: eventColor }]}
+                    numberOfLines={isCompact ? 1 : 2}
+                >
+                    {action.title}
+                </Text>
+                {!isCompact && (
+                    <Text style={styles.eventTime}>
+                        {action.start_time} - {action.end_time}
+                    </Text>
+                )}
+            </View>
         </TouchableOpacity>
     );
 };
@@ -185,75 +212,7 @@ const EventBlock = ({ action, onPress, hourHeight }) => {
 /**
  * 时间选择模态框
  */
-const TimePickerModal = ({ visible, action, onClose, onSave, initialTime }) => {
-    const [startHour, setStartHour] = useState('09');
-    const [startMinute, setStartMinute] = useState('00');
-    const [endHour, setEndHour] = useState('10');
-    const [endMinute, setEndMinute] = useState('00');
-
-    useEffect(() => {
-        if (action?.start_time) {
-            const [h, m] = action.start_time.split(':');
-            setStartHour(h);
-            setStartMinute(m);
-        } else if (initialTime) {
-            const [h, m] = initialTime.split(':');
-            setStartHour(h);
-            setStartMinute(m || '00');
-        }
-        if (action?.end_time) {
-            const [h, m] = action.end_time.split(':');
-            setEndHour(h);
-            setEndMinute(m);
-        } else if (initialTime) {
-            const [h] = initialTime.split(':');
-            const nextHour = (parseInt(h) + 1) % 24;
-            setEndHour(nextHour.toString().padStart(2, '0'));
-            setEndMinute('00');
-        }
-    }, [action, initialTime]);
-
-    const handleSave = () => {
-        const startTime = `${startHour}:${startMinute}`;
-        const endTime = `${endHour}:${endMinute}`;
-        if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-            Alert.alert('提示', '结束时间必须晚于开始时间');
-            return;
-        }
-        onSave(action?.id, startTime, endTime);
-    };
-
-    return (
-        <Modal visible={visible} transparent animationType="slide">
-            <View style={styles.modalOverlay}>
-                <View style={styles.modalContent}>
-                    <View style={styles.modalHeader}>
-                        <TouchableOpacity onPress={onClose}>
-                            <Text style={styles.modalCancel}>取消</Text>
-                        </TouchableOpacity>
-                        <Text style={styles.modalTitle}>设置时间</Text>
-                        <TouchableOpacity onPress={handleSave}>
-                            <Text style={styles.modalSave}>保存</Text>
-                        </TouchableOpacity>
-                    </View>
-                    {action && <Text style={styles.modalActionTitle}>{action.title}</Text>}
-                    <Text style={styles.timeLabel}>开始</Text>
-                    <View style={styles.timePickerRow}>
-                        <WheelPicker data={HOURS} selectedValue={startHour} onValueChange={setStartHour} />
-                        <Text style={styles.timeSeparator}>:</Text>
-                        <WheelPicker data={MINUTES} selectedValue={startMinute} onValueChange={setStartMinute} />
-                    </View>
-                    <Text style={styles.timeLabel}>结束</Text>
-                    <View style={styles.timePickerRow}>
-                        <WheelPicker data={HOURS} selectedValue={endHour} onValueChange={setEndHour} />
-                        <Text style={styles.timeSeparator}>:</Text>
-                        <WheelPicker data={MINUTES} selectedValue={endMinute} onValueChange={setEndMinute} />
-                    </View>
-                </View>
-            </View>
-        </Modal>
-    );
-};
+// TimePickerModal Removed - replaced by ActionArrangementModal
 
 /**
  * 长按菜单模态框
@@ -313,7 +272,7 @@ const ZoomControl = ({ hourHeight, onZoomIn, onZoomOut }) => {
  */
 const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction, COLORS: themeColors }) => {
     const scrollViewRef = useRef(null);
-    const [timePickerVisible, setTimePickerVisible] = useState(false);
+    // const [timePickerVisible, setTimePickerVisible] = useState(false); // Removed
     const [selectedAction, setSelectedAction] = useState(null);
     const [longPressMenuVisible, setLongPressMenuVisible] = useState(false);
     const [longPressTime, setLongPressTime] = useState('09:00');
@@ -331,6 +290,7 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         initialScrollY: 0,
     });
 
+    // ... (logic for separating actions, scroll, touch, etc. remains same)
     // 分离已安排和未安排的行动
     const { scheduledActions, unscheduledActions } = useMemo(() => {
         const scheduled = [];
@@ -367,6 +327,7 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
         scrollYRef.current = e.nativeEvent.contentOffset.y;
     };
 
+    // ... (rest of touch logic unchanged)
     // 计算两点距离
     const getDistance = (touches) => {
         if (touches.length < 2) return 0;
@@ -463,24 +424,40 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
 
     // 处理点击待安排行动
     const handleScheduleAction = (action) => {
-        setSelectedAction(action);
-        setInitialTime(null);
-        setTimePickerVisible(true);
+        if (onActionPress) {
+            onActionPress(action);
+        }
     };
 
-    // 处理点击已安排行动
+    // 处理点击已安排行动 -> 查看详情
     const handleEventPress = (action) => {
-        setSelectedAction(action);
-        setInitialTime(null);
-        setTimePickerVisible(true);
+        if (onActionPress) {
+            onActionPress(action);
+        }
+    };
+
+    // 处理长按已安排行动 -> 查看详情 (Same as press now)
+    const handleEventLongPress = (action) => {
+        if (onActionPress) {
+            onActionPress(action);
+        }
     };
 
     // 处理选择待安排行动
     const handleSelectUnscheduledAction = (action) => {
         setLongPressMenuVisible(false);
-        setSelectedAction(action);
-        setInitialTime(longPressTime);
-        setTimePickerVisible(true);
+        // Pre-fill time for the action if possibly supported by parent state, 
+        // or just open detail. For now just open detail.
+        // Ideally we would want to set the time, but without changing parent state logic
+        // we can't easily pass "initialTime" to ActionDetailModal unless we modify ScheduleScreen
+        // to accept it. Assuming onActionPress sets active habit.
+        if (onActionPress) {
+            // Check if we can mutate action temporarily
+            // const actionWithTime = { ...action, start_time: longPressTime, end_time: incrementTime(longPressTime) };
+            // onActionPress(actionWithTime); 
+            // Let's stick to safe implementation: just open it.
+            onActionPress(action);
+        }
     };
 
     // 处理创建新行动
@@ -494,20 +471,6 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
                     Alert.alert('提示', `将创建行动"${title}"并设置时间为 ${longPressTime}`);
                 }
             });
-        }
-    };
-
-    // 保存时间
-    const handleSaveTime = async (id, startTime, endTime) => {
-        try {
-            await updatePlanTime(id, startTime, endTime);
-            setTimePickerVisible(false);
-            setSelectedAction(null);
-            setInitialTime(null);
-            onRefresh && onRefresh();
-        } catch (error) {
-            console.error('[ActionCalendarView] Save time error:', error);
-            Alert.alert('错误', '保存失败，请重试');
         }
     };
 
@@ -544,8 +507,16 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
 
                     {/* 网格区域 */}
                     <View style={styles.gridArea}>
+                        {/* 整点线 */}
                         {hours.map((hour) => (
                             <View key={hour} style={[styles.gridRow, { top: hour * hourHeight }]} />
+                        ))}
+                        {/* 半点虚线 */}
+                        {hours.map((hour) => (
+                            <View
+                                key={`half-${hour}`}
+                                style={[styles.gridRowHalf, { top: hour * hourHeight + hourHeight / 2 }]}
+                            />
                         ))}
                         <CurrentTimeLine hourHeight={hourHeight} />
                         {scheduledActions.map((action) => (
@@ -553,6 +524,7 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
                                 key={action.id}
                                 action={action}
                                 onPress={handleEventPress}
+                                onLongPress={handleEventLongPress}
                                 hourHeight={hourHeight}
                             />
                         ))}
@@ -560,20 +532,7 @@ const ActionCalendarView = ({ actions, onActionPress, onRefresh, onCreateAction,
                 </View>
             </ScrollView>
 
-            {/* 时间选择模态框 */}
-            <TimePickerModal
-                visible={timePickerVisible}
-                action={selectedAction}
-                initialTime={initialTime}
-                onClose={() => {
-                    setTimePickerVisible(false);
-                    setSelectedAction(null);
-                    setInitialTime(null);
-                }}
-                onSave={handleSaveTime}
-            />
-
-            {/* 长按菜单 */}
+            {/* Long Press Menu Modal */}
             <LongPressMenuModal
                 visible={longPressMenuVisible}
                 time={longPressTime}
@@ -656,34 +615,67 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 
-    // 待安排池
+    // 待安排池 - 增强版
     unscheduledContainer: {
-        paddingVertical: 12,
+        paddingVertical: 14,
         paddingHorizontal: 16,
-        borderBottomWidth: 1,
+        backgroundColor: COLORS.cardBg,
+        borderBottomWidth: 0.5,
         borderBottomColor: COLORS.gridLine,
-        backgroundColor: '#FFF',
+    },
+    unscheduledHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
     },
     unscheduledTitle: {
-        fontSize: 12,
+        fontSize: 13,
+        fontWeight: '600',
         color: COLORS.textSecondary,
-        marginBottom: 8,
+        marginLeft: 6,
+    },
+    unscheduledCount: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: COLORS.eventDefault,
+        backgroundColor: COLORS.eventDefault + '15',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 10,
+        marginLeft: 8,
+        overflow: 'hidden',
     },
     unscheduledChip: {
-        backgroundColor: '#F0F0F0',
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#F5F5F7',
         paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 16,
+        paddingVertical: 10,
+        borderRadius: 20,
+        marginRight: 10,
+        shadowColor: COLORS.shadow,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 1,
+        shadowRadius: 2,
+        elevation: 1,
+    },
+    unscheduledChipDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
         marginRight: 8,
     },
     unscheduledChipText: {
         fontSize: 14,
+        fontWeight: '500',
         color: COLORS.text,
+        maxWidth: 120,
     },
 
     // 时间网格
     gridContainer: {
         flexDirection: 'row',
+        paddingRight: 8, // 右侧内边距
     },
     timeLabels: {
         width: TIME_LABEL_WIDTH,
@@ -691,40 +683,68 @@ const styles = StyleSheet.create({
     timeLabelRow: {
         justifyContent: 'flex-start',
         alignItems: 'flex-end',
-        paddingRight: 8,
+        paddingRight: 12,
     },
     timeLabelText: {
-        fontSize: 11,
+        fontSize: 12,
+        fontWeight: '500',
         color: COLORS.textSecondary,
-        marginTop: -6,
+        marginTop: -7,
+        fontVariant: ['tabular-nums'],
     },
     gridArea: {
         flex: 1,
         position: 'relative',
+        marginRight: 8,
     },
     gridRow: {
         position: 'absolute',
         left: 0,
         right: 0,
-        height: 1,
+        height: 0.5,
         backgroundColor: COLORS.gridLine,
     },
+    gridRowHalf: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        height: 0.5,
+        backgroundColor: COLORS.gridLineHalf,
+    },
 
-    // 当前时间线
+    // 当前时间线 - 增强版
     currentTimeLine: {
         position: 'absolute',
-        left: -8,
+        left: -60, // 延伸到时间标签区域
         right: 0,
         height: 2,
         flexDirection: 'row',
         alignItems: 'center',
         zIndex: 100,
     },
-    currentTimeCircle: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
+    currentTimeLabel: {
         backgroundColor: COLORS.currentTimeLine,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        marginRight: 4,
+    },
+    currentTimeLabelText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: '#FFFFFF',
+        fontVariant: ['tabular-nums'],
+    },
+    currentTimeCircle: {
+        width: 12,
+        height: 12,
+        borderRadius: 6,
+        backgroundColor: COLORS.currentTimeLine,
+        shadowColor: COLORS.currentTimeLine,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.5,
+        shadowRadius: 4,
+        elevation: 4,
     },
     currentTimeBar: {
         flex: 1,
@@ -732,25 +752,41 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.currentTimeLine,
     },
 
-    // 事件块
+    // 事件块 - 增强版
     eventBlock: {
         position: 'absolute',
         left: 4,
         right: 4,
-        borderRadius: 6,
+        borderRadius: 10,
         borderLeftWidth: 4,
-        padding: 6,
         overflow: 'hidden',
+        shadowColor: COLORS.shadow,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 1,
+        shadowRadius: 4,
+        elevation: 2,
+    },
+    eventBlockInner: {
+        flex: 1,
+        padding: 10,
+        paddingLeft: 10,
+        justifyContent: 'flex-start',
+    },
+    eventBlockInnerCompact: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 8,
     },
     eventTitle: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: COLORS.text,
+        fontSize: 14,
+        fontWeight: '700',
+        letterSpacing: -0.2,
     },
     eventTime: {
-        fontSize: 11,
+        fontSize: 12,
         color: COLORS.textSecondary,
-        marginTop: 2,
+        marginTop: 4,
+        fontVariant: ['tabular-nums'],
     },
 
     // 模态框

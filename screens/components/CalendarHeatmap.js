@@ -25,8 +25,14 @@ const CalendarHeatmap = ({
     mode = 'month', // 'week', 'month', 'year'
     endDate = new Date(),
     onModeChange,
-    colors // Receive theme colors
+    colors, // Receive theme colors
+    boxSize // Optional override
 }) => {
+    // Determine box size based on mode or prop
+    const effectiveBoxSize = boxSize || (mode === 'month' ? MONTH_BOX_SIZE : BOX_SIZE);
+
+    // ... (rest of the code using effectiveBoxSize instead of constants where appropriate)
+
     // Helper: Mix colors based on task purity
     // values[date] is now expected to be an array of types: ['pure', 'muddy', 'pure']
     const getMixedColor = (types) => {
@@ -64,7 +70,6 @@ const CalendarHeatmap = ({
         const r = Math.round(baseR * intensity + WHITE[0] * (1 - intensity));
         const g = Math.round(baseG * intensity + WHITE[1] * (1 - intensity));
         const b = Math.round(baseB * intensity + WHITE[2] * (1 - intensity));
-
         return `rgb(${r}, ${g}, ${b})`;
     };
 
@@ -138,6 +143,7 @@ const CalendarHeatmap = ({
         }
         return week;
     }, [mode]);
+    // ...
 
     const renderYearView = () => (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -148,8 +154,8 @@ const CalendarHeatmap = ({
                             <View
                                 key={dateStr}
                                 style={{
-                                    width: BOX_SIZE,
-                                    height: BOX_SIZE,
+                                    width: effectiveBoxSize,
+                                    height: effectiveBoxSize,
                                     borderRadius: 2, // Slightly rounded squares
                                     backgroundColor: getMixedColor(values[dateStr]),
                                 }}
@@ -166,12 +172,16 @@ const CalendarHeatmap = ({
             {monthGrid.map((week, wIndex) => (
                 <View key={wIndex} style={styles.row}>
                     {week.map((dateStr, dIndex) => {
-                        if (!dateStr) return <View key={dIndex} style={styles.emptyBoxSmall} />;
+                        if (!dateStr) return <View key={dIndex} style={{ width: effectiveBoxSize, height: effectiveBoxSize }} />;
                         const isToday = dateStr === new Date().toISOString().split('T')[0];
                         return (
                             <View key={dIndex} style={[
-                                styles.boxSmall,
-                                { backgroundColor: getMixedColor(values[dateStr]) },
+                                styles.boxBase,
+                                {
+                                    width: effectiveBoxSize,
+                                    height: effectiveBoxSize,
+                                    backgroundColor: getMixedColor(values[dateStr])
+                                },
                                 isToday && styles.boxTodaySmall // Optional: Highlight today border
                             ]} />
                         );
@@ -188,8 +198,12 @@ const CalendarHeatmap = ({
                     const isToday = dateStr === new Date().toISOString().split('T')[0];
                     return (
                         <View key={i} style={[
-                            styles.boxSmall,
-                            { backgroundColor: getMixedColor(values[dateStr]) },
+                            styles.boxBase,
+                            {
+                                width: effectiveBoxSize,
+                                height: effectiveBoxSize,
+                                backgroundColor: getMixedColor(values[dateStr])
+                            },
                             isToday && styles.boxTodaySmall
                         ]} />
                     );
@@ -210,7 +224,7 @@ const CalendarHeatmap = ({
 const styles = StyleSheet.create({
     container: {
         // backgroundColor: '#FFF', // Removed static background
-        padding: 10,
+        padding: 5, // Reduced padding
         borderRadius: 12,
         alignItems: 'center',
     },
@@ -218,20 +232,14 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         gap: GAP, // Use gap for spacing between items in a row
     },
-    emptyBoxSmall: {
-        width: BOX_SIZE,
-        height: BOX_SIZE,
-    },
-    boxSmall: {
-        width: BOX_SIZE,
-        height: BOX_SIZE,
-        borderRadius: 2,
+    boxBase: {
+        borderRadius: 4, // More rounded for larger boxes
         justifyContent: 'center',
         alignItems: 'center',
     },
     boxTodaySmall: {
-        borderWidth: 1, // Thinner border
-        borderColor: '#4285F4',
+        borderWidth: 2, // Thicker border
+        borderColor: '#34C759', // Green border for Today
     },
 });
 

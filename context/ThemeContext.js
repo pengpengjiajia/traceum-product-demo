@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const LightTheme = {
     dark: false,
     colors: {
-        background: '#F7F5F2',
+        background: '#F4F5F9',
         card: '#FFFFFF',
         primaryText: '#4A4A4A',
         secondaryText: '#7B8A92',

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar, Image, FlatList, TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, Alert, Dimensions, PanResponder, Animated, Keyboard, InteractionManager, RefreshControl } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { PinchGestureHandler, State, Swipeable, ScrollView as GHScrollView, RectButton } from 'react-native-gesture-handler';
 import PagerView from 'react-native-pager-view';
 
@@ -17,6 +17,7 @@ import {
     addGoalMilestone, toggleGoalMilestone, deleteGoalMilestone, updateGoalMilestone, getAllGoalMilestones,
     addItemLog, getEntityLinks, updatePlanParent, updatePlanStartDate, addProject,
     linkHabitToItem, getHabitLinkedItems, getBacklinks,
+    syncMentionLinks,
 } from '../database';
 import CalendarHeatmap from './components/CalendarHeatmap';
 import ActionDetailModal from './components/ActionDetailModal';
@@ -86,6 +87,7 @@ export default function ScheduleScreen({ navigation }) {
     const COLORS = theme.colors;
 
     const [currentTab, setCurrentTab] = useState('thought'); // 'schedule' | 'thought'
+    const [scheduleTab, setScheduleTab] = useState('action'); // 'goal' | 'project' | 'action'
     const pagerRef = useRef(null);
     const [diaries, setDiaries] = useState([]);
     const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
@@ -190,18 +192,21 @@ export default function ScheduleScreen({ navigation }) {
     const [thoughtViewMode, setThoughtViewMode] = useState('list'); // 'list' or 'graph'
     const [graphData, setGraphData] = useState({ nodes: [], links: [] });
     // Plan & Project State
-    const [selectedPlan, setSelectedPlan] = useState(null);
     const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
+    const [selectedPlan, setSelectedPlan] = useState(null);
     const [isPlanDetailVisible, setIsPlanDetailVisible] = useState(false);
 
     const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
     // Habit Detail State
     const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
-    const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的物品
+    const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的实体
+
     // Milestone Add Modal State
     const [isMilestoneModalVisible, setIsMilestoneModalVisible] = useState(false);
     const [milestoneTargetPlanId, setMilestoneTargetPlanId] = useState(null);
     const [editMilestoneData, setEditMilestoneData] = useState(null);
+
+
 
     const [planContent, setPlanContent] = useState('');
     // Timeline Zoom State
@@ -215,7 +220,7 @@ export default function ScheduleScreen({ navigation }) {
 
     // Aggregate logs for Global Heatmap (Soul Palette Version)
     const allHabitLogs = React.useMemo(() => {
-        const dateColors = {}; // { "2023-10-01": ['pure', 'muddy', 'pure'] }
+        const dateColors = {}; // {"2023-10-01": ['pure', 'muddy', 'pure'] }
 
         Object.entries(habitLogs).forEach(([planId, dateSet]) => {
             // Find plan to get its color_type
@@ -327,7 +332,7 @@ export default function ScheduleScreen({ navigation }) {
         return unsubscribe;
     }, [navigation, loadDiaries, loadThoughts, loadPlans, loadHabitLogs, loadGoalMilestones]);
 
-    // 当行动详情模态框打开时，加载该行动关联的物品
+    // 当行动详情模态框打开时，加载该行动关联的实体
     useEffect(() => {
         if (isHabitDetailVisible && selectedPlan) {
             const loadLinkedItems = async () => {
@@ -335,7 +340,7 @@ export default function ScheduleScreen({ navigation }) {
                     const items = await getEntityLinks(selectedPlan.id);
                     setSelectedPlanItems(items);
                 } catch (error) {
-                    console.error('加载关联物品失败:', error);
+                    console.error('加载关联实体失败:', error);
                     setSelectedPlanItems([]);
                 }
             };
@@ -694,68 +699,15 @@ export default function ScheduleScreen({ navigation }) {
             let thoughtId = newItem.id;
             const existing = await getThought(newItem.id);
 
-            // 1. Save (Insert or Update)
+            // 1. 保存（插入或更新）
             if (existing) {
                 await updateThought(newItem.id, newItem.title, newItem.content, dateStr, newItem.images);
             } else {
-                // BioDetail might generate a temp ID. If not found, insert.
-                // Note: insertThought generates a NEW ID.
-                // To keep IDs consistent if BioDetail relied on it, we might need a custom insert.
-                // But usually standard insert is fine.
                 thoughtId = await insertThought(newItem.title || '无题', newItem.content, dateStr, newItem.images);
             }
 
-            // 2. Parse Links (Auto-Link) & Sync Graph
-            // Regex to find @Name
-            const matches = [...newItem.content.matchAll(/@([^\s@]+)/g)];
-            const currentTargets = new Set();
-
-            // 2a. Identify Current Mentions
-            if (matches.length > 0) {
-                for (const m of matches) {
-                    const name = m[1];
-                    // Search Items
-                    const items = await searchItems(name);
-                    const matchedItem = items.find(i => i.title === name);
-                    if (matchedItem) {
-                        currentTargets.add(`${matchedItem.id}:item`);
-                        continue;
-                    }
-                    // Search Nodes/Plans
-                    const nodes = await searchNodes(name);
-                    const matchedNode = nodes.find(n => n.title === name);
-                    if (matchedNode) {
-                        currentTargets.add(`${matchedNode.id}:thought`);
-                    }
-                }
-            }
-
-            // 2b. Add NEW Links
-            for (const targetStr of currentTargets) {
-                const [tId, tType] = targetStr.split(':');
-                await createLink(thoughtId, 'thought', tId, tType);
-            }
-
-            // 2c. Prune OBSOLETE Links (Graph Sync)
-            // Fetch all existing outgoing links from this thought
-            const existingLinks = await getAllLinksFromSource(thoughtId);
-
-            for (const link of existingLinks) {
-                // Manage all link types (including legacy) via text sync
-                const managedTypes = ['item', 'thought', 'diary', 'node', 'concept'];
-                if (managedTypes.includes(link.target_type)) {
-                    // Check against current targets. 
-                    // Note: currentTargets keys are normalized to ID:TYPE. 
-                    // If DB has 'diary' type, but currentTargets has 'thought', mismatch -> delete 'diary'.
-                    // This is DESIRED (auto-migration/cleanup).
-                    const targetKey = `${link.target_id}:${link.target_type}`;
-                    if (!currentTargets.has(targetKey)) {
-                        // This link exists in DB but is NOT in current text -> Delete it
-                        console.log(`[Graph Sync] Removing obsolete link: ${thoughtId} -> ${targetKey}`);
-                        await deleteLink(thoughtId, link.target_id, link.target_type);
-                    }
-                }
-            }
+            // 2. 同步 @提及 → 关系图谱链接（使用通用函数）
+            await syncMentionLinks(thoughtId, 'thought', newItem.content || '');
 
             loadThoughts();
         } catch (e) {
@@ -912,9 +864,9 @@ export default function ScheduleScreen({ navigation }) {
         /*
         currentLinkedNodes.current.forEach(str => {
             const [id, type] = str.split(':');
-            mentionsToLink.set(id, { id, type });
+            mentionsToLink.set(id, {id, type});
         });
-        */
+            */
 
         // Also track IDs for Diary Mentions (Items only currently support this table, but we can extend)
         const finalMentionIds = new Set(pendingMentionIds);
@@ -1032,9 +984,9 @@ export default function ScheduleScreen({ navigation }) {
         /*
         currentLinkedNodes.current.forEach(str => {
              const [id, type] = str.split(':');
-             mentionsToLink.set(id, { id, type });
+            mentionsToLink.set(id, {id, type});
         });
-        */
+            */
 
         // Wait, if I created a NEW Node "Graph" (ID: 123), and text is "@Graph".
         // Loop runs, searches "Graph". Finds Node 123? Yes, searchNodes/getOrCreateNode handles it.
@@ -1067,7 +1019,7 @@ export default function ScheduleScreen({ navigation }) {
         if (feedbackThoughts.length > 0 || feedbackItems.length > 0) {
             const msg = [
                 feedbackThoughts.length ? `🌱 新增/关联想法: ${feedbackThoughts.join(', ')}` : '',
-                feedbackItems.length ? `📦 关联物品: ${feedbackItems.join(', ')}` : ''
+                feedbackItems.length ? `📦 关联实体: ${feedbackItems.join(', ')}` : ''
             ].filter(Boolean).join('\n');
             // Small delay to ensure modal close animation doesn't conflict?
             // Or just alert.
@@ -1203,6 +1155,33 @@ export default function ScheduleScreen({ navigation }) {
 
 
 
+
+    const handleAddVision = () => {
+        Alert.prompt('新建长期目标', '输入目标名称', async (text) => {
+            if (text && text.trim()) {
+                // Goals are top-level plans (parent_id = null)
+                const newPlan = await insertPlan(
+                    'goal', text.trim(),
+                    '', // content
+                    new Date().toISOString().split('T')[0], // startDate today
+                    null, // endDate
+                    null, // parentId
+                    0, // targetValue
+                    'pure', // colorType default
+                    null, // unitTemplate
+                    null, // freqType
+                    null // freqValue
+                );
+                await loadPlans(); // Reload data
+
+                if (newPlan) {
+                    setSelectedPlan(newPlan);
+                    setIsVisionDetailVisible(true);
+                }
+            }
+        });
+    };
+
     // --- Navigation Handler ---
     const handleOpenPlanDetail = (plan, type) => {
         const targetType = type || (plan ? plan.type : null);
@@ -1276,17 +1255,17 @@ export default function ScheduleScreen({ navigation }) {
         navigation.navigate('BioDetail', {
             bioItem: stageAsBioItem,
             onSave: async (updatedItem) => {
-                // Determine end date (keep existing if possible, or null)
-                // Note: BioDetail doesn't edit EndDate, so we preserve stage.end_date
                 await updateStage(
                     stage.id,
                     updatedItem.title,
                     updatedItem.content,
                     updatedItem.date,
-                    stage.end_date, // Preserve end date
+                    stage.end_date,
                     updatedItem.images || []
                 );
-                loadPlans(); // Refresh data on return
+                // 同步 @提及 → 关系图谱链接
+                await syncMentionLinks(stage.id, 'stage', updatedItem.content || '');
+                loadPlans();
             },
             onDelete: async (id) => {
                 // Stage deletion logic if needed, or disable deleting from here
@@ -1357,16 +1336,157 @@ export default function ScheduleScreen({ navigation }) {
         );
     }, [diaries, expandedCardId, COLORS, SHADOW]);
 
+    // --- 快速创建行动 (Quick Action Creation) ---
+    // 从日历视图长按时触发，time 是 "HH:mm" 格式
+    const handleCreateAction = useCallback((time) => {
+        const todayStr = new Date().toISOString().split('T')[0];
+        // ThoughtDetail 是顶级 Stack 屏幕，不是嵌套在 Tab 下面的
+        navigation.navigate('ThoughtDetail', {
+            mode: 'action',
+            initialTime: time || '09:00',
+            initialDate: todayStr,
+        });
+    }, [navigation]);
+
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
             <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-            <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
+
+            {/* --- Unified Header --- */}
+            <View style={{
+                paddingHorizontal: 20,
+                paddingTop: 10,
+                paddingBottom: 8,
+                backgroundColor: 'transparent',
+            }}>
+                <View style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                }}>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 34, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -1 }}>规划</Text>
+                    </View>
+
+                    {/* Context Switcher segment */}
+                    <View style={{
+                        flexDirection: 'row',
+                        backgroundColor: '#FFF',
+                        borderRadius: 24,
+                        padding: 4,
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 6,
+                        elevation: 2,
+                        marginRight: 10,
+                    }}>
+                        <TouchableOpacity
+                            onPress={() => setScheduleTab('goal')}
+                            style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 19,
+                                backgroundColor: scheduleTab === 'goal' ? '#FFF' : 'transparent',
+                                shadowColor: scheduleTab === 'goal' ? "#000" : "transparent",
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: scheduleTab === 'goal' ? 0.1 : 0,
+                                shadowRadius: 4,
+                                elevation: scheduleTab === 'goal' ? 3 : 0,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginHorizontal: 2,
+                            }}
+                        >
+                            <MaterialIcons
+                                name="terrain"
+                                size={22}
+                                color={scheduleTab === 'goal' ? '#4A90E2' : COLORS.secondaryText}
+                            />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => setScheduleTab('project')}
+                            style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 19,
+                                backgroundColor: scheduleTab === 'project' ? '#FFF' : 'transparent',
+                                shadowColor: scheduleTab === 'project' ? "#000" : "transparent",
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: scheduleTab === 'project' ? 0.1 : 0,
+                                shadowRadius: 4,
+                                elevation: scheduleTab === 'project' ? 3 : 0,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginHorizontal: 2,
+                            }}
+                        >
+                            <Ionicons
+                                name="navigate"
+                                size={20}
+                                color={scheduleTab === 'project' ? '#4A90E2' : COLORS.secondaryText}
+                            />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => setScheduleTab('action')}
+                            style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 19,
+                                backgroundColor: scheduleTab === 'action' ? '#FFF' : 'transparent',
+                                shadowColor: scheduleTab === 'action' ? "#000" : "transparent",
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: scheduleTab === 'action' ? 0.1 : 0,
+                                shadowRadius: 4,
+                                elevation: scheduleTab === 'action' ? 3 : 0,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginHorizontal: 2,
+                            }}
+                        >
+                            <Ionicons
+                                name="footsteps"
+                                size={21}
+                                color={scheduleTab === 'action' ? '#4A90E2' : COLORS.secondaryText}
+                            />
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Search Button */}
+                    <TouchableOpacity
+                        onPress={() => Alert.alert('提示', '搜索功能开发中...')}
+                        style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 22,
+                            backgroundColor: '#FFF',
+                            shadowColor: "#000",
+                            shadowOffset: { width: 0, height: 2 },
+                            shadowOpacity: 0.05,
+                            shadowRadius: 6,
+                            elevation: 2,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        <Ionicons
+                            name="search"
+                            size={22}
+                            color="#1C1C1E"
+                        />
+                    </TouchableOpacity>
+                </View>
+            </View>
 
             <View style={{ flex: 1 }}>
                 <ScheduleView
+                    scheduleTab={scheduleTab}
                     scheduleData={scheduleData}
                     onOpenCreateHabit={() => handleOpenHabitCreator(null)}
                     onOpenPlanDetail={handleOpenPlanDetail}
+                    onCreateAction={handleCreateAction}
                     COLORS={COLORS}
                 />
             </View>
@@ -1381,6 +1501,7 @@ export default function ScheduleScreen({ navigation }) {
                 }}
                 habit={selectedPlan}
                 onUpdate={scheduleData.onRefresh}
+                onDelete={scheduleData.handleDeletePlan}
             />
 
             {/* Create Habit Modal - 创建行动模态框 */}
@@ -1408,6 +1529,7 @@ export default function ScheduleScreen({ navigation }) {
                     setSelectedPlan(null);
                     setTimeout(() => setSelectedProject(proj), 100);
                 }}
+                onDelete={scheduleData.handleDeletePlan}
             />
 
             <PlanDetailModal
@@ -1418,6 +1540,7 @@ export default function ScheduleScreen({ navigation }) {
                     loadPlans();
                 }}
                 plan={selectedPlan}
+                onDelete={scheduleData.handleDeletePlan}
             />
 
             <ProjectDetailModal

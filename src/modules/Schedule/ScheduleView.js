@@ -9,6 +9,7 @@ import TimelineItem from './components/TimelineItem';
 import MinimalistProjectCard from './components/MinimalistProjectCard';
 import CalendarHeatmap from '../../../screens/components/CalendarHeatmap';
 import ActionCalendarView from './components/ActionCalendarView';
+import ActionWeekView from './components/ActionWeekView';
 
 // Utils & Theme
 import { useTheme } from '../../../context/ThemeContext';
@@ -19,9 +20,11 @@ import { iterateAction } from '../../../database';
 const { width } = Dimensions.get('window');
 
 const ScheduleView = ({
+    scheduleTab = 'action',
     scheduleData,
     onOpenCreateHabit,
     onOpenPlanDetail,
+    onCreateAction,
     COLORS
 }) => {
     const {
@@ -118,6 +121,13 @@ const ScheduleView = ({
             if (isChecked) return true;
 
             const freqType = p.frequency_type || 'daily';
+            if (freqType === 'one_time') {
+                if (!p.start_date) return false;
+                // Only show if start_date is today
+                // Assuming start_date is YYYY-MM-DD or ISO
+                return p.start_date.split('T')[0] === todayStr;
+            }
+
             if (freqType === 'daily') return true;
             if (freqType === 'weekly') {
                 if (!p.frequency_value) return true;
@@ -181,311 +191,363 @@ const ScheduleView = ({
 
 
     return (
-        <ScrollView
-            style={{ flex: 1, backgroundColor: COLORS.background }}
-            contentContainerStyle={{ paddingBottom: 100 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        >
+        <View style={{ flex: 1, backgroundColor: COLORS.background }}>
             {/* --- Personal Projects & Timeline --- */}
-            <View style={{ marginBottom: 16, paddingHorizontal: 16 }}>
-                <View style={styles.sectionCard}>
-                    <View style={styles.planSectionHeader}>
-                        <Text style={styles.planSectionTitle}>个人项目</Text>
+            {scheduleTab === 'project' && (
+                <View style={{ flex: 1 }}>
+                    <View style={styles.sectionCard}>
+                        <View style={styles.planSectionHeader}>
+                            <Text style={styles.planSectionTitle}>个人项目</Text>
 
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            {/* 今日按钮 */}
-                            {projectViewMode === 'timeline' && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                {/* 今日按钮 */}
+                                {projectViewMode === 'timeline' && (
+                                    <TouchableOpacity
+                                        style={[styles.viewSwitchBtn, { marginRight: 8, backgroundColor: COLORS.accent }]}
+                                        onPress={scrollToToday}
+                                    >
+                                        <Text style={[styles.viewSwitchText, { color: '#FFF' }]}>今日</Text>
+                                    </TouchableOpacity>
+                                )}
+
                                 <TouchableOpacity
-                                    style={[styles.viewSwitchBtn, { marginRight: 8, backgroundColor: COLORS.accent }]}
-                                    onPress={scrollToToday}
+                                    style={styles.viewSwitchBtn}
+                                    onPress={() => setProjectViewMode(prev => prev === 'timeline' ? 'list' : 'timeline')}
                                 >
-                                    <Text style={[styles.viewSwitchText, { color: '#FFF' }]}>今日</Text>
+                                    <Text style={styles.viewSwitchText}>
+                                        {projectViewMode === 'timeline' ? 'Timeline' : 'List'}
+                                    </Text>
                                 </TouchableOpacity>
+
+                                <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'project')}>
+                                    <Ionicons name="add" size={24} color={COLORS.accent} />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                        <ScrollView
+                            style={{ flex: 1 }}
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                        >
+
+                            {/* Timeline Mode */}
+                            {projectViewMode === 'timeline' && plans.filter(p => p.type === 'project').length > 0 && (
+                                <View style={{ marginBottom: 12, paddingHorizontal: 16 }}>
+                                    <PinchGestureHandler
+                                        onGestureEvent={onPinchGestureEvent}
+                                        onHandlerStateChange={onPinchHandlerStateChange}
+                                    >
+                                        <Animated.ScrollView
+                                            ref={timelineScrollViewRef}
+                                            horizontal
+                                            showsHorizontalScrollIndicator={false}
+                                            scrollEnabled={isTimelineScrollEnabled}
+                                            onScroll={Animated.event(
+                                                [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+                                                { useNativeDriver: false }
+                                            )}
+                                            scrollEventThrottle={16}
+                                        >
+                                            <View>
+                                                <View style={{ flexDirection: 'row', height: 30, borderBottomWidth: 1, borderBottomColor: '#EEE' }}>
+                                                    {Array.from({ length: TIMELINE_TOTAL_DAYS }).map((_, i) => {
+                                                        const d = new Date();
+                                                        d.setDate(d.getDate() - TIMELINE_DAYS_BEFORE + i);
+                                                        const isToday = d.toISOString().split('T')[0] === new Date().toISOString().split('T')[0];
+                                                        return (
+                                                            <View key={i} style={{ width: dayWidth, justifyContent: 'center', alignItems: 'center', backgroundColor: isToday ? '#F0F8FF' : 'transparent' }}>
+                                                                <Text style={{ fontSize: 10, color: isToday ? COLORS.accent : '#999', fontWeight: isToday ? '700' : '400' }}>
+                                                                    {d.getDate()}/{d.getMonth() + 1}
+                                                                </Text>
+                                                            </View>
+                                                        );
+                                                    })}
+                                                </View>
+                                                <View style={{ paddingTop: 10 }}>
+                                                    {plans.filter(p => p.type === 'project').map(project => {
+                                                        const minDate = new Date();
+                                                        minDate.setDate(minDate.getDate() - TIMELINE_DAYS_BEFORE);
+                                                        return (
+                                                            <TimelineItem
+                                                                key={project.id}
+                                                                item={project}
+                                                                timelineStart={minDate}
+                                                                dayWidth={dayWidth}
+                                                                scrollX={scrollX}
+                                                                milestones={goalMilestones[project.id] || []}
+                                                                onPress={() => onOpenPlanDetail(project)}
+                                                                COLORS={COLORS}
+                                                                onUpdate={() => {
+                                                                    onRefresh();
+                                                                }}
+                                                            />
+                                                        );
+                                                    })}
+                                                </View>
+                                            </View>
+                                        </Animated.ScrollView>
+                                    </PinchGestureHandler>
+                                </View>
                             )}
 
-                            <TouchableOpacity
-                                style={styles.viewSwitchBtn}
-                                onPress={() => setProjectViewMode(prev => prev === 'timeline' ? 'list' : 'timeline')}
-                            >
-                                <Text style={styles.viewSwitchText}>
-                                    {projectViewMode === 'timeline' ? 'Timeline' : 'List'}
-                                </Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'project')}>
-                                <Ionicons name="add" size={24} color={COLORS.accent} />
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-
-                    {/* Timeline Mode */}
-                    {projectViewMode === 'timeline' && plans.filter(p => p.type === 'project').length > 0 && (
-                        <View style={{ height: 180, marginBottom: 12 }}>
-                            <PinchGestureHandler
-                                onGestureEvent={onPinchGestureEvent}
-                                onHandlerStateChange={onPinchHandlerStateChange}
-                            >
-                                <Animated.ScrollView
-                                    ref={timelineScrollViewRef}
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    scrollEnabled={isTimelineScrollEnabled}
-                                    onScroll={Animated.event(
-                                        [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-                                        { useNativeDriver: false }
+                            {/* List Mode */}
+                            {projectViewMode === 'list' && (
+                                <View style={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+                                    {plans.filter(p => p.type === 'project').length > 0 ? (
+                                        plans.filter(p => p.type === 'project').map(item => (
+                                            <MinimalistProjectCard
+                                                key={item.id}
+                                                item={item}
+                                                onPress={() => onOpenPlanDetail(item)}
+                                                theme={theme}
+                                                COLORS={COLORS}
+                                            />
+                                        ))
+                                    ) : (
+                                        <Text style={styles.emptyTextSmall}>暂无个人项目</Text>
                                     )}
-                                    scrollEventThrottle={16}
-                                >
-                                    <View>
-                                        <View style={{ flexDirection: 'row', height: 30, borderBottomWidth: 1, borderBottomColor: '#EEE' }}>
-                                            {Array.from({ length: TIMELINE_TOTAL_DAYS }).map((_, i) => {
-                                                const d = new Date();
-                                                d.setDate(d.getDate() - TIMELINE_DAYS_BEFORE + i);
-                                                const isToday = d.toISOString().split('T')[0] === new Date().toISOString().split('T')[0];
-                                                return (
-                                                    <View key={i} style={{ width: dayWidth, justifyContent: 'center', alignItems: 'center', backgroundColor: isToday ? '#F0F8FF' : 'transparent' }}>
-                                                        <Text style={{ fontSize: 10, color: isToday ? COLORS.accent : '#999', fontWeight: isToday ? '700' : '400' }}>
-                                                            {d.getDate()}/{d.getMonth() + 1}
-                                                        </Text>
-                                                    </View>
-                                                );
-                                            })}
-                                        </View>
-                                        <View style={{ paddingTop: 10 }}>
-                                            {plans.filter(p => p.type === 'project').map(project => {
-                                                const minDate = new Date();
-                                                minDate.setDate(minDate.getDate() - TIMELINE_DAYS_BEFORE);
-                                                return (
-                                                    <TimelineItem
-                                                        key={project.id}
-                                                        item={project}
-                                                        timelineStart={minDate}
-                                                        dayWidth={dayWidth}
-                                                        scrollX={scrollX}
-                                                        milestones={goalMilestones[project.id] || []}
-                                                        onPress={() => onOpenPlanDetail(project)}
-                                                        COLORS={COLORS}
-                                                        onUpdate={() => {
-                                                            onRefresh();
-                                                        }}
-                                                    />
-                                                );
-                                            })}
-                                        </View>
-                                    </View>
-                                </Animated.ScrollView>
-                            </PinchGestureHandler>
-                        </View>
-                    )}
-
-                    {/* List Mode */}
-                    {projectViewMode === 'list' && (plans.filter(p => p.type === 'project').length > 0 ? (
-                        plans.filter(p => p.type === 'project').map(item => (
-                            <MinimalistProjectCard
-                                key={item.id}
-                                item={item}
-                                onPress={() => onOpenPlanDetail(item)}
-                                theme={theme}
-                                COLORS={COLORS}
-                            />
-                        ))
-                    ) : (
-                        <Text style={styles.emptyTextSmall}>暂无个人项目</Text>
-                    ))}
+                                </View>
+                            )}
+                        </ScrollView>
+                    </View>
                 </View>
-            </View>
+            )}
 
 
             {/* --- Actions Section --- */}
-            <View style={{ marginBottom: 40, paddingHorizontal: 16 }}>
-                <View style={styles.sectionCard}>
-                    <View style={styles.planSectionHeader}>
-                        <Text style={styles.planSectionTitle}>今日行动</Text>
+            {scheduleTab === 'action' && (
+                <View style={{ flex: 1 }}>
+                    <View style={styles.sectionCard}>
+                        <View style={styles.planSectionHeader}>
+                            <Text style={styles.planSectionTitle}>行动</Text>
 
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            {/* 列表/日历切换 */}
-                            <TouchableOpacity
-                                style={[styles.viewSwitchBtn, { marginRight: 8 }]}
-                                onPress={() => setActionViewMode(prev => prev === 'list' ? 'calendar' : 'list')}
-                            >
-                                <Ionicons
-                                    name={actionViewMode === 'list' ? 'calendar-outline' : 'list-outline'}
-                                    size={18}
-                                    color={COLORS.accent}
-                                />
-                            </TouchableOpacity>
-
-                            {/* Heatmap 模式切换 - 仅在列表视图显示 */}
-                            {actionViewMode === 'list' && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                {/* Main View Switcher (List <-> Calendar) */}
                                 <TouchableOpacity
-                                    style={styles.viewSwitchBtn}
+                                    style={[styles.viewSwitchBtn, { marginRight: 8, width: 28, height: 28, paddingHorizontal: 0, justifyContent: 'center', alignItems: 'center' }]}
                                     onPress={() => {
-                                        const modes = ['year', 'month', 'week'];
-                                        const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
-                                        setHeatmapMode(modes[nextIndex]);
+                                        if (actionViewMode === 'list') {
+                                            setActionViewMode('calendar'); // Switch to Day view default
+                                        } else {
+                                            setActionViewMode('list');
+                                        }
                                     }}
                                 >
-                                    <Text style={styles.viewSwitchText}>{heatmapMode.toUpperCase()}</Text>
+                                    <Ionicons
+                                        name={actionViewMode === 'list' ? 'calendar-outline' : 'list-outline'}
+                                        size={16}
+                                        color={COLORS.accent}
+                                    />
                                 </TouchableOpacity>
-                            )}
 
-                            <TouchableOpacity onPress={() => onOpenCreateHabit()}>
-                                <Ionicons name="add" size={24} color={COLORS.accent} />
-                            </TouchableOpacity>
+                                {/* Contextual Mode Switcher */}
+                                <TouchableOpacity
+                                    style={[styles.viewSwitchBtn, { width: 28, height: 28, paddingHorizontal: 0, justifyContent: 'center', alignItems: 'center' }]}
+                                    onPress={() => {
+                                        if (actionViewMode === 'list') {
+                                            // Cycle Heatmap Modes
+                                            const modes = ['year', 'month', 'week'];
+                                            const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
+                                            setHeatmapMode(modes[nextIndex]);
+                                        } else {
+                                            // Toggle Calendar Modes (Day <-> Week)
+                                            setActionViewMode(prev => prev === 'calendar' ? 'week' : 'calendar');
+                                        }
+                                    }}
+                                >
+                                    <Text style={[styles.viewSwitchText, { fontSize: 12, fontWeight: '600' }]}>
+                                        {actionViewMode === 'list'
+                                            ? (heatmapMode === 'year' ? '年' : heatmapMode === 'month' ? '月' : '周')
+                                            : (actionViewMode === 'calendar' ? '日' : '周')
+                                        }
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity onPress={() => onOpenCreateHabit()}>
+                                    <Ionicons name="add" size={24} color={COLORS.accent} />
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
 
-                    {/* Heatmap: 仅在列表视图显示 */}
-                    {actionViewMode === 'list' && (
-                        <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
-                            <CalendarHeatmap values={allHabitLogs} mode={heatmapMode} />
-                        </View>
-                    )}
+                        {/* Heatmap: 仅在列表视图显示 */}
+                        {actionViewMode === 'list' && (
+                            <View style={{ marginBottom: 4, paddingHorizontal: 26 }}>
+                                <CalendarHeatmap values={allHabitLogs} mode={heatmapMode} boxSize={16} />
+                            </View>
+                        )}
 
-                    {/* 日历视图 */}
-                    {actionViewMode === 'calendar' && (
-                        <View style={{ height: 400 }}>
-                            <ActionCalendarView
-                                actions={unifiedActions}
-                                onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
-                                onRefresh={onRefresh}
-                                COLORS={COLORS}
-                            />
-                        </View>
-                    )}
+                        {/* 日历视图 */}
+                        {actionViewMode === 'calendar' && (
+                            <View style={{ flex: 1 }}>
+                                <ActionCalendarView
+                                    actions={unifiedActions}
+                                    onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
+                                    onRefresh={onRefresh}
+                                    onCreateAction={onCreateAction}
+                                    COLORS={COLORS}
+                                />
+                            </View>
+                        )}
 
-                    {/* 列表视图 */}
-                    {actionViewMode === 'list' && (
-                        <>
-                            {unifiedActions.length === 0 ? (
-                                <Text style={styles.emptyTextSmall}>暂无今日行动</Text>
-                            ) : (
-                                unifiedActions.map(item => {
-                                    const isOverdue = !!item._overdueDate;
-                                    return (
-                                        <View key={`${item._class}-${item.id}`} style={{ marginBottom: 10 }}>
-                                            {isOverdue && (
-                                                <View style={styles.overdueBanner}>
-                                                    <Text style={{ color: '#FF3B30', fontSize: 12 }}>上次任务未完成</Text>
-                                                    <View style={{ flexDirection: 'row', gap: 12 }}>
-                                                        <TouchableOpacity onPress={() => handleSkipHabit(item, item._overdueDate)}>
-                                                            <Text style={{ color: '#8E8E93', fontSize: 12 }}>放弃</Text>
-                                                        </TouchableOpacity>
-                                                        <TouchableOpacity onPress={() => handleDelayHabit(item, item._overdueDate)}>
-                                                            <Text style={{ color: '#FF3B30', fontSize: 12 }}>顺延</Text>
-                                                        </TouchableOpacity>
-                                                    </View>
-                                                </View>
-                                            )}
+                        {/* 周视图 */}
+                        {actionViewMode === 'week' && (
+                            <View style={{ flex: 1 }}>
+                                <ActionWeekView
+                                    actions={plans} // Pass all plans for filtering
+                                    habitLogs={habitLogs}
+                                    onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
+                                    currentDate={new Date()} // Can be state if week navigation needed in future
+                                />
+                            </View>
+                        )}
 
-                                            <Swipeable
-                                                renderRightActions={() => (
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
-                                                        {/* 迭代按钮：仅对关联了项目的行动显示 */}
-                                                        {item.parent_id && (
-                                                            <TouchableOpacity
-                                                                onPress={() => {
-                                                                    Alert.prompt(
-                                                                        '迭代行动',
-                                                                        '输入新行动的名称（原行动将自动完结）',
-                                                                        async (newTitle) => {
-                                                                            if (newTitle && newTitle.trim()) {
-                                                                                await iterateAction(item.id, newTitle.trim());
-                                                                                onRefresh();
-                                                                            }
-                                                                        },
-                                                                        'plain-text',
-                                                                        item.title + ' v2'
-                                                                    );
-                                                                }}
-                                                                style={styles.iterateAction}
-                                                            >
-                                                                <Ionicons name="git-branch-outline" size={20} color="#FFF" />
-                                                                <Text style={{ color: '#FFF', fontSize: 10, marginTop: 4 }}>迭代</Text>
+                        {/* 列表视图 */}
+                        {actionViewMode === 'list' && (
+                            <ScrollView
+                                style={{ flex: 1 }}
+                                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
+                                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                            >
+                                {unifiedActions.length === 0 ? (
+                                    <Text style={styles.emptyTextSmall}>暂无今日行动</Text>
+                                ) : (
+                                    unifiedActions.map(item => {
+                                        const isOverdue = !!item._overdueDate;
+                                        return (
+                                            <View key={`${item._class}-${item.id}`} style={{ marginBottom: 10 }}>
+                                                {isOverdue && (
+                                                    <View style={styles.overdueBanner}>
+                                                        <Text style={{ color: '#FF3B30', fontSize: 12 }}>上次任务未完成</Text>
+                                                        <View style={{ flexDirection: 'row', gap: 12 }}>
+                                                            <TouchableOpacity onPress={() => handleSkipHabit(item, item._overdueDate)}>
+                                                                <Text style={{ color: '#8E8E93', fontSize: 12 }}>放弃</Text>
                                                             </TouchableOpacity>
-                                                        )}
-                                                        <View style={styles.deleteAction}>
-                                                            <TouchableOpacity onPress={() => handleDeletePlan(item.id)}>
-                                                                <Ionicons name="trash" size={24} color="#FFF" />
+                                                            <TouchableOpacity onPress={() => handleDelayHabit(item, item._overdueDate)}>
+                                                                <Text style={{ color: '#FF3B30', fontSize: 12 }}>顺延</Text>
                                                             </TouchableOpacity>
                                                         </View>
                                                     </View>
                                                 )}
-                                            >
-                                                <TouchableOpacity
-                                                    style={[styles.actionCard, { borderWidth: 1, borderColor: COLORS.line || '#E5E5EA' }]}
-                                                    onPress={() => item._class === 'habit' ? onOpenPlanDetail(item, 'habit') : {}}
+
+                                                <Swipeable
+                                                    renderRightActions={() => (
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
+                                                            {/* 迭代按钮：仅对关联了项目的行动显示 */}
+                                                            {item.parent_id && (
+                                                                <TouchableOpacity
+                                                                    onPress={() => {
+                                                                        Alert.prompt(
+                                                                            '迭代行动',
+                                                                            '输入新行动的名称（原行动将自动完结）',
+                                                                            async (newTitle) => {
+                                                                                if (newTitle && newTitle.trim()) {
+                                                                                    await iterateAction(item.id, newTitle.trim());
+                                                                                    onRefresh();
+                                                                                }
+                                                                            },
+                                                                            'plain-text',
+                                                                            item.title + ' v2'
+                                                                        );
+                                                                    }}
+                                                                    style={styles.iterateAction}
+                                                                >
+                                                                    <Ionicons name="git-branch-outline" size={20} color="#FFF" />
+                                                                    <Text style={{ color: '#FFF', fontSize: 10, marginTop: 4 }}>迭代</Text>
+                                                                </TouchableOpacity>
+                                                            )}
+                                                            <View style={styles.deleteAction}>
+                                                                <TouchableOpacity onPress={() => handleDeletePlan(item.id)}>
+                                                                    <Ionicons name="trash" size={24} color="#FFF" />
+                                                                </TouchableOpacity>
+                                                            </View>
+                                                        </View>
+                                                    )}
                                                 >
                                                     <TouchableOpacity
-                                                        style={[styles.checkbox, item._isChecked && styles.checkboxChecked]}
-                                                        onPress={() => item._class === 'habit' ? handleCheckIn(item.id, new Date().toISOString().split('T')[0]) : toggleMilestone(item.id)}
+                                                        style={[styles.actionCard, { borderWidth: 1, borderColor: COLORS.line || '#E5E5EA' }]}
+                                                        onPress={() => item._class === 'habit' ? onOpenPlanDetail(item, 'habit') : {}}
                                                     >
-                                                        {item._isChecked && <Ionicons name="checkmark" size={16} color="#FFF" />}
+                                                        <TouchableOpacity
+                                                            style={[styles.checkbox, item._isChecked && styles.checkboxChecked]}
+                                                            onPress={() => item._class === 'habit' ? handleCheckIn(item.id, new Date().toISOString().split('T')[0]) : toggleMilestone(item.id)}
+                                                        >
+                                                            {item._isChecked && <Ionicons name="checkmark" size={16} color="#FFF" />}
+                                                        </TouchableOpacity>
+
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={[styles.actionTitle, item._isChecked && styles.actionTitleDone]}>{item.title}</Text>
+                                                            <Text style={{ fontSize: 12, color: '#999' }}>{item._subtitle}</Text>
+                                                        </View>
                                                     </TouchableOpacity>
-
-                                                    <View style={{ flex: 1 }}>
-                                                        <Text style={[styles.actionTitle, item._isChecked && styles.actionTitleDone]}>{item.title}</Text>
-                                                        <Text style={{ fontSize: 12, color: '#999' }}>{item._subtitle}</Text>
-                                                    </View>
-                                                </TouchableOpacity>
-                                            </Swipeable>
-                                        </View>
-                                    )
-                                })
-                            )}
-                        </>
-                    )}
-                </View>
-            </View>
-
-            {/* --- Long Term Goals (Vision) --- 移至今日行动下方 */}
-            <View style={{ marginBottom: 16, paddingHorizontal: 16 }}>
-                <View style={styles.sectionCard}>
-                    <View style={styles.planSectionHeader}>
-                        <Text style={styles.planSectionTitle}>长期目标</Text>
-
-                        <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'goal')}>
-                            <Ionicons name="add" size={24} color={COLORS.accent} />
-                        </TouchableOpacity>
+                                                </Swipeable>
+                                            </View>
+                                        )
+                                    })
+                                )}
+                            </ScrollView>
+                        )}
                     </View>
-
-                    {plans.filter(p => p.type === 'goal').length > 0 ? (
-                        plans.filter(p => p.type === 'goal').map(item => (
-                            <MinimalistProjectCard
-                                key={item.id}
-                                item={item}
-                                onPress={() => onOpenPlanDetail(item, 'goal')}
-                                theme={theme}
-                                COLORS={COLORS}
-                            />
-                        ))
-                    ) : (
-                        <Text style={styles.emptyTextSmall}>暂无长期目标</Text>
-                    )}
                 </View>
-            </View>
-        </ScrollView>
+            )}
+
+            {/* --- Long Term Goals (Vision) --- */}
+            {scheduleTab === 'goal' && (
+                <View style={{ flex: 1 }}>
+                    <View style={styles.sectionCard}>
+                        <View style={styles.planSectionHeader}>
+                            <Text style={styles.planSectionTitle}>长期目标</Text>
+
+                            <TouchableOpacity onPress={() => onOpenPlanDetail && onOpenPlanDetail(null, 'goal')}>
+                                <Ionicons name="add" size={24} color={COLORS.accent} />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView
+                            style={{ flex: 1 }}
+                            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
+                            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                        >
+
+                            {plans.filter(p => p.type === 'goal').length > 0 ? (
+                                plans.filter(p => p.type === 'goal').map(item => (
+                                    <MinimalistProjectCard
+                                        key={item.id}
+                                        item={item}
+                                        onPress={() => onOpenPlanDetail(item, 'goal')}
+                                        theme={theme}
+                                        COLORS={COLORS}
+                                    />
+                                ))
+                            ) : (
+                                <Text style={styles.emptyTextSmall}>暂无长期目标</Text>
+                            )}
+                        </ScrollView>
+                    </View>
+                </View>
+            )}
+        </View>
     );
 };
 
 const styles = StyleSheet.create({
     sectionCard: {
+        flex: 1,
         backgroundColor: '#FFFFFF',
-        borderRadius: 16,
-        padding: 16,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        paddingTop: 16,
+        minHeight: Dimensions.get('window').height * 0.7,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 3,
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 5,
     },
     planSectionHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         marginBottom: 16,
+        paddingHorizontal: 16,
     },
     planSectionTitle: {
         fontSize: 20,
@@ -503,6 +565,43 @@ const styles = StyleSheet.create({
         fontSize: 10,
         fontWeight: '600',
         color: '#666'
+    },
+    // New Mode Switch Styles
+    modeSwitchContainer: {
+        flexDirection: 'row',
+        backgroundColor: '#F0F0F0',
+        borderRadius: 8,
+        padding: 2,
+        marginRight: 12,
+        alignItems: 'center',
+    },
+    modeSwitchItem: {
+        paddingVertical: 4,
+        paddingHorizontal: 8,
+        borderRadius: 6,
+    },
+    modeSwitchItemActive: {
+        backgroundColor: '#FFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 1,
+        elevation: 1,
+    },
+    modeDivider: {
+        width: 1,
+        height: 12,
+        backgroundColor: '#DDD',
+        marginHorizontal: 1,
+    },
+    modeSwitchText: {
+        fontSize: 12,
+        color: '#999',
+        fontWeight: '500',
+    },
+    modeSwitchTextActive: {
+        color: '#333',
+        fontWeight: '600',
     },
     emptyTextSmall: {
         color: '#999',

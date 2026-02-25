@@ -152,7 +152,7 @@ export default function StackDetailScreen({ route, navigation }) {
 
                 {/* 1. Stack Cover / Summary (Optional, maybe just title is enough) */}
                 <View style={styles.headerInfo}>
-                    <Text style={styles.itemCount}>包含 {children.length} 个物品</Text>
+                    <Text style={styles.itemCount}>包含 {children.length} 个实体</Text>
                 </View>
 
                 {/* 2. Biography Timeline */}
@@ -189,7 +189,7 @@ export default function StackDetailScreen({ route, navigation }) {
 
             {/* 3. Bottom Carousel (Children) */}
             <View style={styles.bottomCarouselContainer}>
-                <Text style={styles.carouselTitle}>堆叠物品</Text>
+                <Text style={styles.carouselTitle}>堆叠实体</Text>
                 <FlatList
                     data={children}
                     renderItem={renderChildItem}

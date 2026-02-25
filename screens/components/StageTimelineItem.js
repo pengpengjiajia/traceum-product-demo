@@ -25,11 +25,7 @@ const StageTimelineItem = memo(({
             {/* Connection Line (Visual Only) */}
             <View style={{ position: 'absolute', top: 24, bottom: -20, left: 14, width: 2, backgroundColor: '#E5E5EA', zIndex: -1 }} />
 
-            <TouchableOpacity
-                activeOpacity={0.95}
-                onPress={() => onEdit && onEdit(stage)}
-                style={[styles.stageTimelineCard]}
-            >
+            <View style={[styles.stageTimelineCard]}>
                 {/* Header Section */}
                 <View style={styles.stageTimelineHeader}>
                     {/* Status Indicator bubble */}
@@ -59,9 +55,22 @@ const StageTimelineItem = memo(({
 
                 {/* Content Section */}
                 <View style={styles.stageExpandedContent}>
-                    <Text style={stage.description ? styles.stageDescText : styles.stagePlaceholder} numberOfLines={2}>
-                        {stage.description || '暂无阶段描述...'}
-                    </Text>
+
+                    {/* Thinking & Planning Section - Tactical Style */}
+                    <TouchableOpacity
+                        onPress={() => onEdit && onEdit(stage)}
+                        style={styles.thoughtsContainer}
+                        activeOpacity={0.8}
+                    >
+                        <View style={styles.thoughtsHeader}>
+                            <Ionicons name="map-outline" size={14} color="#718096" style={{ marginRight: 6 }} />
+                            <Text style={styles.thoughtsTitle}>阶段策略</Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CBD5E0" style={{ marginLeft: 'auto' }} />
+                        </View>
+                        <Text style={stage.description ? styles.thoughtsContent : styles.thoughtsPlaceholder} numberOfLines={3}>
+                            {stage.description || '点击规划本阶段的关键策略...'}
+                        </Text>
+                    </TouchableOpacity>
 
                     {/* Associated Projects List */}
                     <View style={styles.projectListContainer}>
@@ -105,7 +114,7 @@ const StageTimelineItem = memo(({
                         </TouchableOpacity>
                     </View>
                 </View>
-            </TouchableOpacity>
+            </View>
         </View>
     );
 });
@@ -221,6 +230,37 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: '600',
         marginLeft: 6,
+    },
+
+    // Thoughts Section Styles - Tactical (Cool/Blue)
+    thoughtsContainer: {
+        marginBottom: 16,
+        backgroundColor: '#F5F7FA', // Cool gray/blue background
+        borderRadius: 12,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: '#E1E4E8'
+    },
+    thoughtsHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    thoughtsTitle: {
+        fontSize: 13,
+        color: '#4A5568', // Cool dark gray
+        fontWeight: '700',
+        letterSpacing: 0.3,
+    },
+    thoughtsContent: {
+        fontSize: 14,
+        color: '#2D3748', // Darker cool gray
+        lineHeight: 22,
+    },
+    thoughtsPlaceholder: {
+        fontSize: 13,
+        color: '#A0AEC0',
+        fontStyle: 'italic',
     },
 });
 

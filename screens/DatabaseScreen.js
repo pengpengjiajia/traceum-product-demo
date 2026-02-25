@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, SafeAreaView } from 'react-native';
 
 const COLORS = {
-    background: '#F7F5F2',
+    background: '#F4F5F9',
     primaryText: '#4A4A4A',
 };
 

@@ -93,7 +93,7 @@ const ContextPicker = ({
             >
                 <View style={styles.container}>
                     <View style={styles.header}>
-                        <Text style={styles.title}>{mode === 'item' ? '关联物品' : '选择关联目标/项目'}</Text>
+                        <Text style={styles.title}>{mode === 'item' ? '关联实体' : '选择关联目标/项目'}</Text>
                         <TouchableOpacity onPress={onClose}>
                             <Ionicons name="close" size={24} color="#666" />
                         </TouchableOpacity>

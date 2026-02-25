@@ -39,7 +39,6 @@ export default function ProfileScreen({ navigation }) {
     );
 
     // const [isDarkMode, setIsDarkMode] = useState(false); // Removed local state
-    const [styleMode, setStyleMode] = useState('Default'); // 'Default' or 'Classic'
 
 
     // --- Backup & Restore Logic ---
@@ -129,7 +128,7 @@ export default function ProfileScreen({ navigation }) {
                     <MenuItem
                         icon="cube-outline"
                         color="#FF9500"
-                        title="物品博物馆"
+                        title="实体博物馆"
                         onPress={() => navigation.navigate('Museum')}
                     />
                     <MenuItem
@@ -143,59 +142,6 @@ export default function ProfileScreen({ navigation }) {
                         color="#FF2D55"
                         title="数据管理中心"
                         onPress={() => navigation.navigate('DataManagement')}
-                    />
-                </View>
-
-                <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-                    <MenuItem
-                        icon="shapes-outline"
-                        color="#34C759"
-                        title="分类管理"
-                        onPress={() => { }}
-                    />
-                    <MenuItem
-                        icon="pricetag-outline"
-                        color="#30B0C7"
-                        title="标签管理"
-                        onPress={() => { }}
-                    />
-                </View>
-
-                <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-                    {/* Style Switcher based on screenshot */}
-                    <View style={[styles.styleSwitcherRow, { borderBottomColor: COLORS.line }]}>
-                        <View style={[styles.iconContainer, { backgroundColor: '#AF52DE', marginRight: 12 }]}>
-                            <Ionicons name="brush-outline" size={20} color="#FFF" />
-                        </View>
-                        <Text style={[styles.menuTitle, { flex: 1, color: COLORS.primaryText }]}>首页风格</Text>
-                        <View style={[styles.toggleContainer, { backgroundColor: COLORS.inputBg }]}>
-                            <TouchableOpacity
-                                style={[styles.toggleBtn, styleMode === 'Default' && { backgroundColor: COLORS.card, ...styles.shadow }]}
-                                onPress={() => setStyleMode('Default')}
-                            >
-                                <Text style={[styles.toggleText, styleMode === 'Default' && { color: COLORS.primaryText, fontWeight: '600' }]}>默认</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.toggleBtn, styleMode === 'Classic' && { backgroundColor: COLORS.card, ...styles.shadow }]}
-                                onPress={() => setStyleMode('Classic')}
-                            >
-                                <Text style={[styles.toggleText, styleMode === 'Classic' && { color: COLORS.primaryText, fontWeight: '600' }]}>经典</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-
-                    <MenuItem
-                        icon="eye-outline"
-                        color="#007AFF"
-                        title="视图模式"
-                        onPress={() => { }}
-                    />
-                    <MenuItem
-                        icon="cash-outline"
-                        color="#FFCC00"
-                        title="货币单位"
-                        value="¥"
-                        onPress={() => { }}
                     />
                 </View>
 

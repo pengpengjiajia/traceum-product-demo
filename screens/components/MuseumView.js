@@ -113,7 +113,7 @@ export default function MuseumView({ isVisible }) {
                 <View style={styles.emptyState}>
                     <Ionicons name="leaf-outline" size={60} color="rgba(255,255,255,0.3)" />
                     <Text style={styles.emptyText}>这里静悄悄的...</Text>
-                    <Text style={styles.emptySubText}>当一件物品完成了它的使命，它便会来到这里。</Text>
+                    <Text style={styles.emptySubText}>当一件实体完成了它的使命，它便会来到这里。</Text>
                 </View>
             ) : (
                 <FlatList

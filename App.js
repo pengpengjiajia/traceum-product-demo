@@ -96,16 +96,16 @@ export default function App() {
               options={{ headerShown: false }}
             />
 
-            {/* 添加物品页面 */}
+            {/* 添加实体页面 */}
             <Stack.Screen
               name="AddItem"
               component={AddItemScreen}
               options={{
-                title: '添加物品详情',
+                title: '添加实体详情',
               }}
             />
 
-            {/* 物品传记详情 */}
+            {/* 实体传记详情 */}
             <Stack.Screen
               name="BioDetail"
               component={BioDetailScreen}
@@ -124,7 +124,7 @@ export default function App() {
               }}
             />
 
-            {/* 物品博物馆 */}
+            {/* 实体博物馆 */}
             <Stack.Screen
               name="Museum"
               component={MuseumScreen}
@@ -168,6 +168,16 @@ export default function App() {
               component={DataManagementScreen}
               options={{
                 headerShown: false,
+              }}
+            />
+
+            {/* 想法堆详情 (复用 ThoughtsScreen) */}
+            <Stack.Screen
+              name="ThoughtPile"
+              component={ThoughtsScreen}
+              options={{
+                title: '想法堆',
+                headerShown: false, // ThoughtsScreen handles its own header area
               }}
             />
 

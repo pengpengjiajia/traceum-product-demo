@@ -1,13 +1,66 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, Image, TextInput, Keyboard, Platform, ActionSheetIOS } from 'react-native';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import CustomCalendarModal from './CustomCalendarModal';
 import CalendarHeatmap from './CalendarHeatmap';
 import { getSoulAttribute, SOUL_COLORS } from '../constants';
 import ContextPicker from './ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit } from '../../database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks } from '../../database';
 
-const { width } = Dimensions.get('window');
+// Helper: Wheel Picker
+const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
+    const ITEM_HEIGHT = 40;
+    const VISIBLE_ITEMS = 3;
+    const scrollViewRef = useRef(null);
+    const selectedIndex = data.indexOf(selectedValue) >= 0 ? data.indexOf(selectedValue) : 0;
+
+    useEffect(() => {
+        if (visible) {
+            setTimeout(() => {
+                scrollViewRef.current?.scrollTo({
+                    y: selectedIndex * ITEM_HEIGHT,
+                    animated: false,
+                });
+            }, 50);
+        }
+    }, [visible]);
+
+    const handleMomentumScrollEnd = (event) => {
+        const offsetY = event.nativeEvent.contentOffset.y;
+        const index = Math.round(offsetY / ITEM_HEIGHT);
+        const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
+        if (data[clampedIndex] !== selectedValue) {
+            onValueChange(data[clampedIndex]);
+        }
+    };
+
+    return (
+        <View style={{ height: ITEM_HEIGHT * VISIBLE_ITEMS, overflow: 'hidden', width: 70 }}>
+            <View style={{ position: 'absolute', top: ITEM_HEIGHT, height: ITEM_HEIGHT, width: '100%', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#eee', backgroundColor: '#fafafa' }} />
+            <ScrollView
+                ref={scrollViewRef}
+                showsVerticalScrollIndicator={false}
+                snapToInterval={ITEM_HEIGHT}
+                decelerationRate="fast"
+                onMomentumScrollEnd={handleMomentumScrollEnd}
+                contentContainerStyle={{ paddingVertical: ITEM_HEIGHT }}
+            >
+                {data.map((item, index) => (
+                    <View key={index} style={{ height: ITEM_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 18, color: item === selectedValue ? '#007AFF' : '#ccc', fontWeight: item === selectedValue ? '600' : '400' }}>
+                            {item}
+                        </Text>
+                    </View>
+                ))}
+            </ScrollView>
+        </View>
+    );
+};
+
+// Data Generation
+const HOURS = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
+const MINUTES = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
 
 const ActionDetailModal = ({
     visible,
@@ -26,6 +79,8 @@ const ActionDetailModal = ({
     isCreateMode = false,
     onCreate,
 }) => {
+    // 导航 — 用于跳转到 BioDetailScreen
+    const navigation = useNavigation();
     // Standard State
     const [currentMonth, setCurrentMonth] = useState(new Date());
     const [fullLogs, setFullLogs] = useState(null);
@@ -36,6 +91,14 @@ const ActionDetailModal = ({
     const [tempFreqType, setTempFreqType] = useState('daily');
     const [tempFreqValue, setTempFreqValue] = useState('');
     const [tempUnit, setTempUnit] = useState('');
+
+    // Time Editing State
+    const [showTimePicker, setShowTimePicker] = useState(false);
+    const [timeTarget, setTimeTarget] = useState('start'); // 'start' | 'end'
+    const [tempStartHour, setTempStartHour] = useState('09');
+    const [tempStartMinute, setTempStartMinute] = useState('00');
+    const [tempEndHour, setTempEndHour] = useState('10');
+    const [tempEndMinute, setTempEndMinute] = useState('00');
 
     // Create Mode State
     const [createParent, setCreateParent] = useState(null);
@@ -50,6 +113,10 @@ const ActionDetailModal = ({
     // Project/Item Picker
     const [showContextPicker, setShowContextPicker] = useState(false);
     const [pickerMode, setPickerMode] = useState('context'); // 'context' | 'item'
+
+    // Thought Template State (Specific Thinking)
+    const [content, setContent] = useState('');
+    const [images, setImages] = useState([]);
 
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
@@ -68,8 +135,16 @@ const ActionDetailModal = ({
             setCreateNote('');
             setIsEditingTitle(true);
             setIsEditingFreq(true);
+            setCreateNote('');
+            setIsEditingTitle(true);
+            setIsEditingFreq(true);
             setLocalHabit({ title: '新建行动', color_type: 'pure' });
             setFullLogs([]);
+            setContent('');
+            setImages([]);
+            // Default Times
+            setTempStartHour('09'); setTempStartMinute('00');
+            setTempEndHour('10'); setTempEndMinute('00');
         } else {
             setLocalHabit(habit);
             if (habit) {
@@ -79,6 +154,24 @@ const ActionDetailModal = ({
                 setTempUnit(habit.unit_template || '');
                 setIsEditingTitle(false);
                 setIsEditingFreq(false);
+
+                // Load Content & Images
+                setContent(habit.content || '');
+                try {
+                    setImages(habit.images ? JSON.parse(habit.images) : []);
+                } catch (e) {
+                    setImages([]);
+                }
+
+                // Load Times for editing
+                if (habit.start_time) {
+                    const [h, m] = habit.start_time.split(':');
+                    setTempStartHour(h); setTempStartMinute(m);
+                }
+                if (habit.end_time) {
+                    const [h, m] = habit.end_time.split(':');
+                    setTempEndHour(h); setTempEndMinute(m);
+                }
             }
         }
     }, [habit, isCreateMode, visible]);
@@ -89,6 +182,8 @@ const ActionDetailModal = ({
             getHabitLogs(habit.id).then(logs => setFullLogs(logs || []));
         }
     }, [visible, habit?.id, isCreateMode]);
+
+
 
     const logs = useMemo(() => {
         if (isCreateMode) return new Set();
@@ -108,6 +203,26 @@ const ActionDetailModal = ({
     }, [logs, localHabit?.color_type, habit?.color_type, isCreateMode]);
 
     // Handlers
+    const handleSaveTime = async () => {
+        const startTime = `${tempStartHour}:${tempStartMinute}`;
+        const endTime = `${tempEndHour}:${tempEndMinute}`;
+
+        if (!isCreateMode && habit) {
+            const { updatePlanSchedule } = require('../../database');
+            await updatePlanSchedule(habit.id, {
+                start_time: startTime,
+                end_time: endTime
+            });
+            onUpdate && onUpdate();
+        }
+        setShowTimePicker(false);
+    };
+
+    const openTimePicker = (target) => {
+        setTimeTarget(target);
+        setShowTimePicker(true);
+    };
+
     const handleSaveTitle = async () => {
         if (isCreateMode) return;
         if (!titleInput.trim()) return Alert.alert('提示', '标题不能为空');
@@ -174,6 +289,9 @@ const ActionDetailModal = ({
             );
         }
     };
+
+
+
 
     // Data Calculation
     const displayParent = isCreateMode ? createParent : parentPlan;
@@ -250,6 +368,26 @@ const ActionDetailModal = ({
 
 
 
+    // Calculate Duration in Hours
+    const calculateDuration = () => {
+        const sTime = isCreateMode ? (tempStartHour ? `${tempStartHour}:${tempStartMinute}` : null) : habit?.start_time;
+        const eTime = isCreateMode ? (tempEndHour ? `${tempEndHour}:${tempEndMinute}` : null) : habit?.end_time;
+
+        if (!sTime || !eTime) return 0;
+
+        const [sh, sm] = sTime.split(':').map(Number);
+        const [eh, em] = eTime.split(':').map(Number);
+
+        let minutes = (eh * 60 + em) - (sh * 60 + sm);
+        if (minutes < 0) minutes += 24 * 60; // Simple overnight handling
+        return parseFloat((minutes / 60).toFixed(1));
+    };
+
+    const dailyDuration = calculateDuration();
+    const totalCount = calculateTotalTimes() || 1; // Avoid division by zero
+    const completionRate = Math.round((logs.size / totalCount) * 100);
+    const totalHours = Math.round(logs.size * dailyDuration);
+
     if (!visible) return null;
     if (!isCreateMode && !habit) return null;
 
@@ -257,7 +395,6 @@ const ActionDetailModal = ({
         <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
             <View style={styles.overlay}>
                 <View style={styles.container}>
-                    {/* Header */}
                     <View style={styles.header}>
                         <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
                             <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
@@ -271,369 +408,432 @@ const ActionDetailModal = ({
 
                     <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }}>
 
-                        {/* Premium Card: Info Block */}
+                        {/* Top Section: Title & Stats */}
                         <View style={styles.card}>
-                            {/* Breadcrumbs */}
-                            {/* Breadcrumbs - Clickable in Create Mode */}
-                            {/* Breadcrumbs - Enable editing in both modes */}
+                            {/* Breadcrumb Capsule */}
                             <TouchableOpacity
-                                style={styles.breadcrumbRow}
+                                style={styles.breadcrumbPill}
                                 onPress={() => {
                                     setPickerMode('context');
                                     setShowContextPicker(true);
                                 }}
                             >
-                                <Ionicons name="flag-outline" size={13} color="#999" />
+                                <Ionicons name="flag" size={12} color="#666" style={{ marginRight: 4 }} />
                                 <Text style={styles.breadcrumbText} numberOfLines={1}>
                                     {displayParent ? displayParent.title : '关联个人项目...'}
                                 </Text>
-                                <Ionicons name="chevron-forward" size={12} color="#999" style={{ marginLeft: 4 }} />
+                                <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 4 }} />
                             </TouchableOpacity>
 
-                            {/* Title Row */}
+                            {/* Title & Check-in Button Row */}
                             <View style={styles.titleRow}>
-                                {isEditingTitle || isCreateMode ? (
-                                    <TextInput
-                                        style={styles.inputTitle}
-                                        value={titleInput}
-                                        onChangeText={setTitleInput}
-                                        autoFocus={isEditingTitle}
-                                        onBlur={handleSaveTitle}
-                                        onSubmitEditing={handleSaveTitle}
-                                        returnKeyType="done"
-                                        placeholder="输入行动名称..."
-                                        placeholderTextColor="#999"
-                                    />
-                                ) : (
-                                    <Text style={styles.projectTitle}>{localHabit?.title || titleInput}</Text>
-                                )}
+                                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                                    {isEditingTitle || isCreateMode ? (
+                                        <TextInput
+                                            style={styles.inputTitle}
+                                            value={titleInput}
+                                            onChangeText={setTitleInput}
+                                            autoFocus={isEditingTitle}
+                                            onBlur={handleSaveTitle}
+                                            onSubmitEditing={handleSaveTitle}
+                                            returnKeyType="done"
+                                            placeholder="输入行动名称..."
+                                            placeholderTextColor="#999"
+                                        />
+                                    ) : (
+                                        <Text style={styles.projectTitle}>{localHabit?.title || titleInput}</Text>
+                                    )}
+                                    {!isCreateMode && !isEditingTitle && (
+                                        <TouchableOpacity onPress={() => setIsEditingTitle(true)} style={{ padding: 4 }}>
+                                            <Ionicons name="pencil-outline" size={16} color="#C7C7CC" />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
                                 {!isCreateMode && (
-                                    <View style={[styles.statusPill, { backgroundColor: isCheckedToday ? '#E8F5E9' : '#F2F2F7' }]}>
-                                        <Ionicons name={isCheckedToday ? "checkmark-circle" : "ellipse-outline"} size={14} color={isCheckedToday ? "#34C759" : "#999"} style={{ marginRight: 4 }} />
-                                        <Text style={[styles.statusText, { color: isCheckedToday ? "#34C759" : "#999" }]}>
-                                            {isCheckedToday ? "今日已打卡" : "今日未打卡"}
+                                    <TouchableOpacity
+                                        style={[styles.checkInBtn, { backgroundColor: isCheckedToday ? '#E0E0E0' : '#34C759' }]}
+                                        onPress={handleLocalCheckIn}
+                                        disabled={isCheckedToday}
+                                    >
+                                        <Ionicons name={isCheckedToday ? "checkmark" : "checkmark-circle"} size={16} color={isCheckedToday ? "#999" : "#FFF"} style={{ marginRight: 4 }} />
+                                        <Text style={[styles.checkInBtnText, { color: isCheckedToday ? "#999" : "#FFF" }]}>
+                                            {isCheckedToday ? '已打卡' : '打卡'}
                                         </Text>
-                                    </View>
+                                    </TouchableOpacity>
                                 )}
                             </View>
 
-                            {/* Divider - only show in Detail Mode */}
-                            {!isCreateMode && <View style={styles.divider} />}
-
-                            {/* Stats Row - Only show in Detail Mode */}
+                            {/* Thought Template Card - 点击跳转 BioDetailScreen */}
                             {!isCreateMode && (
-                                <View style={styles.statsGrid}>
-                                    <View style={styles.statItem}>
-                                        <Text style={styles.statValue}>{streak}</Text>
-                                        <Text style={styles.statLabel}>连续打卡(天)</Text>
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        // 先关闭当前 Modal，避免 Modal 与导航器冲突
+                                        onClose && onClose();
+                                        // 延时导航，等 Modal 关闭动画结束后再跳转
+                                        setTimeout(() => {
+                                            navigation.navigate('BioDetail', {
+                                                bioItem: {
+                                                    id: habit.id,
+                                                    title: localHabit?.title || titleInput,
+                                                    content: content,
+                                                    date: habit?.start_date || new Date().toISOString().split('T')[0],
+                                                    images: images || [],
+                                                },
+                                                onSave: async (newItem) => {
+                                                    // 保存标题、内容、图片到 habit
+                                                    await updatePlanTitle(habit.id, newItem.title);
+                                                    await updatePlanThinking(habit.id, newItem.content, newItem.images || []);
+                                                    // 同步 @提及 → 关系图谱链接
+                                                    await syncMentionLinks(habit.id, 'plan', newItem.content || '');
+                                                    onUpdate && onUpdate();
+                                                },
+                                                onDelete: null,
+                                            });
+                                        }, 350);
+                                    }}
+                                    style={styles.thoughtsContainer}
+                                >
+                                    <View style={styles.thoughtsHeader}>
+                                        <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
+                                        <Text style={styles.thoughtsTitle}>思考与规划</Text>
+                                        <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                     </View>
-                                    <View style={styles.statSeparator} />
-                                    <View style={styles.statItem}>
-                                        <Text style={styles.statValue}>{logs.size}</Text>
-                                        <Text style={styles.statLabel}>累计(次)</Text>
-                                    </View>
-                                    <View style={styles.statSeparator} />
-                                    <TouchableOpacity style={styles.statItem} onPress={() => setIsEditingFreq(!isEditingFreq)}>
-                                        <View style={{ alignItems: 'center' }}>
-                                            <Text style={styles.statValue}>{getDetailedFreqText()}</Text>
-                                            <Text style={[styles.statLabel, { color: isEditingFreq ? '#007AFF' : '#999' }]}>频率</Text>
-                                        </View>
-                                    </TouchableOpacity>
-                                </View>
+                                    <Text style={styles.thoughtsContent} numberOfLines={3}>
+                                        {content || '点击编辑项目详情...'}
+                                    </Text>
+                                    {/* Display Images if any */}
+                                    {images && images.length > 0 && (
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                            {images.map((img, idx) => (
+                                                <Image
+                                                    key={idx}
+                                                    source={{ uri: img }}
+                                                    style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
+                                                />
+                                            ))}
+                                        </ScrollView>
+                                    )}
+                                </TouchableOpacity>
                             )}
 
-                            {/* Heatmap Section - Only show in Detail Mode */}
-                            {!isCreateMode && (
-                                <View style={{ marginTop: 20 }}>
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, alignItems: 'center' }}>
-                                        <Text style={styles.sectionLabel}>打卡记录</Text>
-                                        <View style={{ flexDirection: 'row' }}>
-                                            <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))}>
-                                                <Ionicons name="chevron-back" size={20} color="#999" />
-                                            </TouchableOpacity>
-                                            <Text style={{ marginHorizontal: 12, color: '#666', fontWeight: '500' }}>
-                                                {currentMonth.getFullYear()}.{currentMonth.getMonth() + 1}
-                                            </Text>
-                                            <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))}>
-                                                <Ionicons name="chevron-forward" size={20} color="#999" />
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                    <CalendarHeatmap
-                                        data={heatmapValues}
-                                        currentMonth={currentMonth}
-                                        onDayPress={() => { }} // Could invoke manual date check-in
-                                    />
-                                </View>
-                            )}
+
                         </View>
 
-                        {/* Action Button */}
-
-
-                        {/* Create Mode / Edit Freq: 日期和频率设置区域 */}
-                        {(isCreateMode || isEditingFreq) && (
-                            <View style={[styles.card, { marginTop: 16 }]}>
-                                <Text style={styles.sectionLabel}>计划周期与频率</Text>
-
-                                {/* 日期范围 (仅创建模式显示，编辑模式暂不支持修改日期) */}
-                                {isCreateMode && (
-                                    <View style={styles.dateRangeRow}>
-                                        <TouchableOpacity
-                                            style={styles.datePickerBtn}
-                                            onPress={() => setShowStartDatePicker(true)}
-                                        >
-                                            <Ionicons name="calendar-outline" size={16} color="#666" />
-                                            <Text style={styles.datePickerText}>
-                                                {createStartDate ? createStartDate.replace(/-/g, '.') : '开始日期'}
-                                            </Text>
+                        {/* Calendar & Stats Card */}
+                        {!isCreateMode && (
+                            <View style={[styles.card, { marginTop: 10 }]}>
+                                {/* Header & Month Nav */}
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                                    <Text style={styles.cardHeaderTitle}>打卡记录</Text>
+                                    <View style={styles.monthNav}>
+                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} style={styles.navBtn}>
+                                            <Ionicons name="chevron-back" size={18} color="#666" />
                                         </TouchableOpacity>
-
-                                        <Text style={{ color: '#999', marginHorizontal: 8 }}>至</Text>
-
-                                        <TouchableOpacity
-                                            style={styles.datePickerBtn}
-                                            onPress={() => setShowEndDatePicker(true)}
-                                        >
-                                            <Ionicons name="calendar-outline" size={16} color="#666" />
-                                            <Text style={[styles.datePickerText, { color: createEndDate ? '#333' : '#999' }]}>
-                                                {createEndDate ? createEndDate.replace(/-/g, '.') : '截止日期'}
-                                            </Text>
+                                        <Text style={styles.monthLabel}>
+                                            {currentMonth.getFullYear()}.{currentMonth.getMonth() + 1}
+                                        </Text>
+                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} style={styles.navBtn}>
+                                            <Ionicons name="chevron-forward" size={18} color="#666" />
                                         </TouchableOpacity>
                                     </View>
-                                )}
+                                </View>
 
-                                {/* 频率设置区域 - Inline */}
-                                <View style={{ marginTop: 16 }}>
-                                    <View style={styles.freqLabelRow}>
-                                        <Ionicons name="repeat-outline" size={16} color="#666" />
-                                        <Text style={styles.sectionLabelWithIcon}>打卡频率</Text>
+                                {/* Stats Info (Merged here) */}
+                                <View style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between', // Use space-between with flex:1 children
+                                    marginBottom: 16,
+                                    backgroundColor: '#F9F9F9',
+                                    borderRadius: 12,
+                                    paddingVertical: 12
+                                }}>
+                                    <View style={[styles.statBox, { flex: 1 }]}>
+                                        <Text style={styles.statBigValue}>{completionRate}<Text style={styles.statUnit}>%</Text></Text>
+                                        <Text style={styles.statLabel}>完成率</Text>
                                     </View>
+                                    <View style={styles.statDivider} />
+                                    <View style={[styles.statBox, { flex: 1 }]}>
+                                        <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
+                                        <Text style={styles.statLabel}>累计投入</Text>
+                                    </View>
+                                    <View style={styles.statDivider} />
+                                    <View style={[styles.statBox, { flex: 1 }]}>
+                                        <Text style={styles.statBigValue}>{streak}</Text>
+                                        <Text style={styles.statLabel}>连续天数</Text>
+                                    </View>
+                                </View>
 
+                                {/* Calendar Heatmap (Smaller Size) */}
+                                <CalendarHeatmap
+                                    values={heatmapValues}
+                                    mode="month"
+                                    endDate={currentMonth}
+                                    boxSize={24} // Reduced from 36 to 24
+                                    onDayPress={() => { }}
+                                />
+                            </View>
+                        )}
+
+
+
+                        {/* Plan Info Card */}
+                        <View style={[styles.card, { marginTop: 10 }]}>
+                            <Text style={styles.cardHeaderTitle}>计划周期与频率</Text>
+
+                            {/* Date Range */}
+                            <TouchableOpacity style={styles.infoRow} onPress={() => setShowStartDatePicker(true)}>
+                                <View style={styles.infoIconBox}><Ionicons name="calendar-outline" size={22} color="#007AFF" /></View>
+                                <Text style={styles.infoLabel}>日期</Text>
+                                <Text style={[styles.infoValue, { flex: 1 }]}>
+                                    {isCreateMode ? createStartDate : habit?.start_date || '未设置'} - {isCreateMode ? (createEndDate || '长期') : (habit?.end_date || '长期')}
+                                </Text>
+                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                            </TouchableOpacity>
+
+                            {/* Daily Time */}
+                            <TouchableOpacity style={styles.infoRow} onPress={() => openTimePicker('start')}>
+                                <View style={styles.infoIconBox}><Ionicons name="time-outline" size={22} color="#FF9500" /></View>
+                                <Text style={styles.infoLabel}>每日时间</Text>
+                                <Text style={[styles.infoValue, { flex: 1 }]}>
+                                    {(isCreateMode ? tempStartHour : habit?.start_time) ? `${isCreateMode ? (tempStartHour + ':' + tempStartMinute) : habit?.start_time} - ${isCreateMode ? (tempEndHour + ':' + tempEndMinute) : habit?.end_time}` : '全天'}
+                                </Text>
+                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                            </TouchableOpacity>
+
+                            {/* Frequency */}
+                            <TouchableOpacity style={styles.infoRow} onPress={() => setIsEditingFreq(!isEditingFreq)}>
+                                <View style={styles.infoIconBox}><Ionicons name="repeat-outline" size={22} color="#AF52DE" /></View>
+                                <Text style={styles.infoLabel}>打卡频率</Text>
+                                <Text style={[styles.infoValue, { flex: 1 }]}>{getDetailedFreqText()}</Text>
+                                {isEditingFreq ? <Ionicons name="chevron-up" size={16} color="#007AFF" /> : <Ionicons name="chevron-down" size={16} color="#C7C7CC" />}
+                            </TouchableOpacity>
+
+                            {/* Freq Edit UI (Conditional) */}
+                            {isEditingFreq && (
+                                <View style={styles.freqEditContainer}>
                                     {/* Type Segment */}
+                                    {/* Reuse existing freq edit logic here if needed, or simplified */}
                                     <View style={styles.freqTypeSegment}>
                                         {[
                                             { label: '每日', value: 'daily' },
                                             { label: '每周', value: 'weekly' },
                                             { label: '间隔', value: 'interval' }
-                                        ].map((opt) => {
-                                            const isActive = tempFreqType === opt.value;
-                                            return (
-                                                <TouchableOpacity
-                                                    key={opt.value}
-                                                    style={[styles.freqTypeBtn, isActive && styles.freqTypeBtnActive]}
-                                                    onPress={() => {
-                                                        setTempFreqType(opt.value);
-                                                        setTempFreqValue(opt.value === 'daily' ? '' : ''); // Reset value
-                                                        if (!isCreateMode) updatePlanFrequency(habit.id, opt.value, '');
-                                                    }}
-                                                >
-                                                    <Text style={[styles.freqTypeText, isActive && styles.freqTypeTextActive]}>{opt.label}</Text>
-                                                </TouchableOpacity>
-                                            );
-                                        })}
-                                    </View>
-
-                                    {/* Specific Config UI */}
-                                    {tempFreqType === 'weekly' && (
-                                        <View style={styles.weekContainer}>
-                                            <Text style={styles.subLabel}>选择需要打卡的日子:</Text>
-                                            <View style={styles.weekRow}>
-                                                {[
-                                                    { l: '一', v: '1' }, { l: '二', v: '2' }, { l: '三', v: '3' },
-                                                    { l: '四', v: '4' }, { l: '五', v: '5' }, { l: '六', v: '6' }, { l: '日', v: '0' }
-                                                ].map((d) => {
-                                                    const selected = tempFreqValue.split(',').includes(d.v);
-                                                    return (
-                                                        <TouchableOpacity
-                                                            key={d.v}
-                                                            style={[styles.weekBtn, selected && styles.weekBtnActive]}
-                                                            onPress={() => {
-                                                                const current = tempFreqValue ? tempFreqValue.split(',').filter(x => x) : [];
-                                                                let next;
-                                                                if (current.includes(d.v)) next = current.filter(x => x !== d.v);
-                                                                else next = [...current, d.v];
-                                                                const newVal = next.sort().join(',');
-                                                                setTempFreqValue(newVal);
-                                                                if (!isCreateMode) updatePlanFrequency(habit.id, 'weekly', newVal);
-                                                            }}
-                                                        >
-                                                            <Text style={[styles.weekBtnText, selected && styles.weekBtnTextActive]}>{d.l}</Text>
-                                                        </TouchableOpacity>
-                                                    )
-                                                })}
-                                            </View>
-                                        </View>
-                                    )}
-
-                                    {tempFreqType === 'interval' && (
-                                        <View style={styles.intervalRow}>
-                                            <Text style={{ color: '#333' }}>每隔</Text>
-                                            <TextInput
-                                                style={styles.intervalInput}
-                                                keyboardType="number-pad"
-                                                placeholder="1"
-                                                value={tempFreqValue}
-                                                onChangeText={(t) => {
-                                                    setTempFreqValue(t);
-                                                    if (!isCreateMode) updatePlanFrequency(habit.id, 'interval', t);
+                                        ].map((opt) => (
+                                            <TouchableOpacity
+                                                key={opt.value}
+                                                style={[styles.freqTypeBtn, tempFreqType === opt.value && styles.freqTypeBtnActive]}
+                                                onPress={() => {
+                                                    setTempFreqType(opt.value);
+                                                    if (!isCreateMode) updatePlanFrequency(habit.id, opt.value, '');
                                                 }}
-                                            />
-                                            <Text style={{ color: '#333' }}>天打卡一次</Text>
-                                        </View>
-                                    )}
-                                </View>
-
-                                {/* 总次数计算 */}
-                                {calculateTotalTimes() !== null && (
-                                    <View style={styles.totalTimesRow}>
-                                        <Text style={styles.totalTimesLabel}>预计完成次数</Text>
-                                        <Text style={styles.totalTimesValue}>{calculateTotalTimes()} 次</Text>
+                                            >
+                                                <Text style={[styles.freqTypeText, tempFreqType === opt.value && styles.freqTypeTextActive]}>{opt.label}</Text>
+                                            </TouchableOpacity>
+                                        ))}
                                     </View>
-                                )}
+                                    {/* Specific Config UI (Weekly/Interval) would go here similar to before */}
+                                </View>
+                            )}
+
+                            {/* Predicted Count */}
+                            <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+                                <View style={styles.infoIconBox}><Ionicons name="flag" size={16} color="#8E8E93" /></View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.infoLabel}>预计完成次数</Text>
+                                </View>
+                                <Text style={[styles.infoValue, { color: '#34C759', fontWeight: 'bold' }]}>{calculateTotalTimes()} 次</Text>
                             </View>
-                        )}
+                        </View>
 
                         {/* Linked Items Card */}
                         <View style={[styles.card, { marginTop: 16 }]}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Ionicons name="cube-outline" size={16} color="#999" />
-                                    <Text style={styles.sectionLabelWithIcon}>关联物品</Text>
+                                    <Ionicons name="cube" size={18} color="#34C759" style={{ marginRight: 6 }} />
+                                    <Text style={styles.cardHeaderTitle}>关联实体</Text>
                                 </View>
                                 <TouchableOpacity onPress={() => {
                                     setPickerMode('item');
                                     setShowContextPicker(true);
                                 }}>
-                                    <View style={{ backgroundColor: '#F2F2F7', padding: 6, borderRadius: 12 }}>
-                                        <Ionicons name="add" size={18} color="#34C759" />
-                                    </View>
+                                    <Ionicons name="add-circle" size={24} color="#E0E0E0" />
                                 </TouchableOpacity>
                             </View>
 
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                                {(isCreateMode ? createLinkedItems : linkedItems).map((item, index) => (
-                                    <View key={item.id + '_' + index} style={styles.itemChip}>
-                                        <Text style={styles.itemChipText}>{item.title}</Text>
-                                        <TouchableOpacity onPress={() => {
-                                            if (isCreateMode) {
-                                                setCreateLinkedItems(prev => prev.filter((_, i) => i !== index));
-                                            } else {
-                                                // Call prop to remove
-                                                if (onUpdateItems) {
-                                                    const newItems = linkedItems.filter(i => i.id !== item.id);
-                                                    onUpdateItems(newItems);
-                                                }
-                                            }
-                                        }}>
-                                            <Ionicons name="close-circle" size={16} color="#C7C7CC" style={{ marginLeft: 6 }} />
-                                        </TouchableOpacity>
-                                    </View>
-                                ))}
-                                {(isCreateMode ? createLinkedItems : linkedItems).length === 0 && (
-                                    <Text style={{ color: '#C7C7CC', fontSize: 13, fontStyle: 'italic' }}>暂无关联物品</Text>
+                            <View>
+                                {(isCreateMode ? createLinkedItems : linkedItems).length === 0 ? (
+                                    <Text style={styles.emptyLogText}>暂无关联实体</Text>
+                                ) : (
+                                    (isCreateMode ? createLinkedItems : linkedItems).map((item, index) => (
+                                        <View key={item.id + index} style={styles.linkedItemRow}>
+                                            <View style={styles.linkedItemIcon}>
+                                                {item.image ? (
+                                                    <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
+                                                ) : (
+                                                    <Ionicons name="image-outline" size={20} color="#CCC" />
+                                                )}
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.linkedItemTitle}>{item.title}</Text>
+                                                <Text style={styles.linkedItemSubtitle}>{item.type === 'book' ? '书籍' : '主要设备'}</Text>
+                                            </View>
+                                            <TouchableOpacity onPress={() => {
+                                                // Remove logic
+                                            }}>
+                                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))
                                 )}
                             </View>
                         </View>
 
-                        {/* Action Button (Moved here) */}
-                        {!isCreateMode && (
-                            <TouchableOpacity
-                                style={[styles.actionBtn, { backgroundColor: isCheckedToday ? '#E0E0E0' : '#34C759' }]}
-                                onPress={handleLocalCheckIn}
-                                disabled={isCheckedToday} // Disable if done? Or allow multi-punch? Usually disable for simplicity
-                            >
-                                <Text style={[styles.actionBtnText, { color: isCheckedToday ? '#999' : '#FFF' }]}>
-                                    {isCheckedToday ? '今日任务已完成' : '完成今日打卡'}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
 
+
+                        {/* Create Button (only create mode) */}
                         {isCreateMode && (
-                            <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#34C759' }]} onPress={handleCreateHabit}>
+                            <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#34C759', marginTop: 20 }]} onPress={handleCreateHabit}>
                                 <Text style={styles.actionBtnText}>创建行动</Text>
                             </TouchableOpacity>
                         )}
-
                     </ScrollView>
-                </View>
-            </View>
 
-            {/* 开始日期选择器 */}
-            <CustomCalendarModal
-                visible={showStartDatePicker}
-                onClose={() => setShowStartDatePicker(false)}
-                onDateSelect={(date) => {
-                    if (createEndDate && date > createEndDate) {
-                        setCreateEndDate(null); // Reset end date if start is later
-                    }
-                    setCreateStartDate(date);
-                    setShowStartDatePicker(false);
-                }}
-                selectedDate={createStartDate}
-                title="选择开始日期"
-            />
-
-            {/* 结束日期选择器 */}
-            <CustomCalendarModal
-                visible={showEndDatePicker}
-                onClose={() => setShowEndDatePicker(false)}
-                onDateSelect={(date) => {
-                    if (date < createStartDate) {
-                        Alert.alert('日期无效', '截止日期不能早于开始日期');
-                        return;
-                    }
-                    setCreateEndDate(date);
-                    setShowEndDatePicker(false);
-                }}
-                selectedDate={createEndDate}
-                title="选择截止日期"
-            />
-
-            {/* Picker (Context or Item) */}
-            <ContextPicker
-                visible={showContextPicker}
-                onClose={() => setShowContextPicker(false)}
-                onSelect={(ctx) => {
-                    if (pickerMode === 'context') {
-                        // Project Mode
-                        if (isCreateMode) {
-                            setCreateParent(ctx);
-                        } else {
-                            // Edit Mode: Update Parent Logic?
-                            if (onUpdateParent) onUpdateParent(ctx);
-                        }
-                    } else {
-                        // Item Mode
-                        if (!ctx) return;
-                        if (isCreateMode) {
-                            if (!createLinkedItems.some(i => i.id === ctx.id)) {
-                                setCreateLinkedItems([...createLinkedItems, ctx]);
+                    {/* Suggestions List (MOVED TO EDIT MODAL) */}
+                    {/* 开始日期选择器 */}
+                    <CustomCalendarModal
+                        visible={showStartDatePicker}
+                        onClose={() => setShowStartDatePicker(false)}
+                        onDateSelect={async (date) => {
+                            if (isCreateMode) {
+                                if (createEndDate && date > createEndDate) {
+                                    setCreateEndDate(null); // Reset end date if start is later
+                                }
+                                setCreateStartDate(date);
+                            } else {
+                                // Update DB directly
+                                const { updatePlanSchedule } = require('../../database');
+                                await updatePlanSchedule(habit.id, { start_date: date });
+                                onUpdate && onUpdate();
                             }
-                        } else {
-                            // Edit Mode
-                            if (!linkedItems.some(i => i.id === ctx.id)) {
-                                if (onUpdateItems) onUpdateItems([...linkedItems, ctx]);
+                            setShowStartDatePicker(false);
+                        }}
+                        selectedDate={isCreateMode ? createStartDate : habit?.start_date}
+                        title="选择开始日期"
+                    />
+
+                    {/* 结束日期选择器 */}
+                    < CustomCalendarModal
+                        visible={showEndDatePicker}
+                        onClose={() => setShowEndDatePicker(false)}
+                        onDateSelect={async (date) => {
+                            if (isCreateMode) {
+                                if (date < createStartDate) {
+                                    Alert.alert('日期无效', '截止日期不能早于开始日期');
+                                    return;
+                                }
+                                setCreateEndDate(date);
+                            } else {
+                                // Update DB directly
+                                const { updatePlanSchedule } = require('../../database');
+                                await updatePlanSchedule(habit.id, { end_date: date });
+                                onUpdate && onUpdate();
                             }
-                        }
-                    }
-                }}
-                mode={pickerMode}
-                selectedId={pickerMode === 'context' ? createParent?.id : null}
-            />
-        </Modal>
+                            setShowEndDatePicker(false);
+                        }}
+                        selectedDate={isCreateMode ? createEndDate : habit?.end_date}
+                        title="选择截止日期"
+                    />
+
+                    {/* Time Picker Modal */}
+                    < Modal visible={showTimePicker} transparent animationType="fade" >
+                        <View style={styles.pickerOverlay}>
+                            <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowTimePicker(false)} />
+                            <View style={styles.pickerContainer}>
+                                <View style={styles.pickerHeader}>
+                                    <Text style={styles.pickerTitle}>
+                                        {timeTarget === 'start' ? '开始时间' : '结束时间'}
+                                    </Text>
+                                    <TouchableOpacity onPress={handleSaveTime}>
+                                        <Text style={styles.pickerDone}>完成</Text>
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={styles.wheelRow}>
+                                    <WheelPicker
+                                        data={HOURS}
+                                        selectedValue={timeTarget === 'start' ? tempStartHour : tempEndHour}
+                                        onValueChange={timeTarget === 'start' ? setTempStartHour : setTempEndHour}
+                                        visible={showTimePicker}
+                                    />
+                                    <Text style={styles.colon}>:</Text>
+                                    <WheelPicker
+                                        data={MINUTES}
+                                        selectedValue={timeTarget === 'start' ? tempStartMinute : tempEndMinute}
+                                        onValueChange={timeTarget === 'start' ? setTempStartMinute : setTempEndMinute}
+                                        visible={showTimePicker}
+                                    />
+                                </View>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingBottom: 20 }}>
+                                    <TouchableOpacity onPress={() => setTimeTarget('start')} style={{ padding: 10, opacity: timeTarget === 'start' ? 1 : 0.5 }}>
+                                        <Text style={{ color: '#007AFF', fontWeight: '600' }}>设置开始</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => setTimeTarget('end')} style={{ padding: 10, opacity: timeTarget === 'end' ? 1 : 0.5 }}>
+                                        <Text style={{ color: '#007AFF', fontWeight: '600' }}>设置结束</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        </View>
+                    </Modal >
+
+                    {/* 内嵌编辑 Modal 已移除 — 现在直接导航到 BioDetailScreen */}
+
+                    {/* Picker (Context or Item) */}
+                    < ContextPicker
+                        visible={showContextPicker}
+                        onClose={() => setShowContextPicker(false)}
+                        onSelect={(ctx) => {
+                            if (pickerMode === 'context') {
+                                // Project Mode
+                                if (isCreateMode) {
+                                    setCreateParent(ctx);
+                                } else {
+                                    // Edit Mode: Update Parent Logic?
+                                    if (onUpdateParent) onUpdateParent(ctx);
+                                }
+                            } else {
+                                // Item Mode
+                                if (!ctx) return;
+                                if (isCreateMode) {
+                                    if (!createLinkedItems.some(i => i.id === ctx.id)) {
+                                        setCreateLinkedItems([...createLinkedItems, ctx]);
+                                    }
+                                } else {
+                                    // Edit Mode
+                                    if (!linkedItems.some(i => i.id === ctx.id)) {
+                                        if (onUpdateItems) onUpdateItems([...linkedItems, ctx]);
+                                    }
+                                }
+                            }
+                        }}
+                        mode={pickerMode}
+                        selectedId={pickerMode === 'context' ? createParent?.id : null}
+                    />
+                </View >
+            </View >
+        </Modal >
     );
 };
 
 const styles = StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F9F9F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
     content: { flex: 1, paddingHorizontal: 20 },
 
-    // Premium Card - 统一与主页面卡片样式
+    // Premium Card
     card: {
         backgroundColor: '#FFFFFF',
         borderRadius: 16,
@@ -644,16 +844,99 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.06,
         shadowRadius: 8,
         elevation: 3,
-        borderWidth: 1,
-        borderColor: '#F0F0F0'
     },
 
-    breadcrumbRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, opacity: 0.8 },
-    breadcrumbText: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
+    // Thinking Editor Styles
+    thinkingSection: {
+        marginTop: 16,
+        marginBottom: 16,
+        backgroundColor: '#F7F7F7',
+        borderRadius: 12,
+        padding: 12,
+    },
+    thinkingInput: {
+        fontSize: 15,
+        lineHeight: 22,
+        color: '#333',
+        minHeight: 80,
+    },
+    imageGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        marginTop: 12,
+        gap: 8,
+    },
+    imageWrapper: {
+        width: 60,
+        height: 60,
+        borderRadius: 8,
+        position: 'relative',
+    },
+    imageThumb: {
+        width: '100%',
+        height: '100%',
+        borderRadius: 8,
+    },
+    removeImageBtn: {
+        position: 'absolute',
+        top: -6,
+        right: -6,
+        backgroundColor: '#FFF',
+        borderRadius: 10,
+    },
+    addImageBtn: {
+        width: 60,
+        height: 60,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: '#DDD',
+        borderStyle: 'dashed',
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#FFF',
+    },
 
-    titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-    projectTitle: { fontSize: 24, fontWeight: '700', color: '#1C1C1E', flex: 1, marginRight: 10, letterSpacing: -0.5 },
-    inputTitle: { fontSize: 24, fontWeight: '700', color: '#1C1C1E', flex: 1, borderBottomWidth: 1, borderBottomColor: '#CCC' },
+    // Suggestion Styles
+    suggestionsContainer: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        backgroundColor: 'rgba(255,255,255,0.98)',
+        borderTopWidth: 1,
+        borderColor: '#EEE',
+        maxHeight: 200,
+        paddingBottom: 20, // visible with keyboard
+        zIndex: 100,
+    },
+    groupHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: '#F9F9F9',
+    },
+    groupTitle: {
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    suggestionItem: {
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#EEE',
+    },
+    suggestionText: {
+        fontSize: 15,
+        color: '#333',
+    },
+
+    breadcrumbPill: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, backgroundColor: '#F2F2F7', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
+    breadcrumbText: { fontSize: 12, color: '#666', fontWeight: '500' },
+
+    titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
+    projectTitle: { fontSize: 26, fontWeight: '700', color: '#1C1C1E', flex: 1, marginRight: 10, letterSpacing: -0.5 },
+    inputTitle: { fontSize: 26, fontWeight: '700', color: '#1C1C1E', flex: 1, borderBottomWidth: 1, borderBottomColor: '#CCC' },
 
     statusPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, alignSelf: 'flex-start' },
     statusText: { fontSize: 12, fontWeight: '700' },
@@ -672,58 +955,14 @@ const styles = StyleSheet.create({
     actionBtnText: { fontSize: 16, fontWeight: '700' },
 
     // 日期范围设置样式
-    dateRangeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginVertical: 12,
-    },
-    datePickerBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#F2F2F7',
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-    },
-    datePickerText: {
-        fontSize: 14,
-        color: '#333',
-        marginLeft: 6,
-    },
-    frequencyBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: '#F2F2F7',
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        borderRadius: 10,
-        marginTop: 8,
-    },
-    frequencyBtnText: {
-        fontSize: 15,
-        color: '#333',
-        marginLeft: 8,
-    },
-    totalTimesRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginTop: 16,
-        paddingTop: 12,
-        borderTopWidth: 1,
-        borderTopColor: '#E5E5EA',
-    },
-    totalTimesLabel: {
-        fontSize: 14,
-        color: '#666',
-    },
-    totalTimesValue: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#34C759',
-    },
+    dateRangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginVertical: 12 },
+    datePickerBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
+    datePickerText: { fontSize: 14, color: '#333', marginLeft: 6 },
+    frequencyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F2F2F7', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, marginTop: 8 },
+    frequencyBtnText: { fontSize: 15, color: '#333', marginLeft: 8 },
+    totalTimesRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E5EA' },
+    totalTimesLabel: { fontSize: 14, color: '#666' },
+    totalTimesValue: { fontSize: 18, fontWeight: '700', color: '#34C759' },
 
     // Inline Frequency Styles
     freqLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
@@ -749,6 +988,69 @@ const styles = StyleSheet.create({
     // Linked Items Styles
     itemChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, marginRight: 8, marginBottom: 8 },
     itemChipText: { fontSize: 13, color: '#333' },
+
+    // Time Info Styles
+    timeInfoContainer: { backgroundColor: '#F2F2F7', borderRadius: 12, padding: 12, marginVertical: 12 },
+    timeInfoRow: { flexDirection: 'row', alignItems: 'center' },
+    timeInfoLabel: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500' },
+    timeInfoValue: { fontSize: 14, color: '#333', fontWeight: '600', marginLeft: 'auto' },
+
+    // Pickers
+    pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' },
+    pickerContainer: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 40 },
+    pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
+    pickerTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
+    pickerDone: { fontSize: 16, color: '#007AFF', fontWeight: '600' },
+    wheelRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 20 },
+    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: 'bold', color: '#333' },
+
+    // Redesign Styles
+    checkInBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 24 },
+    checkInBtnText: { fontSize: 14, fontWeight: '700' },
+
+    statsBand: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 8, backgroundColor: '#FAFAFA', borderRadius: 16, paddingVertical: 16 },
+    statBox: { alignItems: 'center' },
+    statBigValue: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto' },
+    statUnit: { fontSize: 12, fontWeight: '600', color: '#999', marginLeft: 2 },
+    statDivider: { width: 1, height: 32, backgroundColor: '#E5E5EA' },
+
+    cardHeaderTitle: { fontSize: 16, fontWeight: '700', color: '#1C1C1E' },
+    monthNav: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', borderRadius: 16, padding: 4 },
+    navBtn: { padding: 4 },
+    monthLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginHorizontal: 8, minWidth: 60, textAlign: 'center' },
+
+    // Logs
+    logInputContainer: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: '#F9F9F9', borderRadius: 16, padding: 12, marginTop: 8, minHeight: 80 },
+    logInput: { flex: 1, fontSize: 15, color: '#333', paddingVertical: 4, textAlignVertical: 'top', lineHeight: 22 },
+    logSendBtn: { backgroundColor: '#34C759', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginLeft: 8, marginBottom: 4 },
+    emptyLogText: { textAlign: 'center', color: '#999', fontSize: 13, marginTop: 24, fontStyle: 'italic', marginBottom: 12 },
+
+    logItem: { flexDirection: 'row', marginBottom: 0 },
+    logLeft: { alignItems: 'center', width: 24, marginRight: 12 },
+    logDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34C759', marginTop: 7, zIndex: 1 },
+    logLine: { width: 2, backgroundColor: '#F2F2F7', position: 'absolute', top: 15, bottom: -15, left: 3 },
+    logContent: { flex: 1, paddingBottom: 20 },
+    logDate: { fontSize: 11, color: '#AAA', marginBottom: 3, fontWeight: '500' },
+    logText: { fontSize: 15, color: '#333', lineHeight: 22 },
+
+    // Plan Info Row Styles (Refined)
+    infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' },
+    infoIconBox: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center', marginRight: 12 }, // Removed bg, adjusted size
+    infoLabel: { fontSize: 15, color: '#333', fontWeight: '500' },
+    infoValue: { fontSize: 15, color: '#666', marginRight: 8, textAlign: 'right' },
+
+    freqEditContainer: { backgroundColor: '#F9F9F9', borderRadius: 12, padding: 12, marginBottom: 12 },
+
+    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FAFAFA', borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#F5F5F5' },
+    linkedItemIcon: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#EEE', marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+    linkedItemTitle: { fontSize: 15, fontWeight: '600', color: '#333' },
+    linkedItemSubtitle: { fontSize: 12, color: '#999', marginTop: 2 },
+
+    // Thoughts Card Styles (Ported from ProjectDetailModal)
+    thoughtsContainer: { marginBottom: 16, backgroundColor: '#FFF9F0', borderRadius: 16, padding: 16 },
+    thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+    thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
+    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
 });
 
 export default ActionDetailModal;

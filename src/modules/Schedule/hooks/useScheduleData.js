@@ -42,18 +42,23 @@ export const useScheduleData = () => {
     }, []);
 
     const loadGoalMilestones = useCallback(async () => {
-        try {
-            const ms = await getAllGoalMilestones();
-            const msMap = {};
-            ms.forEach(m => {
-                if (!msMap[m.plan_id]) msMap[m.plan_id] = [];
-                msMap[m.plan_id].push(m);
-            });
-            setGoalMilestones(msMap);
-        } catch (e) {
-            console.error("Failed to load milestones", e);
-        }
+        // Table dropped, return empty
+        setGoalMilestones({});
     }, []);
+
+    // ...
+
+    const toggleMilestone = async (id) => {
+        console.warn("Milestones table dropped. Functionality deprecated.");
+    };
+
+    const deleteMilestone = async (id) => {
+        console.warn("Milestones table dropped. Functionality deprecated.");
+    };
+
+    const addMilestone = async (planId, title) => {
+        console.warn("Milestones table dropped. Functionality deprecated.");
+    }
 
     const onRefresh = useCallback(async () => {
         setRefreshing(true);
@@ -152,37 +157,7 @@ export const useScheduleData = () => {
         );
     };
 
-    const toggleMilestone = async (id) => {
-        // Check current status
-        const allMilestones = Object.values(goalMilestones).flat();
-        const milestone = allMilestones.find(m => m.id === id);
-        const isCompleting = milestone && !milestone.is_completed;
-
-        await toggleGoalMilestone(id);
-
-        if (isCompleting) {
-            // Link Integration
-            const linkedItems = await getEntityLinks(id);
-            if (linkedItems.length > 0) {
-                const today = new Date().toISOString().split('T')[0];
-                for (const item of linkedItems) {
-                    await addItemLog(item.id, 'use', id, `完成一次性任务: ${milestone.title}`, today);
-                }
-            }
-        }
-        loadGoalMilestones();
-    };
-
-    const deleteMilestone = async (id) => {
-        await deleteGoalMilestone(id);
-        loadGoalMilestones();
-    };
-
-    const addMilestone = async (planId, title) => {
-        if (!title.trim()) return;
-        await addGoalMilestone(planId, title.trim());
-        loadGoalMilestones();
-    }
+    // Old milestone functions removed due to table drop
 
 
     return {

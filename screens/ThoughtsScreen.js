@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar, Image, FlatList, TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, Alert, Dimensions, PanResponder, Animated, Keyboard, InteractionManager, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar, Image, FlatList, TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, Alert, Dimensions, PanResponder, Animated, Keyboard, InteractionManager, RefreshControl, ActionSheetIOS } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PinchGestureHandler, State, Swipeable, ScrollView as GHScrollView, RectButton } from 'react-native-gesture-handler';
 import PagerView from 'react-native-pager-view';
@@ -17,9 +17,12 @@ import {
     addGoalMilestone, toggleGoalMilestone, deleteGoalMilestone, updateGoalMilestone, getAllGoalMilestones,
     addItemLog, getEntityLinks, updatePlanParent, updatePlanStartDate, addProject,
     linkHabitToItem, getHabitLinkedItems, getBacklinks,
+    syncMentionLinks,
+    createThoughtPile, updateThoughtsParent, toggleThoughtPin,
 } from '../database';
 import CalendarHeatmap from './components/CalendarHeatmap';
 import ActionDetailModal from './components/ActionDetailModal';
+import MoveThoughtModal from './components/MoveThoughtModal';
 import VisionDetailModal from './components/VisionDetailModal';
 import PlanDetailModal from './components/PlanDetailModal';
 import ProjectDetailModal from './components/ProjectDetailModal';
@@ -80,7 +83,52 @@ const getProjectHabits = (projectId, allPlans) => {
     return descendants;
 };
 
-export default function ThoughtsScreen({ navigation }) {
+const PushPin = ({ color = '#E53935' }) => (
+    <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '25deg' }], marginTop: -4, marginRight: -4 }}>
+        {/* Needle */}
+        <View style={{
+            position: 'absolute',
+            bottom: 3,
+            left: 11,
+            width: 2,
+            height: 10,
+            backgroundColor: '#90A4AE',
+            borderBottomLeftRadius: 1,
+            borderBottomRightRadius: 1,
+        }} />
+        {/* Needle tip hole (dark spot) */}
+        <View style={{
+            position: 'absolute',
+            bottom: 2,
+            left: 10.5,
+            width: 3,
+            height: 1.5,
+            borderRadius: 1.5,
+            backgroundColor: 'rgba(0,0,0,0.3)',
+        }} />
+        {/* Pin Head */}
+        <View style={{
+            position: 'absolute',
+            top: 3,
+            left: 7,
+            width: 10,
+            height: 10,
+            borderRadius: 5,
+            backgroundColor: color,
+            borderWidth: 1,
+            borderColor: 'rgba(0,0,0,0.1)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 1 },
+            shadowOpacity: 0.2,
+            shadowRadius: 1,
+            elevation: 2,
+        }} />
+    </View>
+);
+
+export default function ThoughtsScreen({ navigation, route }) {
     const { theme } = useTheme();
     const COLORS = theme.colors;
 
@@ -88,6 +136,8 @@ export default function ThoughtsScreen({ navigation }) {
     const [diaries, setDiaries] = useState([]);
     const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
     const [modalBacklinks, setModalBacklinks] = useState([]);
+    const [isMoveModalVisible, setMoveModalVisible] = useState(false);
+    const [isBatchMenuVisible, setBatchMenuVisible] = useState(false);
 
     // Custom Attribute State
     const [isCustomAttrMode, setIsCustomAttrMode] = useState(false);
@@ -195,7 +245,7 @@ export default function ThoughtsScreen({ navigation }) {
     const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
     // Habit Detail State
     const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
-    const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的物品
+    const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的实体
     // Milestone Add Modal State
     const [isMilestoneModalVisible, setIsMilestoneModalVisible] = useState(false);
     const [milestoneTargetPlanId, setMilestoneTargetPlanId] = useState(null);
@@ -325,7 +375,7 @@ export default function ThoughtsScreen({ navigation }) {
         return unsubscribe;
     }, [navigation, loadDiaries, loadThoughts, loadPlans, loadHabitLogs, loadGoalMilestones]);
 
-    // 当行动详情模态框打开时，加载该行动关联的物品
+    // 当行动详情模态框打开时，加载该行动关联的实体
     useEffect(() => {
         if (isHabitDetailVisible && selectedPlan) {
             const loadLinkedItems = async () => {
@@ -333,7 +383,7 @@ export default function ThoughtsScreen({ navigation }) {
                     const items = await getEntityLinks(selectedPlan.id);
                     setSelectedPlanItems(items);
                 } catch (error) {
-                    console.error('加载关联物品失败:', error);
+                    console.error('加载关联实体失败:', error);
                     setSelectedPlanItems([]);
                 }
             };
@@ -345,15 +395,19 @@ export default function ThoughtsScreen({ navigation }) {
     }, [isHabitDetailVisible, selectedPlan]);
 
     // --- Nodes (Thoughts) Logic ---
+    // Unified Load Function
     const loadThoughts = useCallback(async () => {
-        // Now fetching 'nodes' (Concepts)
-        const data = await getAllNodes();
+        const pile = route.params?.pile;
+        const parentId = pile ? pile.id : null; // If pile exists, use its ID. If not, use NULL (Root).
+
+        // Now fetching 'nodes' (Concepts) filtered by parent
+        const data = await getAllNodes(parentId);
         setThoughts(data);
 
-        // Also fetch graph data
+        // Also fetch graph data (Note: Graph might need filtering too, but keeping global for now or pass parentId if supported)
         const gData = await getGraphData();
         setGraphData(gData);
-    }, []);
+    }, [route.params?.pile]); // Depend on pile params
 
     // Unified Habit Creator Launcher
     const handleOpenHabitCreator = (parentId = null) => {
@@ -599,6 +653,37 @@ export default function ThoughtsScreen({ navigation }) {
         ]);
     };
 
+    // --- Grouping / Piles ---
+    const handleCreatePile = () => {
+        Alert.prompt(
+            "新建想法堆",
+            "请输入想法堆名称",
+            [
+                { text: "取消", style: "cancel" },
+                {
+                    text: "创建",
+                    onPress: async (text) => {
+                        if (!text || !text.trim()) return;
+                        const validName = text.trim();
+                        // 1. Create Pile
+                        const pileId = await createThoughtPile(validName);
+                        // 2. Move Selected Thoughts to Pile
+                        const idsToMove = Array.from(selectedThoughtIds);
+                        await updateThoughtsParent(idsToMove, pileId);
+
+                        // 3. Reset UI
+                        setIsSelectionMode(false);
+                        setSelectedThoughtIds(new Set());
+                        loadThoughts();
+
+                        Alert.alert("已创建", `成功归档 ${idsToMove.length} 个想法到 "${validName}"`);
+                    }
+                }
+            ],
+            "plain-text"
+        );
+    };
+
     const handleAddThought = () => {
         // Use the unified BioDetail screen for creating new thoughts
         navigation.navigate('BioDetail', {
@@ -673,68 +758,15 @@ export default function ThoughtsScreen({ navigation }) {
             let thoughtId = newItem.id;
             const existing = await getThought(newItem.id);
 
-            // 1. Save (Insert or Update)
+            // 1. 保存（插入或更新）
             if (existing) {
                 await updateThought(newItem.id, newItem.title, newItem.content, dateStr, newItem.images);
             } else {
-                // BioDetail might generate a temp ID. If not found, insert.
-                // Note: insertThought generates a NEW ID.
-                // To keep IDs consistent if BioDetail relied on it, we might need a custom insert.
-                // But usually standard insert is fine.
                 thoughtId = await insertThought(newItem.title || '无题', newItem.content, dateStr, newItem.images);
             }
 
-            // 2. Parse Links (Auto-Link) & Sync Graph
-            // Regex to find @Name
-            const matches = [...newItem.content.matchAll(/@([^\s@]+)/g)];
-            const currentTargets = new Set();
-
-            // 2a. Identify Current Mentions
-            if (matches.length > 0) {
-                for (const m of matches) {
-                    const name = m[1];
-                    // Search Items
-                    const items = await searchItems(name);
-                    const matchedItem = items.find(i => i.title === name);
-                    if (matchedItem) {
-                        currentTargets.add(`${matchedItem.id}:item`);
-                        continue;
-                    }
-                    // Search Nodes/Plans
-                    const nodes = await searchNodes(name);
-                    const matchedNode = nodes.find(n => n.title === name);
-                    if (matchedNode) {
-                        currentTargets.add(`${matchedNode.id}:thought`);
-                    }
-                }
-            }
-
-            // 2b. Add NEW Links
-            for (const targetStr of currentTargets) {
-                const [tId, tType] = targetStr.split(':');
-                await createLink(thoughtId, 'thought', tId, tType);
-            }
-
-            // 2c. Prune OBSOLETE Links (Graph Sync)
-            // Fetch all existing outgoing links from this thought
-            const existingLinks = await getAllLinksFromSource(thoughtId);
-
-            for (const link of existingLinks) {
-                // Manage all link types (including legacy) via text sync
-                const managedTypes = ['item', 'thought', 'diary', 'node', 'concept'];
-                if (managedTypes.includes(link.target_type)) {
-                    // Check against current targets. 
-                    // Note: currentTargets keys are normalized to ID:TYPE. 
-                    // If DB has 'diary' type, but currentTargets has 'thought', mismatch -> delete 'diary'.
-                    // This is DESIRED (auto-migration/cleanup).
-                    const targetKey = `${link.target_id}:${link.target_type}`;
-                    if (!currentTargets.has(targetKey)) {
-                        // This link exists in DB but is NOT in current text -> Delete it
-                        console.log(`[Graph Sync] Removing obsolete link: ${thoughtId} -> ${targetKey}`);
-                        await deleteLink(thoughtId, link.target_id, link.target_type);
-                    }
-                }
-            }
+            // 2. 同步 @提及 → 关系图谱链接（使用通用函数）
+            await syncMentionLinks(thoughtId, 'thought', newItem.content || '');
 
             loadThoughts();
         } catch (e) {
@@ -785,6 +817,62 @@ export default function ThoughtsScreen({ navigation }) {
                 }
             }
         ]);
+    };
+
+    const handleBatchDelete = () => {
+        Alert.alert('确认删除', `将删除选中的 ${selectedThoughtIds.size} 项，无法恢复`, [
+            { text: '取消', style: 'cancel' },
+            {
+                text: '删除',
+                style: 'destructive',
+                onPress: async () => {
+                    for (const id of Array.from(selectedThoughtIds)) {
+                        const item = thoughts.find(t => t.id === id);
+                        if (item) {
+                            if (item.type === 'diary') {
+                                await deleteDiary(id);
+                            } else {
+                                await deleteThought(id);
+                            }
+                        }
+                    }
+                    setIsSelectionMode(false);
+                    setSelectedThoughtIds(new Set());
+                    loadThoughts();
+                }
+            }
+        ]);
+    };
+
+    const handleBatchPin = async (isPinned) => {
+        try {
+            const idsToPin = [];
+            let hasDiary = false;
+            for (const id of Array.from(selectedThoughtIds)) {
+                const item = thoughts.find(t => t.id === id);
+                if (item && item.type === 'diary') {
+                    hasDiary = true;
+                } else {
+                    idsToPin.push(id);
+                }
+            }
+
+            if (idsToPin.length > 0) {
+                await toggleThoughtPin(idsToPin, isPinned);
+            }
+
+            setIsSelectionMode(false);
+            setSelectedThoughtIds(new Set());
+            setBatchMenuVisible(false);
+            loadThoughts();
+
+            if (hasDiary) {
+                Alert.alert("部分操作成功", "日记暂不支持置顶，仅处理了想法。");
+            }
+        } catch (e) {
+            console.error("Pin failed:", e);
+            Alert.alert("操作失败", "出了点小问题，再试一次？");
+        }
     };
 
     // --- Modal Logic ---
@@ -1046,7 +1134,7 @@ export default function ThoughtsScreen({ navigation }) {
         if (feedbackThoughts.length > 0 || feedbackItems.length > 0) {
             const msg = [
                 feedbackThoughts.length ? `🌱 新增/关联想法: ${feedbackThoughts.join(', ')}` : '',
-                feedbackItems.length ? `📦 关联物品: ${feedbackItems.join(', ')}` : ''
+                feedbackItems.length ? `📦 关联实体: ${feedbackItems.join(', ')}` : ''
             ].filter(Boolean).join('\n');
             // Small delay to ensure modal close animation doesn't conflict?
             // Or just alert.
@@ -1079,8 +1167,9 @@ export default function ThoughtsScreen({ navigation }) {
         } else {
             // CREATE New Thought
             console.log("Creating New Thought/Moment:", diaryTitle);
-            // insertThought(title, content, date, images)
-            const newThought = await insertThought(diaryTitle || '无题', inputText, dateStr, selectedImages);
+            // insertThought(title, content, date, images, status, type, parentId)
+            const parentId = route.params?.pile ? route.params.pile.id : null;
+            const newThought = await insertThought(diaryTitle || '无题', inputText, dateStr, selectedImages, 'seed', 'thought', parentId);
 
             // Create Links
             for (const target of mentionsToLink.values()) {
@@ -1265,6 +1354,8 @@ export default function ThoughtsScreen({ navigation }) {
                     stage.end_date, // Preserve end date
                     updatedItem.images || []
                 );
+                // 同步 @提及 → 关系图谱链接
+                await syncMentionLinks(stage.id, 'stage', updatedItem.content || '');
                 loadPlans(); // Refresh data on return
             },
             onDelete: async (id) => {
@@ -1336,18 +1427,243 @@ export default function ThoughtsScreen({ navigation }) {
         );
     }, [diaries, expandedCardId, COLORS, SHADOW]);
 
+    const renderThoughtOrPile = (item) => {
+        // --- 1. PILE RENDERING (Refined - Dynamic Messy Stack) ---
+        if (item.type === 'pile') {
+            const count = item.child_count || 0;
+            // Calculate number of visual layers (0=no extra, 1-3=extra layers)
+            // Cap at 3 extra layers to avoid visual clutter, but enough to look "messy"
+            const layerCount = Math.min(Math.max(count, 0), 3);
+
+            // Deterministic seeds
+            const seed = (item.id || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+
+            return (
+                <TouchableOpacity
+                    key={item.id}
+                    activeOpacity={0.9}
+                    style={{
+                        marginBottom: 16,
+                        marginTop: 8,
+                        marginLeft: 6,
+                        marginRight: 6,
+                    }}
+                    onPress={() => {
+                        if (isSelectionMode) {
+                            const newSet = new Set(selectedThoughtIds);
+                            if (newSet.has(item.id)) newSet.delete(item.id);
+                            else newSet.add(item.id);
+                            setSelectedThoughtIds(newSet);
+                            return;
+                        }
+                        navigation.push('ThoughtPile', { pile: item });
+                    }}
+                    onLongPress={() => {
+                        if (isSelectionMode) return;
+                        setIsSelectionMode(true);
+                        const newSet = new Set();
+                        newSet.add(item.id);
+                        setSelectedThoughtIds(newSet);
+                    }}
+                >
+                    {/* Dynamic Background Stack Layers */}
+                    {layerCount > 0 && Array.from({ length: layerCount }).map((_, index) => {
+                        // Random rotation: -5 to +5 deg
+                        // Use index+1 to ensure different from main card (0 deg)
+                        const i = index + 1;
+                        const rotate = ((seed + i * 13) % 11 - 5) + 'deg';
+                        const translateX = ((seed + i * 7) % 5 - 2);
+                        const translateY = ((seed + i * 11) % 5 - 2);
+
+                        return (
+                            <View
+                                key={`stack-${index}`}
+                                style={{
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    backgroundColor: '#FFF',
+                                    borderRadius: 16,
+                                    borderWidth: 1,
+                                    borderColor: 'rgba(0,0,0,0.06)',
+                                    transform: [
+                                        { rotate: rotate },
+                                        { translateX: translateX },
+                                        { translateY: translateY }
+                                    ],
+                                    // Layer Shadow
+                                    shadowColor: "#000",
+                                    shadowOffset: { width: 0, height: 2 },
+                                    shadowOpacity: 0.05,
+                                    shadowRadius: 3,
+                                    elevation: 2,
+                                }}
+                            />
+                        );
+                    })}
+
+                    {/* Main Card (Top Visual) */}
+                    <View style={{
+                        backgroundColor: COLORS.card,
+                        borderRadius: 16,
+                        padding: 16,
+                        borderWidth: 1,
+                        borderColor: 'rgba(0,0,0,0.05)',
+                        // Main Shadow
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.08,
+                        shadowRadius: 6,
+                        elevation: 4,
+                    }}>
+                        {isSelectionMode && (
+                            <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
+                                <Ionicons
+                                    name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
+                                    size={24}
+                                    color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
+                                />
+                            </View>
+                        )}
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                            <View style={{
+                                width: 40, height: 40, borderRadius: 12, backgroundColor: COLORS.accent + '15',
+                                alignItems: 'center', justifyContent: 'center', marginRight: 12
+                            }}>
+                                <Ionicons name="layers" size={20} color={COLORS.accent} />
+                            </View>
+                            <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.primaryText, flex: 1, lineHeight: 22 }}>
+                                {item.title}
+                            </Text>
+                            {item.is_pinned === 1 && (
+                                <View style={{ marginLeft: 6, marginTop: -14, marginRight: -6 }}>
+                                    <PushPin />
+                                </View>
+                            )}
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>想法堆</Text>
+                            {count > 0 && (
+                                <View style={{ paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#F0F0F0', borderRadius: 8 }}>
+                                    <Text style={{ fontSize: 11, color: COLORS.secondaryText, fontWeight: '600' }}>{count} 项</Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                </TouchableOpacity>
+            );
+        }
+
+        // --- 2. REGULAR THOUGHT/DIARY RENDERING (Existing Logic) ---
+        return (
+            <TouchableOpacity
+                key={item.id}
+                style={{
+                    backgroundColor: '#FFF',
+                    borderRadius: 16,
+                    marginBottom: 12,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.06,
+                    shadowRadius: 8,
+                    elevation: 3,
+                    borderWidth: 1,
+                    borderColor: 'rgba(0,0,0,0.03)'
+                }}
+                onPress={() => {
+                    if (isSelectionMode) {
+                        const newSet = new Set(selectedThoughtIds);
+                        if (newSet.has(item.id)) newSet.delete(item.id);
+                        else newSet.add(item.id);
+                        setSelectedThoughtIds(newSet);
+                        return;
+                    }
+                    startEditing(item);
+                }}
+                onLongPress={() => {
+                    if (isSelectionMode) return;
+                    setIsSelectionMode(true);
+                    const newSet = new Set();
+                    newSet.add(item.id);
+                    setSelectedThoughtIds(newSet);
+                }}
+            >
+                {isSelectionMode && (
+                    <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
+                        <Ionicons
+                            name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
+                            size={24}
+                            color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
+                        />
+                    </View>
+                )}
+
+                {item.images && Array.isArray(item.images) && item.images.length > 0 && (
+                    <Image
+                        source={{ uri: item.images[0] }}
+                        style={{ width: '100%', height: 140, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#F0F0F0' }}
+                        resizeMode="cover"
+                    />
+                )}
+
+                <View style={{ padding: 16 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 8 }}>
+                        <Text style={{ flex: 1, fontSize: 17, fontWeight: '700', color: '#1A1A1A', lineHeight: 24, letterSpacing: 0.2 }}>
+                            {item.title || '无题'}
+                        </Text>
+                        {item.is_pinned === 1 && (
+                            <View style={{ marginLeft: 6 }}>
+                                <PushPin />
+                            </View>
+                        )}
+                    </View>
+
+                    {item.content ? (
+                        <Text style={{ fontSize: 14, color: '#4A4A4A', lineHeight: 22, fontWeight: '400', marginBottom: 12 }} numberOfLines={6}>
+                            {item.content}
+                        </Text>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', opacity: 0.6 }}>
+                        <Ionicons name="time-outline" size={12} color={COLORS.secondaryText} />
+                        <Text style={{ fontSize: 11, color: COLORS.secondaryText, marginLeft: 4, fontWeight: '500' }}>
+                            {item.date || new Date(item.created_at).toISOString().split('T')[0]}
+                        </Text>
+                    </View>
+                </View>
+            </TouchableOpacity>
+        );
+    };
+
+    const currentPile = route.params?.pile;
+
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
             <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
             <View style={[styles.header, { backgroundColor: COLORS.background, borderBottomWidth: 0, paddingBottom: 0 }]}>
-                <View style={[styles.headerTop, { alignItems: 'flex-end', paddingBottom: 8 }]}>
-                    <Text style={{ fontSize: 34, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -1 }}>想法</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <View style={[styles.headerTop, { alignItems: 'center', paddingBottom: 8 }]}>
+                    {/* Header Title with Back Button Support */}
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                        {currentPile && (
+                            <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 8, padding: 4 }}>
+                                <Ionicons name="chevron-back" size={28} color={COLORS.primaryText} />
+                            </TouchableOpacity>
+                        )}
+                        <Text style={{ fontSize: 34, fontWeight: '800', color: COLORS.primaryText, letterSpacing: -1 }}>
+                            {currentPile ? currentPile.title : '想法'}
+                        </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {isSelectionMode ? (
                             <TouchableOpacity
                                 onPress={() => {
                                     setIsSelectionMode(false);
                                     setSelectedThoughtIds(new Set());
+                                    setBatchMenuVisible(false);
                                 }}
                                 style={{ paddingHorizontal: 16, paddingVertical: 6, marginRight: 8, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 20 }}
                             >
@@ -1393,22 +1709,49 @@ export default function ThoughtsScreen({ navigation }) {
 
 
                         {isSelectionMode ? (
-                            <TouchableOpacity
-                                onPress={() => {
-                                    Alert.alert(
-                                        "批量操作",
-                                        `已选择 ${selectedThoughtIds.size} 项`,
-                                        [
-                                            { text: "删除", style: 'destructive', onPress: confirmDelete },
-                                            { text: "分类/移动", onPress: () => Alert.alert("开发中", "移动到文件夹功能即将上线") },
-                                            { text: "取消", style: "cancel" }
-                                        ]
+                            <View style={{ position: 'relative', zIndex: 999 }}>
+                                <TouchableOpacity
+                                    onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
+                                    style={{ padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card, borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line }}
+                                >
+                                    <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
+                                </TouchableOpacity>
+
+                                {isBatchMenuVisible && (() => {
+                                    // Check if all selected items are already pinned
+                                    const selectedItems = Array.from(selectedThoughtIds).map(id => thoughts.find(t => t.id === id)).filter(Boolean);
+                                    const isAllPinned = selectedItems.length > 0 && selectedItems.every(t => t.is_pinned === 1);
+
+                                    return (
+                                        <View style={{
+                                            position: 'absolute',
+                                            top: 44, // Directly below the 36px height button
+                                            right: 0,
+                                            backgroundColor: '#FFF',
+                                            borderRadius: 14,
+                                            width: 140,
+                                            shadowColor: '#000',
+                                            shadowOffset: { width: 0, height: 6 },
+                                            shadowOpacity: 0.15,
+                                            shadowRadius: 10,
+                                            elevation: 8,
+                                        }}>
+                                            <TouchableOpacity onPress={() => { setBatchMenuVisible(false); handleCreatePile(); }} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' }}>
+                                                <Text style={{ fontSize: 16, color: COLORS.primaryText, textAlign: 'center' }}>成堆 (Group)</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity onPress={() => { setBatchMenuVisible(false); setMoveModalVisible(true); }} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' }}>
+                                                <Text style={{ fontSize: 16, color: COLORS.primaryText, textAlign: 'center' }}>移动到...</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity onPress={() => { handleBatchPin(!isAllPinned); }} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' }}>
+                                                <Text style={{ fontSize: 16, color: COLORS.primaryText, textAlign: 'center' }}>{isAllPinned ? "取消置顶" : "置顶"}</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity onPress={() => { setBatchMenuVisible(false); handleBatchDelete(); }} style={{ paddingVertical: 12 }}>
+                                                <Text style={{ fontSize: 16, color: COLORS.delete, textAlign: 'center', fontWeight: '500' }}>删除</Text>
+                                            </TouchableOpacity>
+                                        </View>
                                     );
-                                }}
-                                style={{ padding: 4, backgroundColor: COLORS.card, borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line }}
-                            >
-                                <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
-                            </TouchableOpacity>
+                                })()}
+                            </View>
                         ) : (
                             <TouchableOpacity
                                 onPress={handleAddThought}
@@ -1430,7 +1773,7 @@ export default function ThoughtsScreen({ navigation }) {
                         onNodePress={async (node) => {
                             console.log('[Graph] Node Pressed:', node.type, node.title);
                             if (node.type === 'item') {
-                                // 物品 -> AddItem
+                                // 实体 -> AddItem
                                 const fullItem = await getItem(node.id); // Ensure we have full data
                                 navigation.navigate('AddItem', { item: fullItem || node });
                             }
@@ -1486,172 +1829,12 @@ export default function ThoughtsScreen({ navigation }) {
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                             {/* Left Column */}
                             <View style={{ flex: 1, marginRight: 6 }}>
-                                {thoughts.filter((_, i) => i % 2 === 0).map((item) => {
-                                    // Standardized Style
-                                    const isDiary = item.type === 'diary';
-
-                                    return (
-                                        <TouchableOpacity
-                                            key={item.id}
-                                            style={{
-                                                backgroundColor: '#FFF',
-                                                borderRadius: 16,
-                                                marginBottom: 12,
-                                                shadowColor: '#000',
-                                                shadowOffset: { width: 0, height: 4 },
-                                                shadowOpacity: 0.06,
-                                                shadowRadius: 8,
-                                                elevation: 3,
-                                                borderWidth: 1,
-                                                borderColor: 'rgba(0,0,0,0.03)'
-                                            }}
-                                            onPress={() => {
-                                                if (isSelectionMode) {
-                                                    const newSet = new Set(selectedThoughtIds);
-                                                    if (newSet.has(item.id)) newSet.delete(item.id);
-                                                    else newSet.add(item.id);
-                                                    setSelectedThoughtIds(newSet);
-                                                    return;
-                                                }
-
-                                                // Unify Interaction: Always open Diary Editor
-                                                startEditing(item);
-                                            }}
-                                            onLongPress={() => {
-                                                if (isSelectionMode) return;
-                                                // Enter selection mode on long press
-                                                setIsSelectionMode(true);
-                                                const newSet = new Set();
-                                                newSet.add(item.id);
-                                                setSelectedThoughtIds(newSet);
-                                            }}
-                                        >
-                                            {isSelectionMode && (
-                                                <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
-                                                    <Ionicons
-                                                        name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
-                                                        size={24}
-                                                        color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
-                                                    />
-                                                </View>
-                                            )}
-
-                                            {/* Cover Image */}
-                                            {item.images && Array.isArray(item.images) && item.images.length > 0 && (
-                                                <Image
-                                                    source={{ uri: item.images[0] }}
-                                                    style={{ width: '100%', height: 140, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#F0F0F0' }}
-                                                    resizeMode="cover"
-                                                />
-                                            )}
-
-                                            <View style={{ padding: 16 }}>
-                                                <Text style={{ fontSize: 17, fontWeight: '700', color: '#1A1A1A', marginBottom: 8, lineHeight: 24, letterSpacing: 0.2 }}>
-                                                    {item.title || '无题'}
-                                                </Text>
-
-                                                {item.content ? (
-                                                    <Text style={{ fontSize: 14, color: '#4A4A4A', lineHeight: 22, fontWeight: '400', marginBottom: 12 }} numberOfLines={6}>
-                                                        {item.content}
-                                                    </Text>
-                                                ) : null}
-
-                                                {/* Meta Footer */}
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', opacity: 0.6 }}>
-                                                    <Ionicons name="time-outline" size={12} color={COLORS.secondaryText} />
-                                                    <Text style={{ fontSize: 11, color: COLORS.secondaryText, marginLeft: 4, fontWeight: '500' }}>
-                                                        {item.date || new Date(item.created_at).toISOString().split('T')[0]}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                        </TouchableOpacity>
-                                    );
-                                })}
+                                {thoughts.filter((_, i) => i % 2 === 0).map(renderThoughtOrPile)}
                             </View>
 
                             {/* Right Column */}
                             <View style={{ flex: 1, marginLeft: 6 }}>
-                                {thoughts.filter((_, i) => i % 2 !== 0).map((item) => {
-                                    // Standardized Style
-                                    const isDiary = item.type === 'diary';
-
-                                    return (
-                                        <TouchableOpacity
-                                            key={item.id}
-                                            style={{
-                                                backgroundColor: '#FFF',
-                                                borderRadius: 16,
-                                                marginBottom: 12,
-                                                shadowColor: '#000',
-                                                shadowOffset: { width: 0, height: 4 },
-                                                shadowOpacity: 0.06,
-                                                shadowRadius: 8,
-                                                elevation: 3,
-                                                borderWidth: 1,
-                                                borderColor: 'rgba(0,0,0,0.03)'
-                                            }}
-                                            onPress={() => {
-                                                if (isSelectionMode) {
-                                                    const newSet = new Set(selectedThoughtIds);
-                                                    if (newSet.has(item.id)) newSet.delete(item.id);
-                                                    else newSet.add(item.id);
-                                                    setSelectedThoughtIds(newSet);
-                                                    return;
-                                                }
-
-                                                // Unify Interaction: Always open Diary Editor
-                                                startEditing(item);
-                                            }}
-                                            onLongPress={() => {
-                                                if (isSelectionMode) return;
-                                                // Enter selection mode on long press
-                                                setIsSelectionMode(true);
-                                                const newSet = new Set();
-                                                newSet.add(item.id);
-                                                setSelectedThoughtIds(newSet);
-                                            }}
-                                        >
-                                            {isSelectionMode && (
-                                                <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
-                                                    <Ionicons
-                                                        name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
-                                                        size={24}
-                                                        color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
-                                                    />
-                                                </View>
-                                            )}
-
-                                            {/* Cover Image */}
-                                            {item.images && Array.isArray(item.images) && item.images.length > 0 && (
-                                                <Image
-                                                    source={{ uri: item.images[0] }}
-                                                    style={{ width: '100%', height: 140, borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: '#F0F0F0' }}
-                                                    resizeMode="cover"
-                                                />
-                                            )}
-
-                                            <View style={{ padding: 16 }}>
-                                                <Text style={{ fontSize: 17, fontWeight: '700', color: '#1A1A1A', marginBottom: 8, lineHeight: 24, letterSpacing: 0.2 }}>
-                                                    {item.title || '无题'}
-                                                </Text>
-
-                                                {item.content ? (
-                                                    <Text style={{ fontSize: 14, color: '#4A4A4A', lineHeight: 22, fontWeight: '400', marginBottom: 12 }} numberOfLines={6}>
-                                                        {item.content}
-                                                    </Text>
-                                                ) : null}
-
-                                                {/* Meta Footer */}
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', opacity: 0.6 }}>
-                                                    <Ionicons name="time-outline" size={12} color={COLORS.secondaryText} />
-                                                    <Text style={{ fontSize: 11, color: COLORS.secondaryText, marginLeft: 4, fontWeight: '500' }}>
-                                                        {item.date || new Date(item.created_at).toISOString().split('T')[0]}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                        </TouchableOpacity>
-                                    );
-                                })}
+                                {thoughts.filter((_, i) => i % 2 !== 0).map(renderThoughtOrPile)}
                             </View>
                         </View>
                     </ScrollView>
@@ -1724,6 +1907,45 @@ export default function ThoughtsScreen({ navigation }) {
                 }}
             />
 
+            {/* Move Modal */}
+            <MoveThoughtModal
+                visible={isMoveModalVisible}
+                onClose={() => setMoveModalVisible(false)}
+                onMove={async (targetPileId) => {
+                    try {
+                        const idsToMove = [];
+                        let hasDiary = false;
+                        for (const id of Array.from(selectedThoughtIds)) {
+                            const item = thoughts.find(t => t.id === id);
+                            if (item && item.type === 'diary') {
+                                hasDiary = true;
+                            } else {
+                                idsToMove.push(id);
+                            }
+                        }
+
+                        if (idsToMove.length > 0) {
+                            await updateThoughtsParent(idsToMove, targetPileId);
+                        }
+
+                        setMoveModalVisible(false);
+                        setIsSelectionMode(false);
+                        setSelectedThoughtIds(new Set());
+                        loadThoughts();
+
+                        if (hasDiary) {
+                            Alert.alert("部分移动成功", "日记暂不支持移动，仅移动了想法。");
+                        } else {
+                            Alert.alert("移动成功", "也就是换个地方待着呗~");
+                        }
+                    } catch (e) {
+                        console.error("Move failed:", e);
+                        Alert.alert("移动失败", "出了点小问题，再试一次？");
+                    }
+                }}
+                currentPileId={route.params?.pile?.id || null}
+                excludeIds={Array.from(selectedThoughtIds)}
+            />
         </SafeAreaView >
     );
 }
