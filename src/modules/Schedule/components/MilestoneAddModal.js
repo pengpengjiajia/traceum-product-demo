@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, Dimensions, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import CustomCalendarModal from './CustomCalendarModal';
+import CustomCalendarModal from '../../src/components/ui/CustomCalendarModal';
 
 const { width } = Dimensions.get('window');
 

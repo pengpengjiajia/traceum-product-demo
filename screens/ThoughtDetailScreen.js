@@ -23,7 +23,7 @@ import {
   deleteThought,
   getThought,
   insertPlan,
-} from "../database";
+} from "../src/database/database";
 
 const { width } = Dimensions.get("window");
 
@@ -377,8 +377,8 @@ export default function ThoughtDetailScreen({ route, navigation }) {
             style={[
               styles.sendBtn,
               !inputText.trim() &&
-                selectedImages.length === 0 &&
-                styles.sendBtnDisabled,
+              selectedImages.length === 0 &&
+              styles.sendBtnDisabled,
             ]}
             onPress={handleSend}
           >

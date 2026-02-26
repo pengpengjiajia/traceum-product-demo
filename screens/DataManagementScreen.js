@@ -22,7 +22,7 @@ import {
   getAllCategories,
   deleteEntity,
   getStatisticsData,
-} from "../database";
+} from "../src/database/database";
 
 const COLORS = {
   background: "#F7F5F2",

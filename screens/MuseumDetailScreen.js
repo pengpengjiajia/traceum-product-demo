@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
-import { updateItem, getMentionsByItemId, getItemLogs } from "../database";
+import { updateItem, getMentionsByItemId, getItemLogs } from "../src/database/database";
 import { calculateItemMetrics } from "../utils/itemHelper";
 
 const { width } = Dimensions.get("window");

@@ -83,15 +83,15 @@ import {
   getHabitLinkedItems,
   getBacklinks,
   syncMentionLinks,
-} from "../database";
-import CalendarHeatmap from "./components/CalendarHeatmap";
+} from "../src/database/database";
+import CalendarHeatmap from "../src/components/charts/CalendarHeatmap";
 import ActionDetailModal from "./components/ActionDetailModal";
 import VisionDetailModal from "./components/VisionDetailModal";
 import PlanDetailModal from "./components/PlanDetailModal";
 import ProjectDetailModal from "./components/ProjectDetailModal";
 import DiaryItem from "./components/DiaryItem";
 import TaskItem from "./components/TaskItem";
-import CustomCalendarModal from "./components/CustomCalendarModal";
+import CustomCalendarModal from "../src/components/ui/CustomCalendarModal";
 import MilestoneAddModal from "./components/MilestoneAddModal";
 import ContextPicker from "./components/ContextPicker";
 import TimelineItem from "../src/modules/Schedule/components/TimelineItem";
@@ -100,8 +100,8 @@ import {
   SOUL_COLORS,
   CUSTOM_PALETTE_OPTIONS,
   getSoulAttribute,
-} from "./constants";
-import GraphView from "./components/GraphView"; // Renamed locally if needed or keep GraphView
+} from "../src/theme/constants";
+import GraphView from "../src/components/charts/GraphView";
 import { useTheme } from "../context/ThemeContext";
 // New Module Imports
 import { useScheduleData } from "../src/modules/Schedule/hooks/useScheduleData";
@@ -1321,13 +1321,13 @@ export default function ScheduleScreen({ navigation }) {
         prev.map((t) =>
           t.id === editingDiaryId
             ? {
-                ...t,
-                title: diaryTitle,
-                content: inputText,
-                date: dateStr,
-                images: JSON.stringify(selectedImages),
-                updated_at: Date.now(),
-              }
+              ...t,
+              title: diaryTitle,
+              content: inputText,
+              date: dateStr,
+              images: JSON.stringify(selectedImages),
+              updated_at: Date.now(),
+            }
             : t,
         ),
       );
@@ -1604,7 +1604,7 @@ export default function ScheduleScreen({ navigation }) {
                     style={[
                       styles.itemCheck,
                       selectedMentionIds.has(item.id) &&
-                        styles.itemCheckSelected,
+                      styles.itemCheckSelected,
                     ]}
                   >
                     {selectedMentionIds.has(item.id) && (

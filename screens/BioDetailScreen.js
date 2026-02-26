@@ -24,8 +24,8 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import Markdown from "react-native-markdown-display";
-import AutocompleteInput, { TYPE_CONFIG } from "./components/AutocompleteInput";
-import MarkdownToolbar from "./components/MarkdownToolbar";
+import AutocompleteInput, { TYPE_CONFIG } from "../src/components/ui/AutocompleteInput";
+import MarkdownToolbar from "../src/components/ui/MarkdownToolbar";
 import {
   getBacklinks,
   getOrCreateNode,
@@ -34,9 +34,9 @@ import {
   addThoughtLog,
   getThoughtLogs,
   deleteThoughtLog,
-} from "../database";
-import CustomCalendarModal from "./components/CustomCalendarModal";
-import GraphView from "./components/GraphView";
+} from "../src/database/database";
+import CustomCalendarModal from "../src/components/ui/CustomCalendarModal";
+import GraphView from "../src/components/charts/GraphView";
 
 const { width } = Dimensions.get("window");
 

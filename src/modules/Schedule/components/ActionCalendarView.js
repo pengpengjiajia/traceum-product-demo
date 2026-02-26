@@ -18,8 +18,8 @@ import {
     Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { updatePlanTime, updatePlanSchedule } from '../../../../database';
-import { getSoulAttribute, SOUL_COLORS } from '../../../../screens/constants';
+import { updatePlanTime, updatePlanSchedule } from '../../../database/database';
+import { getSoulAttribute, SOUL_COLORS } from '../../../theme/constants';
 import * as Haptics from 'expo-haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');

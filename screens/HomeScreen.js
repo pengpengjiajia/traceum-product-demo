@@ -48,7 +48,7 @@ import {
   updateItemOrder,
   updateCategoryDetails,
   syncMentionLinks,
-} from "../database";
+} from "../src/database/database";
 import { useTheme } from "../context/ThemeContext";
 
 const { width } = Dimensions.get("window");
@@ -318,12 +318,12 @@ const SubCategoryRow = React.memo(
             : { marginTop: 0, marginBottom: 0 },
           // 折叠时样式
           depth >= 1 &&
-            isCollapsed && {
-              marginLeft: 16,
-              paddingLeft: 12,
-              borderLeftWidth: 1,
-              borderLeftColor: "#E2E4EB",
-            },
+          isCollapsed && {
+            marginLeft: 16,
+            paddingLeft: 12,
+            borderLeftWidth: 1,
+            borderLeftColor: "#E2E4EB",
+          },
           isLast && { marginBottom: 0 },
         ]}
         ref={(ref) => setRef && setRef(subCategory.id, ref)}
@@ -331,18 +331,30 @@ const SubCategoryRow = React.memo(
         <View style={[styles.subHeaderRow, { opacity: 1, paddingBottom: 2 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
             {/* Tiny connector dot like in mockup */}
-            <View
+            <TouchableOpacity
+              onPress={() => onToggleCollapse(subCategory.id)}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               style={{
                 position: "absolute",
                 left: -14.5, // Center on the border line
                 top: "50%",
-                marginTop: -2,
-                width: 4,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: "#A3ADC0",
+                marginTop: -10, // Adjust for hit area
+                width: 20,
+                height: 20, // Increased touch target
+                justifyContent: "center",
+                alignItems: "center",
               }}
-            />
+            >
+              <View
+                style={{
+                  width: 4,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: "#A3ADC0",
+                  opacity: isCollapsed ? 0.4 : 1, // Change opacity to give feedback
+                }}
+              />
+            </TouchableOpacity>
 
             <CategoryTitleInput
               categoryId={subCategory.id}
@@ -354,6 +366,8 @@ const SubCategoryRow = React.memo(
                 color: "#6E7891", // Subtle blue-gray
                 textTransform: "uppercase",
                 letterSpacing: 1.5,
+                paddingVertical: 0,
+                minHeight: 20, // Stop truncation when placeholder is showing
               }}
               placeholder="分类标题"
             />
@@ -1175,14 +1189,14 @@ export default function HomeScreen({ navigation }) {
               marginBottom: cardDimensions.isList ? 0 : 0, // Removed artificial row inflation
               ...(cardDimensions.isList
                 ? {
-                    alignItems: "center",
-                    width: "100%",
-                    padding: 8,
-                    height: 64, // Sleek list item override
-                  }
+                  alignItems: "center",
+                  width: "100%",
+                  padding: 8,
+                  height: 64, // Sleek list item override
+                }
                 : {
-                    alignItems: "flex-start",
-                  }),
+                  alignItems: "flex-start",
+                }),
             },
             isFarewell && { opacity: 0.5 },
             isNeglected && { opacity: 0.8 },
@@ -1296,7 +1310,7 @@ export default function HomeScreen({ navigation }) {
                   marginTop: 0,
                 }}
               >
-                {`${item.subtitle} | ${item.status || ""}`}
+                {item.subtitle}
               </Text>
             )}
           </View>
@@ -1334,15 +1348,15 @@ export default function HomeScreen({ navigation }) {
               marginBottom: cardDimensions.isList ? 0 : 0, // Removed artificial row inflation
               ...(cardDimensions.isList
                 ? {
-                    flexDirection: "row",
-                    width: "100%",
-                    justifyContent: "center",
-                    paddingHorizontal: 16,
-                    marginTop: 0,
-                  }
+                  flexDirection: "row",
+                  width: "100%",
+                  justifyContent: "center",
+                  paddingHorizontal: 16,
+                  marginTop: 0,
+                }
                 : {
-                    marginTop: 0,
-                  }),
+                  marginTop: 0,
+                }),
             },
           ]}
           onPress={() =>
@@ -1769,7 +1783,7 @@ export default function HomeScreen({ navigation }) {
                   style={[
                     styles.itemSelectRow,
                     selectedItemsForStack.includes(item.id) &&
-                      styles.itemSelected,
+                    styles.itemSelected,
                   ]}
                   onPress={() => toggleItemSelection(item.id)}
                 >

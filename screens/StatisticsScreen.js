@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getStatisticsData } from "../database";
+import { getStatisticsData } from "../src/database/database";
 
 // Premium Palette
 const COLORS = {

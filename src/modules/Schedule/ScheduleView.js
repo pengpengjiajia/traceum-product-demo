@@ -7,15 +7,15 @@ import { PinchGestureHandler, State, Swipeable } from 'react-native-gesture-hand
 // Components
 import TimelineItem from './components/TimelineItem';
 import MinimalistProjectCard from './components/MinimalistProjectCard';
-import CalendarHeatmap from '../../../screens/components/CalendarHeatmap';
+import CalendarHeatmap from '../../components/charts/CalendarHeatmap';
 import ActionCalendarView from './components/ActionCalendarView';
 import ActionWeekView from './components/ActionWeekView';
 
 // Utils & Theme
 import { useTheme } from '../../../context/ThemeContext';
-import { getSoulAttribute } from '../../../screens/constants';
+import { getSoulAttribute } from '../../theme/constants';
 import { calculateStreak } from './utils';
-import { iterateAction } from '../../../database';
+import { iterateAction } from '../../database/database';
 
 const { width } = Dimensions.get('window');
 

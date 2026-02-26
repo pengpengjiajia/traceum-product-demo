@@ -7,7 +7,7 @@ const GAP = 3;
 const MONTH_BOX_SIZE = 36; // Keep original size for Month view
 const WEEK_DAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
-import { getSoulAttribute } from '../constants';
+import { getSoulAttribute } from '../../theme/constants';
 
 // Helper to parse hex to rgb array
 const hexToRgb = (hex) => {

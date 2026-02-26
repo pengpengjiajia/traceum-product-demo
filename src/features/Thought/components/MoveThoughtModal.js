@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { insertThought, getAllPiles } from '../../database'; // Assuming database.js is in ../../database
+import { insertThought, getAllPiles } from '../../src/database/database';
 
 const MoveThoughtModal = ({
     visible,

@@ -3,6 +3,7 @@ import React, {
   useEffect,
   useLayoutEffect,
   useCallback,
+  useMemo,
 } from "react";
 import {
   View,
@@ -30,7 +31,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system/legacy";
 import { captureRef } from "react-native-view-shot";
-import { calculateItemMetrics } from "../utils/itemHelper";
+// calculateItemMetrics 已移除（状态历史逻辑简化）
 import {
   getMentionsByItemId,
   getCategoriesWithItems,
@@ -46,13 +47,14 @@ import {
   getBacklinks,
   getFieldTemplates,
   insertFieldTemplate,
+  updateFieldTemplate,
   getDetailTemplates,
   insertDetailTemplate,
   deleteDetailTemplate,
   getItemActionLogs,
   getItemActionStats,
-} from "../database";
-import CustomCalendarModal from "./components/CustomCalendarModal";
+} from "../src/database/database";
+import CustomCalendarModal from "../src/components/ui/CustomCalendarModal";
 
 if (
   Platform.OS === "android" &&
@@ -71,6 +73,57 @@ const COLORS = {
   delete: "#D4A5A5",
   highlight: "#D9C8B0",
 };
+
+const STATUS_OPTIONS_WISHLIST = [
+  {
+    key: "待购买",
+    icon: "🛒",
+    label: "未购买",
+    color: "#F9F9F9",
+    activeColor: "#FFFDF5",
+    borderColor: "#FFE082",
+    activeTextColor: "#D69F3A",
+  },
+  {
+    key: "已购买",
+    icon: "✅",
+    label: "已购买",
+    color: "#F9F9F9",
+    activeColor: "#F0F8F1",
+    borderColor: "#81C784",
+    activeTextColor: "#28A745",
+  },
+];
+
+const STATUS_OPTIONS_STANDARD = [
+  {
+    key: "正在使用",
+    icon: "✨",
+    label: "使用中",
+    color: "#F9F9F9",
+    activeColor: "#FFF",
+    borderColor: "#E8D2B4",
+    activeTextColor: "#B58E52",
+  },
+  {
+    key: "冷落期",
+    icon: "🍂",
+    label: "落灰期",
+    color: "#F9F9F9",
+    activeColor: "#F9F9F9",
+    borderColor: "transparent",
+    activeTextColor: "#8E8E93",
+  },
+  {
+    key: "告别",
+    icon: "👋",
+    label: "告别",
+    color: "#F9F9F9",
+    activeColor: "#F9F9F9",
+    borderColor: "transparent",
+    activeTextColor: "#8E8E93",
+  },
+];
 
 const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
   const screenWidth = Dimensions.get("window").width;
@@ -277,7 +330,15 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
 // 每个字段区块包含：标题 + 删除按钮 + 标签选择 + 文本输入
 // ==========================================
 const CustomFieldBlock = React.memo(
-  ({ field, fieldIndex, presetTags, onUpdate, onDelete, isEditing }) => {
+  ({
+    field,
+    fieldIndex,
+    presetTags,
+    onUpdate,
+    onDelete,
+    onDeleteTag,
+    isEditing,
+  }) => {
     // 合并模板预设和已选标签，确保显示完整
     const visibleTags = React.useMemo(() => {
       const tags = [...presetTags];
@@ -334,30 +395,6 @@ const CustomFieldBlock = React.memo(
         <View style={fieldBlockStyles.headerRow}>
           <Text style={fieldBlockStyles.title}>{field.title}</Text>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginRight: isEditing ? 12 : 0,
-              }}
-              onPress={handleAddCustomTag}
-            >
-              <Text
-                style={{
-                  color: "#D69F3A",
-                  fontSize: 16,
-                  marginRight: 2,
-                  fontWeight: "500",
-                }}
-              >
-                +
-              </Text>
-              <Text
-                style={{ color: "#D69F3A", fontSize: 13, fontWeight: "500" }}
-              >
-                添加
-              </Text>
-            </TouchableOpacity>
             {isEditing && (
               <TouchableOpacity
                 onPress={handleDelete}
@@ -381,6 +418,20 @@ const CustomFieldBlock = React.memo(
                   isSelected && fieldBlockStyles.tagSelected,
                 ]}
                 onPress={() => handleToggleTag(tag)}
+                onLongPress={() => {
+                  if (isEditing) {
+                    Alert.alert("删除标签", `确定要删除标签“${tag}”吗？`, [
+                      { text: "取消", style: "cancel" },
+                      {
+                        text: "删除",
+                        style: "destructive",
+                        onPress: () => {
+                          if (onDeleteTag) onDeleteTag(tag);
+                        },
+                      },
+                    ]);
+                  }
+                }}
               >
                 <Text
                   style={[
@@ -393,6 +444,28 @@ const CustomFieldBlock = React.memo(
               </TouchableOpacity>
             );
           })}
+          {isEditing && (
+            <TouchableOpacity
+              style={[
+                fieldBlockStyles.tag,
+                {
+                  borderStyle: "dashed",
+                  borderColor: "#D69F3A",
+                  backgroundColor: "#FFF",
+                },
+              ]}
+              onPress={handleAddCustomTag}
+            >
+              <Text
+                style={[
+                  fieldBlockStyles.tagText,
+                  { color: "#D69F3A", fontWeight: "500" },
+                ]}
+              >
+                + 添加
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* 文本输入框 */}
@@ -489,14 +562,75 @@ export default function AddItemScreen({ route, navigation }) {
   const [subtitle, setSubtitle] = useState(item?.subtitle || "");
   const [image, setImage] = useState(item?.image || null);
 
+  // basicProperties 统一管理所有数据项（包括日期和价格）
+  // 每个项目结构: { id, label, value, type: "date" | "price" | "text" }
   const [basicProperties, setBasicProperties] = useState(() => {
-    if (item?.basicProperties && item.basicProperties.length > 0)
-      return item.basicProperties;
-    return [];
+    if (item?.basicProperties && item.basicProperties.length > 0) {
+      // 向后兼容：检查旧实体是否已有 type 字段
+      let props = item.basicProperties.map((p) => ({
+        ...p,
+        type: p.type || "text", // 旧数据默认为 text 类型
+      }));
+
+      // 如果旧实体有 item.date 但 basicProperties 中无 date 类型，自动注入
+      const hasDateProp = props.some((p) => p.type === "date");
+      if (!hasDateProp && item.date) {
+        props = [
+          {
+            id: "prop_date_compat",
+            label: "开始使用",
+            value: item.date,
+            type: "date",
+          },
+          ...props,
+        ];
+      }
+
+      // 如果旧实体有 item.price 但 basicProperties 中无 price 类型，自动注入
+      const hasPriceProp = props.some((p) => p.type === "price");
+      if (!hasPriceProp && item.price) {
+        // 找到date项后面插入，或者放在开头
+        const dateIdx = props.findIndex((p) => p.type === "date");
+        const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
+        props.splice(insertIdx, 0, {
+          id: "prop_price_compat",
+          label: "价格",
+          value: String(item.price),
+          type: "price",
+        });
+      }
+
+      return props;
+    }
+
+    // 新建实体时，默认包含"开始使用"和"价格"两个特殊类型属性
+    return [
+      {
+        id: "prop_date_default",
+        label: "开始使用",
+        value: item?.date || "",
+        type: "date",
+      },
+      {
+        id: "prop_price_default",
+        label: "价格",
+        value: item?.price ? String(item.price) : "",
+        type: "price",
+      },
+    ];
   });
 
-  const [date, setDate] = useState(item?.date || "");
-  const [price, setPrice] = useState(item?.price || "");
+  // 从 basicProperties 中派生出兼容的 date 和 price 值
+  // 这些值供 saveData 和其他依赖它们的逻辑使用
+  const date = useMemo(() => {
+    const dateProp = basicProperties.find((p) => p.type === "date");
+    return dateProp?.value || "";
+  }, [basicProperties]);
+
+  const price = useMemo(() => {
+    const priceProp = basicProperties.find((p) => p.type === "price");
+    return priceProp?.value || "";
+  }, [basicProperties]);
   // Replace old status logic with direct status state
   const [status, setStatus] = useState(item?.status || "正在使用");
 
@@ -509,10 +643,7 @@ export default function AddItemScreen({ route, navigation }) {
   useEffect(() => {
     getCategoriesWithItems().then((cats) => setCategories(cats));
   }, []);
-  // statusHistory format: [{ status: '冷落期', date: '2023-01-01' }, { status: '正在使用', date: '2023-05-01' }, ...]
-  const [statusHistory, setStatusHistory] = useState(item?.statusHistory || []);
-  const [dailyCost, setDailyCost] = useState(null);
-  const [heldDays, setHeldDays] = useState(null); // 新增：持有天数
+  // statusHistory/dailyCost/heldDays 已移除 — 状态切换直接注入日期属性
   const [biography, setBiography] = useState(item?.biography || []);
   const [autoLogs, setAutoLogs] = useState([]); // Auto-generated logs
   // 行动小记系统
@@ -580,6 +711,8 @@ export default function AddItemScreen({ route, navigation }) {
 
   // Date Picker Modal State
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);
+  // 记录当前正在编辑哪个日期属性的索引（用于日历回调）
+  const [editingDatePropIndex, setEditingDatePropIndex] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -596,57 +729,33 @@ export default function AddItemScreen({ route, navigation }) {
   );
 
   // Refs for form data to access in stable handleSubmit without re-running effect
+  // Refs：用于在稳定的 saveData 回调中访问最新表单数据
   const nameRef = React.useRef(name);
-  const dateRef = React.useRef(date);
-  const priceRef = React.useRef(price);
+  const subtitleRef = React.useRef(subtitle);
+  // dateRef/priceRef 已移除，从 basicProperties 派生
   const statusRef = React.useRef(status);
   const biographyRef = React.useRef(biography);
   const imageRef = React.useRef(image);
-  const statusHistoryRef = React.useRef(statusHistory);
+  // statusHistoryRef 已移除
   const customFieldsRef = React.useRef(customFields);
   const basicPropertiesRef = React.useRef(basicProperties);
   const selectedCategoryRef = React.useRef(selectedCategory);
 
-  // Sync refs
+  // 统一同步所有 ref（每次渲染后自动更新，确保 ref 始终是最新值）
   useEffect(() => {
     nameRef.current = name;
-  }, [name]);
-  useEffect(() => {
-    dateRef.current = date;
-  }, [date]);
-  useEffect(() => {
-    priceRef.current = price;
-  }, [price]);
-  useEffect(() => {
+    subtitleRef.current = subtitle;
+    // dateRef/priceRef 已移除，从 basicProperties 派生
     statusRef.current = status;
-  }, [status]);
-  useEffect(() => {
     biographyRef.current = biography;
-  }, [biography]);
-  useEffect(() => {
     selectedCategoryRef.current = selectedCategory;
-  }, [selectedCategory]);
-  useEffect(() => {
     imageRef.current = image;
-  }, [image]);
-  useEffect(() => {
-    statusHistoryRef.current = statusHistory;
-  }, [statusHistory]);
-  useEffect(() => {
+    // statusHistoryRef 已移除
     customFieldsRef.current = customFields;
-  }, [customFields]);
-  useEffect(() => {
     basicPropertiesRef.current = basicProperties;
-  }, [basicProperties]);
+  });
 
-  useEffect(() => {
-    // 只要有日期就计算持有天数，有价格才计算成本
-    if (date) calculateHoldingCost(price, date);
-    else {
-      setDailyCost(null);
-      setHeldDays(null);
-    }
-  }, [price, date]);
+  // 持有天数/日均成本计算已移除
 
   // Stable Header Input Component
   const HeaderTitleInput = React.useMemo(() => {
@@ -679,13 +788,15 @@ export default function AddItemScreen({ route, navigation }) {
     const newItem = {
       id: item?.id,
       title: currentName,
-      subtitle: subtitle,
+      subtitle: subtitleRef.current,
       image: imageRef.current,
-      date: dateRef.current,
-      price: priceRef.current,
+      date:
+        basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
+      price:
+        basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
       status: statusRef.current,
       biography: biographyRef.current,
-      statusHistory: statusHistoryRef.current,
+      // statusHistory 字段已移除
       customFields: customFieldsRef.current,
       basicProperties: basicPropertiesRef.current,
       // 保留旧字段以兼容其他读取点
@@ -700,7 +811,7 @@ export default function AddItemScreen({ route, navigation }) {
     if (onSave) {
       onSave(newItem);
     }
-  }, [item, onSave, isCoolingOffEnabled, coolingOffDate]);
+  }, [item, onSave, isCoolingOffEnabled, coolingOffDate, subtitle]);
 
   // Global Auto-Save (for both New and Edit modes)
   useEffect(() => {
@@ -759,16 +870,7 @@ export default function AddItemScreen({ route, navigation }) {
     });
   }, [navigation, item, isBasicInfoEditing]);
 
-  const calculateHoldingCost = (priceVal, dateVal) => {
-    const { heldDays: days, dailyCost: cost } = calculateItemMetrics(
-      priceVal,
-      dateVal,
-      statusHistory,
-      status,
-    );
-    setHeldDays(days);
-    setDailyCost(cost);
-  };
+  // calculateHoldingCost 函数已移除
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -815,86 +917,53 @@ export default function AddItemScreen({ route, navigation }) {
     setIsBasicInfoExpanded(!isBasicInfoExpanded);
   };
 
+  // 简化后的状态切换：点击状态后直接注入对应的日期数据项到 basicProperties
   const handleStatusChange = (newStatus) => {
-    // 1. Farewell Logic (告别)
+    if (newStatus === status) return; // 已处于该状态，不重复操作
+    setStatus(newStatus);
+
+    const today = new Date().toISOString().split("T")[0];
+
+    // 点击"落灰期"时，注入"开始落灰"日期数据项
+    if (newStatus === "冷落期") {
+      const alreadyHas = basicPropertiesRef.current.some(
+        (p) => p.label === "开始落灰",
+      );
+      if (!alreadyHas) {
+        setBasicProperties((prev) => [
+          ...prev,
+          {
+            id:
+              "prop_" +
+              Date.now().toString(36) +
+              Math.random().toString(36).substring(2, 6),
+            label: "开始落灰",
+            value: today,
+            type: "date",
+          },
+        ]);
+      }
+    }
+
+    // 点击"告别"时，注入"告别日期"
     if (newStatus === "告别") {
-      if (status === "告别") return; // Already in farewell
-
-      const today = new Date().toISOString().split("T")[0];
-      Alert.prompt(
-        "确认告别?",
-        "真的不再使用该实体了吗？\n请确认告别的时间：",
-        [
-          { text: "取消", style: "cancel" },
-          {
-            text: "确认告别",
-            onPress: (dateText) => {
-              // Update Status & History
-              setStatus("告别");
-              setStatusHistory((prev) => [
-                ...prev,
-                { status: "告别", date: dateText },
-              ]);
-
-              // Invite to Bio
-              setTimeout(() => {
-                Alert.alert(
-                  "👋 告别时刻",
-                  "已确认告别，是否要最后记录下该实体最后的模样?",
-                  [
-                    { text: "否", style: "cancel" },
-                    { text: "去记录", onPress: goToAddBio },
-                  ],
-                );
-              }, 500);
-            },
-          },
-        ],
-        "plain-text",
-        today,
+      const alreadyHas = basicPropertiesRef.current.some(
+        (p) => p.label === "告别日期",
       );
-      return;
-    }
-
-    // 2. Tracked Switch Logic (In Use <-> Dusty)
-    // If switching between tracked statuses (Dusty <-> In Use)
-    const isTrackedSwitch =
-      (newStatus === "冷落期" && status === "正在使用") ||
-      (newStatus === "正在使用" && status === "冷落期");
-
-    if (isTrackedSwitch) {
-      const today = new Date().toISOString().split("T")[0];
-      const promptTitle = newStatus === "冷落期" ? "进入落灰期" : "再次使用";
-      const promptMessage =
-        newStatus === "冷落期"
-          ? "请填写开始落灰的时间"
-          : "请填写再次开始使用的时间";
-
-      Alert.prompt(
-        promptTitle,
-        promptMessage,
-        [
-          { text: "取消", style: "cancel" },
+      if (!alreadyHas) {
+        setBasicProperties((prev) => [
+          ...prev,
           {
-            text: "确定",
-            onPress: (dateText) => {
-              setStatus(newStatus);
-              setStatusHistory((prev) => [
-                ...prev,
-                { status: newStatus, date: dateText },
-              ]);
-            },
+            id:
+              "prop_" +
+              Date.now().toString(36) +
+              Math.random().toString(36).substring(2, 6),
+            label: "告别日期",
+            value: today,
+            type: "date",
           },
-        ],
-        "plain-text",
-        today,
-      );
-      return;
-    }
-
-    // 3. Fallback for other cases (e.g. initial set or non-tracked switches if any)
-    if (newStatus !== status) {
-      setStatus(newStatus);
+        ]);
+      }
     }
   };
 
@@ -918,29 +987,26 @@ export default function AddItemScreen({ route, navigation }) {
     navigation.navigate("BioDetail", {
       onSave: async (newBioItem) => {
         if (item?.id) {
-          // Existing Item: Save as Diary + Link
-          if (item?.id) {
-            // Existing Item: Save as Thought (Node) + Link to Item
-            try {
-              const thoughtId = await insertThought(
-                newBioItem.title || "实体小记",
-                newBioItem.content,
-                newBioItem.date,
-                newBioItem.images,
-              );
-              // Explicit Link: Thought -> Item
-              await createLink(thoughtId, "thought", item.id, "item_manual");
+          // 已有实体：保存为 Thought 节点并与实体建立双向链接
+          try {
+            const thoughtId = await insertThought(
+              newBioItem.title || "实体小记",
+              newBioItem.content,
+              newBioItem.date,
+              newBioItem.images,
+            );
+            // 显式链接: Thought -> Item
+            await createLink(thoughtId, "thought", item.id, "item_manual");
 
-              // Refresh
-              const mentions = await getBacklinks(item.id);
-              setMentionedDiaries(mentions);
-            } catch (e) {
-              console.error("Failed to add thought note", e);
-              Alert.alert("保存失败", "无法创建记录");
-            }
+            // 刷新关联列表
+            const mentions = await getBacklinks(item.id);
+            setMentionedDiaries(mentions);
+          } catch (e) {
+            console.error("Failed to add thought note", e);
+            Alert.alert("保存失败", "无法创建记录");
           }
         } else {
-          // New Item (Draft): Local State
+          // 新建实体（草稿模式）：仅更新本地状态
           setBiography((prev) => [newBioItem, ...prev]);
         }
       },
@@ -1044,6 +1110,913 @@ export default function AddItemScreen({ route, navigation }) {
     return uniqueItems.sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [biography, autoLogs, mentionedDiaries]);
 
+  // ==========================================
+  // RENDER HELPERS
+  // ==========================================
+  const renderStatusSection = () => {
+    return (
+      <View style={[{ marginBottom: 20, paddingHorizontal: 20 }]}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 10,
+          }}
+        >
+          <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+            实体状态
+          </Text>
+          {isBasicInfoEditing && (
+            <TouchableOpacity
+              onPress={handleDelete}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={styles.statusButtonsRow}>
+          {initialStatus === "待购买" || status === "待购买"
+            ? // Wishlist Mode
+            STATUS_OPTIONS_WISHLIST.map((option) => (
+              <TouchableOpacity
+                key={option.key}
+                style={[
+                  styles.statusButtonBase,
+                  {
+                    backgroundColor:
+                      status === option.key
+                        ? option.activeColor
+                        : option.color,
+                    borderColor:
+                      status === option.key
+                        ? option.borderColor
+                        : "transparent",
+                  },
+                ]}
+                onPress={() => {
+                  if (option.key === "已购买") {
+                    // 如果 basicProperties 中没有日期项，自动注入
+                    const hasDateProp = basicProperties.some(
+                      (p) => p.type === "date",
+                    );
+                    if (!hasDateProp) {
+                      setBasicProperties((prev) => [
+                        {
+                          id: "prop_date_auto",
+                          label: "开始使用",
+                          value: new Date().toISOString().split("T")[0],
+                          type: "date",
+                        },
+                        ...prev,
+                      ]);
+                    }
+                    setCategoryPickerVisible(true);
+                  } else {
+                    setStatus("待购买");
+                  }
+                }}
+              >
+                <Text style={{ fontSize: 16, marginBottom: 2 }}>
+                  {option.icon}
+                </Text>
+                <Text
+                  style={[
+                    {
+                      fontSize: 11,
+                      fontWeight: status === option.key ? "600" : "500",
+                      color:
+                        status === option.key
+                          ? "#D69F3A"
+                          : COLORS.secondaryText,
+                    },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))
+            : // Standard Mode
+            STATUS_OPTIONS_STANDARD.map((option) => (
+              <TouchableOpacity
+                key={option.key}
+                style={[
+                  styles.statusButtonBase,
+                  {
+                    backgroundColor:
+                      status === option.key
+                        ? option.activeColor
+                        : option.color,
+                    borderColor:
+                      status === option.key
+                        ? option.borderColor
+                        : "transparent",
+                  },
+                ]}
+                onPress={() => handleStatusChange(option.key)}
+              >
+                <Text style={{ fontSize: 16, marginBottom: 4 }}>
+                  {option.icon}
+                </Text>
+                <Text
+                  style={[
+                    {
+                      fontSize: 11,
+                      fontWeight: status === option.key ? "600" : "500",
+                      color:
+                        status === option.key
+                          ? option.activeTextColor
+                          : "#A0A0A0",
+                    },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+        </View>
+        <Text style={styles.statusHintText}>
+          {status === "正在使用" && "实体崭新光亮，发挥价值中"}
+          {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
+          {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
+          {status === "已购买" && "点击归入分类，正式启用"}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderDetailsSection = () => {
+    return (
+      <View
+        style={{ paddingHorizontal: 20, paddingBottom: 10, paddingTop: 20 }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: isBasicInfoExpanded ? 15 : 0,
+          }}
+        >
+          <TouchableOpacity
+            onPress={toggleBasicInfo}
+            style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+          >
+            <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+              详细信息
+            </Text>
+          </TouchableOpacity>
+
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <TouchableOpacity onPress={toggleBasicInfo} style={{ padding: 4 }}>
+              <Ionicons
+                name={isBasicInfoExpanded ? "chevron-up" : "chevron-down"}
+                size={18}
+                color="#666"
+              />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {isBasicInfoExpanded && (
+          <View>
+            {/* 分类与模板选择 (合并在一行横向滚动) */}
+            {status !== "待购买" && isBasicInfoEditing && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 25, marginHorizontal: -5 }}
+                contentContainerStyle={{ paddingHorizontal: 5, gap: 8 }}
+              >
+                {/* 1. 预设模板列表 */}
+
+                {/* 2. 预设模板列表 */}
+                <>
+                  {detailTemplates.map((tpl) => {
+                    const isActive = activeTemplateName === tpl.name;
+                    return (
+                      <TouchableOpacity
+                        key={tpl.id}
+                        style={{
+                          paddingHorizontal: 16,
+                          paddingVertical: 8,
+                          borderRadius: 20,
+                          backgroundColor: isActive ? "#1C1C1E" : "#FFF",
+                          borderWidth: isActive ? 0 : 1,
+                          borderColor: "#F0F0F0",
+                        }}
+                        onLongPress={() => {
+                          // 长按删除模板
+                          Alert.alert(
+                            "删除模板",
+                            `确定要删除“${tpl.name}”模板吗？`,
+                            [
+                              { text: "取消", style: "cancel" },
+                              {
+                                text: "删除",
+                                style: "destructive",
+                                onPress: () => {
+                                  deleteDetailTemplate(tpl.id).then(() => {
+                                    getDetailTemplates().then((tpls) =>
+                                      setDetailTemplates(tpls),
+                                    );
+                                    if (activeTemplateName === tpl.name) {
+                                      setActiveTemplateName("当前模板");
+                                    }
+                                  });
+                                },
+                              },
+                            ],
+                          );
+                        }}
+                        onPress={() => {
+                          // 应用模板：完全切换信息字段和自定义区块 (仅保留同名字段的值)
+                          setActiveTemplateName(tpl.name);
+
+                          // 1. 提取当前界面已填写的值 (只从有值的项里提取)
+                          const currentPropValues = {};
+                          basicProperties.forEach((p) => {
+                            if (p.value) currentPropValues[p.label] = p.value;
+                          });
+
+                          const currentBlockData = {};
+                          customFields.forEach((f) => {
+                            if (f.content || (f.tags && f.tags.length > 0)) {
+                              currentBlockData[f.title] = {
+                                content: f.content,
+                                tags: f.tags,
+                              };
+                            }
+                          });
+
+                          // 2. 根据新模板生成全新的 basicProperties，完全覆盖旧的属性集
+                          const newProps = (tpl.infoFields || []).map((f) => ({
+                            id:
+                              "prop_" +
+                              Date.now().toString(36) +
+                              Math.random().toString(36).substring(2, 6),
+                            label: f.label,
+                            value: currentPropValues[f.label] || "", // 取回原有的值，如果没有则为空
+                            type: f.type || "text", // 保留类型信息
+                          }));
+                          setBasicProperties(newProps);
+
+                          // 3. 根据新模板生成全新的 customBlocks，完全覆盖旧的小区块集
+                          const newBlocks = (tpl.customBlocks || []).map(
+                            (b) => ({
+                              id:
+                                "field_" +
+                                Date.now() +
+                                Math.random().toString(36).substring(2, 6),
+                              title: b.title,
+                              content: currentBlockData[b.title]?.content || "",
+                              tags: currentBlockData[b.title]?.tags || [],
+                            }),
+                          );
+                          setCustomFields(newBlocks);
+
+                          // 4. 同步更新 fieldTemplates（确保模板的区块有对应的标签预设）
+                          (tpl.customBlocks || []).forEach((block) => {
+                            const existing = fieldTemplates.find(
+                              (ft) => ft.title === block.title,
+                            );
+                            if (!existing) {
+                              insertFieldTemplate(
+                                block.title,
+                                block.presetTags || [],
+                              ).then(() => {
+                                getFieldTemplates().then((tpls) =>
+                                  setFieldTemplates(tpls),
+                                );
+                              });
+                            }
+                          });
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            color: isActive ? "#FFF" : COLORS.primaryText,
+                            fontWeight: isActive ? "600" : "400",
+                          }}
+                        >
+                          {tpl.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  {/* “保存为模板”按钮 */}
+                  <TouchableOpacity
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 20,
+                      backgroundColor: "#FFF",
+                      borderWidth: 1,
+                      borderColor: "#E0E0E0",
+                      borderStyle: "dashed",
+                      flexDirection: "row",
+                      alignItems: "center",
+                    }}
+                    onPress={() => {
+                      // 把当前配置存为新模板
+                      Alert.prompt(
+                        "保存为模板",
+                        "请输入模板名称",
+                        [
+                          { text: "取消", style: "cancel" },
+                          {
+                            text: "保存",
+                            onPress: (templateName) => {
+                              if (templateName && templateName.trim()) {
+                                const currentInfoFields = basicProperties.map(
+                                  (p) => ({
+                                    label: p.label,
+                                    type: p.type || "text",
+                                  }),
+                                );
+                                const currentBlocks = customFields.map((f) => ({
+                                  title: f.title,
+                                  presetTags:
+                                    fieldTemplates.find(
+                                      (ft) => ft.title === f.title,
+                                    )?.presetTags || [],
+                                }));
+                                insertDetailTemplate(
+                                  templateName.trim(),
+                                  currentInfoFields,
+                                  currentBlocks,
+                                ).then(() => {
+                                  getDetailTemplates().then((tpls) =>
+                                    setDetailTemplates(tpls),
+                                  );
+                                  setActiveTemplateName(templateName.trim());
+                                });
+                              }
+                            },
+                          },
+                        ],
+                        "plain-text",
+                      );
+                    }}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={14}
+                      color={COLORS.secondaryText}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: COLORS.secondaryText,
+                        marginLeft: 4,
+                      }}
+                    >
+                      保存模板
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              </ScrollView>
+            )}
+
+            {/* Property Grid: 统一渲染所有 basicProperties（包括 date/price/text 类型） */}
+            {status !== "待购买" && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                }}
+              >
+                {basicProperties.map((prop, index) => (
+                  <View key={prop.id} style={styles.propertyGridItem}>
+                    {/* 标签行：名称 + 删除按钮 */}
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        marginBottom: 4,
+                      }}
+                    >
+                      <TouchableOpacity
+                        disabled={!isBasicInfoEditing}
+                        onPress={() => {
+                          Alert.prompt(
+                            "重命名信息",
+                            "请输入新的信息名称（如品牌、尺码等）",
+                            [
+                              { text: "取消", style: "cancel" },
+                              {
+                                text: "确认",
+                                onPress: (newLabel) => {
+                                  if (newLabel && newLabel.trim()) {
+                                    const updatedProps = [...basicProperties];
+                                    updatedProps[index].label = newLabel.trim();
+                                    setBasicProperties(updatedProps);
+                                  }
+                                },
+                              },
+                            ],
+                            "plain-text",
+                            prop.label,
+                          );
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "#666",
+                          }}
+                        >
+                          {prop.label}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {isBasicInfoEditing && (
+                        <TouchableOpacity
+                          style={{ marginLeft: 6 }}
+                          onPress={() => {
+                            const updatedProps = basicProperties.filter(
+                              (_, i) => i !== index,
+                            );
+                            setBasicProperties(updatedProps);
+                          }}
+                        >
+                          <Ionicons
+                            name="close-circle"
+                            size={14}
+                            color="#FF6B6B"
+                          />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    {/* 值渲染：根据 type 显示不同的交互组件 */}
+                    {prop.type === "date" ? (
+                      // 日期类型：点击弹出日历选择器
+                      <TouchableOpacity
+                        onPress={() => {
+                          // 记住当前编辑的是哪个属性的索引，用于日历回调
+                          setEditingDatePropIndex(index);
+                          setIsCalendarVisible(true);
+                        }}
+                        style={{ minHeight: 28, justifyContent: "center" }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: prop.value ? 20 : 16,
+                            fontFamily: prop.value
+                              ? "NotoSerifSC_700Bold"
+                              : undefined,
+                            fontWeight: prop.value ? undefined : "400",
+                            color: prop.value
+                              ? COLORS.primaryText
+                              : COLORS.secondaryText,
+                          }}
+                        >
+                          {prop.value
+                            ? prop.value.replace(/-/g, ".")
+                            : "选择日期"}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : prop.type === "number" || prop.type === "price" ? (
+                      // 数字/价格类型：数字键盘，仅价格带 ¥ 前缀
+                      <View
+                        style={{ flexDirection: "row", alignItems: "center" }}
+                      >
+                        {prop.type === "price" && (
+                          <Text
+                            style={{
+                              fontSize: 20,
+                              fontFamily: "NotoSerifSC_700Bold",
+                              color: COLORS.primaryText,
+                              marginRight: 4,
+                            }}
+                          >
+                            ¥
+                          </Text>
+                        )}
+                        <TextInput
+                          style={{
+                            fontSize: 20,
+                            fontFamily: "NotoSerifSC_700Bold",
+                            color: COLORS.primaryText,
+                            padding: 0,
+                            minHeight: 0,
+                            flex: 1,
+                          }}
+                          placeholder={prop.type === "price" ? "0.00" : "0"}
+                          placeholderTextColor={COLORS.secondaryText}
+                          keyboardType="numeric"
+                          value={prop.value ? String(prop.value) : ""}
+                          onChangeText={(text) => {
+                            const updatedProps = [...basicProperties];
+                            updatedProps[index].value = text;
+                            setBasicProperties(updatedProps);
+                          }}
+                        />
+                      </View>
+                    ) : (
+                      // 默认文本类型
+                      <TextInput
+                        style={{
+                          fontSize: 20,
+                          fontFamily: "NotoSerifSC_700Bold",
+                          color: COLORS.primaryText,
+                          padding: 0,
+                          minHeight: 0,
+                        }}
+                        placeholder="——"
+                        placeholderTextColor={COLORS.secondaryText}
+                        value={prop.value}
+                        onChangeText={(text) => {
+                          const updatedProps = [...basicProperties];
+                          updatedProps[index].value = text;
+                          setBasicProperties(updatedProps);
+                        }}
+                      />
+                    )}
+                  </View>
+                ))}
+
+                {/* Add New Property Button (Only in Edit Mode) */}
+                {isBasicInfoEditing && (
+                  <TouchableOpacity
+                    style={{
+                      width: "48%",
+                      marginBottom: 20,
+                      justifyContent: "center",
+                    }}
+                    onPress={() => {
+                      // 弹出类型选择：日期 / 价格 / 文本
+                      Alert.alert("添加数据项", "请选择数据项的类型", [
+                        {
+                          text: "📅 日期",
+                          onPress: () => {
+                            Alert.prompt(
+                              "添加日期项",
+                              "请输入名称（如：购买日期、保修截止）",
+                              [
+                                { text: "取消", style: "cancel" },
+                                {
+                                  text: "添加",
+                                  onPress: (label) => {
+                                    if (label && label.trim()) {
+                                      setBasicProperties((prev) => [
+                                        ...prev,
+                                        {
+                                          id:
+                                            "prop_" +
+                                            Date.now().toString(36) +
+                                            Math.random()
+                                              .toString(36)
+                                              .substring(2, 6),
+                                          label: label.trim(),
+                                          value: "",
+                                          type: "date",
+                                        },
+                                      ]);
+                                    }
+                                  },
+                                },
+                              ],
+                              "plain-text",
+                            );
+                          },
+                        },
+                        {
+                          text: "🔢 数字",
+                          onPress: () => {
+                            Alert.prompt(
+                              "添加数字项",
+                              "请输入名称（如：原价、重量、数量）",
+                              [
+                                { text: "取消", style: "cancel" },
+                                {
+                                  text: "添加",
+                                  onPress: (label) => {
+                                    if (label && label.trim()) {
+                                      setBasicProperties((prev) => [
+                                        ...prev,
+                                        {
+                                          id:
+                                            "prop_" +
+                                            Date.now().toString(36) +
+                                            Math.random()
+                                              .toString(36)
+                                              .substring(2, 6),
+                                          label: label.trim(),
+                                          value: "",
+                                          type: "number",
+                                        },
+                                      ]);
+                                    }
+                                  },
+                                },
+                              ],
+                              "plain-text",
+                            );
+                          },
+                        },
+                        {
+                          text: "✏️ 文本",
+                          onPress: () => {
+                            Alert.prompt(
+                              "添加文本项",
+                              "请输入名称（如：品牌、材质、尺码）",
+                              [
+                                { text: "取消", style: "cancel" },
+                                {
+                                  text: "添加",
+                                  onPress: (label) => {
+                                    if (label && label.trim()) {
+                                      setBasicProperties((prev) => [
+                                        ...prev,
+                                        {
+                                          id:
+                                            "prop_" +
+                                            Date.now().toString(36) +
+                                            Math.random()
+                                              .toString(36)
+                                              .substring(2, 6),
+                                          label: label.trim(),
+                                          value: "",
+                                          type: "text",
+                                        },
+                                      ]);
+                                    }
+                                  },
+                                },
+                              ],
+                              "plain-text",
+                            );
+                          },
+                        },
+                        { text: "取消", style: "cancel" },
+                      ]);
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        opacity: 0.6,
+                      }}
+                    >
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={16}
+                        color={COLORS.primary}
+                        style={{ marginRight: 4 }}
+                      />
+                      <Text style={{ fontSize: 13, color: COLORS.primary }}>
+                        添加数据项
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {/* Cost Metrics 和 Status History 已移除，状态转换通过 basicProperties 中的日期数据项体现 */}
+
+            {/* 3. 自定义字段区块 (Dynamic Custom Fields) */}
+            <View style={{ marginTop: status !== "待购买" ? 5 : 0 }}>
+              {customFields.map((field, fieldIndex) => {
+                const matchedTemplate = fieldTemplates.find(
+                  (t) => t.title === field.title,
+                );
+                return (
+                  <CustomFieldBlock
+                    key={field.id}
+                    field={field}
+                    fieldIndex={fieldIndex}
+                    presetTags={matchedTemplate?.presetTags || []}
+                    isEditing={isBasicInfoEditing}
+                    onUpdate={(updated) => {
+                      setCustomFields((prev) => {
+                        const arr = [...prev];
+                        arr[fieldIndex] = updated;
+                        return arr;
+                      });
+                    }}
+                    onDelete={() => {
+                      setCustomFields((prev) =>
+                        prev.filter((_, i) => i !== fieldIndex),
+                      );
+                    }}
+                    onDeleteTag={(deletedTag) => {
+                      // 1. Remove from local item state
+                      setCustomFields((prev) => {
+                        const arr = [...prev];
+                        arr[fieldIndex] = {
+                          ...field,
+                          tags: field.tags.filter((t) => t !== deletedTag),
+                        };
+                        return arr;
+                      });
+
+                      // 2. Remove from global template preset
+                      if (
+                        matchedTemplate &&
+                        matchedTemplate.presetTags.includes(deletedTag)
+                      ) {
+                        const newPresetTags = matchedTemplate.presetTags.filter(
+                          (t) => t !== deletedTag,
+                        );
+                        updateFieldTemplate(
+                          matchedTemplate.id,
+                          matchedTemplate.title,
+                          newPresetTags,
+                        ).then(() => {
+                          getFieldTemplates().then((tpls) =>
+                            setFieldTemplates(tpls),
+                          );
+                        });
+                      }
+                    }}
+                  />
+                );
+              })}
+
+              {/* Add Custom Block Button (Simplified Style) */}
+              {isBasicInfoEditing && (
+                <TouchableOpacity
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    paddingVertical: 12,
+                    justifyContent: "center",
+                    marginTop: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: "#F5F5F5",
+                  }}
+                  onPress={() => {
+                    const commonBlocks = [
+                      "购买动机",
+                      "阅读动机",
+                      "核心收获",
+                      "搭配场景",
+                    ];
+                    const options = [
+                      ...commonBlocks,
+                      "✨ 新建自定义区块",
+                      "取消",
+                    ];
+                    const cancelIndex = options.length - 1;
+                    Alert.alert(
+                      "添加区块",
+                      "选择一个模板或新建",
+                      options.map((opt, i) => {
+                        if (i === cancelIndex)
+                          return { text: opt, style: "cancel" };
+                        if (i === commonBlocks.length) {
+                          return {
+                            text: opt,
+                            onPress: () => {
+                              Alert.prompt(
+                                "新建区块",
+                                "请输入区块标题",
+                                [
+                                  { text: "取消", style: "cancel" },
+                                  {
+                                    text: "创建",
+                                    onPress: (title) => {
+                                      if (title?.trim()) {
+                                        const newField = {
+                                          id: "field_" + Date.now(),
+                                          title: title.trim(),
+                                          content: "",
+                                          tags: [],
+                                        };
+                                        setCustomFields((prev) => [
+                                          ...prev,
+                                          newField,
+                                        ]);
+                                        insertFieldTemplate(
+                                          title.trim(),
+                                          [],
+                                        ).then(() => {
+                                          getFieldTemplates().then((tpls) =>
+                                            setFieldTemplates(tpls),
+                                          );
+                                        });
+                                      }
+                                    },
+                                  },
+                                ],
+                                "plain-text",
+                              );
+                            },
+                          };
+                        }
+                        const selectedTitle = commonBlocks[i];
+                        return {
+                          text: opt,
+                          onPress: () => {
+                            setCustomFields((prev) => [
+                              ...prev,
+                              {
+                                id: "field_" + Date.now(),
+                                title: selectedTitle,
+                                content: "",
+                                tags: [],
+                              },
+                            ]);
+                          },
+                        };
+                      }),
+                    );
+                  }}
+                >
+                  <Ionicons name="add" size={18} color={COLORS.primary} />
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      color: COLORS.primary,
+                      marginLeft: 4,
+                    }}
+                  >
+                    添加自定义区块
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* 4. 冷静期 (Cooling-off Period) */}
+            {status === "待购买" && (
+              <View style={{ marginTop: 20 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text style={styles.label}>开启冷静期?</Text>
+                  <Switch
+                    value={isCoolingOffEnabled}
+                    onValueChange={(val) => {
+                      setIsCoolingOffEnabled(val);
+                      if (val && !coolingOffDate) {
+                        handleSetCoolingOff(7); // Default 7 days
+                      } else if (!val) {
+                        setCoolingOffDate(null);
+                      }
+                    }}
+                    trackColor={{ false: "#E0E0E0", true: COLORS.accent }}
+                  />
+                </View>
+                {isCoolingOffEnabled && (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 10,
+                    }}
+                  >
+                    {[3, 7, 30].map((days) => (
+                      <TouchableOpacity
+                        key={days}
+                        style={[
+                          styles.tagButton,
+                          coolingOffDate &&
+                          new Date(coolingOffDate).getDate() ===
+                          new Date(
+                            new Date().setDate(new Date().getDate() + days),
+                          ).getDate() &&
+                          styles.tagButtonSelected,
+                        ]}
+                        onPress={() => handleSetCoolingOff(days)}
+                      >
+                        <Text
+                          style={[
+                            styles.tagText,
+                            coolingOffDate && styles.tagTextSelected,
+                          ]}
+                        >
+                          {days}天
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                    <View style={{ width: "100%", marginTop: 5 }}>
+                      <Text style={{ color: COLORS.secondaryText }}>
+                        将在 {coolingOffDate} 解锁购买提醒
+                      </Text>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F4F5F9" }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
@@ -1052,11 +2025,12 @@ export default function AddItemScreen({ route, navigation }) {
           style={{
             flex: 1,
             backgroundColor: "#FFF",
-            borderTopLeftRadius: 36,
-            borderTopRightRadius: 36,
-            paddingTop: 32, // Padding at the top of the white card
-            paddingBottom: 40,
+            borderRadius: 36, // Apply radius to all corners for a floating card look
+            marginHorizontal: 16, // Side margins to detach from screen edges
             marginTop: 10, // A slight gap below the navigation header
+            marginBottom: 20, // A gap at the bottom before screen edge
+            paddingTop: 24, // Padding at the top of the white card
+            paddingBottom: 40,
           }}
         >
           {/* 1. 实体名称与标签 (Title & Tags) */}
@@ -1064,7 +2038,7 @@ export default function AddItemScreen({ route, navigation }) {
             style={{
               alignItems: "center",
               paddingHorizontal: 20,
-              marginBottom: 24, // Margin before the image
+              marginBottom: 16, // Margin before the image
             }}
           >
             <TextInput
@@ -1073,7 +2047,7 @@ export default function AddItemScreen({ route, navigation }) {
                 fontFamily: "NotoSerifSC_700Bold",
                 color: "#1C1C1E",
                 textAlign: "center",
-                marginBottom: 12, // Space between title and tags
+                marginBottom: 4, // Space between title and tags
                 paddingHorizontal: 20,
                 width: "100%",
                 padding: 0,
@@ -1093,21 +2067,23 @@ export default function AddItemScreen({ route, navigation }) {
               <View
                 style={{
                   alignItems: "center",
-                  marginTop: 4,
+                  marginTop: 0,
                 }}
               >
                 <TextInput
                   style={{
-                    fontSize: 13,
-                    color: "#8E8E93", // Gray color as requested
+                    fontSize: 12,
+                    color: "#8E8E93", // Gray color text
                     fontFamily: "NotoSerifSC_400Regular",
                     textAlign: "center",
-                    padding: 4,
-                    minWidth: 100,
-                    borderBottomWidth: isBasicInfoEditing ? 1 : 0,
-                    borderBottomColor: "#EFEFEF",
+                    paddingVertical: 6,
+                    paddingHorizontal: 16,
+                    minWidth: 80,
+                    backgroundColor: "#F5F6F8", // Light gray background for the pill
+                    borderRadius: 20, // Oval shape
+                    overflow: "hidden",
                   }}
-                  placeholder="添加副标题/备注..."
+                  placeholder="添加副标题..."
                   placeholderTextColor="#C7C7CC"
                   value={subtitle}
                   onChangeText={setSubtitle}
@@ -1160,1035 +2136,10 @@ export default function AddItemScreen({ route, navigation }) {
           </View>
 
           {/* 3. 实体状态 (Item Status) - Always Visible */}
-          <View style={[{ marginBottom: 20, paddingHorizontal: 20 }]}>
-            <Text
-              style={{
-                fontSize: 14, // 统一的标题字号
-                color: "#666", // 统一的标题颜色
-                fontWeight: "600", // 统一的标题字重
-                marginBottom: 10, // 与其他模块间距对齐
-              }}
-            >
-              实体状态
-            </Text>
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                gap: 10,
-              }}
-            >
-              {initialStatus === "待购买" || status === "待购买"
-                ? // Wishlist Mode
-                  [
-                    {
-                      key: "待购买",
-                      icon: "🛒",
-                      label: "未购买",
-                      color: "#F9F9F9",
-                      activeColor: "#FFFDF5",
-                      borderColor: "#FFE082",
-                    },
-                    {
-                      key: "已购买",
-                      icon: "✅",
-                      label: "已购买",
-                      color: "#F9F9F9",
-                      activeColor: "#F0F8F1",
-                      borderColor: "#81C784",
-                    },
-                  ].map((option) => (
-                    <TouchableOpacity
-                      key={option.key}
-                      style={[
-                        {
-                          flex: 1,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          paddingVertical: 10, // 原为 14，已缩小
-                          borderRadius: 20,
-                          backgroundColor:
-                            status === option.key
-                              ? option.activeColor
-                              : option.color,
-                          borderWidth: 1,
-                          borderColor:
-                            status === option.key
-                              ? option.borderColor
-                              : "transparent",
-                        },
-                      ]}
-                      onPress={() => {
-                        if (option.key === "已购买") {
-                          if (!date) {
-                            setDate(new Date().toISOString().split("T")[0]);
-                          }
-                          setCategoryPickerVisible(true);
-                        } else {
-                          setStatus("待购买");
-                        }
-                      }}
-                    >
-                      <Text style={{ fontSize: 20, marginBottom: 4 }}>
-                        {option.icon}
-                      </Text>
-                      <Text
-                        style={[
-                          {
-                            fontSize: 13,
-                            fontWeight: status === option.key ? "600" : "500",
-                            color:
-                              status === option.key
-                                ? "#D69F3A"
-                                : COLORS.secondaryText,
-                          },
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))
-                : // Standard Mode
-                  [
-                    {
-                      key: "正在使用",
-                      icon: "✨",
-                      label: "使用中",
-                      color: "#F9F9F9",
-                      activeColor: "#FFF",
-                      borderColor: "#E8D2B4",
-                      activeTextColor: "#B58E52",
-                    },
-                    {
-                      key: "冷落期",
-                      icon: "🍂",
-                      label: "落灰期",
-                      color: "#F9F9F9",
-                      activeColor: "#F9F9F9",
-                      borderColor: "transparent",
-                      activeTextColor: "#8E8E93",
-                    },
-                    {
-                      key: "告别",
-                      icon: "👋",
-                      label: "告别",
-                      color: "#F9F9F9",
-                      activeColor: "#F9F9F9",
-                      borderColor: "transparent",
-                      activeTextColor: "#8E8E93",
-                    },
-                  ].map((option) => (
-                    <TouchableOpacity
-                      key={option.key}
-                      style={[
-                        {
-                          flex: 1,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          paddingVertical: 10, // 原为 14，已缩小
-                          borderRadius: 20,
-                          backgroundColor:
-                            status === option.key
-                              ? option.activeColor
-                              : option.color,
-                          borderWidth: 1,
-                          borderColor:
-                            status === option.key
-                              ? option.borderColor
-                              : "transparent",
-                        },
-                      ]}
-                      onPress={() => handleStatusChange(option.key)}
-                    >
-                      <Text style={{ fontSize: 24, marginBottom: 6 }}>
-                        {option.icon}
-                      </Text>
-                      <Text
-                        style={[
-                          {
-                            fontSize: 14,
-                            fontWeight: status === option.key ? "600" : "500",
-                            color:
-                              status === option.key
-                                ? option.activeTextColor
-                                : "#A0A0A0",
-                          },
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-            </View>
-            <Text
-              style={{
-                textAlign: "center",
-                fontSize: 11,
-                color: "#C4C4C4",
-                marginTop: 12,
-              }}
-            >
-              {status === "正在使用" && "实体崭新光亮，发挥价值中"}
-              {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
-              {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
-              {status === "已购买" && "点击归入分类，正式启用"}
-            </Text>
-          </View>
+          {renderStatusSection()}
 
           {/* 4. 基本信息 (Details Section) */}
-          <View
-            style={{ paddingHorizontal: 20, paddingBottom: 10, paddingTop: 20 }}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: isBasicInfoExpanded ? 15 : 0,
-              }}
-            >
-              <TouchableOpacity
-                onPress={toggleBasicInfo}
-                style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
-              >
-                <Text
-                  style={{
-                    fontSize: 14,
-                    color: "#666",
-                    fontWeight: "600",
-                  }}
-                >
-                  详细信息
-                </Text>
-              </TouchableOpacity>
-
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <TouchableOpacity
-                  onPress={toggleBasicInfo}
-                  style={{ padding: 4 }}
-                >
-                  <Ionicons
-                    name={isBasicInfoExpanded ? "chevron-up" : "chevron-down"}
-                    size={18}
-                    color="#666"
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {isBasicInfoExpanded && (
-              <View>
-                {/* 分类与模板选择 (合并在一行横向滚动) */}
-                {status !== "待购买" && isBasicInfoEditing && (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={{ marginBottom: 25, marginHorizontal: -5 }}
-                    contentContainerStyle={{ paddingHorizontal: 5, gap: 8 }}
-                  >
-                    {/* 1. 分类选择器 (深色背景，仅在编辑模式显示) */}
-                    <TouchableOpacity
-                      style={{
-                        paddingHorizontal: 16,
-                        paddingVertical: 8,
-                        borderRadius: 20,
-                        backgroundColor: "#1C1C1E", // Dark pill for category
-                      }}
-                      onPress={() => setCategoryPickerVisible(true)}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          color: "#FFF",
-                          fontWeight: "600",
-                        }}
-                      >
-                        {selectedCategory
-                          ? categories.find((c) => c.id === selectedCategory)
-                              ?.name || "选择分类"
-                          : "选择分类"}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* 分隔线 (若有模板) */}
-                    {detailTemplates.length > 0 && (
-                      <View
-                        style={{
-                          width: 1,
-                          height: "60%",
-                          backgroundColor: "#E0E0E0",
-                          marginHorizontal: 4,
-                          alignSelf: "center",
-                        }}
-                      />
-                    )}
-
-                    {/* 2. 预设模板列表 */}
-                    <>
-                      {detailTemplates.map((tpl) => {
-                        const isActive = activeTemplateName === tpl.name;
-                        return (
-                          <TouchableOpacity
-                            key={tpl.id}
-                            style={{
-                              paddingHorizontal: 16,
-                              paddingVertical: 8,
-                              borderRadius: 20,
-                              backgroundColor: isActive ? "#1C1C1E" : "#FFF",
-                              borderWidth: isActive ? 0 : 1,
-                              borderColor: "#F0F0F0",
-                            }}
-                            onLongPress={() => {
-                              // 长按删除模板
-                              Alert.alert(
-                                "删除模板",
-                                `确定要删除“${tpl.name}”模板吗？`,
-                                [
-                                  { text: "取消", style: "cancel" },
-                                  {
-                                    text: "删除",
-                                    style: "destructive",
-                                    onPress: () => {
-                                      deleteDetailTemplate(tpl.id).then(() => {
-                                        getDetailTemplates().then((tpls) =>
-                                          setDetailTemplates(tpls),
-                                        );
-                                        if (activeTemplateName === tpl.name) {
-                                          setActiveTemplateName("当前模板");
-                                        }
-                                      });
-                                    },
-                                  },
-                                ],
-                              );
-                            }}
-                            onPress={() => {
-                              // 应用模板：切换信息字段和自定义区块 (保留共有数据)
-                              setActiveTemplateName(tpl.name);
-
-                              // 1. 提取当前界面已填写的值
-                              const currentPropValues = {};
-                              basicProperties.forEach((p) => {
-                                if (p.value)
-                                  currentPropValues[p.label] = p.value;
-                              });
-
-                              const currentBlockData = {};
-                              customFields.forEach((f) => {
-                                if (
-                                  f.content ||
-                                  (f.tags && f.tags.length > 0)
-                                ) {
-                                  currentBlockData[f.title] = {
-                                    content: f.content,
-                                    tags: f.tags,
-                                  };
-                                }
-                              });
-
-                              // 2. 根据新模板生成全新的 basicProperties
-                              const newProps = (tpl.infoFields || []).map(
-                                (f) => ({
-                                  id:
-                                    "prop_" +
-                                    Date.now().toString(36) +
-                                    Math.random().toString(36).substring(2, 6),
-                                  label: f.label,
-                                  value: currentPropValues[f.label] || "", // 取回原有的值，如果没有则为空
-                                }),
-                              );
-                              setBasicProperties(newProps);
-
-                              // 3. 根据新模板生成全新的 customBlocks
-                              const newBlocks = (tpl.customBlocks || []).map(
-                                (b) => ({
-                                  id:
-                                    "field_" +
-                                    Date.now() +
-                                    Math.random().toString(36).substring(2, 6),
-                                  title: b.title,
-                                  content:
-                                    currentBlockData[b.title]?.content || "",
-                                  tags: currentBlockData[b.title]?.tags || [],
-                                }),
-                              );
-                              setCustomFields(newBlocks);
-
-                              // 4. 同步更新 fieldTemplates（确保模板的区块有对应的标签预设）
-                              (tpl.customBlocks || []).forEach((block) => {
-                                const existing = fieldTemplates.find(
-                                  (ft) => ft.title === block.title,
-                                );
-                                if (!existing) {
-                                  insertFieldTemplate(
-                                    block.title,
-                                    block.presetTags || [],
-                                  ).then(() => {
-                                    getFieldTemplates().then((tpls) =>
-                                      setFieldTemplates(tpls),
-                                    );
-                                  });
-                                }
-                              });
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontSize: 13,
-                                color: isActive ? "#FFF" : COLORS.primaryText,
-                                fontWeight: isActive ? "600" : "400",
-                              }}
-                            >
-                              {tpl.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-
-                      {/* “保存为模板”按钮 */}
-                      <TouchableOpacity
-                        style={{
-                          paddingHorizontal: 14,
-                          paddingVertical: 8,
-                          borderRadius: 20,
-                          backgroundColor: "#FFF",
-                          borderWidth: 1,
-                          borderColor: "#E0E0E0",
-                          borderStyle: "dashed",
-                          flexDirection: "row",
-                          alignItems: "center",
-                        }}
-                        onPress={() => {
-                          // 把当前配置存为新模板
-                          Alert.prompt(
-                            "保存为模板",
-                            "请输入模板名称",
-                            [
-                              { text: "取消", style: "cancel" },
-                              {
-                                text: "保存",
-                                onPress: (templateName) => {
-                                  if (templateName && templateName.trim()) {
-                                    const currentInfoFields =
-                                      basicProperties.map((p) => ({
-                                        label: p.label,
-                                      }));
-                                    const currentBlocks = customFields.map(
-                                      (f) => ({
-                                        title: f.title,
-                                        presetTags:
-                                          fieldTemplates.find(
-                                            (ft) => ft.title === f.title,
-                                          )?.presetTags || [],
-                                      }),
-                                    );
-                                    insertDetailTemplate(
-                                      templateName.trim(),
-                                      currentInfoFields,
-                                      currentBlocks,
-                                    ).then(() => {
-                                      getDetailTemplates().then((tpls) =>
-                                        setDetailTemplates(tpls),
-                                      );
-                                      setActiveTemplateName(
-                                        templateName.trim(),
-                                      );
-                                    });
-                                  }
-                                },
-                              },
-                            ],
-                            "plain-text",
-                          );
-                        }}
-                      >
-                        <Ionicons
-                          name="add"
-                          size={14}
-                          color={COLORS.secondaryText}
-                        />
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            color: COLORS.secondaryText,
-                            marginLeft: 4,
-                          }}
-                        >
-                          保存模板
-                        </Text>
-                      </TouchableOpacity>
-                    </>
-                  </ScrollView>
-                )}
-
-                {/* Property Grid (Date, Price, basicProperties) */}
-                {status !== "待购买" && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      flexWrap: "wrap",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    {/* Grid Item 1: Date */}
-                    <View style={{ width: "48%", marginBottom: 20 }}>
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: "#666",
-                          marginBottom: 4,
-                        }}
-                      >
-                        开始使用
-                      </Text>
-                      <TouchableOpacity
-                        onPress={() => setIsCalendarVisible(true)}
-                      >
-                        <Text
-                          style={{
-                            fontSize: date ? 20 : 16,
-                            fontFamily: date
-                              ? "NotoSerifSC_700Bold"
-                              : undefined,
-                            fontWeight: date ? undefined : "400",
-                            color: date
-                              ? COLORS.primaryText
-                              : COLORS.secondaryText,
-                          }}
-                        >
-                          {date ? date.replace(/-/g, ".") : "选择日期"}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Grid Item 2: Price */}
-                    <View style={{ width: "48%", marginBottom: 20 }}>
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: "#666",
-                          marginBottom: 4,
-                        }}
-                      >
-                        价格
-                      </Text>
-                      <View
-                        style={{ flexDirection: "row", alignItems: "center" }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 20,
-                            fontFamily: "NotoSerifSC_700Bold",
-                            color: COLORS.primaryText,
-                            marginRight: 4,
-                          }}
-                        >
-                          ¥
-                        </Text>
-                        <TextInput
-                          style={{
-                            fontSize: 20,
-                            fontFamily: "NotoSerifSC_700Bold",
-                            color: COLORS.primaryText,
-                            padding: 0,
-                            minHeight: 0,
-                            flex: 1,
-                          }}
-                          placeholder="0.00"
-                          placeholderTextColor={COLORS.secondaryText}
-                          keyboardType="numeric"
-                          value={price ? String(price) : ""}
-                          onChangeText={setPrice}
-                        />
-                      </View>
-                    </View>
-
-                    {/* Grid Items 3+: Dynamic Basic Properties */}
-                    {basicProperties.map((prop, index) => (
-                      <View
-                        key={prop.id}
-                        style={{ width: "48%", marginBottom: 20 }}
-                      >
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            marginBottom: 4,
-                          }}
-                        >
-                          <TouchableOpacity
-                            disabled={!isBasicInfoEditing}
-                            onPress={() => {
-                              Alert.prompt(
-                                "重命名信息",
-                                "请输入新的信息名称（如品牌、尺码等）",
-                                [
-                                  { text: "取消", style: "cancel" },
-                                  {
-                                    text: "确认",
-                                    onPress: (newLabel) => {
-                                      if (newLabel && newLabel.trim()) {
-                                        const updatedProps = [
-                                          ...basicProperties,
-                                        ];
-                                        updatedProps[index].label =
-                                          newLabel.trim();
-                                        setBasicProperties(updatedProps);
-                                      }
-                                    },
-                                  },
-                                ],
-                                "plain-text",
-                                prop.label,
-                              );
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: "#666",
-                              }}
-                            >
-                              {prop.label}
-                            </Text>
-                          </TouchableOpacity>
-
-                          {isBasicInfoEditing && (
-                            <TouchableOpacity
-                              style={{ marginLeft: 6 }}
-                              onPress={() => {
-                                const updatedProps = basicProperties.filter(
-                                  (_, i) => i !== index,
-                                );
-                                setBasicProperties(updatedProps);
-                              }}
-                            >
-                              <Ionicons
-                                name="close-circle"
-                                size={14}
-                                color="#FF6B6B"
-                              />
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                        <TextInput
-                          style={{
-                            fontSize: 20,
-                            fontFamily: "NotoSerifSC_700Bold",
-                            color: COLORS.primaryText,
-                            padding: 0,
-                            minHeight: 0,
-                          }}
-                          placeholder="——"
-                          placeholderTextColor={COLORS.secondaryText}
-                          value={prop.value}
-                          onChangeText={(text) => {
-                            const updatedProps = [...basicProperties];
-                            updatedProps[index].value = text;
-                            setBasicProperties(updatedProps);
-                          }}
-                        />
-                      </View>
-                    ))}
-
-                    {/* Add New Property Button (Only in Edit Mode) */}
-                    {isBasicInfoEditing && (
-                      <TouchableOpacity
-                        style={{
-                          width: "48%",
-                          marginBottom: 20,
-                          justifyContent: "center",
-                        }}
-                        onPress={() => {
-                          Alert.prompt(
-                            "添加详细信息",
-                            "例如：材质、购买渠道等",
-                            [
-                              { text: "取消", style: "cancel" },
-                              {
-                                text: "添加",
-                                onPress: (label) => {
-                                  if (label && label.trim()) {
-                                    const newProp = {
-                                      id: "prop_" + Date.now().toString(36),
-                                      label: label.trim(),
-                                      value: "",
-                                    };
-                                    setBasicProperties([
-                                      ...basicProperties,
-                                      newProp,
-                                    ]);
-                                  }
-                                },
-                              },
-                            ],
-                            "plain-text",
-                          );
-                        }}
-                      >
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            opacity: 0.6,
-                          }}
-                        >
-                          <Ionicons
-                            name="add-circle-outline"
-                            size={16}
-                            color={COLORS.primary}
-                            style={{ marginRight: 4 }}
-                          />
-                          <Text style={{ fontSize: 13, color: COLORS.primary }}>
-                            添加数据项
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
-
-                {/* Cost Metrics placed below the grid */}
-                {status !== "待购买" && (dailyCost || heldDays) && (
-                  <View
-                    style={[
-                      styles.costContainer,
-                      {
-                        marginTop: 0,
-                        marginBottom: 15,
-                        alignSelf: "flex-start",
-                        backgroundColor: "transparent",
-                        paddingLeft: 0,
-                      },
-                    ]}
-                  >
-                    {heldDays && (
-                      <>
-                        <Text style={styles.costLabel}>已持有</Text>
-                        <Text style={[styles.costValue, { marginRight: 15 }]}>
-                          {heldDays} 天
-                        </Text>
-                      </>
-                    )}
-                    {dailyCost && (
-                      <>
-                        <Text style={styles.costLabel}>日均</Text>
-                        <Text style={styles.costValue}>{dailyCost} 元</Text>
-                      </>
-                    )}
-                  </View>
-                )}
-
-                {/* --- Dynamic Status History Iteration --- */}
-
-                {/* 1. Base Period (Start Use -> First History Event or Today) */}
-                {date && (
-                  <View style={styles.formGroup}>
-                    <Text style={styles.label}>使用期</Text>
-                    <View
-                      style={[
-                        styles.input,
-                        {
-                          borderBottomWidth: 0,
-                          paddingVertical: 0,
-                          flexDirection: "row",
-                          alignItems: "center",
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 16,
-                          color: COLORS.primaryText,
-                          paddingVertical: 8,
-                        }}
-                      >
-                        {date} ~{" "}
-                      </Text>
-                      <Text
-                        style={{
-                          fontSize: 16,
-                          color: COLORS.primaryText,
-                          paddingVertical: 8,
-                        }}
-                      >
-                        {statusHistory.length > 0
-                          ? statusHistory[0].date
-                          : new Date().toISOString().split("T")[0]}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-
-                {/* 2. History Periods */}
-                {statusHistory.map((historyItem, index) => {
-                  const nextItem = statusHistory[index + 1];
-                  const endDate = nextItem
-                    ? nextItem.date
-                    : new Date().toISOString().split("T")[0];
-
-                  // Title Logic
-                  let title = "";
-                  if (historyItem.status === "冷落期") {
-                    title = index === 0 ? "落灰期" : "再次落灰期";
-                  } else if (historyItem.status === "正在使用") {
-                    title = "再次使用期"; // Usually index is never 0 for 'In Use' in history if we start with 'In Use'
-                  } else {
-                    title = historyItem.status; // Fallback
-                  }
-
-                  return (
-                    <View key={index} style={styles.formGroup}>
-                      <Text style={styles.label}>{title}</Text>
-                      <View
-                        style={[
-                          styles.input,
-                          {
-                            borderBottomWidth: 0,
-                            paddingVertical: 0,
-                            flexDirection: "row",
-                            alignItems: "center",
-                          },
-                        ]}
-                      >
-                        {/* Allow editing the Start Date of this period (which is historyItem.date) */}
-                        <TextInput
-                          style={{
-                            fontSize: 16,
-                            color: COLORS.primaryText,
-                            paddingVertical: 8,
-                            minWidth: 100,
-                          }}
-                          value={historyItem.date}
-                          onChangeText={(text) => {
-                            // Update date in history array
-                            const cleanText = text.replace(/[^0-9-]/g, ""); // Allow digits and dash only
-                            setStatusHistory((prev) => {
-                              const newHist = [...prev];
-                              newHist[index] = {
-                                ...newHist[index],
-                                date: cleanText,
-                              };
-                              return newHist;
-                            });
-                          }}
-                          keyboardType="number-pad"
-                          maxLength={10}
-                        />
-                        <Text
-                          style={{
-                            fontSize: 16,
-                            color: COLORS.primaryText,
-                            paddingVertical: 8,
-                          }}
-                        >
-                          {" "}
-                          ~ {endDate}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-
-                {/* 3. 自定义字段区块 (Dynamic Custom Fields) */}
-                <View style={{ marginTop: status !== "待购买" ? 5 : 0 }}>
-                  {customFields.map((field, fieldIndex) => {
-                    const matchedTemplate = fieldTemplates.find(
-                      (t) => t.title === field.title,
-                    );
-                    return (
-                      <CustomFieldBlock
-                        key={field.id}
-                        field={field}
-                        fieldIndex={fieldIndex}
-                        presetTags={matchedTemplate?.presetTags || []}
-                        isEditing={isBasicInfoEditing}
-                        onUpdate={(updated) => {
-                          setCustomFields((prev) => {
-                            const arr = [...prev];
-                            arr[fieldIndex] = updated;
-                            return arr;
-                          });
-                        }}
-                        onDelete={() => {
-                          setCustomFields((prev) =>
-                            prev.filter((_, i) => i !== fieldIndex),
-                          );
-                        }}
-                      />
-                    );
-                  })}
-
-                  {/* Add Custom Block Button (Simplified Style) */}
-                  {isBasicInfoEditing && (
-                    <TouchableOpacity
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingVertical: 12,
-                        justifyContent: "center",
-                        marginTop: 10,
-                        borderTopWidth: 1,
-                        borderTopColor: "#F5F5F5",
-                      }}
-                      onPress={() => {
-                        const options = [
-                          ...fieldTemplates.map((t) => t.title),
-                          "✨ 新建自定义区块",
-                          "取消",
-                        ];
-                        const cancelIndex = options.length - 1;
-                        Alert.alert(
-                          "添加区块",
-                          "选择一个模板或新建",
-                          options.map((opt, i) => {
-                            if (i === cancelIndex)
-                              return { text: opt, style: "cancel" };
-                            if (i === fieldTemplates.length) {
-                              return {
-                                text: opt,
-                                onPress: () => {
-                                  Alert.prompt(
-                                    "新建区块",
-                                    "请输入区块标题",
-                                    [
-                                      { text: "取消", style: "cancel" },
-                                      {
-                                        text: "创建",
-                                        onPress: (title) => {
-                                          if (title?.trim()) {
-                                            const newField = {
-                                              id: "field_" + Date.now(),
-                                              title: title.trim(),
-                                              content: "",
-                                              tags: [],
-                                            };
-                                            setCustomFields((prev) => [
-                                              ...prev,
-                                              newField,
-                                            ]);
-                                            insertFieldTemplate(
-                                              title.trim(),
-                                              [],
-                                            ).then(() => {
-                                              getFieldTemplates().then((tpls) =>
-                                                setFieldTemplates(tpls),
-                                              );
-                                            });
-                                          }
-                                        },
-                                      },
-                                    ],
-                                    "plain-text",
-                                  );
-                                },
-                              };
-                            }
-                            const template = fieldTemplates[i];
-                            return {
-                              text: opt,
-                              onPress: () => {
-                                setCustomFields((prev) => [
-                                  ...prev,
-                                  {
-                                    id: "field_" + Date.now(),
-                                    title: template.title,
-                                    content: "",
-                                    tags: [],
-                                  },
-                                ]);
-                              },
-                            };
-                          }),
-                        );
-                      }}
-                    >
-                      <Ionicons name="add" size={18} color={COLORS.primary} />
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          color: COLORS.primary,
-                          marginLeft: 4,
-                        }}
-                      >
-                        添加自定义区块
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                {/* 4. 冷静期 (Cooling-off Period) */}
-                {status === "待购买" && (
-                  <View style={{ marginTop: 20 }}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: 10,
-                      }}
-                    >
-                      <Text style={styles.label}>开启冷静期?</Text>
-                      <Switch
-                        value={isCoolingOffEnabled}
-                        onValueChange={(val) => {
-                          setIsCoolingOffEnabled(val);
-                          if (val && !coolingOffDate) {
-                            handleSetCoolingOff(7); // Default 7 days
-                          } else if (!val) {
-                            setCoolingOffDate(null);
-                          }
-                        }}
-                        trackColor={{ false: "#E0E0E0", true: COLORS.accent }}
-                      />
-                    </View>
-                    {isCoolingOffEnabled && (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          flexWrap: "wrap",
-                          gap: 10,
-                        }}
-                      >
-                        {[3, 7, 30].map((days) => (
-                          <TouchableOpacity
-                            key={days}
-                            style={[
-                              styles.tagButton,
-                              coolingOffDate &&
-                                new Date(coolingOffDate).getDate() ===
-                                  new Date(
-                                    new Date().setDate(
-                                      new Date().getDate() + days,
-                                    ),
-                                  ).getDate() &&
-                                styles.tagButtonSelected,
-                            ]}
-                            onPress={() => handleSetCoolingOff(days)}
-                          >
-                            <Text
-                              style={[
-                                styles.tagText,
-                                coolingOffDate && styles.tagTextSelected,
-                              ]}
-                            >
-                              {days}天
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                        <View style={{ width: "100%", marginTop: 5 }}>
-                          <Text style={{ color: COLORS.secondaryText }}>
-                            将在 {coolingOffDate} 解锁购买提醒
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-                  </View>
-                )}
-              </View>
-            )}
-          </View>
-
+          {renderDetailsSection()}
           {/* 5. 传记 (Biography) - Only in Standard Mode */}
           {status !== "待购买" && (
             <View style={{ paddingHorizontal: 20, paddingVertical: 20 }}>
@@ -2200,7 +2151,9 @@ export default function AddItemScreen({ route, navigation }) {
                   marginBottom: 15,
                 }}
               >
-                <Text style={styles.label}>实体小记</Text>
+                <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+                  实体小记
+                </Text>
                 <TouchableOpacity onPress={goToAddBio}>
                   <Ionicons
                     name="add-circle-outline"
@@ -2657,13 +2610,31 @@ export default function AddItemScreen({ route, navigation }) {
 
       <CustomCalendarModal
         visible={isCalendarVisible}
-        onClose={() => setIsCalendarVisible(false)}
-        onDateSelect={(selectedDate) => {
-          setDate(selectedDate);
+        onClose={() => {
           setIsCalendarVisible(false);
+          setEditingDatePropIndex(null);
         }}
-        selectedDate={date}
-        title="选择开始使用日期"
+        onDateSelect={(selectedDate) => {
+          // 将选中的日期写回对应的 basicProperty
+          if (editingDatePropIndex !== null) {
+            setBasicProperties((prev) => {
+              const arr = [...prev];
+              arr[editingDatePropIndex] = {
+                ...arr[editingDatePropIndex],
+                value: selectedDate,
+              };
+              return arr;
+            });
+          }
+          setIsCalendarVisible(false);
+          setEditingDatePropIndex(null);
+        }}
+        selectedDate={
+          editingDatePropIndex !== null
+            ? basicProperties[editingDatePropIndex]?.value || ""
+            : ""
+        }
+        title="选择日期"
       />
     </SafeAreaView>
   );
@@ -2959,5 +2930,37 @@ const styles = StyleSheet.create({
     borderColor: "#E5E5EA",
     borderRadius: 12,
     borderStyle: "dashed",
+  },
+  // ==========================================
+  // 提取的通用样式 (Extracted Common Styles)
+  // ==========================================
+  sectionHeading: {
+    fontSize: 14,
+    color: "#666",
+    fontWeight: "600",
+    marginBottom: 10,
+  },
+  statusButtonsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  statusButtonBase: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  statusHintText: {
+    textAlign: "center",
+    fontSize: 11,
+    color: "#C4C4C4",
+    marginTop: 12,
+  },
+  propertyGridItem: {
+    width: "48%",
+    marginBottom: 20,
   },
 });

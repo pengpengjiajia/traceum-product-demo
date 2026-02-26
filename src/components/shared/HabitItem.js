@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getSoulAttribute } from '../constants';
+import { getSoulAttribute } from '../../theme/constants';
 
 const HabitItem = memo(({ habit, onCheckIn, onPress }) => {
     const soulColor = getSoulAttribute(habit.color_type).color;

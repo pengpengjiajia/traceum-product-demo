@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Dimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem } from '../../database';
+import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem } from '../../src/database/database';
 
 const COLORS = {
     background: '#F7F5F2',

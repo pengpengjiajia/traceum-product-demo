@@ -3,11 +3,11 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 // ImagePicker 已移除（现由 BioDetailScreen 处理）
-import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../database';
-import EnergyHeatmap from './EnergyHeatmap';
+import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../src/database/database';
+import EnergyHeatmap from '../../src/components/charts/EnergyHeatmap';
 import StageTimelineItem from './StageTimelineItem';
 import ContextPicker from './ContextPicker';
-import { updateProjectStage } from '../../database';
+import { updateProjectStage } from '../../src/database/database';
 
 
 

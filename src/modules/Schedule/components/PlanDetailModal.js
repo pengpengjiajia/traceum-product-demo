@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../database';
-import CustomCalendarModal from './CustomCalendarModal';
+import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '../../src/database/database';
+import CustomCalendarModal from '../../src/components/ui/CustomCalendarModal';
 import ContextPicker from './ContextPicker';
 import TaskItem from './TaskItem';
 import HabitItem from './HabitItem';
-import { getSoulAttribute, SOUL_COLORS } from '../constants';
+import { getSoulAttribute, SOUL_COLORS } from '../../src/theme/constants';
 // CollapsibleTextEditor 已被统一想法模板替代
-import CalendarHeatmap from './CalendarHeatmap';
+import CalendarHeatmap from '../../src/components/charts/CalendarHeatmap';
 
 const { width } = Dimensions.get('window');
 

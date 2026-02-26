@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import CustomCalendarModal from './CustomCalendarModal';
-import CalendarHeatmap from './CalendarHeatmap';
-import { getSoulAttribute, SOUL_COLORS } from '../constants';
+import CustomCalendarModal from '../../src/components/ui/CustomCalendarModal';
+import CalendarHeatmap from '../../src/components/charts/CalendarHeatmap';
+import { getSoulAttribute, SOUL_COLORS } from '../../src/theme/constants';
 import ContextPicker from './ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems } from '../../database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems } from '../../src/database/database';
 
 // Helper: Wheel Picker
 const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {

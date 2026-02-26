@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useTheme } from "../context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
-import * as db from "../database";
+import * as db from "../src/database/database";
 
 const { width } = Dimensions.get("window");
 const COLUMN_COUNT = 3;
