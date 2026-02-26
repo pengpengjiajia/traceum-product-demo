@@ -88,16 +88,16 @@ import {
   toggleThoughtPin,
 } from "../src/database/database";
 import CalendarHeatmap from "../src/components/charts/CalendarHeatmap";
-import ActionDetailModal from "./components/ActionDetailModal";
-import MoveThoughtModal from "./components/MoveThoughtModal";
-import VisionDetailModal from "./components/VisionDetailModal";
-import PlanDetailModal from "./components/PlanDetailModal";
-import ProjectDetailModal from "./components/ProjectDetailModal";
-import DiaryItem from "./components/DiaryItem";
-import TaskItem from "./components/TaskItem";
+import ActionDetailModal from "../src/modules/Schedule/components/ActionDetailModal";
+import MoveThoughtModal from "../src/features/Thought/components/MoveThoughtModal";
+import VisionDetailModal from "../src/modules/Schedule/components/VisionDetailModal";
+import PlanDetailModal from "../src/modules/Schedule/components/PlanDetailModal";
+import ProjectDetailModal from "../src/modules/Schedule/components/ProjectDetailModal";
+import DiaryItem from "../src/components/shared/DiaryItem";
+import TaskItem from "../src/components/shared/TaskItem";
 import CustomCalendarModal from "../src/components/ui/CustomCalendarModal";
-import MilestoneAddModal from "./components/MilestoneAddModal";
-import ContextPicker from "./components/ContextPicker";
+import MilestoneAddModal from "../src/modules/Schedule/components/MilestoneAddModal";
+import ContextPicker from "../src/components/shared/ContextPicker";
 
 import {
   SOUL_COLORS,

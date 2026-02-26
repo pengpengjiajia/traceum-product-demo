@@ -28,7 +28,7 @@ import { Ionicons } from "@expo/vector-icons";
 // GestureDetector removed - using PanResponder instead
 
 // Removed PagerView
-import WishlistView from "./components/WishlistView";
+import WishlistView from "../src/features/Home/components/WishlistView";
 // MuseumView moved to Profile screen
 // runOnJS removed - no longer using reanimated
 import {
