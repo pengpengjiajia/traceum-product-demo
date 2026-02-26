@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3

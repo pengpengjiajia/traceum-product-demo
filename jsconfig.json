@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+            "@shared/*": [
+                "./src/shared/*"
+            ],
+            "@features/*": [
+                "./src/features/*"
+            ]
+        }
+    },
+    "exclude": [
+        "node_modules",
+        ".expo"
+    ]
+}
