@@ -16,19 +16,17 @@ import {
   NotoSansSC_300Light,
 } from "@expo-google-fonts/noto-sans-sc";
 
-import HomeScreen from "./screens/HomeScreen";
-import AddItemScreen from "./screens/AddItemScreen";
-import BioDetailScreen from "./screens/BioDetailScreen";
-import StackDetailScreen from "./screens/StackDetailScreen";
-import ProfileScreen from "./screens/ProfileScreen";
-import ScheduleScreen from "./screens/ScheduleScreen";
-import ThoughtsScreen from "./screens/ThoughtsScreen";
-import MuseumScreen from "./screens/MuseumScreen";
-import MuseumDetailScreen from "./screens/MuseumDetailScreen";
-import StatisticsScreen from "./screens/StatisticsScreen";
-import ThoughtDetailScreen from "./screens/ThoughtDetailScreen";
-import DataManagementScreen from "./screens/DataManagementScreen";
-import { ThemeProvider, useTheme } from "./context/ThemeContext";
+import HomeScreen from "@features/Home/screens/HomeScreen";
+import ThoughtsScreen from "@features/Thought/screens/ThoughtsScreen";
+import ScheduleScreen from "@features/Schedule/screens/ScheduleScreen";
+import ProfileScreen from "@features/Profile/screens/ProfileScreen";
+
+import { museumRoutes } from "@features/Museum/routes";
+import { thoughtRoutes } from "@features/Thought/routes";
+import { profileRoutes } from "@features/Profile/routes";
+
+const featureRoutes = [...museumRoutes, ...thoughtRoutes, ...profileRoutes];
+import { ThemeProvider, useTheme } from "@shared/context/ThemeContext";
 
 // 创建导航栈 (Stack Navigator)
 const Stack = createNativeStackNavigator();
@@ -230,89 +228,15 @@ export default function App() {
               options={{ headerShown: false }}
             />
 
-            {/* 添加实体页面 */}
-            <Stack.Screen
-              name="AddItem"
-              component={AddItemScreen}
-              options={{
-                title: "添加实体详情",
-              }}
-            />
-
-            {/* 实体传记详情 */}
-            <Stack.Screen
-              name="BioDetail"
-              component={BioDetailScreen}
-              options={{
-                presentation: "modal",
-                headerShown: false,
-              }}
-            />
-
-            {/* 堆叠详情 */}
-            <Stack.Screen
-              name="StackDetail"
-              component={StackDetailScreen}
-              options={{
-                title: "Stack",
-              }}
-            />
-
-            {/* 实体博物馆 */}
-            <Stack.Screen
-              name="Museum"
-              component={MuseumScreen}
-              options={{
-                headerShown: false, // Full screen immersive
-              }}
-            />
-
-            {/* 博物馆详情 (老旧风格) */}
-            <Stack.Screen
-              name="MuseumDetail"
-              component={MuseumDetailScreen}
-              options={{
-                presentation: "card",
-                headerShown: false,
-              }}
-            />
-
-            {/* 思考详情 */}
-            <Stack.Screen
-              name="ThoughtDetail"
-              component={ThoughtDetailScreen}
-              options={{
-                headerShown: false,
-              }}
-            />
-
-            {/* 数据统计 */}
-            <Stack.Screen
-              name="Statistics"
-              component={StatisticsScreen}
-              options={{
-                headerShown: false,
-              }}
-            />
-
-            {/* 数据管理中心 */}
-            <Stack.Screen
-              name="DataManagement"
-              component={DataManagementScreen}
-              options={{
-                headerShown: false,
-              }}
-            />
-
-            {/* 想法堆详情 (复用 ThoughtsScreen) */}
-            <Stack.Screen
-              name="ThoughtPile"
-              component={ThoughtsScreen}
-              options={{
-                title: "想法堆",
-                headerShown: false, // ThoughtsScreen handles its own header area
-              }}
-            />
+            {/* Feature 注入页面 */}
+            {featureRoutes.map(route => (
+              <Stack.Screen
+                key={route.name}
+                name={route.name}
+                component={route.component}
+                options={route.options}
+              />
+            ))}
           </Stack.Navigator>
         </NavigationContainer>
       </GestureHandlerRootView>

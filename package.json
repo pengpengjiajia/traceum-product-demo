@@ -6,7 +6,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "script:extract-constants": "node scripts/extract_constants.js",
+    "script:patch-ui": "node scripts/patch_ui.js"
   },
   "dependencies": {
     "@expo-google-fonts/noto-sans-sc": "^0.4.3",
@@ -15,6 +17,7 @@
     "@react-navigation/bottom-tabs": "^7.9.0",
     "@react-navigation/native": "^7.1.26",
     "@react-navigation/native-stack": "^7.9.0",
+    "babel-plugin-module-resolver": "^5.0.2",
     "babel-preset-expo": "~54.0.10",
     "d3-force": "^3.0.0",
     "date-fns": "^4.1.0",
