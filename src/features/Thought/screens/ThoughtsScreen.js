@@ -534,9 +534,12 @@ export default function ThoughtsScreen({ navigation, route }) {
     const data = await getAllNodes(parentId);
     setThoughts(data);
 
-    // Also fetch graph data (Note: Graph might need filtering too, but keeping global for now or pass parentId if supported)
-    const gData = await getGraphData();
-    setGraphData(gData);
+    // 图谱数据延迟加载：等页面动画完成后再计算，避免阻塞 UI
+    // InteractionManager 会在动画帧空闲时执行回调
+    InteractionManager.runAfterInteractions(async () => {
+      const gData = await getGraphData();
+      setGraphData(gData);
+    });
   }, [route.params?.pile]); // Depend on pile params
 
   // Unified Habit Creator Launcher
@@ -1887,7 +1890,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                     borderRadius: 8,
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: COLORS.secondaryText }}>
+                  <Text style={{ fontSize: 11, fontFamily: "NotoSansSC_400Regular", color: COLORS.secondaryText }}>
                     {count} 项
                   </Text>
                 </View>
@@ -2002,6 +2005,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             <Text
               style={{
                 fontSize: 14,
+                fontFamily: "NotoSansSC_400Regular",
                 color: textSecondaryColor,
                 lineHeight: 22,
                 marginBottom: 14,
@@ -2019,6 +2023,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             <Text
               style={{
                 fontSize: 11,
+                fontFamily: "NotoSansSC_400Regular",
                 color: metaTextColor,
                 marginLeft: 6,
                 letterSpacing: 0.5,

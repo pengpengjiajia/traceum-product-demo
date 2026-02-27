@@ -46,5 +46,10 @@
     "react-native-view-shot": "4.0.3",
     "react-native-web": "^0.21.0"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "eslint": "^9.39.3",
+    "eslint-config-expo": "^55.0.0",
+    "prettier": "^3.8.1"
+  }
 }

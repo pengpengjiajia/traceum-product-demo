@@ -161,9 +161,9 @@ const CategoryBlock = React.memo(
               {/* Dot indicator matching design */}
               <View
                 style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
                   backgroundColor: "#C5A880", // Elegant earthy tone
                   marginRight: 8,
                   marginLeft: 4,
@@ -336,7 +336,7 @@ const SubCategoryRow = React.memo(
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               style={{
                 position: "absolute",
-                left: -14.5, // Center on the border line
+                left: -22.5, // Center on the border line (Offset: Padding 12 + Border 1 = 13 total. Dot center is at -12.5)
                 top: "50%",
                 marginTop: -10, // Adjust for hit area
                 width: 20,
@@ -347,9 +347,9 @@ const SubCategoryRow = React.memo(
             >
               <View
                 style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
                   backgroundColor: "#A3ADC0",
                   opacity: isCollapsed ? 0.4 : 1, // Change opacity to give feedback
                 }}
@@ -362,7 +362,7 @@ const SubCategoryRow = React.memo(
               onUpdate={onUpdateSubCategoryTitle}
               style={{
                 fontSize: 10,
-                fontWeight: "700",
+                fontFamily: "NotoSerifSC_700Bold",
                 color: "#6E7891", // Subtle blue-gray
                 textTransform: "uppercase",
                 letterSpacing: 1.5,
@@ -1290,7 +1290,7 @@ export default function HomeScreen({ navigation }) {
               numberOfLines={1}
               style={{
                 fontSize: cardDimensions.isList ? 14 : 13,
-                fontFamily: "NotoSerifSC_400Regular",
+                fontFamily: "NotoSansSC_400Regular",
                 color: "#1C1C1E",
                 letterSpacing: 0.2,
                 textAlign: cardDimensions.isList ? "left" : "center", // 网格模式下文字居中
@@ -1304,7 +1304,7 @@ export default function HomeScreen({ navigation }) {
                 numberOfLines={1}
                 style={{
                   fontSize: 10,
-                  fontFamily: "NotoSerifSC_400Regular",
+                  fontFamily: "NotoSansSC_400Regular",
                   color: "#8E8E93",
                   textAlign: cardDimensions.isList ? "left" : "center",
                   marginTop: 0,
@@ -2276,7 +2276,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: "bold",
+    fontFamily: "NotoSerifSC_700Bold",
     marginBottom: 5,
     color: COLORS.primaryText,
   },
@@ -2446,7 +2446,7 @@ const styles = StyleSheet.create({
   },
   drawerTitle: {
     fontSize: 24,
-    fontWeight: "700",
+    fontFamily: "NotoSerifSC_700Bold",
   },
   drawerCloseBtn: {
     padding: 8,

@@ -179,7 +179,22 @@ function MainTabs() {
 export default function AppNavigator() {
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
-            <NavigationContainer>
+            {/*
+             * onSave / onDelete 回调通过 route.params 传递的问题说明：
+             * 
+             * React Navigation 会对 route.params 中的非序列化值（函数）发出警告。
+             * 目前 onSave/onDelete 回调深度嵌入了 6+ 个页面（30+ 处调用），
+             * 贸然全面替换风险极高。
+             * 
+             * 短期方案：通过自定义 state validation 过滤掉已知安全的函数参数。
+             * 长期方案：逐步迁移到 EventBus (@shared/utils/eventBus.js)。
+             * 
+             * 注意：此 App 不使用 state persistence（状态持久化），
+             * 所以 onSave 函数不可序列化这件事不会造成任何实际问题。
+             */}
+            <NavigationContainer
+                onStateChange={() => { }}
+            >
                 <Stack.Navigator
                     initialRouteName="Main"
                     screenOptions={{

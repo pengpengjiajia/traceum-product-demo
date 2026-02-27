@@ -469,9 +469,11 @@ export default function ScheduleScreen({ navigation }) {
     const data = await getAllNodes();
     setThoughts(data);
 
-    // Also fetch graph data
-    const gData = await getGraphData();
-    setGraphData(gData);
+    // 图谱数据延迟加载：等页面动画完成后再计算，避免阻塞 UI
+    InteractionManager.runAfterInteractions(async () => {
+      const gData = await getGraphData();
+      setGraphData(gData);
+    });
   }, []);
 
   // Unified Habit Creator Launcher

@@ -18,19 +18,19 @@ import {
 } from '@expo-google-fonts/noto-serif-sc';
 import {
   useFonts as useSansFonts,
-  NotoSansSC_300Light,
+  NotoSansSC_400Regular,
 } from '@expo-google-fonts/noto-sans-sc';
 
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
 // --- 全局字体设置 ---
-// 覆盖 React Native 默认字体，统一使用思源黑体（细体）
+// 覆盖 React Native 默认字体，统一使用思源黑体（常规体）
 if (!Text.defaultProps) Text.defaultProps = {};
-Text.defaultProps.style = [{ fontFamily: 'NotoSansSC_300Light' }];
+Text.defaultProps.style = [{ fontFamily: 'NotoSansSC_400Regular' }];
 
 if (!TextInput.defaultProps) TextInput.defaultProps = {};
-TextInput.defaultProps.style = [{ fontFamily: 'NotoSansSC_300Light' }];
+TextInput.defaultProps.style = [{ fontFamily: 'NotoSansSC_400Regular' }];
 
 export default function App() {
   // 加载两组字体：衬线体（标题用）和无衬线体（正文用）
@@ -40,7 +40,7 @@ export default function App() {
   });
 
   let [fontsLoadedSans] = useSansFonts({
-    NotoSansSC_300Light,
+    NotoSansSC_400Regular,
   });
 
   // 字体没加载完之前不渲染任何内容
