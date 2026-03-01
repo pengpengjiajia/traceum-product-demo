@@ -1821,7 +1821,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const currentPile = route.params?.pile;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: COLORS.background }}>
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
       <View
         style={[

@@ -4,11 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
-import { getSoulAttribute, SOUL_COLORS } from '@shared/theme/constants';
+import { getSoulAttribute } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, updatePlanRoot, farewellPlan, getTodayFocusStats } from '@shared/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils';
-import FocusTimer from './FocusTimer';
+
 
 // Helper: Wheel Picker
 const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
@@ -123,16 +123,13 @@ const ActionDetailModal = ({
     const [content, setContent] = useState('');
     const [images, setImages] = useState([]);
 
-    // 行动的根 (Action Root)
-    const [showRootSection, setShowRootSection] = useState(false);
-    const [rootText, setRootText] = useState('');
+
     // 告别 (Farewell)
     const [showFarewellModal, setShowFarewellModal] = useState(false);
     const [farewellText, setFarewellText] = useState('');
 
     // 专注 (Focus Timer)
-    const [showFocusTimer, setShowFocusTimer] = useState(false);
-    const [focusStats, setFocusStats] = useState({ count: 0, totalMinutes: 0 });
+
 
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
@@ -200,10 +197,7 @@ const ActionDetailModal = ({
                     setImages([]);
                 }
 
-                // 加载行动的根
-                setRootText(habit.root_text || '');
-                // 如果有根内容，默认展开根区域
-                if (habit.root_text) setShowRootSection(true);
+
 
                 // Load Times for editing
                 if (habit.start_time) {
@@ -222,7 +216,7 @@ const ActionDetailModal = ({
     useEffect(() => {
         if (!isCreateMode && visible && habit?.id) {
             getHabitLogs(habit.id).then(logs => setFullLogs(logs || []));
-            getTodayFocusStats(habit.id).then(setFocusStats);
+
         }
     }, [visible, habit?.id, isCreateMode]);
 
@@ -387,7 +381,7 @@ const ActionDetailModal = ({
     // Data Calculation
     const displayParent = isCreateMode ? createParent : localParent;
     const soul = isCreateMode ? getSoulAttribute('pure') : getSoulAttribute(localHabit?.color_type || habit?.color_type);
-    const themeColor = soul?.main || '#333';
+    const themeColor = soul?.color || '#333';
 
     // 使用共享的 calculateStreak（统一实现，避免重复代码）
     const streak = useMemo(() => {
@@ -567,7 +561,7 @@ const ActionDetailModal = ({
                                         <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                     </View>
                                     <Text style={styles.thoughtsContent} numberOfLines={3}>
-                                        {content || '点击编辑项目详情...'}
+                                        {content || '写下你的思考：为什么做？怎么做？'}
                                     </Text>
                                     {/* Display Images if any */}
                                     {images && images.length > 0 && (
@@ -866,36 +860,7 @@ const ActionDetailModal = ({
                             </View>
                         </View>
 
-                        {/* 🧘 专注卡片 — 仅非创建模式 */}
-                        {!isCreateMode && (
-                            <View style={[styles.card, { marginTop: 16 }]}>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                        <Ionicons name="flame" size={18} color="#FF9500" style={{ marginRight: 6 }} />
-                                        <Text style={styles.cardHeaderTitle}>专注</Text>
-                                    </View>
-                                    <Text style={{ fontSize: 13, color: '#8E8E93' }}>
-                                        今日 {focusStats.totalMinutes} 分钟（{focusStats.count} 次）
-                                    </Text>
-                                </View>
-                                <TouchableOpacity
-                                    style={{
-                                        marginTop: 14,
-                                        backgroundColor: themeColor,
-                                        borderRadius: 12,
-                                        paddingVertical: 12,
-                                        alignItems: 'center',
-                                        flexDirection: 'row',
-                                        justifyContent: 'center',
-                                        gap: 8,
-                                    }}
-                                    onPress={() => setShowFocusTimer(true)}
-                                >
-                                    <Ionicons name="play" size={18} color="#FFF" />
-                                    <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>开始专注</Text>
-                                </TouchableOpacity>
-                            </View>
-                        )}
+
 
                         {/* Linked Items Card */}
                         <View style={[styles.card, { marginTop: 16 }]}>
@@ -998,57 +963,7 @@ const ActionDetailModal = ({
                             </View>
                         </View>
 
-                        {/* 🌿 行动的根 - 仅非创建模式显示 */}
-                        {!isCreateMode && (
-                            <View style={[styles.card, { marginTop: 16 }]}>
-                                <TouchableOpacity
-                                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-                                    onPress={() => setShowRootSection(!showRootSection)}
-                                >
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                        <Ionicons name="leaf" size={18} color="#4CAF50" style={{ marginRight: 6 }} />
-                                        <Text style={styles.cardHeaderTitle}>行动的根</Text>
-                                    </View>
-                                    <Ionicons
-                                        name={showRootSection ? 'chevron-up' : 'chevron-down'}
-                                        size={16}
-                                        color={showRootSection ? '#4CAF50' : '#C7C7CC'}
-                                    />
-                                </TouchableOpacity>
-                                {showRootSection && (
-                                    <View style={{ marginTop: 12 }}>
-                                        <Text style={{ fontSize: 13, color: '#999', marginBottom: 8, fontStyle: 'italic' }}>
-                                            为什么做这件事？根是被发现的，不是被制造的。
-                                        </Text>
-                                        <TextInput
-                                            style={{
-                                                fontSize: 15,
-                                                color: '#4A4A4A',
-                                                backgroundColor: '#F9FBF7',
-                                                borderRadius: 10,
-                                                padding: 12,
-                                                minHeight: 80,
-                                                textAlignVertical: 'top',
-                                                borderWidth: 1,
-                                                borderColor: '#E8F5E9',
-                                            }}
-                                            value={rootText}
-                                            onChangeText={setRootText}
-                                            onBlur={() => {
-                                                // 失焦时自动保存根文字
-                                                if (habit?.id) {
-                                                    updatePlanRoot(habit.id, rootText);
-                                                }
-                                            }}
-                                            placeholder="写下你坚持的理由..."
-                                            placeholderTextColor="#C8E6C9"
-                                            multiline
-                                            returnKeyType="done"
-                                        />
-                                    </View>
-                                )}
-                            </View>
-                        )}
+
 
                         {/* 告别状态标记 */}
                         {!isCreateMode && (habit?.status === 'farewell') && (
@@ -1258,20 +1173,7 @@ const ActionDetailModal = ({
                             </View>
                         </View>
                     </Modal>
-                    {/* 专注计时器 */}
-                    <FocusTimer
-                        visible={showFocusTimer}
-                        onClose={() => setShowFocusTimer(false)}
-                        habit={habit}
-                        onCheckIn={onCheckIn}
-                        onComplete={() => {
-                            // 刷新日志和专注统计
-                            if (habit?.id) {
-                                getHabitLogs(habit.id).then(l => setFullLogs(l || []));
-                                getTodayFocusStats(habit.id).then(setFocusStats);
-                            }
-                        }}
-                    />
+
                 </View >
             </View >
         </Modal >

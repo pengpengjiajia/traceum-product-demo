@@ -1398,7 +1398,7 @@ export default function HomeScreen({ navigation }) {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: "#F4F4F6" }]}>
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: "#F4F4F6" }]}>
       {/* Custom Warehouse Header (Editorial Style) */}
       <View
         style={{

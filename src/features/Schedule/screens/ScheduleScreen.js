@@ -153,7 +153,7 @@ export default function ScheduleScreen({ navigation }) {
   const insets = useSafeAreaInsets();
 
   const [currentTab, setCurrentTab] = useState("thought"); // 'schedule' | 'thought'
-  const [mainView, setMainView] = useState("hierarchy"); // 'hierarchy' | 'action'
+  const [mainView, setMainView] = useState("dasein"); // 'dasein' | 'action'
   const [actionSubView, setActionSubView] = useState("calendar"); // 'calendar' | 'week' | 'month'
   const [searchVisible, setSearchVisible] = useState(false);
   const pagerRef = useRef(null);
@@ -168,11 +168,11 @@ export default function ScheduleScreen({ navigation }) {
     CUSTOM_PALETTE_OPTIONS[0],
   );
 
-  // Header tab animation (2 segments: hierarchy=0, action=1)
+  // Header tab animation (2 segments: dasein=0, action=1)
   const tabSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const segMap = { hierarchy: 0, action: 1 };
+    const segMap = { dasein: 0, action: 1 };
     Animated.spring(tabSlideAnim, {
       toValue: segMap[mainView] ?? 0,
       useNativeDriver: true,
@@ -182,7 +182,7 @@ export default function ScheduleScreen({ navigation }) {
   }, [mainView]);
 
   // The effective view mode passed to ScheduleView
-  const effectiveViewMode = mainView === 'hierarchy' ? 'hierarchy' : actionSubView;
+  const effectiveViewMode = mainView === 'dasein' ? 'dasein' : actionSubView;
 
   // Item Linking State
   const [isItemPickerVisible, setIsItemPickerVisible] = useState(false);
@@ -1523,7 +1523,7 @@ export default function ScheduleScreen({ navigation }) {
             </Text>
           </View>
 
-          {/* Inline segmented control: 全局 | 行动 */}
+          {/* Inline segmented control: 规划 | 行动 */}
           <View
             style={{
               flexDirection: "row",
@@ -1561,7 +1561,7 @@ export default function ScheduleScreen({ navigation }) {
             />
 
             {[
-              { key: "hierarchy", label: "全局" },
+              { key: "dasein", label: "规划" },
               { key: "action", label: "行动" },
             ].map((tab, idx) => (
               <TouchableOpacity
@@ -1616,34 +1616,34 @@ export default function ScheduleScreen({ navigation }) {
 
           {/* Action mode: cycling 日/周/月 button */}
           {mainView === "action" && (
-              <TouchableOpacity
-                onPress={() => {
-                  const cycle = { calendar: "week", week: "month", month: "calendar" };
-                  setActionSubView(cycle[actionSubView]);
-                }}
-                style={{
-                  height: 40,
-                  paddingHorizontal: 14,
-                  borderRadius: 20,
-                  backgroundColor: "#FFF",
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.05,
-                  shadowRadius: 6,
-                  elevation: 2,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginLeft: 8,
-                }}
-              >
-                <Text style={{ fontSize: 14, fontWeight: "600", color: "#007AFF" }}>
-                  {{ calendar: "日", week: "周", month: "月" }[actionSubView]}
-                </Text>
-              </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                const cycle = { calendar: "week", week: "month", month: "calendar" };
+                setActionSubView(cycle[actionSubView]);
+              }}
+              style={{
+                height: 40,
+                paddingHorizontal: 14,
+                borderRadius: 20,
+                backgroundColor: "#FFF",
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.05,
+                shadowRadius: 6,
+                elevation: 2,
+                alignItems: "center",
+                justifyContent: "center",
+                marginLeft: 8,
+              }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: "600", color: "#007AFF" }}>
+                {{ calendar: "日", week: "周", month: "月" }[actionSubView]}
+              </Text>
+            </TouchableOpacity>
           )}
 
-          {/* Hierarchy mode: add with type picker */}
-          {mainView === "hierarchy" && (
+          {/* 规划视图: add with type picker */}
+          {mainView === "dasein" && (
             <TouchableOpacity
               onPress={() => {
                 Alert.alert("新建", "选择要创建的类型", [
@@ -1684,6 +1684,7 @@ export default function ScheduleScreen({ navigation }) {
           onOpenPlanDetail={handleOpenPlanDetail}
           onCreateAction={handleCreateAction}
           onEventTimeUpdate={handleEventTimeUpdate}
+          navigation={navigation}
           COLORS={COLORS}
         />
       </View>

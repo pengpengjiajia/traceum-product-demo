@@ -60,48 +60,50 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
     const bottomOffset = insets.bottom > 0 ? insets.bottom - 16 : 6;
 
     return (
-        <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
-            <View style={capsuleStyles.capsule}>
-                <BlurView
-                    tint="light"
-                    intensity={85}
-                    style={capsuleStyles.blur}
-                />
-                <View style={capsuleStyles.content}>
-                    {state.routes.map((route, index) => {
-                        const isFocused = state.index === index;
-                        const config = TAB_CONFIG[route.name];
-                        if (!config) return null;
+        <View style={{ height: 0, overflow: 'visible' }}>
+            <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
+                <View style={capsuleStyles.capsule}>
+                    <BlurView
+                        tint="light"
+                        intensity={85}
+                        style={capsuleStyles.blur}
+                    />
+                    <View style={capsuleStyles.content}>
+                        {state.routes.map((route, index) => {
+                            const isFocused = state.index === index;
+                            const config = TAB_CONFIG[route.name];
+                            if (!config) return null;
 
-                        const onPress = () => {
-                            const event = navigation.emit({
-                                type: 'tabPress',
-                                target: route.key,
-                                canPreventDefault: true,
-                            });
-                            if (!isFocused && !event.defaultPrevented) {
-                                navigation.navigate(route.name);
-                            }
-                        };
+                            const onPress = () => {
+                                const event = navigation.emit({
+                                    type: 'tabPress',
+                                    target: route.key,
+                                    canPreventDefault: true,
+                                });
+                                if (!isFocused && !event.defaultPrevented) {
+                                    navigation.navigate(route.name);
+                                }
+                            };
 
-                        const onLongPress = () => {
-                            navigation.emit({
-                                type: 'tabLongPress',
-                                target: route.key,
-                            });
-                        };
+                            const onLongPress = () => {
+                                navigation.emit({
+                                    type: 'tabLongPress',
+                                    target: route.key,
+                                });
+                            };
 
-                        return (
-                            <CapsuleTabItem
-                                key={route.key}
-                                iconName={isFocused ? config.icon : config.iconOutline}
-                                color={isFocused ? config.color : '#9CA3AF'}
-                                isFocused={isFocused}
-                                onPress={onPress}
-                                onLongPress={onLongPress}
-                            />
-                        );
-                    })}
+                            return (
+                                <CapsuleTabItem
+                                    key={route.key}
+                                    iconName={isFocused ? config.icon : config.iconOutline}
+                                    color={isFocused ? config.color : '#9CA3AF'}
+                                    isFocused={isFocused}
+                                    onPress={onPress}
+                                    onLongPress={onLongPress}
+                                />
+                            );
+                        })}
+                    </View>
                 </View>
             </View>
         </View>
@@ -131,7 +133,7 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
             <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
                 <Ionicons
                     name={iconName}
-                    size={20}
+                    size={26}
                     color={color}
                     style={
                         isFocused && color === '#F59E0B'
@@ -179,15 +181,15 @@ const capsuleStyles = StyleSheet.create({
     content: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 18,
-        paddingVertical: 8,
-        gap: 24,
+        paddingHorizontal: 28,
+        paddingVertical: 10,
+        gap: 36,
     },
     tabItem: {
         alignItems: 'center',
         justifyContent: 'center',
-        width: 32,
-        height: 28,
+        width: 40,
+        height: 36,
     },
     indicator: {
         width: 4,
@@ -206,7 +208,14 @@ function MainTabs() {
             tabBar={(props) => <FloatingCapsuleTabBar {...props} />}
             screenOptions={{
                 headerShown: false,
+                tabBarStyle: {
+                    position: 'absolute',
+                    height: 0,
+                    borderTopWidth: 0,
+                    elevation: 0,
+                },
             }}
+            sceneContainerStyle={{ backgroundColor: 'transparent' }}
         >
             <Tab.Screen
                 name="Warehouse"
@@ -214,14 +223,14 @@ function MainTabs() {
                 options={{ title: '仓库' }}
             />
             <Tab.Screen
-                name="Thoughts"
-                component={ThoughtsScreen}
-                options={{ title: '想法' }}
-            />
-            <Tab.Screen
                 name="Schedule"
                 component={ScheduleScreen}
                 options={{ title: '规划' }}
+            />
+            <Tab.Screen
+                name="Thoughts"
+                component={ThoughtsScreen}
+                options={{ title: '想法' }}
             />
         </Tab.Navigator>
     );

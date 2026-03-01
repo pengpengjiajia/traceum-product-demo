@@ -21,13 +21,14 @@ export const saveFocusSession = async (
     targetDuration = null,
     mode = "stopwatch",
     note = null,
+    overrideDate = null,
 ) => {
     try {
         const id =
             "focus_" +
             Date.now().toString(36) +
             Math.random().toString(36).substring(2, 6);
-        const date = new Date().toISOString().split("T")[0];
+        const date = overrideDate || new Date().toISOString().split("T")[0];
         const now = Date.now();
 
         await db.runAsync(
@@ -98,6 +99,27 @@ export const getTodayFocusStats = async (planId) => {
         };
     } catch (e) {
         console.error("getTodayFocusStats failed:", e);
+        return { count: 0, totalMinutes: 0 };
+    }
+};
+
+/**
+ * 获取今日全局专注统计（所有行动合计）
+ * @returns {{ count: number, totalMinutes: number }}
+ */
+export const getTodayFocusStatsGlobal = async () => {
+    try {
+        const today = new Date().toISOString().split("T")[0];
+        const result = await db.getFirstAsync(
+            "SELECT COUNT(*) as count, COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions WHERE date = ?",
+            today,
+        );
+        return {
+            count: result?.count || 0,
+            totalMinutes: Math.round((result?.totalSeconds || 0) / 60),
+        };
+    } catch (e) {
+        console.error("getTodayFocusStatsGlobal failed:", e);
         return { count: 0, totalMinutes: 0 };
     }
 };

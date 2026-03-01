@@ -1,34 +1,47 @@
-// Soul Palette System
+// =============================================
+// 颜色分类系统
+// =============================================
+// 预设颜色：用于目标/项目，行动自动继承父级颜色
+// 用户可自定义：格式 "custom|#HEX|标签名"
 export const SOUL_COLORS = {
-  vitality: { color: "#40C463", label: "生机", desc: "Vitality" },
-  balance: { color: "#4A90E2", label: "平衡", desc: "Balance" },
-  passion: { color: "#FF3B30", label: "热情", desc: "Passion" },
-  focus: { color: "#5856D6", label: "专注", desc: "Focus" },
-  routine: { color: "#8E8E93", label: "惯性", desc: "Routine" },
+  // 默认（无分类时的颜色）
+  pure: { color: "#007AFF", label: "默认", desc: "Default" },
+  // 生活领域分类
+  work: { color: "#3478F6", label: "工作", desc: "Work" },
+  health: { color: "#34C759", label: "健康", desc: "Health" },
+  study: { color: "#5856D6", label: "学习", desc: "Study" },
+  finance: { color: "#FF9500", label: "理财", desc: "Finance" },
+  creative: { color: "#FF2D55", label: "创造", desc: "Creative" },
+  social: { color: "#50E3C2", label: "社交", desc: "Social" },
+  life: { color: "#A2845E", label: "生活", desc: "Life" },
+  growth: { color: "#AF52DE", label: "成长", desc: "Growth" },
 };
 
-// Colors available for custom attributes
+// 可供自定义颜色选择的调色板
 export const CUSTOM_PALETTE_OPTIONS = [
-  "#FF3B30", // Red
-  "#FF9500", // Orange
-  "#FFCC00", // Yellow
-  "#40C463", // Green
-  "#50E3C2", // Teal
-  "#5856D6", // Purple
-  "#007AFF", // Blue
-  "#FF2D55", // Pink
-  "#A2845E", // Brown
-  "#8E8E93", // Grey
+  "#FF3B30", // 红
+  "#FF9500", // 橙
+  "#FFCC00", // 黄
+  "#34C759", // 绿
+  "#50E3C2", // 青
+  "#007AFF", // 蓝
+  "#5856D6", // 紫
+  "#FF2D55", // 粉
+  "#AF52DE", // 深紫
+  "#A2845E", // 棕
+  "#8E8E93", // 灰
+  "#3478F6", // 天蓝
 ];
 
 /**
- * Parses a attribute type string (e.g., 'vitality' or 'custom|#F00|Gaming')
- * Returns { color, label, isCustom }
+ * 解析颜色类型字符串
+ * @param {string} typeStr - 预设 key（如 'work'）或自定义格式 "custom|#HEX|标签名"
+ * @returns {{ color: string, label: string, isCustom?: boolean }}
  */
 export const getSoulAttribute = (typeStr) => {
-  if (!typeStr) return SOUL_COLORS.vitality;
+  if (!typeStr) return SOUL_COLORS.pure;
 
-  // Check for custom format: "custom|#HEX|Label"
+  // 自定义格式: "custom|#HEX|Label"
   if (typeStr.startsWith("custom|")) {
     const parts = typeStr.split("|");
     if (parts.length >= 3) {
@@ -41,6 +54,6 @@ export const getSoulAttribute = (typeStr) => {
     }
   }
 
-  // Fallback to presets
-  return SOUL_COLORS[typeStr] || SOUL_COLORS.vitality;
+  // 预设颜色
+  return SOUL_COLORS[typeStr] || SOUL_COLORS.pure;
 };

@@ -8,7 +8,7 @@ import { PinchGestureHandler, State, Swipeable } from 'react-native-gesture-hand
 import ActionCalendarView from './components/ActionCalendarView';
 import ActionWeekView from './components/ActionWeekView';
 import ActionMonthView from './components/ActionMonthView';
-import HierarchyView from './components/HierarchyView';
+import DaseinView from './components/DaseinView';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 
 // 工具 & 主题
@@ -29,15 +29,12 @@ const { width } = Dimensions.get('window');
 /**
  * ScheduleView - 规划主视图
  * 
- * 2 主视图 + 行动子视图架构：
- * - hierarchy: 全局层级视图（目标→阶段→项目→行动）
+ * 2 主视图架构：
+ * - dasein: 统一规划视图（今日+全局合并）
  * - action: 行动视图（含日/周/月子切换）
- *   - calendar: 日视图（日历安排）
- *   - week: 周视图
- *   - month: 月视图
  */
 const ScheduleView = ({
-    viewMode = 'calendar', // 'hierarchy' | 'calendar' | 'week' | 'month'
+    viewMode = 'dasein', // 'dasein' | 'calendar' | 'week' | 'month'
     actionSubView = 'calendar', // 'calendar' | 'week' | 'month'
     onChangeSubView,
     scheduleData,
@@ -45,6 +42,7 @@ const ScheduleView = ({
     onOpenPlanDetail,
     onCreateAction,
     onEventTimeUpdate,
+    navigation,
     COLORS
 }) => {
     const {
@@ -128,7 +126,7 @@ const ScheduleView = ({
             return true;
         });
 
-        return habits.map(h => {
+        const mapped = habits.map(h => {
             const streak = calculateStreak(h.id, habitLogs);
             const freqMap = { daily: '每日', weekly: '每周', interval: h.frequency_value ? `每${h.frequency_value}天` : '间隔' };
             const freqText = freqMap[h.frequency_type] || '每日';
@@ -143,10 +141,8 @@ const ScheduleView = ({
             const parent = h.parent_id ? plans.find(p => p.id === h.parent_id) : null;
             if (parent) {
                 if (parent.type === 'goal') {
-                    // 行动直接挂在目标下
                     contextText = `🎯${parent.title}`;
                 } else if (parent.type === 'project') {
-                    // 行动挂在项目下 → 继续往上找目标
                     const grandParent = parent.parent_id ? plans.find(p => p.id === parent.parent_id) : null;
                     if (grandParent?.type === 'goal') {
                         contextText = `🎯${grandParent.title}`;
@@ -163,9 +159,19 @@ const ScheduleView = ({
                 _isChecked: habitLogs[h.id]?.has(todayStr),
                 _streak: streak,
                 _subtitle: subtitle,
-                _contextText: contextText, // 例如 "🎯保持健康" 或 "🎯学编程"
+                _contextText: contextText,
             };
         });
+
+        // 按 start_time 时间顺序排列：有时间的在前（升序），无时间的在后
+        mapped.sort((a, b) => {
+            if (a.start_time && b.start_time) return a.start_time.localeCompare(b.start_time);
+            if (a.start_time && !b.start_time) return -1;
+            if (!a.start_time && b.start_time) return 1;
+            return 0;
+        });
+
+        return mapped;
     }, [plans, habitLogs]);
 
     // =============================================
@@ -219,22 +225,24 @@ const ScheduleView = ({
     return (
         <View style={{ flex: 1, backgroundColor: COLORS.background }}>
 
-            {/* --- 全局层级视图 --- */}
-            {viewMode === 'hierarchy' && (
-                <HierarchyView
+            {/* --- 统一规划视图（此在 + 全局合并） --- */}
+            {viewMode === 'dasein' && (
+                <DaseinView
                     plans={plans}
                     habitLogs={habitLogs}
+                    unifiedActions={unifiedActions}
                     refreshing={refreshing}
                     onRefresh={onRefresh}
                     onOpenPlanDetail={onOpenPlanDetail}
                     onOpenCreateHabit={onOpenCreateHabit}
                     onCheckIn={(id, date) => handleCheckIn(id, date)}
+                    navigation={navigation}
                     COLORS={COLORS}
                 />
             )}
 
             {/* --- 行动视图（日/周/月统一卡片） --- */}
-            {viewMode !== 'hierarchy' && (
+            {viewMode !== 'dasein' && (
                 <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }}>
                     <View style={styles.viewContainer}>
                         {/* 行动内容区 */}

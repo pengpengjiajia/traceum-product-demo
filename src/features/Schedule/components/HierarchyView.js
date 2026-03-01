@@ -327,24 +327,13 @@ const HierarchyView = ({
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFF',
-        borderRadius: 36,
-        overflow: 'hidden',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 12,
-        elevation: 5,
     },
 
     // --- 目标卡片（紧凑单行 + 进度环） ---
     goalCard: {
-        marginBottom: 8,
-        backgroundColor: '#FAFBFC',
-        borderRadius: 14,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        marginBottom: 4,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#E5E5EA',
     },
     goalRow: {
         flexDirection: 'row',
@@ -389,12 +378,9 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 16,
         paddingVertical: 10,
-        marginHorizontal: 16,
-        marginBottom: 4,
-        backgroundColor: '#FAFBFC',
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        marginBottom: 2,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#E5E5EA',
     },
     standaloneTitle: {
         flex: 1,

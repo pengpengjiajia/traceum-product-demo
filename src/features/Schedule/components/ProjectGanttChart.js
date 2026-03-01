@@ -1,19 +1,24 @@
 /**
- * ProjectGanttChart - 目标导向的甘特图
+ * ProjectGanttChart - 目标导向的甘特图（支持捏合缩放）
  * 
  * 左侧显示「长期目标」名称，时间轴内展示关联的项目条。
- * 每个目标占一行（或多行，取决于项目数量）。
- * 独立项目归入"独立项目"组。
+ * 支持三级缩放：
+ *   - 月级（dayWidth < 8）：仅月份刻度
+ *   - 周级（8 ≤ dayWidth < 20）：月份 + 周刻度
+ *   - 日级（dayWidth ≥ 20）：月份 + 日刻度 + 周末背景
  */
 
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { PinchGestureHandler, State } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const DAY_WIDTH = 4;
-const PROJECT_ROW_HEIGHT = 24; // 每个项目条的行高
-const GOAL_PADDING_TOP = 4;   // 目标行内顶部间距
+const DEFAULT_DAY_WIDTH = 4;
+const MIN_DAY_WIDTH = 2;
+const MAX_DAY_WIDTH = 40;
+const PROJECT_ROW_HEIGHT = 24;
+const GOAL_PADDING_TOP = 4;
 const GOAL_PADDING_BOTTOM = 4;
 const LABEL_WIDTH = 100;
 const TOTAL_DAYS = 365;
@@ -24,10 +29,30 @@ export const BAR_COLORS = [
     '#FF3B30', '#5AC8FA', '#FF2D55', '#FFCC00',
 ];
 
+// 缩放等级判断
+const getZoomLevel = (dw) => {
+    if (dw < 8) return 'month';
+    if (dw < 20) return 'week';
+    return 'day';
+};
+
+const ZOOM_LABELS = { month: '月', week: '周', day: '日' };
+
 const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
     const scrollRef = useRef(null);
+    const [dayWidth, setDayWidth] = useState(DEFAULT_DAY_WIDTH);
 
-    // 按目标分组，每个 group = 一行（含 N 个项目）
+    // 捏合手势 refs
+    const baseScaleRef = useRef(DEFAULT_DAY_WIDTH);
+    const baseFocalXRef = useRef(0);
+    const baseScrollXRef = useRef(0);
+    const scrollOffsetRef = useRef(0);
+    const isPinchingRef = useRef(false);
+    const targetScrollXRef = useRef(null);
+
+    const zoomLevel = getZoomLevel(dayWidth);
+
+    // 按目标分组
     const { groups, timelineStart, totalRows } = useMemo(() => {
         const today = new Date();
         const start = new Date(today);
@@ -41,7 +66,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
         const groups = [];
         let colorIdx = 0;
 
-        // 目标分组
         goals.forEach(goal => {
             const goalProjects = projects.filter(p => p.parent_id === goal.id && p.start_date);
             if (goalProjects.length === 0) return;
@@ -58,7 +82,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             });
         });
 
-        // 独立项目
         const standaloneProjects = projects.filter(
             p => !p.parent_id || !goals.find(g => g.id === p.parent_id)
         );
@@ -73,7 +96,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             });
         }
 
-        // 计算总行数（用于高度）
         let totalRows = 0;
         groups.forEach(g => { totalRows += g.projects.length; });
 
@@ -82,9 +104,9 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
 
     // "今天"的位置
     const today = useMemo(() => new Date(), []);
-    const todayX = useMemo(() => {
+    const todayDayIdx = useMemo(() => {
         const diffMs = today.getTime() - timelineStart.getTime();
-        return Math.floor(diffMs / (1000 * 60 * 60 * 24)) * DAY_WIDTH;
+        return Math.floor(diffMs / (1000 * 60 * 60 * 24));
     }, [today, timelineStart]);
 
     // 月份刻度
@@ -95,73 +117,233 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
         let d = new Date(firstMonth);
         while (true) {
             const diffMs = d.getTime() - timelineStart.getTime();
-            const x = Math.floor(diffMs / (1000 * 60 * 60 * 24)) * DAY_WIDTH;
-            if (x > TOTAL_DAYS * DAY_WIDTH) break;
-            markers.push({ x, label: `${d.getMonth() + 1}月` });
+            const dayIdx = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+            if (dayIdx > TOTAL_DAYS) break;
+            markers.push({ dayIdx, label: `${d.getMonth() + 1}月` });
             d.setMonth(d.getMonth() + 1);
         }
         return markers;
     }, [timelineStart]);
 
-    // 计算每个 group 的行高和 y 偏移
+    // 周刻度（每周一的位置）
+    const weekMarkers = useMemo(() => {
+        const markers = [];
+        const start = new Date(timelineStart);
+        // 找到第一个星期一
+        const startDay = start.getDay(); // 0=Sun
+        let firstMonday = startDay === 1 ? 0 : (startDay === 0 ? 1 : (8 - startDay));
+        for (let dayIdx = firstMonday; dayIdx < TOTAL_DAYS; dayIdx += 7) {
+            const d = new Date(timelineStart);
+            d.setDate(d.getDate() + dayIdx);
+            // 计算该日期是当月第几周
+            const weekNum = Math.ceil(d.getDate() / 7);
+            markers.push({ dayIdx, label: `W${weekNum}` });
+        }
+        return markers;
+    }, [timelineStart]);
+
+    // 日刻度
+    const dayMarkers = useMemo(() => {
+        const markers = [];
+        for (let dayIdx = 0; dayIdx < TOTAL_DAYS; dayIdx++) {
+            const d = new Date(timelineStart);
+            d.setDate(d.getDate() + dayIdx);
+            const dayOfWeek = d.getDay(); // 0=Sun, 6=Sat
+            const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+            markers.push({
+                dayIdx,
+                label: `${d.getDate()}`,
+                isWeekend,
+                isFirstOfMonth: d.getDate() === 1,
+            });
+        }
+        return markers;
+    }, [timelineStart]);
+
+    // group layout
     const groupLayout = useMemo(() => {
         const layout = [];
-        let yOffset = 20; // 月份行高度
-
+        let yOffset = 20;
         groups.forEach(group => {
             const rowCount = group.projects.length;
             const height = GOAL_PADDING_TOP + rowCount * PROJECT_ROW_HEIGHT + GOAL_PADDING_BOTTOM;
             layout.push({ yOffset, height, rowCount });
             yOffset += height;
         });
-
         return layout;
     }, [groups]);
 
     // 自动滚动到"今天"居中
     useEffect(() => {
         if (scrollRef.current && totalRows > 0) {
-            const diffMs = today.getTime() - timelineStart.getTime();
-            const todayOffset = Math.floor(diffMs / (1000 * 60 * 60 * 24)) * DAY_WIDTH;
+            const todayOffset = todayDayIdx * dayWidth;
             const scrollTo = Math.max(0, todayOffset - (SCREEN_WIDTH - LABEL_WIDTH) / 2);
             setTimeout(() => {
                 scrollRef.current?.scrollTo({ x: scrollTo, animated: false });
+                scrollOffsetRef.current = scrollTo;
             }, 100);
         }
     }, [totalRows]);
 
-    // === Early return AFTER all hooks ===
+    // 缩放后同步滚动位置
+    useEffect(() => {
+        if (targetScrollXRef.current !== null && scrollRef.current) {
+            scrollRef.current.scrollTo({ x: targetScrollXRef.current, animated: false });
+            if (!isPinchingRef.current) {
+                targetScrollXRef.current = null;
+            }
+        }
+    }, [dayWidth]);
+
+    // ---- 捏合手势 ----
+    const onPinchHandlerStateChange = useCallback((event) => {
+        if (event.nativeEvent.state === State.BEGAN) {
+            isPinchingRef.current = true;
+            baseScaleRef.current = dayWidth;
+            baseFocalXRef.current = event.nativeEvent.focalX;
+            baseScrollXRef.current = scrollOffsetRef.current;
+        } else if (event.nativeEvent.oldState === State.ACTIVE) {
+            isPinchingRef.current = false;
+        }
+    }, [dayWidth]);
+
+    const onPinchGestureEvent = useCallback((event) => {
+        if (event.nativeEvent.state === State.ACTIVE && isPinchingRef.current) {
+            const scale = event.nativeEvent.scale;
+            let newWidth = baseScaleRef.current * scale;
+
+            // clamp
+            if (newWidth < MIN_DAY_WIDTH) newWidth = MIN_DAY_WIDTH;
+            if (newWidth > MAX_DAY_WIDTH) newWidth = MAX_DAY_WIDTH;
+
+            // 保持焦点稳定
+            const timePoint = (baseScrollXRef.current + baseFocalXRef.current) / baseScaleRef.current;
+            const newScrollX = timePoint * newWidth - baseFocalXRef.current;
+            targetScrollXRef.current = Math.max(0, newScrollX);
+
+            setDayWidth(newWidth);
+        }
+    }, []);
+
+    const onScrollHandler = useCallback((e) => {
+        scrollOffsetRef.current = e.nativeEvent.contentOffset.x;
+    }, []);
+
+    // === Early return ===
     if (totalRows === 0) return null;
 
-    const timelineWidth = TOTAL_DAYS * DAY_WIDTH;
+    const timelineWidth = TOTAL_DAYS * dayWidth;
     const totalHeight = groupLayout.length > 0
         ? groupLayout[groupLayout.length - 1].yOffset + groupLayout[groupLayout.length - 1].height + 8
         : 28;
 
-    // 计算项目条的水平位置
+    const todayX = todayDayIdx * dayWidth;
+
+    // 计算项目条位置
     const getBarPosition = (project) => {
         const startDate = new Date(project.start_date);
         const startDiff = Math.floor((startDate.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24));
-        const startX = startDiff * DAY_WIDTH;
+        const startX = startDiff * dayWidth;
 
         let barWidth;
         if (project.end_date) {
             const endDate = new Date(project.end_date);
             const endDiff = Math.floor((endDate.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24));
-            barWidth = Math.max((endDiff - startDiff) * DAY_WIDTH, 8);
+            barWidth = Math.max((endDiff - startDiff) * dayWidth, 8);
         } else {
-            const todayDiff = Math.floor((today.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24));
-            barWidth = Math.max((todayDiff - startDiff) * DAY_WIDTH, 30 * DAY_WIDTH);
+            barWidth = Math.max((todayDayIdx - startDiff) * dayWidth, 30 * dayWidth);
         }
 
         return { left: startX, width: barWidth };
     };
 
+    // ---- 渲染时间标记 ----
+    const renderTimeMarkers = () => {
+        const elements = [];
+
+        // 月份标记（所有级别都显示）
+        monthMarkers.forEach((m, i) => {
+            const x = m.dayIdx * dayWidth;
+            elements.push(
+                <React.Fragment key={`month-${i}`}>
+                    <Text style={[styles.monthLabel, { left: x + 4, top: 2 }]}>{m.label}</Text>
+                    <View style={[styles.monthLine, { left: x, top: 18, height: totalHeight - 18 }]} />
+                </React.Fragment>
+            );
+        });
+
+        // 周级标记
+        if (zoomLevel === 'week') {
+            weekMarkers.forEach((w, i) => {
+                const x = w.dayIdx * dayWidth;
+                // 避免与月份线重叠
+                const isMonthStart = monthMarkers.some(m => Math.abs(m.dayIdx - w.dayIdx) < 2);
+                if (!isMonthStart) {
+                    elements.push(
+                        <View key={`week-line-${i}`}
+                            style={[styles.weekLine, { left: x, top: 18, height: totalHeight - 18 }]}
+                        />
+                    );
+                }
+                elements.push(
+                    <Text key={`week-label-${i}`}
+                        style={[styles.weekLabel, { left: x + 2, top: 10 }]}
+                    >{w.label}</Text>
+                );
+            });
+        }
+
+        // 日级标记
+        if (zoomLevel === 'day') {
+            dayMarkers.forEach((d, i) => {
+                const x = d.dayIdx * dayWidth;
+                // 周末背景
+                if (d.isWeekend) {
+                    elements.push(
+                        <View key={`weekend-${i}`}
+                            style={[styles.weekendBg, {
+                                left: x, width: dayWidth,
+                                top: 18, height: totalHeight - 18,
+                            }]}
+                        />
+                    );
+                }
+                // 日期数字（不与月份标签重叠）
+                if (!d.isFirstOfMonth) {
+                    elements.push(
+                        <Text key={`day-label-${i}`}
+                            style={[styles.dayLabel, {
+                                left: x, width: dayWidth, top: 2,
+                                color: d.isWeekend ? '#C7C7CC' : '#BCBCBC',
+                            }]}
+                        >{d.label}</Text>
+                    );
+                }
+                // 日分隔线（较淡）
+                if (dayWidth > 24) {
+                    elements.push(
+                        <View key={`day-line-${i}`}
+                            style={[styles.dayLine, { left: x, top: 18, height: totalHeight - 18 }]}
+                        />
+                    );
+                }
+            });
+        }
+
+        return elements;
+    };
+
     return (
         <View style={styles.container}>
-            {/* 固定左侧标签：显示目标名 */}
+            {/* 固定左侧标签 */}
             <View style={styles.labelColumn}>
-                <View style={styles.monthRow} />
+                <View style={styles.monthRow}>
+                    {/* 缩放等级指示器 */}
+                    <View style={styles.zoomBadge}>
+                        <Ionicons name="search" size={8} color="#999" />
+                        <Text style={styles.zoomBadgeText}>{ZOOM_LABELS[zoomLevel]}</Text>
+                    </View>
+                </View>
                 {groups.map((group, gIdx) => (
                     <TouchableOpacity
                         key={group.id}
@@ -181,85 +363,85 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                 ))}
             </View>
 
-            {/* 可滚动时间轴区域 */}
-            <ScrollView
-                ref={scrollRef}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.scrollArea}
-                contentContainerStyle={{ width: timelineWidth, height: totalHeight }}
+            {/* 可捏合缩放 + 水平滚动的时间轴 */}
+            <PinchGestureHandler
+                onGestureEvent={onPinchGestureEvent}
+                onHandlerStateChange={onPinchHandlerStateChange}
             >
-                {/* 月份标记 */}
-                {monthMarkers.map((m, i) => (
-                    <React.Fragment key={i}>
-                        <Text style={[styles.monthLabel, { left: m.x + 4, top: 2 }]}>{m.label}</Text>
-                        <View style={[styles.monthLine, { left: m.x, top: 18, height: totalHeight - 18 }]} />
-                    </React.Fragment>
-                ))}
+                <View style={styles.scrollArea}>
+                    <ScrollView
+                        ref={scrollRef}
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        scrollEventThrottle={16}
+                        onScroll={onScrollHandler}
+                        contentContainerStyle={{ width: timelineWidth, height: totalHeight }}
+                    >
+                        {/* 时间标记 */}
+                        {renderTimeMarkers()}
 
-                {/* 今天标线 */}
-                <View style={[styles.todayLine, { left: todayX, top: 18, height: totalHeight - 18 }]} />
-                <View style={[styles.todayDot, { left: todayX - 3, top: 14 }]} />
+                        {/* 今天标线 */}
+                        <View style={[styles.todayLine, { left: todayX, top: 18, height: totalHeight - 18 }]} />
+                        <View style={[styles.todayDot, { left: todayX - 3, top: 14 }]} />
 
-                {/* 目标行分隔线 + 项目条 */}
-                {groups.map((group, gIdx) => {
-                    const layout = groupLayout[gIdx];
+                        {/* 项目条 */}
+                        {groups.map((group, gIdx) => {
+                            const layout = groupLayout[gIdx];
 
-                    return (
-                        <React.Fragment key={group.id}>
-                            {/* 行分隔线 */}
-                            {gIdx > 0 && (
-                                <View
-                                    style={[
-                                        styles.rowDivider,
-                                        { top: layout.yOffset, width: timelineWidth },
-                                    ]}
-                                />
-                            )}
+                            return (
+                                <React.Fragment key={group.id}>
+                                    {gIdx > 0 && (
+                                        <View
+                                            style={[
+                                                styles.rowDivider,
+                                                { top: layout.yOffset, width: timelineWidth },
+                                            ]}
+                                        />
+                                    )}
+                                    {group.projects.map((project, pIdx) => {
+                                        const pos = getBarPosition(project);
+                                        const isOngoing = !project.end_date;
+                                        const isDone = project.status === 'done';
+                                        const barTop = layout.yOffset + GOAL_PADDING_TOP + pIdx * PROJECT_ROW_HEIGHT + 2;
 
-                            {/* 该目标下的所有项目条 */}
-                            {group.projects.map((project, pIdx) => {
-                                const pos = getBarPosition(project);
-                                const isOngoing = !project.end_date;
-                                const isDone = project.status === 'done';
-                                const barTop = layout.yOffset + GOAL_PADDING_TOP + pIdx * PROJECT_ROW_HEIGHT + 2;
-
-                                return (
-                                    <TouchableOpacity
-                                        key={project.id}
-                                        style={[
-                                            styles.bar,
-                                            {
-                                                left: pos.left,
-                                                width: pos.width,
-                                                top: barTop,
-                                                height: PROJECT_ROW_HEIGHT - 4,
-                                                backgroundColor: isDone ? '#E5E5EA' : project.color + '30',
-                                                borderLeftColor: project.color,
-                                                borderLeftWidth: 3,
-                                            },
-                                        ]}
-                                        onPress={() => onProjectPress?.(project, 'project')}
-                                        activeOpacity={0.7}
-                                    >
-                                        {pos.width > 40 && (
-                                            <Text
-                                                style={[styles.barText, { color: isDone ? '#999' : project.color }]}
-                                                numberOfLines={1}
+                                        return (
+                                            <TouchableOpacity
+                                                key={project.id}
+                                                style={[
+                                                    styles.bar,
+                                                    {
+                                                        left: pos.left,
+                                                        width: pos.width,
+                                                        top: barTop,
+                                                        height: PROJECT_ROW_HEIGHT - 4,
+                                                        backgroundColor: isDone ? '#E5E5EA' : project.color + '30',
+                                                        borderLeftColor: project.color,
+                                                        borderLeftWidth: 3,
+                                                    },
+                                                ]}
+                                                onPress={() => onProjectPress?.(project, 'project')}
+                                                activeOpacity={0.7}
                                             >
-                                                {project.title}
-                                            </Text>
-                                        )}
-                                        {isOngoing && (
-                                            <View style={[styles.ongoingEdge, { backgroundColor: project.color + '15' }]} />
-                                        )}
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </React.Fragment>
-                    );
-                })}
-            </ScrollView>
+                                                {pos.width > 40 && (
+                                                    <Text
+                                                        style={[styles.barText, { color: isDone ? '#999' : project.color }]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {project.title}
+                                                    </Text>
+                                                )}
+                                                {isOngoing && (
+                                                    <View style={[styles.ongoingEdge, { backgroundColor: project.color + '15' }]} />
+                                                )}
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </React.Fragment>
+                            );
+                        })}
+                    </ScrollView>
+                </View>
+            </PinchGestureHandler>
         </View>
     );
 };
@@ -268,21 +450,35 @@ const styles = StyleSheet.create({
     container: {
         flexDirection: 'row',
         marginBottom: 16,
-        backgroundColor: '#FAFBFC',
-        borderRadius: 12,
         overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#E5E5EA',
     },
     labelColumn: {
         width: LABEL_WIDTH,
         borderRightWidth: StyleSheet.hairlineWidth,
         borderRightColor: '#E5E5EA',
-        backgroundColor: '#FAFBFC',
         zIndex: 2,
     },
     monthRow: {
         height: 20,
+        justifyContent: 'center',
+    },
+    zoomBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-end',
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: 6,
+        backgroundColor: '#F2F2F7',
+        marginRight: 4,
+    },
+    zoomBadgeText: {
+        fontSize: 9,
+        fontWeight: '600',
+        color: '#999',
+        marginLeft: 2,
     },
     labelRow: {
         flexDirection: 'row',
@@ -308,6 +504,8 @@ const styles = StyleSheet.create({
     scrollArea: {
         flex: 1,
     },
+
+    // ---- 月级 ----
     monthLabel: {
         position: 'absolute',
         fontSize: 10,
@@ -319,6 +517,38 @@ const styles = StyleSheet.create({
         width: StyleSheet.hairlineWidth,
         backgroundColor: '#E5E5EA',
     },
+
+    // ---- 周级 ----
+    weekLine: {
+        position: 'absolute',
+        width: StyleSheet.hairlineWidth,
+        backgroundColor: '#F0F0F0',
+    },
+    weekLabel: {
+        position: 'absolute',
+        fontSize: 8,
+        color: '#BCBCBC',
+        fontWeight: '500',
+    },
+
+    // ---- 日级 ----
+    dayLabel: {
+        position: 'absolute',
+        fontSize: 8,
+        fontWeight: '400',
+        textAlign: 'center',
+    },
+    dayLine: {
+        position: 'absolute',
+        width: StyleSheet.hairlineWidth,
+        backgroundColor: '#F5F5F5',
+    },
+    weekendBg: {
+        position: 'absolute',
+        backgroundColor: 'rgba(0,0,0,0.015)',
+    },
+
+    // ---- Today ----
     todayLine: {
         position: 'absolute',
         width: 1.5,
@@ -333,6 +563,8 @@ const styles = StyleSheet.create({
         backgroundColor: '#FF3B30',
         zIndex: 3,
     },
+
+    // ---- 行与条 ----
     rowDivider: {
         position: 'absolute',
         left: 0,
