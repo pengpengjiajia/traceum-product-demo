@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getStagesByGoal } from '@shared/database/database';
+import { getStagesByGoal } from '@shared/database';
 
 const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
     // Stage State

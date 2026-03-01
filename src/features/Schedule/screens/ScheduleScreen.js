@@ -67,13 +67,7 @@ import {
   updatePlanDetails,
   getPlanById,
   checkInHabit,
-  removeHabitLog,
   getAllHabitLogs,
-  addGoalMilestone,
-  toggleGoalMilestone,
-  deleteGoalMilestone,
-  updateGoalMilestone,
-  getAllGoalMilestones,
   addItemLog,
   getEntityLinks,
   updatePlanParent,
@@ -83,7 +77,8 @@ import {
   getHabitLinkedItems,
   getBacklinks,
   syncMentionLinks,
-} from "@shared/database/database";
+  updatePlanSchedule,
+} from "@shared/database";
 import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
 import ActionDetailModal from "../components/ActionDetailModal";
 import VisionDetailModal from "../components/VisionDetailModal";
@@ -559,7 +554,6 @@ export default function ScheduleScreen({ navigation }) {
   };
 
   const handleEventTimeUpdate = async (action, newStart, newEnd) => {
-    const { updatePlanSchedule } = require("@shared/database/database");
 
     if (action.frequency_type && action.frequency_type !== "once") {
       Alert.alert(
@@ -619,196 +613,20 @@ export default function ScheduleScreen({ navigation }) {
     });
   };
 
-  const handleCheckIn = async (
-    planId,
-    customValue = null,
-    customUnit = null,
-  ) => {
-    const today = new Date().toISOString().split("T")[0];
-    const currentLogs = habitLogs[planId] || new Set();
-    const plan = plans.find((p) => p.id === planId);
-
-    if (currentLogs.has(today)) {
-      // Already checked in -> Toggle Off
-      await removeHabitLog(planId, today);
-    } else {
-      // 获取关联实体，检查是否有需要量化的单位
-      const linkedItems = await getHabitLinkedItems(planId);
-      const hasQuantifiableUnit = linkedItems.some(
-        (item) => item.link_unit && item.link_unit !== "次",
-      );
-
-      // 如果行动本身配置了单位，或者关联实体有量化单位，并且没有传入具体数值
-      if (
-        (plan?.unit_template || hasQuantifiableUnit) &&
-        customValue === null
-      ) {
-        // 不直接打卡，而是打开详情弹窗，让用户在弹窗内填写数值和附加照片/想法
-        setSelectedPlan(plan);
-        setIsHabitDetailVisible(true);
-        return; // 等待用户在弹窗内操作
-      }
-      // 直接打卡
-      await performCheckIn(planId, today, customValue, customUnit, plan);
-    }
-    loadHabitLogs(); // Refresh
-  };
-
-  // 执行实际的打卡操作
+  // 执行实际的打卡操作（被 ActionDetailModal 回调使用）
   const performCheckIn = async (planId, date, value, unit, plan) => {
     await checkInHabit(planId, date, value, unit);
 
-    // --- Item Link Integration: Log Usage ---
+    // --- 实体关联：记录使用日志 ---
     const linkedItems = await getEntityLinks(planId);
     if (linkedItems.length > 0) {
       const title = plan ? plan.title : "未知任务";
       const valueStr = value && unit ? ` ${value}${unit}` : "";
       for (const item of linkedItems) {
-        // Simplify log content: "跑步 5公里" instead of "通过行动打卡使用..."
         await addItemLog(item.id, "use", planId, `${title}${valueStr}`, date);
       }
-      console.log(
-        `[ItemLog] Logged usage for ${linkedItems.length} items linked to Plan ${planId}`,
-      );
     }
     loadHabitLogs(); // Refresh
-  };
-
-  // Helper: Get today's date string (YYYY-MM-DD)
-  const getTodayStr = () => new Date().toISOString().split("T")[0];
-
-  const calculateStreak = (planId) => {
-    const logs = habitLogs[planId];
-    if (!logs || logs.size === 0) return 0;
-
-    const todayStr = new Date().toISOString().split("T")[0];
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split("T")[0];
-
-    if (!logs.has(todayStr) && !logs.has(yesterdayStr)) {
-      return 0;
-    }
-
-    let streak = 0;
-    let checkDate = new Date();
-    if (!logs.has(todayStr)) {
-      checkDate.setDate(checkDate.getDate() - 1);
-    }
-
-    while (true) {
-      const dateStr = checkDate.toISOString().split("T")[0];
-      if (logs.has(dateStr)) {
-        streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else {
-        break;
-      }
-    }
-    return streak;
-  };
-
-  const handleSkipHabit = async (habit, overdueDateStr) => {
-    Alert.alert(
-      "彻底放弃",
-      "确定放弃这次打卡吗？系统将记录为「已跳过」，并等待下一个周期。",
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "确定放弃",
-          style: "destructive",
-          onPress: async () => {
-            await checkInHabit(habit.id, overdueDateStr, "skipped");
-            loadPlans();
-          },
-        },
-      ],
-    );
-  };
-
-  const handleDelayHabit = async (habit, overdueDateStr) => {
-    Alert.alert(
-      "顺延任务",
-      "是否将该任务顺延到今天？\n\n这会调整计划的开始日期，使今天成为新的打卡日。",
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "顺延到今天",
-          onPress: async () => {
-            // Calculate Diff
-            const overDate = new Date(overdueDateStr);
-            const today = new Date();
-            // Reset time parts to ensure pure date diff
-            overDate.setHours(0, 0, 0, 0);
-            today.setHours(0, 0, 0, 0);
-
-            const diffTime = today.getTime() - overDate.getTime();
-            // Add diff to start_date
-            const originalStart = new Date(
-              habit.start_date || habit.created_at,
-            );
-            const newStart = new Date(originalStart.getTime() + diffTime);
-            const newStartStr = newStart.toISOString().split("T")[0];
-
-            await updatePlanStartDate(habit.id, newStartStr);
-            loadPlans();
-            Alert.alert("已顺延", "任务已移动到今天，请记得打卡！");
-          },
-        },
-      ],
-    );
-  };
-
-  const handleAddMilestone = async () => {
-    if (!selectedPlan || !milestoneInput.trim()) return;
-    await addGoalMilestone(selectedPlan.id, milestoneInput.trim());
-    setMilestoneInput("");
-    loadGoalMilestones();
-  };
-
-  const handleToggleMilestone = async (id) => {
-    // Check current status to decide if we are completing
-    const allMilestones = Object.values(goalMilestones).flat();
-    const milestone = allMilestones.find((m) => m.id === id);
-    const isCompleting = milestone && !milestone.is_completed;
-
-    await toggleGoalMilestone(id);
-
-    if (isCompleting) {
-      // --- Item Link Integration: Log Usage ---
-      const linkedItems = await getEntityLinks(id); // Function uses links table, source_id matches milestone id
-      if (linkedItems.length > 0) {
-        const today = new Date().toISOString().split("T")[0];
-        for (const item of linkedItems) {
-          await addItemLog(
-            item.id,
-            "use",
-            id,
-            `完成一次性任务: ${milestone.title}`,
-            today,
-          );
-        }
-        console.log(
-          `[ItemLog] Logged usage for ${linkedItems.length} items linked to Task ${id}`,
-        );
-      }
-    }
-
-    loadGoalMilestones();
-  };
-
-  const handleDeleteMilestone = async (id) => {
-    Alert.alert("删除里程碑", "确定要删除吗？", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: async () => {
-          await deleteGoalMilestone(id);
-          loadGoalMilestones();
-        },
-      },
-    ]);
   };
 
   const handleAddThought = () => {
@@ -1086,7 +904,6 @@ export default function ScheduleScreen({ navigation }) {
 
       if (existingThought) {
         // If exists, redirect user flow
-        console.log("[Logic] Thought exists, redirecting to Detail");
         setSelectedThought(existingThought);
         // setPendingThoughtContent(inputText); // Carry over the content - REMOVED
         // setIsThoughtDetailVisible(true); // REMOVED
@@ -1149,7 +966,7 @@ export default function ScheduleScreen({ navigation }) {
         }
 
         if (bestMatchItem) {
-          console.log(`[Debug] Matched Item: "${bestMatchItem.title}"`);
+
           finalMentionIds.add(bestMatchItem.id);
           mentionsToLink.set(bestMatchItem.id, {
             id: bestMatchItem.id,
@@ -1173,18 +990,12 @@ export default function ScheduleScreen({ navigation }) {
           })();
 
           if (matchedPlan) {
-            console.log(
-              `[Debug] Matched Plan (${matchedPlan.type}): "${matchedPlan.title}"`,
-            );
             mentionsToLink.set(matchedPlan.id, {
               id: matchedPlan.id,
               type: "plan",
             }); // Generic 'plan' or specific
             feedbackThoughts.push(`${matchedPlan.title} (${matchedPlan.type})`);
           } else {
-            console.log(
-              `[Debug] No Item/Plan matched for "${title}", checking Thought Node.`,
-            );
             // 4. Default to Thought Node
             const node = await getOrCreateNode(title, "thought"); // CORRECT: default to 'thought'
             if (node) {
@@ -1277,7 +1088,7 @@ export default function ScheduleScreen({ navigation }) {
     }
 
     const validIds = Array.from(finalMentionIds);
-    console.log("[Debug] Final Mention IDs to Link:", validIds);
+
 
     // Feedback Alert
     if (feedbackThoughts.length > 0 || feedbackItems.length > 0) {
@@ -1291,7 +1102,7 @@ export default function ScheduleScreen({ navigation }) {
         .join("\n");
       // Small delay to ensure modal close animation doesn't conflict?
       // Or just alert.
-      console.log("Fetching check nodes for debug...");
+
       const allNodes = await getAllNodes();
       setTimeout(() => {
         Alert.alert(
@@ -1309,7 +1120,7 @@ export default function ScheduleScreen({ navigation }) {
 
     if (editingDiaryId) {
       // UPDATE Existing Thought
-      console.log(`[Logic] Updating Thought: ${editingDiaryId}`);
+
       await updateThought(
         editingDiaryId,
         diaryTitle,
@@ -1336,7 +1147,7 @@ export default function ScheduleScreen({ navigation }) {
       setEditingDiaryId(null);
     } else {
       // CREATE New Thought
-      console.log("Creating New Thought/Moment:", diaryTitle);
+
       // insertThought(title, content, date, images)
       const newThought = await insertThought(
         diaryTitle || "无题",
@@ -1476,7 +1287,7 @@ export default function ScheduleScreen({ navigation }) {
   // --- Navigation Handler ---
   const handleOpenPlanDetail = (plan, type) => {
     const targetType = type || (plan ? plan.type : null);
-    console.log("[Navigation] Triggered:", targetType, plan?.title);
+
 
     // DEBUG: Temporary Alert to confirm touch works
     // Alert.alert('Debug', `Opening ${targetType}: ${plan?.title}`);

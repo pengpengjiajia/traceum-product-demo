@@ -7,7 +7,7 @@ import {
     deleteGoalMilestone, addGoalMilestone,
     addItemLog, getEntityLinks,
     getHabitLinkedItems
-} from '@shared/database/database';
+} from '@shared/database';
 import { calculateStreak } from '../utils';
 
 // onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象

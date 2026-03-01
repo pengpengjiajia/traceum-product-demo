@@ -10,12 +10,13 @@ import MinimalistProjectCard from './components/MinimalistProjectCard';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 import ActionCalendarView from './components/ActionCalendarView';
 import ActionWeekView from './components/ActionWeekView';
+import ActionMonthView from './components/ActionMonthView';
 
 // Utils & Theme
 import { useTheme } from '@shared/context/ThemeContext';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { calculateStreak } from './utils';
-import { iterateAction } from '@shared/database/database';
+import { iterateAction } from '@shared/database';
 
 const { width } = Dimensions.get('window');
 
@@ -453,14 +454,17 @@ const ScheduleView = ({
                                             const nextIndex = (modes.indexOf(heatmapMode) + 1) % modes.length;
                                             setHeatmapMode(modes[nextIndex]);
                                         } else {
-                                            setActionViewMode(prev => prev === 'calendar' ? 'week' : 'calendar');
+                                            // 日 → 周 → 月 → 日 循环
+                                            const calModes = ['calendar', 'week', 'month'];
+                                            const idx = calModes.indexOf(actionViewMode);
+                                            setActionViewMode(calModes[(idx + 1) % calModes.length]);
                                         }
                                     }}
                                 >
                                     <Text style={{ fontSize: 13, fontWeight: '700', color: '#1C1C1E' }}>
                                         {actionViewMode === 'list'
                                             ? (heatmapMode === 'year' ? '年' : heatmapMode === 'month' ? '月' : '周')
-                                            : (actionViewMode === 'calendar' ? '日' : '周')
+                                            : (actionViewMode === 'calendar' ? '日' : actionViewMode === 'week' ? '周' : '月')
                                         }
                                     </Text>
                                 </TouchableOpacity>
@@ -512,10 +516,24 @@ const ScheduleView = ({
                         {actionViewMode === 'week' && (
                             <View style={{ flex: 1 }}>
                                 <ActionWeekView
-                                    actions={plans} // Pass all plans for filtering
+                                    actions={plans}
                                     habitLogs={habitLogs}
                                     onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
-                                    currentDate={new Date()} // Can be state if week navigation needed in future
+                                    currentDate={new Date()}
+                                />
+                            </View>
+                        )}
+
+                        {/* 月视图 */}
+                        {actionViewMode === 'month' && (
+                            <View style={{ flex: 1 }}>
+                                <ActionMonthView
+                                    actions={plans}
+                                    onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
+                                    onDayPress={(date) => {
+                                        // 点击日期 → 切换到日视图
+                                        setActionViewMode('calendar');
+                                    }}
                                 />
                             </View>
                         )}

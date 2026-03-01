@@ -23,7 +23,7 @@ import {
   deleteThought,
   getThought,
   insertPlan,
-} from "@shared/database/database";
+} from "@shared/database";
 
 const { width } = Dimensions.get("window");
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '@shared/database/database';
+import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '@shared/database';
 import HabitItem from '@shared/components/shared/HabitItem';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
@@ -244,7 +244,7 @@ const ProjectDetailModal = ({
     const handleSaveStartDate = async (dateStr) => {
         if (!project) return;
         try {
-            console.log('[handleSaveStartDate] Saving:', dateStr);
+
             setLocalStartDate(dateStr);
             setIsEditingStartDate(false);
             await updatePlanStartDate(project.id, dateStr);

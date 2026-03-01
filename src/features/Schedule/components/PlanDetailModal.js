@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '@shared/database/database';
+import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '@shared/database';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import TaskItem from '@shared/components/shared/TaskItem';

@@ -18,7 +18,7 @@ import {
     Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { updatePlanTime, updatePlanSchedule } from '@shared/database/database';
+import { updatePlanTime, updatePlanSchedule } from '@shared/database';
 import { getSoulAttribute, SOUL_COLORS } from '@shared/theme/constants';
 import * as Haptics from 'expo-haptics';
 

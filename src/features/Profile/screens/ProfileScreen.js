@@ -14,7 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
-import { exportDataAsJSON, importDataFromJSON } from "@shared/database/database";
+import { exportDataAsJSON, importDataFromJSON } from "@shared/database";
 
 import { useTheme } from "@shared/context/ThemeContext";
 

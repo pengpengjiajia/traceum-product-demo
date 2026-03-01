@@ -48,7 +48,7 @@ import {
   updateItemOrder,
   updateCategoryDetails,
   syncMentionLinks,
-} from "@shared/database/database";
+} from "@shared/database";
 import { useTheme } from "@shared/context/ThemeContext";
 
 const { width } = Dimensions.get("window");
@@ -361,13 +361,12 @@ const SubCategoryRow = React.memo(
               title={subCategory.title}
               onUpdate={onUpdateSubCategoryTitle}
               style={{
-                fontSize: 10,
+                fontSize: 14,
                 fontFamily: "NotoSerifSC_700Bold",
-                color: "#6E7891", // Subtle blue-gray
-                textTransform: "uppercase",
-                letterSpacing: 1.5,
+                color: "#6E7891", // 柔和蓝灰色
+                letterSpacing: 0.5,
                 paddingVertical: 0,
-                minHeight: 20, // Stop truncation when placeholder is showing
+                minHeight: 24, // 适配更大字号
               }}
               placeholder="分类标题"
             />
@@ -1064,7 +1063,7 @@ export default function HomeScreen({ navigation }) {
 
   const handleMoveItem = useCallback(
     async (itemId, targetCategoryId) => {
-      console.log(`Moving item ${itemId} to category ${targetCategoryId}`);
+
       await moveItem(itemId, targetCategoryId);
       await loadData();
     },

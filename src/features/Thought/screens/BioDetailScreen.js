@@ -34,7 +34,7 @@ import {
   addThoughtLog,
   getThoughtLogs,
   deleteThoughtLog,
-} from "@shared/database/database";
+} from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import GraphView from "@shared/components/charts/GraphView";
 
@@ -843,7 +843,7 @@ export default function BioDetailScreen({ route, navigation }) {
                 links={miniGraphData.links}
                 onNodePress={(node) => {
                   // 点击节点时的操作（可选：跳转到该节点）
-                  console.log("Node pressed:", node);
+
                 }}
               />
             ) : (

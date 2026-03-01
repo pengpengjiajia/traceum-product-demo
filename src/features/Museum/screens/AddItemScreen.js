@@ -53,7 +53,7 @@ import {
   deleteDetailTemplate,
   getItemActionLogs,
   getItemActionStats,
-} from "@shared/database/database";
+} from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 
 if (
@@ -259,7 +259,7 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
       });
       onConfirm(resultUri);
     } catch (error) {
-      console.log("Crop failed", error);
+      console.error("Crop failed", error);
       Alert.alert("裁剪失败", "请重试");
     }
   };
@@ -2528,7 +2528,7 @@ export default function AddItemScreen({ route, navigation }) {
             const fileInfo = await FileSystem.getInfoAsync(permanentPath);
             if (fileInfo.exists) {
               setImage(permanentPath);
-              console.log("[Image] Saved permanently to:", permanentPath);
+
             } else {
               throw new Error("文件复制后不存在");
             }

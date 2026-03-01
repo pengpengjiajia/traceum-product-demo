@@ -1,5 +1,5 @@
 
-import { getAllHabitLogs } from '@shared/database/database';
+import { getAllHabitLogs } from '@shared/database';
 
 export const calculateStreak = (planId, habitLogs) => {
     if (!habitLogs[planId]) return 0;

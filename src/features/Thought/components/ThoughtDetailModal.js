@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getThoughtLogs, addThoughtLog, updateThoughtStatus, getBacklinks } from '@shared/database/database';
+import { getThoughtLogs, addThoughtLog, updateThoughtStatus, getBacklinks } from '@shared/database';
 
 export default function ThoughtDetailModal({ visible, onClose, thought, initialContent = '', onJump }) {
     const [logs, setLogs] = useState([]);
@@ -11,7 +11,7 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
 
     useEffect(() => {
         if (visible && thought) {
-            console.log('[ThoughtDetailModal] Opening for:', thought.title);
+
             loadData();
             setNewLogContent(initialContent);
             setStatus(thought.status || 'seed');

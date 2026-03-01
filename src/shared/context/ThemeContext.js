@@ -75,7 +75,7 @@ export const ThemeProvider = ({ children }) => {
                 setIsDarkMode(systemScheme === 'dark');
             }
         } catch (e) {
-            console.log('Failed to load theme', e);
+            console.warn('Failed to load theme', e);
         }
     };
 
@@ -85,7 +85,7 @@ export const ThemeProvider = ({ children }) => {
         try {
             await AsyncStorage.setItem('user_theme_preference', newMode ? 'dark' : 'light');
         } catch (e) {
-            console.log('Failed to save theme', e);
+            console.warn('Failed to save theme', e);
         }
     };
 

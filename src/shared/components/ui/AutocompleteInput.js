@@ -13,7 +13,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
     View, TextInput, Text, StyleSheet
 } from 'react-native';
-import { searchNodes, getOrCreateNode } from '../../database/database';
+import { searchNodes, getOrCreateNode } from '@shared/database';
 
 // ==================== 类型配置 ====================
 // 定义各实体类型的图标、标签和颜色

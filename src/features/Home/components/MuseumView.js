@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Dimensions, Image, FlatList, TouchableOpacity } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getCategoriesWithItems } from '@shared/database/database';
+import { getCategoriesWithItems } from '@shared/database';
 
 const { width } = Dimensions.get('window');
 const ITEM_WIDTH = width * 0.75;

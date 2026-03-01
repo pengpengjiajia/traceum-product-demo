@@ -1,3 +1,10 @@
-// 数据库模块导出桶 (Barrel Export)
-// 使用方式: import { getAllNodes, insertPlan, ... } from '@shared/database';
-export * from './database';
+// 数据库模块统一导出入口 (Barrel Export)
+// 使用方式: import { initDatabase, getAllNodes, ... } from '@shared/database';
+
+export * from './core';
+export * from './categories';
+export * from './items';
+export * from './thoughts';
+export * from './plans';
+export * from './graph';
+export * from './backup';

@@ -22,7 +22,7 @@ import {
   getAllCategories,
   deleteEntity,
   getStatisticsData,
-} from "@shared/database/database";
+} from "@shared/database";
 
 const COLORS = {
   background: "#F7F5F2",

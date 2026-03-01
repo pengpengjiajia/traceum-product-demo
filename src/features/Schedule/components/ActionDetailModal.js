@@ -6,7 +6,8 @@ import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 import { getSoulAttribute, SOUL_COLORS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems } from '@shared/database/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent } from '@shared/database';
+import { calculateStreak as calculateStreakFn } from '../utils';
 
 // Helper: Wheel Picker
 const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
@@ -232,7 +233,6 @@ const ActionDetailModal = ({
         const endTime = `${tempEndHour}:${tempEndMinute}`;
 
         if (!isCreateMode && habit) {
-            const { updatePlanSchedule } = require('@shared/database/database');
             await updatePlanSchedule(habit.id, {
                 start_time: startTime,
                 end_time: endTime
@@ -346,24 +346,13 @@ const ActionDetailModal = ({
     const soul = isCreateMode ? getSoulAttribute('pure') : getSoulAttribute(localHabit?.color_type || habit?.color_type);
     const themeColor = soul?.main || '#333';
 
-    // Stats
-    const calculateStreak = () => {
+    // 使用共享的 calculateStreak（统一实现，避免重复代码）
+    const streak = useMemo(() => {
         if (isCreateMode || logs.size === 0) return 0;
-        let streak = 0;
-        let current = new Date();
-        let currentStr = current.toISOString().split('T')[0];
-        if (!logs.has(currentStr)) { // Check yesterday if not today
-            current.setDate(current.getDate() - 1);
-            currentStr = current.toISOString().split('T')[0];
-            if (!logs.has(currentStr)) return 0;
-        }
-        while (logs.has(current.toISOString().split('T')[0])) {
-            streak++;
-            current.setDate(current.getDate() - 1);
-        }
-        return streak;
-    };
-    const streak = calculateStreak();
+        // 将本地 logs (Set) 适配为 calculateStreak 需要的 { planId: Set } 格式
+        const habitId = habit?.id || 'temp';
+        return calculateStreakFn(habitId, { [habitId]: logs });
+    }, [logs, habit?.id, isCreateMode]);
     const isCheckedToday = logs.has(new Date().toISOString().split('T')[0]);
 
     // Frequency Text
@@ -832,7 +821,6 @@ const ActionDetailModal = ({
                                 }
                                 setCreateStartDate(date);
                             } else {
-                                const { updatePlanSchedule } = require('@shared/database/database');
                                 await updatePlanSchedule(habit.id, { start_date: date });
                                 // 立即更新本地状态，无需重新打开页面
                                 setLocalHabit(prev => ({ ...prev, start_date: date }));
@@ -856,7 +844,6 @@ const ActionDetailModal = ({
                                 }
                                 setCreateEndDate(date);
                             } else {
-                                const { updatePlanSchedule } = require('@shared/database/database');
                                 await updatePlanSchedule(habit.id, { end_date: date });
                                 // 立即更新本地状态
                                 setLocalHabit(prev => ({ ...prev, end_date: date }));
@@ -922,7 +909,6 @@ const ActionDetailModal = ({
                                 } else {
                                     // Edit Mode: Update Parent Logic
                                     if (ctx) {
-                                        const { updatePlanParent } = require('@shared/database/database');
                                         await updatePlanParent(habit.id, ctx.id);
                                         // 立即更新本地状态
                                         setLocalParent(ctx);
@@ -936,7 +922,6 @@ const ActionDetailModal = ({
                                         }
                                     } else {
                                         // 选择了 "无关联"
-                                        const { updatePlanParent } = require('@shared/database/database');
                                         await updatePlanParent(habit.id, null);
                                         setLocalHabit(prev => ({ ...prev, parent_id: null }));
                                         setLocalParent(null);
