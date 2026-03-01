@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 const StageTimelineItem = memo(({
@@ -46,7 +46,18 @@ const StageTimelineItem = memo(({
 
                     <TouchableOpacity
                         style={styles.moreBtn}
-                        onPress={(e) => { e.stopPropagation(); onDelete && onDelete(stage); }}
+                        onPress={(e) => {
+                            e.stopPropagation();
+                            if (Platform.OS === 'ios') {
+                                ActionSheetIOS.showActionSheetWithOptions(
+                                    { options: ['取消', '编辑策略', '删除阶段'], destructiveButtonIndex: 2, cancelButtonIndex: 0 },
+                                    (idx) => {
+                                        if (idx === 1) onEdit && onEdit(stage);
+                                        else if (idx === 2) onDelete && onDelete(stage);
+                                    }
+                                );
+                            }
+                        }}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
                         <Ionicons name="ellipsis-horizontal" size={18} color="#C7C7CC" />

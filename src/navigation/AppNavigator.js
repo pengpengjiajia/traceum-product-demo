@@ -3,9 +3,12 @@
  * 
  * 职责：定义 Tab 导航 + Stack 导航的完整路由树。
  * App.js 只负责字体加载和 Provider 包裹，所有导航逻辑在此文件中管理。
+ * 
+ * Tab Bar: 居中悬浮胶囊，3 个 Tab（仓库/想法/规划）
+ * 「我的」: 从仓库页面右上角 ⚙️ 进入（Stack 页面）
  */
 import React from 'react';
-import { Animated } from 'react-native';
+import { View, Animated, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -13,8 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useTheme } from '@shared/context/ThemeContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// Tab 页面（4 个主 Tab）
+// Tab 页面（3 个主 Tab）
 import HomeScreen from '@features/Home/screens/HomeScreen';
 import ThoughtsScreen from '@features/Thought/screens/ThoughtsScreen';
 import ScheduleScreen from '@features/Schedule/screens/ScheduleScreen';
@@ -31,125 +35,178 @@ const featureRoutes = [...museumRoutes, ...thoughtRoutes, ...profileRoutes];
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// --- 动画图标组件 ---
-const TabBarIcon = ({ focused, routeName }) => {
-    const scaleValue = React.useRef(
-        new Animated.Value(focused ? 1.1 : 1),
-    ).current;
+// --- Tab 配置 ---
+const TAB_CONFIG = {
+    Warehouse: {
+        icon: 'home',
+        iconOutline: 'home-outline',
+        color: '#1C1C1E',
+    },
+    Thoughts: {
+        icon: 'bulb',
+        iconOutline: 'bulb-outline',
+        color: '#F59E0B',
+    },
+    Schedule: {
+        icon: 'calendar',
+        iconOutline: 'calendar-outline',
+        color: '#1C1C1E',
+    },
+};
+
+// --- 悬浮胶囊 Tab Bar ---
+const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
+    const insets = useSafeAreaInsets();
+    const bottomOffset = insets.bottom > 0 ? insets.bottom - 16 : 6;
+
+    return (
+        <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
+            <View style={capsuleStyles.capsule}>
+                <BlurView
+                    tint="light"
+                    intensity={85}
+                    style={capsuleStyles.blur}
+                />
+                <View style={capsuleStyles.content}>
+                    {state.routes.map((route, index) => {
+                        const isFocused = state.index === index;
+                        const config = TAB_CONFIG[route.name];
+                        if (!config) return null;
+
+                        const onPress = () => {
+                            const event = navigation.emit({
+                                type: 'tabPress',
+                                target: route.key,
+                                canPreventDefault: true,
+                            });
+                            if (!isFocused && !event.defaultPrevented) {
+                                navigation.navigate(route.name);
+                            }
+                        };
+
+                        const onLongPress = () => {
+                            navigation.emit({
+                                type: 'tabLongPress',
+                                target: route.key,
+                            });
+                        };
+
+                        return (
+                            <CapsuleTabItem
+                                key={route.key}
+                                iconName={isFocused ? config.icon : config.iconOutline}
+                                color={isFocused ? config.color : '#9CA3AF'}
+                                isFocused={isFocused}
+                                onPress={onPress}
+                                onLongPress={onLongPress}
+                            />
+                        );
+                    })}
+                </View>
+            </View>
+        </View>
+    );
+};
+
+// --- 单个 Tab 按钮（带缩放动画）---
+const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) => {
+    const scaleValue = React.useRef(new Animated.Value(1)).current;
 
     React.useEffect(() => {
         Animated.spring(scaleValue, {
-            toValue: focused ? 1.15 : 1,
+            toValue: isFocused ? 1.15 : 1,
             friction: 4,
             tension: 100,
             useNativeDriver: true,
         }).start();
-    }, [focused]);
-
-    let iconName;
-    let activeColor;
-    let inactiveColor = '#9CA3AF';
-    let iconSize = 24;
-    let shadowStyle = {};
-
-    if (routeName === 'Warehouse') {
-        iconName = focused ? 'home' : 'home-outline';
-        activeColor = '#000000';
-    } else if (routeName === 'Thoughts') {
-        iconName = focused ? 'bulb' : 'bulb-outline';
-        activeColor = '#F59E0B';
-        if (focused) {
-            shadowStyle = {
-                textShadowColor: 'rgba(245, 158, 11, 0.5)',
-                textShadowOffset: { width: 0, height: 0 },
-                textShadowRadius: 10,
-            };
-        }
-    } else if (routeName === 'Schedule') {
-        iconName = focused ? 'calendar' : 'calendar-outline';
-        activeColor = '#000000';
-    } else if (routeName === 'Me') {
-        iconName = focused ? 'person' : 'person-outline';
-        activeColor = '#000000';
-    }
-
-    const color = focused ? activeColor : inactiveColor;
+    }, [isFocused]);
 
     return (
-        <Animated.View
-            style={[
-                {
-                    transform: [{ scale: scaleValue }],
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                },
-            ]}
+        <TouchableOpacity
+            onPress={onPress}
+            onLongPress={onLongPress}
+            activeOpacity={0.7}
+            style={capsuleStyles.tabItem}
         >
-            <Ionicons
-                name={iconName}
-                size={iconSize}
-                color={color}
-                style={shadowStyle}
+            <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
+                <Ionicons
+                    name={iconName}
+                    size={20}
+                    color={color}
+                    style={
+                        isFocused && color === '#F59E0B'
+                            ? {
+                                textShadowColor: 'rgba(245, 158, 11, 0.5)',
+                                textShadowOffset: { width: 0, height: 0 },
+                                textShadowRadius: 10,
+                            }
+                            : undefined
+                    }
+                />
+            </Animated.View>
+            {/* 选中指示器小点 */}
+            <View
+                style={[
+                    capsuleStyles.indicator,
+                    { opacity: isFocused ? 1 : 0, backgroundColor: color },
+                ]}
             />
-        </Animated.View>
+        </TouchableOpacity>
     );
 };
 
-// --- 底部 Tab 导航器 ---
-function MainTabs() {
-    const { theme } = useTheme();
+const capsuleStyles = StyleSheet.create({
+    wrapper: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        zIndex: 999,
+    },
+    capsule: {
+        borderRadius: 24,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.12,
+        shadowRadius: 20,
+        elevation: 15,
+    },
+    blur: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    },
+    content: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 18,
+        paddingVertical: 8,
+        gap: 24,
+    },
+    tabItem: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 32,
+        height: 28,
+    },
+    indicator: {
+        width: 4,
+        height: 4,
+        borderRadius: 2,
+        marginTop: 3,
+        position: 'absolute',
+        bottom: -2,
+    },
+});
 
+// --- 底部 Tab 导航器（3 个 Tab + 悬浮胶囊）---
+function MainTabs() {
     return (
         <Tab.Navigator
-            screenOptions={({ route }) => ({
+            tabBar={(props) => <FloatingCapsuleTabBar {...props} />}
+            screenOptions={{
                 headerShown: false,
-                tabBarShowLabel: true,
-                tabBarActiveTintColor: '#000',
-                tabBarInactiveTintColor: '#9CA3AF',
-                tabBarLabelStyle: {
-                    fontFamily: 'NotoSerifSC_400Regular',
-                    fontSize: 10,
-                    marginBottom: 4,
-                },
-                tabBarStyle: {
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    elevation: 10,
-                    backgroundColor: 'transparent',
-                    height: 80,
-                    borderTopWidth: 0,
-                    paddingBottom: 25,
-                    paddingTop: 8,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: -4 },
-                    shadowOpacity: 0.05,
-                    shadowRadius: 10,
-                },
-                tabBarBackground: () => (
-                    <BlurView
-                        tint="light"
-                        intensity={80}
-                        style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            backgroundColor: 'rgba(255, 255, 255, 0.75)',
-                        }}
-                    />
-                ),
-                tabBarItemStyle: {
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    padding: 0,
-                },
-                tabBarIcon: ({ focused }) => (
-                    <TabBarIcon focused={focused} routeName={route.name} />
-                ),
-            })}
+            }}
         >
             <Tab.Screen
                 name="Warehouse"
@@ -165,11 +222,6 @@ function MainTabs() {
                 name="Schedule"
                 component={ScheduleScreen}
                 options={{ title: '规划' }}
-            />
-            <Tab.Screen
-                name="Me"
-                component={ProfileScreen}
-                options={{ title: '我的' }}
             />
         </Tab.Navigator>
     );
@@ -207,6 +259,18 @@ export default function AppNavigator() {
                         name="Main"
                         component={MainTabs}
                         options={{ headerShown: false }}
+                    />
+
+                    {/* 设置/我的页面（从仓库右上角 ⚙️ 进入） */}
+                    <Stack.Screen
+                        name="Profile"
+                        component={ProfileScreen}
+                        options={{
+                            title: '设置',
+                            headerShown: true,
+                            headerShadowVisible: false,
+                            headerStyle: { backgroundColor: '#F2F2F7' },
+                        }}
                     />
 
                     {/* Feature 注入页面 */}

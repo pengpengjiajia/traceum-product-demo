@@ -7,13 +7,13 @@ import {
   TouchableOpacity,
   Image,
   ScrollView,
-  SafeAreaView,
   Alert,
   Dimensions,
   KeyboardAvoidingView,
   Platform,
   FlatList,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -23,23 +23,32 @@ import {
   deleteThought,
   getThought,
   insertPlan,
+  createLink,
+  getLinkedPlansForThought,
 } from "@shared/database";
 
 const { width } = Dimensions.get("window");
 
+// ==========================================
+// 颜色常量
+// ==========================================
 const COLORS = {
-  background: "#F5F7FA", // Cool light grey/blue tint
+  background: "#F5F7FA",
   card: "#FFFFFF",
   primaryText: "#1A1A1A",
   secondaryText: "#8E8E93",
   accent: "#007AFF",
-  seed: "#81C784", // Soft Green
-  sprouting: "#4DB6AC", // Teal
-  mature: "#FFD54F", // Amber
-  completed: "#90A4AE", // Blue Grey
+  seed: "#81C784",
+  sprouting: "#4DB6AC",
+  mature: "#FFD54F",
+  completed: "#90A4AE",
   inputBg: "#F2F2F7",
+  plant: "#66BB6A", // 种植功能专用绿色
 };
 
+// ==========================================
+// 想法阶段配置
+// ==========================================
 const STATUS_CONFIG = {
   seed: { label: "萌芽", icon: "leaf-outline", color: COLORS.seed },
   sprouting: {
@@ -55,6 +64,13 @@ const STATUS_CONFIG = {
   },
 };
 
+// 种植类型配置：想法可以种植为三种规划类型
+const PLANT_TYPES = {
+  habit: { label: "行动", icon: "flash-outline", color: "#FF9800" },
+  project: { label: "项目", icon: "briefcase-outline", color: "#2196F3" },
+  goal: { label: "目标", icon: "flag-outline", color: "#9C27B0" },
+};
+
 export default function ThoughtDetailScreen({ route, navigation }) {
   const { thoughtId, initialTitle } = route.params || {};
 
@@ -64,9 +80,12 @@ export default function ThoughtDetailScreen({ route, navigation }) {
   const [selectedImages, setSelectedImages] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Action Mode State
+  // 已种植的规划列表（行动/项目/目标）
+  const [plantedPlans, setPlantedPlans] = useState([]);
+
+  // Action Mode State（从日历页面传入的一次性行动创建模式）
   const { mode, initialTime, initialDate, onSave } = route.params || {};
-  const [actionDuration, setActionDuration] = useState(30); // minutes
+  const [actionDuration, setActionDuration] = useState(30);
   const [actionStartTime, setActionStartTime] = useState(
     initialTime || "09:00",
   );
@@ -75,12 +94,18 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     if (initialTime) setActionStartTime(initialTime);
   }, [initialTime]);
 
+  // ==========================================
+  // 数据加载
+  // ==========================================
   const loadData = useCallback(async () => {
     if (thoughtId) {
       const t = await getThought(thoughtId);
       const l = await getThoughtLogs(thoughtId);
+      // 加载已种植的规划
+      const linked = await getLinkedPlansForThought(thoughtId);
       setThought(t);
       setLogs(l);
+      setPlantedPlans(linked);
     }
     setLoading(false);
   }, [thoughtId]);
@@ -89,48 +114,50 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     loadData();
   }, [loadData]);
 
+  // ==========================================
+  // 发送新记录（想法迭代 or 创建一次性行动）
+  // ==========================================
   const handleSend = async () => {
     if (!inputText.trim() && selectedImages.length === 0) return;
 
     if (mode === "action") {
-      // Create One-Time Action (Plan)
+      // 创建一次性行动（从日历页面进入时的模式）
       try {
         const startDateStr =
           initialDate || new Date().toISOString().split("T")[0];
         const startDateTimeStr = `${startDateStr}T${actionStartTime}:00`;
         const startObj = new Date(startDateTimeStr);
 
-        // Calculate End Time
         const endObj = new Date(startObj.getTime() + actionDuration * 60000);
         const endDateStr = endObj.toISOString().split("T")[0];
-        const endTimeStr = endObj.toTimeString().slice(0, 5); // HH:mm
+        const endTimeStr = endObj.toTimeString().slice(0, 5);
 
         await insertPlan(
-          "habit", // type
-          inputText, // title
-          "", // content (optional, maybe use for notes?)
-          startDateStr, // startDate
-          endDateStr, // endDate
-          null, // parentId
-          0, // targetValue
-          "pure", // colorType
-          null, // unitTemplate
-          "one_time", // freqType
-          null, // freqValue
-          actionStartTime, // startTime
-          endTimeStr, // endTime
+          "habit",
+          inputText,
+          "",
+          startDateStr,
+          endDateStr,
+          null,
+          0,
+          "pure",
+          null,
+          "one_time",
+          null,
+          actionStartTime,
+          endTimeStr,
         );
 
         if (onSave) onSave();
         navigation.goBack();
       } catch (error) {
         console.error("Failed to create action:", error);
-        Alert.alert("Error", "Could not create action.");
+        Alert.alert("错误", "无法创建行动");
       }
       return;
     }
 
-    // Default: Add Thought Log
+    // 默认模式：添加想法迭代日志
     await addThoughtLog(
       thoughtId,
       inputText,
@@ -139,12 +166,14 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     );
     setInputText("");
     setSelectedImages([]);
-    loadData(); // Reload to show new log and update last content
+    loadData();
   };
 
+  // ==========================================
+  // 想法阶段切换
+  // ==========================================
   const handleStatusChange = () => {
     const statuses = Object.keys(STATUS_CONFIG);
-    const currentIdx = statuses.indexOf(thought?.status || "seed");
 
     Alert.alert(
       "切换阶段",
@@ -162,6 +191,75 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     );
   };
 
+  // ==========================================
+  // 🌱 种植功能：将想法转化为行动/项目/目标
+  // ==========================================
+  const handlePlant = () => {
+    Alert.alert(
+      "🌱 种植",
+      "将这个想法种植为...",
+      [
+        {
+          text: "⚡ 行动",
+          onPress: () => plantAs("habit"),
+        },
+        {
+          text: "📋 项目",
+          onPress: () => plantAs("project"),
+        },
+        {
+          text: "🎯 目标",
+          onPress: () => plantAs("goal"),
+        },
+        { text: "取消", style: "cancel" },
+      ],
+    );
+  };
+
+  // 执行种植：创建规划 + 建立关联
+  const plantAs = async (type) => {
+    try {
+      const today = new Date().toISOString().split("T")[0];
+
+      // 1. 创建对应类型的规划（标题和内容复用想法）
+      const newPlan = await insertPlan(
+        type,                           // 种植类型
+        thought.title,                  // 标题复用想法标题
+        thought.content || "",          // 内容复用想法内容
+        today,                          // 开始日期
+        null,                           // 结束日期（用户后续再设）
+        null,                           // parentId（用户后续再关联）
+        0,                              // targetValue
+        "pure",                         // colorType
+        null,                           // unitTemplate
+        type === "habit" ? "daily" : null, // 行动默认每日
+        null,                           // freqValue
+        null,                           // startTime
+        null,                           // endTime
+      );
+
+      if (!newPlan?.id) {
+        Alert.alert("错误", "创建失败");
+        return;
+      }
+
+      // 2. 建立想法 → 规划的关联（种植关系）
+      await createLink(thoughtId, "thought", newPlan.id, "plan");
+
+      // 3. 刷新已种植列表
+      await loadData();
+
+      const typeLabel = PLANT_TYPES[type].label;
+      Alert.alert("🌱 种植成功", `已种植为「${typeLabel}」：${thought.title}`);
+    } catch (error) {
+      console.error("Plant failed:", error);
+      Alert.alert("错误", "种植失败");
+    }
+  };
+
+  // ==========================================
+  // 图片选择
+  // ==========================================
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -178,6 +276,9 @@ export default function ThoughtDetailScreen({ route, navigation }) {
     setSelectedImages((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // ==========================================
+  // 删除想法
+  // ==========================================
   const handleDeleteThought = () => {
     Alert.alert("删除想法", "确定要删除这个想法及其所有记录吗？无法恢复。", [
       { text: "取消", style: "cancel" },
@@ -196,9 +297,49 @@ export default function ThoughtDetailScreen({ route, navigation }) {
 
   const currentStatus = STATUS_CONFIG[thought?.status || "seed"];
 
+  // ==========================================
+  // 渲染：已种植标记区域
+  // ==========================================
+  const renderPlantedBadges = () => {
+    if (plantedPlans.length === 0) return null;
+
+    return (
+      <View style={styles.plantedSection}>
+        <Text style={styles.plantedLabel}>🌱 已种植</Text>
+        <View style={styles.plantedBadges}>
+          {plantedPlans.map((plan) => {
+            const config = PLANT_TYPES[plan.type] || PLANT_TYPES.habit;
+            return (
+              <View
+                key={plan.id}
+                style={[
+                  styles.plantedBadge,
+                  { backgroundColor: config.color + "15" },
+                ]}
+              >
+                <Ionicons
+                  name={config.icon}
+                  size={12}
+                  color={config.color}
+                  style={{ marginRight: 4 }}
+                />
+                <Text
+                  style={[styles.plantedBadgeText, { color: config.color }]}
+                  numberOfLines={1}
+                >
+                  {config.label}·{plan.title}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
+      {/* 头部：标题 + 状态 + 删除 */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -237,19 +378,17 @@ export default function ThoughtDetailScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Timeline */}
+      {/* 已种植标记（如果有的话） */}
+      {renderPlantedBadges()}
+
+      {/* 迭代时间线 */}
       <FlatList
         data={logs}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        inverted={true} // Newest at bottom visually? No, usually timeline is newest top.
-        // Wait, chat interface is "newest at bottom".
-        // But this is more like a history log. "Newest at top" is standard for feeds.
-        // Let's stick to Newest at TOP (standard list).
-        // So NOT inverted.
         renderItem={({ item, index }) => (
           <View style={styles.logItem}>
-            {/* Line Connector */}
+            {/* 时间线连接器 */}
             <View style={styles.timelineLeft}>
               <View
                 style={[
@@ -291,13 +430,13 @@ export default function ThoughtDetailScreen({ route, navigation }) {
         }
       />
 
-      {/* Input Area */}
+      {/* 底部输入区 */}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
         style={styles.inputWrapper}
       >
-        {/* Action Mode Settings */}
+        {/* 一次性行动模式的设置区域 */}
         {mode === "action" && (
           <View style={styles.actionSettingsContainer}>
             <View style={styles.actionSettingItem}>
@@ -309,7 +448,6 @@ export default function ThoughtDetailScreen({ route, navigation }) {
               <Text style={styles.actionSettingLabel}>
                 开始: {actionStartTime}
               </Text>
-              {/* Ideally add a TimePicker trigger here */}
             </View>
             <View style={styles.actionSettingItem}>
               <Ionicons
@@ -356,6 +494,7 @@ export default function ThoughtDetailScreen({ route, navigation }) {
         )}
 
         <View style={styles.inputContainer}>
+          {/* 图片按钮 */}
           <TouchableOpacity style={styles.attachBtn} onPress={pickImage}>
             <Ionicons
               name="image-outline"
@@ -363,6 +502,14 @@ export default function ThoughtDetailScreen({ route, navigation }) {
               color={COLORS.secondaryText}
             />
           </TouchableOpacity>
+
+          {/* 🌱 种植按钮（仅在普通想法详情模式下显示，不在 action mode 显示） */}
+          {mode !== "action" && thoughtId && (
+            <TouchableOpacity style={styles.attachBtn} onPress={handlePlant}>
+              <Ionicons name="leaf-outline" size={24} color={COLORS.plant} />
+            </TouchableOpacity>
+          )}
+
           <TextInput
             style={styles.input}
             placeholder={
@@ -390,6 +537,9 @@ export default function ThoughtDetailScreen({ route, navigation }) {
   );
 }
 
+// ==========================================
+// 样式定义
+// ==========================================
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -430,6 +580,40 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "bold",
   },
+  // 已种植区域样式
+  plantedSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: "#FFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E5EA",
+  },
+  plantedLabel: {
+    fontSize: 12,
+    color: COLORS.secondaryText,
+    marginRight: 8,
+  },
+  plantedBadges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    flex: 1,
+    gap: 6,
+  },
+  plantedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  plantedBadgeText: {
+    fontSize: 11,
+    fontWeight: "500",
+    maxWidth: 120,
+  },
+  // 时间线样式
   listContent: {
     padding: 20,
     paddingBottom: 100,
@@ -455,7 +639,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#E5E5EA",
     marginTop: -2,
-    marginBottom: -20, // Connect to next
+    marginBottom: -20,
   },
   logContent: {
     flex: 1,
@@ -499,6 +683,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontStyle: "italic",
   },
+  // 底部输入区样式
   inputWrapper: {
     position: "absolute",
     bottom: 0,
@@ -565,6 +750,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  // 一次性行动模式样式
   actionSettingsContainer: {
     flexDirection: "row",
     paddingHorizontal: 16,

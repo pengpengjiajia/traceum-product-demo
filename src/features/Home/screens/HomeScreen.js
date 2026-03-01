@@ -11,7 +11,6 @@ import {
   FlatList,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   Image,
   Dimensions,
   TextInput,
@@ -23,12 +22,15 @@ import {
   Animated,
   PanResponder,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 // PagerView removed - using drawer navigation
 // GestureDetector removed - using PanResponder instead
 
 // Removed PagerView
 import WishlistView from "../components/WishlistView";
+import SearchOverlay from "@shared/components/ui/SearchOverlay";
+import SubCategoryManagerModal from "../components/SubCategoryManagerModal";
 // MuseumView moved to Profile screen
 // runOnJS removed - no longer using reanimated
 import {
@@ -48,6 +50,7 @@ import {
   updateItemOrder,
   updateCategoryDetails,
   syncMentionLinks,
+  reorderCategories,
 } from "@shared/database";
 import { useTheme } from "@shared/context/ThemeContext";
 
@@ -123,6 +126,7 @@ const CategoryBlock = React.memo(
     category,
     onUpdateTitle,
     onInteract,
+    onEditDetails,
     renderItemCard,
     renderAddCard,
     isCollapsed,
@@ -171,18 +175,23 @@ const CategoryBlock = React.memo(
                 }}
               />
             </TouchableOpacity>
-            <CategoryTitleInput
-              categoryId={category.id}
-              title={category.title}
-              onUpdate={onUpdateTitle}
-              placeholder="分类名称"
-              style={{
-                fontSize: 22,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: "#2A303C",
-                letterSpacing: 0.5,
-              }}
-            />
+            <TouchableOpacity
+              onPress={() => onEditDetails && onEditDetails(category.id)}
+              activeOpacity={0.6}
+              style={{ flex: 1 }}
+            >
+              <Text
+                style={{
+                  fontSize: 22,
+                  fontFamily: "NotoSerifSC_700Bold",
+                  color: "#2A303C",
+                  letterSpacing: 0.5,
+                }}
+                numberOfLines={1}
+              >
+                {category.title}
+              </Text>
+            </TouchableOpacity>
             <Text
               style={{
                 fontSize: 12,
@@ -209,23 +218,7 @@ const CategoryBlock = React.memo(
           <>
             {/* 1. Direct Items Layer: ONLY if no children (Leaf Node) */}
             {(!category.children || category.children.length === 0) &&
-              (cardDimensions.isList ? (
-                <View style={styles.listContainer}>
-                  {category.items &&
-                    category.items.map((item, idx) => (
-                      <View key={item.id}>
-                        {renderItemCard(item, category.id)}
-                        {idx < category.items.length - 1 && (
-                          <View style={styles.listDivider} />
-                        )}
-                      </View>
-                    ))}
-                  {category.items && category.items.length > 0 && (
-                    <View style={styles.listDivider} />
-                  )}
-                  {renderAddCard(category.id)}
-                </View>
-              ) : category.items && category.items.length > 0 ? (
+              (category.items && category.items.length > 0 ? (
                 <FlatList
                   data={category.items}
                   renderItem={({ item }) => renderItemCard(item, category.id)}
@@ -371,62 +364,34 @@ const SubCategoryRow = React.memo(
               placeholder="分类标题"
             />
           </View>
-
-          {/* Sub-Column Menu Trigger */}
-          <TouchableOpacity
-            onPress={(e) =>
-              onInteract("open", subCategory.id, { y: e.nativeEvent.pageY })
-            }
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="ellipsis-horizontal" size={16} color="#D1D6E0" />
-          </TouchableOpacity>
         </View>
 
         {!isCollapsed && (
           <>
             {/* 1. Direct Items: ONLY if no children */}
             {!subCategory.children || subCategory.children.length === 0 ? (
-              cardDimensions.isList ? (
-                <View style={styles.listContainer}>
-                  {subCategory.items &&
-                    subCategory.items.map((item, idx) => (
-                      <View key={item.id}>
-                        {renderItemCard(item, subCategory.id)}
-                        {idx < subCategory.items.length - 1 && (
-                          <View style={styles.listDivider} />
-                        )}
-                      </View>
-                    ))}
-                  {subCategory.items && subCategory.items.length > 0 && (
-                    <View style={styles.listDivider} />
-                  )}
-                  {renderAddCard(subCategory.id)}
-                </View>
-              ) : (
-                <FlatList
-                  data={subCategory.items}
-                  renderItem={({ item }) =>
-                    renderItemCard(item, subCategory.id)
-                  }
-                  keyExtractor={(item) => item.id}
-                  horizontal={true}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalListContainer}
-                  ItemSeparatorComponent={() => (
-                    <View style={{ width: cardDimensions.gap }} />
-                  )}
-                  ListFooterComponent={() => (
-                    <View
-                      style={{
-                        marginLeft: subCategory.items.length > 0 ? 20 : 0,
-                      }}
-                    >
-                      {renderAddCard(subCategory.id)}
-                    </View>
-                  )}
-                />
-              )
+              <FlatList
+                data={subCategory.items}
+                renderItem={({ item }) =>
+                  renderItemCard(item, subCategory.id)
+                }
+                keyExtractor={(item) => item.id}
+                horizontal={true}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.horizontalListContainer}
+                ItemSeparatorComponent={() => (
+                  <View style={{ width: cardDimensions.gap }} />
+                )}
+                ListFooterComponent={() => (
+                  <View
+                    style={{
+                      marginLeft: subCategory.items.length > 0 ? 20 : 0,
+                    }}
+                  >
+                    {renderAddCard(subCategory.id)}
+                  </View>
+                )}
+              />
             ) : null}
 
             {/* 2. Recursive Children (Sub-Sub-Categories) */}
@@ -543,6 +508,7 @@ export default function HomeScreen({ navigation }) {
   const COLORS = theme.colors;
 
   const [categories, setCategories] = useState([]);
+  const [searchVisible, setSearchVisible] = useState(false);
 
   // Drawer state for Wishlist side panel
   const [isDrawerOpen, setDrawerOpen] = useState(false);
@@ -625,6 +591,27 @@ export default function HomeScreen({ navigation }) {
     y: 0,
   });
   const [collapsedCategories, setCollapsedCategories] = useState(new Set());
+  const [managerCategory, setManagerCategory] = useState(null);
+
+  // Keep managerCategory in sync with categories after data reloads
+  useEffect(() => {
+    if (managerCategory) {
+      const findCat = (cats) => {
+        for (const c of cats) {
+          if (c.id === managerCategory.id) return c;
+          if (c.children) {
+            const found = findCat(c.children);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      const updated = findCat(categories);
+      if (updated) {
+        setManagerCategory(updated);
+      }
+    }
+  }, [categories]);
 
   // Card Size State: 'large' | 'medium' | 'small'
   const [cardSize, setCardSize] = useState("medium");
@@ -640,40 +627,21 @@ export default function HomeScreen({ navigation }) {
     const padding = 20; // Correct alignment with header (was 12)
 
     switch (cardSize) {
-      case "large": // 2 columns - Masonry/Fancy style
+      case "large": // 3 columns - Masonry/Fancy style
         return {
-          columns: 2,
-          gap: 10, // Reduced from 16 to tighten horizontal spacing
-          cardWidth: (screenWidth - padding * 2 - 10) / 2,
-          cardHeight: (screenWidth - padding * 2 - 10) / 2 + 90, // Taller for rich metadata
-          titleSize: 15,
-          imageRadius: 14,
-          isMasonry: true, // Flag for rich render
-        };
-      case "small": // 4 columns
-        return {
-          columns: 4,
-          gap: 8, // Increased from 4
-          cardWidth: (screenWidth - padding * 2 - 8 * 3) / 4,
-          cardHeight: (screenWidth - padding * 2 - 8 * 3) / 4 + 24,
-          titleSize: 10,
-          imageRadius: 8,
-        };
-      case "list":
-        return {
-          columns: 1,
-          gap: 10,
-          cardWidth: screenWidth - padding * 2,
-          cardHeight: 48, // Reduced from 60
-          titleSize: 14,
-          imageRadius: 8,
-          isList: true,
+          columns: 3,
+          gap: 8,
+          cardWidth: (screenWidth - padding * 2 - 8 * 2) / 3,
+          cardHeight: (screenWidth - padding * 2 - 8 * 2) / 3 + 60,
+          titleSize: 12,
+          imageRadius: 16,
+          isMasonry: true,
         };
       case "medium": // 3 columns (default)
       default:
         return {
           columns: 3,
-          gap: 10, // Increased from 6
+          gap: 10,
           cardWidth: (screenWidth - padding * 2 - 10 * 2) / 3,
           cardHeight: (screenWidth - padding * 2 - 10 * 2) / 3 + 32,
           titleSize: 12,
@@ -1057,9 +1025,50 @@ export default function HomeScreen({ navigation }) {
 
   const handleCategoryInteraction = useCallback((action, categoryId, data) => {
     if (action === "open") {
-      setMenuState({ visible: true, categoryId: categoryId, y: data?.y || 0 });
+      // Find the category
+      const findCat = (cats) => {
+        for (const c of cats) {
+          if (c.id === categoryId) return c;
+          if (c.children) {
+            const found = findCat(c.children);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      const category = findCat(categories);
+      if (category) {
+        // Directly open the hierarchy manager
+        setManagerCategory(category);
+      }
     }
+  }, [categories]);
+
+  // Show sub-category management modal
+  const showSubCategoryManager = useCallback((category) => {
+    setManagerCategory(category);
   }, []);
+
+  const handleSubCategoryReorder = useCallback(async (orderedIds) => {
+    await reorderCategories(orderedIds);
+    await loadData();
+  }, [loadData]);
+
+  const handleSubCategoryDelete = useCallback(async (subId) => {
+    await deleteCategory(subId);
+    await loadData();
+  }, [loadData]);
+
+  const handleSubCategoryRename = useCallback(async (subId, newTitle) => {
+    await updateCategoryTitle(subId, newTitle);
+    await loadData();
+  }, [loadData]);
+
+  const handleSubCategoryAdd = useCallback(async (parentId) => {
+    await handleAddSubColumn(parentId);
+  }, [handleAddSubColumn]);
+
+
 
   const handleMoveItem = useCallback(
     async (itemId, targetCategoryId) => {
@@ -1091,52 +1100,52 @@ export default function HomeScreen({ navigation }) {
       }, 200);
     } else if (action === "addSubColumn") {
       handleAddSubColumn(categoryId);
-    } else if (action === "editDetails") {
-      // Find category data
-      const findCat = (cats) => {
-        for (const c of cats) {
-          if (c.id === categoryId) return c;
-          if (c.children) {
-            const found = findCat(c.children);
-            if (found) return found;
-          }
-        }
-        return null;
-      };
-      const category = findCat(categories);
-
-      if (category) {
-        setMenuState((prev) => ({ ...prev, visible: false }));
-        navigation.navigate("BioDetail", {
-          bioItem: {
-            id: category.id,
-            title: category.title,
-            content: category.content || "",
-            date: category.date || new Date().toISOString().split("T")[0],
-            images: category.images ? JSON.parse(category.images) : [],
-            image: null, // unused for category main cover logic for now
-          },
-          defaultTitle: category.title,
-          onSave: async (updatedItem) => {
-            await updateCategoryDetails(
-              updatedItem.id,
-              updatedItem.title,
-              updatedItem.content,
-              updatedItem.date,
-              updatedItem.images,
-            );
-            // 同步 @提及 → 关系图谱链接
-            await syncMentionLinks(
-              updatedItem.id,
-              "category",
-              updatedItem.content || "",
-            );
-            loadData();
-          },
-        });
-      }
     }
   };
+
+  // Navigate to category detail (BioDetail) — used by title press
+  const navigateToCategoryDetail = useCallback((categoryId) => {
+    const findCat = (cats) => {
+      for (const c of cats) {
+        if (c.id === categoryId) return c;
+        if (c.children) {
+          const found = findCat(c.children);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const category = findCat(categories);
+
+    if (category) {
+      navigation.navigate("BioDetail", {
+        bioItem: {
+          id: category.id,
+          title: category.title,
+          content: category.content || "",
+          date: category.date || new Date().toISOString().split("T")[0],
+          images: category.images ? JSON.parse(category.images) : [],
+          image: null,
+        },
+        defaultTitle: category.title,
+        onSave: async (updatedItem) => {
+          await updateCategoryDetails(
+            updatedItem.id,
+            updatedItem.title,
+            updatedItem.content,
+            updatedItem.date,
+            updatedItem.images,
+          );
+          await syncMentionLinks(
+            updatedItem.id,
+            "category",
+            updatedItem.content || "",
+          );
+          loadData();
+        },
+      });
+    }
+  }, [categories, navigation, loadData]);
 
   const toggleCategoryCollapse = useCallback((categoryId) => {
     setCollapsedCategories((prev) => {
@@ -1178,24 +1187,14 @@ export default function HomeScreen({ navigation }) {
             styles.card,
             {
               width: cardDimensions.cardWidth,
-              height: "auto", // Fix the overflow bug caused by styles.card fixed height
+              height: "auto",
               backgroundColor: "transparent",
               borderRadius: 0,
               justifyContent: "flex-start",
-              flexDirection: cardDimensions.isList ? "row" : "column",
+              flexDirection: "column",
               shadowOpacity: 0,
               elevation: 0,
-              marginBottom: cardDimensions.isList ? 0 : 0, // Removed artificial row inflation
-              ...(cardDimensions.isList
-                ? {
-                  alignItems: "center",
-                  width: "100%",
-                  padding: 8,
-                  height: 64, // Sleek list item override
-                }
-                : {
-                  alignItems: "flex-start",
-                }),
+              alignItems: "flex-start",
             },
             isFarewell && { opacity: 0.5 },
             isNeglected && { opacity: 0.8 },
@@ -1249,14 +1248,13 @@ export default function HomeScreen({ navigation }) {
           {/* Image Block */}
           <View
             style={{
-              width: cardDimensions.isList ? 48 : cardDimensions.cardWidth,
-              height: cardDimensions.isList ? 48 : cardDimensions.cardWidth, // 1:1 Aspect ratio exactly like mockup
-              backgroundColor: "#FFFFFF", // Solid white container from design
-              borderRadius: cardDimensions.isList ? 12 : 24, // High border radius from mock
+              width: cardDimensions.cardWidth,
+              height: cardDimensions.cardWidth,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 16,
               overflow: "hidden",
               justifyContent: "center",
               alignItems: "center",
-              marginRight: cardDimensions.isList ? 16 : 0,
               position: "relative",
             }}
           >
@@ -1269,7 +1267,7 @@ export default function HomeScreen({ navigation }) {
             ) : (
               <Ionicons
                 name="cube-outline"
-                size={cardDimensions.isList ? 20 : 32}
+                size={32}
                 color="#F0F0F0"
               />
             )}
@@ -1278,40 +1276,36 @@ export default function HomeScreen({ navigation }) {
           {/* Text Block */}
           <View
             style={{
-              marginTop: cardDimensions.isList ? 0 : 8,
-              flex: cardDimensions.isList ? 1 : 0,
+              marginTop: 8,
               width: "100%",
               justifyContent: "center",
-              paddingHorizontal: 2, // Tiny optical alignment
+              paddingHorizontal: 2,
             }}
           >
             <Text
               numberOfLines={1}
               style={{
-                fontSize: cardDimensions.isList ? 14 : 13,
+                fontSize: 12,
                 fontFamily: "NotoSansSC_400Regular",
                 color: "#1C1C1E",
                 letterSpacing: 0.2,
-                textAlign: cardDimensions.isList ? "left" : "center", // 网格模式下文字居中
-                marginBottom: cardDimensions.isList ? 2 : 4,
+                textAlign: "center",
+                marginBottom: 2,
               }}
             >
               {item.title}
             </Text>
-            {!!item.subtitle && (
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 10,
-                  fontFamily: "NotoSansSC_400Regular",
-                  color: "#8E8E93",
-                  textAlign: cardDimensions.isList ? "left" : "center",
-                  marginTop: 0,
-                }}
-              >
-                {item.subtitle}
-              </Text>
-            )}
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 9,
+                fontFamily: "NotoSansSC_400Regular",
+                color: "#8E8E93",
+                textAlign: "center",
+              }}
+            >
+              {item.subtitle || item.price || " "}
+            </Text>
           </View>
         </TouchableOpacity>
       );
@@ -1336,26 +1330,14 @@ export default function HomeScreen({ navigation }) {
             styles.card,
             {
               width: cardDimensions.cardWidth,
-              height: cardDimensions.isList ? 64 : cardDimensions.cardWidth, // Match image aspect ratio (square 1:1)
+              height: cardDimensions.cardWidth,
               backgroundColor: "transparent",
-              borderRadius: cardDimensions.isList ? 12 : 24,
+              borderRadius: 16,
               borderWidth: 1.5,
               borderColor: "#D4D4D8",
               borderStyle: "dashed",
               justifyContent: "center",
               alignItems: "center",
-              marginBottom: cardDimensions.isList ? 0 : 0, // Removed artificial row inflation
-              ...(cardDimensions.isList
-                ? {
-                  flexDirection: "row",
-                  width: "100%",
-                  justifyContent: "center",
-                  paddingHorizontal: 16,
-                  marginTop: 0,
-                }
-                : {
-                  marginTop: 0,
-                }),
             },
           ]}
           onPress={() =>
@@ -1369,8 +1351,6 @@ export default function HomeScreen({ navigation }) {
             style={{
               justifyContent: "center",
               alignItems: "center",
-              marginBottom: cardDimensions.isList ? 0 : 0,
-              marginRight: cardDimensions.isList ? 12 : 0,
             }}
           >
             <Ionicons name="add" size={28} color="#A1A1AA" />
@@ -1389,6 +1369,7 @@ export default function HomeScreen({ navigation }) {
           index={index}
           onUpdateTitle={handleUpdateCategoryTitle}
           onInteract={handleCategoryInteraction}
+          onEditDetails={navigateToCategoryDetail}
           renderItemCard={renderItemCard}
           renderAddCard={renderAddCard}
           isCollapsed={collapsedCategories.has(category.id)}
@@ -1404,6 +1385,7 @@ export default function HomeScreen({ navigation }) {
     [
       handleUpdateCategoryTitle,
       handleCategoryInteraction,
+      navigateToCategoryDetail,
       renderItemCard,
       renderAddCard,
       collapsedCategories,
@@ -1526,28 +1508,12 @@ export default function HomeScreen({ navigation }) {
                 />
               </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() => setCardSize("list")}
-                style={{
-                  width: 34,
-                  height: 34,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 1,
-                  marginLeft: 2,
-                  paddingTop: 1,
-                }}
-              >
-                <Ionicons
-                  name={cardSize === "list" ? "archive" : "archive-outline"}
-                  size={15}
-                  color={cardSize === "list" ? "#007AFF" : "#8E8E93"}
-                />
-              </TouchableOpacity>
+
             </View>
 
             {/* Search Button */}
             <TouchableOpacity
+              onPress={() => setSearchVisible(true)}
               style={{
                 width: 36,
                 height: 36,
@@ -1566,8 +1532,29 @@ export default function HomeScreen({ navigation }) {
                 name="search"
                 size={22}
                 color="#1C1C1E"
-                style={{ marginLeft: 1, marginBottom: 1 }} // Nudge up and right for visual center
+                style={{ marginLeft: 1, marginBottom: 1 }}
               />
+            </TouchableOpacity>
+
+            {/* Settings Button → Profile */}
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Profile")}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: "#FFF",
+                justifyContent: "center",
+                alignItems: "center",
+                marginLeft: 8,
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.05,
+                shadowRadius: 4,
+                elevation: 1,
+              }}
+            >
+              <Ionicons name="settings-outline" size={20} color="#1C1C1E" />
             </TouchableOpacity>
           </View>
         </View>
@@ -1677,11 +1664,11 @@ export default function HomeScreen({ navigation }) {
             <FlatList
               data={getFlatItems}
               keyExtractor={(item) => item.id}
-              numColumns={2}
+              numColumns={3}
               columnWrapperStyle={{
                 justifyContent: "space-between",
                 paddingHorizontal: 20,
-                marginBottom: 10,
+                marginBottom: 8,
               }}
               contentContainerStyle={{ paddingBottom: 120, paddingTop: 8 }}
               showsVerticalScrollIndicator={false}
@@ -1840,12 +1827,7 @@ export default function HomeScreen({ navigation }) {
               { top: menuState.y + 10, right: 40 },
             ]}
           >
-            <TouchableOpacity
-              style={styles.menuOption}
-              onPress={() => handleMenuAction("editDetails")}
-            >
-              <Text style={styles.menuOptionText}>编辑详情</Text>
-            </TouchableOpacity>
+
             <TouchableOpacity
               style={styles.menuOption}
               onPress={() => handleMenuAction("addSubColumn")}
@@ -1871,6 +1853,18 @@ export default function HomeScreen({ navigation }) {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <SubCategoryManagerModal
+        visible={!!managerCategory}
+        category={managerCategory}
+        onClose={() => setManagerCategory(null)}
+        onAddSubCategory={handleSubCategoryAdd}
+        onDeleteSubCategory={handleSubCategoryDelete}
+        onReorder={handleSubCategoryReorder}
+        onRenameSubCategory={handleSubCategoryRename}
+        onDeleteCategory={handleDeleteCategory}
+        onStackItems={(catId) => openStackModal(catId)}
+      />
 
       <Modal
         visible={isMoveModalVisible}
@@ -1967,6 +1961,24 @@ export default function HomeScreen({ navigation }) {
           </Animated.View>
         </View>
       )}
+      {/* Search Overlay */}
+      <SearchOverlay
+        visible={searchVisible}
+        onClose={() => setSearchVisible(false)}
+        data={getFlatItems}
+        filterFn={(item, query) => {
+          const q = query.toLowerCase();
+          return item.title?.toLowerCase().includes(q);
+        }}
+        renderItem={({ item }) => renderItemCard(item, item.parentCategoryId)}
+        placeholder="搜索实体..."
+        keyExtractor={(item) => item.id}
+        numColumns={3}
+        columnWrapperStyle={{
+          justifyContent: "space-between",
+          paddingHorizontal: 8,
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -2449,22 +2461,5 @@ const styles = StyleSheet.create({
   },
   drawerCloseBtn: {
     padding: 8,
-  },
-  listContainer: {
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    marginHorizontal: 20,
-    marginVertical: 4,
-    paddingVertical: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  listDivider: {
-    height: 1,
-    backgroundColor: "#F0F0F0",
-    marginLeft: 60, // Indent past image
   },
 });

@@ -1,45 +1,218 @@
+/**
+ * ActionWeekView.js
+ * 
+ * 行动周视图 - 仿苹果日历风格的周时间表视图
+ * 与 ActionCalendarView（日视图）保持一致的设计语言
+ * 
+ * ⚠️ 事件拖动架构说明（与日视图一致，勿误改）：
+ * WeekEventBlock 使用 View + PanResponder（非 Pressable / TouchableOpacity）
+ * - 同一触摸序列完成：长按检测 → 拖动追踪 → 保存
+ * - onPanResponderTerminationRequest 与 ScrollView 协商
+ * - 长按前允许 ScrollView 接管（滚动），长按后拒绝（拖动）
+ */
 
-import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions, Animated, Easing } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { format, addDays, startOfWeek } from 'date-fns';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
+import { View, Text, ScrollView, PanResponder, StyleSheet, Dimensions } from 'react-native';
+import { format, addDays } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
+import * as Haptics from 'expo-haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const HOUR_HEIGHT = 60;
-const TIME_LABEL_WIDTH = 50;
-const HEADER_HEIGHT = 50;
-const COLUMN_WIDTH = (SCREEN_WIDTH - TIME_LABEL_WIDTH) / 3.5; // Show ~3.5 days
 
-const ActionWeekView = ({ actions, habitLogs, onActionPress, currentDate }) => {
-    const scrollViewRef = useRef(null);
-    const headerScrollViewRef = useRef(null);
-    const [weekStart, setWeekStart] = useState(startOfWeek(currentDate || new Date(), { weekStartsOn: 1 }));
+// 布局常量
+const HOUR_HEIGHT = 50;                    // 每小时高度（与日视图 DEFAULT_HOUR_HEIGHT 对齐）
+const TIME_LABEL_WIDTH = 44;               // 时间标签宽度（精简版）
+const HEADER_HEIGHT = 56;                  // 日期头部高度
+const COLUMN_GAP = 1;                      // 列间距（使用分隔线）
+const DAYS_TO_SHOW = 3;                    // 显示3天（昨/今/明）
+const COLUMN_WIDTH = (SCREEN_WIDTH - TIME_LABEL_WIDTH - 16) / 3; // 3列平铺，无需横滑
 
-    // Generate week days
-    const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+// 颜色常量 - 与日视图统一
+const COLORS = {
+    gridLine: '#F0F0F5',
+    gridLineHalf: '#F8F8FA',
+    currentTimeLine: '#FF3B30',
+    eventDefault: '#007AFF',
+    text: '#1C1C1E',
+    textSecondary: '#8E8E93',
+    background: '#FFFFFF',
+    todayBg: '#007AFF',
+    headerBg: '#FAFAFA',
+};
 
-    // Filter actions for each day
-    // Note: We need a helper to filter actions for each specific day of the week
-    // Since 'actions' prop here might be all plans, or already filtered?
-    // The previous design filtered actions in ScheduleView for 'today'.
-    // We need 'all plans' to filter for the week.
-    // Assuming 'actions' passed here are ALL active plans.
+// 24小时固定数组（模块级，避免每次渲染重建）
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-    const getActionsForDay = (date) => {
-        // 过滤指定日期需要显示的行动
-        // 只显示已安排时间的行动（有 start_time 和 end_time）
+// 工具函数
+const timeToMinutes = (time) => {
+    if (!time) return 0;
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + (m || 0);
+};
+
+const minutesToTimeStr = (totalMinutes) => {
+    const clamped = Math.max(0, Math.min(1439, totalMinutes));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+};
+
+const snapTo15 = (totalMinutes) => Math.round(totalMinutes / 15) * 15;
+
+/**
+ * 周视图事件块 - 使用 View + PanResponder
+ * 
+ * ⚠️ 关键交互逻辑（勿误改）：
+ * 与 ActionCalendarView 的 EventBlock 完全一致的 PanResponder 架构：
+ * - 触摸开始 → 声称响应者 → 启动 400ms 长按计时器
+ * - 400ms 内移动 >10px → onPanResponderTerminationRequest: true → ScrollView 接管滚动
+ * - 400ms 到 → haptic + 进入拖动 → onPanResponderTerminationRequest: false → 拒绝 ScrollView
+ * - 快速释放无移动 → tap → onPress
+ */
+const WeekEventBlock = ({ action, onPress, onDragBegin, onDragMove, onDragEnd, isDragging }) => {
+    const startMin = timeToMinutes(action.start_time);
+    const endMin = timeToMinutes(action.end_time);
+    const duration = endMin - startMin;
+
+    const top = (startMin / 60) * HOUR_HEIGHT;
+    const height = Math.max((duration / 60) * HOUR_HEIGHT, 28);
+    const eventColor = action.custom_color || COLORS.eventDefault;
+    const isCompact = height < 40;
+
+    // 所有拖拽状态用 ref，避免闭包陷阱
+    const isDraggingRef = useRef(false);
+    const longPressTimerRef = useRef(null);
+    const onPressRef = useRef(onPress);
+    onPressRef.current = onPress;
+    const onDragBeginRef = useRef(onDragBegin);
+    onDragBeginRef.current = onDragBegin;
+    const onDragMoveRef = useRef(onDragMove);
+    onDragMoveRef.current = onDragMove;
+    const onDragEndRef = useRef(onDragEnd);
+    onDragEndRef.current = onDragEnd;
+    const actionRef = useRef(action);
+    actionRef.current = action;
+
+    const panResponder = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+
+            onPanResponderGrant: () => {
+                isDraggingRef.current = false;
+                longPressTimerRef.current = setTimeout(() => {
+                    isDraggingRef.current = true;
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    if (onDragBeginRef.current) onDragBeginRef.current(actionRef.current);
+                }, 400);
+            },
+
+            onPanResponderMove: (_, gs) => {
+                if (!isDraggingRef.current) {
+                    if (Math.abs(gs.dy) > 10 || Math.abs(gs.dx) > 10) {
+                        clearTimeout(longPressTimerRef.current);
+                        longPressTimerRef.current = null;
+                    }
+                } else {
+                    if (onDragMoveRef.current) onDragMoveRef.current(actionRef.current, gs.dy);
+                }
+            },
+
+            onPanResponderRelease: (_, gs) => {
+                clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = null;
+
+                if (isDraggingRef.current) {
+                    isDraggingRef.current = false;
+                    if (onDragEndRef.current) onDragEndRef.current();
+                } else {
+                    if (Math.abs(gs.dx) < 10 && Math.abs(gs.dy) < 10) {
+                        if (onPressRef.current) onPressRef.current(actionRef.current);
+                    }
+                }
+            },
+
+            // 关键！长按前允许 ScrollView 接管（滚动），长按后拒绝（拖动中）
+            onPanResponderTerminationRequest: () => !isDraggingRef.current,
+
+            onPanResponderTerminate: () => {
+                clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = null;
+                if (isDraggingRef.current) {
+                    isDraggingRef.current = false;
+                    if (onDragEndRef.current) onDragEndRef.current();
+                }
+            },
+        })
+    ).current;
+
+    return (
+        <View
+            {...panResponder.panHandlers}
+            style={[
+                styles.eventBlock,
+                {
+                    top,
+                    height,
+                    backgroundColor: eventColor + '18',
+                    borderLeftColor: eventColor,
+                },
+                isDragging && { opacity: 0.3 },
+            ]}
+        >
+            <Text
+                style={[styles.eventTitle, { color: eventColor }]}
+                numberOfLines={isCompact ? 1 : 2}
+            >
+                {action.title}
+            </Text>
+            {!isCompact && (
+                <Text style={[styles.eventTime, { color: eventColor + '99' }]}>
+                    {action.start_time} - {action.end_time}
+                </Text>
+            )}
+        </View>
+    );
+};
+
+const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate }) => {
+    const bodyScrollRef = useRef(null);
+    const [weekStart, setWeekStart] = useState(addDays(currentDate || new Date(), -1)); // 从昨天开始，显示昨/今/明
+
+    // ===================== 拖动状态 =====================
+    const [draggingEvent, setDraggingEvent] = useState(null);
+    const draggingEventRef = useRef(null);
+    const [verticalScrollEnabled, setVerticalScrollEnabled] = useState(true);
+
+    // onEventTimeUpdate 的 ref 镜像
+    const onEventTimeUpdateRef = useRef(onEventTimeUpdate);
+    onEventTimeUpdateRef.current = onEventTimeUpdate;
+
+    // 生成3天日期
+    const weekDays = useMemo(() =>
+        Array.from({ length: DAYS_TO_SHOW }, (_, i) => addDays(weekStart, i)),
+        [weekStart]
+    );
+
+    // 自动滚动到当前时间
+    useEffect(() => {
+        const now = new Date();
+        const currentMinutes = now.getHours() * 60 + now.getMinutes();
+        const currentY = (currentMinutes / 60) * HOUR_HEIGHT;
+        const VISIBLE_HEIGHT = 400;
+        const scrollTo = Math.max(0, currentY - (VISIBLE_HEIGHT / 2));
+        setTimeout(() => {
+            bodyScrollRef.current?.scrollTo({ y: scrollTo, animated: false });
+        }, 100);
+    }, []);
+
+    // 过滤指定日期的行动
+    const getActionsForDay = useCallback((date) => {
         if (!actions) return [];
-
-        const dateStr = format(date, 'yyyy-MM-dd');
-        const dayOfWeek = date.getDay(); // 0-6 (周日=0)
+        const dayOfWeek = date.getDay();
 
         return actions.filter(p => {
-            // 只显示行动类型 (habit)
             if (p.type !== 'habit') return false;
-            // 必须有时间安排才能在日历中显示
             if (!p.start_time || !p.end_time) return false;
-            // 排除已完成的
             if (p.status === 'done') return false;
 
             // 检查日期范围
@@ -47,7 +220,6 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, currentDate }) => {
             start.setHours(0, 0, 0, 0);
             const checkDate = new Date(date);
             checkDate.setHours(0, 0, 0, 0);
-
             if (checkDate < start) return false;
 
             if (p.end_date) {
@@ -56,7 +228,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, currentDate }) => {
                 if (checkDate > end) return false;
             }
 
-            // 检查重复频率
+            // 频率判断
             const type = p.frequency_type || 'daily';
             if (type === 'daily') return true;
             if (type === 'weekly') {
@@ -71,232 +243,384 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, currentDate }) => {
             }
             return true;
         });
-    };
+    }, [actions]);
 
-    // Calculate position for an action
-    const getPosition = (time) => {
-        if (!time) return 0;
-        const [h, m] = time.split(':').map(Number);
-        return (h + m / 60) * HOUR_HEIGHT;
-    };
+    // 判断是否是今天
+    const isSameDay = useCallback((d1, d2) => {
+        return d1.getDate() === d2.getDate() &&
+            d1.getMonth() === d2.getMonth() &&
+            d1.getFullYear() === d2.getFullYear();
+    }, []);
 
-    // Render Event Block
-    const renderEvent = (action, dayIndex) => {
-        const top = getPosition(action.start_time);
-        const bottom = getPosition(action.end_time);
-        const height = Math.max(bottom - top, 30);
-
-        return (
-            <TouchableOpacity
-                key={action.id}
-                style={[
-                    styles.eventBlock,
-                    {
-                        top,
-                        height,
-                        backgroundColor: (action.color || '#007AFF') + '20',
-                        borderLeftColor: action.color || '#007AFF'
-                    }
-                ]}
-                onPress={() => onActionPress(action)}
-            >
-                <Text style={styles.eventTitle} numberOfLines={1}>{action.title}</Text>
-            </TouchableOpacity>
-        );
-    };
-
-    // Current Time Line
+    // 当前时间线
     const CurrentTimeLine = () => {
         const now = new Date();
         const minutes = now.getHours() * 60 + now.getMinutes();
         const top = (minutes / 60) * HOUR_HEIGHT;
         return (
-            <View style={[styles.currentTimeLine, { top }]} />
+            <View style={[styles.currentTimeLine, { top: top - 5 }]} pointerEvents="none">
+                <View style={styles.currentTimeCircle} />
+                <View style={styles.currentTimeBar} />
+            </View>
         );
     };
 
+    // ===================== 事件拖动系统 =====================
+    const handleEventDragBegin = useCallback((action) => {
+        const startMin = timeToMinutes(action.start_time);
+        const endMin = timeToMinutes(action.end_time);
+        const dragData = {
+            action,
+            startMinutes: startMin,
+            endMinutes: endMin,
+            duration: endMin - startMin,
+        };
+        draggingEventRef.current = dragData;
+        setDraggingEvent(dragData);
+        setVerticalScrollEnabled(false);
+    }, []);
+
+    const handleEventDragMove = useCallback((action, dy) => {
+        if (!draggingEventRef.current) return;
+        const deltaMinutes = (dy / HOUR_HEIGHT) * 60;
+        const originalStart = timeToMinutes(draggingEventRef.current.action.start_time);
+        const newStart = snapTo15(originalStart + deltaMinutes);
+        const dur = draggingEventRef.current.duration;
+        const clampedStart = Math.max(0, Math.min(1440 - dur, newStart));
+        const newData = {
+            ...draggingEventRef.current,
+            startMinutes: clampedStart,
+            endMinutes: clampedStart + dur,
+        };
+        draggingEventRef.current = newData;
+        setDraggingEvent({ ...newData });
+    }, []);
+
+    const handleEventDragEnd = useCallback(() => {
+        if (!draggingEventRef.current) {
+            setVerticalScrollEnabled(true);
+            return;
+        }
+        const evData = draggingEventRef.current;
+        const action = evData.action;
+        const oldStartStr = action.start_time;
+        const newStartStr = minutesToTimeStr(evData.startMinutes);
+        const newEndStr = minutesToTimeStr(evData.endMinutes);
+        draggingEventRef.current = null;
+        setDraggingEvent(null);
+        setVerticalScrollEnabled(true);
+        if (oldStartStr !== newStartStr && onEventTimeUpdateRef.current) {
+            onEventTimeUpdateRef.current(action, newStartStr, newEndStr);
+        }
+    }, []);
+
     return (
         <View style={styles.container}>
-            {/* Header: Days */}
+            {/* 日期头部（固定） */}
             <View style={styles.headerContainer}>
-                <View style={{ width: TIME_LABEL_WIDTH }} />
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    ref={headerScrollViewRef}
-                    scrollEventThrottle={16}
-                    scrollEnabled={false} // Controlled by main scroll? Or sync?
-                // Currently let's sync them or just put header inside main if simplest
-                >
-                    {weekDays.map((day, i) => (
-                        <View key={i} style={[styles.headerCell, { width: COLUMN_WIDTH }]}>
-                            <Text style={styles.headerDayText}>{format(day, 'EEE', { locale: zhCN })}</Text>
-                            <View style={[
-                                styles.headerDateCircle,
-                                isSameDay(day, new Date()) && styles.headerDateCircleActive
-                            ]}>
+                {/* 左侧占位 */}
+                <View style={styles.headerTimeSlot} />
+                {/* 日期列头 - 3列平铺无需滚动 */}
+                <View style={styles.headerDaysRow}>
+                    {weekDays.map((day, i) => {
+                        const isToday = isSameDay(day, new Date());
+                        return (
+                            <View key={i} style={[styles.headerCell, { width: COLUMN_WIDTH }]}>
                                 <Text style={[
-                                    styles.headerDateText,
-                                    isSameDay(day, new Date()) && styles.headerDateTextActive
-                                ]}>{format(day, 'd')}</Text>
+                                    styles.headerDayText,
+                                    isToday && { color: COLORS.todayBg }
+                                ]}>
+                                    {format(day, 'EEE', { locale: zhCN })}
+                                </Text>
+                                <View style={[
+                                    styles.headerDateCircle,
+                                    isToday && styles.headerDateCircleActive
+                                ]}>
+                                    <Text style={[
+                                        styles.headerDateText,
+                                        isToday && styles.headerDateTextActive
+                                    ]}>
+                                        {format(day, 'd')}
+                                    </Text>
+                                </View>
                             </View>
-                        </View>
-                    ))}
-                </ScrollView>
+                        );
+                    })}
+                </View>
             </View>
 
-            {/* Body: Time + Grid */}
+            {/* 分隔线 */}
+            <View style={styles.headerDivider} />
+
+            {/* 时间网格主体 */}
             <ScrollView
+                ref={bodyScrollRef}
                 style={styles.bodyScrollView}
-                ref={scrollViewRef}
                 showsVerticalScrollIndicator={false}
+                scrollEnabled={verticalScrollEnabled}
             >
                 <View style={styles.bodyContainer}>
-                    {/* Time Labels */}
+                    {/* 时间标签列 */}
                     <View style={styles.timeLabelColumn}>
-                        {Array.from({ length: 24 }).map((_, h) => (
-                            <View key={h} style={styles.timeLabelCell}>
-                                <Text style={styles.timeLabelText}>{h.toString().padStart(2, '0')}:00</Text>
+                        {HOURS.map(h => (
+                            <View key={h} style={[styles.timeLabelCell, { height: HOUR_HEIGHT }]}>
+                                <Text style={styles.timeLabelText}>
+                                    {h.toString().padStart(2, '0')}:00
+                                </Text>
                             </View>
                         ))}
                     </View>
 
-                    {/* Grid Columns */}
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        onScroll={Animated.event(
-                            [{ nativeEvent: { contentOffset: { x: new Animated.Value(0) } } }],
-                            {
-                                useNativeDriver: false, listener: (e) => {
-                                    headerScrollViewRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
-                                }
-                            }
-                        )}
-                        scrollEventThrottle={16}
-                    >
+                    {/* 日列网格 - 3列平铺无需横向滚动 */}
+                    <View style={styles.daysGridRow}>
                         {weekDays.map((day, dayIdx) => {
                             const dayActions = getActionsForDay(day);
+                            const isToday = isSameDay(day, new Date());
                             return (
                                 <View key={dayIdx} style={[styles.dayColumn, { width: COLUMN_WIDTH }]}>
-                                    {/* Grid Lines */}
-                                    {Array.from({ length: 24 }).map((_, h) => (
-                                        <View key={h} style={styles.gridCell} />
+                                    {/* 整点网格线 */}
+                                    {HOURS.map(h => (
+                                        <View
+                                            key={h}
+                                            style={[styles.gridLine, { top: h * HOUR_HEIGHT }]}
+                                        />
+                                    ))}
+                                    {/* 半点网格线 */}
+                                    {HOURS.map(h => (
+                                        <View
+                                            key={`half-${h}`}
+                                            style={[styles.gridLineHalf, { top: h * HOUR_HEIGHT + HOUR_HEIGHT / 2 }]}
+                                        />
                                     ))}
 
-                                    {/* Events */}
-                                    {dayActions.map(action => renderEvent(action, dayIdx))}
+                                    {/* 今日列高亮背景 */}
+                                    {isToday && <View style={styles.todayColumnBg} />}
 
-                                    {/* Current Time Line (Only if today) */}
-                                    {isSameDay(day, new Date()) && <CurrentTimeLine />}
+                                    {/* 事件块 */}
+                                    {dayActions.map(action => (
+                                        <WeekEventBlock
+                                            key={action.id}
+                                            action={action}
+                                            onPress={onActionPress}
+                                            onDragBegin={handleEventDragBegin}
+                                            onDragMove={handleEventDragMove}
+                                            onDragEnd={handleEventDragEnd}
+                                            isDragging={draggingEvent && draggingEvent.action.id === action.id}
+                                        />
+                                    ))}
+
+                                    {/* 正在拖动的事件投影（目标位置） */}
+                                    {draggingEvent && dayActions.some(a => a.id === draggingEvent.action.id) && (
+                                        <View
+                                            style={{
+                                                position: 'absolute',
+                                                top: (draggingEvent.startMinutes / 60) * HOUR_HEIGHT,
+                                                height: Math.max((draggingEvent.duration / 60) * HOUR_HEIGHT, 28),
+                                                left: 2,
+                                                right: 2,
+                                                backgroundColor: (draggingEvent.action.custom_color || COLORS.eventDefault) + '40',
+                                                borderLeftWidth: 3,
+                                                borderLeftColor: draggingEvent.action.custom_color || COLORS.eventDefault,
+                                                borderRadius: 6,
+                                                paddingHorizontal: 4,
+                                                paddingVertical: 2,
+                                                zIndex: 200,
+                                                shadowColor: '#000',
+                                                shadowOffset: { width: 0, height: 4 },
+                                                shadowOpacity: 0.15,
+                                                shadowRadius: 5,
+                                                elevation: 5,
+                                            }}
+                                            pointerEvents="none"
+                                        >
+                                            <Text style={{ fontSize: 10, fontWeight: '600', color: draggingEvent.action.custom_color || COLORS.eventDefault }}>
+                                                {draggingEvent.action.title}
+                                            </Text>
+                                            <Text style={{ fontSize: 8, color: draggingEvent.action.custom_color || COLORS.eventDefault, marginTop: 1 }}>
+                                                {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
+                                            </Text>
+                                        </View>
+                                    )}
+
+                                    {/* 当前时间线（仅今天列） */}
+                                    {isToday && <CurrentTimeLine />}
                                 </View>
                             );
                         })}
-                    </ScrollView>
+                    </View>
                 </View>
             </ScrollView>
         </View>
     );
 };
 
-const isSameDay = (d1, d2) => {
-    return d1.getDate() === d2.getDate() &&
-        d1.getMonth() === d2.getMonth() &&
-        d1.getFullYear() === d2.getFullYear();
-};
-
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#fff',
+        backgroundColor: COLORS.background,
     },
+
+    // ---- 日期头部 ----
     headerContainer: {
         flexDirection: 'row',
         height: HEADER_HEIGHT,
-        backgroundColor: '#fff',
-        zIndex: 10,
+        backgroundColor: COLORS.background,
+        alignItems: 'center',
+    },
+    headerTimeSlot: {
+        width: TIME_LABEL_WIDTH,
+    },
+    headerDaysRow: {
+        flexDirection: 'row',
+        flex: 1,
     },
     headerCell: {
         justifyContent: 'center',
         alignItems: 'center',
-        height: HEADER_HEIGHT,
+        paddingVertical: 4,
     },
     headerDayText: {
-        fontSize: 12,
-        color: '#999',
-        marginBottom: 2,
+        fontSize: 11,
+        fontWeight: '500',
+        color: COLORS.textSecondary,
+        marginBottom: 4,
+        letterSpacing: 0.2,
     },
     headerDateCircle: {
-        width: 24,
-        height: 24,
-        borderRadius: 12,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
         justifyContent: 'center',
         alignItems: 'center',
     },
     headerDateCircleActive: {
-        backgroundColor: '#007AFF',
+        backgroundColor: COLORS.todayBg,
     },
     headerDateText: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '600',
-        color: '#333',
+        color: COLORS.text,
+        fontFamily: 'NotoSansSC_400Regular',
     },
     headerDateTextActive: {
-        color: '#fff',
+        color: '#FFFFFF',
+        fontWeight: '700',
     },
+    headerDivider: {
+        height: 0.5,
+        backgroundColor: COLORS.gridLine,
+        marginLeft: TIME_LABEL_WIDTH,
+    },
+
+    // ---- 主体 ----
     bodyScrollView: {
         flex: 1,
     },
     bodyContainer: {
         flexDirection: 'row',
     },
+    daysGridRow: {
+        flexDirection: 'row',
+        flex: 1,
+    },
+
+    // ---- 时间标签列 ----
     timeLabelColumn: {
         width: TIME_LABEL_WIDTH,
-        backgroundColor: '#fafafa',
+        backgroundColor: COLORS.background,
     },
     timeLabelCell: {
-        height: HOUR_HEIGHT,
-        justifyContent: 'flex-start', // Align to top line
-        alignItems: 'center',
-        paddingTop: 0, // Align with grid line? Usually label is centered on line or above line
-        // Standard: Label is centered on the line (top: -10).
-        // Here simplified: Top of cell.
+        justifyContent: 'flex-start',
+        alignItems: 'flex-end',
+        paddingRight: 8,
     },
     timeLabelText: {
         fontSize: 10,
-        color: '#999',
-        transform: [{ translateY: -6 }], // Move up to align with line
-        backgroundColor: '#fafafa',
+        fontWeight: '500',
+        color: COLORS.textSecondary,
+        marginTop: -6, // 对齐到网格线
+        fontFamily: 'NotoSansSC_400Regular',
     },
+
+    // ---- 日列 ----
     dayColumn: {
         position: 'relative',
+        height: 24 * HOUR_HEIGHT,
+        borderRightWidth: 0.5,
+        borderRightColor: COLORS.gridLine,
     },
-    gridCell: {
-        height: HOUR_HEIGHT,
-        borderBottomWidth: 1,
-        borderBottomColor: '#f5f5f5',
+    gridLine: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        height: 0.5,
+        backgroundColor: COLORS.gridLine,
     },
+    gridLineHalf: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        height: 0.5,
+        backgroundColor: COLORS.gridLineHalf,
+    },
+    todayColumnBg: {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        backgroundColor: 'rgba(0, 122, 255, 0.03)',
+    },
+
+    // ---- 事件块（与日视图一致） ----
     eventBlock: {
         position: 'absolute',
-        left: 2,
-        right: 2,
-        borderRadius: 4,
-        padding: 2,
+        left: 3,
+        right: 3,
+        borderRadius: 6,
         borderLeftWidth: 3,
+        paddingHorizontal: 6,
+        paddingVertical: 4,
         overflow: 'hidden',
+        zIndex: 10,
     },
     eventTitle: {
-        fontSize: 10,
-        color: '#333',
-        fontWeight: '600',
+        fontSize: 11,
+        fontWeight: '700',
+        letterSpacing: -0.2,
     },
+    eventTime: {
+        fontSize: 9,
+        marginTop: 2,
+        fontFamily: 'NotoSansSC_400Regular',
+    },
+
+    // ---- 当前时间线（与日视图一致） ----
     currentTimeLine: {
         position: 'absolute',
         left: 0,
         right: 0,
+        height: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        zIndex: 100,
+    },
+    currentTimeCircle: {
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: COLORS.currentTimeLine,
+        marginLeft: -5,
+        shadowColor: COLORS.currentTimeLine,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.5,
+        shadowRadius: 3,
+        elevation: 3,
+    },
+    currentTimeBar: {
+        flex: 1,
         height: 2,
-        backgroundColor: 'red',
-        zIndex: 10,
+        backgroundColor: COLORS.currentTimeLine,
     },
 });
 

@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   StatusBar,
   Image,
   FlatList,
@@ -22,6 +21,7 @@ import {
   RefreshControl,
   ActionSheetIOS,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
   PinchGestureHandler,
@@ -90,6 +90,7 @@ import TaskItem from "@shared/components/shared/TaskItem";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import MilestoneAddModal from "@features/Schedule/components/MilestoneAddModal";
 import ContextPicker from "@shared/components/shared/ContextPicker";
+import SearchOverlay from "@shared/components/ui/SearchOverlay";
 
 import {
   SOUL_COLORS,
@@ -241,6 +242,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   // Selection Mode State
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
+  const [searchVisible, setSearchVisible] = useState(false);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -360,10 +362,8 @@ export default function ThoughtsScreen({ navigation, route }) {
   const {
     plans,
     habitLogs,
-    goalMilestones,
     loadPlans,
     loadHabitLogs,
-    loadGoalMilestones,
   } = scheduleData; // Destructure for usages in Modals/Effects if needed
 
   // Aggregate logs for Global Heatmap (Soul Palette Version)
@@ -484,7 +484,6 @@ export default function ThoughtsScreen({ navigation, route }) {
       loadThoughts();
       loadPlans();
       loadHabitLogs();
-      loadGoalMilestones();
     });
     return unsubscribe;
   }, [
@@ -493,7 +492,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadThoughts,
     loadPlans,
     loadHabitLogs,
-    loadGoalMilestones,
   ]);
 
   // 当行动详情模态框打开时，加载该行动关联的实体
@@ -625,15 +623,43 @@ export default function ThoughtsScreen({ navigation, route }) {
   };
 
   const handleAddThought = () => {
-    // Use the unified BioDetail screen for creating new thoughts
+    const pile = route.params?.pile;
+    if (pile) {
+      // Inside a pile: create thought inline via prompt
+      Alert.prompt(
+        "新想法",
+        null,
+        [
+          { text: "取消", style: "cancel" },
+          {
+            text: "创建",
+            onPress: async (text) => {
+              if (!text || !text.trim()) return;
+              const dateStr = new Date().toISOString().split("T")[0];
+              await insertThought(
+                text.trim(),
+                "",
+                dateStr,
+                [],
+                "seed",
+                "thought",
+                pile.id, // parent_id = pile
+              );
+              loadThoughts();
+            },
+          },
+        ],
+        "plain-text",
+      );
+      return;
+    }
+    // Root level: navigate to BioDetail for full editor
     navigation.navigate("BioDetail", {
-      bioItem: null, // New item
+      bioItem: null,
       onSave: async (newItem) => {
-        // 使用 handleSaveFromDetail 统一处理保存逻辑
-        // 传入 null ID 触发创建逻辑
         await handleSaveFromDetail({ ...newItem, id: null });
       },
-      onDelete: null, // New item cannot be deleted immediately
+      onDelete: null,
     });
   };
 
@@ -1835,7 +1861,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             )}
             <Text
               style={{
-                fontSize: 36,
+                fontSize: currentPile ? 22 : 36,
                 fontFamily: "NotoSerifSC_700Bold",
                 color: "#1C1C1E",
                 letterSpacing: -0.5,
@@ -2088,29 +2114,59 @@ export default function ThoughtsScreen({ navigation, route }) {
                   })()}
               </View>
             ) : (
-              <TouchableOpacity
-                onPress={handleAddThought}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  backgroundColor: "#FFF",
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.05,
-                  shadowRadius: 6,
-                  elevation: 2,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons
-                  name="add"
-                  size={24}
-                  color="#1C1C1E"
-                  style={{ marginLeft: 1, marginBottom: 1 }}
-                />
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                {/* Search Button — hide inside pile */}
+                {!currentPile && (
+                  <TouchableOpacity
+                    onPress={() => setSearchVisible(true)}
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      backgroundColor: "#FFF",
+                      shadowColor: "#000",
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.05,
+                      shadowRadius: 6,
+                      elevation: 2,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 10,
+                    }}
+                  >
+                    <Ionicons
+                      name="search"
+                      size={22}
+                      color="#1C1C1E"
+                      style={{ marginLeft: 1, marginBottom: 1 }}
+                    />
+                  </TouchableOpacity>
+                )}
+                {/* Add Button */}
+                <TouchableOpacity
+                  onPress={handleAddThought}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: "#FFF",
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.05,
+                    shadowRadius: 6,
+                    elevation: 2,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Ionicons
+                    name="add"
+                    size={24}
+                    color="#1C1C1E"
+                    style={{ marginLeft: 1, marginBottom: 1 }}
+                  />
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         </View>
@@ -2325,6 +2381,27 @@ export default function ThoughtsScreen({ navigation, route }) {
         }}
         currentPileId={route.params?.pile?.id || null}
         excludeIds={Array.from(selectedThoughtIds)}
+      />
+      {/* Search Overlay */}
+      <SearchOverlay
+        visible={searchVisible}
+        onClose={() => setSearchVisible(false)}
+        data={thoughts}
+        filterFn={(item, query) => {
+          const q = query.toLowerCase();
+          return (
+            item.title?.toLowerCase().includes(q) ||
+            item.content?.toLowerCase().includes(q)
+          );
+        }}
+        renderItem={({ item }) => renderThoughtOrPile(item)}
+        placeholder="搜索想法..."
+        keyExtractor={(item) => item.id}
+        numColumns={2}
+        columnWrapperStyle={{
+          justifyContent: "space-between",
+          paddingHorizontal: 8,
+        }}
       />
     </SafeAreaView>
   );

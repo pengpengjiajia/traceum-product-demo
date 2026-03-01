@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   StatusBar,
   Image,
   FlatList,
@@ -21,6 +20,7 @@ import {
   InteractionManager,
   RefreshControl,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import {
   PinchGestureHandler,
@@ -31,6 +31,7 @@ import {
 } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import SearchOverlay from "@shared/components/ui/SearchOverlay";
 
 import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
@@ -152,7 +153,9 @@ export default function ScheduleScreen({ navigation }) {
   const insets = useSafeAreaInsets();
 
   const [currentTab, setCurrentTab] = useState("thought"); // 'schedule' | 'thought'
-  const [scheduleTab, setScheduleTab] = useState("action"); // 'goal' | 'project' | 'action'
+  const [mainView, setMainView] = useState("hierarchy"); // 'hierarchy' | 'action'
+  const [actionSubView, setActionSubView] = useState("calendar"); // 'calendar' | 'week' | 'month'
+  const [searchVisible, setSearchVisible] = useState(false);
   const pagerRef = useRef(null);
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
@@ -163,20 +166,23 @@ export default function ScheduleScreen({ navigation }) {
   const [customAttrTitle, setCustomAttrTitle] = useState("");
   const [customAttrColor, setCustomAttrColor] = useState(
     CUSTOM_PALETTE_OPTIONS[0],
-  ); // Animations
-  const tabSlideAnim = useRef(new Animated.Value(2)).current; // 0=goal, 1=project, 2=action
+  );
+
+  // Header tab animation (2 segments: hierarchy=0, action=1)
+  const tabSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    let toValue = 2; // action
-    if (scheduleTab === "goal") toValue = 0;
-    if (scheduleTab === "project") toValue = 1;
+    const segMap = { hierarchy: 0, action: 1 };
     Animated.spring(tabSlideAnim, {
-      toValue,
+      toValue: segMap[mainView] ?? 0,
       useNativeDriver: true,
       bounciness: 4,
       speed: 12,
     }).start();
-  }, [scheduleTab]);
+  }, [mainView]);
+
+  // The effective view mode passed to ScheduleView
+  const effectiveViewMode = mainView === 'hierarchy' ? 'hierarchy' : actionSubView;
 
   // Item Linking State
   const [isItemPickerVisible, setIsItemPickerVisible] = useState(false);
@@ -302,11 +308,9 @@ export default function ScheduleScreen({ navigation }) {
   const {
     plans,
     habitLogs,
-    goalMilestones,
     loadPlans,
     loadHabitLogs,
-    loadGoalMilestones,
-  } = scheduleData; // Destructure for usages in Modals/Effects if needed
+  } = scheduleData;
 
   // Aggregate logs for Global Heatmap (Soul Palette Version)
   const allHabitLogs = React.useMemo(() => {
@@ -426,7 +430,6 @@ export default function ScheduleScreen({ navigation }) {
       loadThoughts();
       loadPlans();
       loadHabitLogs();
-      loadGoalMilestones();
     });
     return unsubscribe;
   }, [
@@ -435,7 +438,6 @@ export default function ScheduleScreen({ navigation }) {
     loadThoughts,
     loadPlans,
     loadHabitLogs,
-    loadGoalMilestones,
   ]);
 
   // 当行动详情模态框打开时，加载该行动关联的实体
@@ -1521,111 +1523,75 @@ export default function ScheduleScreen({ navigation }) {
             </Text>
           </View>
 
-          {/* Context Switcher segment (Animated & Refined) */}
+          {/* Inline segmented control: 全局 | 行动 */}
           <View
             style={{
               flexDirection: "row",
-              backgroundColor: "#FFF", // White container
+              backgroundColor: "#F2F2F7",
               borderRadius: 20,
               padding: 3,
               marginRight: 12,
               position: "relative",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 6,
-              elevation: 2,
             }}
           >
-            {/* Animated Sliding Pill */}
+            {/* Sliding indicator */}
             <Animated.View
               style={{
                 position: "absolute",
                 left: 3,
                 top: 3,
-                width: 34,
-                height: 34,
-                borderRadius: 17,
-                backgroundColor: "#FFF", // White active pill
+                width: 50,
+                height: 32,
+                borderRadius: 16,
+                backgroundColor: "#FFF",
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.15, // Slightly stronger shadow to separate from white background
+                shadowOpacity: 0.12,
                 shadowRadius: 3,
                 elevation: 3,
                 transform: [
                   {
                     translateX: tabSlideAnim.interpolate({
-                      inputRange: [0, 1, 2],
-                      outputRange: [0, 36, 72], // 34 width + 2 spacing = 36 step
+                      inputRange: [0, 1],
+                      outputRange: [0, 52],
                     }),
                   },
                 ],
               }}
             />
 
-            <TouchableOpacity
-              onPress={() => setScheduleTab("goal")}
-              style={{
-                width: 34,
-                height: 34,
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1,
-              }}
-            >
-              <Ionicons
-                name={scheduleTab === "goal" ? "compass" : "compass-outline"}
-                size={18}
-                color={scheduleTab === "goal" ? "#007AFF" : "#8E8E93"}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setScheduleTab("project")}
-              style={{
-                width: 34,
-                height: 34,
-                alignItems: "center",
-                justifyContent: "center",
-                marginLeft: 2,
-                zIndex: 1,
-                paddingRight: 1, // Visually center the airplane icon (it points top-right)
-                paddingTop: 1,
-              }}
-            >
-              <Ionicons
-                name={
-                  scheduleTab === "project" ? "navigate" : "navigate-outline"
-                }
-                size={16}
-                color={scheduleTab === "project" ? "#007AFF" : "#8E8E93"}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setScheduleTab("action")}
-              style={{
-                width: 34,
-                height: 34,
-                alignItems: "center",
-                justifyContent: "center",
-                marginLeft: 2,
-                zIndex: 1,
-              }}
-            >
-              <Ionicons
-                name={
-                  scheduleTab === "action" ? "footsteps" : "footsteps-outline"
-                }
-                size={18}
-                color={scheduleTab === "action" ? "#007AFF" : "#8E8E93"}
-              />
-            </TouchableOpacity>
+            {[
+              { key: "hierarchy", label: "全局" },
+              { key: "action", label: "行动" },
+            ].map((tab, idx) => (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setMainView(tab.key)}
+                style={{
+                  width: 50,
+                  height: 32,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginLeft: idx === 0 ? 0 : 2,
+                  zIndex: 1,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: mainView === tab.key ? "600" : "400",
+                    color: mainView === tab.key ? "#1C1C1E" : "#8E8E93",
+                  }}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
-          {/* Search Button (Refined) */}
+          {/* Search Button */}
           <TouchableOpacity
-            onPress={() => Alert.alert("提示", "搜索功能开发中...")}
+            onPress={() => setSearchVisible(true)}
             style={{
               width: 40,
               height: 40,
@@ -1644,17 +1610,77 @@ export default function ScheduleScreen({ navigation }) {
               name="search"
               size={22}
               color="#1C1C1E"
-              style={{ marginLeft: 1, marginBottom: 1 }} // Nudge up and right
+              style={{ marginLeft: 1, marginBottom: 1 }}
             />
           </TouchableOpacity>
+
+          {/* Action mode: cycling 日/周/月 button */}
+          {mainView === "action" && (
+              <TouchableOpacity
+                onPress={() => {
+                  const cycle = { calendar: "week", week: "month", month: "calendar" };
+                  setActionSubView(cycle[actionSubView]);
+                }}
+                style={{
+                  height: 40,
+                  paddingHorizontal: 14,
+                  borderRadius: 20,
+                  backgroundColor: "#FFF",
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.05,
+                  shadowRadius: 6,
+                  elevation: 2,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginLeft: 8,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "600", color: "#007AFF" }}>
+                  {{ calendar: "日", week: "周", month: "月" }[actionSubView]}
+                </Text>
+              </TouchableOpacity>
+          )}
+
+          {/* Hierarchy mode: add with type picker */}
+          {mainView === "hierarchy" && (
+            <TouchableOpacity
+              onPress={() => {
+                Alert.alert("新建", "选择要创建的类型", [
+                  { text: "取消", style: "cancel" },
+                  { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
+                  { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
+                  { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
+                ]);
+              }}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: "#FFF",
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.05,
+                shadowRadius: 6,
+                elevation: 2,
+                alignItems: "center",
+                justifyContent: "center",
+                marginLeft: 8,
+              }}
+            >
+              <Ionicons name="add" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
       <View style={{ flex: 1 }}>
         <ScheduleView
-          scheduleTab={scheduleTab}
+          viewMode={effectiveViewMode}
+          actionSubView={actionSubView}
+          onChangeSubView={setActionSubView}
           scheduleData={scheduleData}
-          onOpenCreateHabit={() => handleOpenHabitCreator(null)}
+          onOpenCreateHabit={handleOpenHabitCreator}
           onOpenPlanDetail={handleOpenPlanDetail}
           onCreateAction={handleCreateAction}
           onEventTimeUpdate={handleEventTimeUpdate}
@@ -1815,6 +1841,76 @@ export default function ScheduleScreen({ navigation }) {
             handleOpenHabitCreator(projectId);
           }, 100);
         }}
+      />
+
+      {/* Search Overlay */}
+      <SearchOverlay
+        visible={searchVisible}
+        onClose={() => setSearchVisible(false)}
+        data={plans}
+        filterFn={(item, query) => {
+          const q = query.toLowerCase();
+          return (
+            item.title?.toLowerCase().includes(q) ||
+            item.content?.toLowerCase().includes(q)
+          );
+        }}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            onPress={() => handleOpenPlanDetail(item, item.type)}
+            style={{
+              backgroundColor: "#FFF",
+              borderRadius: 16,
+              padding: 16,
+              marginBottom: 10,
+              marginHorizontal: 4,
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.05,
+              shadowRadius: 6,
+              elevation: 2,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor:
+                    item.type === "goal" ? "#FF9500" :
+                      item.type === "project" ? "#007AFF" :
+                        item.type === "habit" ? "#34C759" : "#8E8E93",
+                  marginRight: 8,
+                }}
+              />
+              <Text style={{ fontSize: 12, color: "#8E8E93" }}>
+                {item.type === "goal" ? "目标" : item.type === "project" ? "项目" : item.type === "habit" ? "行动" : item.type}
+              </Text>
+            </View>
+            <Text
+              style={{
+                fontSize: 16,
+                fontWeight: "600",
+                color: "#1C1C1E",
+                marginBottom: 4,
+              }}
+              numberOfLines={2}
+            >
+              {item.title}
+            </Text>
+            {item.content ? (
+              <Text
+                style={{ fontSize: 13, color: "#8E8E93", lineHeight: 18 }}
+                numberOfLines={2}
+              >
+                {item.content}
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        )}
+        placeholder="搜索目标/项目/行动..."
+        keyExtractor={(item) => item.id}
       />
     </View>
   );

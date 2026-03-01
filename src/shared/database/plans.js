@@ -208,6 +208,36 @@ export const updatePlanTime = async (id, startTime, endTime) => {
   );
 };
 
+// 保存行动的「根」（为什么做这件事）
+export const updatePlanRoot = async (id, rootText, rootThoughtId = null, rootItemId = null) => {
+  try {
+    await db.runAsync(
+      "UPDATE plans SET root_text = ?, root_thought_id = ?, root_item_id = ?, updated_at = ? WHERE id = ?",
+      rootText || null,
+      rootThoughtId || null,
+      rootItemId || null,
+      Date.now(),
+      id,
+    );
+  } catch (e) {
+    console.error("Error updatePlanRoot:", e);
+  }
+};
+
+// 告别行动（改 status + 写反思感悟）
+export const farewellPlan = async (id, reflection) => {
+  try {
+    await db.runAsync(
+      "UPDATE plans SET status = 'farewell', farewell_reflection = ?, updated_at = ? WHERE id = ?",
+      reflection || null,
+      Date.now(),
+      id,
+    );
+  } catch (e) {
+    console.error("Error farewellPlan:", e);
+  }
+};
+
 export const deletePlan = async (id) => {
   await db.withTransactionAsync(async () => {
     // 1. Find children IDs (e.g. Habits/Projects linked to this Goal)
@@ -532,7 +562,7 @@ export const getStagesByGoal = async (goalId) => {
 };
 
 // 添加新阶段
-export const addStage = async (goalId, title, description = "") => {
+export const addStage = async (goalId, title, description = "", startDate = null, endDate = null) => {
   const id =
     "stage_" +
     Date.now().toString(36) +
@@ -547,24 +577,28 @@ export const addStage = async (goalId, title, description = "") => {
   const order = (maxOrder?.maxOrder || 0) + 1;
 
   await db.runAsync(
-    "INSERT INTO stages (id, plan_id, title, description, status, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO stages (id, plan_id, title, description, status, sort_order, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     id,
     goalId,
     title,
     description,
     "active",
     order,
+    startDate,
+    endDate,
     now,
   );
   return id;
 };
 
-// 更新阶段信息（仅标题和描述）
-export const updateStage = async (id, title, description) => {
+// 更新阶段信息（标题、描述、日期）
+export const updateStage = async (id, title, description, startDate, endDate) => {
   await db.runAsync(
-    "UPDATE stages SET title = ?, description = ? WHERE id = ?",
+    "UPDATE stages SET title = ?, description = ?, start_date = ?, end_date = ? WHERE id = ?",
     title,
     description,
+    startDate || null,
+    endDate || null,
     id,
   );
 };
@@ -583,15 +617,13 @@ export const setActiveStage = async (stageId, goalId) => {
   });
 };
 
-// 删除阶段
+// 删除阶段（解除项目关联，不再阻止删除）
 export const deleteStage = async (stageId) => {
-  const count = await db.getFirstAsync(
-    "SELECT COUNT(*) as c FROM plans WHERE stage_id = ?",
+  // 将关联项目的 stage_id 清空（项目仍属于目标，只是不再属于某阶段）
+  await db.runAsync(
+    'UPDATE plans SET stage_id = NULL WHERE stage_id = ?',
     stageId,
   );
-  if (count.c > 0) {
-    throw new Error("Cannot delete stage containing projects.");
-  }
   await db.runAsync("DELETE FROM stages WHERE id = ?", stageId);
 };
 
@@ -725,8 +757,9 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
       );
     }
 
-    // 自动为关联实体记录一次使用
-    await recordItemUseFromHabit(planId, date);
+    // 已移除 recordItemUseFromHabit 自动调用
+    // 理由：每次打卡插入固定「来自习惯打卡」的 item_logs 是无意义噪音，
+    // 违反「有意义而非有记录」原则。统计改为直接查询 habit_logs。
 
     return true;
   } catch (e) {
@@ -1220,13 +1253,18 @@ export const getItemActionLogs = async (itemId) => {
 
 /**
  * 获取某实体的行动累计统计
+ * 直接从 habit_logs JOIN habit_items 查询，不依赖冗余的 item_logs
  * @param {string} itemId - 实体ID
  * @returns {Promise<Object>} { totalCount, unitSums: { km: 152.3, h: 30 } }
  */
 export const getItemActionStats = async (itemId) => {
   try {
+    // 查询所有关联行动的打卡记录
     const logs = await db.getAllAsync(
-      "SELECT value, unit FROM item_logs WHERE item_id = ? AND habit_id IS NOT NULL",
+      `SELECT hl.value, COALESCE(hl.unit, hi.unit) as unit
+       FROM habit_logs hl
+       INNER JOIN habit_items hi ON hi.habit_id = hl.plan_id
+       WHERE hi.item_id = ?`,
       itemId,
     );
     const totalCount = logs.length;
@@ -1399,6 +1437,20 @@ export const getAllPlans = async () => {
     console.error("getAllPlans failed:", e);
     return [];
   }
+};
+
+export const searchPlans = async (query) => {
+  if (!query || query.trim() === "") {
+    return await db.getAllAsync(
+      "SELECT * FROM plans ORDER BY updated_at DESC LIMIT 50",
+    );
+  }
+  const result = await db.getAllAsync(
+    "SELECT * FROM plans WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC LIMIT 30",
+    `%${query}%`,
+    `%${query}%`,
+  );
+  return result;
 };
 
 export const getAllStages = async () => {

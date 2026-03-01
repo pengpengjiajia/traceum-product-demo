@@ -32,6 +32,7 @@ export const getCategoriesWithItems = async () => {
     const buildTree = (categories, items, parentId = null) => {
       return categories
         .filter((c) => c.parent_id === parentId) // Find children of current parent
+        .sort((a, b) => (a.display_order || 0) - (b.display_order || 0)) // Sort by display_order
         .map((cat) => ({
           ...cat,
           // 1. Direct Items for this category
@@ -81,13 +82,20 @@ export const insertCategory = async (title, type = "single") => {
 
 export const insertSubCategory = async (parentId, title, subtitle) => {
   const id = Date.now().toString();
+  // Get next display_order
+  const maxResult = await db.getFirstAsync(
+    "SELECT MAX(display_order) as maxOrder FROM categories WHERE parent_id = ?",
+    parentId,
+  );
+  const nextOrder = (maxResult?.maxOrder ?? -1) + 1;
   await db.runAsync(
-    "INSERT INTO categories (id, title, subtitle, parent_id, type) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO categories (id, title, subtitle, parent_id, type, display_order) VALUES (?, ?, ?, ?, ?, ?)",
     id,
     title,
     subtitle,
     parentId,
     "sub",
+    nextOrder,
   );
   return id;
 };
@@ -242,4 +250,25 @@ export const getAllCategories = async () => {
   } catch (e) {
     return [];
   }
+};
+
+export const swapCategoryOrder = async (id1, id2) => {
+  const row1 = await db.getFirstAsync("SELECT display_order FROM categories WHERE id = ?", id1);
+  const row2 = await db.getFirstAsync("SELECT display_order FROM categories WHERE id = ?", id2);
+  const order1 = row1?.display_order ?? 0;
+  const order2 = row2?.display_order ?? 0;
+  await db.runAsync("UPDATE categories SET display_order = ? WHERE id = ?", order2, id1);
+  await db.runAsync("UPDATE categories SET display_order = ? WHERE id = ?", order1, id2);
+};
+
+export const reorderCategories = async (orderedIds) => {
+  await db.withTransactionAsync(async () => {
+    for (let i = 0; i < orderedIds.length; i++) {
+      await db.runAsync(
+        "UPDATE categories SET display_order = ? WHERE id = ?",
+        i,
+        orderedIds[i],
+      );
+    }
+  });
 };

@@ -8,3 +8,4 @@ export * from './thoughts';
 export * from './plans';
 export * from './graph';
 export * from './backup';
+export * from './pomodoro';

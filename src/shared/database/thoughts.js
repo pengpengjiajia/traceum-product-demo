@@ -378,3 +378,17 @@ export const getAllThoughts = async () => {
     return [];
   }
 };
+
+export const searchThoughts = async (query) => {
+  if (!query || query.trim() === "") {
+    return await db.getAllAsync(
+      "SELECT * FROM thoughts ORDER BY updated_at DESC LIMIT 50",
+    );
+  }
+  const result = await db.getAllAsync(
+    "SELECT * FROM thoughts WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC LIMIT 30",
+    `%${query}%`,
+    `%${query}%`,
+  );
+  return result;
+};

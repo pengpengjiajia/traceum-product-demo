@@ -6,8 +6,9 @@ import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 import { getSoulAttribute, SOUL_COLORS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent } from '@shared/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, updatePlanRoot, farewellPlan, getTodayFocusStats } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils';
+import FocusTimer from './FocusTimer';
 
 // Helper: Wheel Picker
 const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
@@ -122,6 +123,17 @@ const ActionDetailModal = ({
     const [content, setContent] = useState('');
     const [images, setImages] = useState([]);
 
+    // 行动的根 (Action Root)
+    const [showRootSection, setShowRootSection] = useState(false);
+    const [rootText, setRootText] = useState('');
+    // 告别 (Farewell)
+    const [showFarewellModal, setShowFarewellModal] = useState(false);
+    const [farewellText, setFarewellText] = useState('');
+
+    // 专注 (Focus Timer)
+    const [showFocusTimer, setShowFocusTimer] = useState(false);
+    const [focusStats, setFocusStats] = useState({ count: 0, totalMinutes: 0 });
+
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
     const [localParent, setLocalParent] = useState(parentPlan); // Local state for parent to update instantly
@@ -188,6 +200,11 @@ const ActionDetailModal = ({
                     setImages([]);
                 }
 
+                // 加载行动的根
+                setRootText(habit.root_text || '');
+                // 如果有根内容，默认展开根区域
+                if (habit.root_text) setShowRootSection(true);
+
                 // Load Times for editing
                 if (habit.start_time) {
                     const [h, m] = habit.start_time.split(':');
@@ -205,6 +222,7 @@ const ActionDetailModal = ({
     useEffect(() => {
         if (!isCreateMode && visible && habit?.id) {
             getHabitLogs(habit.id).then(logs => setFullLogs(logs || []));
+            getTodayFocusStats(habit.id).then(setFocusStats);
         }
     }, [visible, habit?.id, isCreateMode]);
 
@@ -326,16 +344,41 @@ const ActionDetailModal = ({
 
     const handleMoreOptions = () => {
         if (Platform.OS === 'ios') {
+            // 已告别的行动不显示告别选项
+            const isFarewell = habit?.status === 'farewell';
+            const options = isFarewell
+                ? ['取消', '编辑标题', '删除行动']
+                : ['取消', '编辑标题', '告别行动', '删除行动'];
+            const destructiveIndex = isFarewell ? 2 : 3;
             ActionSheetIOS.showActionSheetWithOptions(
-                { options: ['取消', '编辑标题', '删除行动'], destructiveButtonIndex: 2, cancelButtonIndex: 0 },
+                { options, destructiveButtonIndex: destructiveIndex, cancelButtonIndex: 0 },
                 async (idx) => {
-                    if (idx === 1) setIsEditingTitle(true);
-                    else if (idx === 2) {
+                    if (idx === 1) {
+                        setIsEditingTitle(true);
+                    } else if (!isFarewell && idx === 2) {
+                        // 告别行动
+                        setShowFarewellModal(true);
+                    } else if ((isFarewell && idx === 2) || (!isFarewell && idx === 3)) {
+                        // 删除行动
                         Alert.alert('删除', '确定删除该行动吗？', [{ text: '取消' }, { text: '删除', style: 'destructive', onPress: () => { onDelete && onDelete(habit.id); onClose(); } }]);
                     }
                 }
             );
         }
+    };
+
+    // 确认告别
+    const handleConfirmFarewell = async () => {
+        if (!habit?.id) return;
+        await farewellPlan(habit.id, farewellText);
+        setShowFarewellModal(false);
+        Alert.alert('🍂 已告别', '这段经历已被珍藏。', [{
+            text: '好的',
+            onPress: () => {
+                onUpdate && onUpdate();
+                onClose();
+            }
+        }]);
     };
 
 
@@ -395,8 +438,11 @@ const ActionDetailModal = ({
             // 计算在日期范围内的指定星期几出现次数
             const selectedDays = val.split(',').map(d => parseInt(d));
             let count = 0;
-            for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-                if (selectedDays.includes(d.getDay())) count++;
+            // 修复：使用独立变量遍历日期，避免修改 start 对象
+            const current = new Date(start);
+            while (current <= end) {
+                if (selectedDays.includes(current.getDay())) count++;
+                current.setDate(current.getDate() + 1);
             }
             return count;
         }
@@ -664,8 +710,7 @@ const ActionDetailModal = ({
                             {/* Freq Edit UI (Conditional) */}
                             {isEditingFreq && (
                                 <View style={styles.freqEditContainer}>
-                                    {/* Type Segment */}
-                                    {/* Reuse existing freq edit logic here if needed, or simplified */}
+                                    {/* 频率类型选择器 */}
                                     <View style={styles.freqTypeSegment}>
                                         {[
                                             { label: '每日', value: 'daily' },
@@ -677,18 +722,141 @@ const ActionDetailModal = ({
                                                 style={[styles.freqTypeBtn, tempFreqType === opt.value && styles.freqTypeBtnActive]}
                                                 onPress={() => {
                                                     setTempFreqType(opt.value);
-                                                    if (!isCreateMode) updatePlanFrequency(habit.id, opt.value, '');
+                                                    setTempFreqValue('');
+                                                    // 修复：切换类型时不立即清空数据库，等用户设置完 value 后再持久化
+                                                    // daily 无需额外 value，直接持久化
+                                                    if (!isCreateMode && opt.value === 'daily') {
+                                                        updatePlanFrequency(habit.id, 'daily', '');
+                                                    }
                                                 }}
                                             >
                                                 <Text style={[styles.freqTypeText, tempFreqType === opt.value && styles.freqTypeTextActive]}>{opt.label}</Text>
                                             </TouchableOpacity>
                                         ))}
                                     </View>
-                                    {/* Specific Config UI (Weekly/Interval) would go here similar to before */}
+
+                                    {/* 每周：星期选择器 */}
+                                    {tempFreqType === 'weekly' && (
+                                        <View style={styles.weekContainer}>
+                                            <Text style={styles.subLabel}>选择打卡的星期</Text>
+                                            <View style={styles.weekRow}>
+                                                {[
+                                                    { label: '日', value: '0' },
+                                                    { label: '一', value: '1' },
+                                                    { label: '二', value: '2' },
+                                                    { label: '三', value: '3' },
+                                                    { label: '四', value: '4' },
+                                                    { label: '五', value: '5' },
+                                                    { label: '六', value: '6' },
+                                                ].map((day) => {
+                                                    const selected = tempFreqValue.split(',').filter(Boolean).includes(day.value);
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={day.value}
+                                                            style={[styles.weekBtn, selected && styles.weekBtnActive]}
+                                                            onPress={() => {
+                                                                // 切换选中态
+                                                                const current = tempFreqValue.split(',').filter(Boolean);
+                                                                let updated;
+                                                                if (selected) {
+                                                                    updated = current.filter(d => d !== day.value);
+                                                                } else {
+                                                                    updated = [...current, day.value].sort();
+                                                                }
+                                                                const newVal = updated.join(',');
+                                                                setTempFreqValue(newVal);
+                                                                // 编辑模式实时持久化
+                                                                if (!isCreateMode) {
+                                                                    updatePlanFrequency(habit.id, 'weekly', newVal);
+                                                                }
+                                                            }}
+                                                        >
+                                                            <Text style={[styles.weekBtnText, selected && styles.weekBtnTextActive]}>{day.label}</Text>
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
+                                            </View>
+                                        </View>
+                                    )}
+
+                                    {/* 间隔：天数输入 */}
+                                    {tempFreqType === 'interval' && (
+                                        <View style={styles.intervalRow}>
+                                            <Text style={{ fontSize: 14, color: '#666' }}>每</Text>
+                                            <TextInput
+                                                style={styles.intervalInput}
+                                                value={tempFreqValue}
+                                                onChangeText={(text) => {
+                                                    // 只允许数字
+                                                    const num = text.replace(/[^0-9]/g, '');
+                                                    setTempFreqValue(num);
+                                                }}
+                                                onBlur={() => {
+                                                    // 失焦时持久化
+                                                    if (!isCreateMode && tempFreqValue) {
+                                                        updatePlanFrequency(habit.id, 'interval', tempFreqValue);
+                                                    }
+                                                }}
+                                                keyboardType="number-pad"
+                                                placeholder="2"
+                                                placeholderTextColor="#CCC"
+                                                maxLength={3}
+                                            />
+                                            <Text style={{ fontSize: 14, color: '#666' }}>天一次</Text>
+                                        </View>
+                                    )}
                                 </View>
                             )}
 
-                            {/* Predicted Count */}
+                            {/* 打卡单位 */}
+                            <TouchableOpacity
+                                style={styles.infoRow}
+                                onPress={() => {
+                                    if (Platform.OS === 'ios') {
+                                        ActionSheetIOS.showActionSheetWithOptions(
+                                            {
+                                                options: ['取消', '次', 'km', 'h', 'min', '页', '自定义...'],
+                                                cancelButtonIndex: 0,
+                                            },
+                                            async (idx) => {
+                                                const units = ['', '次', 'km', 'h', 'min', '页'];
+                                                if (idx >= 1 && idx <= 5) {
+                                                    const u = units[idx];
+                                                    setTempUnit(u);
+                                                    if (!isCreateMode) {
+                                                        await updatePlanUnit(habit.id, u);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                } else if (idx === 6) {
+                                                    // 自定义单位
+                                                    Alert.prompt('自定义单位', '请输入打卡单位名称', [
+                                                        { text: '取消', style: 'cancel' },
+                                                        {
+                                                            text: '确定',
+                                                            onPress: async (text) => {
+                                                                if (text && text.trim()) {
+                                                                    setTempUnit(text.trim());
+                                                                    if (!isCreateMode) {
+                                                                        await updatePlanUnit(habit.id, text.trim());
+                                                                        onUpdate && onUpdate();
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    ], 'plain-text', '');
+                                                }
+                                            }
+                                        );
+                                    }
+                                }}
+                            >
+                                <View style={styles.infoIconBox}><Ionicons name="speedometer-outline" size={22} color="#34C759" /></View>
+                                <Text style={styles.infoLabel}>打卡单位</Text>
+                                <Text style={[styles.infoValue, { flex: 1 }]}>{tempUnit || '无 (仅打卡)'}</Text>
+                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                            </TouchableOpacity>
+
+                            {/* 预计完成次数 */}
                             <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                                 <View style={styles.infoIconBox}><Ionicons name="flag" size={16} color="#8E8E93" /></View>
                                 <View style={{ flex: 1 }}>
@@ -697,6 +865,37 @@ const ActionDetailModal = ({
                                 <Text style={[styles.infoValue, { color: '#34C759', fontWeight: 'bold' }]}>{calculateTotalTimes()} 次</Text>
                             </View>
                         </View>
+
+                        {/* 🧘 专注卡片 — 仅非创建模式 */}
+                        {!isCreateMode && (
+                            <View style={[styles.card, { marginTop: 16 }]}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons name="flame" size={18} color="#FF9500" style={{ marginRight: 6 }} />
+                                        <Text style={styles.cardHeaderTitle}>专注</Text>
+                                    </View>
+                                    <Text style={{ fontSize: 13, color: '#8E8E93' }}>
+                                        今日 {focusStats.totalMinutes} 分钟（{focusStats.count} 次）
+                                    </Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={{
+                                        marginTop: 14,
+                                        backgroundColor: themeColor,
+                                        borderRadius: 12,
+                                        paddingVertical: 12,
+                                        alignItems: 'center',
+                                        flexDirection: 'row',
+                                        justifyContent: 'center',
+                                        gap: 8,
+                                    }}
+                                    onPress={() => setShowFocusTimer(true)}
+                                >
+                                    <Ionicons name="play" size={18} color="#FFF" />
+                                    <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>开始专注</Text>
+                                </TouchableOpacity>
+                            </View>
+                        )}
 
                         {/* Linked Items Card */}
                         <View style={[styles.card, { marginTop: 16 }]}>
@@ -799,7 +998,74 @@ const ActionDetailModal = ({
                             </View>
                         </View>
 
+                        {/* 🌿 行动的根 - 仅非创建模式显示 */}
+                        {!isCreateMode && (
+                            <View style={[styles.card, { marginTop: 16 }]}>
+                                <TouchableOpacity
+                                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+                                    onPress={() => setShowRootSection(!showRootSection)}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons name="leaf" size={18} color="#4CAF50" style={{ marginRight: 6 }} />
+                                        <Text style={styles.cardHeaderTitle}>行动的根</Text>
+                                    </View>
+                                    <Ionicons
+                                        name={showRootSection ? 'chevron-up' : 'chevron-down'}
+                                        size={16}
+                                        color={showRootSection ? '#4CAF50' : '#C7C7CC'}
+                                    />
+                                </TouchableOpacity>
+                                {showRootSection && (
+                                    <View style={{ marginTop: 12 }}>
+                                        <Text style={{ fontSize: 13, color: '#999', marginBottom: 8, fontStyle: 'italic' }}>
+                                            为什么做这件事？根是被发现的，不是被制造的。
+                                        </Text>
+                                        <TextInput
+                                            style={{
+                                                fontSize: 15,
+                                                color: '#4A4A4A',
+                                                backgroundColor: '#F9FBF7',
+                                                borderRadius: 10,
+                                                padding: 12,
+                                                minHeight: 80,
+                                                textAlignVertical: 'top',
+                                                borderWidth: 1,
+                                                borderColor: '#E8F5E9',
+                                            }}
+                                            value={rootText}
+                                            onChangeText={setRootText}
+                                            onBlur={() => {
+                                                // 失焦时自动保存根文字
+                                                if (habit?.id) {
+                                                    updatePlanRoot(habit.id, rootText);
+                                                }
+                                            }}
+                                            placeholder="写下你坚持的理由..."
+                                            placeholderTextColor="#C8E6C9"
+                                            multiline
+                                            returnKeyType="done"
+                                        />
+                                    </View>
+                                )}
+                            </View>
+                        )}
 
+                        {/* 告别状态标记 */}
+                        {!isCreateMode && (habit?.status === 'farewell') && (
+                            <View style={[styles.card, { marginTop: 16, backgroundColor: '#FAFAFA', borderWidth: 1, borderColor: '#E0E0E0' }]}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                                    <Ionicons name="leaf" size={18} color="#9E9E9E" style={{ marginRight: 6 }} />
+                                    <Text style={{ fontSize: 15, fontWeight: '600', color: '#9E9E9E' }}>🍂 已告别</Text>
+                                </View>
+                                {habit.farewell_reflection ? (
+                                    <Text style={{ fontSize: 14, color: '#999', fontStyle: 'italic', lineHeight: 20 }}>
+                                        「{habit.farewell_reflection}」
+                                    </Text>
+                                ) : (
+                                    <Text style={{ fontSize: 13, color: '#CCC' }}>无告别感悟</Text>
+                                )}
+                            </View>
+                        )}
 
                         {/* Create Button (only create mode) */}
                         {isCreateMode && (
@@ -945,6 +1211,66 @@ const ActionDetailModal = ({
                         }}
                         mode={pickerMode}
                         selectedId={pickerMode === 'context' ? (isCreateMode ? createParent?.id : (localHabit?.parent_id || habit?.parent_id)) : null}
+                    />
+
+                    {/* 告别反思 Modal */}
+                    <Modal visible={showFarewellModal} transparent animationType="fade">
+                        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}>
+                            <View style={{ backgroundColor: '#FFF', borderRadius: 16, padding: 24, width: '85%', maxWidth: 360 }}>
+                                <Text style={{ fontSize: 18, fontWeight: '700', color: '#5D4037', textAlign: 'center', marginBottom: 4 }}>🍂 告别这个行动</Text>
+                                <Text style={{ fontSize: 14, color: '#999', textAlign: 'center', marginBottom: 16 }}>
+                                    这段经历教会了你什么？
+                                </Text>
+                                <TextInput
+                                    style={{
+                                        fontSize: 15,
+                                        color: '#4A4A4A',
+                                        backgroundColor: '#FFF8E1',
+                                        borderRadius: 10,
+                                        padding: 12,
+                                        minHeight: 100,
+                                        textAlignVertical: 'top',
+                                        borderWidth: 1,
+                                        borderColor: '#FFE0B2',
+                                        marginBottom: 16,
+                                    }}
+                                    value={farewellText}
+                                    onChangeText={setFarewellText}
+                                    placeholder="写下你的感悟...（可留空）"
+                                    placeholderTextColor="#FFCC80"
+                                    multiline
+                                    autoFocus
+                                />
+                                <View style={{ flexDirection: 'row', gap: 12 }}>
+                                    <TouchableOpacity
+                                        style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10 }}
+                                        onPress={() => { setShowFarewellModal(false); setFarewellText(''); }}
+                                    >
+                                        <Text style={{ fontSize: 16, color: '#999' }}>取消</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: '#5D4037', borderRadius: 10 }}
+                                        onPress={handleConfirmFarewell}
+                                    >
+                                        <Text style={{ fontSize: 16, color: '#FFF', fontWeight: '600' }}>确认告别</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        </View>
+                    </Modal>
+                    {/* 专注计时器 */}
+                    <FocusTimer
+                        visible={showFocusTimer}
+                        onClose={() => setShowFocusTimer(false)}
+                        habit={habit}
+                        onCheckIn={onCheckIn}
+                        onComplete={() => {
+                            // 刷新日志和专注统计
+                            if (habit?.id) {
+                                getHabitLogs(habit.id).then(l => setFullLogs(l || []));
+                                getTodayFocusStats(habit.id).then(setFocusStats);
+                            }
+                        }}
                     />
                 </View >
             </View >

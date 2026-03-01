@@ -1,177 +1,87 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, ActionSheetIOS, Platform, KeyboardAvoidingView, SafeAreaView, Image } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, ActionSheetIOS, Platform, Image } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-// ImagePicker 已移除（现由 BioDetailScreen 处理）
-import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, ensureProjectConsistency, getProjectsByGoal, addProject, deleteProject, getAllProjectPlans, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '@shared/database';
+import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase } from '@shared/database';
 import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
-import StageTimelineItem from './StageTimelineItem';
-import ContextPicker from '@shared/components/shared/ContextPicker';
-import { updateProjectStage } from '@shared/database';
 
-
-
-// 纯中文状态体系 (4 states)
-const THEME = {
-    exploring: { color: '#8E8E93', bg: '#F2F2F7', label: '探索中', icon: 'compass-outline' },
-    focused: { color: '#007AFF', bg: '#E3F2FD', label: '聚焦中', icon: 'flash-outline' },
-    achieved: { color: '#FF9500', bg: '#FFF3E0', label: '已达成', icon: 'star' },
-    archived: { color: '#C7C7CC', bg: '#F9F9F9', label: '已归档', icon: 'archive-outline' }
+// 目标生命阶段
+const PHASE_CONFIG = {
+    exploring: { dbPhase: 'haze', color: '#8E8E93', bg: '#F2F2F7', label: '探索中', icon: 'compass-outline', desc: '仍在迷雾中寻找方向' },
+    focused: { dbPhase: 'crystal', color: '#007AFF', bg: '#E3F2FD', label: '聚焦中', icon: 'flash-outline', desc: '方向已清晰，全力以赴' },
+    achieved: { dbPhase: 'star', color: '#FF9500', bg: '#FFF3E0', label: '已达成', icon: 'star', desc: '目标已实现' },
+    archived: { dbPhase: 'archived', color: '#C7C7CC', bg: '#F9F9F9', label: '已归档', icon: 'archive-outline', desc: '已放下，成为过去的一部分' },
 };
+const DB_TO_UI_PHASE = { haze: 'exploring', crystal: 'focused', star: 'achieved', archived: 'archived' };
+const PHASE_KEYS = ['exploring', 'focused', 'achieved', 'archived'];
 
 const VisionDetailModal = ({
     visible,
     onClose,
-    plan, // Vision Object
+    plan,
     onUpdate,
     onDelete,
-    onProjectPress, // Callback
-    onOpenStageDetail,
+    onProjectPress,
 }) => {
-    // Basic State
-    // 导航钩子 - 用于跳转到 BioDetailScreen
     const navigation = useNavigation();
     const [title, setTitle] = useState('');
     const [phase, setPhase] = useState('exploring');
-    const [isEditingTitle, setIsEditingTitle] = useState(false);
-
-    // Data State
     const [activityLogs, setActivityLogs] = useState([]);
     const [stages, setStages] = useState([]);
-    const [currentStage, setCurrentStage] = useState(null);
-    const [expandedStageIds, setExpandedStageIds] = useState(new Set());
-
-    // Project Data
-    const [allProjects, setAllProjects] = useState({}); // { stageId: [projects] }
-    const [projectStats, setProjectStats] = useState({}); // { projectId: { total, completed } }
-
-    // Modals
-    const [isLinkProjectModalVisible, setIsLinkProjectModalVisible] = useState(false);
-    const [standaloneProjects, setStandaloneProjects] = useState([]);
-    const [isCreateProjectModalVisible, setIsCreateProjectModalVisible] = useState(false);
-    const [linkTargetStage, setLinkTargetStage] = useState(null);
-
-    // (Edit Goal / Stage 的 state 已移除，改用 BioDetailScreen 导航)
+    const [projects, setProjects] = useState([]);
+    const [projectStats, setProjectStats] = useState({});
 
     useEffect(() => {
         if (plan && visible) {
             setTitle(plan.title);
-            const phaseMap = { 'haze': 'exploring', 'crystal': 'focused', 'star': 'achieved' };
-            const mappedPhase = phaseMap[plan.phase] || plan.phase || 'exploring';
-            setPhase(mappedPhase);
-            loadStages();
-            loadActivityData();
+            setPhase(DB_TO_UI_PHASE[plan.phase] || plan.phase || 'exploring');
+            loadData();
         }
     }, [plan, visible]);
 
-    const loadActivityData = async () => {
+    const loadData = async () => {
         if (!plan) return;
-        const logs = await getGoalActivityDates(plan.id);
-        setActivityLogs(logs);
-    };
-
-    const handleProjectPress = (proj) => {
-        onClose();
-        if (onProjectPress) onProjectPress(proj);
-    };
-
-    const loadStages = async () => {
-        if (!plan) return;
-        let data = await getStagesByGoal(plan.id);
-        if (data.length === 0) {
-            await addStage(plan.id, '第一阶段：起步', '万事开头难，迈出第一步。', new Date().toISOString().split('T')[0], null);
-            data = await getStagesByGoal(plan.id);
-        }
-        setStages(data);
-        if (data.length > 0) {
-            const active = data.find(s => s.status === 'active') || data[0];
-            setCurrentStage(active);
-            setExpandedStageIds(new Set([active.id]));
-            await ensureProjectConsistency(plan.id, data[0].id);
-        }
-        await loadAllProjects(data);
-    };
-
-    const loadAllProjects = async (stageList) => {
-        try {
-            const allProjs = await getProjectsByGoal(plan.id);
-            const projectsMap = {};
-            const stats = {};
-            stageList.forEach(s => projectsMap[String(s.id)] = []);
-            allProjs.forEach(p => {
-                const sKey = String(p.stage_id);
-                if (projectsMap[sKey]) projectsMap[sKey].push(p);
-                else if (stageList.length > 0) projectsMap[String(stageList[0].id)].push(p);
-            });
-            allProjs.forEach(p => {
-                stats[p.id] = { total: p.total_tasks || 0, completed: p.completed_tasks || 0 };
-            });
-            setAllProjects(projectsMap);
-            setProjectStats(stats);
-        } catch (error) {
-            console.error("loadAllProjects Failed", error);
-        }
-    };
-
-    // Handlers
-    const toggleStageExpand = (stageId) => {
-        setExpandedStageIds(prev => {
-            const newSet = new Set(prev);
-            if (newSet.has(stageId)) newSet.delete(stageId);
-            else newSet.add(stageId);
-            return newSet;
-        });
-    };
-
-    const handleAddProjectAction = (stage) => {
-        if (!stage) return;
-        setLinkTargetStage(stage);
-        setIsLinkProjectModalVisible(true);
-    };
-
-    const handleCreateProject = async (title, content, startDate, endDate) => {
-        if (title && title.trim()) {
-            await addProject(plan.id, title.trim(), linkTargetStage ? linkTargetStage.id : null, content, endDate, startDate);
-            loadStages();
-            setIsCreateProjectModalVisible(false);
-        }
-    };
-
-    const handleDeleteProject = (projId, projTitle) => {
-        Alert.alert('删除项目', `确定删除「${projTitle}」及其所有任务吗？`, [
-            { text: '取消', style: 'cancel' },
-            { text: '删除', style: 'destructive', onPress: async () => { await deleteProject(projId); loadAllProjects(stages); } }
+        const [logs, stageData, projData] = await Promise.all([
+            getGoalActivityDates(plan.id),
+            getStagesByGoal(plan.id),
+            getProjectsByGoal(plan.id),
         ]);
+        setActivityLogs(logs);
+        setStages(stageData);
+        setProjects(projData);
+        const stats = {};
+        projData.forEach(p => {
+            stats[p.id] = { total: p.total_tasks || 0, completed: p.completed_tasks || 0 };
+        });
+        setProjectStats(stats);
     };
 
+    // ---- Stage Handlers ----
     const handleAddStage = () => {
-        Alert.prompt('新建阶段', '例如：第二阶段：全面爆发', async (text) => {
+        Alert.prompt('新建阶段', '输入阶段名称（如"系统学习期"）', async (text) => {
             if (text && text.trim()) {
-                await addStage(plan.id, text.trim());
-                loadStages();
+                const today = new Date().toISOString().split('T')[0];
+                await addStage(plan.id, text.trim(), '', today, null);
+                loadData();
             }
         });
     };
 
-    const handleEditStage = (stage) => {
-        // 先关闭当前 Modal，避免冲突
+    const handleStagePress = (stage) => {
         onClose && onClose();
-        // 延时导航到 BioDetailScreen
         setTimeout(() => {
             navigation.navigate('BioDetail', {
                 bioItem: {
-                    id: `stage_${stage.id}`, // 用前缀区分阶段
+                    id: `stage_${stage.id}`,
                     title: stage.title || '',
                     content: stage.description || '',
                     date: stage.start_date || new Date().toISOString().split('T')[0],
-                    images: [], // 阶段暂不支持图片
+                    images: [],
                 },
                 onSave: async (newItem) => {
-                    // 保存阶段标题和描述
-                    await updateStage(stage.id, newItem.title, newItem.content);
-                    // 同步 @提及 → 关系图谱链接
+                    await updateStage(stage.id, newItem.title, newItem.content, stage.start_date, stage.end_date);
                     await syncMentionLinks(stage.id, 'stage', newItem.content || '');
-                    // 刷新父组件数据
                     onUpdate && onUpdate();
                 },
                 onDelete: null,
@@ -179,34 +89,115 @@ const VisionDetailModal = ({
         }, 350);
     };
 
-    // (handleSaveStage / handleSaveGoal 已移除，保存逻辑转移到 BioDetailScreen 的 onSave 回调中)
+    const handleStageLongPress = (stage) => {
+        if (Platform.OS !== 'ios') return;
+        ActionSheetIOS.showActionSheetWithOptions(
+            {
+                options: ['取消', '设置开始日期', '设置结束日期', '编辑策略', '删除阶段'],
+                destructiveButtonIndex: 4,
+                cancelButtonIndex: 0,
+            },
+            async (idx) => {
+                if (idx === 1) {
+                    Alert.prompt('开始日期', '格式: YYYY-MM-DD', async (dateStr) => {
+                        if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+                            await updateStage(stage.id, stage.title, stage.description, dateStr.trim(), stage.end_date);
+                            loadData();
+                        }
+                    }, 'plain-text', stage.start_date || '');
+                } else if (idx === 2) {
+                    Alert.prompt('结束日期', '格式: YYYY-MM-DD（留空表示进行中）', async (dateStr) => {
+                        const endDate = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()) ? dateStr.trim() : null;
+                        await updateStage(stage.id, stage.title, stage.description, stage.start_date, endDate);
+                        loadData();
+                    }, 'plain-text', stage.end_date || '');
+                } else if (idx === 3) {
+                    handleStagePress(stage);
+                } else if (idx === 4) {
+                    Alert.alert('删除阶段', `确定要删除「${stage.title}」吗？`, [
+                        { text: '取消', style: 'cancel' },
+                        { text: '删除', style: 'destructive', onPress: async () => { await deleteStage(stage.id); loadData(); } }
+                    ]);
+                }
+            }
+        );
+    };
 
+    // ---- Project Handlers ----
+    const handleProjectPress = (proj) => {
+        onClose();
+        if (onProjectPress) onProjectPress(proj);
+    };
 
-    const handleDeleteStage = (stage) => {
-        Alert.alert('删除阶段', `确定要删除「${stage.title}」吗？\n关联的项目将变为“未分配”状态。`, [
+    const handleAddProject = () => {
+        Alert.prompt('新建项目', '输入项目名称', async (text) => {
+            if (text && text.trim()) {
+                await addProject(plan.id, text.trim());
+                loadData();
+            }
+        });
+    };
+
+    const handleDeleteProject = (projId, projTitle) => {
+        Alert.alert('删除项目', `确定删除「${projTitle}」及其所有任务吗？`, [
             { text: '取消', style: 'cancel' },
-            { text: '删除', style: 'destructive', onPress: async () => { await deleteStage(stage.id); loadStages(); } }
+            { text: '删除', style: 'destructive', onPress: async () => { await deleteProject(projId); loadData(); } }
         ]);
     };
 
-    const handleMoreOptions = () => {
-        if (Platform.OS === 'ios') {
-            ActionSheetIOS.showActionSheetWithOptions(
-                { options: ['取消', '更改状态', '编辑标题', '删除目标'], destructiveButtonIndex: 3, cancelButtonIndex: 0 },
-                async (idx) => {
-                    if (idx === 1) {/* Show Status Picker - To Implement */ }
-                    else if (idx === 2) Alert.prompt('编辑标题', null, (txt) => { if (txt) { setTitle(txt); /* Update DB */ } }, 'plain-text', title);
-                    else if (idx === 3) {
-                        Alert.alert('删除', '确定删除该目标及其所有数据吗？', [{ text: '取消' }, { text: '删除', style: 'destructive', onPress: () => { onDelete && onDelete(plan.id); onClose(); } }]);
-                    }
+    // ---- Phase & More ----
+    const handlePhaseChange = () => {
+        if (Platform.OS !== 'ios') return;
+        ActionSheetIOS.showActionSheetWithOptions(
+            {
+                options: ['取消', ...PHASE_KEYS.map(k => `${PHASE_CONFIG[k].label}  ${PHASE_CONFIG[k].desc}`)],
+                cancelButtonIndex: 0,
+            },
+            async (idx) => {
+                if (idx >= 1 && idx <= PHASE_KEYS.length) {
+                    const newPhase = PHASE_KEYS[idx - 1];
+                    setPhase(newPhase);
+                    await updatePlanPhase(plan.id, PHASE_CONFIG[newPhase].dbPhase);
+                    onUpdate && onUpdate();
                 }
-            );
-        }
+            }
+        );
+    };
+
+    const handleMoreOptions = () => {
+        if (Platform.OS !== 'ios') return;
+        ActionSheetIOS.showActionSheetWithOptions(
+            { options: ['取消', '编辑标题', '删除目标'], destructiveButtonIndex: 2, cancelButtonIndex: 0 },
+            async (idx) => {
+                if (idx === 1) Alert.prompt('编辑标题', null, async (txt) => {
+                    if (txt && txt.trim()) {
+                        setTitle(txt.trim());
+                        await updatePlanTitle(plan.id, txt.trim());
+                        onUpdate && onUpdate();
+                    }
+                }, 'plain-text', title);
+                else if (idx === 2) {
+                    Alert.alert('删除', '确定删除该目标及其所有数据吗？', [
+                        { text: '取消' },
+                        { text: '删除', style: 'destructive', onPress: () => { onDelete && onDelete(plan.id); onClose(); } }
+                    ]);
+                }
+            }
+        );
     };
 
     if (!visible || !plan) return null;
+    const theme = PHASE_CONFIG[phase] || PHASE_CONFIG['exploring'];
+    const totalActiveDays = activityLogs.length;
+    const totalProjects = projects.length;
 
-    const theme = THEME[phase] || THEME['exploring'];
+    // ---- 格式化日期为紧凑样式 ----
+    const fmtDate = (d) => {
+        if (!d) return '';
+        const parts = d.split('-');
+        if (parts.length === 3) return `${parts[0]}.${parseInt(parts[1])}.${parseInt(parts[2])}`;
+        return d;
+    };
 
     return (
         <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
@@ -223,24 +214,43 @@ const VisionDetailModal = ({
                     </View>
 
                     <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }}>
-
+                        {/* Top Card */}
                         <View style={styles.card}>
-                            {/* Title Row */}
-                            <View style={styles.titleRow}>
-                                <Text style={styles.goalTitle}>{title}</Text>
+                            <Text style={styles.goalTitle}>{title}</Text>
+
+                            {/* Phase Pill */}
+                            <TouchableOpacity onPress={handlePhaseChange} style={[styles.phasePill, { backgroundColor: theme.bg }]}>
+                                <Ionicons name={theme.icon} size={14} color={theme.color} />
+                                <Text style={[styles.phaseText, { color: theme.color }]}>{theme.label}</Text>
+                                <Ionicons name="chevron-down" size={12} color={theme.color} style={{ marginLeft: 2 }} />
+                            </TouchableOpacity>
+
+                            {/* Stats */}
+                            <View style={styles.statsRow}>
+                                <View style={styles.statItem}>
+                                    <Text style={styles.statValue}>{totalActiveDays}</Text>
+                                    <Text style={styles.statLabel}>投入天数</Text>
+                                </View>
+                                <View style={styles.statDivider} />
+                                <View style={styles.statItem}>
+                                    <Text style={styles.statValue}>{totalProjects}</Text>
+                                    <Text style={styles.statLabel}>项目</Text>
+                                </View>
+                                <View style={styles.statDivider} />
+                                <View style={styles.statItem}>
+                                    <Text style={styles.statValue}>{stages.length}</Text>
+                                    <Text style={styles.statLabel}>阶段</Text>
+                                </View>
                             </View>
 
-                            {/* 我的初衷 — 点击跳转 BioDetailScreen */}
+                            {/* 我的初衷 */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    // 解析图片
                                     let imgs = plan.images;
                                     if (typeof imgs === 'string') {
                                         try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
                                     }
-                                    // 先关闭当前 Modal，避免 Modal 与导航器冲突
                                     onClose && onClose();
-                                    // 延时导航，等 Modal 关闭动画结束后再跳转
                                     setTimeout(() => {
                                         navigation.navigate('BioDetail', {
                                             bioItem: {
@@ -251,12 +261,9 @@ const VisionDetailModal = ({
                                                 images: imgs || [],
                                             },
                                             onSave: async (newItem) => {
-                                                // 保存标题、内容、图片
                                                 await updatePlanTitle(plan.id, newItem.title);
                                                 await updatePlanThinking(plan.id, newItem.content, newItem.images || []);
-                                                // 同步 @提及 → 关系图谱链接
                                                 await syncMentionLinks(plan.id, 'plan', newItem.content || '');
-                                                // 刷新父组件数据
                                                 onUpdate && onUpdate();
                                             },
                                             onDelete: null,
@@ -271,9 +278,8 @@ const VisionDetailModal = ({
                                     <Ionicons name="pencil-outline" size={16} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
                                 <Text style={styles.thoughtsContent} numberOfLines={4}>
-                                    {plan.content || '写下你的初心：为什么这对你很重要？...'}
+                                    {plan.content || '为什么走上这条路？写下心中那个最初的声音…'}
                                 </Text>
-                                {/* 缩略图预览 */}
                                 {plan.images && (() => {
                                     let imgs = plan.images;
                                     if (typeof imgs === 'string') {
@@ -293,90 +299,114 @@ const VisionDetailModal = ({
                                 })()}
                             </TouchableOpacity>
 
-                            {/* Heatmap Section */}
-                            <View style={{ marginTop: 8 }}>
-                                {/* EnergyHeatmap (No Label) */}
+                            {/* 投入轨迹 */}
+                            <View style={styles.heatmapSection}>
+                                <Text style={styles.heatmapLabel}>投入轨迹</Text>
                                 <EnergyHeatmap logs={activityLogs} />
+                            </View>
+
+                            {/* 阶段 — 卡片内芯片 */}
+                            <View style={styles.stageInCardSection}>
+                                <View style={styles.stageInCardHeader}>
+                                    <Text style={styles.stageInCardLabel}>阶段</Text>
+                                    <TouchableOpacity onPress={handleAddStage} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <Ionicons name="add-circle-outline" size={18} color="#8E8E93" />
+                                    </TouchableOpacity>
+                                </View>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                    {stages.map((stage) => {
+                                        const today = new Date().toISOString().split('T')[0];
+                                        let chipStatus = 'future';
+                                        if (stage.start_date && stage.start_date <= today) {
+                                            chipStatus = (stage.end_date && stage.end_date < today) ? 'past' : 'current';
+                                        }
+                                        const chipColors = {
+                                            past: { bg: '#E8F5E9', border: '#C8E6C9', text: '#2E7D32', dot: '#4CAF50' },
+                                            current: { bg: theme.bg, border: theme.color + '40', text: theme.color, dot: theme.color },
+                                            future: { bg: '#F5F5F7', border: '#E5E5EA', text: '#8E8E93', dot: '#C7C7CC' },
+                                        }[chipStatus];
+
+                                        return (
+                                            <TouchableOpacity
+                                                key={stage.id}
+                                                style={[styles.stageChip, { backgroundColor: chipColors.bg, borderColor: chipColors.border }]}
+                                                onPress={() => handleStagePress(stage)}
+                                                onLongPress={() => handleStageLongPress(stage)}
+                                                activeOpacity={0.7}
+                                            >
+                                                <View style={[styles.stageDot, { backgroundColor: chipColors.dot }]} />
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={[styles.stageChipTitle, { color: chipColors.text }]} numberOfLines={1}>
+                                                        {stage.title}
+                                                    </Text>
+                                                    {(stage.start_date || stage.end_date) && (
+                                                        <Text style={[styles.stageChipDate, { color: chipColors.text + 'AA' }]}>
+                                                            {fmtDate(stage.start_date) || '...'} — {fmtDate(stage.end_date) || '进行中'}
+                                                        </Text>
+                                                    )}
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                    {stages.length === 0 && (
+                                        <TouchableOpacity style={styles.emptyChip} onPress={handleAddStage}>
+                                            <Ionicons name="add" size={14} color="#999" />
+                                            <Text style={styles.emptyChipText}>添加阶段</Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </ScrollView>
                             </View>
                         </View>
 
-                        {/* Stages List (Core Content) */}
-                        <View style={styles.stagesContainer}>
+                        {/* ====== Projects: Flat List ====== */}
+                        <View style={styles.sectionBlock}>
                             <View style={styles.sectionHeaderRow}>
-                                <Text style={styles.sectionHeaderTitle}>阶段规划</Text>
-                                <TouchableOpacity onPress={handleAddStage}>
-                                    <Ionicons name="add-circle" size={24} color="#007AFF" />
+                                <Text style={styles.sectionHeaderTitle}>项目</Text>
+                                <TouchableOpacity onPress={handleAddProject} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                    <Ionicons name="add-circle" size={22} color={theme.color} />
                                 </TouchableOpacity>
                             </View>
 
-                            {stages.map((stage, index) => {
-                                // 计算阶段状态：过去、当前、未来
-                                let stageStatus = 'future';
-                                if (currentStage && stage.id === currentStage.id) {
-                                    stageStatus = 'current';
-                                } else if (currentStage) {
-                                    const currentIndex = stages.findIndex(s => s.id === currentStage.id);
-                                    if (index < currentIndex) stageStatus = 'past';
-                                }
+                            {projects.map(proj => {
+                                const stats = projectStats[proj.id] || { total: 0, completed: 0 };
+                                const progress = stats.total > 0 ? (stats.completed / stats.total) : 0;
 
                                 return (
-                                    <StageTimelineItem
-                                        key={stage.id}
-                                        stage={stage}
-                                        status={stageStatus}
-                                        theme={theme}
-                                        index={index}
-                                        isExpanded={expandedStageIds.has(stage.id)}
-                                        onToggleExpand={() => toggleStageExpand(stage.id)}
-                                        projects={allProjects[String(stage.id)] || []}
-                                        onAddProject={() => handleAddProjectAction(stage)}
-                                        onEdit={() => handleEditStage(stage)}
-                                        onDelete={() => handleDeleteStage(stage)}
-                                        onProjectPress={handleProjectPress}
-                                        onProjectDelete={handleDeleteProject}
-                                        projectStats={projectStats}
-                                        isLast={index === stages.length - 1}
-                                    />
+                                    <TouchableOpacity
+                                        key={proj.id}
+                                        style={styles.projectRow}
+                                        onPress={() => handleProjectPress(proj)}
+                                        onLongPress={() => handleDeleteProject(proj.id, proj.title)}
+                                        activeOpacity={0.7}
+                                    >
+                                        <View style={[styles.projectIcon, { backgroundColor: theme.bg }]}>
+                                            <Ionicons name="folder-open" size={16} color={theme.color} />
+                                        </View>
+                                        <View style={{ flex: 1, marginHorizontal: 12 }}>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                <Text style={styles.projectTitle} numberOfLines={1}>{proj.title}</Text>
+                                                <Text style={styles.projectStats}>{stats.completed}/{stats.total}</Text>
+                                            </View>
+                                            <View style={styles.progressBg}>
+                                                <View style={[styles.progressFill, { width: `${progress * 100}%`, backgroundColor: theme.color }]} />
+                                            </View>
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={14} color="#C7C7CC" />
+                                    </TouchableOpacity>
                                 );
                             })}
+
+                            {projects.length === 0 && (
+                                <TouchableOpacity style={styles.emptyProjectRow} onPress={handleAddProject}>
+                                    <Ionicons name="add" size={18} color="#999" />
+                                    <Text style={styles.emptyProjectText}>添加第一个项目</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
 
                     </ScrollView>
                 </View>
             </View>
-
-            {/* Create Project Modal (Keep logic) */}
-            <Modal visible={isCreateProjectModalVisible} transparent={true} animationType="fade">
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
-                    <View style={{ backgroundColor: '#FFF', borderRadius: 20, padding: 20 }}>
-                        <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 20 }}>新建项目</Text>
-                        <TextInput placeholder="项目名称" style={{ fontSize: 16, marginBottom: 20, borderBottomWidth: 1, borderColor: '#eee', paddingVertical: 8 }} onChangeText={(t) => { /* simplified for brevity */ }} />
-                        <TouchableOpacity onPress={() => setIsCreateProjectModalVisible(false)}><Text>取消 (Simplified)</Text></TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
-            {/* 长期目标编辑 / 阶段编辑 的 Modal 已移除，改用 BioDetailScreen 全屏编辑 */}
-
-            {/* Link Project Picker */}
-            <ContextPicker
-                visible={isLinkProjectModalVisible}
-                onClose={() => setIsLinkProjectModalVisible(false)}
-                onSelect={async (ctx) => {
-                    if (ctx && ctx.type === 'project') {
-                        await updateProjectStage(ctx.id, plan.id, linkTargetStage.id);
-                        loadStages();
-                    }
-                }}
-                mode="context"
-                targetType="action" // Use action targetType because we want to pick Projects
-                selectedId={null}
-                onAddNew={() => {
-                    setIsLinkProjectModalVisible(false);
-                    setTimeout(() => {
-                        setIsCreateProjectModalVisible(true);
-                    }, 350);
-                }}
-            />
         </Modal>
     );
 };
@@ -389,11 +419,11 @@ const styles = StyleSheet.create({
     moreBtn: { padding: 4 },
     content: { flex: 1, paddingHorizontal: 20 },
 
-    // Premium Card - 统一与主页面卡片样式
+    // Top Card
     card: {
         backgroundColor: '#FFFFFF',
         borderRadius: 16,
-        padding: 16,
+        padding: 20,
         marginBottom: 16,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
@@ -401,68 +431,96 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 3,
         borderWidth: 1,
-        borderColor: '#F0F0F0'
+        borderColor: '#F0F0F0',
     },
+    goalTitle: { fontSize: 28, fontWeight: '800', color: '#1C1C1E', letterSpacing: -0.5, marginBottom: 12 },
+    phasePill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, gap: 4, marginBottom: 16 },
+    phaseText: { fontSize: 13, fontWeight: '600' },
 
-    titleRow: { marginBottom: 12 },
-    goalTitle: { fontSize: 28, fontWeight: '800', color: '#1C1C1E', letterSpacing: -0.5 },
+    // Stats
+    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB', borderRadius: 12, paddingVertical: 14, marginBottom: 16 },
+    statItem: { flex: 1, alignItems: 'center' },
+    statValue: { fontSize: 22, fontWeight: '700', color: '#1C1C1E' },
+    statLabel: { fontSize: 12, color: '#8E8E93', marginTop: 2 },
+    statDivider: { width: 1, height: 24, backgroundColor: '#E5E5EA' },
 
-    statusRow: { flexDirection: 'row', alignItems: 'center' },
-    statusPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-    statusText: { fontSize: 13, fontWeight: '600' },
-
-    // Thoughts Section Styles - Visionary (Warm/Gold)
-    thoughtsContainer: { marginBottom: 16, backgroundColor: '#FFFBF0', borderRadius: 16, padding: 16 }, // Cleaner premium card
+    // Thoughts
+    thoughtsContainer: { marginBottom: 16, backgroundColor: '#FFFBF0', borderRadius: 16, padding: 16 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    thoughtsTitle: { fontSize: 15, color: '#B36B00', fontWeight: '700', letterSpacing: 0.5 }, // Darker gold
-    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24, fontStyle: 'italic' }, // Italic for "inner voice" feel
-    thoughtsPlaceholder: { fontSize: 15, color: '#D4B08C', fontStyle: 'italic' },
+    thoughtsTitle: { fontSize: 15, color: '#B36B00', fontWeight: '700', letterSpacing: 0.5 },
+    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24, fontStyle: 'italic' },
 
-    sectionLabel: { fontSize: 13, color: '#999', fontWeight: '600' },
+    // Heatmap
+    heatmapSection: { marginTop: 4 },
+    heatmapLabel: { fontSize: 13, color: '#8E8E93', fontWeight: '600', marginBottom: 8 },
 
-    stagesContainer: { paddingBottom: 40 },
-    sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    // Section
+    sectionBlock: { marginBottom: 20 },
+    sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     sectionHeaderTitle: { fontSize: 18, fontWeight: '700', color: '#1C1C1E' },
 
-    // Stage Detail Modal Styles
-    stageModalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
-    },
-    stageModalContainer: {
-        backgroundColor: '#FFF',
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        height: '90%',
-    },
-    stageModalHeader: {
+    // Stage Chips (in-card)
+    stageInCardSection: { marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
+    stageInCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+    stageInCardLabel: { fontSize: 13, color: '#8E8E93', fontWeight: '600' },
+    stageChip: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
-    },
-    stageModalContent: {
-        flex: 1,
-        padding: 20,
-    },
-    stageModalTitle: {
-        fontSize: 22,
-        fontWeight: '700',
-        color: '#1C1C1E',
-        marginBottom: 16,
+        paddingHorizontal: 14,
         paddingVertical: 10,
+        borderRadius: 16,
+        marginRight: 10,
+        borderWidth: 1,
+        minWidth: 120,
+        maxWidth: 200,
     },
-    stageModalDescription: {
-        flex: 1,
-        fontSize: 16,
-        lineHeight: 24,
-        color: '#4A4A4A',
-        textAlignVertical: 'top',
+    stageDot: { width: 8, height: 8, borderRadius: 4, marginRight: 10 },
+    stageChipTitle: { fontSize: 14, fontWeight: '600' },
+    stageChipDate: { fontSize: 11, marginTop: 2 },
+    emptyChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#E5E5EA',
+        borderStyle: 'dashed',
     },
+    emptyChipText: { fontSize: 13, color: '#999', marginLeft: 4 },
+
+    // Project List
+    projectRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#FFF',
+        padding: 14,
+        borderRadius: 16,
+        marginBottom: 8,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.04,
+        shadowRadius: 4,
+        elevation: 1,
+        borderWidth: 1,
+        borderColor: '#F5F5F7',
+    },
+    projectIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    projectTitle: { fontSize: 15, fontWeight: '600', color: '#333', flex: 1 },
+    projectStats: { fontSize: 12, color: '#999', fontWeight: '500' },
+    progressBg: { height: 4, backgroundColor: '#E5E5EA', borderRadius: 2, overflow: 'hidden' },
+    progressFill: { height: '100%', borderRadius: 2 },
+    emptyProjectRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 20,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#E5E5EA',
+        borderStyle: 'dashed',
+    },
+    emptyProjectText: { fontSize: 14, color: '#999', marginLeft: 6 },
 });
 
 export default VisionDetailModal;

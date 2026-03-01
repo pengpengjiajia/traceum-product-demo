@@ -33,6 +33,13 @@
           "photosPermission": "我们需要访问您的相册以选择物品图片。"
         }
       ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "「减熵」需要访问您的日历，以同步行动安排到系统日历。",
+          "remindersPermission": "「减熵」需要访问您的提醒事项，以同步行动为系统提醒。"
+        }
+      ],
       "expo-sqlite",
       "expo-font"
     ]

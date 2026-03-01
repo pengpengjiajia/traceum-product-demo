@@ -5,11 +5,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Switch,
   Image,
   Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -138,13 +138,10 @@ export default function ProfileScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView
+    <View
       style={[styles.container, { backgroundColor: COLORS.background }]}
     >
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={[styles.headerTitle, { color: COLORS.primaryText }]}>
-          我的
-        </Text>
 
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <Text
@@ -207,7 +204,7 @@ export default function ProfileScreen({ navigation }) {
           />
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

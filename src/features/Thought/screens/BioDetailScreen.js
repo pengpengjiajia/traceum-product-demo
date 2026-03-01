@@ -13,7 +13,6 @@ import {
   TouchableOpacity,
   Image,
   ScrollView,
-  SafeAreaView,
   Alert,
   Dimensions,
   Keyboard,
@@ -21,6 +20,7 @@ import {
   Platform,
   Modal,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import Markdown from "react-native-markdown-display";
@@ -34,6 +34,9 @@ import {
   addThoughtLog,
   getThoughtLogs,
   deleteThoughtLog,
+  insertPlan,
+  createLink,
+  getLinkedPlansForThought,
 } from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import GraphView from "@shared/components/charts/GraphView";
@@ -84,6 +87,9 @@ export default function BioDetailScreen({ route, navigation }) {
   const [backlinks, setBacklinks] = useState([]);
   // 迭代历史记录
   const [iterationLogs, setIterationLogs] = useState([]);
+  // 种植相关状态
+  const [plantedPlans, setPlantedPlans] = useState([]);
+  const [showPlantMenu, setShowPlantMenu] = useState(false);
 
   // 是否为阶段想法（标题只读）
   const isStageThought = !!linkedEntity && linkedEntity.type === "stage";
@@ -143,6 +149,13 @@ export default function BioDetailScreen({ route, navigation }) {
     }
   }, [bioItem?.id]);
 
+  // 加载已种植的规划
+  useEffect(() => {
+    if (bioItem?.id) {
+      getLinkedPlansForThought(bioItem.id).then((plans) => setPlantedPlans(plans || []));
+    }
+  }, [bioItem?.id]);
+
   // ========== 编辑器处理逻辑 ==========
 
   const handleTextChange = useCallback(
@@ -178,18 +191,12 @@ export default function BioDetailScreen({ route, navigation }) {
 
   const handleIterate = async () => {
     if (!bioItem?.id) {
-      Alert.alert(
-        "\u63d0\u793a",
-        "\u8bf7\u5148\u4fdd\u5b58\u540e\u518d\u8fdb\u884c\u8fed\u4ee3",
-      );
+      Alert.alert("提示", "请先保存后再进行迭代");
       return;
     }
-    const currentContent = getCurrentContent();
-    if (!currentContent.trim() && images.length === 0) {
-      Alert.alert(
-        "\u63d0\u793a",
-        "\u5f53\u524d\u6ca1\u6709\u5185\u5bb9\u53ef\u4ee5\u8fed\u4ee3",
-      );
+    // 直接使用 content 状态变量（getCurrentContent 不存在）
+    if (!content.trim() && images.length === 0) {
+      Alert.alert("提示", "当前没有内容可以迭代");
       return;
     }
 
@@ -204,7 +211,7 @@ export default function BioDetailScreen({ route, navigation }) {
             const log = await addThoughtLog(
               bioItem.id,
               title,
-              currentContent,
+              content,
               date,
               images,
             );
@@ -217,6 +224,39 @@ export default function BioDetailScreen({ route, navigation }) {
         },
       ],
     );
+  };
+
+  // 种植想法为行动/项目/目标
+  const plantAs = async (type) => {
+    setShowPlantMenu(false);
+    if (!bioItem?.id) {
+      Alert.alert('提示', '请先保存想法后再种植');
+      return;
+    }
+    try {
+      // 创建新规划，标题和内容继承自想法
+      const today = new Date().toISOString().split('T')[0];
+      const newPlan = await insertPlan(
+        type,    // 'habit' / 'project' / 'goal'
+        title || '未命名想法',
+        content,
+        today,   // startDate
+        null,    // endDate
+      );
+      if (!newPlan) {
+        Alert.alert('失败', '创建规划失败');
+        return;
+      }
+      // 建立想法 → 规划的链接
+      await createLink(String(bioItem.id), 'thought', String(newPlan.id), 'plan');
+      // 刷新已种植列表
+      setPlantedPlans((prev) => [...prev, newPlan]);
+      const typeNames = { habit: '行动', project: '项目', goal: '目标' };
+      Alert.alert('🌱 种植成功', `已种植为${typeNames[type] || type}：${newPlan.title}`);
+    } catch (e) {
+      console.error('[plantAs] Error:', e);
+      Alert.alert('失败', '种植失败，请重试');
+    }
   };
 
   // 删除迭代记录
@@ -541,6 +581,23 @@ export default function BioDetailScreen({ route, navigation }) {
             </View>
           )}
 
+          {/* 已种植标记 */}
+          {plantedPlans.length > 0 && (
+            <View style={{ marginHorizontal: 16, marginTop: 16, padding: 12, backgroundColor: '#F0FFF4', borderRadius: 10 }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: '#2E7D32', marginBottom: 8 }}>🌱 已种植为</Text>
+              {plantedPlans.map((plan) => {
+                const typeMap = { habit: '⚡ 行动', project: '📋 项目', goal: '🎯 目标' };
+                return (
+                  <View key={plan.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}>
+                    <Text style={{ fontSize: 13, color: '#4A4A4A' }}>
+                      {typeMap[plan.type] || plan.type}：{plan.title}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
           {/* Backlinks Section */}
           {backlinks.length > 0 && (
             <View style={styles.backlinksContainer}>
@@ -742,6 +799,13 @@ export default function BioDetailScreen({ route, navigation }) {
               </TouchableOpacity>
             )}
 
+            {/* 种植按钮 - 将想法种植为行动/项目/目标 */}
+            {bioItem?.id && (
+              <TouchableOpacity onPress={() => setShowPlantMenu(true)} style={styles.toolBtn}>
+                <Ionicons name="leaf-outline" size={22} color="#4CAF50" />
+              </TouchableOpacity>
+            )}
+
             {/* 关系图谱按钮 */}
             <TouchableOpacity
               onPress={handleOpenMiniGraph}
@@ -932,6 +996,54 @@ export default function BioDetailScreen({ route, navigation }) {
             <View style={{ height: 40 }} />
           </ScrollView>
         </SafeAreaView>
+      </Modal>
+
+      {/* 种植菜单 Modal */}
+      <Modal
+        visible={showPlantMenu}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowPlantMenu(false)}
+      >
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}
+          activeOpacity={1}
+          onPress={() => setShowPlantMenu(false)}
+        >
+          <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 }}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: '#2E7D32', marginBottom: 16, textAlign: 'center' }}>🌱 种植为...</Text>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: '#EEE' }}
+              onPress={() => plantAs('habit')}
+            >
+              <Ionicons name="flash-outline" size={22} color="#FF9800" />
+              <Text style={{ fontSize: 16, color: '#4A4A4A', marginLeft: 12 }}>⚡ 行动</Text>
+              <Text style={{ fontSize: 13, color: '#999', marginLeft: 'auto' }}>每日可打卡的习惯</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: '#EEE' }}
+              onPress={() => plantAs('project')}
+            >
+              <Ionicons name="briefcase-outline" size={22} color="#2196F3" />
+              <Text style={{ fontSize: 16, color: '#4A4A4A', marginLeft: 12 }}>📋 项目</Text>
+              <Text style={{ fontSize: 13, color: '#999', marginLeft: 'auto' }}>有明确目标的任务</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14 }}
+              onPress={() => plantAs('goal')}
+            >
+              <Ionicons name="flag-outline" size={22} color="#9C27B0" />
+              <Text style={{ fontSize: 16, color: '#4A4A4A', marginLeft: 12 }}>🎯 目标</Text>
+              <Text style={{ fontSize: 13, color: '#999', marginLeft: 'auto' }}>长期愿景</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ marginTop: 12, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10 }}
+              onPress={() => setShowPlantMenu(false)}
+            >
+              <Text style={{ fontSize: 16, color: '#999' }}>取消</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );

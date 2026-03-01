@@ -480,6 +480,7 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("categories", "content", "TEXT");
     await addColumnIfNotExists("categories", "images", "TEXT");
     await addColumnIfNotExists("categories", "date", "TEXT");
+    await addColumnIfNotExists("categories", "display_order", "INTEGER DEFAULT 0");
 
     // 想法迭代系统 (Thought Iteration System)
     await addColumnIfNotExists("thought_logs", "title", "TEXT"); // 迭代时归档的标题
@@ -490,6 +491,16 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("item_logs", "unit", "TEXT"); // 单位
     await addColumnIfNotExists("item_logs", "images", "TEXT"); // 照片 JSON
     await addColumnIfNotExists("item_logs", "habit_id", "TEXT"); // 来源行动ID
+
+    // 批次 B：扎根系统 (Action Root & Farewell)
+    await addColumnIfNotExists("plans", "root_text", "TEXT");           // 根的文字描述（为什么做这件事）
+    await addColumnIfNotExists("plans", "root_thought_id", "TEXT");     // 关联的想法ID
+    await addColumnIfNotExists("plans", "root_item_id", "TEXT");        // 关联的实体ID
+    await addColumnIfNotExists("plans", "farewell_reflection", "TEXT"); // 告别感悟
+
+    // Apple 日历/提醒事项 同步 ID
+    await addColumnIfNotExists("plans", "apple_event_id", "TEXT");      // Apple 日历事件 ID
+    await addColumnIfNotExists("plans", "apple_reminder_id", "TEXT");   // Apple 提醒事项 ID
 
     // --- Data Migration for Stages ---
     // 检查是否需要迁移：如果有 goal 但没有 stages
@@ -528,6 +539,20 @@ export const initDatabase = async () => {
       }
     }
 
+    // 专注系统 (Focus Sessions / Pomodoro)
+    await db.execAsync(`
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id TEXT PRIMARY KEY NOT NULL,
+                plan_id TEXT NOT NULL,
+                date TEXT NOT NULL,
+                duration INTEGER NOT NULL,
+                target_duration INTEGER,
+                mode TEXT DEFAULT 'stopwatch',
+                note TEXT,
+                created_at INTEGER
+            );
+        `);
+
     // Performance Indexes
     await db.execAsync(`
             CREATE INDEX IF NOT EXISTS idx_plans_parent ON plans(parent_id);
@@ -536,6 +561,8 @@ export const initDatabase = async () => {
             CREATE INDEX IF NOT EXISTS idx_stages_plan ON stages(plan_id);
             CREATE INDEX IF NOT EXISTS idx_items_parent ON items(parent_id);
             CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id);
+            CREATE INDEX IF NOT EXISTS idx_focus_plan ON focus_sessions(plan_id);
+            CREATE INDEX IF NOT EXISTS idx_focus_date ON focus_sessions(plan_id, date);
         `);
 
 

@@ -53,6 +53,10 @@ import {
   deleteDetailTemplate,
   getItemActionLogs,
   getItemActionStats,
+  iterateItem,
+  getItem,
+  addItemLog,
+  getItemIterationLinks,
 } from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 
@@ -631,6 +635,12 @@ export default function AddItemScreen({ route, navigation }) {
     const priceProp = basicProperties.find((p) => p.type === "price");
     return priceProp?.value || "";
   }, [basicProperties]);
+
+  // 告别反思 Modal 状态
+  const [showFarewellModal, setShowFarewellModal] = useState(false);
+  const [farewellReflection, setFarewellReflection] = useState('');
+  const [farewellImages, setFarewellImages] = useState([]);
+
   // Replace old status logic with direct status state
   const [status, setStatus] = useState(item?.status || "正在使用");
 
@@ -667,6 +677,9 @@ export default function AddItemScreen({ route, navigation }) {
 
   // 新增：日记提及
   const [mentionedDiaries, setMentionedDiaries] = useState([]);
+
+  // 迭代关联（前任/继任）
+  const [iterationLinks, setIterationLinks] = useState({ predecessor: null, successor: null });
 
   // 自定义字段系统（替代旧的固定字段）
   const [customFields, setCustomFields] = useState(() => {
@@ -724,6 +737,9 @@ export default function AddItemScreen({ route, navigation }) {
         ]).then(([linkedBacklinks]) => {
           setMentionedDiaries(linkedBacklinks);
         });
+
+        // 加载迭代关联
+        getItemIterationLinks(item.id).then(setIterationLinks);
       }
     }, [item?.id]),
   );
@@ -904,10 +920,42 @@ export default function AddItemScreen({ route, navigation }) {
     }
   };
 
-  const handleAddImage = () => {
+  const handleAddImage = (onPicked) => {
+    // onPicked 回调用于复用：默认设置封面图，传入回调时写入指定位置
+    const handleResult = (uri) => {
+      if (onPicked) {
+        onPicked(uri);
+      } else {
+        setTempImageUri(uri);
+        setIsCropModalVisible(true);
+      }
+    };
+
     Alert.alert("上传照片", "请选择方式", [
-      { text: "拍摄", onPress: takePhoto },
-      { text: "从相册选择", onPress: pickImage },
+      {
+        text: "拍摄", onPress: async () => {
+          const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+          if (permissionResult.granted === false) {
+            Alert.alert("需要权限", "请允许访问相机以拍摄照片");
+            return;
+          }
+          let result = await ImagePicker.launchCameraAsync({
+            allowsEditing: false,
+            quality: 0.8,
+          });
+          if (!result.canceled) handleResult(result.assets[0].uri);
+        }
+      },
+      {
+        text: "从相册选择", onPress: async () => {
+          let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: false,
+            quality: 0.8,
+          });
+          if (!result.canceled) handleResult(result.assets[0].uri);
+        }
+      },
       { text: "取消", style: "cancel" },
     ]);
   };
@@ -918,8 +966,16 @@ export default function AddItemScreen({ route, navigation }) {
   };
 
   // 简化后的状态切换：点击状态后直接注入对应的日期数据项到 basicProperties
+  // 告别时拦截，弹出反思 Modal
   const handleStatusChange = (newStatus) => {
     if (newStatus === status) return; // 已处于该状态，不重复操作
+
+    // 告别时弹出反思 Modal，不直接切换状态
+    if (newStatus === "告别") {
+      setShowFarewellModal(true);
+      return;
+    }
+
     setStatus(newStatus);
 
     const today = new Date().toISOString().split("T")[0];
@@ -944,26 +1000,112 @@ export default function AddItemScreen({ route, navigation }) {
         ]);
       }
     }
+  };
 
-    // 点击"告别"时，注入"告别日期"
-    if (newStatus === "告别") {
-      const alreadyHas = basicPropertiesRef.current.some(
-        (p) => p.label === "告别日期",
+  // 确认告别（仅告别，不迭代）
+  const handleConfirmFarewell = async () => {
+    const today = new Date().toISOString().split("T")[0];
+    setStatus("告别");
+
+    // 注入告别日期
+    const alreadyHas = basicPropertiesRef.current.some(
+      (p) => p.label === "告别日期",
+    );
+    if (!alreadyHas) {
+      setBasicProperties((prev) => [
+        ...prev,
+        {
+          id:
+            "prop_" +
+            Date.now().toString(36) +
+            Math.random().toString(36).substring(2, 6),
+          label: "告别日期",
+          value: today,
+          type: "date",
+        },
+      ]);
+    }
+
+    // 保存反思为第二类实体小记（item_log）
+    if (item?.id && (farewellReflection.trim() || farewellImages.length > 0)) {
+      await addItemLog(
+        item.id,
+        "farewell",
+        null,
+        farewellReflection.trim() || "告别实体",
+        today,
+        farewellImages.length > 0 ? farewellImages : null,
       );
-      if (!alreadyHas) {
-        setBasicProperties((prev) => [
-          ...prev,
+      // 刷新行动记录列表
+      const logs = await getItemLogs(item.id);
+      setAutoLogs(logs || []);
+    }
+
+    setShowFarewellModal(false);
+    setFarewellReflection('');
+    setFarewellImages([]);
+  };
+
+  // 告别并迭代：告别旧实体 + 创建继任实体 + 跳转
+  const handleFarewellAndIterate = async () => {
+    if (!item?.id) {
+      Alert.alert("提示", "请先保存当前实体后再进行迭代");
+      return;
+    }
+
+    // 先保存反思为第二类实体小记（item_log）
+    const today = new Date().toISOString().split("T")[0];
+    if (farewellReflection.trim() || farewellImages.length > 0) {
+      await addItemLog(
+        item.id,
+        "farewell",
+        null,
+        farewellReflection.trim() || "告别实体（迭代）",
+        today,
+        farewellImages.length > 0 ? farewellImages : null,
+      );
+    }
+
+    // 先保存当前实体数据
+    saveData();
+
+    // 调用迭代函数
+    const categoryId = item.category_id || selectedCategory;
+    const newId = await iterateItem(item.id, categoryId);
+
+    setShowFarewellModal(false);
+    setFarewellReflection('');
+    setFarewellImages([]);
+
+    if (newId) {
+      // 获取新实体完整数据，确保导航后能正确显示
+      const newItem = await getItem(newId);
+      // 导航到新实体编辑页
+      Alert.alert(
+        "🔄 迭代成功",
+        "已告别旧实体并创建继任者。是否前往编辑？",
+        [
           {
-            id:
-              "prop_" +
-              Date.now().toString(36) +
-              Math.random().toString(36).substring(2, 6),
-            label: "告别日期",
-            value: today,
-            type: "date",
+            text: "留在这里", style: "cancel", onPress: () => {
+              // 更新当前页面状态为告别
+              setStatus("告别");
+            }
           },
-        ]);
-      }
+          {
+            text: "前往新实体",
+            onPress: () => {
+              navigation.replace("AddItem", {
+                item: newItem || { id: newId },
+                categoryTitle: "继任实体",
+                onSave: route.params?.onSave,
+                onDelete: route.params?.onDelete,
+              });
+            },
+          },
+        ],
+      );
+    } else {
+      Alert.alert("迭代失败", "请重试");
     }
   };
 
@@ -2105,7 +2247,7 @@ export default function AddItemScreen({ route, navigation }) {
                 justifyContent: "center",
                 alignItems: "center",
               }}
-              onPress={handleAddImage}
+              onPress={() => handleAddImage()}
             >
               {image ? (
                 <Image
@@ -2137,6 +2279,90 @@ export default function AddItemScreen({ route, navigation }) {
 
           {/* 3. 实体状态 (Item Status) - Always Visible */}
           {renderStatusSection()}
+
+          {/* 迭代关联卡片：显示前任 / 继任 */}
+          {(iterationLinks.predecessor || iterationLinks.successor) && (
+            <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
+              {/* 前任 */}
+              {iterationLinks.predecessor && (
+                <TouchableOpacity
+                  onPress={() => {
+                    navigation.push("AddItem", {
+                      item: iterationLinks.predecessor,
+                      categoryTitle: "前任",
+                      onSave: route.params?.onSave,
+                      onDelete: route.params?.onDelete,
+                    });
+                  }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center',
+                    backgroundColor: '#F8F8FA', borderRadius: 14,
+                    padding: 12, marginBottom: 8,
+                  }}
+                >
+                  {iterationLinks.predecessor.image ? (
+                    <Image
+                      source={{ uri: iterationLinks.predecessor.image }}
+                      style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                    />
+                  ) : (
+                    <View style={{
+                      width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                      backgroundColor: '#EFEFEF', justifyContent: 'center', alignItems: 'center',
+                    }}>
+                      <Ionicons name="arrow-back" size={16} color="#999" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                      {iterationLinks.predecessor.title}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                </TouchableOpacity>
+              )}
+              {/* 继任 */}
+              {iterationLinks.successor && (
+                <TouchableOpacity
+                  onPress={() => {
+                    navigation.push("AddItem", {
+                      item: iterationLinks.successor,
+                      categoryTitle: "继任",
+                      onSave: route.params?.onSave,
+                      onDelete: route.params?.onDelete,
+                    });
+                  }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center',
+                    backgroundColor: '#F8F8FA', borderRadius: 14,
+                    padding: 12,
+                  }}
+                >
+                  {iterationLinks.successor.image ? (
+                    <Image
+                      source={{ uri: iterationLinks.successor.image }}
+                      style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                    />
+                  ) : (
+                    <View style={{
+                      width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                      backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center',
+                    }}>
+                      <Ionicons name="arrow-forward" size={16} color="#4CAF50" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                      {iterationLinks.successor.title}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
 
           {/* 4. 基本信息 (Details Section) */}
           {renderDetailsSection()}
@@ -2636,6 +2862,174 @@ export default function AddItemScreen({ route, navigation }) {
         }
         title="选择日期"
       />
+
+      {/* 告别反思 Modal — 悬浮卡片 */}
+      <Modal
+        visible={showFarewellModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowFarewellModal(false)}
+      >
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 28,
+          }}
+          activeOpacity={1}
+          onPress={() => setShowFarewellModal(false)}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={() => { }}>
+            <View
+              style={{
+                backgroundColor: '#FFF',
+                borderRadius: 24,
+                paddingHorizontal: 24,
+                paddingTop: 28,
+                paddingBottom: 28,
+                width: '100%',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.15,
+                shadowRadius: 24,
+                elevation: 10,
+              }}
+            >
+              {/* 标题区域 */}
+              <View style={{ alignItems: 'center', marginBottom: 20 }}>
+                <Text style={{ fontSize: 36, marginBottom: 10 }}>🍂</Text>
+                <Text
+                  style={{
+                    fontSize: 18,
+                    fontWeight: '700',
+                    color: '#1C1C1E',
+                    marginBottom: 6,
+                  }}
+                >
+                  和它道个别
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: '#8E8E93',
+                    textAlign: 'center',
+                    lineHeight: 20,
+                  }}
+                >
+                  留下最后一笔记录吧
+                </Text>
+              </View>
+
+              {/* 反思输入框 */}
+              <TextInput
+                style={{
+                  backgroundColor: '#F8F8FA',
+                  borderRadius: 16,
+                  padding: 16,
+                  fontSize: 15,
+                  color: '#1C1C1E',
+                  minHeight: 90,
+                  textAlignVertical: 'top',
+                  marginBottom: 12,
+                }}
+                placeholder="可以留空，也可以写下你的感悟..."
+                placeholderTextColor="#C7C7CC"
+                multiline
+                value={farewellReflection}
+                onChangeText={setFarewellReflection}
+              />
+
+              {/* 照片区域 */}
+              <View style={{ flexDirection: 'row', marginBottom: 20, gap: 8, flexWrap: 'wrap' }}>
+                {/* 已选照片预览 */}
+                {farewellImages.map((uri, idx) => (
+                  <View key={idx} style={{ position: 'relative' }}>
+                    <Image
+                      source={{ uri }}
+                      style={{ width: 60, height: 60, borderRadius: 10 }}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setFarewellImages(prev => prev.filter((_, i) => i !== idx))}
+                      style={{
+                        position: 'absolute', top: -6, right: -6,
+                        width: 20, height: 20, borderRadius: 10,
+                        backgroundColor: '#FF3B30', justifyContent: 'center', alignItems: 'center',
+                      }}
+                    >
+                      <Ionicons name="close" size={12} color="#FFF" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {/* 添加照片按钮 — 复用 handleAddImage */}
+                <TouchableOpacity
+                  onPress={() => handleAddImage((uri) => setFarewellImages(prev => [...prev, uri]))}
+                  style={{
+                    width: 60, height: 60, borderRadius: 10,
+                    backgroundColor: '#F5F5F7',
+                    justifyContent: 'center', alignItems: 'center',
+                    borderWidth: 1.5, borderColor: '#E5E5EA', borderStyle: 'dashed',
+                  }}
+                >
+                  <Ionicons name="camera-outline" size={22} color="#8E8E93" />
+                </TouchableOpacity>
+              </View>
+
+              {/* 按钮区域 */}
+              <View style={{ gap: 10 }}>
+                {/* 告别并迭代按钮 */}
+                {item?.id && (
+                  <TouchableOpacity
+                    onPress={handleFarewellAndIterate}
+                    style={{
+                      backgroundColor: '#1C1C1E',
+                      borderRadius: 14,
+                      paddingVertical: 14,
+                      alignItems: 'center',
+                      flexDirection: 'row',
+                      justifyContent: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <Ionicons name="repeat" size={17} color="#FFF" />
+                    <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>
+                      告别并迭代
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {/* 仅告别按钮 */}
+                <TouchableOpacity
+                  onPress={handleConfirmFarewell}
+                  style={{
+                    backgroundColor: '#F5F5F7',
+                    borderRadius: 14,
+                    paddingVertical: 14,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: '#8E8E93', fontSize: 15, fontWeight: '500' }}>
+                    仅告别
+                  </Text>
+                </TouchableOpacity>
+
+                {/* 取消按钮 */}
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowFarewellModal(false);
+                    setFarewellReflection('');
+                    setFarewellImages([]);
+                  }}
+                  style={{ paddingVertical: 8, alignItems: 'center' }}
+                >
+                  <Text style={{ color: '#C7C7CC', fontSize: 13 }}>取消</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }

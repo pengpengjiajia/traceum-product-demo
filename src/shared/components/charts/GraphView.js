@@ -1,421 +1,601 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { View, Dimensions, StyleSheet, PanResponder, Animated, Text } from 'react-native';
-import Svg, { Circle, Line, Text as SvgText, G } from 'react-native-svg';
-import * as d3 from 'd3-force';
+import React, { useRef, useEffect, useMemo } from 'react';
+import { View, StyleSheet, Dimensions, Platform } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useTheme } from '../../context/ThemeContext';
 
-const { width, height } = Dimensions.get('window');
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
-// --- Giant Canvas Settings ---
-const CANVAS_MULTIPLIER = 5;
-const CANVAS_WIDTH = width * CANVAS_MULTIPLIER;
-const CANVAS_HEIGHT = height * CANVAS_MULTIPLIER;
-// Center of the giant canvas
-const CENTER_X = CANVAS_WIDTH / 2;
-const CENTER_Y = CANVAS_HEIGHT / 2;
-// Initial offset to center the giant canvas on the screen
-const INITIAL_OFFSET_X = (width - CANVAS_WIDTH) / 2;
-const INITIAL_OFFSET_Y = (height - CANVAS_HEIGHT) / 2;
-
-const NODE_COLORS = {
-    item: '#E07A5F',       // 外围 - 类似珊瑚红
-    category: '#E07A5F',
-    thought: '#8E9EAB',    // 想法 - 灰蓝色
-    diary: '#8E9EAB',
-    habit: '#5C8EBC',      // 核心 - Obsidian的经典蓝色
-    goal: '#5C8EBC',
-    stage: '#5C8EBC',
-    project: '#5C8EBC',
-    default: '#999999'
-};
-
-const NODE_RADIUS = {
-    goal: 6,
-    category: 3,
-    stage: 4,
-    project: 4,
-    habit: 4,
-    thought: 3,
-    diary: 3,
-    item: 2,
-    default: 3
-};
-
+/**
+ * GraphView — 基于 WebView + HTML5 Canvas 的关系图谱
+ *
+ * 为什么不用 SVG？
+ * - SVG 每个节点都是原生 View，经过 JS Bridge → 极慢
+ * - Canvas 直接 GPU 渲染，60fps 无压力
+ * - 真正的无限画布，不存在白色边界
+ *
+ * 架构：
+ * - d3-force 模拟 + Canvas 渲染全部在 WebView 内部运行
+ * - 外部传入 nodes/links 数据（通过 injectedJavaScript）
+ * - 节点点击通过 postMessage 回传给 React Native
+ */
 const GraphView = ({ nodes = [], links = [], onNodePress }) => {
     const { theme } = useTheme();
-    const [graphData, setGraphData] = useState({ nodes: [], links: [] });
-    const graphDataRef = useRef({ nodes: [], links: [] }); // Ref to access latest data in PanResponder
-    const [tick, setTick] = useState(0);
-    const [showLabels, setShowLabels] = useState(false);
+    const webviewRef = useRef(null);
 
-    // Sync Ref
-    useEffect(() => {
-        graphDataRef.current = graphData;
-    }, [graphData]);
-
-
-    // --- Animation Values ---
-    // pan: The Top-Left coordinate of the Giant Canvas relative to the Container
-    const pan = useRef(new Animated.ValueXY({ x: INITIAL_OFFSET_X, y: INITIAL_OFFSET_Y })).current;
-    // scale: The zoom level
-    const scale = useRef(new Animated.Value(1)).current;
-
-    // The actual values passed to style transform
-    const translateX = pan.x;
-    const translateY = pan.y;
-
-    const AnimatedG = Animated.createAnimatedComponent(G);
-
-    // Trackers for math execution
-    const _pan = useRef({ x: INITIAL_OFFSET_X, y: INITIAL_OFFSET_Y });
-    const _scale = useRef(1);
-
-    useEffect(() => {
-        const panListener = pan.addListener((value) => _pan.current = value);
-        const scaleListener = scale.addListener((value) => {
-            _scale.current = value.value;
-            // Toggle label visibility based on scale
-            if (value.value >= 1.5 && !showLabels) {
-                setShowLabels(true);
-            } else if (value.value < 1.5 && showLabels) {
-                setShowLabels(false);
-            }
-        });
-        return () => {
-            pan.removeAllListeners();
-            scale.removeAllListeners();
-        };
-    }, [showLabels]);
-
-    // --- D3 Simulation ---
-    const simulation = useRef(null);
-    useEffect(() => {
-        if (!nodes) return;
-        const simNodes = nodes.map(n => ({ ...n }));
-        const simLinks = links.map(l => ({ ...l }));
-
-        const getNodeRingRadius = (type) => {
-            if (['goal', 'project', 'habit', 'stage'].includes(type)) return 0; // Very center
-            if (['thought', 'diary'].includes(type)) return 150; // Inner Ring
-            return 350; // Outer Ring
-        };
-
-        simulation.current = d3.forceSimulation(simNodes)
-            // Gently pull linked nodes together
-            .force("link", d3.forceLink(simLinks).id(d => d.id).distance(30).strength(0.3))
-            // Push nodes apart (weaker so it clusters organically)
-            .force("charge", d3.forceManyBody().strength(-35))
-            // Keep centered
-            .force("center", d3.forceCenter(CENTER_X, CENTER_Y).strength(0.05))
-            // Collide based on actual radius to pack tightly
-            .force("collide", d3.forceCollide(d => (NODE_RADIUS[d.type] || 3) + 2).iterations(2))
-            // Use very weak radial force so it suggests a shape but lets topology dictate the look
-            .force("radial", d3.forceRadial(d => getNodeRingRadius(d.type), CENTER_X, CENTER_Y).strength(0.08));
-
-        simulation.current.on("tick", () => setTick(t => t + 1));
-        setGraphData({ nodes: simNodes, links: simLinks });
-
-        return () => simulation.current && simulation.current.stop();
+    // 序列化数据给 WebView（只在 nodes/links 变化时重新构建）
+    const graphDataJson = useMemo(() => {
+        // 确保 id 都是字符串
+        const safeNodes = nodes.map(n => ({
+            id: String(n.id),
+            title: n.title || '无题',
+            type: n.type || 'default',
+            connectionCount: n.connectionCount || 0,
+        }));
+        const safeLinks = links.map(l => ({
+            source: typeof l.source === 'object' ? String(l.source.id) : String(l.source),
+            target: typeof l.target === 'object' ? String(l.target.id) : String(l.target),
+        }));
+        return JSON.stringify({ nodes: safeNodes, links: safeLinks });
     }, [nodes, links]);
 
+    const isDark = theme.dark;
+    const bgColor = isDark ? '#1C1C1E' : '#F5F5F7';
 
-    // --- View Measurement (Fix for Coordinate Drift) ---
-    const containerRef = useRef(null);
-    const viewOffset = useRef({ x: 0, y: 0 });
+    // 构建完整的 HTML 页面（包含 d3-force + Canvas 渲染 + 手势处理）
+    const htmlContent = useMemo(() => `
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:${bgColor}; touch-action:none; }
+  canvas { display:block; width:100%; height:100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// =============================================
+// d3-force 精简版（只用到的力模拟核心）
+// 内嵌避免网络请求，保证离线可用
+// =============================================
+${D3_FORCE_MINI}
 
-    const measureContainer = () => {
-        containerRef.current?.measure((x, y, width, height, pageX, pageY) => {
-            viewOffset.current = { x: pageX || 0, y: pageY || 0 };
+// =============================================
+// 图谱渲染引擎
+// =============================================
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const dpr = window.devicePixelRatio || 2;
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+
+function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- 颜色映射 ---
+const COLORS = {
+    item: '#E07A5F', category: '#E07A5F',
+    thought: '#8E9EAB', diary: '#8E9EAB',
+    habit: '#5C8EBC', goal: '#5C8EBC', stage: '#5C8EBC', project: '#5C8EBC',
+    default: '#999999'
+};
+const BASE_R = {
+    goal: 4, category: 2, stage: 2.5, project: 2.5,
+    habit: 2.5, thought: 2, diary: 2, item: 1.5, default: 2
+};
+
+function getR(n) {
+    const base = BASE_R[n.type] || BASE_R.default;
+    // 每个连接 +0.3，上限 +5（避免巨大节点）
+    return base + Math.min((n.connectionCount || 0) * 0.3, 5);
+}
+
+// --- 相机（平移 + 缩放）---
+let camX = 0, camY = 0, camScale = 1;
+
+// --- 数据 ---
+let nodes = [];
+let links = [];
+let sim = null;
+let simRunning = false;
+
+// --- 径向圈层映射 ---
+// 中心(0)：规划（goal/project/habit/stage）— 核心
+// 内圈(100)：想法（thought/diary）— 围绕核心
+// 外圈(220)：实体（item/category）— 最外层
+function getRingRadius(type) {
+    if (['goal', 'project', 'habit', 'stage'].includes(type)) return 40;
+    if (['thought', 'diary'].includes(type)) return 120;
+    return 240;
+}
+
+function initGraph(data) {
+    // 按圈层 + 均匀角度分配初始位置
+    const rings = { 0: [], 100: [], 220: [] };
+    data.nodes.forEach(n => {
+        const r = getRingRadius(n.type);
+        rings[r] = rings[r] || [];
+        rings[r].push(n);
+    });
+
+    nodes = [];
+    for (const [ringR, ringNodes] of Object.entries(rings)) {
+        const r = Number(ringR);
+        ringNodes.forEach((n, i) => {
+            // 均匀分配角度 + 微小随机偏移
+            const angle = (i / ringNodes.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+            const radius = r + (Math.random() - 0.5) * 20;
+            nodes.push({
+                ...n,
+                x: Math.cos(angle) * radius,
+                y: Math.sin(angle) * radius,
+                vx: 0, vy: 0,
+                ring: r,
+            });
         });
-    };
+    }
 
-    const getLocalPoint = (e) => {
-        return {
-            x: e.pageX - viewOffset.current.x,
-            y: e.pageY - viewOffset.current.y
-        };
-    };
+    links = data.links.map(l => ({...l}));
+    sim = createSimulation(nodes, links);
+    simRunning = true;
+    camX = 0;
+    camY = 0;
+    camScale = 1;
+}
 
-    // --- Gesture Handling ---
-    const isDraggingNode = useRef(false);
-    const draggedNodeId = useRef(null);
+// --- 力模拟（径向约束优先）---
+function createSimulation(nodes, links) {
+    const nodeMap = {};
+    nodes.forEach(n => { nodeMap[n.id] = n; });
+    const resolvedLinks = links.map(l => ({
+        source: nodeMap[typeof l.source === 'object' ? l.source.id : l.source],
+        target: nodeMap[typeof l.target === 'object' ? l.target.id : l.target],
+    })).filter(l => l.source && l.target);
 
-    // Pinch trackers
-    const initialPinchDist = useRef(null);
-    const initialPinchCenter = useRef(null); // {x, y} in Container Space
-    const startScale = useRef(1);
-    const startPan = useRef({ x: 0, y: 0 });
+    let alpha = 1;
+    const alphaDecay = 0.015;
+    const velDecay = 0.5;
 
-    const getPinchInfo = (touches) => {
-        const [t1, t2] = touches;
-        const dist = Math.sqrt(Math.pow(t1.pageX - t2.pageX, 2) + Math.pow(t1.pageY - t2.pageY, 2));
-        // We need center relative to the CONTAINER (this view).
-        // pageX includes header. locationX is simpler if attached to this View.
-        // But locationX behaves oddly on Android sometimes.
-        // Let's rely on locationX/Y from the nativeEvent of the *Container*.
-        // NOTE: touches[0].locationX is not reliable in all RN versions.
-        // Safest: Use PageX and treat the GraphView container as filling the screen (or calculate offset).
-        // For now, let's use locationX/Y from the gesture event which usually matches touch center.
+    function tick() {
+        if (alpha < 0.003) { simRunning = false; return; }
+        alpha *= (1 - alphaDecay);
 
-        // Actually, just approximating center using pageX is fine if we only care about relative movement,
-        // BUT for "Zoom to Point", we need the exact point on the Canvas.
+        // === 第 1 步：径向约束（最强力，维持圈层结构）===
+        for (const n of nodes) {
+            const targetR = n.ring;
+            const dist = Math.sqrt(n.x * n.x + n.y * n.y) || 0.1;
 
-        const p1 = getLocalPoint(t1);
-        const p2 = getLocalPoint(t2);
-
-        const cx = (p1.x + p2.x) / 2;
-        const cy = (p1.y + p2.y) / 2;
-        return { dist, cx, cy };
-    };
-
-    const panResponder = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponder: () => true,
-
-            onPanResponderGrant: (evt, gestureState) => {
-                measureContainer(); // Ensure offset is up-to-date
-                const touchCount = evt.nativeEvent.touches.length;
-
-                if (touchCount === 2) {
-                    // Pinch Start
-                    const { dist, cx, cy } = getPinchInfo(evt.nativeEvent.touches);
-                    initialPinchDist.current = dist;
-                    initialPinchCenter.current = { x: cx, y: cy };
-                    startScale.current = _scale.current;
-                    startPan.current = { x: _pan.current.x, y: _pan.current.y };
-                    isDraggingNode.current = false;
-                    return;
-                }
-
-                // Single Touch
-                const { x: localX, y: localY } = getLocalPoint(evt.nativeEvent);
-
-                // Coordinate Transform to Canvas Space for Hit Testing
-                // CanvasPoint = (ScreenPoint - Pan) / Scale
-                const canvasX = (localX - _pan.current.x) / _scale.current;
-                const canvasY = (localY - _pan.current.y) / _scale.current;
-
-                let hitNode = null;
-                // Use ref to get latest nodes
-                const currentNodes = graphDataRef.current.nodes;
-
-                for (const n of currentNodes) {
-                    // Use a slightly larger hit radius for better UX
-                    const r = ((NODE_RADIUS[n.type] || NODE_RADIUS.default) + 20);
-                    if (Math.hypot(canvasX - n.x, canvasY - n.y) < r) {
-                        hitNode = n;
-                        break;
-                    }
-                }
-
-                if (hitNode) {
-                    isDraggingNode.current = true;
-                    draggedNodeId.current = hitNode.id;
-                    // Lock node position
-                    hitNode.fx = hitNode.x;
-                    hitNode.fy = hitNode.y;
-                    if (simulation.current) simulation.current.alphaTarget(0.3).restart();
-                } else {
-                    isDraggingNode.current = false;
-                    draggedNodeId.current = null;
-                    startPan.current = { x: _pan.current.x, y: _pan.current.y };
-                }
-            },
-
-            onPanResponderMove: (evt, gestureState) => {
-                const touchCount = evt.nativeEvent.touches.length;
-
-                if (touchCount === 2 && initialPinchDist.current) {
-                    // --- Zooming ---
-                    const { dist, cx, cy } = getPinchInfo(evt.nativeEvent.touches);
-                    const scaleFactor = dist / initialPinchDist.current;
-                    const newScale = Math.max(0.1, Math.min(5, startScale.current * scaleFactor));
-
-                    // Fixed Point Zoom Math
-                    // P_canvas = (Center_screen - Pan_old) / Scale_old
-                    // Pan_new = Center_screen - P_canvas * Scale_new
-                    const focalX = initialPinchCenter.current.x;
-                    const focalY = initialPinchCenter.current.y;
-
-                    const Px = (focalX - startPan.current.x) / startScale.current;
-                    const Py = (focalY - startPan.current.y) / startScale.current;
-
-                    const newPanX = focalX - Px * newScale;
-                    const newPanY = focalY - Py * newScale;
-
-                    // Add translation from pinch center movement
-                    const pinchMoveX = cx - focalX;
-                    const pinchMoveY = cy - focalY;
-
-                    scale.setValue(newScale);
-                    pan.setValue({ x: newPanX + pinchMoveX, y: newPanY + pinchMoveY });
-                    return;
-                }
-
-                if (isDraggingNode.current && draggedNodeId.current) {
-                    // --- Drag Node ---
-                    const { x: localX, y: localY } = getLocalPoint(evt.nativeEvent);
-                    const node = graphDataRef.current.nodes.find(n => n.id === draggedNodeId.current);
-                    if (node) {
-                        const canvasX = (localX - _pan.current.x) / _scale.current;
-                        const canvasY = (localY - _pan.current.y) / _scale.current;
-                        node.fx = canvasX;
-                        node.fy = canvasY;
-                    }
-                } else if (touchCount === 1) {
-                    // --- Pan Canvas ---
-                    pan.setValue({
-                        x: startPan.current.x + gestureState.dx,
-                        y: startPan.current.y + gestureState.dy
-                    });
-                }
-            },
-
-            // Re-implementing Release to be cleaner for Tap
-            onPanResponderRelease: (evt, gestureState) => {
-                if (isDraggingNode.current && draggedNodeId.current) {
-                    const node = graphDataRef.current.nodes.find(n => n.id === draggedNodeId.current);
-                    if (node) {
-                        node.fx = null;
-                        node.fy = null;
-                        if (simulation.current) simulation.current.alphaTarget(0);
-
-                        // Tap logic: If minimal movement
-                        if (Math.hypot(gestureState.dx, gestureState.dy) < 5) {
-                            onNodePress && onNodePress(node);
-                        }
-                    }
-                }
-                isDraggingNode.current = false;
-                draggedNodeId.current = null;
-                initialPinchDist.current = null;
-            },
-
-            onPanResponderTerminate: () => {
-                isDraggingNode.current = false;
-                draggedNodeId.current = null;
+            {
+                // 想法/实体类：强力拉向环上
+                const diff = dist - targetR;
+                // 径向方向的单位向量
+                const ux = n.x / dist;
+                const uy = n.y / dist;
+                // 强约束：将节点拉回到环上
+                n.vx = (n.vx||0) - ux * diff * 0.15;
+                n.vy = (n.vy||0) - uy * diff * 0.15;
             }
-        })
-    ).current;
+        }
 
+        // === 第 2 步：同圈角度排斥（让同一环上的节点均匀分布）===
+        for (let i = 0; i < nodes.length; i++) {
+            if (nodes[i].ring === 0) continue; // 中心节点用普通排斥
+            for (let j = i + 1; j < nodes.length; j++) {
+                if (nodes[j].ring !== nodes[i].ring) continue; // 只处理同圈
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
+                const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
+                const minDist = 25; // 同圈最小间距
+                if (d < minDist) {
+                    const f = (minDist - d) / d * 0.5;
+                    nodes[i].vx -= dx * f;
+                    nodes[i].vy -= dy * f;
+                    nodes[j].vx += dx * f;
+                    nodes[j].vy += dy * f;
+                }
+            }
+        }
+
+        // === 第 3 步：全局排斥（防止不同圈层的节点重叠）===
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
+                const d2 = dx*dx + dy*dy;
+                const d = Math.sqrt(d2) || 0.1;
+                const minD = 12;
+                if (d < minD) {
+                    // 太近了，直接推开
+                    const f = (minD - d) / d * 0.3;
+                    nodes[i].vx -= dx * f;
+                    nodes[i].vy -= dy * f;
+                    nodes[j].vx += dx * f;
+                    nodes[j].vy += dy * f;
+                } else {
+                    // 远距排斥（较弱）
+                    const f = -40 * alpha / d2;
+                    nodes[i].vx += (dx/d) * f;
+                    nodes[i].vy += (dy/d) * f;
+                    nodes[j].vx -= (dx/d) * f;
+                    nodes[j].vy -= (dy/d) * f;
+                }
+            }
+        }
+
+        // === 第 4 步：链接力（只影响角度方向，不破坏圈层）===
+        for (const l of resolvedLinks) {
+            const s = l.source, t = l.target;
+            const dx = t.x - s.x;
+            const dy = t.y - s.y;
+            const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
+
+            if (s.ring === t.ring && s.ring > 0) {
+                // 同圈：沿圆弧方向拉近（角度吸引）
+                const sDist = Math.sqrt(s.x*s.x + s.y*s.y) || 0.1;
+                const tDist = Math.sqrt(t.x*t.x + t.y*t.y) || 0.1;
+                // 切线方向的角度差
+                const sAngle = Math.atan2(s.y, s.x);
+                const tAngle = Math.atan2(t.y, t.x);
+                let angleDiff = tAngle - sAngle;
+                // 归一化到 [-PI, PI]
+                while (angleDiff > Math.PI) angleDiff -= 2*Math.PI;
+                while (angleDiff < -Math.PI) angleDiff += 2*Math.PI;
+                // 沿切线方向施力
+                const f = angleDiff * 0.8 * alpha;
+                // s 的切线方向
+                s.vx += (-Math.sin(sAngle)) * f;
+                s.vy += (Math.cos(sAngle)) * f;
+                // t 反方向
+                t.vx -= (-Math.sin(tAngle)) * f;
+                t.vy -= (Math.cos(tAngle)) * f;
+            } else {
+                // 跨圈：很弱的拉力（不破坏圈层，只是微微靠近）
+                const f = (d - 80) * 0.005 * alpha;
+                s.vx += (dx/d) * f;
+                s.vy += (dy/d) * f;
+                t.vx -= (dx/d) * f;
+                t.vy -= (dy/d) * f;
+            }
+        }
+
+        // === 积分 ===
+        for (const n of nodes) {
+            if (n.fx != null) { n.x = n.fx; n.vx = 0; }
+            else {
+                n.vx *= (1 - velDecay);
+                n.x += n.vx;
+            }
+            if (n.fy != null) { n.y = n.fy; n.vy = 0; }
+            else {
+                n.vy *= (1 - velDecay);
+                n.y += n.vy;
+            }
+        }
+    }
+
+    return { tick, restart: () => { alpha = 0.3; simRunning = true; }, setAlpha: (a) => { alpha = a; } };
+}
+
+// --- 渲染 ---
+const isDark = ${isDark ? 'true' : 'false'};
+const linkColor = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+const labelColor = isDark ? '#AAA' : '#888';
+const bgColor = '${bgColor}';
+
+function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, W, H);
+
+    // 应用相机变换
+    ctx.save();
+    ctx.translate(W/2 + camX, H/2 + camY);
+    ctx.scale(camScale, camScale);
+
+    // 画线
+    ctx.strokeStyle = linkColor;
+    ctx.lineWidth = 0.5 / camScale;
+    const resolvedLinks = links;
+    const nodeMap = {};
+    nodes.forEach(n => { nodeMap[n.id] = n; });
+    for (const l of resolvedLinks) {
+        const s = typeof l.source === 'object' ? l.source : nodeMap[l.source];
+        const t = typeof l.target === 'object' ? l.target : nodeMap[l.target];
+        if (!s || !t) continue;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+    }
+
+    // 画节点
+    for (const n of nodes) {
+        const r = getR(n);
+        const color = COLORS[n.type] || COLORS.default;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = n.connectionCount > 0 ? 1 : 0.6;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+
+    // 放大到一定程度显示标签
+    if (camScale > 1.5) {
+        ctx.font = (10 / camScale) + 'px sans-serif';
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'center';
+        for (const n of nodes) {
+            const r = getR(n);
+            ctx.fillText(n.title, n.x, n.y + r + 10/camScale);
+        }
+    }
+
+    ctx.restore();
+}
+
+// --- 动画循环 ---
+function loop() {
+    if (simRunning && sim) {
+        sim.tick();
+        sim.tick(); // 两步加速收敛
+    }
+    draw();
+    requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// --- 手势处理 ---
+let touches = {};
+let dragNode = null;
+let dragStartX = 0, dragStartY = 0; // 记录拖动起始屏幕位置
+let lastPanX = 0, lastPanY = 0;
+let lastDist = 0;
+let gestureType = null; // 'pan' | 'drag' | 'pinch'
+
+function screenToWorld(sx, sy) {
+    return {
+        x: (sx - W/2 - camX) / camScale,
+        y: (sy - H/2 - camY) / camScale
+    };
+}
+
+function findNode(wx, wy) {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = nodes[i];
+        const r = getR(n) + 15/camScale; // 增加触摸区域
+        if (Math.hypot(wx - n.x, wy - n.y) < r) return n;
+    }
+    return null;
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const ts = e.touches;
+
+    if (ts.length === 2) {
+        gestureType = 'pinch';
+        lastDist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        lastPanX = (ts[0].clientX + ts[1].clientX) / 2;
+        lastPanY = (ts[0].clientY + ts[1].clientY) / 2;
+        if (dragNode) { dragNode.fx = null; dragNode.fy = null; dragNode = null; }
+        return;
+    }
+
+    const t = ts[0];
+    const w = screenToWorld(t.clientX, t.clientY);
+
+    // 缩小到阈值以下不拖节点
+    if (camScale >= 0.8) {
+        const hit = findNode(w.x, w.y);
+        if (hit) {
+            gestureType = 'drag';
+            dragNode = hit;
+            dragStartX = t.clientX;
+            dragStartY = t.clientY;
+            hit.fx = hit.x;
+            hit.fy = hit.y;
+            if (sim) { sim.restart(); simRunning = true; }
+            return;
+        }
+    }
+
+    gestureType = 'pan';
+    lastPanX = t.clientX;
+    lastPanY = t.clientY;
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const ts = e.touches;
+
+    if (gestureType === 'pinch' && ts.length === 2) {
+        const dist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        const cx = (ts[0].clientX + ts[1].clientX) / 2;
+        const cy = (ts[0].clientY + ts[1].clientY) / 2;
+
+        // 缩放（固定焦点）
+        const factor = dist / lastDist;
+        const newScale = Math.max(0.1, Math.min(8, camScale * factor));
+
+        // 焦点对齐
+        const focalX = cx - W/2;
+        const focalY = cy - H/2;
+        camX = focalX + (camX - focalX) * (newScale / camScale) + (cx - lastPanX);
+        camY = focalY + (camY - focalY) * (newScale / camScale) + (cy - lastPanY);
+        camScale = newScale;
+
+        lastDist = dist;
+        lastPanX = cx;
+        lastPanY = cy;
+        return;
+    }
+
+    if (gestureType === 'drag' && dragNode && ts.length === 1) {
+        const w = screenToWorld(ts[0].clientX, ts[0].clientY);
+        dragNode.fx = w.x;
+        dragNode.fy = w.y;
+        return;
+    }
+
+    if (gestureType === 'pan' && ts.length === 1) {
+        camX += ts[0].clientX - lastPanX;
+        camY += ts[0].clientY - lastPanY;
+        lastPanX = ts[0].clientX;
+        lastPanY = ts[0].clientY;
+    }
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+
+    if (gestureType === 'drag' && dragNode) {
+        // 用屏幕像素距离判断：移动 < 10px = 点击，否则 = 拖拽
+        if (e.changedTouches.length > 0) {
+            const t = e.changedTouches[0];
+            const screenDist = Math.hypot(t.clientX - dragStartX, t.clientY - dragStartY);
+            if (screenDist < 10) {
+                // 点击 → 通知 RN
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'nodePress',
+                    nodeId: dragNode.id,
+                    nodeType: dragNode.type
+                }));
+            }
+        }
+        dragNode.fx = null;
+        dragNode.fy = null;
+        dragNode = null;
+        if (sim) sim.setAlpha(0);
+    }
+
+    gestureType = null;
+    if (e.touches.length === 0) {
+        dragNode = null;
+    }
+}, { passive: false });
+
+// --- 接收数据 ---
+window.initGraphData = function(json) {
+    try {
+        const data = JSON.parse(json);
+        initGraph(data);
+    } catch(e) { console.error(e); }
+};
+
+// 如果数据已经注入，初始化
+if (window.__GRAPH_DATA__) {
+    initGraph(window.__GRAPH_DATA__);
+}
+</script>
+</body>
+</html>
+    `, [isDark, bgColor]);
+
+    // 当 graphDataJson 变化时，注入到 WebView
+    useEffect(() => {
+        if (webviewRef.current && graphDataJson) {
+            webviewRef.current.injectJavaScript(`
+                try {
+                    window.initGraphData('${graphDataJson.replace(/'/g, "\\'")}');
+                } catch(e) { console.error(e); }
+                true;
+            `);
+        }
+    }, [graphDataJson]);
+
+    // 处理节点点击
+    const handleMessage = (event) => {
+        try {
+            const data = JSON.parse(event.nativeEvent.data);
+            if (data.type === 'nodePress' && onNodePress) {
+                // 找到完整的 node 数据传回去
+                const fullNode = nodes.find(n => String(n.id) === String(data.nodeId));
+                if (fullNode) {
+                    onNodePress(fullNode);
+                }
+            }
+        } catch (e) {
+            console.warn('GraphView message parse error:', e);
+        }
+    };
+
+    // 在加载时直接注入数据（避免竞态）
+    const injectedJS = `
+        window.__GRAPH_DATA__ = ${graphDataJson};
+        if (window.initGraphData) {
+            window.initGraphData(JSON.stringify(window.__GRAPH_DATA__));
+        }
+        true;
+    `;
 
     if (!nodes || nodes.length === 0) {
         return (
-            <View style={styles.container}>
-                <SvgText x={width / 2} y={height / 3} fill="#999" textAnchor="middle">
-                    暂无关联数据
-                </SvgText>
+            <View style={[styles.container, { backgroundColor: bgColor }]}>
+                <View style={styles.emptyContainer}>
+                    <View style={{ alignItems: 'center', marginTop: SCREEN_H / 3 }}>
+                    </View>
+                </View>
             </View>
         );
     }
 
     return (
-        <View
-            ref={containerRef}
-            style={styles.container}
-            {...panResponder.panHandlers}
-            onLayout={measureContainer}
-        >
-            <Animated.View
-                style={[
-                    styles.canvas,
-                    {
-                        transform: [
-                            { translateX: translateX },
-                            { translateY: translateY }
-                        ]
-                    }
-                ]}
-            >
-                <Svg width={CANVAS_WIDTH} height={CANVAS_HEIGHT} style={{ overflow: 'visible' }}>
-                    <AnimatedG style={{ transform: [{ scale: scale }] }}>
-                        {/* Links */}
-                        {graphData.links.map((link, index) => (
-                            <Line
-                                key={`link-${index}`}
-                                x1={link.source.x}
-                                y1={link.source.y}
-                                x2={link.target.x}
-                                y2={link.target.y}
-                                stroke={theme.dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}
-                                strokeWidth={0.5}
-                            />
-                        ))}
-
-                        {/* Nodes */}
-                        {graphData.nodes.map((node) => (
-                            <G
-                                key={`node-${node.id}`}
-                                x={node.x}
-                                y={node.y}
-                            >
-                                <Circle
-                                    r={NODE_RADIUS[node.type] || NODE_RADIUS.default}
-                                    fill={NODE_COLORS[node.type] || NODE_COLORS.default}
-                                />
-                                {showLabels && (
-                                    <SvgText
-                                        y={(NODE_RADIUS[node.type] || NODE_RADIUS.default) + 8}
-                                        fontSize={4}
-                                        fill={theme.dark ? '#AAA' : '#888'}
-                                        textAnchor="middle"
-                                        fontWeight="normal"
-                                    >
-                                        {node.title || node.id}
-                                    </SvgText>
-                                )}
-                            </G>
-                        ))}
-                    </AnimatedG>
-                </Svg>
-            </Animated.View>
-
-            <View style={styles.controls}>
-                <View style={[styles.hintBadge, { backgroundColor: theme.colors.card }]}>
-                    <Text style={{ fontSize: 10, color: theme.colors.secondaryText }}>无限画布 · 双指缩放 · 拖拽自由布局</Text>
-                </View>
-            </View>
+        <View style={styles.container}>
+            <WebView
+                ref={webviewRef}
+                originWhitelist={['*']}
+                source={{ html: htmlContent }}
+                injectedJavaScript={injectedJS}
+                onMessage={handleMessage}
+                style={styles.webview}
+                scrollEnabled={false}
+                bounces={false}
+                overScrollMode="never"
+                showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}
+                javaScriptEnabled={true}
+                domStorageEnabled={false}
+                // 性能优化
+                androidLayerType="hardware"
+                androidHardwareAccelerationDisabled={false}
+                allowsInlineMediaPlayback={true}
+                mediaPlaybackRequiresUserAction={false}
+            />
         </View>
     );
 };
 
+// d3-force 精简内嵌版 — 空字符串（我们内嵌了自己的力模拟）
+const D3_FORCE_MINI = '';
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: 'transparent',
         overflow: 'hidden',
     },
-    canvas: {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        // Ensure origin is top-left so our Translate/Scale math is simple
-        // By default RN View origin is center for Transforms. 
-        // BUT PanResponder math above assumed top-left.
-        // We probably need to set origin? 
-        // Actually, Animated.View style transform functions typically work around the center.
-        // If we use `left`, `top` instead of translateX it changes layout.
-        // Let's force origin to 0,0 via wrapping if needed, but 'transform' prop in style has no easy origin.
-        // TRICK: We center content in CANVAS, but we want the View itself to pivot from 0,0?
-        // No, standard Pinch logic usually assumes we compensate.
-        // The logic `newPan = cx - P * newScale` IS the compensation for any pivot, provided Pan matches the Canvas Origin.
+    webview: {
+        flex: 1,
+        backgroundColor: 'transparent',
     },
-    controls: {
-        position: 'absolute',
-        bottom: 10,
-        right: 10,
-        flexDirection: 'row',
+    emptyContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    hintBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 8,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-        elevation: 1,
-    }
 });
 
 export default GraphView;

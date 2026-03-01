@@ -3,8 +3,6 @@ import { Alert } from 'react-native';
 import {
     getPlans, deletePlan, updatePlanStartDate,
     checkInHabit, removeHabitLog, getAllHabitLogs,
-    toggleGoalMilestone, getAllGoalMilestones,
-    deleteGoalMilestone, addGoalMilestone,
     addItemLog, getEntityLinks,
     getHabitLinkedItems
 } from '@shared/database';
@@ -14,7 +12,6 @@ import { calculateStreak } from '../utils';
 export const useScheduleData = (onNeedQuantification) => {
     const [plans, setPlans] = useState([]);
     const [habitLogs, setHabitLogs] = useState({});
-    const [goalMilestones, setGoalMilestones] = useState({});
     const [refreshing, setRefreshing] = useState(false);
 
     // Initial Load
@@ -43,33 +40,16 @@ export const useScheduleData = (onNeedQuantification) => {
         }
     }, []);
 
-    const loadGoalMilestones = useCallback(async () => {
-        // Table dropped, return empty
-        setGoalMilestones({});
-    }, []);
 
-    // ...
-
-    const toggleMilestone = async (id) => {
-        console.warn("Milestones table dropped. Functionality deprecated.");
-    };
-
-    const deleteMilestone = async (id) => {
-        console.warn("Milestones table dropped. Functionality deprecated.");
-    };
-
-    const addMilestone = async (planId, title) => {
-        console.warn("Milestones table dropped. Functionality deprecated.");
-    }
 
     const onRefresh = useCallback(async () => {
         setRefreshing(true);
         try {
-            await Promise.all([loadPlans(), loadHabitLogs(), loadGoalMilestones()]);
+            await Promise.all([loadPlans(), loadHabitLogs()]);
         } finally {
             setRefreshing(false);
         }
-    }, [loadPlans, loadHabitLogs, loadGoalMilestones]);
+    }, [loadPlans, loadHabitLogs]);
 
     // Initial fetch
     useEffect(() => {
@@ -184,18 +164,13 @@ export const useScheduleData = (onNeedQuantification) => {
     return {
         plans,
         habitLogs,
-        goalMilestones,
         refreshing,
         onRefresh,
         loadPlans,
         loadHabitLogs,
-        loadGoalMilestones,
         handleDeletePlan,
         handleCheckIn,
         handleSkipHabit,
         handleDelayHabit,
-        toggleMilestone,
-        deleteMilestone,
-        addMilestone
     };
 };

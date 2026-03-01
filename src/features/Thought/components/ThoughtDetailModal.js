@@ -95,29 +95,39 @@ export default function ThoughtDetailModal({ visible, onClose, thought, initialC
                             {/* Backlinks Section */}
                             {backlinks.length > 0 && (
                                 <View style={styles.sectionContainer}>
-                                    <Text style={styles.sectionHeader}>被以下想法提及 ({backlinks.length})</Text>
-                                    {backlinks.map((link) => (
-                                        <TouchableOpacity
-                                            key={link.id}
-                                            style={styles.backlinkItem}
-                                            onPress={() => {
-                                                if (onJump) {
-                                                    onJump(link);
-                                                } else {
-                                                    onClose();
-                                                }
-                                            }}
-                                        >
-                                            <Ionicons name="link-outline" size={16} color="#666" style={{ marginRight: 8 }} />
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={styles.backlinkTitle} numberOfLines={1}>{link.title || '无题'}</Text>
-                                                <Text style={styles.backlinkDate}>{link.date || new Date(link.created_at).toLocaleDateString()}</Text>
-                                                {link.content ? (
-                                                    <Text style={styles.backlinkContent} numberOfLines={2}>{link.content}</Text>
-                                                ) : null}
-                                            </View>
-                                        </TouchableOpacity>
-                                    ))}
+                                    <Text style={styles.sectionHeader}>被以下内容引用 ({backlinks.length})</Text>
+                                    {backlinks.map((link) => {
+                                        // 根据 source_type 显示不同图标
+                                        const iconMap = {
+                                            thought: { name: 'bulb-outline', color: '#81C784' },
+                                            habit: { name: 'flash-outline', color: '#FF9800' },
+                                            project: { name: 'briefcase-outline', color: '#2196F3' },
+                                            goal: { name: 'flag-outline', color: '#9C27B0' },
+                                        };
+                                        const iconConfig = iconMap[link.source_type] || { name: 'link-outline', color: '#666' };
+                                        return (
+                                            <TouchableOpacity
+                                                key={link.id}
+                                                style={styles.backlinkItem}
+                                                onPress={() => {
+                                                    if (onJump) {
+                                                        onJump(link);
+                                                    } else {
+                                                        onClose();
+                                                    }
+                                                }}
+                                            >
+                                                <Ionicons name={iconConfig.name} size={16} color={iconConfig.color} style={{ marginRight: 8 }} />
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={styles.backlinkTitle} numberOfLines={1}>{link.title || '无题'}</Text>
+                                                    <Text style={styles.backlinkDate}>{link.date || new Date(link.created_at).toLocaleDateString()}</Text>
+                                                    {link.content ? (
+                                                        <Text style={styles.backlinkContent} numberOfLines={2}>{link.content}</Text>
+                                                    ) : null}
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
                                 </View>
                             )}
 

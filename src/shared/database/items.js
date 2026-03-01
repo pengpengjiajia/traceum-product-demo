@@ -360,10 +360,11 @@ export const addItemLog = async (
   relatedId,
   content,
   date,
+  images = null,
 ) => {
   const id = Date.now().toString() + Math.random().toString(36).substr(2, 5);
   await db.runAsync(
-    "INSERT INTO item_logs (id, item_id, action_type, related_id, content, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO item_logs (id, item_id, action_type, related_id, content, date, created_at, images) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     id,
     itemId,
     actionType,
@@ -371,6 +372,7 @@ export const addItemLog = async (
     content,
     date,
     Date.now(),
+    images ? JSON.stringify(images) : null,
   );
 };
 
@@ -399,6 +401,104 @@ export const deleteItemLog = async (id) => {
   await db.runAsync("DELETE FROM item_logs WHERE id = ?", id);
 };
 
+// --- 实体迭代 (Entity Iteration) ---
+// 告别旧实体，创建继任实体，建立图谱链接
+// 参照 iterateAction 模式：old → new 链接用于图谱展示迭代链
+export const iterateItem = async (itemId, categoryId, newTitle) => {
+  try {
+    // 1. 获取原实体
+    const original = await db.getFirstAsync(
+      "SELECT * FROM items WHERE id = ?",
+      itemId,
+    );
+    if (!original) {
+      console.error("[iterateItem] Original item not found:", itemId);
+      return null;
+    }
+
+    // 2. 标记原实体为告别状态
+    const today = new Date().toISOString().split("T")[0];
+    await db.runAsync(
+      "UPDATE items SET status = ? WHERE id = ?",
+      "告别",
+      itemId,
+    );
+
+    // 3. 获取同分类中的最大排序
+    const targetCategory = categoryId || original.category_id;
+    const maxOrderResult = await db.getFirstAsync(
+      "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
+      targetCategory,
+    );
+    const nextOrder = (maxOrderResult?.maxOrder || 0) + 1;
+
+    // 4. 创建继任实体（继承分类和自定义字段模板结构）
+    const newId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+    const now = Date.now();
+
+    // 继承 customFields 的模板结构（保留标题和标签，清空内容）
+    let inheritedFields = [];
+    try {
+      const originalFields = original.custom_fields ? JSON.parse(original.custom_fields) : [];
+      inheritedFields = originalFields.map(f => ({
+        ...f,
+        id: "field_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+        content: "", // 清空内容，只保留结构
+      }));
+    } catch (e) {
+      inheritedFields = [];
+    }
+
+    // 新建实体的默认 basicProperties（开始使用日期 = 今天）
+    const newBasicProperties = [
+      { id: "prop_date_default", label: "开始使用", value: today, type: "date" },
+      { id: "prop_price_default", label: "价格", value: "", type: "price" },
+    ];
+
+    await db.runAsync(
+      `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      newId,
+      targetCategory,
+      null,
+      newTitle || original.title + " (继任)",
+      "", // 副标题留空
+      null, // 图片留空
+      today,
+      "",
+      "正在使用",
+      0,
+      "[]",
+      now,
+      null,
+      nextOrder,
+      "",
+      "",
+      "[]",
+      "[]",
+      JSON.stringify(inheritedFields),
+      JSON.stringify(newBasicProperties),
+    );
+
+    // 5. 创建链接：原实体 → 继任实体（用于图谱展示迭代链）
+    const linkId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+    await db.runAsync(
+      "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      linkId,
+      itemId,
+      "item",
+      newId,
+      "item",
+      now,
+    );
+
+    return newId;
+  } catch (e) {
+    console.error("[iterateItem] Error:", e);
+    return null;
+  }
+};
+
 // --- Plans System Functions ---
 
 export const getAllItemsRaw = async () => {
@@ -408,5 +508,32 @@ export const getAllItemsRaw = async () => {
   } catch (e) {
     console.error("getAllItemsRaw failed:", e);
     return [];
+  }
+};
+
+// --- 实体迭代关联查询 ---
+// 获取一个实体的前任和继任（通过 links 表中 item→item 链接）
+export const getItemIterationLinks = async (itemId) => {
+  try {
+    // 继任者：当前实体作为 source，target 是继任
+    const successor = await db.getFirstAsync(
+      `SELECT i.id, i.title, i.image, i.status
+       FROM links l JOIN items i ON l.target_id = i.id
+       WHERE l.source_id = ? AND l.source_type = 'item' AND l.target_type = 'item'`,
+      itemId,
+    );
+
+    // 前任：当前实体作为 target，source 是前任
+    const predecessor = await db.getFirstAsync(
+      `SELECT i.id, i.title, i.image, i.status
+       FROM links l JOIN items i ON l.source_id = i.id
+       WHERE l.target_id = ? AND l.source_type = 'item' AND l.target_type = 'item'`,
+      itemId,
+    );
+
+    return { predecessor: predecessor || null, successor: successor || null };
+  } catch (e) {
+    console.error("getItemIterationLinks error:", e);
+    return { predecessor: null, successor: null };
   }
 };

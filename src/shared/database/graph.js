@@ -372,25 +372,68 @@ export const syncMentionLinks = async (sourceId, sourceType, content) => {
   }
 };
 
-// --- Item Usage System ---
+// --- 反向链接系统 (Backlinks System) ---
 
+/**
+ * 获取指向 targetId 的所有反向链接
+ * 支持多种来源类型：想法、行动、项目、目标等
+ * 每条结果包含 source_type 字段，供 UI 区分图标/标签
+ *
+ * @param {string} targetId - 被引用的实体ID
+ * @returns {Array} 反向链接列表，每项含 { id, title, content, date, source_type, ... }
+ */
 export const getBacklinks = async (targetId) => {
   try {
-    // Find all thoughts that link to this targetId
-    // source_type = 'thought' (Since we migrated everything to thoughts)
+    // 查询所有指向 targetId 的链接，UNION 多表获取详情
     const results = await db.getAllAsync(
       `
-            SELECT t.id, t.title, t.content, t.date, t.created_at, t.updated_at 
-            FROM links l
-            JOIN thoughts t ON l.source_id = t.id
-            WHERE l.target_id = ? AND l.source_type = 'thought'
-            ORDER BY t.date DESC, t.updated_at DESC
-        `,
-      targetId,
+      SELECT t.id, t.title, t.content, t.date, t.created_at, t.updated_at,
+             'thought' as source_type
+      FROM links l
+      JOIN thoughts t ON l.source_id = t.id
+      WHERE l.target_id = ? AND l.source_type = 'thought'
+
+      UNION ALL
+
+      SELECT p.id, p.title, p.content, p.start_date as date, p.created_at, p.updated_at,
+             p.type as source_type
+      FROM links l
+      JOIN plans p ON l.source_id = p.id
+      WHERE l.target_id = ? AND l.source_type = 'plan'
+
+      ORDER BY date DESC, updated_at DESC
+      `,
+      [targetId, targetId],
     );
     return results;
   } catch (e) {
     console.error("Error getBacklinks:", e);
+    return [];
+  }
+};
+
+/**
+ * 查询想法已种植出的规划（行动/项目/目标）
+ * 通过 links 表查找 source_type='thought' → target_type='plan' 的关联
+ *
+ * @param {string} thoughtId - 想法 ID
+ * @returns {Array} 关联的规划列表，每项含 { id, title, type, status, ... }
+ */
+export const getLinkedPlansForThought = async (thoughtId) => {
+  try {
+    const results = await db.getAllAsync(
+      `
+      SELECT p.id, p.title, p.type, p.status, p.created_at
+      FROM links l
+      JOIN plans p ON l.target_id = p.id
+      WHERE l.source_id = ? AND l.source_type = 'thought' AND l.target_type = 'plan'
+      ORDER BY p.created_at DESC
+      `,
+      thoughtId,
+    );
+    return results;
+  } catch (e) {
+    console.error("Error getLinkedPlansForThought:", e);
     return [];
   }
 };
@@ -553,6 +596,16 @@ export const getGraphData = async () => {
         addLink(i.category_id, i.id);
       }
     });
+
+    // 统计每个节点的连接数（用于图谱中节点大小缩放）
+    const connCountMap = {};
+    resolvedLinks.forEach(l => {
+      const src = typeof l.source === 'object' ? l.source.id : l.source;
+      const tgt = typeof l.target === 'object' ? l.target.id : l.target;
+      connCountMap[src] = (connCountMap[src] || 0) + 1;
+      connCountMap[tgt] = (connCountMap[tgt] || 0) + 1;
+    });
+    allNodes.forEach(n => { n.connectionCount = connCountMap[String(n.id)] || 0; });
 
     return { nodes: allNodes, links: resolvedLinks };
   } catch (e) {

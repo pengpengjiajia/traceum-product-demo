@@ -20,6 +20,8 @@ const ContextPicker = ({
     // Item Mode States
     const [items, setItems] = useState([]);
     const [categories, setCategories] = useState([]);
+    // Action linking mode
+    const [actions, setActions] = useState([]);
     const [expandedCategories, setExpandedCategories] = useState({});
 
     useEffect(() => {

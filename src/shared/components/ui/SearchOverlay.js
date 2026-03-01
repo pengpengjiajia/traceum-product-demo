@@ -1,0 +1,219 @@
+/**
+ * SearchOverlay.js
+ *
+ * 模块化搜索覆盖层 — 全屏 Modal，各页面传入自己的数据 + 过滤 + 渲染函数。
+ * 使用方式：
+ *   <SearchOverlay
+ *     visible={searchVisible}
+ *     onClose={() => setSearchVisible(false)}
+ *     data={items}
+ *     filterFn={(item, query) => item.title?.includes(query)}
+ *     renderItem={(item) => <MyItemCard item={item} />}
+ *     placeholder="搜索..."
+ *     keyExtractor={(item) => item.id}
+ *   />
+ */
+
+import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import {
+    View,
+    Text,
+    TextInput,
+    FlatList,
+    Modal,
+    TouchableOpacity,
+    StyleSheet,
+    Keyboard,
+    TouchableWithoutFeedback,
+    StatusBar,
+    Platform,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Ionicons from "@expo/vector-icons/Ionicons";
+
+const SearchOverlay = ({
+    visible,
+    onClose,
+    data = [],
+    filterFn,
+    renderItem,
+    placeholder = "搜索...",
+    keyExtractor = (item) => item.id,
+    numColumns,
+    columnWrapperStyle,
+    ListHeaderComponent,
+    contentContainerStyle,
+}) => {
+    const [query, setQuery] = useState("");
+    const inputRef = useRef(null);
+
+    // 每次打开时清空搜索词并聚焦
+    useEffect(() => {
+        if (visible) {
+            setQuery("");
+            setTimeout(() => inputRef.current?.focus(), 200);
+        }
+    }, [visible]);
+
+    // 过滤数据
+    const filtered = useMemo(() => {
+        if (!query.trim()) return data;
+        if (!filterFn) {
+            // 默认：按 title 模糊匹配
+            const q = query.toLowerCase();
+            return data.filter((item) => item.title?.toLowerCase().includes(q));
+        }
+        return data.filter((item) => filterFn(item, query));
+    }, [data, query, filterFn]);
+
+    const handleClose = useCallback(() => {
+        Keyboard.dismiss();
+        setQuery("");
+        onClose?.();
+    }, [onClose]);
+
+    if (!visible) return null;
+
+    return (
+        <Modal
+            visible={visible}
+            animationType="slide"
+            presentationStyle="pageSheet"
+            onRequestClose={handleClose}
+        >
+            <SafeAreaView style={styles.container}>
+                <StatusBar barStyle="dark-content" />
+
+                {/* 搜索栏 */}
+                <View style={styles.searchBar}>
+                    <View style={styles.inputWrapper}>
+                        <Ionicons
+                            name="search"
+                            size={18}
+                            color="#8E8E93"
+                            style={{ marginRight: 8 }}
+                        />
+                        <TextInput
+                            ref={inputRef}
+                            style={styles.input}
+                            value={query}
+                            onChangeText={setQuery}
+                            placeholder={placeholder}
+                            placeholderTextColor="#C7C7CC"
+                            returnKeyType="search"
+                            onSubmitEditing={() => Keyboard.dismiss()}
+                            autoCorrect={false}
+                            clearButtonMode="while-editing"
+                        />
+                    </View>
+                    <TouchableOpacity onPress={handleClose} style={styles.cancelBtn}>
+                        <Text style={styles.cancelText}>取消</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* 结果统计 */}
+                {query.trim() !== "" && (
+                    <View style={styles.resultHint}>
+                        <Text style={styles.resultHintText}>
+                            {filtered.length > 0
+                                ? `找到 ${filtered.length} 个结果`
+                                : "没有找到匹配的内容"}
+                        </Text>
+                    </View>
+                )}
+
+                {/* 点击空白收起键盘 */}
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+                    <View style={{ flex: 1 }}>
+                        <FlatList
+                            data={filtered}
+                            keyExtractor={keyExtractor}
+                            renderItem={renderItem}
+                            numColumns={numColumns}
+                            columnWrapperStyle={numColumns > 1 ? columnWrapperStyle : undefined}
+                            contentContainerStyle={[
+                                { paddingHorizontal: 12, paddingBottom: 100, paddingTop: 8 },
+                                contentContainerStyle,
+                            ]}
+                            keyboardShouldPersistTaps="handled"
+                            keyboardDismissMode="on-drag"
+                            showsVerticalScrollIndicator={false}
+                            ListHeaderComponent={ListHeaderComponent}
+                            ListEmptyComponent={
+                                query.trim() === "" ? (
+                                    <View style={styles.emptyPrompt}>
+                                        <Ionicons name="search-outline" size={48} color="#D1D1D6" />
+                                        <Text style={styles.emptyPromptText}>输入关键词开始搜索</Text>
+                                    </View>
+                                ) : null
+                            }
+                        />
+                    </View>
+                </TouchableWithoutFeedback>
+            </SafeAreaView>
+        </Modal>
+    );
+};
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: "#F7F7F7",
+    },
+    searchBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 16,
+        paddingTop: Platform.OS === "android" ? 12 : 8,
+        paddingBottom: 12,
+        backgroundColor: "#F7F7F7",
+    },
+    inputWrapper: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#EFEFF0",
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        height: 40,
+    },
+    input: {
+        flex: 1,
+        fontSize: 16,
+        color: "#1C1C1E",
+        fontFamily: "NotoSansSC_400Regular",
+        padding: 0,
+    },
+    cancelBtn: {
+        marginLeft: 12,
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+    },
+    cancelText: {
+        fontSize: 16,
+        color: "#007AFF",
+        fontFamily: "NotoSansSC_400Regular",
+    },
+    resultHint: {
+        paddingHorizontal: 20,
+        paddingBottom: 8,
+    },
+    resultHintText: {
+        fontSize: 13,
+        color: "#8E8E93",
+        fontFamily: "NotoSansSC_400Regular",
+    },
+    emptyPrompt: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingTop: 80,
+    },
+    emptyPromptText: {
+        fontSize: 15,
+        color: "#C7C7CC",
+        marginTop: 16,
+        fontFamily: "NotoSansSC_400Regular",
+    },
+});
+
+export default SearchOverlay;
