@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 // PagerView removed - using drawer navigation
 // GestureDetector removed - using PanResponder instead
 
@@ -60,7 +61,7 @@ const CARD_SIZE = 150;
 // ... COLORS ...
 const COLORS = {
   background: "#F7F5F2",
-  primaryText: "#4A4A4A",
+  primaryText: "#2C2C2E",
   secondaryText: "#7B8A92",
   cardBase: "#E3DFD2",
   addCard: "#CED8D3",
@@ -1250,12 +1251,17 @@ export default function HomeScreen({ navigation }) {
             style={{
               width: cardDimensions.cardWidth,
               height: cardDimensions.cardWidth,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: "rgba(255,255,255,0.9)",
               borderRadius: 16,
               overflow: "hidden",
               justifyContent: "center",
               alignItems: "center",
               position: "relative",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.05,
+              shadowRadius: 8,
+              elevation: 2,
             }}
           >
             {item.image ? (
@@ -1265,11 +1271,16 @@ export default function HomeScreen({ navigation }) {
                 resizeMode="cover"
               />
             ) : (
-              <Ionicons
-                name="cube-outline"
-                size={32}
-                color="#F0F0F0"
-              />
+              <LinearGradient
+                colors={['#F8F0E8', '#EFE8E0']}
+                style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+              >
+                <Ionicons
+                  name="cube-outline"
+                  size={28}
+                  color="#C8B8A8"
+                />
+              </LinearGradient>
             )}
           </View>
 
@@ -1304,7 +1315,7 @@ export default function HomeScreen({ navigation }) {
                 textAlign: "center",
               }}
             >
-              {item.subtitle || item.price || " "}
+              {item.subtitle || " "}
             </Text>
           </View>
         </TouchableOpacity>
@@ -1398,7 +1409,25 @@ export default function HomeScreen({ navigation }) {
   );
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: "#F4F4F6" }]}>
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: "#F5F3EF" }]}>
+      {/* 背景渐变层 — 暖色调（区别于规划页的冷色调） */}
+      <LinearGradient
+        colors={['#FBF8F4', '#F5F0EA', '#FDF5EF', '#F8F4F0']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* 装饰光斑 */}
+      <View style={{
+        position: 'absolute', top: 80, right: -30,
+        width: 180, height: 180, borderRadius: 90,
+        backgroundColor: 'rgba(255, 183, 120, 0.08)',
+      }} />
+      <View style={{
+        position: 'absolute', bottom: 200, left: -40,
+        width: 200, height: 200, borderRadius: 100,
+        backgroundColor: 'rgba(174, 198, 207, 0.08)',
+      }} />
       {/* Custom Warehouse Header (Editorial Style) */}
       <View
         style={{
@@ -1434,16 +1463,18 @@ export default function HomeScreen({ navigation }) {
             <View
               style={{
                 flexDirection: "row",
-                backgroundColor: "#FFF",
+                backgroundColor: "rgba(255,255,255,0.85)",
                 borderRadius: 20,
                 padding: 3,
                 marginRight: 12,
                 position: "relative",
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 6,
+                shadowOpacity: 0.06,
+                shadowRadius: 8,
                 elevation: 2,
+                borderWidth: 0.5,
+                borderColor: 'rgba(255,255,255,0.6)',
               }}
             >
               {/* Animated Sliding Pill */}
@@ -1518,14 +1549,16 @@ export default function HomeScreen({ navigation }) {
                 width: 36,
                 height: 36,
                 borderRadius: 18,
-                backgroundColor: "#FFF",
+                backgroundColor: "rgba(255,255,255,0.85)",
                 justifyContent: "center",
                 alignItems: "center",
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 4,
+                shadowOpacity: 0.06,
+                shadowRadius: 8,
                 elevation: 1,
+                borderWidth: 0.5,
+                borderColor: 'rgba(255,255,255,0.6)',
               }}
             >
               <Ionicons
@@ -1543,15 +1576,17 @@ export default function HomeScreen({ navigation }) {
                 width: 36,
                 height: 36,
                 borderRadius: 18,
-                backgroundColor: "#FFF",
+                backgroundColor: "rgba(255,255,255,0.85)",
                 justifyContent: "center",
                 alignItems: "center",
                 marginLeft: 8,
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 4,
+                shadowOpacity: 0.06,
+                shadowRadius: 8,
                 elevation: 1,
+                borderWidth: 0.5,
+                borderColor: 'rgba(255,255,255,0.6)',
               }}
             >
               <Ionicons name="settings-outline" size={20} color="#1C1C1E" />
@@ -1568,7 +1603,7 @@ export default function HomeScreen({ navigation }) {
             <View
               style={{
                 paddingBottom: 10,
-                backgroundColor: COLORS.background,
+                backgroundColor: 'transparent',
                 zIndex: 10,
               }}
             >
@@ -2068,10 +2103,9 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: "#E0E0E0",
+    backgroundColor: "rgba(180, 170, 160, 0.2)",
     marginHorizontal: 20,
     marginTop: 5,
-    opacity: 0.5,
   },
   container: {
     flex: 1,
@@ -2101,7 +2135,7 @@ const styles = StyleSheet.create({
   segmentContainer: {
     flexDirection: "row",
     marginHorizontal: 20,
-    backgroundColor: "#E5E5EA", // Slightly darker to stand out on background
+    backgroundColor: "rgba(200, 195, 188, 0.35)",
     borderRadius: 12,
     padding: 4,
   },
@@ -2220,12 +2254,12 @@ const styles = StyleSheet.create({
     margin: 20,
     height: 55,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: COLORS.accent,
+    borderWidth: 1.5,
+    borderColor: "rgba(180, 160, 140, 0.4)",
     borderStyle: "dashed",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(154, 173, 188, 0.1)",
+    backgroundColor: "rgba(255, 248, 240, 0.3)",
   },
   addCategoryText: {
     fontSize: 16,

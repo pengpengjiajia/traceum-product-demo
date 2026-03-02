@@ -255,25 +255,7 @@ const DaseinView = ({
         return { projects: projects.length, totalActions, checkedActions };
     }, [plans, isCheckedToday]);
 
-    // 今日行动统计
-    const actionStats = useMemo(() => {
-        const total = unifiedActions.length;
-        const done = unifiedActions.filter(a => a._isChecked).length;
-        return { total, done };
-    }, [unifiedActions]);
 
-    // 最长连续天数（所有行动中取 max）
-    const maxStreak = useMemo(() => {
-        let best = 0;
-        const activeHabits = plans.filter(p =>
-            p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell'
-        );
-        activeHabits.forEach(h => {
-            const s = calculateStreak(h.id, habitLogs);
-            if (s > best) best = s;
-        });
-        return best;
-    }, [plans, habitLogs]);
 
     // 格式化专注时间
     const focusDisplay = useMemo(() => {
@@ -284,6 +266,25 @@ const DaseinView = ({
         }
         return `${focusMinutes}m`;
     }, [focusMinutes]);
+
+    // =============================================
+    // 辅助：计算时长文字
+    // =============================================
+    const calcDuration = useCallback((start, end) => {
+        if (!start || !end) return null;
+        const [sh, sm] = start.split(':').map(Number);
+        const [eh, em] = end.split(':').map(Number);
+        let diff = (eh * 60 + em) - (sh * 60 + sm);
+        if (diff <= 0) return null;
+        if (diff >= 60) {
+            const h = Math.floor(diff / 60);
+            const m = diff % 60;
+            if (m === 0) return `${h}h`;
+            if (m === 30) return `${h}.5h`;
+            return `${h}h${m}m`;
+        }
+        return `${diff}m`;
+    }, []);
 
     // =============================================
     // 渲染：行动条目
@@ -297,6 +298,7 @@ const DaseinView = ({
         const color = action._soul?.color || '#007AFF';
         const hasTime = action.start_time;
         const tagLabel = action._contextText || '';
+        const duration = calcDuration(action.start_time, action.end_time);
 
         return (
             <TouchableOpacity
@@ -305,10 +307,15 @@ const DaseinView = ({
                 onPress={() => onOpenPlanDetail(action, 'habit')}
                 activeOpacity={0.55}
             >
-                {/* 左侧：时间 */}
+                {/* 左侧：时间 + 时长 */}
                 <View style={styles.timeCol}>
                     {hasTime ? (
-                        <Text style={styles.timeText}>{action.start_time}</Text>
+                        <>
+                            <Text style={styles.timeText}>{action.start_time}</Text>
+                            {duration && (
+                                <Text style={styles.durationText}>{duration}</Text>
+                            )}
+                        </>
                     ) : (
                         <Text style={styles.timeDot}>•</Text>
                     )}
@@ -361,6 +368,20 @@ const DaseinView = ({
         const preview = thought.content
             ? thought.content.replace(/[#*\n]/g, ' ').trim().slice(0, 50)
             : '';
+        // 格式化时间
+        const timeAgo = (() => {
+            if (!thought.created_at) return '';
+            const d = new Date(thought.created_at);
+            const now = new Date();
+            const diffMs = now - d;
+            const diffMins = Math.floor(diffMs / 60000);
+            if (diffMins < 60) return `${diffMins}分钟前`;
+            const diffHours = Math.floor(diffMins / 60);
+            if (diffHours < 24) return `${diffHours}小时前`;
+            const diffDays = Math.floor(diffHours / 24);
+            if (diffDays < 7) return `${diffDays}天前`;
+            return `${d.getMonth() + 1}/${d.getDate()}`;
+        })();
 
         return (
             <TouchableOpacity
@@ -375,10 +396,13 @@ const DaseinView = ({
                 activeOpacity={0.6}
             >
                 <View style={styles.thoughtDot}>
-                    <Ionicons name="bulb" size={11} color="#F59E0B" />
+                    <Ionicons name="bulb" size={12} color="#F59E0B" />
                 </View>
-                <View style={{ flex: 1, marginLeft: 8 }}>
-                    <Text style={styles.thoughtTitle} numberOfLines={1}>{thought.title}</Text>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text style={styles.thoughtTitle} numberOfLines={1}>{thought.title}</Text>
+                        {timeAgo ? <Text style={styles.thoughtTime}>{timeAgo}</Text> : null}
+                    </View>
                     {preview ? (
                         <Text style={styles.thoughtSub} numberOfLines={1}>{preview}</Text>
                     ) : null}
@@ -395,27 +419,30 @@ const DaseinView = ({
         const color = goalColorMap[goal.id] || '#007AFF';
         const progress = stats.totalActions > 0 ? stats.checkedActions / stats.totalActions : 0;
         const allDone = stats.totalActions > 0 && stats.checkedActions === stats.totalActions;
+        const pct = stats.totalActions > 0 ? Math.round(progress * 100) : null;
 
         return (
             <TouchableOpacity
                 key={goal.id}
-                style={[styles.goalCard, { borderLeftColor: color, borderLeftWidth: 3 }]}
+                style={styles.goalCard}
                 onPress={() => onOpenPlanDetail(goal, 'goal')}
                 activeOpacity={0.7}
             >
+                {/* 左侧彩色指示条 */}
+                <View style={[styles.goalAccent, { backgroundColor: color }]} />
                 <View style={styles.goalRow}>
                     {/* 进度环 */}
                     <View style={styles.progressWrap}>
                         <ProgressRing
-                            size={40}
+                            size={44}
                             strokeWidth={3.5}
                             progress={progress}
                             color={color}
                         />
                         <View style={styles.progressCenter}>
-                            {stats.totalActions > 0 ? (
+                            {pct !== null ? (
                                 <Text style={[styles.progressNum, { color: allDone ? '#34C759' : color }]}>
-                                    {stats.checkedActions}
+                                    {pct}%
                                 </Text>
                             ) : (
                                 <Ionicons name="compass" size={14} color={color} />
@@ -426,16 +453,28 @@ const DaseinView = ({
                     {/* 目标信息 */}
                     <View style={styles.goalInfo}>
                         <Text style={styles.goalTitle} numberOfLines={1}>{goal.title}</Text>
-                        <Text style={styles.goalMeta}>
-                            {stats.projects > 0 ? `${stats.projects} 个项目` : ''}
-                            {stats.projects > 0 && stats.totalActions > 0 ? ' · ' : ''}
-                            {stats.totalActions > 0
-                                ? `${stats.checkedActions}/${stats.totalActions} 行动`
-                                : (stats.projects === 0 ? '点击查看详情' : '')}
-                        </Text>
+                        <View style={styles.goalMetaRow}>
+                            {stats.projects > 0 && (
+                                <View style={styles.goalChip}>
+                                    <Ionicons name="folder-outline" size={10} color="#8E8E93" />
+                                    <Text style={styles.goalChipText}>{stats.projects} 项目</Text>
+                                </View>
+                            )}
+                            {stats.totalActions > 0 && (
+                                <View style={styles.goalChip}>
+                                    <Ionicons name="checkbox-outline" size={10} color={allDone ? '#34C759' : '#8E8E93'} />
+                                    <Text style={[styles.goalChipText, allDone && { color: '#34C759' }]}>
+                                        {stats.checkedActions}/{stats.totalActions}
+                                    </Text>
+                                </View>
+                            )}
+                            {stats.projects === 0 && stats.totalActions === 0 && (
+                                <Text style={styles.goalMeta}>点击查看详情</Text>
+                            )}
+                        </View>
                     </View>
 
-                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                    <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
                 </View>
             </TouchableOpacity>
         );
@@ -448,6 +487,7 @@ const DaseinView = ({
         const checked = isCheckedToday(habit.id);
         const streak = calculateStreak(habit.id, habitLogs);
         const soul = getSoulAttribute(habit.color_type);
+        const color = soul?.color || '#6366F1';
 
         return (
             <TouchableOpacity
@@ -456,17 +496,31 @@ const DaseinView = ({
                 onPress={() => onOpenPlanDetail(habit, 'habit')}
                 activeOpacity={0.6}
             >
-                <View style={[
-                    styles.dot,
-                    { backgroundColor: checked ? (soul?.color || '#34C759') : '#E5E5EA' }
-                ]} />
-                <Text style={[styles.standaloneTitle, checked && styles.titleDone]} numberOfLines={1}>
-                    {habit.title}
-                </Text>
-                {streak > 0 && (
-                    <Text style={styles.streakBadge}>🔥{streak}</Text>
-                )}
-                <Ionicons name="chevron-forward" size={14} color="#D1D1D6" style={{ marginLeft: 4 }} />
+                <View style={[styles.saIconWrap, { backgroundColor: color + '14' }]}>
+                    {checked ? (
+                        <Ionicons name="checkmark-circle" size={16} color="#34C759" />
+                    ) : (
+                        <Ionicons name="radio-button-off" size={16} color={color} />
+                    )}
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={[styles.standaloneTitle, checked && styles.titleDone]} numberOfLines={1}>
+                        {habit.title}
+                    </Text>
+                    {(streak > 0 || habit.start_time) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 }}>
+                            {habit.start_time && (
+                                <Text style={styles.saSubtext}>
+                                    {habit.start_time}{habit.end_time ? `-${habit.end_time}` : ''}
+                                </Text>
+                            )}
+                            {streak > 0 && (
+                                <Text style={styles.streakBadge}>🔥{streak}天</Text>
+                            )}
+                        </View>
+                    )}
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
             </TouchableOpacity>
         );
     };
@@ -516,40 +570,7 @@ const DaseinView = ({
                 {/* ====== 迷你周历条 ====== */}
                 <WeekStrip />
 
-                {/* ====== 统计仪表盘 ====== */}
-                <GlassCard style={styles.statsCard}>
-                    <View style={styles.statsRow}>
-                        <View style={styles.statItem}>
-                            <View style={styles.statIconWrap}>
-                                <Ionicons name="checkmark-done" size={16} color="#34C759" />
-                            </View>
-                            <Text style={styles.statValue}>
-                                {actionStats.done}<Text style={styles.statSlash}>/{actionStats.total}</Text>
-                            </Text>
-                            <Text style={styles.statLabel}>行动</Text>
-                        </View>
 
-                        <View style={styles.statDivider} />
-
-                        <View style={styles.statItem}>
-                            <View style={styles.statIconWrap}>
-                                <Ionicons name="flame" size={16} color="#FF9500" />
-                            </View>
-                            <Text style={styles.statValue}>{maxStreak}</Text>
-                            <Text style={styles.statLabel}>连续天</Text>
-                        </View>
-
-                        <View style={styles.statDivider} />
-
-                        <View style={styles.statItem}>
-                            <View style={styles.statIconWrap}>
-                                <Ionicons name="hourglass" size={16} color="#6366F1" />
-                            </View>
-                            <Text style={styles.statValue}>{focusDisplay}</Text>
-                            <Text style={styles.statLabel}>专注</Text>
-                        </View>
-                    </View>
-                </GlassCard>
 
                 {/* ====== 甘特图（来自全局视图） ====== */}
                 <GlassCard style={{ paddingHorizontal: 0 }}>
@@ -576,6 +597,7 @@ const DaseinView = ({
                 {goals.length > 0 && (
                     <>
                         <View style={styles.sectionHeader}>
+                            <Ionicons name="flag" size={13} color="#6366F1" style={{ marginRight: 5 }} />
                             <Text style={styles.sectionLabel}>目标</Text>
                         </View>
                         <GlassCard>
@@ -588,21 +610,33 @@ const DaseinView = ({
                 {standaloneProjects.length > 0 && (
                     <>
                         <View style={styles.sectionHeader}>
+                            <Ionicons name="folder-open" size={13} color="#34C759" style={{ marginRight: 5 }} />
                             <Text style={styles.sectionLabel}>独立项目</Text>
                         </View>
                         <GlassCard>
-                            {standaloneProjects.map(p => (
-                                <TouchableOpacity
-                                    key={p.id}
-                                    style={[styles.standaloneRow]}
-                                    onPress={() => onOpenPlanDetail(p, 'project')}
-                                    activeOpacity={0.6}
-                                >
-                                    <Ionicons name="folder-outline" size={15} color="#34C759" />
-                                    <Text style={styles.standaloneTitle} numberOfLines={1}>{p.title}</Text>
-                                    <Ionicons name="chevron-forward" size={14} color="#D1D1D6" style={{ marginLeft: 4 }} />
-                                </TouchableOpacity>
-                            ))}
+                            {standaloneProjects.map(p => {
+                                const pActions = plans.filter(a => a.type === 'habit' && a.parent_id === p.id && a.status !== 'done' && a.status !== 'farewell');
+                                const pChecked = pActions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
+                                return (
+                                    <TouchableOpacity
+                                        key={p.id}
+                                        style={styles.standaloneRow}
+                                        onPress={() => onOpenPlanDetail(p, 'project')}
+                                        activeOpacity={0.6}
+                                    >
+                                        <View style={[styles.saIconWrap, { backgroundColor: 'rgba(52, 199, 89, 0.12)' }]}>
+                                            <Ionicons name="folder" size={15} color="#34C759" />
+                                        </View>
+                                        <View style={{ flex: 1, marginLeft: 10 }}>
+                                            <Text style={styles.standaloneTitle} numberOfLines={1}>{p.title}</Text>
+                                            {pActions.length > 0 && (
+                                                <Text style={styles.saSubtext}>{pChecked}/{pActions.length} 行动</Text>
+                                            )}
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </GlassCard>
                     </>
                 )}
@@ -611,6 +645,7 @@ const DaseinView = ({
                 {standaloneHabits.length > 0 && (
                     <>
                         <View style={styles.sectionHeader}>
+                            <Ionicons name="flash" size={13} color="#FF9500" style={{ marginRight: 5 }} />
                             <Text style={styles.sectionLabel}>独立行动</Text>
                         </View>
                         <GlassCard>
@@ -623,6 +658,7 @@ const DaseinView = ({
                 {recentThoughts.length > 0 && (
                     <>
                         <View style={styles.sectionHeader}>
+                            <Ionicons name="sparkles" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
                             <Text style={styles.sectionLabel}>涌现</Text>
                             <TouchableOpacity
                                 onPress={() => navigation?.navigate('Thoughts')}
@@ -764,51 +800,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
 
-    // ===== 统计仪表盘 =====
-    statsCard: {
-        marginBottom: 16,
-    },
-    statsRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-around',
-        paddingVertical: 8,
-    },
-    statItem: {
-        alignItems: 'center',
-        flex: 1,
-    },
-    statIconWrap: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: 'rgba(0,0,0,0.03)',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 4,
-    },
-    statValue: {
-        fontSize: 20,
-        fontWeight: '600',
-        color: '#1C1C1E',
-        letterSpacing: -0.5,
-    },
-    statSlash: {
-        fontSize: 14,
-        fontWeight: '400',
-        color: '#9CA3AF',
-    },
-    statLabel: {
-        fontSize: 10,
-        fontWeight: '500',
-        color: '#9CA3AF',
-        marginTop: 1,
-    },
-    statDivider: {
-        width: StyleSheet.hairlineWidth,
-        height: 32,
-        backgroundColor: 'rgba(0,0,0,0.08)',
-    },
+
 
     // ===== 毛玻璃卡片 =====
     card: {
@@ -877,7 +869,7 @@ const styles = StyleSheet.create({
 
     // 时间列
     timeCol: {
-        width: 44,
+        width: 52,
         alignItems: 'flex-end',
         paddingRight: 8,
     },
@@ -886,6 +878,13 @@ const styles = StyleSheet.create({
         fontWeight: '500',
         color: '#6B7280',
         fontVariant: ['tabular-nums'],
+    },
+    durationText: {
+        fontSize: 10,
+        fontWeight: '400',
+        color: '#B0B5C0',
+        fontVariant: ['tabular-nums'],
+        marginTop: 1,
     },
     timeDot: {
         fontSize: 14,
@@ -957,13 +956,13 @@ const styles = StyleSheet.create({
     thoughtRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 10,
+        paddingVertical: 11,
     },
     thoughtDot: {
-        width: 22,
-        height: 22,
-        borderRadius: 11,
-        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: 'rgba(245, 158, 11, 0.10)',
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -971,29 +970,45 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '500',
         color: '#1C1C1E',
+        flex: 1,
+        marginRight: 8,
+    },
+    thoughtTime: {
+        fontSize: 11,
+        color: '#C7C7CC',
+        fontWeight: '400',
     },
     thoughtSub: {
         fontSize: 12,
         color: '#9CA3AF',
         marginTop: 2,
+        lineHeight: 16,
     },
 
-    // ===== 目标卡片（进度环版本，来自 HierarchyView） =====
+    // ===== 目标卡片 =====
     goalCard: {
-        marginBottom: 4,
+        flexDirection: 'row',
+        marginBottom: 2,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(0, 0, 0, 0.06)',
+        borderBottomColor: 'rgba(0, 0, 0, 0.05)',
+        overflow: 'hidden',
+    },
+    goalAccent: {
+        width: 3,
+        borderRadius: 1.5,
+        marginVertical: 10,
     },
     goalRow: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 4,
-        paddingVertical: 12,
+        paddingHorizontal: 8,
+        paddingVertical: 14,
     },
     progressWrap: {
         position: 'relative',
-        width: 40,
-        height: 40,
+        width: 44,
+        height: 44,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -1003,7 +1018,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     progressNum: {
-        fontSize: 13,
+        fontSize: 11,
         fontWeight: '700',
     },
     goalInfo: {
@@ -1012,8 +1027,29 @@ const styles = StyleSheet.create({
     },
     goalTitle: {
         fontSize: 15,
-        fontWeight: '700',
+        fontWeight: '600',
         color: '#1C1C1E',
+        letterSpacing: -0.2,
+    },
+    goalMetaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 4,
+        gap: 8,
+    },
+    goalChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        backgroundColor: 'rgba(0,0,0,0.03)',
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+    },
+    goalChipText: {
+        fontSize: 11,
+        color: '#8E8E93',
+        fontWeight: '500',
     },
     goalMeta: {
         fontSize: 12,
@@ -1021,35 +1057,39 @@ const styles = StyleSheet.create({
         marginTop: 2,
     },
 
-    // ===== 独立项目/行动（来自 HierarchyView） =====
+    // ===== 独立项目/行动 =====
     standaloneRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 10,
+        paddingVertical: 11,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(0, 0, 0, 0.06)',
+        borderBottomColor: 'rgba(0, 0, 0, 0.05)',
+    },
+    saIconWrap: {
+        width: 32,
+        height: 32,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     standaloneTitle: {
-        flex: 1,
         fontSize: 14,
         fontWeight: '500',
-        color: '#333',
-        marginLeft: 10,
+        color: '#1C1C1E',
+    },
+    saSubtext: {
+        fontSize: 11,
+        color: '#9CA3AF',
+        fontWeight: '400',
     },
     titleDone: {
         textDecorationLine: 'line-through',
         color: '#C7C7CC',
     },
-    dot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-    },
     streakBadge: {
         fontSize: 11,
         color: '#FF9500',
         fontWeight: '600',
-        marginLeft: 4,
     },
 
     // ===== 空状态 =====
