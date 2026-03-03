@@ -7,7 +7,7 @@ import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 import { getSoulAttribute, SOUL_COLORS, CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType } from '@shared/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils';
 import styles from './ActionDetailModal.styles';
 
@@ -322,23 +322,7 @@ const ActionDetailModal = ({
         const today = new Date().toISOString().split('T')[0];
         await onCheckIn(habit.id, today, val, unit);
         if (habit?.id) getHabitLogs(habit.id).then(l => setFullLogs(l || []));
-
-        // 行动小记：为每个关联实体写入一条打卡记录
-        if (linkedItems && linkedItems.length > 0) {
-            for (const item of linkedItems) {
-                // 读取该关联上的自定义单位，优先使用关联单位，否则用打卡单位
-                const itemUnit = item.link_unit || unit || '次';
-                await addItemLogFromCheckIn(
-                    item.id,
-                    habit.id,
-                    today,
-                    val || 1,       // 默认记录1次
-                    itemUnit,
-                    null,           // 思考内容（未来可扩展）
-                    null            // 照片（未来可扩展）
-                );
-            }
-        }
+        // 行动打卡数据直接从 habit_logs 聚合查询，不再为每个关联实体插入冗余 item_logs
     };
 
     const handleMoreOptions = () => {

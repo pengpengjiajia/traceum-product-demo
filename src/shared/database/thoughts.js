@@ -566,3 +566,60 @@ export const getMostActivePile = async () => {
     return null;
   }
 };
+
+/**
+ * 获取所有固定（is_pinned=1）的非日记想法堆及其最近子想法
+ */
+export const getPinnedPilesWithChildren = async () => {
+  try {
+    const piles = await db.getAllAsync(`
+      SELECT pile.id, pile.title, pile.is_pinned,
+             COUNT(child.id) AS child_count,
+             MAX(child.updated_at) AS latest_update
+      FROM thoughts pile
+      LEFT JOIN thoughts child ON child.parent_id = pile.id
+      WHERE pile.type = 'pile'
+        AND pile.is_pinned = 1
+        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
+      GROUP BY pile.id
+      ORDER BY latest_update DESC
+    `);
+    if (!piles || piles.length === 0) return [];
+
+    // 为每个堆加载最近3条子想法
+    const result = [];
+    for (const pile of piles) {
+      const children = await db.getAllAsync(
+        "SELECT id, title, content, updated_at FROM thoughts WHERE parent_id = ? ORDER BY updated_at DESC LIMIT 3",
+        pile.id,
+      );
+      result.push({ ...pile, recentChildren: children });
+    }
+    return result;
+  } catch (e) {
+    console.error("getPinnedPilesWithChildren failed:", e);
+    return [];
+  }
+};
+
+/**
+ * 获取所有非日记想法堆（用于选择器列表）
+ */
+export const getAllNonDiaryPiles = async () => {
+  try {
+    const piles = await db.getAllAsync(`
+      SELECT pile.id, pile.title, pile.is_pinned,
+             COUNT(child.id) AS child_count
+      FROM thoughts pile
+      LEFT JOIN thoughts child ON child.parent_id = pile.id
+      WHERE pile.type = 'pile'
+        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
+      GROUP BY pile.id
+      ORDER BY pile.is_pinned DESC, pile.updated_at DESC
+    `);
+    return piles || [];
+  } catch (e) {
+    console.error("getAllNonDiaryPiles failed:", e);
+    return [];
+  }
+};

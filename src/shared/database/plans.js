@@ -766,9 +766,7 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
       );
     }
 
-    // 已移除 recordItemUseFromHabit 自动调用
-    // 理由：每次打卡插入固定「来自习惯打卡」的 item_logs 是无意义噪音，
-    // 违反「有意义而非有记录」原则。统计改为直接查询 habit_logs。
+
 
     return true;
   } catch (e) {
@@ -1146,21 +1144,15 @@ export const getHabitLinkedItems = async (habitId) => {
   }
 };
 
-// ========== 实体行动小记系统 (Entity Action Notes) ==========
 
 /**
  * 更新行动↔实体关联的自定义单位
- * @param {string} habitId - 行动ID
- * @param {string} itemId - 实体ID
- * @param {string} unit - 单位 (如 'km', 'h', '次')
  */
 export const updateHabitItemUnit = async (habitId, itemId, unit) => {
   try {
     await db.runAsync(
       "UPDATE habit_items SET unit = ? WHERE habit_id = ? AND item_id = ?",
-      unit,
-      habitId,
-      itemId,
+      unit, habitId, itemId,
     );
     return true;
   } catch (e) {
@@ -1176,8 +1168,7 @@ export const getHabitItemUnit = async (habitId, itemId) => {
   try {
     const row = await db.getFirstAsync(
       "SELECT unit FROM habit_items WHERE habit_id = ? AND item_id = ?",
-      habitId,
-      itemId,
+      habitId, itemId,
     );
     return row?.unit || null;
   } catch (e) {
@@ -1187,107 +1178,50 @@ export const getHabitItemUnit = async (habitId, itemId) => {
 };
 
 /**
- * 打卡时为关联实体写入一条行动小记
+ * 获取某实体关联的所有行动的详细打卡记录（按行动分组，含每日明细）
+ * 用于替代 item_logs 中的逐条打卡记录
  * @param {string} itemId - 实体ID
- * @param {string} habitId - 来源行动ID
- * @param {string} date - 日期
- * @param {number|null} value - 量化数值
- * @param {string|null} unit - 单位
- * @param {string|null} content - 思考内容
- * @param {Array|null} images - 照片数组
+ * @returns {Promise<Array>} [{ habitId, habitTitle, colorType, unit, totalCount, totalValue, logs: [{ date, value, unit }] }]
  */
-export const addItemLogFromCheckIn = async (
-  itemId,
-  habitId,
-  date,
-  value = null,
-  unit = null,
-  content = null,
-  images = null,
-) => {
+export const getItemHabitDetails = async (itemId) => {
   try {
-    const id =
-      "il_" +
-      Date.now().toString(36) +
-      Math.random().toString(36).substring(2, 6);
-    const now = Date.now();
-    const imagesJson = images ? JSON.stringify(images) : null;
-    await db.runAsync(
-      `INSERT INTO item_logs (id, item_id, action_type, related_id, content, date, value, unit, images, habit_id, created_at)
-             VALUES (?, ?, 'action_checkin', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      itemId,
-      habitId,
-      content,
-      date,
-      value,
-      unit,
-      imagesJson,
-      habitId,
-      now,
-    );
-    return id;
-  } catch (e) {
-    console.error("addItemLogFromCheckIn failed:", e);
-    return null;
-  }
-};
-
-/**
- * 获取某实体的所有行动小记 (来自打卡)
- * @param {string} itemId - 实体ID
- * @returns {Promise<Array>} 行动小记列表（含行动标题）
- */
-export const getItemActionLogs = async (itemId) => {
-  try {
-    const results = await db.getAllAsync(
-      `
-            SELECT il.*, p.title as habit_title, p.color_type
-            FROM item_logs il
-            LEFT JOIN plans p ON p.id = il.habit_id
-            WHERE il.item_id = ? AND il.habit_id IS NOT NULL
-            ORDER BY il.date DESC, il.created_at DESC
-        `,
-      itemId,
-    );
-    return results.map((r) => ({
-      ...r,
-      images: r.images ? JSON.parse(r.images) : [],
-    }));
-  } catch (e) {
-    console.error("getItemActionLogs failed:", e);
-    return [];
-  }
-};
-
-/**
- * 获取某实体的行动累计统计
- * 直接从 habit_logs JOIN habit_items 查询，不依赖冗余的 item_logs
- * @param {string} itemId - 实体ID
- * @returns {Promise<Object>} { totalCount, unitSums: { km: 152.3, h: 30 } }
- */
-export const getItemActionStats = async (itemId) => {
-  try {
-    // 查询所有关联行动的打卡记录
-    const logs = await db.getAllAsync(
-      `SELECT hl.value, COALESCE(hl.unit, hi.unit) as unit
-       FROM habit_logs hl
-       INNER JOIN habit_items hi ON hi.habit_id = hl.plan_id
+    // 获取关联的习惯列表
+    const habits = await db.getAllAsync(
+      `SELECT p.id, p.title, p.color_type, COALESCE(hi.unit, p.unit_template) as unit
+       FROM plans p
+       INNER JOIN habit_items hi ON hi.habit_id = p.id
        WHERE hi.item_id = ?`,
       itemId,
     );
-    const totalCount = logs.length;
-    const unitSums = {};
-    logs.forEach((log) => {
-      if (log.value && log.unit) {
-        const val = parseFloat(log.value) || 0;
-        unitSums[log.unit] = (unitSums[log.unit] || 0) + val;
-      }
-    });
-    return { totalCount, unitSums };
+
+    const result = [];
+    for (const habit of habits) {
+      const logs = await db.getAllAsync(
+        `SELECT date, value, COALESCE(unit, ?) as unit
+         FROM habit_logs
+         WHERE plan_id = ?
+         ORDER BY date DESC`,
+        habit.unit || '次',
+        habit.id,
+      );
+      let totalValue = 0;
+      logs.forEach(l => {
+        if (l.value) totalValue += parseFloat(l.value) || 0;
+      });
+      result.push({
+        habitId: habit.id,
+        habitTitle: habit.title,
+        colorType: habit.color_type,
+        unit: habit.unit || '次',
+        totalCount: logs.length,
+        totalValue: Math.round(totalValue * 10) / 10,
+        logs,
+      });
+    }
+    return result;
   } catch (e) {
-    console.error("getItemActionStats failed:", e);
-    return { totalCount: 0, unitSums: {} };
+    console.error("getItemHabitDetails failed:", e);
+    return [];
   }
 };
 
@@ -1377,40 +1311,7 @@ export const migrateThoughtToDiary = async (
   }
 };
 
-/**
- * 打卡时为关联实体记录一次使用（自动调用）
- * @param {string} habitId - 习惯ID
- * @param {string} date - 打卡日期
- */
-export const recordItemUseFromHabit = async (habitId, date) => {
-  try {
-    // 1. 获取习惯关联的所有实体
-    const linkedItems = await getHabitLinkedItems(habitId);
 
-    // 2. 为每个实体插入一条使用记录
-    for (const item of linkedItems) {
-      const logId =
-        "il_" +
-        Date.now().toString(36) +
-        Math.random().toString(36).substring(2, 6);
-      const now = Date.now();
-      await db.runAsync(
-        "INSERT INTO item_logs (id, item_id, action_type, related_id, content, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        logId,
-        item.id,
-        "use",
-        habitId,
-        "来自习惯打卡",
-        date,
-        now,
-      );
-    }
-    return true;
-  } catch (e) {
-    console.error("recordItemUseFromHabit failed:", e);
-    return false;
-  }
-};
 
 // --- Link System Helpers ---
 

@@ -9,12 +9,18 @@ export const getCategoriesWithItems = async () => {
     // 2. Get All Items (Ordered by display_order)
     // EXCLUDE '待购买' (wishlist) items from the main inventory view
     const itemsResult = await db.getAllAsync(
-      'SELECT * FROM items WHERE status != "待购买" ORDER BY display_order ASC',
+      `SELECT i.*, COUNT(l.id) as link_count
+       FROM items i
+       LEFT JOIN links l ON l.target_id = i.id AND l.target_type = 'item'
+       WHERE i.status != "待购买"
+       GROUP BY i.id
+       ORDER BY i.display_order ASC`,
     );
     const allItems = itemsResult.map((item) => ({
       ...item,
       isStack: !!item.is_stack,
       biography: item.biography ? JSON.parse(item.biography) : [],
+      linkCount: item.link_count || 0,
     }));
 
     // 3. Structure Items (Stacks vs Regular)

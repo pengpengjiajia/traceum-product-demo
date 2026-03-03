@@ -44,7 +44,9 @@ const ScheduleView = ({
     onEventTimeUpdate,
     onSwitchToAction,
     navigation,
-    COLORS
+    COLORS,
+    onSearch,
+    onAdd,
 }) => {
     const {
         plans, habitLogs, refreshing, onRefresh,
@@ -224,7 +226,7 @@ const ScheduleView = ({
     // 渲染
     // =============================================
     return (
-        <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+        <View style={{ flex: 1, backgroundColor: 'transparent' }}>
 
             {/* --- 统一规划视图（此在 + 全局合并） --- */}
             {viewMode === 'dasein' && (
@@ -240,6 +242,8 @@ const ScheduleView = ({
                     onSwitchToAction={onSwitchToAction}
                     navigation={navigation}
                     COLORS={COLORS}
+                    onSearch={onSearch}
+                    onAdd={onAdd}
                 />
             )}
 

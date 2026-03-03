@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Dimensions, Alert, ActionSheetIOS, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem } from '@shared/database';
+import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem, getCategoriesWithItems } from '@shared/database';
 
 const COLORS = {
     background: '#F7F5F2',
@@ -81,12 +81,65 @@ export default function WishlistView({ isVisible }) {
         });
     };
 
+    // 一键转为实体
+    const handleConvertToItem = async (item) => {
+        try {
+            const cats = await getCategoriesWithItems();
+            // Flatten to root categories only
+            const rootCats = cats.filter(c => !c.parent_id);
+            if (rootCats.length === 0) {
+                Alert.alert('提示', '请先创建一个分类');
+                return;
+            }
+            const options = [...rootCats.map(c => c.title), '取消'];
+            const cancelIndex = options.length - 1;
+
+            if (Platform.OS === 'ios') {
+                ActionSheetIOS.showActionSheetWithOptions(
+                    {
+                        title: `将「${item.title}」转为正式实体`,
+                        message: '选择要归入的分类',
+                        options,
+                        cancelButtonIndex: cancelIndex,
+                    },
+                    async (buttonIndex) => {
+                        if (buttonIndex !== cancelIndex) {
+                            const targetCat = rootCats[buttonIndex];
+                            await updateItem({ ...item, status: '正在使用' });
+                            await moveItem(item.id, targetCat.id);
+                            loadData();
+                        }
+                    }
+                );
+            } else {
+                Alert.alert(
+                    `将「${item.title}」转为正式实体`,
+                    '选择要归入的分类',
+                    [
+                        ...rootCats.map(cat => ({
+                            text: cat.title,
+                            onPress: async () => {
+                                await updateItem({ ...item, status: '正在使用' });
+                                await moveItem(item.id, cat.id);
+                                loadData();
+                            },
+                        })),
+                        { text: '取消', style: 'cancel' },
+                    ]
+                );
+            }
+        } catch (e) {
+            console.error('Convert to item failed:', e);
+        }
+    };
+
 
 
     const renderItem = ({ item }) => (
         <TouchableOpacity
             style={styles.card}
             onPress={() => handlePressItem(item)}
+            onLongPress={() => handleConvertToItem(item)}
             activeOpacity={0.8}
         >
             <View style={styles.imageContainer}>

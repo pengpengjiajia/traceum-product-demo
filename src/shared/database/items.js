@@ -74,7 +74,7 @@ export const updateItem = async (item) => {
   const bio = "[]";
 
   await db.runAsync(
-    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ? WHERE id = ?`,
+    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ?, updated_at = ? WHERE id = ?`,
     item.title,
     item.subtitle || "",
     item.image,
@@ -89,6 +89,7 @@ export const updateItem = async (item) => {
     JSON.stringify(item.expectedTags || []),
     JSON.stringify(item.customFields || []),
     JSON.stringify(item.basicProperties || []),
+    Date.now(),
     item.id,
   );
 };
@@ -379,7 +380,7 @@ export const addItemLog = async (
 export const getItemLogs = async (itemId) => {
   try {
     return await db.getAllAsync(
-      "SELECT * FROM item_logs WHERE item_id = ? ORDER BY date DESC, created_at DESC",
+      "SELECT * FROM item_logs WHERE item_id = ? AND (action_type IS NULL OR action_type NOT IN ('use', 'action_checkin')) ORDER BY date DESC, created_at DESC",
       itemId,
     );
   } catch (e) {
@@ -535,5 +536,81 @@ export const getItemIterationLinks = async (itemId) => {
   } catch (e) {
     console.error("getItemIterationLinks error:", e);
     return { predecessor: null, successor: null };
+  }
+};
+
+// --- 最近实体 (Recent Items) ---
+export const getRecentItems = async (limit = 10) => {
+  try {
+    return await db.getAllAsync(
+      `SELECT i.id, i.title, i.image, i.status, i.category_id, c.title as category_title
+       FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE i.status != '告别' AND i.parent_id IS NULL
+       ORDER BY COALESCE(i.updated_at, i.created_at) DESC
+       LIMIT ?`,
+      limit,
+    );
+  } catch (e) {
+    console.error("getRecentItems failed:", e);
+    return [];
+  }
+};
+
+// --- 月度新增趋势 (Monthly Item Trend, last 12 months) ---
+export const getMonthlyItemTrend = async () => {
+  try {
+    const rows = await db.getAllAsync(`
+      SELECT
+        strftime('%Y-%m', datetime(created_at / 1000, 'unixepoch')) as month,
+        COUNT(*) as count
+      FROM items
+      WHERE created_at > ?
+      GROUP BY month
+      ORDER BY month ASC`,
+      Date.now() - 365 * 24 * 60 * 60 * 1000,
+    );
+    // Fill missing months with 0
+    const result = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const found = rows.find(r => r.month === key);
+      result.push({ month: key, label: `${d.getMonth() + 1}月`, count: found?.count || 0 });
+    }
+    return result;
+  } catch (e) {
+    console.error("getMonthlyItemTrend failed:", e);
+    return [];
+  }
+};
+
+// --- 分类消费分析 (Spending by Category) ---
+export const getSpendingByCategory = async () => {
+  try {
+    const items = await db.getAllAsync(`
+      SELECT c.title as category, i.price
+      FROM items i
+      JOIN categories c ON i.category_id = c.id
+      WHERE i.price IS NOT NULL AND i.price != ''`
+    );
+    const map = {};
+    let total = 0;
+    items.forEach(item => {
+      const num = parseFloat(item.price.replace(/[^0-9.]/g, ''));
+      if (!isNaN(num) && num > 0) {
+        map[item.category] = (map[item.category] || 0) + num;
+        total += num;
+      }
+    });
+    const result = Object.entries(map)
+      .map(([category, amount]) => ({ category, amount: Math.round(amount * 100) / 100 }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 8);
+    return { categories: result, total: Math.round(total * 100) / 100 };
+  } catch (e) {
+    console.error("getSpendingByCategory failed:", e);
+    return { categories: [], total: 0 };
   }
 };

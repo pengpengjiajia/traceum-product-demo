@@ -20,7 +20,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity, ScrollView,
-    RefreshControl, Platform, Dimensions, PanResponder, Animated, Easing
+    RefreshControl, Platform, Dimensions, PanResponder, Animated, Easing, Modal
 } from 'react-native';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +30,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
     getThoughtsLinkedToPlans,
     getMostActivePile,
+    getPinnedPilesWithChildren,
+    getAllNonDiaryPiles,
+    toggleThoughtPin,
     getTodayFocusStatsGlobal,
     getTodayFocusSessionsWithPlan,
     getStandaloneProjects,
@@ -42,6 +45,7 @@ import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { calculateStreak } from '../utils';
 import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
+import WeekStrip from './WeekStrip';
 
 // =============================================
 // 毛玻璃卡片组件
@@ -64,6 +68,25 @@ const GlassCard = ({ children, style }) => {
 };
 
 // =============================================
+// 相对时间工具
+// =============================================
+const getRelativeTime = (timestamp) => {
+    if (!timestamp) return '';
+    const now = Date.now();
+    const ts = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime();
+    const diff = Math.max(0, now - ts);
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 1) return '刚刚';
+    if (minutes < 60) return `${minutes}分钟前`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}小时前`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}天前`;
+    if (days < 30) return `${Math.floor(days / 7)}周前`;
+    return `${Math.floor(days / 30)}月前`;
+};
+
+// =============================================
 // 进度环组件
 // =============================================
 const ProgressRing = ({ size = 32, strokeWidth = 3, progress = 0, color = '#007AFF' }) => {
@@ -83,209 +106,8 @@ const ProgressRing = ({ size = 32, strokeWidth = 3, progress = 0, color = '#007A
     );
 };
 
-// =============================================
-// 迷你周历条组件（支持左右滑动切换周）
-// =============================================
-const STRIP_WIDTH = Dimensions.get('window').width - 32; // scroll padding
+// WeekStrip component extracted to ./WeekStrip.js
 
-const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScrollLock }) => {
-    const getWeekDays = useCallback((offset) => {
-        const today = new Date();
-        const dayOfWeek = today.getDay();
-        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-        const days = [];
-        const labels = ['一', '二', '三', '四', '五', '六', '日'];
-
-        for (let i = 0; i < 7; i++) {
-            const d = new Date(today);
-            d.setDate(today.getDate() + mondayOffset + (offset * 7) + i);
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, '0');
-            const dd = String(d.getDate()).padStart(2, '0');
-            days.push({
-                label: labels[i],
-                date: d.getDate(),
-                fullDate: `${y}-${m}-${dd}`,
-                isToday: d.toDateString() === today.toDateString(),
-            });
-        }
-        return days;
-    }, []);
-
-    const weekData = useMemo(() => getWeekDays(weekOffset), [weekOffset, getWeekDays]);
-
-    const slideAnim = useRef(new Animated.Value(0)).current;
-    const opacityAnim = useRef(new Animated.Value(1)).current;
-    const scaleAnim = useRef(new Animated.Value(1)).current;
-    const isSwiping = useRef(false);
-    const weekOffsetRef = useRef(weekOffset);
-    weekOffsetRef.current = weekOffset;
-
-    const onWeekChangeRef = useRef(onWeekChange);
-    onWeekChangeRef.current = onWeekChange;
-
-    // Derived: opacity & scale follow drag progress
-    const dragProgress = slideAnim.interpolate({
-        inputRange: [-STRIP_WIDTH, 0, STRIP_WIDTH],
-        outputRange: [0.3, 1, 0.3],
-        extrapolate: 'clamp',
-    });
-    const dragScale = slideAnim.interpolate({
-        inputRange: [-STRIP_WIDTH, 0, STRIP_WIDTH],
-        outputRange: [0.92, 1, 0.92],
-        extrapolate: 'clamp',
-    });
-
-    const animateOut = (toX, cb) => {
-        Animated.parallel([
-            Animated.timing(slideAnim, {
-                toValue: toX,
-                duration: 200,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(opacityAnim, {
-                toValue: 0,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-            Animated.timing(scaleAnim, {
-                toValue: 0.88,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-        ]).start(cb);
-    };
-
-    const animateIn = (fromX) => {
-        slideAnim.setValue(fromX);
-        opacityAnim.setValue(0);
-        scaleAnim.setValue(0.88);
-        Animated.parallel([
-            Animated.timing(slideAnim, {
-                toValue: 0,
-                duration: 250,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(opacityAnim, {
-                toValue: 1,
-                duration: 250,
-                useNativeDriver: true,
-            }),
-            Animated.timing(scaleAnim, {
-                toValue: 1,
-                duration: 250,
-                useNativeDriver: true,
-            }),
-        ]).start();
-    };
-
-    const panResponder = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onStartShouldSetPanResponderCapture: () => false,
-            onMoveShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponderCapture: (_, gs) => Math.abs(gs.dx) > 5,
-            onPanResponderTerminationRequest: () => false,
-            onShouldBlockNativeResponder: () => true,
-            onPanResponderGrant: () => {
-                isSwiping.current = false;
-                onScrollLock?.(true);
-            },
-            onPanResponderMove: (_, gs) => {
-                if (!isSwiping.current && Math.abs(gs.dx) > 5) {
-                    isSwiping.current = true;
-                }
-                if (isSwiping.current) {
-                    slideAnim.setValue(gs.dx);
-                    // Opacity & scale follow drag (smooth)
-                    const progress = Math.min(Math.abs(gs.dx) / STRIP_WIDTH, 1);
-                    opacityAnim.setValue(1 - progress * 0.7);
-                    scaleAnim.setValue(1 - progress * 0.12);
-                }
-            },
-            onPanResponderRelease: (_, gs) => {
-                if (!isSwiping.current) return;
-                isSwiping.current = false;
-
-                const currentOffset = weekOffsetRef.current;
-                const threshold = STRIP_WIDTH * 0.2;
-                if (gs.dx > threshold || (gs.dx > 30 && gs.vx > 0.3)) {
-                    // Swipe right → previous week
-                    animateOut(STRIP_WIDTH, () => {
-                        onWeekChangeRef.current?.(currentOffset - 1);
-                        animateIn(-STRIP_WIDTH * 0.4);
-                    });
-                } else if (gs.dx < -threshold || (gs.dx < -30 && gs.vx < -0.3)) {
-                    // Swipe left → next week
-                    animateOut(-STRIP_WIDTH, () => {
-                        onWeekChangeRef.current?.(currentOffset + 1);
-                        animateIn(STRIP_WIDTH * 0.4);
-                    });
-                } else {
-                    // Snap back
-                    Animated.parallel([
-                        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, bounciness: 6 }),
-                        Animated.timing(opacityAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-                        Animated.timing(scaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-                    ]).start();
-                }
-                onScrollLock?.(false);
-            },
-            onPanResponderTerminate: () => {
-                isSwiping.current = false;
-                onScrollLock?.(false);
-                Animated.parallel([
-                    Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true }),
-                    Animated.timing(opacityAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-                    Animated.timing(scaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-                ]).start();
-            },
-        })
-    ).current;
-
-    const renderDay = useCallback((d, i) => {
-        const isSelected = d.fullDate === selectedDate;
-        return (
-            <TouchableOpacity key={d.fullDate} style={styles.weekDay} onPress={() => onSelectDate?.(d.fullDate)} activeOpacity={0.6}>
-                <Text style={[styles.weekLabel, (d.isToday || isSelected) && styles.weekLabelToday]}>
-                    {d.label}
-                </Text>
-                <View style={[
-                    styles.weekDateCircle,
-                    d.isToday && styles.weekDateCircleToday,
-                    isSelected && !d.isToday && { backgroundColor: '#6366F120', borderWidth: 1.5, borderColor: '#6366F1' },
-                ]}>
-                    <Text style={[
-                        styles.weekDate,
-                        d.isToday && styles.weekDateToday,
-                        isSelected && !d.isToday && { color: '#6366F1', fontWeight: '700' },
-                    ]}>
-                        {d.date}
-                    </Text>
-                </View>
-            </TouchableOpacity>
-        );
-    }, [selectedDate, onSelectDate]);
-
-    return (
-        <View style={{ overflow: 'hidden' }} {...panResponder.panHandlers}>
-            <Animated.View style={[
-                styles.weekStrip,
-                {
-                    transform: [
-                        { translateX: slideAnim },
-                        { scale: scaleAnim },
-                    ],
-                    opacity: opacityAnim,
-                },
-            ]}>
-                {weekData.map(renderDay)}
-            </Animated.View>
-        </View>
-    );
-};
 
 // =============================================
 // 主组件
@@ -302,9 +124,14 @@ const DaseinView = ({
     onSwitchToAction,
     navigation,
     COLORS,
+    onSearch,
+    onAdd,
 }) => {
     const [linkedThoughts, setLinkedThoughts] = useState([]);
-    const [activePile, setActivePile] = useState(null);
+    const [pinnedPiles, setPinnedPiles] = useState([]);
+    const [selectedPileIdx, setSelectedPileIdx] = useState(0);
+    const [showPilePicker, setShowPilePicker] = useState(false);
+    const [allPiles, setAllPiles] = useState([]);
     const [focusMinutes, setFocusMinutes] = useState(0);
     const [focusCount, setFocusCount] = useState(0);
     const [todayFocusSessions, setTodayFocusSessions] = useState([]);
@@ -354,14 +181,31 @@ const DaseinView = ({
         }
     }, []);
 
-    const loadActivePile = useCallback(async () => {
+    const loadPinnedPiles = useCallback(async () => {
         try {
-            const pile = await getMostActivePile();
-            setActivePile(pile);
+            const piles = await getPinnedPilesWithChildren();
+            setPinnedPiles(piles);
+            // 修正选中索引
+            setSelectedPileIdx(prev => Math.min(prev, Math.max(0, piles.length - 1)));
         } catch (e) {
-            console.error('加载活跃想法堆失败:', e);
+            console.error('加载固定想法堆失败:', e);
         }
     }, []);
+
+    const loadAllPilesForPicker = useCallback(async () => {
+        try {
+            const piles = await getAllNonDiaryPiles();
+            setAllPiles(piles);
+        } catch (e) {
+            console.error('加载全部想法堆失败:', e);
+        }
+    }, []);
+
+    const handleTogglePilePin = useCallback(async (pileId, currentlyPinned) => {
+        await toggleThoughtPin([pileId], !currentlyPinned);
+        await loadAllPilesForPicker();
+        await loadPinnedPiles();
+    }, [loadAllPilesForPicker, loadPinnedPiles]);
 
     // 加载选中日期日记
     const loadSelectedDiary = useCallback(async () => {
@@ -460,7 +304,7 @@ const DaseinView = ({
 
     useEffect(() => {
         loadLinkedThoughts();
-        loadActivePile();
+        loadPinnedPiles();
         loadFocusStats();
         loadStandalone();
         loadSelectedDiary();
@@ -469,11 +313,11 @@ const DaseinView = ({
     const handleFullRefresh = useCallback(async () => {
         await onRefresh?.();
         await loadLinkedThoughts();
-        await loadActivePile();
+        await loadPinnedPiles();
         await loadFocusStats();
         await loadStandalone();
         await loadSelectedDiary();
-    }, [onRefresh, loadLinkedThoughts, loadActivePile, loadFocusStats, loadStandalone, loadSelectedDiary]);
+    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadStandalone, loadSelectedDiary]);
 
     // =============================================
     // 数据计算
@@ -757,14 +601,7 @@ const DaseinView = ({
     // 主渲染
     // =============================================
     return (
-        <View style={styles.root}>
-            {/* 背景渐变层 */}
-            <LinearGradient
-                colors={['#EEF2FF', '#F0F4FF', '#FDF2F8', '#EEF2FF']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-            />
+        <View style={[styles.root, { backgroundColor: 'transparent' }]}>
             {/* 装饰光斑 */}
             <View style={styles.glowSpot1} />
             <View style={styles.glowSpot2} />
@@ -776,6 +613,46 @@ const DaseinView = ({
                 showsVerticalScrollIndicator={false}
                 scrollEnabled={scrollEnabled}
             >
+                {/* ====== 规划标题 + 按钮 ====== */}
+                <View style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingHorizontal: 20,
+                    paddingBottom: 8,
+                }}>
+                    <Text style={{
+                        fontSize: 36,
+                        fontFamily: 'NotoSerifSC_700Bold',
+                        color: '#1C1C1E',
+                        letterSpacing: -0.5,
+                    }}>规划</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                            onPress={onSearch}
+                            style={{
+                                width: 40, height: 40, borderRadius: 20,
+                                backgroundColor: '#FFF',
+                                shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
+                                alignItems: 'center', justifyContent: 'center',
+                            }}
+                        >
+                            <Ionicons name="search" size={22} color="#1C1C1E" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={onAdd}
+                            style={{
+                                width: 40, height: 40, borderRadius: 20,
+                                backgroundColor: '#FFF',
+                                shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
+                                alignItems: 'center', justifyContent: 'center',
+                            }}
+                        >
+                            <Ionicons name="add" size={24} color="#1C1C1E" />
+                        </TouchableOpacity>
+                    </View>
+                </View>
+
                 {/* ====== 日期头 + 番茄钟入口 ====== */}
                 <View style={styles.dateBlock}>
                     <TouchableOpacity style={styles.dateLeft} activeOpacity={0.6} onPress={() => onSwitchToAction?.()}>
@@ -900,6 +777,259 @@ const DaseinView = ({
                         goalColorMap={goalColorMap}
                     />
                 </GlassCard>
+
+                {/* ========== 涌现 · 关联想法 ========== */}
+                {linkedThoughts.length > 0 && (
+                    <>
+                        <View style={styles.sectionHeader}>
+                            <Ionicons name="link" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                            <Text style={styles.sectionLabel}>关联想法</Text>
+                            <TouchableOpacity
+                                onPress={() => navigation?.navigate('Thoughts')}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Text style={styles.seeAll}>全部 →</Text>
+                            </TouchableOpacity>
+                        </View>
+                        <GlassCard>
+                            {linkedThoughts.map((group) => (
+                                <View key={group.planId} style={{ paddingVertical: 8 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                                        <Ionicons
+                                            name={group.planType === 'goal' ? 'flag' : group.planType === 'project' ? 'folder' : 'flash'}
+                                            size={12}
+                                            color="#9CA3AF"
+                                        />
+                                        <Text style={{ fontSize: 11, color: '#9CA3AF', fontWeight: '500', marginLeft: 4 }} numberOfLines={1}>
+                                            {group.planTitle} · {group.thoughts.length}条想法
+                                        </Text>
+                                    </View>
+                                    {group.thoughts.slice(0, 2).map((t, idx) => (
+                                        <TouchableOpacity
+                                            key={t.id}
+                                            style={[styles.thoughtRow, idx < Math.min(group.thoughts.length, 2) - 1 && styles.rowBorder]}
+                                            onPress={() => navigation?.navigate('BioDetail', {
+                                                bioItem: t,
+                                                onSave: async () => { loadLinkedThoughts(); },
+                                            })}
+                                            activeOpacity={0.6}
+                                        >
+                                            <View style={styles.thoughtDot}>
+                                                <Ionicons name="bulb" size={12} color="#6366F1" />
+                                            </View>
+                                            <View style={{ flex: 1, marginLeft: 10 }}>
+                                                <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
+                                                {t.content ? (
+                                                    <Text style={styles.thoughtSub} numberOfLines={1}>
+                                                        {t.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
+                                                    </Text>
+                                                ) : null}
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            ))}
+                        </GlassCard>
+                    </>
+                )}
+
+                {/* ========== 涌现 · 最近沉思（多堆支持） ========== */}
+                {(() => {
+                    const selectedPile = pinnedPiles[selectedPileIdx] || null;
+
+                    return (
+                        <>
+                            <View style={styles.sectionHeader}>
+                                <Ionicons name="layers" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
+                                <Text style={styles.sectionLabel}>最近沉思</Text>
+                                <View style={{ flex: 1 }} />
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        loadAllPilesForPicker();
+                                        setShowPilePicker(true);
+                                    }}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    style={{ marginRight: 10 }}
+                                >
+                                    <Ionicons name="settings-outline" size={15} color="#9CA3AF" />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => navigation?.navigate('Thoughts')}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                >
+                                    <Text style={styles.seeAll}>查看 →</Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            {pinnedPiles.length > 0 ? (
+                                <>
+                                    {/* ---- 横向 Pill Tab 栏 ---- */}
+                                    {pinnedPiles.length > 1 && (
+                                        <ScrollView
+                                            horizontal
+                                            showsHorizontalScrollIndicator={false}
+                                            style={{ marginBottom: 8 }}
+                                            contentContainerStyle={{ paddingHorizontal: 2, gap: 8 }}
+                                        >
+                                            {pinnedPiles.map((pile, idx) => {
+                                                const isActive = idx === selectedPileIdx;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={pile.id}
+                                                        style={[
+                                                            styles.pilePill,
+                                                            isActive && styles.pilePillActive,
+                                                        ]}
+                                                        onPress={() => setSelectedPileIdx(idx)}
+                                                        activeOpacity={0.7}
+                                                    >
+                                                        <Ionicons name="layers" size={11} color={isActive ? '#D97706' : '#9CA3AF'} style={{ marginRight: 4 }} />
+                                                        <Text
+                                                            style={[
+                                                                styles.pilePillText,
+                                                                isActive && styles.pilePillTextActive,
+                                                            ]}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {pile.title}
+                                                        </Text>
+                                                        <Text style={[
+                                                            styles.pilePillCount,
+                                                            isActive && { color: '#D97706' },
+                                                        ]}>
+                                                            {pile.child_count}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </ScrollView>
+                                    )}
+
+                                    {/* ---- 选中堆内容 ---- */}
+                                    {selectedPile && (
+                                        <>
+                                            {(selectedPile.recentChildren || []).map((child) => (
+                                                <View key={child.id} style={styles.tcCard}>
+                                                    {/* 左侧琐琥色强调线 */}
+                                                    <View style={styles.tcAccent} />
+                                                    <TouchableOpacity
+                                                        style={styles.tcBody}
+                                                        onPress={() => navigation?.navigate('BioDetail', {
+                                                            bioItem: child,
+                                                            onSave: async () => { loadPinnedPiles(); },
+                                                        })}
+                                                        activeOpacity={0.55}
+                                                    >
+                                                        {/* 面包屑 */}
+                                                        <View style={styles.tcBreadcrumb}>
+                                                            <View style={styles.tcBreadcrumbDot} />
+                                                            <Text style={styles.tcBreadcrumbText} numberOfLines={1}>
+                                                                {selectedPile.title}
+                                                            </Text>
+                                                        </View>
+                                                        {/* 标题 */}
+                                                        <Text style={styles.tcTitle} numberOfLines={1}>{child.title}</Text>
+                                                        {/* 内容预览 */}
+                                                        {child.content ? (
+                                                            <View style={styles.tcContentRow}>
+                                                                <Ionicons name="bulb-outline" size={13} color="#F59E0B" style={{ marginTop: 1.5 }} />
+                                                                <Text style={styles.tcContentText} numberOfLines={2}>
+                                                                    {child.content.replace(/[#*\n]/g, ' ').replace(/<[^>]*>/g, '').trim().slice(0, 80)}
+                                                                </Text>
+                                                            </View>
+                                                        ) : null}
+                                                        {/* 底部信息行 */}
+                                                        <View style={styles.tcFooter}>
+                                                            {child.updated_at ? (
+                                                                <View style={styles.tcTimeRow}>
+                                                                    <Ionicons name="time-outline" size={11} color="#C7C7CC" />
+                                                                    <Text style={styles.tcTimeText}>{getRelativeTime(child.updated_at)}</Text>
+                                                                </View>
+                                                            ) : null}
+                                                            <View style={{ flex: 1 }} />
+                                                            <Ionicons name="chevron-forward" size={14} color="#D1D5DB" />
+                                                        </View>
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ))}
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                /* ---- 空状态 ---- */
+                                <GlassCard>
+                                    <TouchableOpacity
+                                        style={styles.emptyPilePrompt}
+                                        onPress={() => {
+                                            loadAllPilesForPicker();
+                                            setShowPilePicker(true);
+                                        }}
+                                        activeOpacity={0.6}
+                                    >
+                                        <Ionicons name="add-circle-outline" size={24} color="#F59E0B" />
+                                        <Text style={styles.emptyPileText}>选择想法堆</Text>
+                                        <Text style={styles.emptyPileSub}>固定常关注的想法堆到这里</Text>
+                                    </TouchableOpacity>
+                                </GlassCard>
+                            )}
+                        </>
+                    );
+                })()}
+
+                {/* ====== 堆选择器 Modal ====== */}
+                <Modal
+                    visible={showPilePicker}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setShowPilePicker(false)}
+                >
+                    <TouchableOpacity
+                        style={styles.pickerOverlay}
+                        activeOpacity={1}
+                        onPress={() => setShowPilePicker(false)}
+                    >
+                        <View style={styles.pickerSheet}>
+                            <View style={styles.pickerHandle} />
+                            <Text style={styles.pickerTitle}>选择想法堆</Text>
+                            <Text style={styles.pickerSub}>勾选后将固定显示在规划页</Text>
+                            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+                                {allPiles.length === 0 && (
+                                    <Text style={{ textAlign: 'center', color: '#9CA3AF', paddingVertical: 30, fontSize: 14 }}>
+                                        暂无想法堆，去沉思页创建一个吧
+                                    </Text>
+                                )}
+                                {allPiles.map((pile) => {
+                                    const isPinned = pile.is_pinned === 1;
+                                    return (
+                                        <TouchableOpacity
+                                            key={pile.id}
+                                            style={styles.pickerRow}
+                                            onPress={() => handleTogglePilePin(pile.id, isPinned)}
+                                            activeOpacity={0.6}
+                                        >
+                                            <View style={[
+                                                styles.pickerCheck,
+                                                isPinned && styles.pickerCheckActive,
+                                            ]}>
+                                                {isPinned && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                                            </View>
+                                            <View style={{ flex: 1, marginLeft: 10 }}>
+                                                <Text style={styles.pickerRowTitle} numberOfLines={1}>{pile.title}</Text>
+                                                <Text style={styles.pickerRowCount}>{pile.child_count}条想法</Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                            <TouchableOpacity
+                                style={styles.pickerDone}
+                                onPress={() => setShowPilePicker(false)}
+                            >
+                                <Text style={styles.pickerDoneText}>完成</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </TouchableOpacity>
+                </Modal>
 
                 {/* ========== 横向切换：目标 / 独立项目 / 独立行动 ========== */}
                 {(() => {
@@ -1079,111 +1209,6 @@ const DaseinView = ({
                     );
                 })()}
 
-                {/* ========== 涌现 · 关联想法 ========== */}
-                {linkedThoughts.length > 0 && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="link" size={13} color="#6366F1" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>关联想法</Text>
-                            <TouchableOpacity
-                                onPress={() => navigation?.navigate('Thoughts')}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            >
-                                <Text style={styles.seeAll}>全部 →</Text>
-                            </TouchableOpacity>
-                        </View>
-                        <GlassCard>
-                            {linkedThoughts.map((group) => (
-                                <View key={group.planId} style={{ paddingVertical: 8 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                        <Ionicons
-                                            name={group.planType === 'goal' ? 'flag' : group.planType === 'project' ? 'folder' : 'flash'}
-                                            size={12}
-                                            color="#9CA3AF"
-                                        />
-                                        <Text style={{ fontSize: 11, color: '#9CA3AF', fontWeight: '500', marginLeft: 4 }} numberOfLines={1}>
-                                            {group.planTitle} · {group.thoughts.length}条想法
-                                        </Text>
-                                    </View>
-                                    {group.thoughts.slice(0, 2).map((t, idx) => (
-                                        <TouchableOpacity
-                                            key={t.id}
-                                            style={[styles.thoughtRow, idx < Math.min(group.thoughts.length, 2) - 1 && styles.rowBorder]}
-                                            onPress={() => navigation?.navigate('BioDetail', {
-                                                bioItem: t,
-                                                onSave: async () => { loadLinkedThoughts(); },
-                                            })}
-                                            activeOpacity={0.6}
-                                        >
-                                            <View style={styles.thoughtDot}>
-                                                <Ionicons name="bulb" size={12} color="#6366F1" />
-                                            </View>
-                                            <View style={{ flex: 1, marginLeft: 10 }}>
-                                                <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
-                                                {t.content ? (
-                                                    <Text style={styles.thoughtSub} numberOfLines={1}>
-                                                        {t.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
-                                                    </Text>
-                                                ) : null}
-                                            </View>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
-                            ))}
-                        </GlassCard>
-                    </>
-                )}
-
-                {/* ========== 涌现 · 最近沉思 ========== */}
-                {activePile && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="layers" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>最近沉思</Text>
-                            <TouchableOpacity
-                                onPress={() => navigation?.navigate('Thoughts')}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            >
-                                <Text style={styles.seeAll}>查看 →</Text>
-                            </TouchableOpacity>
-                        </View>
-                        <GlassCard>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                                <Ionicons name="folder-open" size={14} color="#F59E0B" />
-                                <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E', marginLeft: 6 }}>
-                                    {activePile.title}
-                                </Text>
-                                <Text style={{ fontSize: 11, color: '#9CA3AF', marginLeft: 6 }}>
-                                    {activePile.child_count}条想法
-                                </Text>
-                            </View>
-                            {(activePile.recentChildren || []).map((child, idx) => (
-                                <TouchableOpacity
-                                    key={child.id}
-                                    style={[styles.thoughtRow, idx < (activePile.recentChildren || []).length - 1 && styles.rowBorder]}
-                                    onPress={() => navigation?.navigate('BioDetail', {
-                                        bioItem: child,
-                                        onSave: async () => { loadActivePile(); },
-                                    })}
-                                    activeOpacity={0.6}
-                                >
-                                    <View style={styles.thoughtDot}>
-                                        <Ionicons name="bulb" size={12} color="#F59E0B" />
-                                    </View>
-                                    <View style={{ flex: 1, marginLeft: 10 }}>
-                                        <Text style={styles.thoughtTitle} numberOfLines={1}>{child.title}</Text>
-                                        {child.content ? (
-                                            <Text style={styles.thoughtSub} numberOfLines={1}>
-                                                {child.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
-                                            </Text>
-                                        ) : null}
-                                    </View>
-                                </TouchableOpacity>
-                            ))}
-                        </GlassCard>
-                    </>
-                )}
-
                 <View style={{ height: 100 }} />
             </ScrollView>
 
@@ -1269,47 +1294,9 @@ const styles = StyleSheet.create({
         marginTop: 1,
     },
 
-    // ===== 迷你周历条 =====
-    weekStrip: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 12,
-        paddingHorizontal: 4,
-    },
-    weekDay: {
-        alignItems: 'center',
-        flex: 1,
-    },
-    weekLabel: {
-        fontSize: 11,
-        fontWeight: '500',
-        color: '#9CA3AF',
-        marginBottom: 4,
-    },
-    weekLabelToday: {
-        color: '#6366F1',
-        fontWeight: '600',
-    },
-    weekDateCircle: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    weekDateCircleToday: {
-        backgroundColor: '#6366F1',
-    },
-    weekDate: {
-        fontSize: 14,
-        fontWeight: '500',
-        color: '#6B7280',
-    },
-    weekDateToday: {
-        color: '#FFFFFF',
-        fontWeight: '700',
-    },
+
+    // WeekStrip styles moved to ./WeekStrip.js
+
 
 
 
@@ -1592,7 +1579,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
 
-    // ===== 想法行 =====
+    // ===== 想法行（关联想法仍用） =====
     thoughtRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1623,6 +1610,288 @@ const styles = StyleSheet.create({
         color: '#9CA3AF',
         marginTop: 2,
         lineHeight: 16,
+    },
+
+    // ===== 最近沉思 — Pile 头部 =====
+    pileHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingBottom: 10,
+        marginBottom: 6,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(245, 158, 11, 0.15)',
+    },
+    pileIconWrap: {
+        width: 30,
+        height: 30,
+        borderRadius: 9,
+        backgroundColor: '#F59E0B',
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: '#F59E0B',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
+        elevation: 3,
+    },
+    pileTitle: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        letterSpacing: -0.2,
+    },
+    pileBadge: {
+        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 10,
+    },
+    pileBadgeText: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#D97706',
+    },
+
+    // ===== 最近沉思 — 迷你卡片 =====
+    thoughtMiniCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(245, 158, 11, 0.04)',
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 10,
+        marginTop: 6,
+    },
+    thoughtDotNew: {
+        width: 32,
+        height: 32,
+        borderRadius: 10,
+        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    thoughtTitleNew: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1C1C1E',
+        letterSpacing: -0.1,
+    },
+    thoughtSubNew: {
+        fontSize: 12,
+        color: '#6B7280',
+        marginTop: 3,
+        lineHeight: 16,
+    },
+    thoughtTimestamp: {
+        fontSize: 10,
+        color: '#C7C7CC',
+        marginTop: 3,
+        fontWeight: '400',
+    },
+
+    // ===== Independent Thought Cards =====
+    tcCard: {
+        flexDirection: 'row',
+        borderRadius: 16,
+        backgroundColor: 'rgba(255, 255, 255, 0.88)',
+        marginBottom: 10,
+        overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(245, 158, 11, 0.12)',
+        shadowColor: '#F59E0B',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 2,
+    },
+    tcAccent: {
+        width: 3.5,
+        backgroundColor: '#F59E0B',
+        borderTopLeftRadius: 16,
+        borderBottomLeftRadius: 16,
+    },
+    tcBody: {
+        flex: 1,
+        paddingHorizontal: 14,
+        paddingTop: 12,
+        paddingBottom: 12,
+    },
+    tcBreadcrumb: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 6,
+    },
+    tcBreadcrumbDot: {
+        width: 5,
+        height: 5,
+        borderRadius: 2.5,
+        backgroundColor: '#F59E0B',
+        marginRight: 6,
+    },
+    tcBreadcrumbText: {
+        fontSize: 11,
+        color: '#D97706',
+        fontWeight: '500',
+        letterSpacing: 0.2,
+    },
+    tcTitle: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        letterSpacing: -0.3,
+        marginBottom: 2,
+    },
+    tcContentRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        marginTop: 6,
+        paddingLeft: 2,
+    },
+    tcContentText: {
+        fontSize: 13,
+        color: '#6B7280',
+        lineHeight: 18,
+        marginLeft: 7,
+        flex: 1,
+    },
+    tcFooter: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 8,
+    },
+    tcTimeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+    },
+    tcTimeText: {
+        fontSize: 11,
+        color: '#C7C7CC',
+        fontWeight: '400',
+    },
+
+    // ===== Pile Pill Tabs =====
+    pilePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 18,
+        backgroundColor: 'rgba(0, 0, 0, 0.03)',
+        borderWidth: 1,
+        borderColor: 'transparent',
+    },
+    pilePillActive: {
+        backgroundColor: 'rgba(245, 158, 11, 0.10)',
+        borderColor: 'rgba(245, 158, 11, 0.30)',
+    },
+    pilePillText: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: '#8E8E93',
+        maxWidth: 90,
+    },
+    pilePillTextActive: {
+        color: '#D97706',
+        fontWeight: '600',
+    },
+    pilePillCount: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#C7C7CC',
+        marginLeft: 5,
+    },
+
+    // ===== Empty Pile State =====
+    emptyPilePrompt: {
+        alignItems: 'center',
+        paddingVertical: 20,
+        gap: 6,
+    },
+    emptyPileText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#D97706',
+    },
+    emptyPileSub: {
+        fontSize: 12,
+        color: '#9CA3AF',
+    },
+
+    // ===== Picker Modal =====
+    pickerOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.35)',
+        justifyContent: 'flex-end',
+    },
+    pickerSheet: {
+        backgroundColor: '#FFF',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        paddingBottom: 30,
+    },
+    pickerHandle: {
+        width: 36,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#D1D5DB',
+        alignSelf: 'center',
+        marginBottom: 16,
+    },
+    pickerTitle: {
+        fontSize: 17,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        marginBottom: 4,
+    },
+    pickerSub: {
+        fontSize: 13,
+        color: '#9CA3AF',
+        marginBottom: 16,
+    },
+    pickerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0, 0, 0, 0.06)',
+    },
+    pickerCheck: {
+        width: 22,
+        height: 22,
+        borderRadius: 6,
+        borderWidth: 1.5,
+        borderColor: '#D1D5DB',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    pickerCheckActive: {
+        backgroundColor: '#F59E0B',
+        borderColor: '#F59E0B',
+    },
+    pickerRowTitle: {
+        fontSize: 15,
+        fontWeight: '500',
+        color: '#1C1C1E',
+    },
+    pickerRowCount: {
+        fontSize: 12,
+        color: '#9CA3AF',
+        marginTop: 2,
+    },
+    pickerDone: {
+        backgroundColor: '#F59E0B',
+        borderRadius: 12,
+        paddingVertical: 13,
+        alignItems: 'center',
+        marginTop: 16,
+    },
+    pickerDoneText: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#FFF',
     },
 
     // ===== 目标卡片 =====

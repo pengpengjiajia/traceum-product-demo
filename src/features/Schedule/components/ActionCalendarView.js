@@ -165,7 +165,8 @@ const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDr
 
     const top = (startMinutes / 60) * hourHeight;
     const height = Math.max((duration / 60) * hourHeight, 44);
-    const eventColor = action.custom_color || COLORS.eventDefault;
+    const soulColor = action._soul?.color;
+    const eventColor = soulColor || action.custom_color || COLORS.eventDefault;
     const isCompact = height < 60;
 
     // 所有拖拽状态用 ref，避免闭包陷阱
@@ -633,37 +634,41 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                             })}
 
                             {/* 正在拖动的事件块（半透明投影，显示目标位置） */}
-                            {draggingEvent && (
-                                <View
-                                    style={{
-                                        position: 'absolute',
-                                        top: (draggingEvent.startMinutes / 60) * hourHeight,
-                                        height: Math.max((draggingEvent.duration / 60) * hourHeight, 44),
-                                        left: 2,
-                                        right: 2,
-                                        backgroundColor: (draggingEvent.action.custom_color || COLORS.eventDefault) + '40',
-                                        borderLeftWidth: 3,
-                                        borderLeftColor: draggingEvent.action.custom_color || COLORS.eventDefault,
-                                        borderRadius: 6,
-                                        paddingHorizontal: 8,
-                                        paddingVertical: 4,
-                                        zIndex: 200,
-                                        shadowColor: '#000',
-                                        shadowOffset: { width: 0, height: 4 },
-                                        shadowOpacity: 0.15,
-                                        shadowRadius: 5,
-                                        elevation: 5,
-                                    }}
-                                    pointerEvents="none"
-                                >
-                                    <Text style={{ fontSize: 13, fontWeight: '600', color: draggingEvent.action.custom_color || COLORS.eventDefault }}>
-                                        {draggingEvent.action.title}
-                                    </Text>
-                                    <Text style={{ fontSize: 11, color: draggingEvent.action.custom_color || COLORS.eventDefault, marginTop: 2 }}>
-                                        {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
-                                    </Text>
-                                </View>
-                            )}
+                            {draggingEvent && (() => {
+                                const dragSoulColor = draggingEvent.action._soul?.color;
+                                const dragColor = dragSoulColor || draggingEvent.action.custom_color || COLORS.eventDefault;
+                                return (
+                                    <View
+                                        style={{
+                                            position: 'absolute',
+                                            top: (draggingEvent.startMinutes / 60) * hourHeight,
+                                            height: Math.max((draggingEvent.duration / 60) * hourHeight, 44),
+                                            left: 2,
+                                            right: 2,
+                                            backgroundColor: dragColor + '40',
+                                            borderLeftWidth: 3,
+                                            borderLeftColor: dragColor,
+                                            borderRadius: 6,
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 4,
+                                            zIndex: 200,
+                                            shadowColor: '#000',
+                                            shadowOffset: { width: 0, height: 4 },
+                                            shadowOpacity: 0.15,
+                                            shadowRadius: 5,
+                                            elevation: 5,
+                                        }}
+                                        pointerEvents="none"
+                                    >
+                                        <Text style={{ fontSize: 13, fontWeight: '600', color: dragColor }}>
+                                            {draggingEvent.action.title}
+                                        </Text>
+                                        <Text style={{ fontSize: 11, color: dragColor, marginTop: 2 }}>
+                                            {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
+                                        </Text>
+                                    </View>
+                                );
+                            })()}
 
                             {/* 长按创建的内联事件块 */}
                             {creatingBlock && (

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { getStatisticsData } from "@shared/database";
+import { getStatisticsData, getMonthlyItemTrend, getSpendingByCategory } from "@shared/database";
 
 // Premium Palette
 const COLORS = {
@@ -76,11 +76,19 @@ const BarChartRow = ({ label, count, total, color }) => {
 
 export default function StatisticsScreen({ navigation }) {
   const [data, setData] = useState(null);
+  const [trend, setTrend] = useState([]);
+  const [spending, setSpending] = useState({ categories: [], total: 0 });
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
-    const stats = await getStatisticsData();
+    const [stats, trendData, spendData] = await Promise.all([
+      getStatisticsData(),
+      getMonthlyItemTrend(),
+      getSpendingByCategory(),
+    ]);
     setData(stats);
+    setTrend(trendData);
+    setSpending(spendData);
     setRefreshing(false);
   }, []);
 
@@ -243,6 +251,60 @@ export default function StatisticsScreen({ navigation }) {
             <Text style={styles.emptyText}>日记中还没提到过实体哦</Text>
           )}
         </View>
+
+        {/* 5. Monthly Trend */}
+        {trend.length > 0 && (
+          <View style={[styles.card, styles.chartCard]}>
+            <Text style={styles.cardTitle}>📈 月度新增趋势</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 4 }}>
+              {trend.map((item) => {
+                const maxCount = Math.max(...trend.map(t => t.count), 1);
+                const barH = Math.max((item.count / maxCount) * 90, 2);
+                return (
+                  <View key={item.month} style={{ flex: 1, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 10, color: COLORS.secondaryText, marginBottom: 4 }}>
+                      {item.count > 0 ? item.count : ''}
+                    </Text>
+                    <View style={{
+                      width: '70%', height: barH, borderRadius: 4,
+                      backgroundColor: item.count > 0 ? COLORS.accent : '#E8E8ED',
+                    }} />
+                    <Text style={{ fontSize: 9, color: COLORS.secondaryText, marginTop: 4 }}>
+                      {item.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* 6. Spending Analysis */}
+        {spending.categories.length > 0 && (
+          <View style={[styles.card, styles.chartCard]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={styles.cardTitle}>💰 消费分析</Text>
+              <Text style={{ fontSize: 13, color: COLORS.secondaryText }}>总计 ¥{spending.total.toLocaleString()}</Text>
+            </View>
+            {spending.categories.map((item, index) => {
+              const pct = spending.total > 0 ? (item.amount / spending.total) * 100 : 0;
+              return (
+                <View key={index} style={styles.chartRow}>
+                  <View style={styles.chartLabelContainer}>
+                    <Text style={styles.chartLabel} numberOfLines={1}>{item.category}</Text>
+                  </View>
+                  <View style={styles.chartBarContainer}>
+                    <View style={[
+                      styles.chartBar,
+                      { width: `${pct}%`, backgroundColor: chartColors[index % chartColors.length] },
+                    ]} />
+                  </View>
+                  <Text style={[styles.chartValue, { width: 60 }]}>¥{item.amount.toLocaleString()}</Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
 
         <View style={{ height: 40 }} />
       </ScrollView>

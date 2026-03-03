@@ -15,12 +15,15 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { exportDataAsJSON, importDataFromJSON } from "@shared/database";
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { useTheme } from "@shared/context/ThemeContext";
+import { useWallpaper } from "@shared/context/WallpaperContext";
 
 export default function ProfileScreen({ navigation }) {
   const { isDarkMode, toggleTheme, theme } = useTheme();
-  const COLORS = theme.colors; // Use context colors
+  const { wallpaper, setWallpaper, WALLPAPERS } = useWallpaper();
+  const COLORS = theme.colors;
 
   const MenuItem = ({
     icon,
@@ -190,6 +193,73 @@ export default function ProfileScreen({ navigation }) {
             title="数据管理中心"
             onPress={() => navigation.navigate("DataManagement")}
           />
+        </View>
+
+        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
+          <Text
+            style={[
+              styles.menuTitle,
+              {
+                marginLeft: 16,
+                marginBottom: 10,
+                color: COLORS.secondaryText,
+                fontSize: 13,
+              },
+            ]}
+          >
+            壁纸
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 12 }}
+          >
+            {WALLPAPERS.map((wp) => {
+              const isActive = wallpaper.id === wp.id;
+              return (
+                <TouchableOpacity
+                  key={wp.id}
+                  onPress={() => setWallpaper(wp.id)}
+                  style={{ alignItems: 'center', gap: 4 }}
+                  activeOpacity={0.7}
+                >
+                  <View style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 26,
+                    borderWidth: isActive ? 2.5 : 1,
+                    borderColor: isActive ? wp.colors[1] : '#E0E0E0',
+                    padding: 2,
+                    overflow: 'hidden',
+                  }}>
+                    <LinearGradient
+                      colors={wp.colors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        borderRadius: 24,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {isActive && (
+                        <Ionicons name="checkmark" size={18} color="#FFF" />
+                      )}
+                    </LinearGradient>
+                  </View>
+                  <Text style={{
+                    fontSize: 10,
+                    color: isActive ? '#1C1C1E' : '#9CA3AF',
+                    fontWeight: isActive ? '600' : '400',
+                  }}>
+                    {wp.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>

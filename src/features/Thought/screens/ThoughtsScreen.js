@@ -98,6 +98,9 @@ import {
 } from "@shared/theme/constants";
 import GraphView from "@shared/components/charts/GraphView";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useWallpaper } from "@shared/context/WallpaperContext";
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import styles, { DEFAULT_COLORS, SHADOW } from "./ThoughtsScreen.styles";
 
@@ -126,6 +129,7 @@ const getProjectHabits = (projectId, allPlans) => {
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { wallpaper } = useWallpaper();
   const COLORS = theme.colors;
 
   const [diaries, setDiaries] = useState([]);
@@ -1229,13 +1233,26 @@ export default function ThoughtsScreen({ navigation, route }) {
   const currentPile = route.params?.pile;
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'transparent' }}>
+      {/* 壁纸渐变层 */}
+      <LinearGradient
+        colors={wallpaper.colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* 毛玻璃覆盖层 */}
+      <BlurView
+        intensity={50}
+        tint="light"
+        style={StyleSheet.absoluteFill}
+      />
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
       <View
         style={[
           styles.header,
           {
-            backgroundColor: COLORS.background,
+            backgroundColor: 'transparent',
             borderBottomWidth: 0,
             paddingBottom: 0,
           },
@@ -1580,7 +1597,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         </View>
       </View>
 
-      <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         {thoughtViewMode === "graph" ? (
           <GraphView
             nodes={graphData.nodes}

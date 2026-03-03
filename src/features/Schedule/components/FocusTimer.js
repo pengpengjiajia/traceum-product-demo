@@ -216,37 +216,29 @@ const GenericWheelPicker = ({ data, selectedValue, onValueChange, formatLabel })
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // =============================================
-// 补录表单组件（滚轮式）
+// 补录表单组件（双卡片式）
 // =============================================
 const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, themeColor }) => {
-    const [target, setTarget] = useState('start'); // 'start' | 'end'
-
-    const currentDate = target === 'start' ? retroStart : retroEnd;
-    const currentHour = currentDate.getHours();
-    const currentMinute = Math.round(currentDate.getMinutes() / 5) * 5; // 对齐到 5 分钟
 
     const diffMs = retroEnd.getTime() - retroStart.getTime();
     const diffMinutes = Math.max(0, Math.round(diffMs / 60000));
 
-    const onHourChange = useCallback((h) => {
+    const adjustTime = (target, field, delta) => {
         const setter = target === 'start' ? onChangeStart : onChangeEnd;
         const d = new Date(target === 'start' ? retroStart : retroEnd);
-        d.setHours(h);
+        if (field === 'hour') d.setHours(d.getHours() + delta);
+        else d.setMinutes(d.getMinutes() + delta * 5);
         setter(d);
-    }, [target, retroStart, retroEnd, onChangeStart, onChangeEnd]);
-
-    const onMinuteChange = useCallback((m) => {
-        const setter = target === 'start' ? onChangeStart : onChangeEnd;
-        const d = new Date(target === 'start' ? retroStart : retroEnd);
-        d.setMinutes(m);
-        setter(d);
-    }, [target, retroStart, retroEnd, onChangeStart, onChangeEnd]);
+    };
 
     const adjustDay = (delta) => {
-        const setter = target === 'start' ? onChangeStart : onChangeEnd;
-        const d = new Date(target === 'start' ? retroStart : retroEnd);
-        d.setDate(d.getDate() + delta);
-        setter(d);
+        // 同时调整开始和结束
+        const ds = new Date(retroStart);
+        ds.setDate(ds.getDate() + delta);
+        onChangeStart(ds);
+        const de = new Date(retroEnd);
+        de.setDate(de.getDate() + delta);
+        onChangeEnd(de);
     };
 
     const formatDateLabel = (d) => {
@@ -257,66 +249,65 @@ const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, the
         const isYesterday = d.toDateString() === yesterday.toDateString();
         const month = d.getMonth() + 1;
         const day = d.getDate();
-        if (isToday) return `今天 (${month}/${day})`;
-        if (isYesterday) return `昨天 (${month}/${day})`;
+        if (isToday) return `今天 ${month}/${day}`;
+        if (isYesterday) return `昨天 ${month}/${day}`;
         return `${month}月${day}日`;
     };
 
+    const TimeCard = ({ label, date, target }) => (
+        <View style={retroStyles.card}>
+            <Text style={retroStyles.cardLabel}>{label}</Text>
+            <View style={retroStyles.timeRow}>
+                {/* 小时 */}
+                <View style={retroStyles.timeUnit}>
+                    <TouchableOpacity onPress={() => adjustTime(target, 'hour', 1)} style={retroStyles.arrowBtn}>
+                        <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.4)" />
+                    </TouchableOpacity>
+                    <Text style={retroStyles.timeDigit}>{pad2(date.getHours())}</Text>
+                    <TouchableOpacity onPress={() => adjustTime(target, 'hour', -1)} style={retroStyles.arrowBtn}>
+                        <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.4)" />
+                    </TouchableOpacity>
+                </View>
+                <Text style={retroStyles.colon}>:</Text>
+                {/* 分钟 */}
+                <View style={retroStyles.timeUnit}>
+                    <TouchableOpacity onPress={() => adjustTime(target, 'minute', 1)} style={retroStyles.arrowBtn}>
+                        <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.4)" />
+                    </TouchableOpacity>
+                    <Text style={retroStyles.timeDigit}>{pad2(Math.round(date.getMinutes() / 5) * 5)}</Text>
+                    <TouchableOpacity onPress={() => adjustTime(target, 'minute', -1)} style={retroStyles.arrowBtn}>
+                        <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.4)" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+        </View>
+    );
+
     return (
         <View style={retroStyles.container}>
-            {/* 日期选择行 */}
+            {/* 日期切换 */}
             <View style={retroStyles.dateRow}>
                 <TouchableOpacity style={retroStyles.dateArrow} onPress={() => adjustDay(-1)}>
                     <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.5)" />
                 </TouchableOpacity>
-                <Text style={retroStyles.dateLabel}>{formatDateLabel(currentDate)}</Text>
+                <Text style={retroStyles.dateLabel}>{formatDateLabel(retroStart)}</Text>
                 <TouchableOpacity style={retroStyles.dateArrow} onPress={() => adjustDay(1)}>
                     <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
                 </TouchableOpacity>
             </View>
 
-            {/* 滚轮区 */}
-            <View style={retroStyles.wheelRow}>
-                <GenericWheelPicker
-                    data={HOURS}
-                    selectedValue={currentHour}
-                    onValueChange={onHourChange}
-                    formatLabel={pad2}
-                />
-                <Text style={retroStyles.colon}>:</Text>
-                <GenericWheelPicker
-                    data={MINUTES_FULL}
-                    selectedValue={currentMinute}
-                    onValueChange={onMinuteChange}
-                    formatLabel={pad2}
-                />
-            </View>
-
-            {/* 设置开始 / 设置结束 切换 */}
-            <View style={retroStyles.toggleRow}>
-                <TouchableOpacity
-                    style={[retroStyles.toggleBtn, target === 'start' && { opacity: 1 }]}
-                    onPress={() => setTarget('start')}
-                >
-                    <Text style={[retroStyles.toggleText, target === 'start' && { color: themeColor, fontWeight: '700' }]}>
-                        设置开始
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    style={[retroStyles.toggleBtn, target === 'end' && { opacity: 1 }]}
-                    onPress={() => setTarget('end')}
-                >
-                    <Text style={[retroStyles.toggleText, target === 'end' && { color: themeColor, fontWeight: '700' }]}>
-                        设置结束
-                    </Text>
-                </TouchableOpacity>
+            {/* 双卡片时间选择 */}
+            <View style={retroStyles.cardsRow}>
+                <TimeCard label="开始" date={retroStart} target="start" />
+                <View style={retroStyles.arrowCenter}>
+                    <Ionicons name="arrow-forward" size={20} color="rgba(255,255,255,0.25)" />
+                </View>
+                <TimeCard label="结束" date={retroEnd} target="end" />
             </View>
 
             {/* 时长显示 */}
             <View style={retroStyles.durationRow}>
-                <Text style={retroStyles.durationLabel}>
-                    {pad2(retroStart.getHours())}:{pad2(retroStart.getMinutes())} → {pad2(retroEnd.getHours())}:{pad2(retroEnd.getMinutes())}
-                </Text>
+                <Text style={retroStyles.durationLabel}>专注时长</Text>
                 <Text style={[retroStyles.durationValue, { color: diffMinutes > 0 ? themeColor : '#FF3B30' }]}>
                     {diffMinutes > 0 ? `${diffMinutes} 分钟` : '时间无效'}
                 </Text>
@@ -327,14 +318,14 @@ const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, the
 
 const retroStyles = StyleSheet.create({
     container: {
-        paddingHorizontal: 16,
+        paddingHorizontal: 12,
         paddingVertical: 4,
     },
     dateRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 4,
+        marginBottom: 12,
     },
     dateArrow: {
         width: 32,
@@ -352,49 +343,74 @@ const retroStyles = StyleSheet.create({
         minWidth: 100,
         textAlign: 'center',
     },
-    wheelRow: {
+    cardsRow: {
         flexDirection: 'row',
-        justifyContent: 'center',
         alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+    },
+    card: {
+        flex: 1,
+        backgroundColor: 'rgba(255,255,255,0.06)',
+        borderRadius: 16,
+        paddingVertical: 10,
+        paddingHorizontal: 8,
+        alignItems: 'center',
+    },
+    cardLabel: {
+        fontSize: 12,
+        color: 'rgba(255,255,255,0.4)',
+        fontWeight: '500',
+        marginBottom: 6,
+        letterSpacing: 0.5,
+    },
+    timeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    timeUnit: {
+        alignItems: 'center',
+    },
+    arrowBtn: {
+        width: 36,
+        height: 28,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    timeDigit: {
+        fontSize: 32,
+        fontWeight: '300',
+        color: '#FFFFFF',
+        fontVariant: ['tabular-nums'],
+        minWidth: 48,
+        textAlign: 'center',
     },
     colon: {
         fontSize: 28,
-        fontWeight: '600',
-        color: 'rgba(255,255,255,0.5)',
-        marginHorizontal: 6,
+        fontWeight: '300',
+        color: 'rgba(255,255,255,0.3)',
+        marginHorizontal: 2,
     },
-    toggleRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        paddingVertical: 4,
-    },
-    toggleBtn: {
-        paddingVertical: 8,
-        paddingHorizontal: 20,
-        opacity: 0.4,
-    },
-    toggleText: {
-        fontSize: 14,
-        color: 'rgba(255,255,255,0.7)',
-        fontWeight: '500',
+    arrowCenter: {
+        paddingHorizontal: 2,
+        paddingTop: 18,
     },
     durationRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 8,
+        paddingVertical: 10,
         paddingHorizontal: 4,
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: 'rgba(255,255,255,0.1)',
-        marginTop: 2,
+        marginTop: 10,
     },
     durationLabel: {
         fontSize: 13,
         color: 'rgba(255,255,255,0.4)',
-        fontVariant: ['tabular-nums'],
     },
     durationValue: {
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: '700',
     },
 });
@@ -1014,7 +1030,7 @@ const s = StyleSheet.create({
     },
     setupBackdrop: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.7)',
+        backgroundColor: 'transparent',
     },
     setupCard: {
         backgroundColor: '#1C1C1E',

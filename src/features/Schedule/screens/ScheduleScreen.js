@@ -104,6 +104,9 @@ import {
 } from "@shared/theme/constants";
 import GraphView from "@shared/components/charts/GraphView";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useWallpaper } from "@shared/context/WallpaperContext";
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 // New Module Imports
 import { useScheduleData } from "../hooks/useScheduleData";
 import ScheduleView from "../ScheduleView";
@@ -154,6 +157,7 @@ const getProjectHabits = (projectId, allPlans) => {
 
 export default function ScheduleScreen({ navigation }) {
   const { theme } = useTheme();
+  const { wallpaper } = useWallpaper();
   const COLORS = theme.colors;
   const insets = useSafeAreaInsets();
 
@@ -1303,95 +1307,23 @@ export default function ScheduleScreen({ navigation }) {
     <View
       style={{
         flex: 1,
-        backgroundColor: '#EEF2FF',
         paddingTop: Math.max(0, insets.top - 10),
       }}
     >
+      {/* 壁纸渐变背景 */}
+      <LinearGradient
+        colors={wallpaper.colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* 毛璃璃覆盖层 */}
+      <BlurView
+        intensity={50}
+        tint="light"
+        style={StyleSheet.absoluteFill}
+      />
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-
-      {/* --- Unified Header --- */}
-      <View
-        style={{
-          paddingHorizontal: 20,
-          paddingTop: 0,
-          paddingBottom: 4,
-          backgroundColor: "transparent",
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
-            <Text
-              style={{
-                fontSize: 36,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: "#1C1C1E",
-                letterSpacing: -0.5,
-              }}
-            >
-              规划
-            </Text>
-          </View>
-
-          {/* Search Button */}
-          <TouchableOpacity
-            onPress={() => setSearchVisible(true)}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: "#FFF",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 6,
-              elevation: 2,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons
-              name="search"
-              size={22}
-              color="#1C1C1E"
-              style={{ marginLeft: 1, marginBottom: 1 }}
-            />
-          </TouchableOpacity>
-
-          {/* Add button */}
-          <TouchableOpacity
-            onPress={() => {
-              Alert.alert("新建", "选择要创建的类型", [
-                { text: "取消", style: "cancel" },
-                { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
-                { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
-                { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
-              ]);
-            }}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: "#FFF",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 6,
-              elevation: 2,
-              alignItems: "center",
-              justifyContent: "center",
-              marginLeft: 8,
-            }}
-          >
-            <Ionicons name="add" size={24} color="#1C1C1E" />
-          </TouchableOpacity>
-        </View>
-      </View>
 
       {/* Background scale-down effect (iOS style) */}
       <Animated.View style={{
@@ -1420,6 +1352,15 @@ export default function ScheduleScreen({ navigation }) {
           onSwitchToAction={openActionOverlay}
           navigation={navigation}
           COLORS={COLORS}
+          onSearch={() => setSearchVisible(true)}
+          onAdd={() => {
+            Alert.alert("新建", "选择要创建的类型", [
+              { text: "取消", style: "cancel" },
+              { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
+              { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
+              { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
+            ]);
+          }}
         />
       </Animated.View>
 

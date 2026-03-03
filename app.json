@@ -14,7 +14,15 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.luopengjia.memorywarehouse"
+      "bundleIdentifier": "com.luopengjia.memorywarehouse",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSCameraUsageDescription": "「减熵」需要相机拍照记录您的物品。",
+        "NSPhotoLibraryUsageDescription": "「减熵」需要访问相册以选择和保存图片。",
+        "NSCalendarsUsageDescription": "「减熵」需要访问日历，以同步行动安排。",
+        "NSRemindersUsageDescription": "「减熵」需要访问提醒事项，以同步行动提醒。",
+        "NSPhotoLibraryAddUsageDescription": "「减熵」需要保存图片到您的相册。"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -30,7 +38,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "我们需要访问您的相册以选择物品图片。"
+          "photosPermission": "「减熵」需要访问您的相册以选择物品图片。",
+          "cameraPermission": "「减熵」需要相机拍照记录您的物品。"
         }
       ],
       [

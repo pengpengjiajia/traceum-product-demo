@@ -51,8 +51,7 @@ import {
   getDetailTemplates,
   insertDetailTemplate,
   deleteDetailTemplate,
-  getItemActionLogs,
-  getItemActionStats,
+  getItemHabitDetails,
   iterateItem,
   getItem,
   addItemLog,
@@ -62,6 +61,7 @@ import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import styles, { COLORS, STATUS_OPTIONS_WISHLIST, STATUS_OPTIONS_STANDARD } from "./AddItemScreen.styles";
 import ImageCropModal from "../components/ImageCropModal";
 import CustomFieldBlock from "../components/CustomFieldBlock";
+import StatusSection from "../components/StatusSection";
 
 if (
   Platform.OS === "android" &&
@@ -172,22 +172,17 @@ export default function AddItemScreen({ route, navigation }) {
   // statusHistory/dailyCost/heldDays 已移除 — 状态切换直接注入日期属性
   const [biography, setBiography] = useState(item?.biography || []);
   const [autoLogs, setAutoLogs] = useState([]); // Auto-generated logs
-  // 行动小记系统
-  const [actionLogs, setActionLogs] = useState([]);
-  const [actionStats, setActionStats] = useState({
-    totalCount: 0,
-    unitSums: {},
-  });
+  // 行动记录系统（从 habit_logs 聚合）
+  const [habitDetails, setHabitDetails] = useState([]);
   const [showActionLogs, setShowActionLogs] = useState(false);
+  const [expandedHabit, setExpandedHabit] = useState(null);
 
   useEffect(() => {
+    // 刷新行动记录
     if (item?.id) {
       getItemLogs(item.id).then((logs) => setAutoLogs(logs || []));
-      // 加载行动小记
-      getItemActionLogs(item.id).then((logs) => setActionLogs(logs || []));
-      getItemActionStats(item.id).then((stats) =>
-        setActionStats(stats || { totalCount: 0, unitSums: {} }),
-      );
+      // 加载行动记录（从 habit_logs 聚合）
+      getItemHabitDetails(item.id).then((d) => setHabitDetails(d || []));
     }
   }, [item?.id]);
 
@@ -771,143 +766,24 @@ export default function AddItemScreen({ route, navigation }) {
   // ==========================================
   // RENDER HELPERS
   // ==========================================
-  const renderStatusSection = () => {
-    return (
-      <View style={[{ marginBottom: 20, paddingHorizontal: 20 }]}>
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 10,
-          }}
-        >
-          <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
-            实体状态
-          </Text>
-          {isBasicInfoEditing && (
-            <TouchableOpacity
-              onPress={handleDelete}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
-            </TouchableOpacity>
-          )}
-        </View>
-        <View style={styles.statusButtonsRow}>
-          {initialStatus === "待购买" || status === "待购买"
-            ? // Wishlist Mode
-            STATUS_OPTIONS_WISHLIST.map((option) => (
-              <TouchableOpacity
-                key={option.key}
-                style={[
-                  styles.statusButtonBase,
-                  {
-                    backgroundColor:
-                      status === option.key
-                        ? option.activeColor
-                        : option.color,
-                    borderColor:
-                      status === option.key
-                        ? option.borderColor
-                        : "transparent",
-                  },
-                ]}
-                onPress={() => {
-                  if (option.key === "已购买") {
-                    // 如果 basicProperties 中没有日期项，自动注入
-                    const hasDateProp = basicProperties.some(
-                      (p) => p.type === "date",
-                    );
-                    if (!hasDateProp) {
-                      setBasicProperties((prev) => [
-                        {
-                          id: "prop_date_auto",
-                          label: "开始使用",
-                          value: new Date().toISOString().split("T")[0],
-                          type: "date",
-                        },
-                        ...prev,
-                      ]);
-                    }
-                    setCategoryPickerVisible(true);
-                  } else {
-                    setStatus("待购买");
-                  }
-                }}
-              >
-                <Text style={{ fontSize: 16, marginBottom: 2 }}>
-                  {option.icon}
-                </Text>
-                <Text
-                  style={[
-                    {
-                      fontSize: 11,
-                      fontWeight: status === option.key ? "600" : "500",
-                      color:
-                        status === option.key
-                          ? "#D69F3A"
-                          : COLORS.secondaryText,
-                    },
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </TouchableOpacity>
-            ))
-            : // Standard Mode
-            STATUS_OPTIONS_STANDARD.map((option) => (
-              <TouchableOpacity
-                key={option.key}
-                style={[
-                  styles.statusButtonBase,
-                  {
-                    backgroundColor:
-                      status === option.key
-                        ? option.activeColor
-                        : option.color,
-                    borderColor:
-                      status === option.key
-                        ? option.borderColor
-                        : "transparent",
-                  },
-                ]}
-                onPress={() => handleStatusChange(option.key)}
-              >
-                <Text style={{ fontSize: 16, marginBottom: 4 }}>
-                  {option.icon}
-                </Text>
-                <Text
-                  style={[
-                    {
-                      fontSize: 11,
-                      fontWeight: status === option.key ? "600" : "500",
-                      color:
-                        status === option.key
-                          ? option.activeTextColor
-                          : "#A0A0A0",
-                    },
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-        </View>
-        <Text style={styles.statusHintText}>
-          {status === "正在使用" && "实体崭新光亮，发挥价值中"}
-          {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
-          {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
-          {status === "已购买" && "点击归入分类，正式启用"}
-        </Text>
-      </View>
-    );
-  };
+  const renderStatusSection = () => (
+    <StatusSection
+      status={status}
+      initialStatus={initialStatus}
+      isBasicInfoEditing={isBasicInfoEditing}
+      handleDelete={handleDelete}
+      handleStatusChange={handleStatusChange}
+      basicProperties={basicProperties}
+      setBasicProperties={setBasicProperties}
+      setCategoryPickerVisible={setCategoryPickerVisible}
+      setStatus={setStatus}
+    />
+  );
 
   const renderDetailsSection = () => {
     return (
       <View
-        style={{ paddingHorizontal: 20, paddingBottom: 10, paddingTop: 20 }}
+        style={{ paddingHorizontal: 20, paddingBottom: 6, paddingTop: 6 }}
       >
         <View
           style={{
@@ -1884,7 +1760,7 @@ export default function AddItemScreen({ route, navigation }) {
           {renderDetailsSection()}
           {/* 5. 传记 (Biography) - Only in Standard Mode */}
           {status !== "待购买" && (
-            <View style={{ paddingHorizontal: 20, paddingVertical: 20 }}>
+            <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20 }}>
               <View
                 style={{
                   flexDirection: "row",
@@ -1905,8 +1781,8 @@ export default function AddItemScreen({ route, navigation }) {
                 </TouchableOpacity>
               </View>
 
-              {/* 行动记录置顶文件夹 */}
-              {actionLogs.length > 0 && (
+              {/* 行动记录聚合卡片 */}
+              {habitDetails.length > 0 && (
                 <View
                   style={{
                     backgroundColor: "#F8F9FA",
@@ -1952,13 +1828,11 @@ export default function AddItemScreen({ route, navigation }) {
                       <Text
                         style={{ fontSize: 12, color: "#999", marginTop: 2 }}
                       >
-                        共 {actionStats.totalCount} 次
-                        {Object.entries(actionStats.unitSums)
-                          .map(
-                            ([unit, sum]) =>
-                              ` · 累计 ${Number(sum).toFixed(1)} ${unit}`,
-                          )
-                          .join("")}
+                        {habitDetails.length} 个关联行动
+                        {habitDetails.reduce((acc, h) => {
+                          const s = h.totalValue > 0 ? ` · ${h.totalValue}${h.unit}` : '';
+                          return acc + (acc ? '' : '') + s;
+                        }, '')}
                       </Text>
                     </View>
                     <Ionicons
@@ -1968,132 +1842,99 @@ export default function AddItemScreen({ route, navigation }) {
                     />
                   </TouchableOpacity>
 
-                  {/* 展开的行动小记列表 */}
+                  {/* 展开的行动列表 - 按习惯分组 */}
                   {showActionLogs && (
                     <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-                      {actionLogs.map((log, idx) => (
-                        <View
-                          key={log.id || idx}
-                          style={{
-                            flexDirection: "row",
-                            paddingVertical: 10,
-                            borderTopWidth: idx === 0 ? 1 : 0,
-                            borderTopColor: "#F0F0F0",
-                            alignItems: "flex-start",
-                          }}
-                        >
-                          {/* 连接线 + 圆点 */}
-                          <View
+                      {habitDetails.map((habit) => (
+                        <View key={habit.habitId} style={{ marginBottom: 8 }}>
+                          {/* 习惯汇总卡片 */}
+                          <TouchableOpacity
+                            onPress={() => setExpandedHabit(
+                              expandedHabit === habit.habitId ? null : habit.habitId
+                            )}
                             style={{
-                              width: 20,
+                              flexDirection: "row",
                               alignItems: "center",
-                              marginRight: 8,
-                              paddingTop: 4,
+                              backgroundColor: "#FFF",
+                              borderRadius: 10,
+                              padding: 12,
+                              borderWidth: 1,
+                              borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : '#F0F0F0',
                             }}
                           >
-                            <View
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: 3,
-                                backgroundColor: "#4CAF50",
-                              }}
-                            />
-                            {idx < actionLogs.length - 1 && (
-                              <View
-                                style={{
-                                  width: 1,
-                                  flex: 1,
-                                  backgroundColor: "#E0E0E0",
-                                  marginTop: 2,
-                                }}
-                              />
-                            )}
-                          </View>
-                          {/* 内容 */}
-                          <View style={{ flex: 1 }}>
-                            <View
-                              style={{
-                                flexDirection: "row",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontSize: 13,
-                                  fontWeight: "500",
-                                  color: "#555",
-                                }}
-                              >
-                                {log.habit_title || "行动打卡"}
+                            <View style={{
+                              width: 8, height: 8, borderRadius: 4,
+                              backgroundColor: '#4CAF50',
+                              marginRight: 10,
+                            }} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: 14, fontWeight: '600', color: '#333' }}>
+                                {habit.habitTitle}
                               </Text>
-                              <Text style={{ fontSize: 11, color: "#BBB" }}>
-                                {log.date}
+                              <Text style={{ fontSize: 12, color: '#999', marginTop: 2 }}>
+                                共 {habit.totalCount} 次
+                                {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ''}
                               </Text>
                             </View>
-                            {log.value && log.unit && (
-                              <View
-                                style={{
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  marginTop: 4,
-                                }}
-                              >
+                            <Ionicons
+                              name={expandedHabit === habit.habitId ? "chevron-up" : "chevron-forward"}
+                              size={16}
+                              color="#CCC"
+                            />
+                          </TouchableOpacity>
+
+                          {/* 展开的每日明细 */}
+                          {expandedHabit === habit.habitId && habit.logs.length > 0 && (
+                            <View style={{
+                              marginTop: 4,
+                              marginLeft: 18,
+                              borderLeftWidth: 1.5,
+                              borderLeftColor: '#E0E0E0',
+                              paddingLeft: 12,
+                            }}>
+                              {habit.logs.slice(0, 30).map((log, idx) => (
                                 <View
+                                  key={`${log.date}-${idx}`}
                                   style={{
-                                    backgroundColor: "#E8F5E9",
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 10,
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    paddingVertical: 6,
+                                    borderBottomWidth: idx < habit.logs.length - 1 ? 0.5 : 0,
+                                    borderBottomColor: '#F0F0F0',
                                   }}
                                 >
-                                  <Text
-                                    style={{
-                                      fontSize: 12,
-                                      color: "#4CAF50",
-                                      fontWeight: "600",
-                                    }}
-                                  >
-                                    {log.value} {log.unit}
+                                  <View style={{
+                                    width: 6, height: 6, borderRadius: 3,
+                                    backgroundColor: '#4CAF50',
+                                    marginLeft: -15.5,
+                                    marginRight: 10,
+                                  }} />
+                                  <Text style={{ fontSize: 12, color: '#999', width: 80 }}>
+                                    {log.date}
                                   </Text>
+                                  {log.value ? (
+                                    <View style={{
+                                      backgroundColor: '#E8F5E9',
+                                      paddingHorizontal: 8,
+                                      paddingVertical: 2,
+                                      borderRadius: 8,
+                                    }}>
+                                      <Text style={{ fontSize: 12, color: '#4CAF50', fontWeight: '600' }}>
+                                        {log.value} {log.unit}
+                                      </Text>
+                                    </View>
+                                  ) : (
+                                    <Text style={{ fontSize: 12, color: '#CCC' }}>✓</Text>
+                                  )}
                                 </View>
-                              </View>
-                            )}
-                            {log.content && (
-                              <Text
-                                style={{
-                                  fontSize: 13,
-                                  color: "#666",
-                                  marginTop: 4,
-                                  lineHeight: 18,
-                                }}
-                                numberOfLines={2}
-                              >
-                                {log.content}
-                              </Text>
-                            )}
-                            {log.images && log.images.length > 0 && (
-                              <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                style={{ marginTop: 6 }}
-                              >
-                                {log.images.map((img, i) => (
-                                  <Image
-                                    key={i}
-                                    source={{ uri: img }}
-                                    style={{
-                                      width: 50,
-                                      height: 50,
-                                      borderRadius: 6,
-                                      marginRight: 6,
-                                    }}
-                                  />
-                                ))}
-                              </ScrollView>
-                            )}
-                          </View>
+                              ))}
+                              {habit.logs.length > 30 && (
+                                <Text style={{ fontSize: 11, color: '#BBB', paddingVertical: 6, textAlign: 'center' }}>
+                                  仅显示最近 30 条记录
+                                </Text>
+                              )}
+                            </View>
+                          )}
                         </View>
                       ))}
                     </View>
@@ -2229,23 +2070,26 @@ export default function AddItemScreen({ route, navigation }) {
                     </View>
                   </TouchableOpacity>
                 ))
-              )}
-            </View>
+              )
+              }
+            </View >
           )}
 
           {/* 6. Delete Button */}
-          {item && (
-            <TouchableOpacity
-              style={styles.deleteButton}
-              onPress={handleDelete}
-            >
-              <Text style={styles.deleteButtonText}>删除实体</Text>
-            </TouchableOpacity>
-          )}
+          {
+            item && (
+              <TouchableOpacity
+                style={styles.deleteButton}
+                onPress={handleDelete}
+              >
+                <Text style={styles.deleteButtonText}>删除实体</Text>
+              </TouchableOpacity>
+            )
+          }
 
           {/* End of Main White Card Wrapper */}
-        </View>
-      </ScrollView>
+        </View >
+      </ScrollView >
 
       <ImageCropModal
         visible={isCropModalVisible}
@@ -2546,6 +2390,6 @@ export default function AddItemScreen({ route, navigation }) {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
-    </SafeAreaView>
+    </SafeAreaView >
   );
 }

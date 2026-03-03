@@ -43,14 +43,19 @@ const SearchOverlay = ({
     columnWrapperStyle,
     ListHeaderComponent,
     contentContainerStyle,
+    filters,         // [{ label: '正在使用', value: '正在使用' }, ...]
+    onFilterChange,  // (activeFilter) => void
 }) => {
     const [query, setQuery] = useState("");
+    const [activeFilter, setActiveFilter] = useState(null);
     const inputRef = useRef(null);
 
     // 每次打开时清空搜索词并聚焦
     useEffect(() => {
         if (visible) {
             setQuery("");
+            setActiveFilter(null);
+            onFilterChange?.(null);
             setTimeout(() => inputRef.current?.focus(), 200);
         }
     }, [visible]);
@@ -69,8 +74,16 @@ const SearchOverlay = ({
     const handleClose = useCallback(() => {
         Keyboard.dismiss();
         setQuery("");
+        setActiveFilter(null);
+        onFilterChange?.(null);
         onClose?.();
-    }, [onClose]);
+    }, [onClose, onFilterChange]);
+
+    const handleFilterPress = useCallback((filterValue) => {
+        const newFilter = activeFilter === filterValue ? null : filterValue;
+        setActiveFilter(newFilter);
+        onFilterChange?.(newFilter);
+    }, [activeFilter, onFilterChange]);
 
     if (!visible) return null;
 
@@ -110,6 +123,37 @@ const SearchOverlay = ({
                         <Text style={styles.cancelText}>取消</Text>
                     </TouchableOpacity>
                 </View>
+
+                {/* 过滤标签条 */}
+                {filters && filters.length > 0 && (
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={{ paddingHorizontal: 16, paddingBottom: 8 }}
+                        contentContainerStyle={{ gap: 8 }}
+                    >
+                        {filters.map((f) => (
+                            <TouchableOpacity
+                                key={f.value}
+                                onPress={() => handleFilterPress(f.value)}
+                                style={{
+                                    paddingHorizontal: 14,
+                                    paddingVertical: 6,
+                                    borderRadius: 16,
+                                    backgroundColor: activeFilter === f.value ? '#007AFF' : '#EFEFF0',
+                                }}
+                            >
+                                <Text style={{
+                                    fontSize: 13,
+                                    color: activeFilter === f.value ? '#FFF' : '#666',
+                                    fontWeight: activeFilter === f.value ? '600' : '400',
+                                }}>
+                                    {f.label}
+                                </Text>
+                            </TouchableOpacity>
+                        ))}
+                    </ScrollView>
+                )}
 
                 {/* 结果统计 */}
                 {query.trim() !== "" && (

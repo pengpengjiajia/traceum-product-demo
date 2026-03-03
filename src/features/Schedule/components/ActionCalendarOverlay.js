@@ -43,15 +43,8 @@ export default function ActionCalendarOverlay({
             style={{
                 ...StyleSheet.absoluteFillObject,
                 zIndex: 100,
-                top: insets.top + 8,
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
+                top: insets.top,
                 overflow: 'hidden',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: -6 },
-                shadowOpacity: 0.12,
-                shadowRadius: 24,
-                elevation: 20,
                 transform: [{
                     translateY: overlayAnim.interpolate({
                         inputRange: [0, 1],
@@ -62,16 +55,6 @@ export default function ActionCalendarOverlay({
         >
             {/* Background */}
             <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#FAFBFF' }} />
-
-            {/* Grab Indicator */}
-            <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 2 }}>
-                <View style={{
-                    width: 36,
-                    height: 5,
-                    borderRadius: 2.5,
-                    backgroundColor: '#E0E0E7',
-                }} />
-            </View>
 
             {/* Header Area */}
             <View style={{

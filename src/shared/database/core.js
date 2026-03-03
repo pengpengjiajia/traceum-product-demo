@@ -492,6 +492,9 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("item_logs", "images", "TEXT"); // 照片 JSON
     await addColumnIfNotExists("item_logs", "habit_id", "TEXT"); // 来源行动ID
 
+    // 实体修改时间追踪
+    await addColumnIfNotExists("items", "updated_at", "INTEGER"); // 最后修改时间
+
     // 批次 B：扎根系统 (Action Root & Farewell)
     await addColumnIfNotExists("plans", "root_text", "TEXT");           // 根的文字描述（为什么做这件事）
     await addColumnIfNotExists("plans", "root_thought_id", "TEXT");     // 关联的想法ID
@@ -502,6 +505,10 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("plans", "apple_event_id", "TEXT");      // Apple 日历事件 ID
     await addColumnIfNotExists("plans", "apple_reminder_id", "TEXT");   // Apple 提醒事项 ID
 
+    // 清理自动生成的打卡实体小记（冗余数据）
+    await db.runAsync(
+      "DELETE FROM item_logs WHERE action_type IN ('use', 'action_checkin')"
+    );
     // --- Data Migration for Stages ---
     // 检查是否需要迁移：如果有 goal 但没有 stages
     const goals = await db.getAllAsync(

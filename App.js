@@ -29,6 +29,7 @@ import {
 } from '@expo-google-fonts/noto-sans-sc';
 
 import { ThemeProvider } from '@shared/context/ThemeContext';
+import { WallpaperProvider } from '@shared/context/WallpaperContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
 // --- 全局字体设置 ---
@@ -58,7 +59,9 @@ export default function App() {
   // 入口只做三件事：主题 Provider → 手势根容器 → 导航
   return (
     <ThemeProvider>
-      <AppNavigator />
+      <WallpaperProvider>
+        <AppNavigator />
+      </WallpaperProvider>
     </ThemeProvider>
   );
 }

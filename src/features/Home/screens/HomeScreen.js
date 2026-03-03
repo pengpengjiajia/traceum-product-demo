@@ -25,6 +25,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from 'expo-blur';
+import * as Haptics from 'expo-haptics';
 // PagerView removed - using drawer navigation
 // GestureDetector removed - using PanResponder instead
 
@@ -52,8 +54,10 @@ import {
   updateCategoryDetails,
   syncMentionLinks,
   reorderCategories,
+  getRecentItems,
 } from "@shared/database";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useWallpaper } from "@shared/context/WallpaperContext";
 import styles, { COLORS, SHADOW } from "./HomeScreen.styles";
 import { CategoryTitleInput, CategoryBlock, SubCategoryRow, MultiColumnCategoryBlock } from "../components/CategoryComponents";
 
@@ -63,10 +67,21 @@ const CARD_SIZE = 150;
 
 export default function HomeScreen({ navigation }) {
   const { theme } = useTheme();
+  const { wallpaper } = useWallpaper();
   const COLORS = theme.colors;
 
   const [categories, setCategories] = useState([]);
+  const [recentItems, setRecentItems] = useState([]);
   const [searchVisible, setSearchVisible] = useState(false);
+  const [searchFilter, setSearchFilter] = useState(null);
+
+  // Refs for pull-to-reveal recent items
+  const categoryListRef = useRef(null);
+  const recentHeaderScrolledRef = useRef(false);
+  const recentHeaderHeight = useRef(0);
+  const hasTriggeredHaptic = useRef(false);
+  const isUserDragging = useRef(false);
+  const isRecentOpen = useRef(false);
 
   // Drawer state for Wishlist side panel
   const [isDrawerOpen, setDrawerOpen] = useState(false);
@@ -318,6 +333,10 @@ export default function HomeScreen({ navigation }) {
       //     return hasItems || hasChildren || isSpecial;
       // });
       setCategories(cleanedData);
+
+      // Load recent items
+      const recent = await getRecentItems(10);
+      setRecentItems(recent);
     } catch (e) {
       console.error("Failed to load data", e);
     }
@@ -839,6 +858,17 @@ export default function HomeScreen({ navigation }) {
                 />
               </LinearGradient>
             )}
+            {/* 关联想法徽章 */}
+            {item.linkCount > 0 && (
+              <View style={{
+                position: 'absolute', top: 6, right: 6,
+                backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10,
+                paddingHorizontal: 6, paddingVertical: 2,
+                flexDirection: 'row', alignItems: 'center',
+              }}>
+                <Text style={{ fontSize: 9, color: '#FFF' }}>💭 {item.linkCount}</Text>
+              </View>
+            )}
           </View>
 
           {/* Text Block */}
@@ -966,12 +996,18 @@ export default function HomeScreen({ navigation }) {
   );
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: "#F5F3EF" }]}>
-      {/* 背景渐变层 — 暖色调（区别于规划页的冷色调） */}
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: 'transparent' }]}>
+      {/* 壁纸渐变层 */}
       <LinearGradient
-        colors={['#FBF8F4', '#F5F0EA', '#FDF5EF', '#F8F4F0']}
+        colors={wallpaper.colors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* 毛玻璃覆盖层 */}
+      <BlurView
+        intensity={50}
+        tint="light"
         style={StyleSheet.absoluteFill}
       />
       {/* 装饰光斑 */}
@@ -1286,10 +1322,135 @@ export default function HomeScreen({ navigation }) {
         ) : (
           // --- STANDARD CATEGORIZED VIEW ---
           <FlatList
+            ref={categoryListRef}
             data={categories}
             renderItem={renderCategoryBlock}
             keyExtractor={(cat) => cat.id}
             contentContainerStyle={styles.verticalListContainer}
+            scrollEventThrottle={16}
+            onScrollBeginDrag={() => { isUserDragging.current = true; }}
+            onScroll={(e) => {
+              const y = e.nativeEvent.contentOffset.y;
+              const hH = recentHeaderHeight.current;
+              if (hH > 0 && isUserDragging.current && !isRecentOpen.current) {
+                const threshold = hH * 0.4;
+                if (y < threshold && !hasTriggeredHaptic.current) {
+                  hasTriggeredHaptic.current = true;
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                }
+                if (y >= threshold) {
+                  hasTriggeredHaptic.current = false;
+                }
+              }
+            }}
+            onScrollEndDrag={(e) => {
+              isUserDragging.current = false;
+              const y = e.nativeEvent.contentOffset.y;
+              const hH = recentHeaderHeight.current;
+              if (hH > 0 && y >= 0 && y < hH) {
+                if (isRecentOpen.current) {
+                  // Currently open → close if scrolled up even a bit (30%)
+                  if (y > hH * 0.3) {
+                    isRecentOpen.current = false;
+                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
+                  } else {
+                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
+                  }
+                } else {
+                  // Currently closed → open only if pulled past 60%
+                  if (y < hH * 0.4) {
+                    isRecentOpen.current = true;
+                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
+                  } else {
+                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
+                  }
+                }
+              }
+            }}
+            onMomentumScrollEnd={(e) => {
+              const y = e.nativeEvent.contentOffset.y;
+              const hH = recentHeaderHeight.current;
+              if (hH > 0 && y >= 0 && y < hH) {
+                if (isRecentOpen.current) {
+                  if (y > hH * 0.3) {
+                    isRecentOpen.current = false;
+                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
+                  } else {
+                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
+                  }
+                } else {
+                  if (y < hH * 0.4) {
+                    isRecentOpen.current = true;
+                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
+                  } else {
+                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
+                  }
+                }
+              }
+            }}
+            ListHeaderComponent={recentItems.length > 0 ? () => (
+              <View
+                onLayout={(e) => {
+                  const h = e.nativeEvent.layout.height;
+                  recentHeaderHeight.current = h;
+                  if (h > 0 && !recentHeaderScrolledRef.current) {
+                    recentHeaderScrolledRef.current = true;
+                    setTimeout(() => {
+                      categoryListRef.current?.scrollToOffset({ offset: h, animated: false });
+                    }, 50);
+                  }
+                }}
+                style={{ paddingTop: 8, paddingBottom: 12, marginBottom: 4 }}
+              >
+                <Text style={{
+                  fontSize: 13, fontWeight: '600', color: '#8E8E93',
+                  paddingHorizontal: 20, marginBottom: 10, letterSpacing: 0.3,
+                }}>最近实体</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+                >
+                  {recentItems.map(item => (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => navigation.navigate('AddItem', {
+                        item: { ...item, isStack: false },
+                        categoryTitle: item.category_title || '',
+                        onSave: () => loadData(),
+                        onDelete: () => loadData(),
+                      })}
+                      style={{
+                        width: 72, alignItems: 'center',
+                      }}
+                    >
+                      <View style={{
+                        width: 60, height: 60, borderRadius: 14,
+                        backgroundColor: '#F0F0F5', overflow: 'hidden',
+                        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.08, shadowRadius: 4, elevation: 2,
+                        borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.04)',
+                      }}>
+                        {item.image ? (
+                          <Image source={{ uri: item.image }} style={{ width: 60, height: 60 }} />
+                        ) : (
+                          <View style={{ width: 60, height: 60, justifyContent: 'center', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 22 }}>📦</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 11, color: '#1C1C1E', marginTop: 5,
+                          textAlign: 'center', fontWeight: '500',
+                        }}
+                      >{item.title}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
             ListFooterComponent={() => (
               <TouchableOpacity
                 style={styles.addCategoryButton}
@@ -1530,29 +1691,31 @@ export default function HomeScreen({ navigation }) {
       </Modal>
 
       {/* Drag Overlay */}
-      {draggingItem && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none" zIndex={999}>
-          <Animated.View
-            style={[
-              styles.card,
-              {
-                position: "absolute",
-                top: 0,
-                left: 0,
-                opacity: 0.9,
-                shadowOpacity: 0.5,
-                elevation: 10,
-              },
-            ]}
-          >
-            <Image
-              source={{ uri: draggingItem.image }}
-              style={styles.itemImage}
-              resizeMode="cover"
-            />
-          </Animated.View>
-        </View>
-      )}
+      {
+        draggingItem && (
+          <View style={StyleSheet.absoluteFill} pointerEvents="none" zIndex={999}>
+            <Animated.View
+              style={[
+                styles.card,
+                {
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  opacity: 0.9,
+                  shadowOpacity: 0.5,
+                  elevation: 10,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: draggingItem.image }}
+                style={styles.itemImage}
+                resizeMode="cover"
+              />
+            </Animated.View>
+          </View>
+        )
+      }
       {/* Search Overlay */}
       <SearchOverlay
         visible={searchVisible}
@@ -1560,7 +1723,9 @@ export default function HomeScreen({ navigation }) {
         data={getFlatItems}
         filterFn={(item, query) => {
           const q = query.toLowerCase();
-          return item.title?.toLowerCase().includes(q);
+          const matchesQuery = !q || item.title?.toLowerCase().includes(q);
+          const matchesFilter = !searchFilter || item.status === searchFilter;
+          return matchesQuery && matchesFilter;
         }}
         renderItem={({ item }) => renderItemCard(item, item.parentCategoryId)}
         placeholder="搜索实体..."
@@ -1570,7 +1735,14 @@ export default function HomeScreen({ navigation }) {
           justifyContent: "space-between",
           paddingHorizontal: 8,
         }}
+        filters={[
+          { label: '🟢 正在使用', value: '正在使用' },
+          { label: '🟡 冷落期', value: '冷落期' },
+          { label: '⚪ 告别', value: '告别' },
+          { label: '🟠 待购买', value: '待购买' },
+        ]}
+        onFilterChange={setSearchFilter}
       />
-    </SafeAreaView>
+    </SafeAreaView >
   );
 }
