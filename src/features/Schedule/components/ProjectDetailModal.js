@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image, Pressable } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '@shared/database';
@@ -7,6 +7,7 @@ import HabitItem from '@shared/components/shared/HabitItem';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import { calculateStreak } from '../utils';
+import { BlurView } from 'expo-blur';
 
 const STATUS_MAP = {
     'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
@@ -324,7 +325,8 @@ const ProjectDetailModal = ({
 
     return (
         <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-            <View style={styles.overlay}>
+            <Pressable style={styles.overlay} onPress={onClose}>
+                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
                 <View style={styles.container}>
                     {/* Minimalist Header */}
                     <View style={styles.header}>
@@ -337,64 +339,69 @@ const ProjectDetailModal = ({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView style={styles.content}>
+                    <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 }}>
 
-                        {/* Premium Card: Info Block */}
+                        {/* ── Badge (统一风格) ── */}
+                        <View style={{
+                            flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                            backgroundColor: 'rgba(232, 245, 252, 0.85)',
+                            paddingHorizontal: 12, paddingVertical: 5,
+                            borderRadius: 20, marginBottom: 10,
+                            borderWidth: 1, borderColor: 'rgba(200, 230, 245, 0.6)',
+                        }}>
+                            <Ionicons name="folder-open" size={10} color="#3B82C4" style={{ marginRight: 4 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#3B82C4', letterSpacing: 1.2 }}>
+                                PROJECT · 项目
+                            </Text>
+                        </View>
+
+                        {/* Title + Status */}
+                        <View style={{ alignItems: 'center', marginBottom: 6 }}>
+                            <Text style={{
+                                fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                            }}>
+                                {project.title}
+                            </Text>
+                            {project.status !== 'in_progress' && (
+                                <View style={[styles.statusPill, { backgroundColor: status.bg, marginTop: 8 }]}>
+                                    <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+                                </View>
+                            )}
+                        </View>
+
+                        {/* Breadcrumb (关联目标) */}
+                        <TouchableOpacity
+                            onPress={handleGoalSelect}
+                            style={{
+                                flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                                marginBottom: 16,
+                            }}
+                        >
+                            <Ionicons name="flag-outline" size={13} color={(goal || stage) ? "#999" : "#007AFF"} />
+                            <Text style={{ fontSize: 13, color: (goal || stage) ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
+                                {(goal || stage) ? (
+                                    <>
+                                        {goal ? goal.title : '未命名目标'}
+                                        {stage ? ` / ${stage.title}` : ''}
+                                    </>
+                                ) : '关联长期目标 (独立项目)'}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
+                        </TouchableOpacity>
+
+                        {/* 思考与规划 */}
                         <View style={styles.card}>
-                            {/* Breadcrumbs (Always Visible for Goal Linking) */}
-                            <TouchableOpacity onPress={handleGoalSelect} style={styles.breadcrumbRow}>
-                                <Ionicons name="flag-outline" size={13} color={(goal || stage) ? "#999" : "#007AFF"} />
-                                <Text style={[styles.breadcrumbText, !(goal || stage) && { color: '#007AFF' }]} numberOfLines={1}>
-                                    {(goal || stage) ? (
-                                        <>
-                                            {goal ? goal.title : '未命名目标'}
-                                            {stage ? ` / ${stage.title}` : ''}
-                                        </>
-                                    ) : '关联长期目标 (独立项目)'}
-                                </Text>
-                                <Ionicons name="chevron-forward" size={12} color="#CCC" />
-                            </TouchableOpacity>
-
-                            {/* Title & Status */}
-                            <View style={styles.titleRow}>
-                                <Text style={styles.projectTitle}>{project.title}</Text>
-                                {/* Only show status if NOT in_progress */}
-                                {project.status !== 'in_progress' && (
-                                    <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
-                                        <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
-                                    </View>
-                                )}
-                            </View>
-
-                            {/* Collapsible Thoughts - 点击跳转 BioDetailScreen */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    // 解析图片
-                                    let imgs = project.images;
-                                    if (typeof imgs === 'string') {
-                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
-                                    }
-                                    // 先关闭当前 Modal，避免 Modal 与导航器冲突
                                     onClose && onClose();
-                                    // 延时导航，等 Modal 关闭动画结束后再跳转
                                     setTimeout(() => {
-                                        navigation.navigate('BioDetail', {
-                                            bioItem: {
+                                        navigation.navigate('ThoughtPile', {
+                                            pile: {
                                                 id: project.id,
                                                 title: project.title,
-                                                content: project.content || '',
-                                                date: project.start_date || new Date().toISOString().split('T')[0],
-                                                images: imgs || [],
+                                                type: 'pile',
                                             },
-                                            onSave: async (newItem) => {
-                                                // 保存标题、内容、图片到 project
-                                                await updatePlanTitle(project.id, newItem.title);
-                                                await updatePlanThinking(project.id, newItem.content, newItem.images || []);
-                                                // 同步 @提及 → 关系图谱链接
-                                                await syncMentionLinks(project.id, 'plan', newItem.content || '');
-                                                onUpdate && onUpdate();
-                                            },
-                                            onDelete: null,
                                         });
                                     }, 350);
                                 }}
@@ -403,25 +410,16 @@ const ProjectDetailModal = ({
                                 <View style={styles.thoughtsHeader}>
                                     <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
                                     <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                    <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                    <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
-                                <Text style={styles.thoughtsContent} numberOfLines={3}>
-                                    {project.content || '点击编辑项目详情...'}
+                                <Text style={styles.thoughtsContent} numberOfLines={2}>
+                                    {'点击进入项目想法空间 →'}
                                 </Text>
-                                {/* Display Images if any */}
-                                {projectImages && projectImages.length > 0 && (
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                                        {projectImages.map((img, idx) => (
-                                            <Image
-                                                key={idx}
-                                                source={{ uri: img }}
-                                                style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
-                                            />
-                                        ))}
-                                    </ScrollView>
-                                )}
                             </TouchableOpacity>
+                        </View>
 
+                        {/* Date & Progress Card */}
+                        <View style={styles.card}>
                             {/* Date Row (Redesigned - 可点击修改) */}
                             <View style={styles.dateSection}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -506,7 +504,7 @@ const ProjectDetailModal = ({
                         <View style={{ height: 100 }} />
                     </ScrollView>
                 </View>
-            </View>
+            </Pressable >
 
             {/* 内嵌想法模板编辑弹窗 (Nested Thought Template Edit Modal) */}
             {/* 内嵌编辑 Modal 已移除 — 现在直接导航到 BioDetailScreen */}
@@ -580,12 +578,12 @@ const ProjectDetailModal = ({
                     }, 350);
                 }}
             />
-        </Modal>
+        </Modal >
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
     container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },

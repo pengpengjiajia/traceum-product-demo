@@ -57,3 +57,45 @@ export const getSoulAttribute = (typeStr) => {
   // 预设颜色
   return SOUL_COLORS[typeStr] || SOUL_COLORS.pure;
 };
+
+// ==========================================
+// STATUS_MAP — 想法/日记状态配置
+// 用于 ThoughtsScreen、ScheduleScreen 等页面的状态显示
+// ==========================================
+export const STATUS_MAP = {
+  seed: {
+    icon: 'leaf-outline',
+    color: '#81C784',
+    label: '萌芽',
+    bg: '#F1F8E9',
+    border: '#C5E1A5',
+  },
+  sprouting: {
+    icon: 'telescope-outline',
+    color: '#4DB6AC',
+    label: '探索',
+    bg: '#E0F7FA',
+    border: '#B2EBF2',
+  },
+  mature: {
+    icon: 'flower-outline',
+    color: '#FFD54F',
+    label: '成熟',
+    bg: '#FFF8E1',
+    border: '#FFE082',
+  },
+  completed: {
+    icon: 'checkmark-circle-outline',
+    color: '#90A4AE',
+    label: '归档',
+    bg: '#F5F5F5',
+    border: '#E0E0E0',
+  },
+  diary: {
+    icon: 'book-outline',
+    color: '#B0BEC5',
+    label: '日记',
+    bg: '#FAFAFA',
+    border: '#ECEFF1',
+  },
+};

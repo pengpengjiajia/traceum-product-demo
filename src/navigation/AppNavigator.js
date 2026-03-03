@@ -65,7 +65,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                 <View style={capsuleStyles.capsule}>
                     <BlurView
                         tint="light"
-                        intensity={85}
+                        intensity={95}
                         style={capsuleStyles.blur}
                     />
                     <View style={capsuleStyles.content}>
@@ -166,17 +166,21 @@ const capsuleStyles = StyleSheet.create({
         zIndex: 999,
     },
     capsule: {
-        borderRadius: 24,
+        borderRadius: 28,
         overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.6)',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.12,
-        shadowRadius: 20,
-        elevation: 15,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+        elevation: 12,
     },
     blur: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(255, 255, 255, 0.78)',
+        backgroundColor: Platform.OS === 'ios'
+            ? 'rgba(255, 255, 255, 0.45)'
+            : 'rgba(255, 255, 255, 0.82)',
     },
     content: {
         flexDirection: 'row',

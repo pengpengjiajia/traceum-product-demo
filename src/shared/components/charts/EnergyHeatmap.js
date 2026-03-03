@@ -1,11 +1,25 @@
 import React, { useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, Easing } from 'react-native';
 
-// Constants
-const BLOCK_SIZE = 10;
-const BLOCK_MARGIN = 4;
-const COLS = 13; // 91 days
-const ROWS = 7;
+// Default Constants
+const DEF_BLOCK_SIZE = 10;
+const DEF_BLOCK_MARGIN = 4;
+const DEF_COLS = 13; // 91 days
+const DEF_ROWS = 7;
+
+// Timezone-safe local date formatter
+const formatLocalDate = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+
+// Parse 'YYYY-MM-DD' as local date (not UTC)
+const parseLocalDate = (str) => {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+};
 
 /**
  * Particle Component (Standard Animated)
@@ -71,26 +85,39 @@ const Particle = ({ color, index }) => {
  * EnergyHeatmap (Standard Animated + View Grid)
  * No Reanimated, No SVG for robust animation.
  */
-const EnergyHeatmap = ({ logs = [], color = '#007AFF' }) => {
+const EnergyHeatmap = ({
+    logs = [],
+    color = '#007AFF',
+    cols = DEF_COLS,
+    rows = DEF_ROWS,
+    blockSize = DEF_BLOCK_SIZE,
+    blockMargin = DEF_BLOCK_MARGIN,
+    startDate = null,
+    maxDays = null,
+    horizontal = false, // true = row-first (week rows), false = column-first
+}) => {
     // 1. Logs Processing
+    const effectiveDays = maxDays || (cols * rows);
+
     const recentLogCount = useMemo(() => {
-        const today = new Date();
-        const cutoff = new Date();
-        cutoff.setDate(today.getDate() - 49);
-        return logs.filter(log => new Date(log.date) >= cutoff).length;
+        return logs.length;
     }, [logs]);
 
     const heatmapData = useMemo(() => {
         const counts = {};
-        const today = new Date();
-        const totalDays = COLS * ROWS;
-        const start = new Date();
-        start.setDate(today.getDate() - (totalDays - 1));
+        let start;
+        if (startDate) {
+            start = parseLocalDate(startDate);
+        } else {
+            start = new Date();
+            start.setDate(start.getDate() - (effectiveDays - 1));
+            start.setHours(0, 0, 0, 0);
+        }
 
-        for (let i = 0; i < totalDays; i++) {
+        for (let i = 0; i < effectiveDays; i++) {
             const d = new Date(start);
             d.setDate(d.getDate() + i);
-            const dateStr = d.toISOString().split('T')[0];
+            const dateStr = formatLocalDate(d);
             counts[dateStr] = 0;
         }
 
@@ -101,15 +128,15 @@ const EnergyHeatmap = ({ logs = [], color = '#007AFF' }) => {
             }
         });
         return counts;
-    }, [logs]);
+    }, [logs, effectiveDays, startDate]);
 
-    // 2. Animations
-    const colAnims = useRef([...Array(COLS)].map(() => new Animated.Value(0))).current;
+    // 2. Animations — animate per-row when horizontal, per-col otherwise
+    const animCount = horizontal ? rows : cols;
+    const animValues = useRef([...Array(animCount)].map(() => new Animated.Value(0))).current;
 
     useEffect(() => {
         if (recentLogCount > 0) {
-            // Wave Animation
-            const animations = colAnims.map(anim => {
+            const animations = animValues.map(anim => {
                 return Animated.sequence([
                     Animated.timing(anim, {
                         toValue: 1,
@@ -125,44 +152,48 @@ const EnergyHeatmap = ({ logs = [], color = '#007AFF' }) => {
                     })
                 ]);
             });
-
             Animated.loop(
                 Animated.stagger(100, animations)
             ).start();
         } else {
-            // Reset
-            colAnims.forEach(anim => anim.setValue(0));
+            animValues.forEach(anim => anim.setValue(0));
         }
     }, [recentLogCount]);
 
     // 3. Render Grid
     const renderGrid = () => {
-        const totalDays = COLS * ROWS;
         const cells = [];
-        for (let d = 0; d < totalDays; d++) {
-            const date = new Date();
-            date.setDate(date.getDate() - (totalDays - 1 - d));
-            const dateStr = date.toISOString().split('T')[0];
+        let gridStart;
+        if (startDate) {
+            gridStart = parseLocalDate(startDate);
+        } else {
+            gridStart = new Date();
+            gridStart.setDate(gridStart.getDate() - (effectiveDays - 1));
+            gridStart.setHours(0, 0, 0, 0);
+        }
+
+        for (let d = 0; d < effectiveDays; d++) {
+            const date = new Date(gridStart);
+            date.setDate(date.getDate() + d);
+            const dateStr = formatLocalDate(date);
             const count = heatmapData[dateStr] || 0;
             cells.push({ date: dateStr, count });
         }
 
-        // We render columns
+        // Render columns
         const columns = [];
-        for (let c = 0; c < COLS; c++) {
+        for (let c = 0; c < cols; c++) {
             const colCells = [];
-            for (let r = 0; r < ROWS; r++) {
-                const index = c * ROWS + r;
-                if (index < cells.length) {
+            for (let r = 0; r < rows; r++) {
+                // horizontal: row-first (r*cols+c), vertical: col-first (c*rows+r)
+                const index = horizontal ? (r * cols + c) : (c * rows + r);
+                const animIdx = horizontal ? r : c;
+                if (index < effectiveDays && index < cells.length) {
                     const cell = cells[index];
                     const isFilled = cell.count > 0;
                     const baseOpacity = isFilled ? Math.min(0.6 + (cell.count * 0.2), 1) : 0.15;
 
-                    // Interpolate specific for this cell based on column animation
-                    // If colAnim goes 0 -> 1:
-                    // Filled: base -> 1.0
-                    // Empty: base -> base * 2 (pulse)
-                    const animatedOpacity = colAnims[c].interpolate({
+                    const animatedOpacity = animValues[animIdx].interpolate({
                         inputRange: [0, 1],
                         outputRange: [baseOpacity, isFilled ? 1 : Math.min(baseOpacity * 2, 0.4)]
                     });
@@ -171,19 +202,27 @@ const EnergyHeatmap = ({ logs = [], color = '#007AFF' }) => {
                         <Animated.View
                             key={`${c}-${r}`}
                             style={{
-                                width: BLOCK_SIZE,
-                                height: BLOCK_SIZE,
-                                borderRadius: 3,
+                                width: blockSize,
+                                height: blockSize,
+                                borderRadius: Math.max(2, blockSize * 0.3),
                                 backgroundColor: color,
-                                marginBottom: r === ROWS - 1 ? 0 : BLOCK_MARGIN,
+                                marginBottom: r === rows - 1 ? 0 : blockMargin,
                                 opacity: animatedOpacity
                             }}
                         />
                     );
+                } else {
+                    // Empty spacer for cells beyond maxDays
+                    colCells.push(
+                        <View key={`${c}-${r}`} style={{
+                            width: blockSize, height: blockSize,
+                            marginBottom: r === rows - 1 ? 0 : blockMargin,
+                        }} />
+                    );
                 }
             }
             columns.push(
-                <View key={c} style={{ flexDirection: 'column', marginRight: c === COLS - 1 ? 0 : BLOCK_MARGIN }}>
+                <View key={c} style={{ flexDirection: 'column', marginRight: c === cols - 1 ? 0 : blockMargin }}>
                     {colCells}
                 </View>
             );

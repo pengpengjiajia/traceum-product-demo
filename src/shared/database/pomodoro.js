@@ -146,6 +146,28 @@ export const getFocusStats = async (planId) => {
 };
 
 /**
+ * 获取今日所有专注记录（含行动名称）
+ * @returns {Array<{ id, plan_id, plan_title, duration, mode, note, created_at }>}
+ */
+export const getTodayFocusSessionsWithPlan = async () => {
+    try {
+        const today = new Date().toISOString().split("T")[0];
+        return await db.getAllAsync(
+            `SELECT fs.id, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
+                    p.title as plan_title, p.color_type
+             FROM focus_sessions fs
+             LEFT JOIN plans p ON fs.plan_id = p.id
+             WHERE fs.date = ?
+             ORDER BY fs.created_at DESC`,
+            today,
+        );
+    } catch (e) {
+        console.error("getTodayFocusSessionsWithPlan failed:", e);
+        return [];
+    }
+};
+
+/**
  * 删除单条专注记录
  */
 export const deleteFocusSession = async (id) => {

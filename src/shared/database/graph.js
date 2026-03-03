@@ -91,7 +91,10 @@ export const getAllPiles = async () => {
 export const getAllNodes = async (parentId) => {
   try {
     let query =
-      "SELECT *, (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count FROM thoughts";
+      `SELECT *, (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count,
+       (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = thoughts.id) AS log_count,
+       (SELECT COUNT(*) FROM links l WHERE l.target_id = thoughts.id) AS backlink_count
+       FROM thoughts`;
     const params = [];
 
     if (parentId !== undefined) {

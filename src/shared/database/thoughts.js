@@ -73,12 +73,13 @@ export const insertThought = async (
   status = "seed",
   type = "thought",
   parentId = null,
+  color = null,
 ) => {
   const id = Date.now().toString();
   const now = Date.now();
   const imagesJson = JSON.stringify(images);
   await db.runAsync(
-    "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     id,
     title,
     content,
@@ -87,6 +88,7 @@ export const insertThought = async (
     status,
     type,
     parentId,
+    color,
     now,
     now,
   );
@@ -100,16 +102,18 @@ export const updateThought = async (
   date,
   images = [],
   status = "seed",
+  color = null,
 ) => {
   const now = Date.now();
   const imagesJson = JSON.stringify(images);
   await db.runAsync(
-    "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, status = ?, updated_at = ? WHERE id = ?",
+    "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, status = ?, color = ?, updated_at = ? WHERE id = ?",
     title,
     content,
     date,
     imagesJson,
     status,
+    color,
     now,
     id,
   );
@@ -168,18 +172,21 @@ export const addThoughtLog = async (
 
 export const getThoughts = async (parentId = null) => {
   try {
-    let query = "SELECT * FROM thoughts";
+    let query = `SELECT t.*,
+      (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = t.id) AS log_count,
+      (SELECT COUNT(*) FROM links l WHERE l.target_id = t.id) AS backlink_count
+    FROM thoughts t`;
     let params = [];
 
     if (parentId) {
-      query += " WHERE parent_id = ?";
+      query += " WHERE t.parent_id = ?";
       params.push(parentId);
     } else {
       // For root, get items with no parent AND piles
-      query += ' WHERE (parent_id IS NULL OR parent_id = "")';
+      query += ' WHERE (t.parent_id IS NULL OR t.parent_id = "")';
     }
 
-    query += " ORDER BY updated_at DESC";
+    query += " ORDER BY t.updated_at DESC";
 
     const result = await db.getAllAsync(query, params);
     return result;
@@ -201,6 +208,100 @@ export const createThoughtPile = async (title) => {
     now,
   );
   return id;
+};
+
+/**
+ * 获取或创建"日记本"堆 —— 用 status='__diary_pile__' 作为永久标识
+ * 即使用户改名，也能通过此标识找到
+ */
+export const getOrCreateDiaryPile = async () => {
+  try {
+    // 尝试找到已存在的日记本堆
+    const existing = await db.getFirstAsync(
+      "SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'"
+    );
+    if (existing) return existing.id;
+
+    // 不存在则创建
+    const id = Date.now().toString();
+    const now = Date.now();
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      id,
+      "日记本",
+      "pile",
+      "__diary_pile__",
+      now,
+      now,
+    );
+    return id;
+  } catch (e) {
+    console.error("getOrCreateDiaryPile failed:", e);
+    return null;
+  }
+};
+
+/**
+ * 保存日记条目到想法堆 —— 自动关联到"日记本"堆
+ * 如果 thoughtId 已存在则更新，否则插入新想法
+ */
+export const saveDiaryToThoughtsPile = async (diaryItem) => {
+  try {
+    const pileId = await getOrCreateDiaryPile();
+    if (!pileId) throw new Error("无法创建日记本堆");
+
+    const { id, title, content, date, images = [], color } = diaryItem;
+    const imagesJson = JSON.stringify(images);
+    const now = Date.now();
+
+    if (id) {
+      // 查找已存在的想法记录
+      const existing = await db.getFirstAsync(
+        "SELECT id FROM thoughts WHERE id = ?", id
+      );
+      if (existing) {
+        // 更新已有想法
+        await db.runAsync(
+          "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, color = ?, parent_id = ?, updated_at = ? WHERE id = ?",
+          title, content, date, imagesJson, color || null, pileId, now, id
+        );
+        return id;
+      }
+    }
+
+    // 插入新想法，关联到日记本堆
+    const newId = id || now.toString();
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      newId, title || "无题", content, date, imagesJson,
+      "seed", "thought", pileId, color || null, now, now
+    );
+    return newId;
+  } catch (e) {
+    console.error("saveDiaryToThoughtsPile failed:", e);
+    return null;
+  }
+};
+
+/**
+ * 获取指定日期的日记（从想法堆中查找）
+ */
+export const getTodayDiaryFromPile = async (dateStr) => {
+  try {
+    const pile = await db.getFirstAsync(
+      "SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'"
+    );
+    if (!pile) return null;
+
+    const diary = await db.getFirstAsync(
+      "SELECT * FROM thoughts WHERE parent_id = ? AND date = ? ORDER BY updated_at DESC",
+      pile.id, dateStr
+    );
+    return diary || null;
+  } catch (e) {
+    console.error("getTodayDiaryFromPile failed:", e);
+    return null;
+  }
 };
 
 export const updateThoughtsParent = async (thoughtIds, parentId) => {
@@ -391,4 +492,77 @@ export const searchThoughts = async (query) => {
     `%${query}%`,
   );
   return result;
+};
+
+/**
+ * 获取与规划有链接关系的想法（通过 links 表）
+ * 返回按 plan 分组的想法列表
+ */
+export const getThoughtsLinkedToPlans = async () => {
+  try {
+    const rows = await db.getAllAsync(`
+      SELECT t.id, t.title, t.content, t.updated_at,
+             p.id AS plan_id, p.title AS plan_title, p.type AS plan_type
+      FROM links l
+      JOIN thoughts t ON l.source_id = t.id
+      JOIN plans p ON l.target_id = p.id
+      WHERE l.source_type = 'thought' AND l.target_type = 'plan'
+        AND p.status != 'done' AND p.status != 'farewell'
+      ORDER BY t.updated_at DESC
+      LIMIT 15
+    `);
+    // Group by plan
+    const grouped = {};
+    for (const row of rows) {
+      if (!grouped[row.plan_id]) {
+        grouped[row.plan_id] = {
+          planId: row.plan_id,
+          planTitle: row.plan_title,
+          planType: row.plan_type,
+          thoughts: [],
+        };
+      }
+      grouped[row.plan_id].thoughts.push({
+        id: row.id,
+        title: row.title,
+        content: row.content,
+        updated_at: row.updated_at,
+      });
+    }
+    return Object.values(grouped);
+  } catch (e) {
+    console.error("getThoughtsLinkedToPlans failed:", e);
+    return [];
+  }
+};
+
+/**
+ * 获取最活跃的非日记想法堆及其最近子想法
+ */
+export const getMostActivePile = async () => {
+  try {
+    const pile = await db.getFirstAsync(`
+      SELECT pile.id, pile.title,
+             COUNT(child.id) AS child_count,
+             MAX(child.updated_at) AS latest_update
+      FROM thoughts pile
+      LEFT JOIN thoughts child ON child.parent_id = pile.id
+      WHERE pile.type = 'pile'
+        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
+      GROUP BY pile.id
+      HAVING child_count > 0
+      ORDER BY latest_update DESC
+      LIMIT 1
+    `);
+    if (!pile) return null;
+
+    const children = await db.getAllAsync(
+      "SELECT id, title, content, updated_at FROM thoughts WHERE parent_id = ? ORDER BY updated_at DESC LIMIT 3",
+      pile.id,
+    );
+    return { ...pile, recentChildren: children };
+  } catch (e) {
+    console.error("getMostActivePile failed:", e);
+    return null;
+  }
 };

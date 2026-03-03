@@ -16,6 +16,7 @@ import {
   Dimensions,
   PanResponder,
   Animated,
+  Easing,
   Keyboard,
   InteractionManager,
   RefreshControl,
@@ -34,7 +35,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SearchOverlay from "@shared/components/ui/SearchOverlay";
 
 import { useFocusEffect } from "@react-navigation/native";
-import * as ImagePicker from "expo-image-picker";
+import useThoughtInput from '@shared/hooks/useThoughtInput';
+import useMentionPicker from '@shared/hooks/useMentionPicker';
 import {
   getDiaries,
   insertDiary,
@@ -82,6 +84,8 @@ import {
 } from "@shared/database";
 import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
 import ActionDetailModal from "../components/ActionDetailModal";
+import ActionCalendarOverlay from "../components/ActionCalendarOverlay";
+import ScheduleModals from "../components/ScheduleModals";
 import VisionDetailModal from "../components/VisionDetailModal";
 import PlanDetailModal from "../components/PlanDetailModal";
 import ProjectDetailModal from "../components/ProjectDetailModal";
@@ -96,6 +100,7 @@ import {
   SOUL_COLORS,
   CUSTOM_PALETTE_OPTIONS,
   getSoulAttribute,
+  STATUS_MAP,
 } from "@shared/theme/constants";
 import GraphView from "@shared/components/charts/GraphView";
 import { useTheme } from "@shared/context/ThemeContext";
@@ -152,10 +157,11 @@ export default function ScheduleScreen({ navigation }) {
   const COLORS = theme.colors;
   const insets = useSafeAreaInsets();
 
-  const [currentTab, setCurrentTab] = useState("thought"); // 'schedule' | 'thought'
-  const [mainView, setMainView] = useState("dasein"); // 'dasein' | 'action'
+  const [mainView, setMainView] = useState("dasein"); // kept for compatibility
   const [actionSubView, setActionSubView] = useState("calendar"); // 'calendar' | 'week' | 'month'
   const [searchVisible, setSearchVisible] = useState(false);
+  const [showActionOverlay, setShowActionOverlay] = useState(false);
+  const overlayAnim = useRef(new Animated.Value(0)).current;
   const pagerRef = useRef(null);
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
@@ -168,21 +174,33 @@ export default function ScheduleScreen({ navigation }) {
     CUSTOM_PALETTE_OPTIONS[0],
   );
 
-  // Header tab animation (2 segments: dasein=0, action=1)
-  const tabSlideAnim = useRef(new Animated.Value(0)).current;
+  // Action overlay animation
+  const screenHeight = Dimensions.get('window').height;
 
-  useEffect(() => {
-    const segMap = { dasein: 0, action: 1 };
-    Animated.spring(tabSlideAnim, {
-      toValue: segMap[mainView] ?? 0,
+  const openActionOverlay = useCallback(() => {
+    overlayAnim.setValue(0);
+    setShowActionOverlay(true);
+    Animated.spring(overlayAnim, {
+      toValue: 1,
       useNativeDriver: true,
-      bounciness: 4,
-      speed: 12,
+      damping: 16,
+      stiffness: 120,
+      mass: 0.8,
     }).start();
-  }, [mainView]);
+  }, []);
 
-  // The effective view mode passed to ScheduleView
-  const effectiveViewMode = mainView === 'dasein' ? 'dasein' : actionSubView;
+  const closeActionOverlay = useCallback(() => {
+    Animated.spring(overlayAnim, {
+      toValue: 0,
+      useNativeDriver: true,
+      damping: 22,
+      stiffness: 100,
+      mass: 0.8,
+    }).start(() => setShowActionOverlay(false));
+  }, []);
+
+  // The effective view mode passed to ScheduleView (always dasein now)
+  const effectiveViewMode = 'dasein';
 
   // Item Linking State
   const [isItemPickerVisible, setIsItemPickerVisible] = useState(false);
@@ -194,9 +212,40 @@ export default function ScheduleScreen({ navigation }) {
   // Thought Detail State
   const [selectedThought, setSelectedThought] = useState(null);
 
-  const [inputText, setInputText] = useState("");
-  const [diaryTitle, setDiaryTitle] = useState(""); // Diary title/topic
-  const [selectedImages, setSelectedImages] = useState([]);
+  // --- Shared thought input hook (replaces ~350 lines of duplicated state + handlers) ---
+  const thoughtInput = useThoughtInput({
+    navigation,
+    loadThoughts,
+    loadDiaries,
+  });
+  const {
+    inputText, setInputText,
+    diaryTitle, setDiaryTitle,
+    selectedImages, setSelectedImages,
+    editingDiaryId, setEditingDiaryId,
+    editingItemType, setEditingItemType,
+    expandedCardId, setExpandedCardId,
+    isAddModalVisible, setIsAddModalVisible,
+    pendingMentionIds, setPendingMentionIds,
+    currentLinkedNodes,
+    creationDate, setCreationDate,
+    handleInputChange, pickImage, removeImage, handleAction,
+    handleSaveFromDetail, handleDeleteFromDetail,
+    startEditing, cancelEditing, confirmDelete,
+    clearInput,
+  } = thoughtInput;
+
+  // @提及选择器（独立 Hook）
+  const mentionPicker = useMentionPicker({
+    inputText, setInputText, setPendingMentionIds,
+  });
+  const {
+    isMentionModalVisible, setIsMentionModalVisible,
+    categoryTree, loadCategoryTree,
+    selectedMentionIds, setSelectedMentionIds,
+    expandedCategories, setExpandedCategories,
+    toggleCategory, toggleItemSelection, confirmMentions,
+  } = mentionPicker;
   const [refreshing, setRefreshing] = useState(false);
 
   // Selection Mode State
@@ -218,19 +267,13 @@ export default function ScheduleScreen({ navigation }) {
       setRefreshing(false);
     }
   }, [loadDiaries, loadThoughts, scheduleData?.onRefresh, loadCategoryTree]);
-  const currentLinkedNodes = useRef(new Set()); // Link tracking
 
-  // Edit Mode State
-  const [editingDiaryId, setEditingDiaryId] = useState(null);
-  const [editingItemType, setEditingItemType] = useState("diary"); // 'diary' | 'thought'
-  const [expandedCardId, setExpandedCardId] = useState(null); // For dropdown menu
 
   // Active Link State for Editor
   const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
   // Modal State
-  const [isMentionModalVisible, setIsMentionModalVisible] = useState(false);
-  const [isAddModalVisible, setIsAddModalVisible] = useState(false); // New state for Add Modal
+
   const [isPlanModalVisible, setIsPlanModalVisible] = useState(false); // New state for Plan Modal
   const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] =
     useState(false); // Unified Create Habit Modal
@@ -268,14 +311,7 @@ export default function ScheduleScreen({ navigation }) {
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [isParentContextPickerVisible, setIsParentContextPickerVisible] =
     useState(false); // Link Project to Goal
-  // New: Date for Content Creation
-  const [creationDate, setCreationDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
 
-  const [categoryTree, setCategoryTree] = useState([]);
-  const [selectedMentionIds, setSelectedMentionIds] = useState(new Set());
-  const [expandedCategories, setExpandedCategories] = useState(new Set());
 
   // Graph View State
   const [thoughtViewMode, setThoughtViewMode] = useState("list"); // 'list' or 'graph'
@@ -332,7 +368,6 @@ export default function ScheduleScreen({ navigation }) {
   }, [habitLogs, plans]);
 
   // Legacy State
-  const [pendingMentionIds, setPendingMentionIds] = useState(new Set());
   const [milestoneInput, setMilestoneInput] = useState("");
   const inputRef = useRef(null);
 
@@ -419,10 +454,7 @@ export default function ScheduleScreen({ navigation }) {
     setDiaries(data);
   }, []);
 
-  const loadCategoryTree = useCallback(async () => {
-    const tree = await getCategoriesWithItems();
-    setCategoryTree(tree);
-  }, []);
+
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -672,227 +704,10 @@ export default function ScheduleScreen({ navigation }) {
     });
   };
 
-  const STATUS_MAP = {
-    seed: {
-      icon: "leaf-outline",
-      color: "#81C784",
-      label: "萌芽",
-      bg: "#F1F8E9",
-      border: "#C5E1A5",
-    },
-    sprouting: {
-      icon: "telescope-outline",
-      color: "#4DB6AC",
-      label: "探索",
-      bg: "#E0F7FA",
-      border: "#B2EBF2",
-    },
-    mature: {
-      icon: "flower-outline",
-      color: "#FFD54F",
-      label: "成熟",
-      bg: "#FFF8E1",
-      border: "#FFE082",
-    },
-    completed: {
-      icon: "checkmark-circle-outline",
-      color: "#90A4AE",
-      label: "归档",
-      bg: "#F5F5F5",
-      border: "#E0E0E0",
-    },
-    diary: {
-      icon: "book-outline",
-      color: "#B0BEC5",
-      label: "日记",
-      bg: "#FAFAFA",
-      border: "#ECEFF1",
-    },
-  };
-
-  useEffect(() => {
-    if (isMentionModalVisible) {
-      loadCategoryTree();
-    }
-  }, [isMentionModalVisible, loadCategoryTree]);
-
-  // Handle Input Change & Detect @
-  const handleInputChange = async (text) => {
-    setInputText(text);
-
-    // Trigger modal if user types '@' (even without space, for CJK support)
-    // Trigger modal if user types '@' (even without space, for CJK support)
-    // DISABLED: Let AutocompleteInput handle @ logic internally with inline suggestions
-    // if (text.endsWith('@')) {
-    //     if (!isMentionModalVisible) {
-    //         setIsMentionModalVisible(true);
-    //     }
-    // }
-  };
-
-  const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setSelectedImages((prev) => [...prev, result.assets[0].uri]);
-    }
-  };
-
-  const removeImage = (index) => {
-    setSelectedImages((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // --- Edit / Delete Actions ---
-
-  const handleAction = (diary) => {
-    // Toggle dropdown menu
-    if (expandedCardId === diary.id) {
-      setExpandedCardId(null);
-    } else {
-      setExpandedCardId(diary.id);
-    }
-  };
-
-  const handleSaveFromDetail = async (newItem) => {
-    try {
-      const dateStr = newItem.date || new Date().toISOString().split("T")[0];
-      let thoughtId = newItem.id;
-      const existing = await getThought(newItem.id);
-
-      // 1. 保存（插入或更新）
-      if (existing) {
-        await updateThought(
-          newItem.id,
-          newItem.title,
-          newItem.content,
-          dateStr,
-          newItem.images,
-        );
-      } else {
-        thoughtId = await insertThought(
-          newItem.title || "无题",
-          newItem.content,
-          dateStr,
-          newItem.images,
-        );
-      }
-
-      // 2. 同步 @提及 → 关系图谱链接（使用通用函数）
-      await syncMentionLinks(thoughtId, "thought", newItem.content || "");
-
-      loadThoughts();
-    } catch (e) {
-      console.error("Save thought failed", e);
-      Alert.alert("保存失败");
-    }
-  };
-
-  const handleDeleteFromDetail = async (id) => {
-    try {
-      await deleteNode(id);
-      loadThoughts();
-    } catch (e) {
-      console.error("Delete thought failed", e);
-    }
-  };
-
-  const startEditing = async (diary) => {
-    // Navigate to BioDetail (Unified Editor)
-    navigation.navigate("BioDetail", {
-      bioItem: diary, // Pass existing thought or empty object
-      onSave: handleSaveFromDetail,
-      onDelete: handleDeleteFromDetail,
-    });
-  };
-
-  const cancelEditing = () => {
-    // Legacy cleanup, can be empty or removed if no longer called
-    setIsAddModalVisible(false);
-    setDiaryTitle("");
-    setInputText("");
-    setSelectedImages([]);
-    setEditingDiaryId(null);
-    setPendingMentionIds(new Set());
-    currentLinkedNodes.current.clear();
-  };
-
-  const confirmDelete = (id) => {
-    Alert.alert("确认删除", "无法恢复", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: async () => {
-          await deleteDiary(id);
-          loadDiaries();
-          loadThoughts(); // Refresh graph to remove deleted nodes
-        },
-      },
-    ]);
-  };
-
-  // --- Modal Logic ---
-  const toggleCategory = (id) => {
-    setExpandedCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleItemSelection = (item) => {
-    setSelectedMentionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
-    });
-  };
-
-  const confirmMentions = () => {
-    let namesToAppend = [];
-
-    const findName = (id, nodes) => {
-      for (const cat of nodes) {
-        const foundItem = cat.items?.find((i) => i.id === id);
-        if (foundItem) return foundItem.title;
-
-        if (cat.children) {
-          const foundDeep = findName(id, cat.children);
-          if (foundDeep) return foundDeep;
-        }
-      }
-      return null;
-    };
-
-    Array.from(selectedMentionIds).forEach((id) => {
-      const name = findName(id, categoryTree);
-      if (name) namesToAppend.push(name);
-    });
-
-    let newText = inputText;
-    if (newText.trim().endsWith("@")) {
-      newText = newText.substring(0, newText.lastIndexOf("@"));
-    }
-
-    const appendString = namesToAppend.map((name) => `@${name} `).join(" ");
-    const prefix = newText.length > 0 && !newText.endsWith(" ") ? " " : "";
-    setInputText(newText + prefix + appendString + " ");
-
-    setPendingMentionIds((prev) => {
-      const next = new Set(prev);
-      selectedMentionIds.forEach((id) => next.add(id));
-      return next;
-    });
-
-    setIsMentionModalVisible(false);
-    setSelectedMentionIds(new Set());
-  };
+  // STATUS_MAP, handleInputChange, pickImage, removeImage, handleAction,
+  // handleSaveFromDetail, handleDeleteFromDetail, startEditing, cancelEditing,
+  // confirmDelete, toggleCategory, toggleItemSelection, confirmMentions
+  // → 已提取到 useThoughtInput hook
 
   const handleSubmit = async () => {
     // Allow saving if content is empty but it's a migration/title update (for Thoughts)
@@ -1488,7 +1303,7 @@ export default function ScheduleScreen({ navigation }) {
     <View
       style={{
         flex: 1,
-        backgroundColor: COLORS.background,
+        backgroundColor: '#EEF2FF',
         paddingTop: Math.max(0, insets.top - 10),
       }}
     >
@@ -1523,72 +1338,6 @@ export default function ScheduleScreen({ navigation }) {
             </Text>
           </View>
 
-          {/* Inline segmented control: 规划 | 行动 */}
-          <View
-            style={{
-              flexDirection: "row",
-              backgroundColor: "#F2F2F7",
-              borderRadius: 20,
-              padding: 3,
-              marginRight: 12,
-              position: "relative",
-            }}
-          >
-            {/* Sliding indicator */}
-            <Animated.View
-              style={{
-                position: "absolute",
-                left: 3,
-                top: 3,
-                width: 50,
-                height: 32,
-                borderRadius: 16,
-                backgroundColor: "#FFF",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.12,
-                shadowRadius: 3,
-                elevation: 3,
-                transform: [
-                  {
-                    translateX: tabSlideAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, 52],
-                    }),
-                  },
-                ],
-              }}
-            />
-
-            {[
-              { key: "dasein", label: "规划" },
-              { key: "action", label: "行动" },
-            ].map((tab, idx) => (
-              <TouchableOpacity
-                key={tab.key}
-                onPress={() => setMainView(tab.key)}
-                style={{
-                  width: 50,
-                  height: 32,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginLeft: idx === 0 ? 0 : 2,
-                  zIndex: 1,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: mainView === tab.key ? "600" : "400",
-                    color: mainView === tab.key ? "#1C1C1E" : "#8E8E93",
-                  }}
-                >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
           {/* Search Button */}
           <TouchableOpacity
             onPress={() => setSearchVisible(true)}
@@ -1614,67 +1363,51 @@ export default function ScheduleScreen({ navigation }) {
             />
           </TouchableOpacity>
 
-          {/* Action mode: cycling 日/周/月 button */}
-          {mainView === "action" && (
-            <TouchableOpacity
-              onPress={() => {
-                const cycle = { calendar: "week", week: "month", month: "calendar" };
-                setActionSubView(cycle[actionSubView]);
-              }}
-              style={{
-                height: 40,
-                paddingHorizontal: 14,
-                borderRadius: 20,
-                backgroundColor: "#FFF",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 6,
-                elevation: 2,
-                alignItems: "center",
-                justifyContent: "center",
-                marginLeft: 8,
-              }}
-            >
-              <Text style={{ fontSize: 14, fontWeight: "600", color: "#007AFF" }}>
-                {{ calendar: "日", week: "周", month: "月" }[actionSubView]}
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {/* 规划视图: add with type picker */}
-          {mainView === "dasein" && (
-            <TouchableOpacity
-              onPress={() => {
-                Alert.alert("新建", "选择要创建的类型", [
-                  { text: "取消", style: "cancel" },
-                  { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
-                  { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
-                  { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
-                ]);
-              }}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: "#FFF",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 6,
-                elevation: 2,
-                alignItems: "center",
-                justifyContent: "center",
-                marginLeft: 8,
-              }}
-            >
-              <Ionicons name="add" size={24} color="#1C1C1E" />
-            </TouchableOpacity>
-          )}
+          {/* Add button */}
+          <TouchableOpacity
+            onPress={() => {
+              Alert.alert("新建", "选择要创建的类型", [
+                { text: "取消", style: "cancel" },
+                { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
+                { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
+                { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
+              ]);
+            }}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: "#FFF",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.05,
+              shadowRadius: 6,
+              elevation: 2,
+              alignItems: "center",
+              justifyContent: "center",
+              marginLeft: 8,
+            }}
+          >
+            <Ionicons name="add" size={24} color="#1C1C1E" />
+          </TouchableOpacity>
         </View>
       </View>
 
-      <View style={{ flex: 1 }}>
+      {/* Background scale-down effect (iOS style) */}
+      <Animated.View style={{
+        flex: 1,
+        transform: showActionOverlay ? [{
+          scale: overlayAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, 0.92],
+          }),
+        }] : [],
+        borderRadius: showActionOverlay ? overlayAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 20],
+        }) : 0,
+        overflow: 'hidden',
+      }}>
         <ScheduleView
           viewMode={effectiveViewMode}
           actionSubView={actionSubView}
@@ -1684,234 +1417,59 @@ export default function ScheduleScreen({ navigation }) {
           onOpenPlanDetail={handleOpenPlanDetail}
           onCreateAction={handleCreateAction}
           onEventTimeUpdate={handleEventTimeUpdate}
+          onSwitchToAction={openActionOverlay}
           navigation={navigation}
           COLORS={COLORS}
         />
-      </View>
+      </Animated.View>
 
-      {/* --- Modals for Plans --- */}
-      <ActionDetailModal
-        visible={isHabitDetailVisible}
-        onClose={() => {
-          setIsHabitDetailVisible(false);
-          setSelectedPlan(null);
-          scheduleData.onRefresh?.();
-        }}
-        habit={selectedPlan}
-        linkedItems={selectedPlanItems}
-        onCheckIn={async (planId, date, value, unit) => {
-          // 执行打卡并同步关联实体日志
-          await performCheckIn(planId, date, value, unit, selectedPlan);
-          scheduleData.loadHabitLogs();
-        }}
-        onUpdateItems={async (newItems) => {
-          setSelectedPlanItems(newItems);
-          // 同步到数据库：新增的关联
-          if (selectedPlan) {
-            const currentIds = selectedPlanItems.map((i) => i.id);
-            for (const item of newItems) {
-              if (!currentIds.includes(item.id)) {
-                await linkHabitToItem(selectedPlan.id, item.id);
-              }
-            }
-            // 重新加载以获取 link_unit
-            const refreshed = await getHabitLinkedItems(selectedPlan.id);
-            setSelectedPlanItems(refreshed);
-          }
-        }}
-        onUpdate={() => {
-          scheduleData.onRefresh?.();
-          // 刷新关联实体（单位可能变了）
-          if (selectedPlan) {
-            getHabitLinkedItems(selectedPlan.id).then((items) =>
-              setSelectedPlanItems(items),
-            );
-          }
-        }}
-        onDelete={scheduleData.handleDeletePlan}
-      />
+      {/* ====== Action Calendar Overlay ====== */}
+      {showActionOverlay && (
+        <ActionCalendarOverlay
+          overlayAnim={overlayAnim}
+          insets={insets}
+          actionSubView={actionSubView}
+          onChangeSubView={setActionSubView}
+          scheduleData={scheduleData}
+          onOpenCreateHabit={handleOpenHabitCreator}
+          onOpenPlanDetail={handleOpenPlanDetail}
+          onCreateAction={handleCreateAction}
+          onEventTimeUpdate={handleEventTimeUpdate}
+          onClose={closeActionOverlay}
+          navigation={navigation}
+          COLORS={COLORS}
+        />
+      )}
 
-      {/* Create Habit Modal - 创建行动模态框 */}
-      <ActionDetailModal
-        visible={isHabitCreateModalVisible}
-        onClose={() => {
-          setIsHabitCreateModalVisible(false);
-          setParentPlanId(null);
-          setCreateInitialTime(null);
-        }}
-        isCreateMode={true}
-        initialTime={createInitialTime}
-        parentPlan={plans.find((p) => p.id === parentPlanId)}
-        onCreate={handleCreateHabitSubmit}
-        onUpdate={scheduleData.onRefresh}
-      />
-
-      <VisionDetailModal
-        visible={isVisionDetailVisible}
-        onClose={() => {
-          setIsVisionDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        plan={selectedPlan}
-        onProjectPress={(proj) => {
-          setSelectedPlan(null);
-          setTimeout(() => setSelectedProject(proj), 100);
-        }}
-        onDelete={scheduleData.handleDeletePlan}
-      />
-
-      <PlanDetailModal
-        visible={isPlanDetailVisible}
-        onClose={() => {
-          setIsPlanDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        plan={selectedPlan}
-        onDelete={scheduleData.handleDeletePlan}
-      />
-
-      <ProjectDetailModal
-        visible={!!selectedProject}
-        onClose={() => {
-          setSelectedProject(null);
-          loadPlans();
-        }}
-        project={selectedProject}
-        onUpdate={loadPlans}
-        onEditProject={(project) => {
-          // Navigate directly (Keep ProjectDetailModal open behind)
-          // BioDetail is a Modal presentation, so it will stack on top of the existing Modal
-
-          // Map Project to BioItem format
-          const bioItem = {
-            id: project.id,
-            title: project.title,
-            content: project.content,
-            date: project.start_date || new Date().toISOString().split("T")[0],
-            images: project.images
-              ? typeof project.images === "string"
-                ? JSON.parse(project.images)
-                : project.images
-              : [],
-            type: "project",
-          };
-
-          navigation.navigate("BioDetail", {
-            bioItem: bioItem,
-            onSave: async (updatedItem) => {
-              // 1. Save changes to DB
-              await updatePlanDetails(
-                project.id,
-                updatedItem.title,
-                updatedItem.content,
-                updatedItem.date, // Updates start_date via DB function call below if needed, but here it updates 'date' col
-                updatedItem.images,
-              );
-              // Explicitly update start_date for project logic
-              await updatePlanStartDate(project.id, updatedItem.date);
-
-              // 2. Refresh the Plan List on ScheduleScreen
-              loadPlans();
-
-              // 3. Update the currently open Modal with new data
-              // So when user closes BioDetail, the Project Detail catches up
-              setSelectedProject((prev) => ({
-                ...prev,
-                title: updatedItem.title,
-                content: updatedItem.content,
-                start_date: updatedItem.date,
-                images: updatedItem.images,
-              }));
-            },
-          });
-        }}
-        onOpenHabit={(habit) => {
-          // 先关闭当前 Modal，然后打开 ActionDetailModal
-          setSelectedProject(null);
-          setTimeout(() => {
-            setSelectedPlan(habit);
-            setIsHabitDetailVisible(true);
-          }, 100);
-        }}
-        onAddHabit={(projectId) => {
-          // 关闭当前 Modal，打开 AddHabitModal
-          setSelectedProject(null);
-          setTimeout(() => {
-            handleOpenHabitCreator(projectId);
-          }, 100);
-        }}
-      />
-
-      {/* Search Overlay */}
-      <SearchOverlay
-        visible={searchVisible}
-        onClose={() => setSearchVisible(false)}
-        data={plans}
-        filterFn={(item, query) => {
-          const q = query.toLowerCase();
-          return (
-            item.title?.toLowerCase().includes(q) ||
-            item.content?.toLowerCase().includes(q)
-          );
-        }}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            onPress={() => handleOpenPlanDetail(item, item.type)}
-            style={{
-              backgroundColor: "#FFF",
-              borderRadius: 16,
-              padding: 16,
-              marginBottom: 10,
-              marginHorizontal: 4,
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 6,
-              elevation: 2,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor:
-                    item.type === "goal" ? "#FF9500" :
-                      item.type === "project" ? "#007AFF" :
-                        item.type === "habit" ? "#34C759" : "#8E8E93",
-                  marginRight: 8,
-                }}
-              />
-              <Text style={{ fontSize: 12, color: "#8E8E93" }}>
-                {item.type === "goal" ? "目标" : item.type === "project" ? "项目" : item.type === "habit" ? "行动" : item.type}
-              </Text>
-            </View>
-            <Text
-              style={{
-                fontSize: 16,
-                fontWeight: "600",
-                color: "#1C1C1E",
-                marginBottom: 4,
-              }}
-              numberOfLines={2}
-            >
-              {item.title}
-            </Text>
-            {item.content ? (
-              <Text
-                style={{ fontSize: 13, color: "#8E8E93", lineHeight: 18 }}
-                numberOfLines={2}
-              >
-                {item.content}
-              </Text>
-            ) : null}
-          </TouchableOpacity>
-        )}
-        placeholder="搜索目标/项目/行动..."
-        keyExtractor={(item) => item.id}
+      <ScheduleModals
+        isHabitDetailVisible={isHabitDetailVisible}
+        setIsHabitDetailVisible={setIsHabitDetailVisible}
+        selectedPlan={selectedPlan}
+        setSelectedPlan={setSelectedPlan}
+        selectedPlanItems={selectedPlanItems}
+        setSelectedPlanItems={setSelectedPlanItems}
+        performCheckIn={performCheckIn}
+        scheduleData={scheduleData}
+        isHabitCreateModalVisible={isHabitCreateModalVisible}
+        setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
+        parentPlanId={parentPlanId}
+        setParentPlanId={setParentPlanId}
+        createInitialTime={createInitialTime}
+        setCreateInitialTime={setCreateInitialTime}
+        plans={plans}
+        handleCreateHabitSubmit={handleCreateHabitSubmit}
+        isVisionDetailVisible={isVisionDetailVisible}
+        setIsVisionDetailVisible={setIsVisionDetailVisible}
+        loadPlans={loadPlans}
+        isPlanDetailVisible={isPlanDetailVisible}
+        setIsPlanDetailVisible={setIsPlanDetailVisible}
+        selectedProject={selectedProject}
+        setSelectedProject={setSelectedProject}
+        handleOpenHabitCreator={handleOpenHabitCreator}
+        handleOpenPlanDetail={handleOpenPlanDetail}
+        navigation={navigation}
+        searchVisible={searchVisible}
+        setSearchVisible={setSearchVisible}
       />
     </View>
   );

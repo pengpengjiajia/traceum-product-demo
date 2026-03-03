@@ -151,6 +151,15 @@ export const updatePlanDetails = async (
   );
 };
 
+export const updatePlanColorType = async (id, colorType) => {
+  await db.runAsync(
+    "UPDATE plans SET color_type = ?, updated_at = ? WHERE id = ?",
+    colorType,
+    Date.now(),
+    id,
+  );
+};
+
 export const updatePlanParent = async (id, parentId) => {
   await db.runAsync(
     "UPDATE plans SET parent_id = ?, updated_at = ? WHERE id = ?",

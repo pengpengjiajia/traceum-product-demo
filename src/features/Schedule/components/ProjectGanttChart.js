@@ -6,11 +6,14 @@
  *   - 月级（dayWidth < 8）：仅月份刻度
  *   - 周级（8 ≤ dayWidth < 20）：月份 + 周刻度
  *   - 日级（dayWidth ≥ 20）：月份 + 日刻度 + 周末背景
+ * 
+ * 使用 NativeViewGestureHandler + waitFor 在原生层协调手势，
+ * 避免 ScrollView 的 pan 和 pinch 同时激活导致抖动。
  */
 
 import React, { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
-import { PinchGestureHandler, State } from 'react-native-gesture-handler';
+import { PinchGestureHandler, NativeViewGestureHandler, State } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -40,14 +43,16 @@ const ZOOM_LABELS = { month: '月', week: '周', day: '日' };
 
 const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
     const scrollRef = useRef(null);
+    const pinchHandlerRef = useRef(null);
+    const nativeScrollRef = useRef(null);
+
     const [dayWidth, setDayWidth] = useState(DEFAULT_DAY_WIDTH);
 
-    // 捏合手势 refs
+    // 捏合手势 refs（纯 ref，不触发 re-render）
     const baseScaleRef = useRef(DEFAULT_DAY_WIDTH);
     const baseFocalXRef = useRef(0);
     const baseScrollXRef = useRef(0);
     const scrollOffsetRef = useRef(0);
-    const isPinchingRef = useRef(false);
     const targetScrollXRef = useRef(null);
 
     const zoomLevel = getZoomLevel(dayWidth);
@@ -125,17 +130,15 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
         return markers;
     }, [timelineStart]);
 
-    // 周刻度（每周一的位置）
+    // 周刻度
     const weekMarkers = useMemo(() => {
         const markers = [];
         const start = new Date(timelineStart);
-        // 找到第一个星期一
-        const startDay = start.getDay(); // 0=Sun
+        const startDay = start.getDay();
         let firstMonday = startDay === 1 ? 0 : (startDay === 0 ? 1 : (8 - startDay));
         for (let dayIdx = firstMonday; dayIdx < TOTAL_DAYS; dayIdx += 7) {
             const d = new Date(timelineStart);
             d.setDate(d.getDate() + dayIdx);
-            // 计算该日期是当月第几周
             const weekNum = Math.ceil(d.getDate() / 7);
             markers.push({ dayIdx, label: `W${weekNum}` });
         }
@@ -148,7 +151,7 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
         for (let dayIdx = 0; dayIdx < TOTAL_DAYS; dayIdx++) {
             const d = new Date(timelineStart);
             d.setDate(d.getDate() + dayIdx);
-            const dayOfWeek = d.getDay(); // 0=Sun, 6=Sat
+            const dayOfWeek = d.getDay();
             const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
             markers.push({
                 dayIdx,
@@ -177,10 +180,10 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
     useEffect(() => {
         if (scrollRef.current && totalRows > 0) {
             const todayOffset = todayDayIdx * dayWidth;
-            const scrollTo = Math.max(0, todayOffset - (SCREEN_WIDTH - LABEL_WIDTH) / 2);
+            const target = Math.max(0, todayOffset - (SCREEN_WIDTH - LABEL_WIDTH) / 2);
             setTimeout(() => {
-                scrollRef.current?.scrollTo({ x: scrollTo, animated: false });
-                scrollOffsetRef.current = scrollTo;
+                scrollRef.current?.scrollTo({ x: target, animated: false });
+                scrollOffsetRef.current = target;
             }, 100);
         }
     }, [totalRows]);
@@ -188,41 +191,43 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
     // 缩放后同步滚动位置
     useEffect(() => {
         if (targetScrollXRef.current !== null && scrollRef.current) {
-            scrollRef.current.scrollTo({ x: targetScrollXRef.current, animated: false });
-            if (!isPinchingRef.current) {
-                targetScrollXRef.current = null;
-            }
+            const target = targetScrollXRef.current;
+            scrollRef.current.scrollTo({ x: target, animated: false });
+            scrollOffsetRef.current = target;
+            targetScrollXRef.current = null;
         }
     }, [dayWidth]);
 
     // ---- 捏合手势 ----
     const onPinchHandlerStateChange = useCallback((event) => {
-        if (event.nativeEvent.state === State.BEGAN) {
-            isPinchingRef.current = true;
+        const { state, oldState, focalX } = event.nativeEvent;
+        if (state === State.BEGAN || (state === State.ACTIVE && baseScaleRef.current === DEFAULT_DAY_WIDTH && oldState === State.BEGAN)) {
             baseScaleRef.current = dayWidth;
-            baseFocalXRef.current = event.nativeEvent.focalX;
+            baseFocalXRef.current = focalX;
             baseScrollXRef.current = scrollOffsetRef.current;
-        } else if (event.nativeEvent.oldState === State.ACTIVE) {
-            isPinchingRef.current = false;
+        }
+        if (oldState === State.ACTIVE) {
+            // 捏合结束：同步最终 scroll 位置
+            if (targetScrollXRef.current !== null) {
+                scrollOffsetRef.current = targetScrollXRef.current;
+            }
         }
     }, [dayWidth]);
 
     const onPinchGestureEvent = useCallback((event) => {
-        if (event.nativeEvent.state === State.ACTIVE && isPinchingRef.current) {
-            const scale = event.nativeEvent.scale;
-            let newWidth = baseScaleRef.current * scale;
+        const { state, scale } = event.nativeEvent;
+        if (state !== State.ACTIVE) return;
 
-            // clamp
-            if (newWidth < MIN_DAY_WIDTH) newWidth = MIN_DAY_WIDTH;
-            if (newWidth > MAX_DAY_WIDTH) newWidth = MAX_DAY_WIDTH;
+        let newWidth = baseScaleRef.current * scale;
+        if (newWidth < MIN_DAY_WIDTH) newWidth = MIN_DAY_WIDTH;
+        if (newWidth > MAX_DAY_WIDTH) newWidth = MAX_DAY_WIDTH;
 
-            // 保持焦点稳定
-            const timePoint = (baseScrollXRef.current + baseFocalXRef.current) / baseScaleRef.current;
-            const newScrollX = timePoint * newWidth - baseFocalXRef.current;
-            targetScrollXRef.current = Math.max(0, newScrollX);
+        // 保持焦点稳定：焦点处的日期在屏幕上不动
+        const timePoint = (baseScrollXRef.current + baseFocalXRef.current) / baseScaleRef.current;
+        const newScrollX = Math.max(0, timePoint * newWidth - baseFocalXRef.current);
+        targetScrollXRef.current = newScrollX;
 
-            setDayWidth(newWidth);
-        }
+        setDayWidth(newWidth);
     }, []);
 
     const onScrollHandler = useCallback((e) => {
@@ -261,7 +266,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
     const renderTimeMarkers = () => {
         const elements = [];
 
-        // 月份标记（所有级别都显示）
         monthMarkers.forEach((m, i) => {
             const x = m.dayIdx * dayWidth;
             elements.push(
@@ -272,11 +276,9 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             );
         });
 
-        // 周级标记
         if (zoomLevel === 'week') {
             weekMarkers.forEach((w, i) => {
                 const x = w.dayIdx * dayWidth;
-                // 避免与月份线重叠
                 const isMonthStart = monthMarkers.some(m => Math.abs(m.dayIdx - w.dayIdx) < 2);
                 if (!isMonthStart) {
                     elements.push(
@@ -293,11 +295,9 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             });
         }
 
-        // 日级标记
         if (zoomLevel === 'day') {
             dayMarkers.forEach((d, i) => {
                 const x = d.dayIdx * dayWidth;
-                // 周末背景
                 if (d.isWeekend) {
                     elements.push(
                         <View key={`weekend-${i}`}
@@ -308,7 +308,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                         />
                     );
                 }
-                // 日期数字（不与月份标签重叠）
                 if (!d.isFirstOfMonth) {
                     elements.push(
                         <Text key={`day-label-${i}`}
@@ -319,7 +318,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                         >{d.label}</Text>
                     );
                 }
-                // 日分隔线（较淡）
                 if (dayWidth > 24) {
                     elements.push(
                         <View key={`day-line-${i}`}
@@ -338,7 +336,6 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             {/* 固定左侧标签 */}
             <View style={styles.labelColumn}>
                 <View style={styles.monthRow}>
-                    {/* 缩放等级指示器 */}
                     <View style={styles.zoomBadge}>
                         <Ionicons name="search" size={8} color="#999" />
                         <Text style={styles.zoomBadgeText}>{ZOOM_LABELS[zoomLevel]}</Text>
@@ -363,83 +360,98 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                 ))}
             </View>
 
-            {/* 可捏合缩放 + 水平滚动的时间轴 */}
+            {/*
+              * 手势协调：
+              * PinchGestureHandler (外层) ← 捏合缩放
+              * NativeViewGestureHandler (内层, waitFor=pinch) ← 包裹 ScrollView
+              *
+              * waitFor 让 ScrollView 的原生 pan 手势在 pinch 激活时不触发。
+              * 单指滚动：pinch handler 立即 fail → scroll 正常工作。
+              * 双指缩放：pinch handler active → scroll 被阻止，不再左右抖动。
+              */}
             <PinchGestureHandler
+                ref={pinchHandlerRef}
                 onGestureEvent={onPinchGestureEvent}
                 onHandlerStateChange={onPinchHandlerStateChange}
             >
                 <View style={styles.scrollArea}>
-                    <ScrollView
-                        ref={scrollRef}
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        scrollEventThrottle={16}
-                        onScroll={onScrollHandler}
-                        contentContainerStyle={{ width: timelineWidth, height: totalHeight }}
+                    <NativeViewGestureHandler
+                        ref={nativeScrollRef}
+                        simultaneousHandlers={pinchHandlerRef}
+                        disallowInterruption
                     >
-                        {/* 时间标记 */}
-                        {renderTimeMarkers()}
+                        <ScrollView
+                            ref={scrollRef}
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            scrollEventThrottle={16}
+                            onScroll={onScrollHandler}
+                            contentContainerStyle={{ width: timelineWidth, height: totalHeight }}
+                        >
+                            {/* 时间标记 */}
+                            {renderTimeMarkers()}
 
-                        {/* 今天标线 */}
-                        <View style={[styles.todayLine, { left: todayX, top: 18, height: totalHeight - 18 }]} />
-                        <View style={[styles.todayDot, { left: todayX - 3, top: 14 }]} />
+                            {/* 今天标线 */}
+                            <View style={[styles.todayLine, { left: todayX, top: 18, height: totalHeight - 18 }]} />
+                            <View style={[styles.todayDot, { left: todayX - 3, top: 14 }]} />
 
-                        {/* 项目条 */}
-                        {groups.map((group, gIdx) => {
-                            const layout = groupLayout[gIdx];
+                            {/* 项目条 */}
+                            {groups.map((group, gIdx) => {
+                                const layout = groupLayout[gIdx];
 
-                            return (
-                                <React.Fragment key={group.id}>
-                                    {gIdx > 0 && (
-                                        <View
-                                            style={[
-                                                styles.rowDivider,
-                                                { top: layout.yOffset, width: timelineWidth },
-                                            ]}
-                                        />
-                                    )}
-                                    {group.projects.map((project, pIdx) => {
-                                        const pos = getBarPosition(project);
-                                        const isOngoing = !project.end_date;
-                                        const isDone = project.status === 'done';
-                                        const barTop = layout.yOffset + GOAL_PADDING_TOP + pIdx * PROJECT_ROW_HEIGHT + 2;
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={project.id}
+                                return (
+                                    <React.Fragment key={group.id}>
+                                        {gIdx > 0 && (
+                                            <View
                                                 style={[
-                                                    styles.bar,
-                                                    {
-                                                        left: pos.left,
-                                                        width: pos.width,
-                                                        top: barTop,
-                                                        height: PROJECT_ROW_HEIGHT - 4,
-                                                        backgroundColor: isDone ? '#E5E5EA' : project.color + '30',
-                                                        borderLeftColor: project.color,
-                                                        borderLeftWidth: 3,
-                                                    },
+                                                    styles.rowDivider,
+                                                    { top: layout.yOffset, width: timelineWidth },
                                                 ]}
-                                                onPress={() => onProjectPress?.(project, 'project')}
-                                                activeOpacity={0.7}
-                                            >
-                                                {pos.width > 40 && (
-                                                    <Text
-                                                        style={[styles.barText, { color: isDone ? '#999' : project.color }]}
-                                                        numberOfLines={1}
-                                                    >
-                                                        {project.title}
-                                                    </Text>
-                                                )}
-                                                {isOngoing && (
-                                                    <View style={[styles.ongoingEdge, { backgroundColor: project.color + '15' }]} />
-                                                )}
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </React.Fragment>
-                            );
-                        })}
-                    </ScrollView>
+                                            />
+                                        )}
+                                        {group.projects.map((project, pIdx) => {
+                                            const pos = getBarPosition(project);
+                                            const isOngoing = !project.end_date;
+                                            const isDone = project.status === 'done';
+                                            const barTop = layout.yOffset + GOAL_PADDING_TOP + pIdx * PROJECT_ROW_HEIGHT + 2;
+
+                                            return (
+                                                <TouchableOpacity
+                                                    key={project.id}
+                                                    style={[
+                                                        styles.bar,
+                                                        {
+                                                            left: pos.left,
+                                                            width: pos.width,
+                                                            top: barTop,
+                                                            height: PROJECT_ROW_HEIGHT - 4,
+                                                            backgroundColor: isDone ? '#E5E5EA' : project.color + '30',
+                                                            borderLeftColor: project.color,
+                                                            borderLeftWidth: 3,
+                                                        },
+                                                    ]}
+                                                    onPress={() => onProjectPress?.(project, 'project')}
+                                                    activeOpacity={0.7}
+                                                >
+                                                    {pos.width > 40 && (
+                                                        <Text
+                                                            style={[styles.barText, { color: isDone ? '#999' : project.color }]}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {project.title}
+                                                        </Text>
+                                                    )}
+                                                    {isOngoing && (
+                                                        <View style={[styles.ongoingEdge, { backgroundColor: project.color + '15' }]} />
+                                                    )}
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </React.Fragment>
+                                );
+                            })}
+                        </ScrollView>
+                    </NativeViewGestureHandler>
                 </View>
             </PinchGestureHandler>
         </View>

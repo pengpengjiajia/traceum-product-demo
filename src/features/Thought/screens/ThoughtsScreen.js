@@ -33,7 +33,8 @@ import {
 import PagerView from "react-native-pager-view";
 
 import { useFocusEffect } from "@react-navigation/native";
-import * as ImagePicker from "expo-image-picker";
+import useThoughtInput from '@shared/hooks/useThoughtInput';
+import useMentionPicker from '@shared/hooks/useMentionPicker';
 import {
   getDiaries,
   insertDiary,
@@ -80,11 +81,8 @@ import {
   toggleThoughtPin,
 } from "@shared/database";
 import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
-import ActionDetailModal from "@features/Schedule/components/ActionDetailModal";
-import MoveThoughtModal from "../components/MoveThoughtModal";
-import VisionDetailModal from "@features/Schedule/components/VisionDetailModal";
-import PlanDetailModal from "@features/Schedule/components/PlanDetailModal";
-import ProjectDetailModal from "@features/Schedule/components/ProjectDetailModal";
+import ThoughtCard from "../components/ThoughtCard";
+import ThoughtsModals from "../components/ThoughtsModals";
 import DiaryItem from "@shared/components/shared/DiaryItem";
 import TaskItem from "@shared/components/shared/TaskItem";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
@@ -96,33 +94,12 @@ import {
   SOUL_COLORS,
   CUSTOM_PALETTE_OPTIONS,
   getSoulAttribute,
+  STATUS_MAP,
 } from "@shared/theme/constants";
 import GraphView from "@shared/components/charts/GraphView";
 import { useTheme } from "@shared/context/ThemeContext";
-// New Module Imports
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
-
-const DEFAULT_COLORS = {
-  background: "#F9F8FD", // Updated warmer off-white background
-  card: "#FFFFFF",
-  primaryText: "#4A4A4A",
-  secondaryText: "#7B8A92",
-  accent: "#9AADBC",
-  accentBg: "#E1F0FF",
-  line: "#E5E5EA",
-  inputBg: "#F2F2F7",
-  delete: "#FF3B30",
-  edit: "#FF9500",
-  success: "#34C759",
-};
-
-const SHADOW = {
-  elevation: 3,
-  shadowColor: "#000",
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 6,
-};
+import styles, { DEFAULT_COLORS, SHADOW } from "./ThoughtsScreen.styles";
 
 const { width, height } = Dimensions.get("window");
 
@@ -146,66 +123,6 @@ const getProjectHabits = (projectId, allPlans) => {
   return descendants;
 };
 
-const PushPin = ({ color = "#E53935" }) => (
-  <View
-    style={{
-      width: 24,
-      height: 24,
-      alignItems: "center",
-      justifyContent: "center",
-      transform: [{ rotate: "25deg" }],
-      marginTop: -4,
-      marginRight: -4,
-    }}
-  >
-    {/* Needle */}
-    <View
-      style={{
-        position: "absolute",
-        bottom: 3,
-        left: 11,
-        width: 2,
-        height: 10,
-        backgroundColor: "#90A4AE",
-        borderBottomLeftRadius: 1,
-        borderBottomRightRadius: 1,
-      }}
-    />
-    {/* Needle tip hole (dark spot) */}
-    <View
-      style={{
-        position: "absolute",
-        bottom: 2,
-        left: 10.5,
-        width: 3,
-        height: 1.5,
-        borderRadius: 1.5,
-        backgroundColor: "rgba(0,0,0,0.3)",
-      }}
-    />
-    {/* Pin Head */}
-    <View
-      style={{
-        position: "absolute",
-        top: 3,
-        left: 7,
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-        backgroundColor: color,
-        borderWidth: 1,
-        borderColor: "rgba(0,0,0,0.1)",
-        alignItems: "center",
-        justifyContent: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.2,
-        shadowRadius: 1,
-        elevation: 2,
-      }}
-    />
-  </View>
-);
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -234,9 +151,40 @@ export default function ThoughtsScreen({ navigation, route }) {
   // Thought Detail State
   const [selectedThought, setSelectedThought] = useState(null);
 
-  const [inputText, setInputText] = useState("");
-  const [diaryTitle, setDiaryTitle] = useState(""); // Diary title/topic
-  const [selectedImages, setSelectedImages] = useState([]);
+  // --- Shared thought input hook ---
+  const thoughtInput = useThoughtInput({
+    navigation,
+    loadThoughts,
+    loadDiaries,
+  });
+  const {
+    inputText, setInputText,
+    diaryTitle, setDiaryTitle,
+    selectedImages, setSelectedImages,
+    editingDiaryId, setEditingDiaryId,
+    editingItemType, setEditingItemType,
+    expandedCardId, setExpandedCardId,
+    isAddModalVisible, setIsAddModalVisible,
+    pendingMentionIds, setPendingMentionIds,
+    currentLinkedNodes,
+    creationDate, setCreationDate,
+    handleInputChange, pickImage, removeImage, handleAction,
+    handleSaveFromDetail, handleDeleteFromDetail,
+    startEditing, cancelEditing, confirmDelete,
+    clearInput,
+  } = thoughtInput;
+
+  // @提及选择器（独立 Hook）
+  const mentionPicker = useMentionPicker({
+    inputText, setInputText, setPendingMentionIds,
+  });
+  const {
+    isMentionModalVisible, setIsMentionModalVisible,
+    categoryTree, loadCategoryTree,
+    selectedMentionIds, setSelectedMentionIds,
+    expandedCategories, setExpandedCategories,
+    toggleCategory, toggleItemSelection, confirmMentions,
+  } = mentionPicker;
   const [refreshing, setRefreshing] = useState(false);
 
   // Selection Mode State
@@ -259,19 +207,11 @@ export default function ThoughtsScreen({ navigation, route }) {
       setRefreshing(false);
     }
   }, [loadDiaries, loadThoughts, scheduleData?.onRefresh, loadCategoryTree]);
-  const currentLinkedNodes = useRef(new Set()); // Link tracking
-
-  // Edit Mode State
-  const [editingDiaryId, setEditingDiaryId] = useState(null);
-  const [editingItemType, setEditingItemType] = useState("diary"); // 'diary' | 'thought'
-  const [expandedCardId, setExpandedCardId] = useState(null); // For dropdown menu
-
   // Active Link State for Editor
   const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
   // Modal State
-  const [isMentionModalVisible, setIsMentionModalVisible] = useState(false);
-  const [isAddModalVisible, setIsAddModalVisible] = useState(false); // New state for Add Modal
+
   const [isPlanModalVisible, setIsPlanModalVisible] = useState(false); // New state for Plan Modal
   const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] =
     useState(false); // Unified Create Habit Modal
@@ -308,14 +248,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [isParentContextPickerVisible, setIsParentContextPickerVisible] =
     useState(false); // Link Project to Goal
-  // New: Date for Content Creation
-  const [creationDate, setCreationDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
 
-  const [categoryTree, setCategoryTree] = useState([]);
-  const [selectedMentionIds, setSelectedMentionIds] = useState(new Set());
-  const [expandedCategories, setExpandedCategories] = useState(new Set());
 
   // Graph View State
   const [thoughtViewMode, setThoughtViewMode] = useState("list"); // 'list' or 'graph'
@@ -386,7 +319,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   }, [habitLogs, plans]);
 
   // Legacy State
-  const [pendingMentionIds, setPendingMentionIds] = useState(new Set());
   const [milestoneInput, setMilestoneInput] = useState("");
   const inputRef = useRef(null);
 
@@ -473,10 +405,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     setDiaries(data);
   }, []);
 
-  const loadCategoryTree = useCallback(async () => {
-    const tree = await getCategoriesWithItems();
-    setCategoryTree(tree);
-  }, []);
+
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -663,168 +592,9 @@ export default function ThoughtsScreen({ navigation, route }) {
     });
   };
 
-  const STATUS_MAP = {
-    seed: {
-      icon: "leaf-outline",
-      color: "#81C784",
-      label: "萌芽",
-      bg: "#F1F8E9",
-      border: "#C5E1A5",
-    },
-    sprouting: {
-      icon: "telescope-outline",
-      color: "#4DB6AC",
-      label: "探索",
-      bg: "#E0F7FA",
-      border: "#B2EBF2",
-    },
-    mature: {
-      icon: "flower-outline",
-      color: "#FFD54F",
-      label: "成熟",
-      bg: "#FFF8E1",
-      border: "#FFE082",
-    },
-    completed: {
-      icon: "checkmark-circle-outline",
-      color: "#90A4AE",
-      label: "归档",
-      bg: "#F5F5F5",
-      border: "#E0E0E0",
-    },
-    diary: {
-      icon: "book-outline",
-      color: "#B0BEC5",
-      label: "日记",
-      bg: "#FAFAFA",
-      border: "#ECEFF1",
-    },
-  };
-
-  useEffect(() => {
-    if (isMentionModalVisible) {
-      loadCategoryTree();
-    }
-  }, [isMentionModalVisible, loadCategoryTree]);
-
-  // Handle Input Change & Detect @
-  const handleInputChange = async (text) => {
-    setInputText(text);
-
-    // Trigger modal if user types '@' (even without space, for CJK support)
-    // Trigger modal if user types '@' (even without space, for CJK support)
-    // DISABLED: Let AutocompleteInput handle @ logic internally with inline suggestions
-    // if (text.endsWith('@')) {
-    //     if (!isMentionModalVisible) {
-    //         setIsMentionModalVisible(true);
-    //     }
-    // }
-  };
-
-  const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setSelectedImages((prev) => [...prev, result.assets[0].uri]);
-    }
-  };
-
-  const removeImage = (index) => {
-    setSelectedImages((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // --- Edit / Delete Actions ---
-
-  const handleAction = (diary) => {
-    // Toggle dropdown menu
-    if (expandedCardId === diary.id) {
-      setExpandedCardId(null);
-    } else {
-      setExpandedCardId(diary.id);
-    }
-  };
-
-  const handleSaveFromDetail = async (newItem) => {
-    try {
-      const dateStr = newItem.date || new Date().toISOString().split("T")[0];
-      let thoughtId = newItem.id;
-      const existing = await getThought(newItem.id);
-
-      // 1. 保存（插入或更新）
-      if (existing) {
-        await updateThought(
-          newItem.id,
-          newItem.title,
-          newItem.content,
-          dateStr,
-          newItem.images,
-        );
-      } else {
-        thoughtId = await insertThought(
-          newItem.title || "无题",
-          newItem.content,
-          dateStr,
-          newItem.images,
-        );
-      }
-
-      // 2. 同步 @提及 → 关系图谱链接（使用通用函数）
-      await syncMentionLinks(thoughtId, "thought", newItem.content || "");
-
-      loadThoughts();
-    } catch (e) {
-      console.error("Save thought failed", e);
-      Alert.alert("保存失败");
-    }
-  };
-
-  const handleDeleteFromDetail = async (id) => {
-    try {
-      await deleteNode(id);
-      loadThoughts();
-    } catch (e) {
-      console.error("Delete thought failed", e);
-    }
-  };
-
-  const startEditing = async (diary) => {
-    // Navigate to BioDetail (Unified Editor)
-    navigation.navigate("BioDetail", {
-      bioItem: diary, // Pass existing thought or empty object
-      onSave: handleSaveFromDetail,
-      onDelete: handleDeleteFromDetail,
-    });
-  };
-
-  const cancelEditing = () => {
-    // Legacy cleanup, can be empty or removed if no longer called
-    setIsAddModalVisible(false);
-    setDiaryTitle("");
-    setInputText("");
-    setSelectedImages([]);
-    setEditingDiaryId(null);
-    setPendingMentionIds(new Set());
-    currentLinkedNodes.current.clear();
-  };
-
-  const confirmDelete = (id) => {
-    Alert.alert("确认删除", "无法恢复", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: async () => {
-          await deleteDiary(id);
-          loadDiaries();
-          loadThoughts(); // Refresh graph to remove deleted nodes
-        },
-      },
-    ]);
-  };
+  // STATUS_MAP, handleInputChange, pickImage, removeImage, handleAction,
+  // handleSaveFromDetail, handleDeleteFromDetail, startEditing, cancelEditing,
+  // confirmDelete → 已提取到 useThoughtInput hook
 
   const handleBatchDelete = () => {
     Alert.alert(
@@ -886,64 +656,8 @@ export default function ThoughtsScreen({ navigation, route }) {
     }
   };
 
-  // --- Modal Logic ---
-  const toggleCategory = (id) => {
-    setExpandedCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleItemSelection = (item) => {
-    setSelectedMentionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
-    });
-  };
-
-  const confirmMentions = () => {
-    let namesToAppend = [];
-
-    const findName = (id, nodes) => {
-      for (const cat of nodes) {
-        const foundItem = cat.items?.find((i) => i.id === id);
-        if (foundItem) return foundItem.title;
-
-        if (cat.children) {
-          const foundDeep = findName(id, cat.children);
-          if (foundDeep) return foundDeep;
-        }
-      }
-      return null;
-    };
-
-    Array.from(selectedMentionIds).forEach((id) => {
-      const name = findName(id, categoryTree);
-      if (name) namesToAppend.push(name);
-    });
-
-    let newText = inputText;
-    if (newText.trim().endsWith("@")) {
-      newText = newText.substring(0, newText.lastIndexOf("@"));
-    }
-
-    const appendString = namesToAppend.map((name) => `@${name} `).join(" ");
-    const prefix = newText.length > 0 && !newText.endsWith(" ") ? " " : "";
-    setInputText(newText + prefix + appendString + " ");
-
-    setPendingMentionIds((prev) => {
-      const next = new Set(prev);
-      selectedMentionIds.forEach((id) => next.add(id));
-      return next;
-    });
-
-    setIsMentionModalVisible(false);
-    setSelectedMentionIds(new Set());
-  };
+  // toggleCategory, toggleItemSelection, confirmMentions
+  // → 已提取到 useThoughtInput hook
 
   const handleSubmit = async () => {
     // Allow saving if content is empty but it's a migration/title update (for Thoughts)
@@ -1497,324 +1211,18 @@ export default function ThoughtsScreen({ navigation, route }) {
   );
 
   const renderThoughtOrPile = (item) => {
-    // --- 1. PILE RENDERING (Refined - Dynamic Messy Stack) ---
-    if (item.type === "pile") {
-      const count = item.child_count || 0;
-      // Calculate number of visual layers (0=no extra, 1-3=extra layers)
-      // Cap at 3 extra layers to avoid visual clutter, but enough to look "messy"
-      const layerCount = Math.min(Math.max(count, 0), 3);
-
-      // Deterministic seeds
-      const seed = (item.id || "")
-        .split("")
-        .reduce((acc, char) => acc + char.charCodeAt(0), 0);
-
-      return (
-        <TouchableOpacity
-          key={item.id}
-          activeOpacity={0.9}
-          style={{
-            marginBottom: 16,
-            marginTop: 8,
-            marginLeft: 6,
-            marginRight: 6,
-          }}
-          onPress={() => {
-            if (isSelectionMode) {
-              const newSet = new Set(selectedThoughtIds);
-              if (newSet.has(item.id)) newSet.delete(item.id);
-              else newSet.add(item.id);
-              setSelectedThoughtIds(newSet);
-              return;
-            }
-            navigation.push("ThoughtPile", { pile: item });
-          }}
-          onLongPress={() => {
-            if (isSelectionMode) return;
-            setIsSelectionMode(true);
-            const newSet = new Set();
-            newSet.add(item.id);
-            setSelectedThoughtIds(newSet);
-          }}
-        >
-          {/* Dynamic Background Stack Layers */}
-          {layerCount > 0 &&
-            Array.from({ length: layerCount }).map((_, index) => {
-              // Random rotation: -5 to +5 deg
-              // Use index+1 to ensure different from main card (0 deg)
-              const i = index + 1;
-              const rotate = ((seed + i * 13) % 11) - 5 + "deg";
-              const translateX = ((seed + i * 7) % 5) - 2;
-              const translateY = ((seed + i * 11) % 5) - 2;
-
-              return (
-                <View
-                  key={`stack-${index}`}
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    backgroundColor: "#FFF",
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: "rgba(0,0,0,0.06)",
-                    transform: [
-                      { rotate: rotate },
-                      { translateX: translateX },
-                      { translateY: translateY },
-                    ],
-                    // Layer Shadow
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.05,
-                    shadowRadius: 3,
-                    elevation: 2,
-                  }}
-                />
-              );
-            })}
-
-          {/* Main Card (Top Visual) */}
-          <View
-            style={{
-              backgroundColor: COLORS.card,
-              borderRadius: 24,
-              padding: 16,
-              borderWidth: 1,
-              borderColor: "rgba(0,0,0,0.03)",
-              // Main Shadow - Diffused editorial style
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.05,
-              shadowRadius: 16,
-              elevation: 4,
-            }}
-          >
-            {isSelectionMode && (
-              <View
-                style={{ position: "absolute", top: 8, right: 8, zIndex: 10 }}
-              >
-                <Ionicons
-                  name={
-                    selectedThoughtIds.has(item.id)
-                      ? "checkbox"
-                      : "square-outline"
-                  }
-                  size={24}
-                  color={
-                    selectedThoughtIds.has(item.id) ? COLORS.accent : "#CCC"
-                  }
-                />
-              </View>
-            )}
-
-            {/* Absolutely positioned Pin hanging off the edge */}
-            {item.is_pinned === 1 && (
-              <View
-                style={{ position: "absolute", top: -4, right: -4, zIndex: 10 }}
-              >
-                <PushPin />
-              </View>
-            )}
-
-            <View
-              style={{
-                flexDirection: "column",
-                alignItems: "flex-start",
-                marginBottom: 12,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 18,
-                  fontFamily: "NotoSerifSC_700Bold",
-                  color: COLORS.primaryText,
-                  lineHeight: 26,
-                  paddingRight: item.is_pinned === 1 ? 16 : 0,
-                }}
-              >
-                {item.title}
-              </Text>
-            </View>
-
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginTop: 8,
-              }}
-            >
-              {/* Icon moved to bottom left */}
-              <View
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
-                  backgroundColor: COLORS.accent + "15",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons name="layers" size={14} color={COLORS.accent} />
-              </View>
-
-              {count > 0 && (
-                <View
-                  style={{
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
-                    backgroundColor: "#F0F0F0",
-                    borderRadius: 8,
-                  }}
-                >
-                  <Text style={{ fontSize: 11, fontFamily: "NotoSansSC_400Regular", color: COLORS.secondaryText }}>
-                    {count} 项
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-        </TouchableOpacity>
-      );
-    }
-
-    // --- 2. REGULAR THOUGHT/DIARY RENDERING (Editorial Style) ---
-    let bgColor = "#FFFFFF"; // Unified White Background
-    let textPrimaryColor = "#1A1A1A";
-    let textSecondaryColor = "#4A4A4A";
-    let metaTextColor = COLORS.secondaryText;
-
     return (
-      <TouchableOpacity
+      <ThoughtCard
         key={item.id}
-        style={{
-          backgroundColor: bgColor,
-          borderRadius: 24, // Increased roundness
-          marginBottom: 16, // More breathing room
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.04, // Very soft diffused shadow
-          shadowRadius: 16,
-          elevation: 3,
-          borderWidth: 1,
-          borderColor: "rgba(0,0,0,0.02)",
-        }}
-        onPress={() => {
-          if (isSelectionMode) {
-            const newSet = new Set(selectedThoughtIds);
-            if (newSet.has(item.id)) newSet.delete(item.id);
-            else newSet.add(item.id);
-            setSelectedThoughtIds(newSet);
-            return;
-          }
-          startEditing(item);
-        }}
-        onLongPress={() => {
-          if (isSelectionMode) return;
-          setIsSelectionMode(true);
-          const newSet = new Set();
-          newSet.add(item.id);
-          setSelectedThoughtIds(newSet);
-        }}
-      >
-        {isSelectionMode && (
-          <View style={{ position: "absolute", top: 8, right: 8, zIndex: 10 }}>
-            <Ionicons
-              name={
-                selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"
-              }
-              size={24}
-              color={selectedThoughtIds.has(item.id) ? COLORS.accent : "#CCC"}
-            />
-          </View>
-        )}
-
-        {/* Absolutely positioned Pin */}
-        {item.is_pinned === 1 && (
-          <View
-            style={{ position: "absolute", top: 16, right: 16, zIndex: 10 }}
-          >
-            <PushPin />
-          </View>
-        )}
-
-        {item.images &&
-          Array.isArray(item.images) &&
-          item.images.length > 0 && (
-            <Image
-              source={{ uri: item.images[0] }}
-              style={{
-                width: "100%",
-                height: 140,
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
-                backgroundColor: "#F0F0F0",
-              }}
-              resizeMode="cover"
-            />
-          )}
-
-        <View style={{ padding: 16 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              marginBottom: 12,
-            }}
-          >
-            <Text
-              style={{
-                flex: 1,
-                fontSize: 18,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: textPrimaryColor,
-                lineHeight: 26,
-                letterSpacing: 0.2,
-                paddingRight: item.is_pinned === 1 ? 16 : 0,
-              }}
-            >
-              {item.title || "无题"}
-            </Text>
-          </View>
-
-          {item.content ? (
-            <Text
-              style={{
-                fontSize: 14,
-                fontFamily: "NotoSansSC_400Regular",
-                color: textSecondaryColor,
-                lineHeight: 22,
-                marginBottom: 14,
-              }}
-              numberOfLines={6}
-            >
-              {item.content}
-            </Text>
-          ) : null}
-
-          <View
-            style={{ flexDirection: "row", alignItems: "center", opacity: 0.7 }}
-          >
-            <Ionicons name="time-outline" size={12} color={metaTextColor} />
-            <Text
-              style={{
-                fontSize: 11,
-                fontFamily: "NotoSansSC_400Regular",
-                color: metaTextColor,
-                marginLeft: 6,
-                letterSpacing: 0.5,
-              }}
-            >
-              {item.date ||
-                new Date(item.created_at).toISOString().split("T")[0]}
-            </Text>
-          </View>
-        </View>
-      </TouchableOpacity>
+        item={item}
+        COLORS={COLORS}
+        isSelectionMode={isSelectionMode}
+        selectedThoughtIds={selectedThoughtIds}
+        setSelectedThoughtIds={setSelectedThoughtIds}
+        setIsSelectionMode={setIsSelectionMode}
+        startEditing={startEditing}
+        navigation={navigation}
+      />
     );
   };
 
@@ -2256,708 +1664,41 @@ export default function ThoughtsScreen({ navigation, route }) {
         )}
       </View>
 
-      {/* --- Modals for Plans --- */}
-      <ActionDetailModal
-        visible={isHabitDetailVisible}
-        onClose={() => {
-          setIsHabitDetailVisible(false);
-          setSelectedPlan(null);
-          scheduleData.onRefresh?.();
-        }}
-        habit={selectedPlan}
-        linkedItems={selectedPlanItems}
-        onUpdateItems={async (newItems) => {
-          setSelectedPlanItems(newItems);
-          if (selectedPlan) {
-            const currentIds = selectedPlanItems.map((i) => i.id);
-            for (const item of newItems) {
-              if (!currentIds.includes(item.id)) {
-                await linkHabitToItem(selectedPlan.id, item.id);
-              }
-            }
-            const refreshed = await getHabitLinkedItems(selectedPlan.id);
-            setSelectedPlanItems(refreshed);
-          }
-        }}
-        onUpdate={() => {
-          scheduleData.onRefresh?.();
-          if (selectedPlan) {
-            getHabitLinkedItems(selectedPlan.id).then((items) =>
-              setSelectedPlanItems(items),
-            );
-          }
-        }}
-      />
-
-      {/* Create Habit Modal - 创建行动模态框 */}
-      <ActionDetailModal
-        visible={isHabitCreateModalVisible}
-        onClose={() => {
-          setIsHabitCreateModalVisible(false);
-          setParentPlanId(null);
-        }}
-        isCreateMode={true}
-        parentPlan={plans.find((p) => p.id === parentPlanId)}
-        onCreate={handleCreateHabitSubmit}
-        onUpdate={scheduleData.onRefresh}
-      />
-
-      <VisionDetailModal
-        visible={isVisionDetailVisible}
-        onClose={() => {
-          setIsVisionDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        plan={selectedPlan}
-        onProjectPress={(proj) => {
-          setSelectedPlan(null);
-          setTimeout(() => setSelectedProject(proj), 100);
-        }}
-      />
-
-      <PlanDetailModal
-        visible={isPlanDetailVisible}
-        onClose={() => {
-          setIsPlanDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        plan={selectedPlan}
-      />
-
-      <ProjectDetailModal
-        visible={!!selectedProject}
-        onClose={() => {
-          setSelectedProject(null);
-          loadPlans();
-        }}
-        project={selectedProject}
-        onOpenHabit={(habit) => {
-          // 先关闭当前 Modal，然后打开 ActionDetailModal
-          setSelectedProject(null);
-          setTimeout(() => {
-            setSelectedPlan(habit);
-            setIsHabitDetailVisible(true);
-          }, 100);
-        }}
-      />
-
-      {/* Move Modal */}
-      <MoveThoughtModal
-        visible={isMoveModalVisible}
-        onClose={() => setMoveModalVisible(false)}
-        onMove={async (targetPileId) => {
-          try {
-            const idsToMove = [];
-            let hasDiary = false;
-            for (const id of Array.from(selectedThoughtIds)) {
-              const item = thoughts.find((t) => t.id === id);
-              if (item && item.type === "diary") {
-                hasDiary = true;
-              } else {
-                idsToMove.push(id);
-              }
-            }
-
-            if (idsToMove.length > 0) {
-              await updateThoughtsParent(idsToMove, targetPileId);
-            }
-
-            setMoveModalVisible(false);
-            setIsSelectionMode(false);
-            setSelectedThoughtIds(new Set());
-            loadThoughts();
-
-            if (hasDiary) {
-              Alert.alert("部分移动成功", "日记暂不支持移动，仅移动了想法。");
-            } else {
-              Alert.alert("移动成功", "也就是换个地方待着呗~");
-            }
-          } catch (e) {
-            console.error("Move failed:", e);
-            Alert.alert("移动失败", "出了点小问题，再试一次？");
-          }
-        }}
+      <ThoughtsModals
+        isHabitDetailVisible={isHabitDetailVisible}
+        setIsHabitDetailVisible={setIsHabitDetailVisible}
+        selectedPlan={selectedPlan}
+        setSelectedPlan={setSelectedPlan}
+        selectedPlanItems={selectedPlanItems}
+        setSelectedPlanItems={setSelectedPlanItems}
+        scheduleData={scheduleData}
+        isHabitCreateModalVisible={isHabitCreateModalVisible}
+        setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
+        parentPlanId={parentPlanId}
+        setParentPlanId={setParentPlanId}
+        plans={plans}
+        handleCreateHabitSubmit={handleCreateHabitSubmit}
+        isVisionDetailVisible={isVisionDetailVisible}
+        setIsVisionDetailVisible={setIsVisionDetailVisible}
+        loadPlans={loadPlans}
+        isPlanDetailVisible={isPlanDetailVisible}
+        setIsPlanDetailVisible={setIsPlanDetailVisible}
+        selectedProject={selectedProject}
+        setSelectedProject={setSelectedProject}
+        isMoveModalVisible={isMoveModalVisible}
+        setMoveModalVisible={setMoveModalVisible}
+        selectedThoughtIds={selectedThoughtIds}
+        setSelectedThoughtIds={setSelectedThoughtIds}
+        thoughts={thoughts}
+        setIsSelectionMode={setIsSelectionMode}
+        loadThoughts={loadThoughts}
         currentPileId={route.params?.pile?.id || null}
         excludeIds={Array.from(selectedThoughtIds)}
-      />
-      {/* Search Overlay */}
-      <SearchOverlay
-        visible={searchVisible}
-        onClose={() => setSearchVisible(false)}
-        data={thoughts}
-        filterFn={(item, query) => {
-          const q = query.toLowerCase();
-          return (
-            item.title?.toLowerCase().includes(q) ||
-            item.content?.toLowerCase().includes(q)
-          );
-        }}
-        renderItem={({ item }) => renderThoughtOrPile(item)}
-        placeholder="搜索想法..."
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        columnWrapperStyle={{
-          justifyContent: "space-between",
-          paddingHorizontal: 8,
-        }}
+        searchVisible={searchVisible}
+        setSearchVisible={setSearchVisible}
+        renderThoughtOrPile={renderThoughtOrPile}
       />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.background,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 0,
-    paddingBottom: 0,
-    backgroundColor: DEFAULT_COLORS.background,
-    zIndex: 10,
-  },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingTop: 0,
-    marginBottom: 0,
-  },
-  tabContainer: {
-    flexDirection: "row",
-    marginHorizontal: 20, // Added to match HomeScreen
-    backgroundColor: DEFAULT_COLORS.inputBg, // Adapted to DEFAULT_COLORS
-    borderRadius: 12,
-    padding: 4,
-  },
-  tabBtn: {
-    flex: 1,
-    justifyContent: "center", // Added
-    paddingVertical: 6, // 8 -> 6
-    alignItems: "center",
-    borderRadius: 10,
-  },
-  tabBtnActive: {
-    backgroundColor: DEFAULT_COLORS.card,
-    ...SHADOW,
-    shadowOpacity: 0.1,
-  },
-  tabText: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  tabTextActive: {
-    color: DEFAULT_COLORS.primaryText,
-  },
-  headerTitle: {
-    fontSize: 28,
-    color: DEFAULT_COLORS.primaryText,
-    letterSpacing: 0.5,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-    marginTop: 4,
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 150,
-  },
-  emptyContainer: {
-    alignItems: "center",
-    marginTop: 100,
-    opacity: 0.6,
-  },
-  emptyText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-
-  // Timeline Structure
-  timelineItem: {
-    flexDirection: "row",
-    marginBottom: 25,
-  },
-  timelineLeft: {
-    width: 50,
-    alignItems: "center",
-    marginRight: 10, // Reduced from 15
-  },
-  dateBubble: {
-    width: 46,
-    height: 54,
-    borderRadius: 12,
-    backgroundColor: DEFAULT_COLORS.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: DEFAULT_COLORS.line,
-    marginBottom: 8,
-  },
-  dateDay: {
-    fontSize: 20,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  dateMonth: {
-    fontSize: 11,
-    color: DEFAULT_COLORS.secondaryText,
-    marginTop: -2,
-  },
-  line: {
-    width: 2,
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.line,
-    borderRadius: 1,
-  },
-
-  // Card
-  cardContainer: {
-    flex: 1,
-  },
-  card: {
-    backgroundColor: DEFAULT_COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 10, // Spacing between cards
-    ...SHADOW,
-    shadowOpacity: 0.05, // Softer shadow for cards
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  moreBtn: {
-    padding: 4,
-    marginRight: -4, // Touch alignment
-  },
-  diaryText: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-    lineHeight: 22,
-  },
-  mentionLink: {
-    color: DEFAULT_COLORS.accent,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  timestamp: {
-    fontSize: 11,
-    color: "#C7C7CC", // Very light grey for non-intrusive timestamp
-    marginTop: 8,
-    alignSelf: "flex-end",
-  },
-
-  // Diary Images
-  diaryImagesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 10,
-  },
-  diaryImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 8,
-    marginRight: 8,
-    marginBottom: 8,
-    backgroundColor: "#F2F2F7",
-  },
-
-  // Mention Thumbnails
-  mentionImages: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F9F9F9",
-  },
-  mentionThumbContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginRight: 8,
-    marginBottom: 5,
-    backgroundColor: "#F5F7FA", // Matches background
-    borderRadius: 20,
-    paddingRight: 10,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: "#EFEFEF",
-  },
-  miniThumb: {
-    width: 24, // Smaller thumbnails
-    height: 24,
-    borderRadius: 12,
-    marginBottom: 2,
-    borderWidth: 1,
-    borderColor: "#FFF",
-  },
-  miniThumbText: {
-    fontSize: 10, // Tiny label
-    color: DEFAULT_COLORS.secondaryText,
-    marginLeft: 6,
-    maxWidth: 60,
-  },
-
-  // Input Area
-  inputWrapper: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "rgba(255,255,255,0.95)", // Glassy-ish
-    borderTopWidth: 1,
-    borderTopColor: "#E5E5EA",
-    paddingBottom: 0,
-  },
-  imagePreviewContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  previewImageWrapper: {
-    marginRight: 12,
-  },
-  previewImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
-  },
-  removeImageBtn: {
-    position: "absolute",
-    top: -6,
-    right: -6,
-    backgroundColor: DEFAULT_COLORS.delete,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#FFF",
-  },
-
-  inputContainer: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    alignItems: "flex-end", // Align bottom for multiline growth
-    marginBottom: 10, // Safe buffer
-  },
-  imageBtn: {
-    padding: 8,
-    marginBottom: 2, // Align with input text
-  },
-  cancelEditBtn: {
-    padding: 8,
-    marginBottom: 2,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.inputBg,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 16,
-    maxHeight: 120,
-    marginHorizontal: 8,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  inputEditing: {
-    backgroundColor: "#FFF8E1", // Subtle yellow tint for edit mode
-    borderWidth: 1,
-    borderColor: DEFAULT_COLORS.edit,
-  },
-  sendBtn: {
-    backgroundColor: DEFAULT_COLORS.accent,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sendBtnDisabled: {
-    backgroundColor: "#D1D1D6",
-  },
-
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)", // Darker dim for premium feel
-    backgroundColor: "rgba(0,0,0,0.4)", // Darker dim for premium feel
-    justifyContent: "flex-end",
-  },
-
-  // Thought Card Styles
-  thoughtCard: {
-    backgroundColor: DEFAULT_COLORS.card,
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 12,
-    ...SHADOW,
-  },
-  thoughtHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  thoughtTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-    marginBottom: 4,
-    flex: 1,
-  },
-  thoughtDate: {
-    fontSize: 12,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  thoughtPreview: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.primaryText,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  thoughtPreviewPlaceholder: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-    fontStyle: "italic",
-    marginBottom: 12,
-  },
-  thoughtFooter: {
-    flexDirection: "row",
-    justifyContent: "flex-start",
-  },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  statusText: {
-    fontSize: 11,
-  },
-
-  // --- Diary Add Modal Styles ---
-  modalInputContainer: {
-    height: "90%", // High sheet
-    backgroundColor: DEFAULT_COLORS.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingBottom: 0, // No extra padding at bottom
-    overflow: "hidden", // Clip corners
-    ...SHADOW,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between", // Spread Cancel/Send
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-    backgroundColor: DEFAULT_COLORS.card, // Header bg
-    zIndex: 10,
-  },
-  modalCancelText: {
-    fontSize: 16,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  modalTitle: {
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  modalSendText: {
-    fontSize: 16,
-    color: DEFAULT_COLORS.accent, // Active color
-  },
-  modalInput: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 5,
-    paddingBottom: 80, // Add padding to avoid content being hidden by absolute toolbar
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-    textAlignVertical: "top",
-    lineHeight: 26,
-  },
-  modalImagePreview: {
-    maxHeight: 100,
-    paddingHorizontal: 16,
-    marginBottom: 60, // Lift above toolbar
-  },
-  modalToolBtn: {
-    padding: 8,
-    marginRight: 10,
-  },
-
-  // Keep existing modal styles just in case for Mention modal
-  modalContainer: {
-    width: "100%",
-    height: "80%", // Taller modal
-    backgroundColor: "#FFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: "hidden",
-  },
-  modalHeader: {
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  modalTitle: {
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  modalCloseText: {
-    color: DEFAULT_COLORS.secondaryText,
-    fontSize: 16,
-  },
-  modalConfirmText: {
-    color: DEFAULT_COLORS.accent,
-    fontSize: 16,
-  },
-  modalContent: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.background,
-  },
-
-  // Plan Styles
-  planSection: {
-    backgroundColor: "#FFF",
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
-    padding: 16,
-    ...SHADOW,
-  },
-  planSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-    borderBottomWidth: 0, // Remove divider for cleaner look
-    paddingBottom: 0, // Reduce padding
-  },
-  planSectionTitle: {
-    flex: 1,
-    fontSize: 16,
-    color: "#333",
-    marginLeft: 8,
-  },
-  planItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F9F9F9",
-  },
-  planStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 10,
-  },
-  planItemTitle: {
-    fontSize: 15,
-    color: "#333",
-    flex: 1,
-  },
-  emptyTextSmall: {
-    color: "#999",
-    fontSize: 13,
-    fontStyle: "italic",
-    textAlign: "center",
-    marginTop: 8,
-  },
-
-  // Tree/List Items
-  categoryHeader: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    backgroundColor: "#FFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#F5F5F5",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 10, // Separation for root categories
-  },
-  categoryTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F9F9F9",
-    backgroundColor: "#FFF",
-  },
-  itemRowSelected: {
-    backgroundColor: DEFAULT_COLORS.accentBg,
-  },
-  itemCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: "#C7C7CC",
-    marginRight: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  itemCheckSelected: {
-    backgroundColor: DEFAULT_COLORS.accent,
-    borderColor: DEFAULT_COLORS.accent,
-    borderWidth: 0,
-  },
-  itemThumb: {
-    width: 36,
-    height: 36,
-    borderRadius: 6,
-    marginRight: 12,
-    backgroundColor: "#F2F2F7",
-  },
-  subCategoryTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-  },
-
-  // Image Viewer Modal Styles
-  imageViewOverlay: {
-    flex: 1,
-    backgroundColor: "#000",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  imageViewCloseBtn: {
-    position: "absolute",
-    top: 40,
-    right: 20,
-    zIndex: 10,
-    padding: 10,
-  },
-  createfullScreenImage: {
-    width: width,
-    height: height,
-  },
-});

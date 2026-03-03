@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet, PanResponder, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 
 const CALENDAR_WIDTH = 288; // 日历网格宽度
 
@@ -256,6 +257,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                 onPress={onClose}
                 style={styles.overlay}
             >
+                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
                 <TouchableOpacity activeOpacity={1} onPress={e => e.stopPropagation()}>
                     <View style={styles.container}>
                         {title && <Text style={styles.title}>{title}</Text>}
@@ -310,7 +312,7 @@ const styles = StyleSheet.create({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: 'rgba(0,0,0,0.15)',
     },
     container: {
         width: 320,

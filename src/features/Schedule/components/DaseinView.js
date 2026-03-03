@@ -17,10 +17,10 @@
  * 视觉风格：浅色毛玻璃（Light Glassmorphism）
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity, ScrollView,
-    RefreshControl, Platform
+    RefreshControl, Platform, Dimensions, PanResponder, Animated, Easing
 } from 'react-native';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,11 +28,17 @@ import Svg, { Circle } from 'react-native-svg';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-    getAllThoughts,
+    getThoughtsLinkedToPlans,
+    getMostActivePile,
     getTodayFocusStatsGlobal,
+    getTodayFocusSessionsWithPlan,
     getStandaloneProjects,
     getUnlinkedHabits,
+    getDiaries,
+    saveDiaryToThoughtsPile,
+    getTodayDiaryFromPile,
 } from '@shared/database';
+import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { calculateStreak } from '../utils';
 import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
@@ -78,42 +84,205 @@ const ProgressRing = ({ size = 32, strokeWidth = 3, progress = 0, color = '#007A
 };
 
 // =============================================
-// 迷你周历条组件
+// 迷你周历条组件（支持左右滑动切换周）
 // =============================================
-const WeekStrip = () => {
-    const weekData = useMemo(() => {
+const STRIP_WIDTH = Dimensions.get('window').width - 32; // scroll padding
+
+const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScrollLock }) => {
+    const getWeekDays = useCallback((offset) => {
         const today = new Date();
-        const dayOfWeek = today.getDay(); // 0=Sun
+        const dayOfWeek = today.getDay();
         const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
         const days = [];
         const labels = ['一', '二', '三', '四', '五', '六', '日'];
 
         for (let i = 0; i < 7; i++) {
             const d = new Date(today);
-            d.setDate(today.getDate() + mondayOffset + i);
+            d.setDate(today.getDate() + mondayOffset + (offset * 7) + i);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
             days.push({
                 label: labels[i],
                 date: d.getDate(),
+                fullDate: `${y}-${m}-${dd}`,
                 isToday: d.toDateString() === today.toDateString(),
             });
         }
         return days;
     }, []);
 
-    return (
-        <View style={styles.weekStrip}>
-            {weekData.map((d, i) => (
-                <View key={i} style={styles.weekDay}>
-                    <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday]}>
-                        {d.label}
+    const weekData = useMemo(() => getWeekDays(weekOffset), [weekOffset, getWeekDays]);
+
+    const slideAnim = useRef(new Animated.Value(0)).current;
+    const opacityAnim = useRef(new Animated.Value(1)).current;
+    const scaleAnim = useRef(new Animated.Value(1)).current;
+    const isSwiping = useRef(false);
+    const weekOffsetRef = useRef(weekOffset);
+    weekOffsetRef.current = weekOffset;
+
+    const onWeekChangeRef = useRef(onWeekChange);
+    onWeekChangeRef.current = onWeekChange;
+
+    // Derived: opacity & scale follow drag progress
+    const dragProgress = slideAnim.interpolate({
+        inputRange: [-STRIP_WIDTH, 0, STRIP_WIDTH],
+        outputRange: [0.3, 1, 0.3],
+        extrapolate: 'clamp',
+    });
+    const dragScale = slideAnim.interpolate({
+        inputRange: [-STRIP_WIDTH, 0, STRIP_WIDTH],
+        outputRange: [0.92, 1, 0.92],
+        extrapolate: 'clamp',
+    });
+
+    const animateOut = (toX, cb) => {
+        Animated.parallel([
+            Animated.timing(slideAnim, {
+                toValue: toX,
+                duration: 200,
+                easing: Easing.in(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(opacityAnim, {
+                toValue: 0,
+                duration: 200,
+                useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+                toValue: 0.88,
+                duration: 200,
+                useNativeDriver: true,
+            }),
+        ]).start(cb);
+    };
+
+    const animateIn = (fromX) => {
+        slideAnim.setValue(fromX);
+        opacityAnim.setValue(0);
+        scaleAnim.setValue(0.88);
+        Animated.parallel([
+            Animated.timing(slideAnim, {
+                toValue: 0,
+                duration: 250,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(opacityAnim, {
+                toValue: 1,
+                duration: 250,
+                useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+                toValue: 1,
+                duration: 250,
+                useNativeDriver: true,
+            }),
+        ]).start();
+    };
+
+    const panResponder = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+            onStartShouldSetPanResponderCapture: () => false,
+            onMoveShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponderCapture: (_, gs) => Math.abs(gs.dx) > 5,
+            onPanResponderTerminationRequest: () => false,
+            onShouldBlockNativeResponder: () => true,
+            onPanResponderGrant: () => {
+                isSwiping.current = false;
+                onScrollLock?.(true);
+            },
+            onPanResponderMove: (_, gs) => {
+                if (!isSwiping.current && Math.abs(gs.dx) > 5) {
+                    isSwiping.current = true;
+                }
+                if (isSwiping.current) {
+                    slideAnim.setValue(gs.dx);
+                    // Opacity & scale follow drag (smooth)
+                    const progress = Math.min(Math.abs(gs.dx) / STRIP_WIDTH, 1);
+                    opacityAnim.setValue(1 - progress * 0.7);
+                    scaleAnim.setValue(1 - progress * 0.12);
+                }
+            },
+            onPanResponderRelease: (_, gs) => {
+                if (!isSwiping.current) return;
+                isSwiping.current = false;
+
+                const currentOffset = weekOffsetRef.current;
+                const threshold = STRIP_WIDTH * 0.2;
+                if (gs.dx > threshold || (gs.dx > 30 && gs.vx > 0.3)) {
+                    // Swipe right → previous week
+                    animateOut(STRIP_WIDTH, () => {
+                        onWeekChangeRef.current?.(currentOffset - 1);
+                        animateIn(-STRIP_WIDTH * 0.4);
+                    });
+                } else if (gs.dx < -threshold || (gs.dx < -30 && gs.vx < -0.3)) {
+                    // Swipe left → next week
+                    animateOut(-STRIP_WIDTH, () => {
+                        onWeekChangeRef.current?.(currentOffset + 1);
+                        animateIn(STRIP_WIDTH * 0.4);
+                    });
+                } else {
+                    // Snap back
+                    Animated.parallel([
+                        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, bounciness: 6 }),
+                        Animated.timing(opacityAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+                        Animated.timing(scaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+                    ]).start();
+                }
+                onScrollLock?.(false);
+            },
+            onPanResponderTerminate: () => {
+                isSwiping.current = false;
+                onScrollLock?.(false);
+                Animated.parallel([
+                    Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true }),
+                    Animated.timing(opacityAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+                    Animated.timing(scaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+                ]).start();
+            },
+        })
+    ).current;
+
+    const renderDay = useCallback((d, i) => {
+        const isSelected = d.fullDate === selectedDate;
+        return (
+            <TouchableOpacity key={d.fullDate} style={styles.weekDay} onPress={() => onSelectDate?.(d.fullDate)} activeOpacity={0.6}>
+                <Text style={[styles.weekLabel, (d.isToday || isSelected) && styles.weekLabelToday]}>
+                    {d.label}
+                </Text>
+                <View style={[
+                    styles.weekDateCircle,
+                    d.isToday && styles.weekDateCircleToday,
+                    isSelected && !d.isToday && { backgroundColor: '#6366F120', borderWidth: 1.5, borderColor: '#6366F1' },
+                ]}>
+                    <Text style={[
+                        styles.weekDate,
+                        d.isToday && styles.weekDateToday,
+                        isSelected && !d.isToday && { color: '#6366F1', fontWeight: '700' },
+                    ]}>
+                        {d.date}
                     </Text>
-                    <View style={[styles.weekDateCircle, d.isToday && styles.weekDateCircleToday]}>
-                        <Text style={[styles.weekDate, d.isToday && styles.weekDateToday]}>
-                            {d.date}
-                        </Text>
-                    </View>
                 </View>
-            ))}
+            </TouchableOpacity>
+        );
+    }, [selectedDate, onSelectDate]);
+
+    return (
+        <View style={{ overflow: 'hidden' }} {...panResponder.panHandlers}>
+            <Animated.View style={[
+                styles.weekStrip,
+                {
+                    transform: [
+                        { translateX: slideAnim },
+                        { scale: scaleAnim },
+                    ],
+                    opacity: opacityAnim,
+                },
+            ]}>
+                {weekData.map(renderDay)}
+            </Animated.View>
         </View>
     );
 };
@@ -130,11 +299,16 @@ const DaseinView = ({
     onOpenPlanDetail,
     onOpenCreateHabit,
     onCheckIn,
+    onSwitchToAction,
     navigation,
     COLORS,
 }) => {
-    const [recentThoughts, setRecentThoughts] = useState([]);
+    const [linkedThoughts, setLinkedThoughts] = useState([]);
+    const [activePile, setActivePile] = useState(null);
     const [focusMinutes, setFocusMinutes] = useState(0);
+    const [focusCount, setFocusCount] = useState(0);
+    const [todayFocusSessions, setTodayFocusSessions] = useState([]);
+    const [todayDiary, setTodayDiary] = useState(null);
 
     // ---- 专注计时器状态 ----
     const [showFocusTimer, setShowFocusTimer] = useState(false);
@@ -142,38 +316,133 @@ const DaseinView = ({
     // ---- 独立数据（来自 HierarchyView）----
     const [standaloneProjects, setStandaloneProjects] = useState([]);
     const [standaloneHabits, setStandaloneHabits] = useState([]);
+    const [selectedGroupTab, setSelectedGroupTab] = useState(0);
+    const pagerRef = useRef(null);
+    const { width: screenWidth } = Dimensions.get('window');
+    const contentWidth = screenWidth - 48;
 
     // Today
     const today = useMemo(() => new Date(), []);
     const todayStr = useMemo(() => today.toISOString().split('T')[0], [today]);
-    const isCheckedToday = useCallback((id) => habitLogs[id]?.has(todayStr) || false, [habitLogs, todayStr]);
 
-    // 日期格式化
+    // ---- 选中日期 ----
+    const [selectedDate, setSelectedDate] = useState(todayStr);
+    const [weekOffset, setWeekOffset] = useState(0);
+    const [scrollEnabled, setScrollEnabled] = useState(true);
+    const isSelectedToday = selectedDate === todayStr;
+
+    const isCheckedOnDate = useCallback((id, dateStr) => habitLogs[id]?.has(dateStr) || false, [habitLogs]);
+    const isCheckedToday = useCallback((id) => isCheckedOnDate(id, todayStr), [isCheckedOnDate, todayStr]);
+
+    // 日期格式化（基于选中日期）
     const dateHeader = useMemo(() => {
+        const d = new Date(selectedDate + 'T00:00:00');
         const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-        const m = today.getMonth() + 1;
-        const d = today.getDate();
-        const w = weekdays[today.getDay()];
-        return { day: d, weekday: `星期${w}`, month: `${m}月` };
-    }, [today]);
+        const m = d.getMonth() + 1;
+        const day = d.getDate();
+        const w = weekdays[d.getDay()];
+        return { day, weekday: `星期${w}`, month: `${m}月` };
+    }, [selectedDate]);
 
     // 加载最近想法
-    const loadRecentThoughts = useCallback(async () => {
+    const loadLinkedThoughts = useCallback(async () => {
         try {
-            const all = await getAllThoughts();
-            setRecentThoughts(all.slice(0, 5));
+            const groups = await getThoughtsLinkedToPlans();
+            setLinkedThoughts(groups);
         } catch (e) {
-            console.error('加载想法失败:', e);
+            console.error('加载关联想法失败:', e);
         }
     }, []);
 
-    // 加载今日专注时间
+    const loadActivePile = useCallback(async () => {
+        try {
+            const pile = await getMostActivePile();
+            setActivePile(pile);
+        } catch (e) {
+            console.error('加载活跃想法堆失败:', e);
+        }
+    }, []);
+
+    // 加载选中日期日记
+    const loadSelectedDiary = useCallback(async () => {
+        try {
+            const pileDiary = await getTodayDiaryFromPile(selectedDate);
+            if (pileDiary) {
+                setTodayDiary(pileDiary);
+                return;
+            }
+            const all = await getDiaries();
+            const diary = all.find(d => d.date === selectedDate);
+            setTodayDiary(diary || null);
+        } catch (e) {
+            console.error('加载日记失败:', e);
+        }
+    }, [selectedDate]);
+
+    // 选中日期变化时重新加载日记
+    useEffect(() => {
+        loadSelectedDiary();
+    }, [selectedDate]);
+
+    // 计算选中日期的行动列表
+    const selectedActions = useMemo(() => {
+        const selDate = new Date(selectedDate + 'T00:00:00');
+        const selJsDay = selDate.getDay();
+
+        return unifiedActions.filter(h => {
+            const freqType = h.frequency_type || 'daily';
+            if (freqType === 'one_time') {
+                if (!h.start_date) return false;
+                return h.start_date.split('T')[0] === selectedDate;
+            }
+            if (freqType === 'daily') return true;
+            if (freqType === 'weekly') {
+                if (!h.frequency_value) return true;
+                return h.frequency_value.split(',').includes(String(selJsDay));
+            }
+            if (freqType === 'interval') {
+                if (!h.frequency_value) return true;
+                const interval = parseInt(h.frequency_value);
+                if (isNaN(interval) || interval <= 0) return true;
+                const startD = h.start_date ? new Date(h.start_date) : new Date(h.created_at);
+                startD.setHours(0, 0, 0, 0);
+                const diffTime = selDate.getTime() - startD.getTime();
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                if (diffDays < 0) return false;
+                return diffDays % interval === 0;
+            }
+            return true;
+        }).map(h => ({
+            ...h,
+            _isChecked: isCheckedOnDate(h.id, selectedDate),
+        }));
+    }, [unifiedActions, selectedDate, isCheckedOnDate]);
+
+    // 聚合所有打卡日志为热力图数据
+    const allCheckInLogs = useMemo(() => {
+        const logs = [];
+        Object.values(habitLogs).forEach(dateSet => {
+            if (dateSet && dateSet.forEach) {
+                dateSet.forEach(dateStr => {
+                    logs.push({ date: dateStr });
+                });
+            }
+        });
+        return logs;
+    }, [habitLogs]);
+
+    // 加载今日专注时间 + 明细
     const loadFocusStats = useCallback(async () => {
         try {
             const stats = await getTodayFocusStatsGlobal();
             setFocusMinutes(stats.totalMinutes);
+            setFocusCount(stats.count);
+            const sessions = await getTodayFocusSessionsWithPlan();
+            setTodayFocusSessions(sessions);
         } catch (e) {
             setFocusMinutes(0);
+            setFocusCount(0);
+            setTodayFocusSessions([]);
         }
     }, []);
 
@@ -190,17 +459,21 @@ const DaseinView = ({
     }, []);
 
     useEffect(() => {
-        loadRecentThoughts();
+        loadLinkedThoughts();
+        loadActivePile();
         loadFocusStats();
         loadStandalone();
+        loadSelectedDiary();
     }, [plans]);
 
     const handleFullRefresh = useCallback(async () => {
         await onRefresh?.();
-        await loadRecentThoughts();
+        await loadLinkedThoughts();
+        await loadActivePile();
         await loadFocusStats();
         await loadStandalone();
-    }, [onRefresh, loadRecentThoughts, loadFocusStats, loadStandalone]);
+        await loadSelectedDiary();
+    }, [onRefresh, loadLinkedThoughts, loadActivePile, loadFocusStats, loadStandalone, loadSelectedDiary]);
 
     // =============================================
     // 数据计算
@@ -346,7 +619,7 @@ const DaseinView = ({
                 <TouchableOpacity
                     onPress={(e) => {
                         e.stopPropagation();
-                        onCheckIn(action.id, todayStr);
+                        onCheckIn(action.id, selectedDate);
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     style={styles.checkHit}
@@ -364,52 +637,7 @@ const DaseinView = ({
     // =============================================
     // 渲染：想法行
     // =============================================
-    const renderThought = (thought, index) => {
-        const preview = thought.content
-            ? thought.content.replace(/[#*\n]/g, ' ').trim().slice(0, 50)
-            : '';
-        // 格式化时间
-        const timeAgo = (() => {
-            if (!thought.created_at) return '';
-            const d = new Date(thought.created_at);
-            const now = new Date();
-            const diffMs = now - d;
-            const diffMins = Math.floor(diffMs / 60000);
-            if (diffMins < 60) return `${diffMins}分钟前`;
-            const diffHours = Math.floor(diffMins / 60);
-            if (diffHours < 24) return `${diffHours}小时前`;
-            const diffDays = Math.floor(diffHours / 24);
-            if (diffDays < 7) return `${diffDays}天前`;
-            return `${d.getMonth() + 1}/${d.getDate()}`;
-        })();
-
-        return (
-            <TouchableOpacity
-                key={thought.id}
-                style={[styles.thoughtRow, index < recentThoughts.length - 1 && styles.rowBorder]}
-                onPress={() => {
-                    navigation?.navigate('BioDetail', {
-                        bioItem: thought,
-                        onSave: async () => { loadRecentThoughts(); },
-                    });
-                }}
-                activeOpacity={0.6}
-            >
-                <View style={styles.thoughtDot}>
-                    <Ionicons name="bulb" size={12} color="#F59E0B" />
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={styles.thoughtTitle} numberOfLines={1}>{thought.title}</Text>
-                        {timeAgo ? <Text style={styles.thoughtTime}>{timeAgo}</Text> : null}
-                    </View>
-                    {preview ? (
-                        <Text style={styles.thoughtSub} numberOfLines={1}>{preview}</Text>
-                    ) : null}
-                </View>
-            </TouchableOpacity>
-        );
-    };
+    // (renderThought removed — replaced by inline rendering in 涌现 section)
 
     // =============================================
     // 渲染：目标卡片（来自 HierarchyView，带进度环 + 详情）
@@ -546,31 +774,123 @@ const DaseinView = ({
                 contentContainerStyle={styles.scroll}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleFullRefresh} />}
                 showsVerticalScrollIndicator={false}
+                scrollEnabled={scrollEnabled}
             >
                 {/* ====== 日期头 + 番茄钟入口 ====== */}
                 <View style={styles.dateBlock}>
-                    <View style={styles.dateLeft}>
+                    <TouchableOpacity style={styles.dateLeft} activeOpacity={0.6} onPress={() => onSwitchToAction?.()}>
                         <Text style={styles.dateDay}>{dateHeader.day}</Text>
                         <View style={styles.dateMeta}>
                             <Text style={styles.dateWeekday}>{dateHeader.weekday}</Text>
                             <Text style={styles.dateMonth}>{dateHeader.month}</Text>
                         </View>
-                    </View>
-                    {/* 番茄钟入口 */}
+                        <Ionicons name="calendar-outline" size={16} color="#9CA3AF" style={{ marginLeft: 6, marginTop: 2 }} />
+                    </TouchableOpacity>
                     <TouchableOpacity
-                        style={styles.timerPill}
                         onPress={handleStartFocus}
-                        activeOpacity={0.65}
+                        activeOpacity={0.7}
+                        style={styles.focusEntry}
                     >
-                        <Ionicons name="timer-outline" size={16} color="#6366F1" />
-                        <Text style={styles.timerPillText}>{focusDisplay}</Text>
+                        <View style={styles.focusEntryPlayDot}>
+                            <Ionicons name="play" size={9} color="#FFF" style={{ marginLeft: 1 }} />
+                        </View>
+                        <Text style={styles.focusEntryLabel}>今日专注</Text>
+                        <View style={styles.focusEntryDivider} />
+                        <Text style={styles.focusEntryTime}>{focusDisplay}</Text>
                     </TouchableOpacity>
                 </View>
 
                 {/* ====== 迷你周历条 ====== */}
-                <WeekStrip />
+                <WeekStrip selectedDate={selectedDate} onSelectDate={setSelectedDate} weekOffset={weekOffset} onWeekChange={setWeekOffset} onScrollLock={(locked) => setScrollEnabled(!locked)} />
 
+                {/* ====== 今日行动 ====== */}
+                <TouchableOpacity activeOpacity={0.7} onPress={() => onSwitchToAction?.()}>
+                    <View style={{ marginBottom: 12 }}>
+                        {selectedActions.length > 0 ? (
+                            selectedActions.map((a) => renderAction(a))
+                        ) : (
+                            <View style={styles.empty}>
+                                <Ionicons name="sunny-outline" size={24} color="#C7C7CC" />
+                                <Text style={styles.emptyText}>今日无事，好好休息</Text>
+                            </View>
+                        )}
+                    </View>
+                </TouchableOpacity>
 
+                {/* ====== 投入轨迹 + 今日日记 (并排) ====== */}
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16, alignItems: 'stretch' }}>
+                    <GlassCard style={{ flex: 1, marginBottom: 0 }}>
+                        <View style={{ paddingVertical: 4 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                                <View style={{ width: 16, height: 16, borderRadius: 5, backgroundColor: '#FF9500', alignItems: 'center', justifyContent: 'center', marginRight: 5 }}>
+                                    <Ionicons name="flame" size={9} color="#FFF" />
+                                </View>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#4B5563', letterSpacing: 0.3 }}>{dateHeader.month}轨迹</Text>
+                            </View>
+                            {(() => {
+                                const now = new Date();
+                                const year = now.getFullYear();
+                                const month = now.getMonth();
+                                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                                const monthStart = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+                                const monthLogs = allCheckInLogs.filter(l => l.date >= monthStart && l.date <= `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`);
+                                return (
+                                    <EnergyHeatmap
+                                        logs={monthLogs}
+                                        color="#6366F1"
+                                        cols={7}
+                                        rows={Math.ceil(daysInMonth / 7)}
+                                        blockSize={8}
+                                        blockMargin={3}
+                                        startDate={monthStart}
+                                        maxDays={daysInMonth}
+                                        horizontal
+                                    />
+                                );
+                            })()}
+                        </View>
+                    </GlassCard>
+
+                    <GlassCard style={{ flex: 1, marginBottom: 0 }}>
+                        <TouchableOpacity
+                            onPress={() => {
+                                navigation?.navigate('BioDetail', {
+                                    bioItem: todayDiary ? {
+                                        id: todayDiary.id,
+                                        title: todayDiary.title || `${selectedDate} 日记`,
+                                        content: todayDiary.content || '',
+                                        date: todayDiary.date,
+                                        images: typeof todayDiary.images === 'string' ? JSON.parse(todayDiary.images || '[]') : (todayDiary.images || []),
+                                    } : {
+                                        title: `${dateHeader.month}${dateHeader.day}日 日记`,
+                                        content: '',
+                                        date: selectedDate,
+                                        images: [],
+                                    },
+                                    onSave: async (savedItem) => {
+                                        await saveDiaryToThoughtsPile(savedItem);
+                                        loadSelectedDiary();
+                                        onRefresh?.();
+                                    },
+                                });
+                            }}
+                            activeOpacity={0.7}
+                            style={{ paddingVertical: 4, flex: 1 }}
+                        >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                                <View style={{ width: 16, height: 16, borderRadius: 5, backgroundColor: '#34C759', alignItems: 'center', justifyContent: 'center', marginRight: 5 }}>
+                                    <Ionicons name="book" size={9} color="#FFF" />
+                                </View>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#4B5563', letterSpacing: 0.3 }}>{isSelectedToday ? '今日日记' : `${dateHeader.month}${dateHeader.day}日`}</Text>
+                            </View>
+                            <Text style={{ fontSize: 12, color: todayDiary?.content ? '#4B5563' : '#9CA3AF', lineHeight: 18, fontStyle: todayDiary?.content ? 'normal' : 'italic' }} numberOfLines={3}>
+                                {todayDiary?.content
+                                    ? todayDiary.content.replace(/<[^>]*>/g, '').substring(0, 60)
+                                    : '记录今天的想法与感受…'}
+                            </Text>
+                        </TouchableOpacity>
+                    </GlassCard>
+                </View>
 
                 {/* ====== 甘特图（来自全局视图） ====== */}
                 <GlassCard style={{ paddingHorizontal: 0 }}>
@@ -581,85 +901,190 @@ const DaseinView = ({
                     />
                 </GlassCard>
 
-                {/* ========== 今日行动 ========== */}
-                <GlassCard>
-                    {unifiedActions.length > 0 ? (
-                        unifiedActions.map((a) => renderAction(a))
-                    ) : (
-                        <View style={styles.empty}>
-                            <Ionicons name="sunny-outline" size={24} color="#C7C7CC" />
-                            <Text style={styles.emptyText}>今日无事，好好休息</Text>
-                        </View>
-                    )}
-                </GlassCard>
+                {/* ========== 横向切换：目标 / 独立项目 / 独立行动 ========== */}
+                {(() => {
+                    // 构建所有分组 tab 数据
+                    const allTabs = [];
 
-                {/* ========== 目标（来自全局视图，进度环版本） ========== */}
-                {goals.length > 0 && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="flag" size={13} color="#6366F1" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>目标</Text>
-                        </View>
-                        <GlassCard>
-                            {goals.map(renderGoal)}
-                        </GlassCard>
-                    </>
-                )}
+                    goals.forEach(goal => {
+                        const color = goalColorMap[goal.id] || '#6366F1';
+                        const goalProjects = plans.filter(p => p.type === 'project' && p.parent_id === goal.id);
+                        const goalDirectActions = plans.filter(p =>
+                            p.type === 'habit' && p.parent_id === goal.id &&
+                            p.status !== 'done' && p.status !== 'farewell'
+                        );
+                        const children = [];
+                        // 项目 + 项目下的行动
+                        goalProjects.forEach(proj => {
+                            children.push({ type: 'project', item: proj, breadcrumb: `${goal.title} › 项目` });
+                            const projActions = plans.filter(a =>
+                                a.type === 'habit' && a.parent_id === proj.id &&
+                                a.status !== 'done' && a.status !== 'farewell'
+                            );
+                            projActions.forEach(action => {
+                                children.push({ type: 'action', item: action, breadcrumb: `${goal.title} › ${proj.title}` });
+                            });
+                        });
+                        // 直属行动
+                        goalDirectActions.forEach(action => {
+                            children.push({ type: 'action', item: action, breadcrumb: `${goal.title} › 行动` });
+                        });
+                        if (children.length > 0) {
+                            allTabs.push({ id: goal.id, label: goal.title, color, icon: 'flag', goalData: goal, children });
+                        }
+                    });
 
-                {/* ========== 独立项目（来自全局视图） ========== */}
-                {standaloneProjects.length > 0 && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="folder-open" size={13} color="#34C759" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>独立项目</Text>
-                        </View>
-                        <GlassCard>
-                            {standaloneProjects.map(p => {
-                                const pActions = plans.filter(a => a.type === 'habit' && a.parent_id === p.id && a.status !== 'done' && a.status !== 'farewell');
+                    if (allTabs.length === 0) return null;
+
+                    const safeIdx = selectedGroupTab < allTabs.length ? selectedGroupTab : 0;
+
+                    const handleTabPress = (idx) => {
+                        setSelectedGroupTab(idx);
+                        pagerRef.current?.scrollTo({ x: idx * contentWidth, animated: true });
+                    };
+
+                    const handlePagerScroll = (e) => {
+                        const page = Math.round(e.nativeEvent.contentOffset.x / contentWidth);
+                        if (page >= 0 && page < allTabs.length && page !== selectedGroupTab) {
+                            setSelectedGroupTab(page);
+                        }
+                    };
+
+                    const renderTabContent = (tab) => {
+                        return tab.children.map((child, idx) => {
+                            const isLast = idx === tab.children.length - 1;
+
+                            if (child.type === 'project') {
+                                const proj = child.item;
+                                const pActions = plans.filter(a => a.type === 'habit' && a.parent_id === proj.id && a.status !== 'done' && a.status !== 'farewell');
                                 const pChecked = pActions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
                                 return (
                                     <TouchableOpacity
-                                        key={p.id}
-                                        style={styles.standaloneRow}
-                                        onPress={() => onOpenPlanDetail(p, 'project')}
+                                        key={proj.id}
+                                        style={[styles.subCard, !isLast && styles.subCardBorder]}
+                                        onPress={() => onOpenPlanDetail(proj, 'project')}
                                         activeOpacity={0.6}
                                     >
-                                        <View style={[styles.saIconWrap, { backgroundColor: 'rgba(52, 199, 89, 0.12)' }]}>
-                                            <Ionicons name="folder" size={15} color="#34C759" />
+                                        <View style={styles.breadcrumbRow}>
+                                            <View style={[styles.breadcrumbDot, { backgroundColor: tab.color }]} />
+                                            <Text style={styles.breadcrumbText} numberOfLines={1}>
+                                                {child.breadcrumb}
+                                            </Text>
                                         </View>
-                                        <View style={{ flex: 1, marginLeft: 10 }}>
-                                            <Text style={styles.standaloneTitle} numberOfLines={1}>{p.title}</Text>
-                                            {pActions.length > 0 && (
-                                                <Text style={styles.saSubtext}>{pChecked}/{pActions.length} 行动</Text>
-                                            )}
-                                        </View>
-                                        <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
+                                        <Text style={styles.subCardTitle} numberOfLines={1}>{proj.title}</Text>
+                                        {pActions.length > 0 && (
+                                            <View style={styles.subCardMeta}>
+                                                <Ionicons name="checkbox-outline" size={11} color="#8E8E93" />
+                                                <Text style={styles.subCardMetaText}>{pChecked}/{pActions.length} 行动</Text>
+                                            </View>
+                                        )}
                                     </TouchableOpacity>
                                 );
-                            })}
-                        </GlassCard>
-                    </>
-                )}
+                            } else {
+                                const action = child.item;
+                                const checked = isCheckedToday(action.id);
+                                const streak = calculateStreak(action.id, habitLogs);
+                                return (
+                                    <TouchableOpacity
+                                        key={action.id}
+                                        style={[styles.subCard, !isLast && styles.subCardBorder]}
+                                        onPress={() => onOpenPlanDetail(action, 'habit')}
+                                        activeOpacity={0.6}
+                                    >
+                                        <View style={styles.breadcrumbRow}>
+                                            <View style={[styles.breadcrumbDot, { backgroundColor: tab.color }]} />
+                                            <Text style={styles.breadcrumbText} numberOfLines={1}>
+                                                {child.breadcrumb}
+                                            </Text>
+                                        </View>
+                                        <Text style={[styles.subCardTitle, checked && { color: '#C7C7CC', textDecorationLine: 'line-through' }]} numberOfLines={1}>
+                                            {action.title}
+                                        </Text>
+                                        <View style={styles.subCardMeta}>
+                                            {action.start_time && (
+                                                <>
+                                                    <Ionicons name="time-outline" size={11} color="#8E8E93" />
+                                                    <Text style={styles.subCardMetaText}>
+                                                        {action.start_time}{action.end_time ? `-${action.end_time}` : ''}
+                                                    </Text>
+                                                </>
+                                            )}
+                                            {streak > 0 && (
+                                                <Text style={styles.streakBadge}>🔥{streak}天</Text>
+                                            )}
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            }
+                        });
+                    };
 
-                {/* ========== 独立行动（来自全局视图） ========== */}
-                {standaloneHabits.length > 0 && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="flash" size={13} color="#FF9500" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>独立行动</Text>
-                        </View>
+                    return (
                         <GlassCard>
-                            {standaloneHabits.map(renderStandaloneAction)}
-                        </GlassCard>
-                    </>
-                )}
+                            {/* ---- 横向 Tab 栏 ---- */}
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                style={styles.tabBar}
+                                contentContainerStyle={styles.tabBarContent}
+                            >
+                                {allTabs.map((tab, idx) => {
+                                    const isActive = idx === safeIdx;
+                                    return (
+                                        <TouchableOpacity
+                                            key={tab.id}
+                                            style={[
+                                                styles.tabPill,
+                                                isActive && { backgroundColor: tab.color + '18', borderColor: tab.color + '40' },
+                                            ]}
+                                            onPress={() => handleTabPress(idx)}
+                                            activeOpacity={0.7}
+                                        >
+                                            <View style={[styles.tabDot, { backgroundColor: tab.color }]} />
+                                            <Text
+                                                style={[
+                                                    styles.tabLabel,
+                                                    isActive && { color: tab.color, fontWeight: '600' },
+                                                ]}
+                                                numberOfLines={1}
+                                            >
+                                                {tab.label}
+                                            </Text>
+                                            <Text style={[styles.tabCount, isActive && { color: tab.color }]}>
+                                                {tab.children.length}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
 
-                {/* ========== 涌现 · 想法 ========== */}
-                {recentThoughts.length > 0 && (
+                            {/* ---- 横向滑动内容区 ---- */}
+                            <ScrollView
+                                ref={pagerRef}
+                                horizontal
+                                pagingEnabled
+                                showsHorizontalScrollIndicator={false}
+                                onMomentumScrollEnd={handlePagerScroll}
+                                contentOffset={{ x: safeIdx * contentWidth, y: 0 }}
+                                nestedScrollEnabled
+                                style={styles.pager}
+                            >
+                                {allTabs.map((tab) => (
+                                    <View key={tab.id} style={{ width: contentWidth }}>
+                                        {renderTabContent(tab)}
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        </GlassCard>
+                    );
+                })()}
+
+                {/* ========== 涌现 · 关联想法 ========== */}
+                {linkedThoughts.length > 0 && (
                     <>
                         <View style={styles.sectionHeader}>
-                            <Ionicons name="sparkles" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>涌现</Text>
+                            <Ionicons name="link" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                            <Text style={styles.sectionLabel}>关联想法</Text>
                             <TouchableOpacity
                                 onPress={() => navigation?.navigate('Thoughts')}
                                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -668,7 +1093,93 @@ const DaseinView = ({
                             </TouchableOpacity>
                         </View>
                         <GlassCard>
-                            {recentThoughts.map((t, i) => renderThought(t, i))}
+                            {linkedThoughts.map((group) => (
+                                <View key={group.planId} style={{ paddingVertical: 8 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                                        <Ionicons
+                                            name={group.planType === 'goal' ? 'flag' : group.planType === 'project' ? 'folder' : 'flash'}
+                                            size={12}
+                                            color="#9CA3AF"
+                                        />
+                                        <Text style={{ fontSize: 11, color: '#9CA3AF', fontWeight: '500', marginLeft: 4 }} numberOfLines={1}>
+                                            {group.planTitle} · {group.thoughts.length}条想法
+                                        </Text>
+                                    </View>
+                                    {group.thoughts.slice(0, 2).map((t, idx) => (
+                                        <TouchableOpacity
+                                            key={t.id}
+                                            style={[styles.thoughtRow, idx < Math.min(group.thoughts.length, 2) - 1 && styles.rowBorder]}
+                                            onPress={() => navigation?.navigate('BioDetail', {
+                                                bioItem: t,
+                                                onSave: async () => { loadLinkedThoughts(); },
+                                            })}
+                                            activeOpacity={0.6}
+                                        >
+                                            <View style={styles.thoughtDot}>
+                                                <Ionicons name="bulb" size={12} color="#6366F1" />
+                                            </View>
+                                            <View style={{ flex: 1, marginLeft: 10 }}>
+                                                <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
+                                                {t.content ? (
+                                                    <Text style={styles.thoughtSub} numberOfLines={1}>
+                                                        {t.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
+                                                    </Text>
+                                                ) : null}
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            ))}
+                        </GlassCard>
+                    </>
+                )}
+
+                {/* ========== 涌现 · 最近沉思 ========== */}
+                {activePile && (
+                    <>
+                        <View style={styles.sectionHeader}>
+                            <Ionicons name="layers" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
+                            <Text style={styles.sectionLabel}>最近沉思</Text>
+                            <TouchableOpacity
+                                onPress={() => navigation?.navigate('Thoughts')}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Text style={styles.seeAll}>查看 →</Text>
+                            </TouchableOpacity>
+                        </View>
+                        <GlassCard>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                                <Ionicons name="folder-open" size={14} color="#F59E0B" />
+                                <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E', marginLeft: 6 }}>
+                                    {activePile.title}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#9CA3AF', marginLeft: 6 }}>
+                                    {activePile.child_count}条想法
+                                </Text>
+                            </View>
+                            {(activePile.recentChildren || []).map((child, idx) => (
+                                <TouchableOpacity
+                                    key={child.id}
+                                    style={[styles.thoughtRow, idx < (activePile.recentChildren || []).length - 1 && styles.rowBorder]}
+                                    onPress={() => navigation?.navigate('BioDetail', {
+                                        bioItem: child,
+                                        onSave: async () => { loadActivePile(); },
+                                    })}
+                                    activeOpacity={0.6}
+                                >
+                                    <View style={styles.thoughtDot}>
+                                        <Ionicons name="bulb" size={12} color="#F59E0B" />
+                                    </View>
+                                    <View style={{ flex: 1, marginLeft: 10 }}>
+                                        <Text style={styles.thoughtTitle} numberOfLines={1}>{child.title}</Text>
+                                        {child.content ? (
+                                            <Text style={styles.thoughtSub} numberOfLines={1}>
+                                                {child.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
+                                            </Text>
+                                        ) : null}
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
                         </GlassCard>
                     </>
                 )}
@@ -841,6 +1352,115 @@ const styles = StyleSheet.create({
         color: '#9CA3AF',
         letterSpacing: 1,
     },
+    // ===== 横向 Tab 栏 =====
+    tabBar: {
+        marginTop: 8,
+        marginBottom: 4,
+    },
+    tabBarContent: {
+        paddingHorizontal: 2,
+        gap: 8,
+    },
+    tabPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20,
+        backgroundColor: 'rgba(0, 0, 0, 0.03)',
+        borderWidth: 1,
+        borderColor: 'transparent',
+    },
+    tabDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        marginRight: 6,
+    },
+    tabLabel: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: '#8E8E93',
+        maxWidth: 100,
+    },
+    tabCount: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#C7C7CC',
+        marginLeft: 5,
+    },
+    pager: {
+        marginTop: 8,
+    },
+    // ===== 分组头（目标作为组头） =====
+    groupHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 4,
+        marginTop: 6,
+        marginBottom: 4,
+    },
+    groupAccent: {
+        width: 3,
+        height: 18,
+        borderRadius: 2,
+        marginRight: 10,
+    },
+    groupTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        flex: 1,
+    },
+    groupCount: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: '#C7C7CC',
+        marginRight: 6,
+    },
+    // ===== 子项卡片 =====
+    subCard: {
+        paddingVertical: 12,
+    },
+    subCardBorder: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0, 0, 0, 0.06)',
+    },
+    subCardTitle: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#1C1C1E',
+        lineHeight: 20,
+    },
+    subCardMeta: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        marginTop: 4,
+    },
+    subCardMetaText: {
+        fontSize: 11,
+        color: '#8E8E93',
+        fontWeight: '500',
+    },
+    // ===== 面包屑 =====
+    breadcrumbRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    breadcrumbDot: {
+        width: 5,
+        height: 5,
+        borderRadius: 3,
+        marginRight: 6,
+    },
+    breadcrumbText: {
+        fontSize: 11,
+        color: '#9CA3AF',
+        fontWeight: '500',
+    },
     seeAll: {
         fontSize: 12,
         color: '#6366F1',
@@ -928,19 +1548,39 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 
-    // 番茄钟入口 pill
-    timerPill: {
+    // 今日专注入口
+    focusEntry: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(99, 102, 241, 0.1)',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 16,
-        gap: 5,
+        backgroundColor: 'rgba(99, 102, 241, 0.09)',
+        paddingLeft: 6,
+        paddingRight: 12,
+        paddingVertical: 5,
+        borderRadius: 20,
+        gap: 6,
     },
-    timerPillText: {
-        fontSize: 14,
-        fontWeight: '600',
+    focusEntryPlayDot: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        backgroundColor: '#6366F1',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    focusEntryLabel: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: '#6366F1',
+    },
+    focusEntryDivider: {
+        width: 3,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: 'rgba(99, 102, 241, 0.3)',
+    },
+    focusEntryTime: {
+        fontSize: 13,
+        fontWeight: '700',
         color: '#6366F1',
         fontVariant: ['tabular-nums'],
     },
@@ -1102,6 +1742,8 @@ const styles = StyleSheet.create({
         color: '#C7C7CC',
         marginTop: 6,
     },
+
+
 });
 
 export default DaseinView;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import * as SQLite from 'expo-sqlite';
 
 const { width, height } = Dimensions.get('window');
@@ -149,6 +150,7 @@ const ContextPicker = ({
                 activeOpacity={1}
                 onPress={onClose}
             >
+                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
                 <View style={styles.container}>
                     <View style={styles.header}>
                         <Text style={styles.title}>{mode === 'item' ? '关联实体' : '选择关联目标/项目'}</Text>
@@ -505,7 +507,7 @@ const ContextPicker = ({
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.4)',
+        backgroundColor: 'rgba(0,0,0,0.15)',
         justifyContent: 'flex-end',
     },
     container: {

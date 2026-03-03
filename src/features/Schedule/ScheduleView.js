@@ -34,14 +34,15 @@ const { width } = Dimensions.get('window');
  * - action: 行动视图（含日/周/月子切换）
  */
 const ScheduleView = ({
-    viewMode = 'dasein', // 'dasein' | 'calendar' | 'week' | 'month'
-    actionSubView = 'calendar', // 'calendar' | 'week' | 'month'
+    viewMode = 'dasein',
+    actionSubView = 'calendar',
     onChangeSubView,
     scheduleData,
     onOpenCreateHabit,
     onOpenPlanDetail,
     onCreateAction,
     onEventTimeUpdate,
+    onSwitchToAction,
     navigation,
     COLORS
 }) => {
@@ -236,6 +237,7 @@ const ScheduleView = ({
                     onOpenPlanDetail={onOpenPlanDetail}
                     onOpenCreateHabit={onOpenCreateHabit}
                     onCheckIn={(id, date) => handleCheckIn(id, date)}
+                    onSwitchToAction={onSwitchToAction}
                     navigation={navigation}
                     COLORS={COLORS}
                 />

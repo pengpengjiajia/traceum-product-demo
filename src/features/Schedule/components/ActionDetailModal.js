@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS, Pressable } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
-import { getSoulAttribute } from '@shared/theme/constants';
+import { getSoulAttribute, SOUL_COLORS, CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan } from '@shared/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, addItemLogFromCheckIn, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils';
+import styles from './ActionDetailModal.styles';
 
 
 // Helper: Wheel Picker
@@ -126,6 +128,9 @@ const ActionDetailModal = ({
 
     // 告别 (Farewell)
     const [showFarewellModal, setShowFarewellModal] = useState(false);
+    const [showColorPicker, setShowColorPicker] = useState(false);
+    const [customColorInput, setCustomColorInput] = useState('');
+    const [customLabelInput, setCustomLabelInput] = useState('');
     const [farewellText, setFarewellText] = useState('');
 
     // 专注 (Focus Timer)
@@ -469,9 +474,10 @@ const ActionDetailModal = ({
     if (!isCreateMode && !habit) return null;
 
     return (
-        <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-            <View style={styles.overlay}>
-                <View style={styles.container}>
+        <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen">
+            <Pressable style={styles.overlay} onPress={onClose}>
+                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+                <Pressable style={styles.container} onPress={(e) => e.stopPropagation()}>
                     <View style={styles.header}>
                         <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
                             <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
@@ -483,103 +489,75 @@ const ActionDetailModal = ({
                         )}
                     </View>
 
-                    <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }}>
+                    <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 16, paddingTop: 4 }} bounces={false}>
 
-                        {/* Top Section: Title & Stats */}
-                        <View style={styles.card}>
-                            {/* Breadcrumb Capsule */}
-                            <TouchableOpacity
-                                style={styles.breadcrumbPill}
-                                onPress={() => {
-                                    setPickerMode('context');
-                                    setShowContextPicker(true);
-                                }}
-                            >
-                                <Ionicons name="flag" size={12} color="#666" style={{ marginRight: 4 }} />
-                                <Text style={styles.breadcrumbText} numberOfLines={1}>
-                                    {displayParent ? displayParent.title : '关联个人项目...'}
-                                </Text>
-                                <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 4 }} />
-                            </TouchableOpacity>
-
-                            {/* Title Row */}
-                            <View style={styles.titleRow}>
-                                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-                                    {isEditingTitle || isCreateMode ? (
-                                        <TextInput
-                                            style={styles.inputTitle}
-                                            value={titleInput}
-                                            onChangeText={setTitleInput}
-                                            autoFocus={isEditingTitle}
-                                            onBlur={handleSaveTitle}
-                                            onSubmitEditing={handleSaveTitle}
-                                            returnKeyType="done"
-                                            placeholder="输入行动名称..."
-                                            placeholderTextColor="#999"
-                                        />
-                                    ) : (
-                                        <TouchableOpacity onPress={() => setIsEditingTitle(true)} style={{ flex: 1 }}>
-                                            <Text style={styles.projectTitle}>{localHabit?.title || titleInput}</Text>
-                                        </TouchableOpacity>
-                                    )}
-                                </View>
-                            </View>
-
-                            {/* Thought Template Card - 点击跳转 BioDetailScreen */}
-                            {!isCreateMode && (
+                        {/* ── Badge + Title (统一风格) ── */}
+                        {(() => {
+                            const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
+                            const attr = getSoulAttribute(currentColor);
+                            return (
                                 <TouchableOpacity
-                                    onPress={() => {
-                                        // 先关闭当前 Modal，避免 Modal 与导航器冲突
-                                        onClose && onClose();
-                                        // 延时导航，等 Modal 关闭动画结束后再跳转
-                                        setTimeout(() => {
-                                            navigation.navigate('BioDetail', {
-                                                bioItem: {
-                                                    id: habit.id,
-                                                    title: localHabit?.title || titleInput,
-                                                    content: content,
-                                                    date: habit?.start_date || new Date().toISOString().split('T')[0],
-                                                    images: images || [],
-                                                },
-                                                onSave: async (newItem) => {
-                                                    // 保存标题、内容、图片到 habit
-                                                    await updatePlanTitle(habit.id, newItem.title);
-                                                    await updatePlanThinking(habit.id, newItem.content, newItem.images || []);
-                                                    // 同步 @提及 → 关系图谱链接
-                                                    await syncMentionLinks(habit.id, 'plan', newItem.content || '');
-                                                    onUpdate && onUpdate();
-                                                },
-                                                onDelete: null,
-                                            });
-                                        }, 350);
+                                    onPress={() => setShowColorPicker(true)}
+                                    style={{
+                                        flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                                        backgroundColor: attr.color + '15',
+                                        paddingHorizontal: 12, paddingVertical: 5,
+                                        borderRadius: 20, marginBottom: 10,
+                                        borderWidth: 1, borderColor: attr.color + '30',
                                     }}
-                                    style={styles.thoughtsContainer}
                                 >
-                                    <View style={styles.thoughtsHeader}>
-                                        <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
-                                        <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                        <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
-                                    </View>
-                                    <Text style={styles.thoughtsContent} numberOfLines={3}>
-                                        {content || '写下你的思考：为什么做？怎么做？'}
+                                    <Ionicons name="flash" size={10} color={attr.color} style={{ marginRight: 4 }} />
+                                    <Text style={{ fontSize: 11, fontWeight: '700', color: attr.color, letterSpacing: 1.2 }}>
+                                        {attr.label} · 行动
                                     </Text>
-                                    {/* Display Images if any */}
-                                    {images && images.length > 0 && (
-                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                                            {images.map((img, idx) => (
-                                                <Image
-                                                    key={idx}
-                                                    source={{ uri: img }}
-                                                    style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
-                                                />
-                                            ))}
-                                        </ScrollView>
-                                    )}
+                                    <Ionicons name="chevron-down" size={12} color={attr.color} style={{ marginLeft: 4 }} />
                                 </TouchableOpacity>
-                            )}
+                            );
+                        })()}
 
+                        {/* Title */}
+                        {isEditingTitle || isCreateMode ? (
+                            <TextInput
+                                style={{
+                                    fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                    textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                                    marginBottom: 12, padding: 0,
+                                }}
+                                value={titleInput}
+                                onChangeText={setTitleInput}
+                                autoFocus={isEditingTitle}
+                                onBlur={handleSaveTitle}
+                                onSubmitEditing={handleSaveTitle}
+                                returnKeyType="done"
+                                placeholder="输入行动名称..."
+                                placeholderTextColor="#C7C7CC"
+                            />
+                        ) : (
+                            <TouchableOpacity onPress={() => setIsEditingTitle(true)}>
+                                <Text style={{
+                                    fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                    textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                                    marginBottom: 12,
+                                }}>
+                                    {localHabit?.title || titleInput}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
 
-                        </View>
+                        {/* Breadcrumb (关联项目) */}
+                        <TouchableOpacity
+                            onPress={() => { setPickerMode('context'); setShowContextPicker(true); }}
+                            style={{
+                                flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                                marginBottom: 16,
+                            }}
+                        >
+                            <Ionicons name="flag-outline" size={13} color={displayParent ? "#999" : "#007AFF"} />
+                            <Text style={{ fontSize: 13, color: displayParent ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
+                                {displayParent ? displayParent.title : '关联个人项目'}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
+                        </TouchableOpacity>
 
                         {/* Calendar & Stats Card - 仅当有关联项目(displayParent存在)时才显示 */}
                         {!isCreateMode && !!displayParent && (
@@ -1128,6 +1106,117 @@ const ActionDetailModal = ({
                         selectedId={pickerMode === 'context' ? (isCreateMode ? createParent?.id : (localHabit?.parent_id || habit?.parent_id)) : null}
                     />
 
+                    {/* 颜色标签选择器 Modal */}
+                    <Modal visible={showColorPicker} transparent animationType="fade" onRequestClose={() => setShowColorPicker(false)}>
+                        <TouchableOpacity
+                            style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}
+                            activeOpacity={1}
+                            onPress={() => setShowColorPicker(false)}
+                        >
+                            <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 }}>
+                                <Text style={{ fontSize: 17, fontWeight: '700', color: '#1C1C1E', marginBottom: 16, textAlign: 'center' }}>🎨 选择颜色标签</Text>
+
+                                {/* 预设颜色 */}
+                                <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>预设</Text>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                                    {Object.entries(SOUL_COLORS).map(([key, val]) => {
+                                        const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
+                                        return (
+                                            <TouchableOpacity
+                                                key={key}
+                                                onPress={async () => {
+                                                    setLocalHabit(prev => ({ ...prev, color_type: key }));
+                                                    if (!isCreateMode && habit?.id) {
+                                                        await updatePlanColorType(habit.id, key);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                    setShowColorPicker(false);
+                                                }}
+                                                style={{
+                                                    flexDirection: 'row', alignItems: 'center',
+                                                    paddingHorizontal: 12, paddingVertical: 8,
+                                                    borderRadius: 20,
+                                                    backgroundColor: currentColor === key ? val.color + '20' : '#F5F5F5',
+                                                    borderWidth: currentColor === key ? 1.5 : 0,
+                                                    borderColor: val.color,
+                                                }}
+                                            >
+                                                <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: val.color, marginRight: 6 }} />
+                                                <Text style={{ fontSize: 13, color: '#4A4A4A' }}>{val.label}</Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+
+                                {/* 自定义颜色 */}
+                                <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>自定义</Text>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+                                    {CUSTOM_PALETTE_OPTIONS.map((c) => (
+                                        <TouchableOpacity
+                                            key={c}
+                                            onPress={() => { setCustomColorInput(c); setCustomLabelInput(''); }}
+                                            style={{
+                                                width: 32, height: 32, borderRadius: 16, backgroundColor: c,
+                                                borderWidth: customColorInput === c ? 3 : 0, borderColor: '#1C1C1E',
+                                            }}
+                                        />
+                                    ))}
+                                </View>
+
+                                {/* 自定义名称输入 */}
+                                {customColorInput ? (
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+                                        <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customColorInput, marginRight: 10 }} />
+                                        <TextInput
+                                            style={{ flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' }}
+                                            placeholder="输入标签名称…"
+                                            placeholderTextColor="#C7C7CC"
+                                            value={customLabelInput}
+                                            onChangeText={setCustomLabelInput}
+                                            returnKeyType="done"
+                                            onSubmitEditing={async () => {
+                                                if (customLabelInput.trim()) {
+                                                    const val = `custom|${customColorInput}|${customLabelInput.trim()}`;
+                                                    setLocalHabit(prev => ({ ...prev, color_type: val }));
+                                                    if (!isCreateMode && habit?.id) {
+                                                        await updatePlanColorType(habit.id, val);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                    setShowColorPicker(false);
+                                                    setCustomColorInput(''); setCustomLabelInput('');
+                                                }
+                                            }}
+                                        />
+                                        <TouchableOpacity
+                                            onPress={async () => {
+                                                if (customLabelInput.trim()) {
+                                                    const val = `custom|${customColorInput}|${customLabelInput.trim()}`;
+                                                    setLocalHabit(prev => ({ ...prev, color_type: val }));
+                                                    if (!isCreateMode && habit?.id) {
+                                                        await updatePlanColorType(habit.id, val);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                    setShowColorPicker(false);
+                                                    setCustomColorInput(''); setCustomLabelInput('');
+                                                }
+                                            }}
+                                            style={{ marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: customColorInput, borderRadius: 8 }}
+                                        >
+                                            <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                ) : null}
+
+                                <TouchableOpacity
+                                    onPress={() => setShowColorPicker(false)}
+                                    style={{ paddingVertical: 12, alignItems: 'center' }}
+                                >
+                                    <Text style={{ fontSize: 15, color: '#999' }}>取消</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </TouchableOpacity>
+                    </Modal>
+
                     {/* 告别反思 Modal */}
                     <Modal visible={showFarewellModal} transparent animationType="fade">
                         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}>
@@ -1174,238 +1263,11 @@ const ActionDetailModal = ({
                         </View>
                     </Modal>
 
-                </View >
-            </View >
+                </Pressable >
+            </Pressable >
         </Modal >
     );
 };
 
-const styles = StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
-    closeBtn: { padding: 4 },
-    moreBtn: { padding: 4 },
-    content: { flex: 1, paddingHorizontal: 20 },
-
-    // Premium Card
-    card: {
-        backgroundColor: '#FFFFFF',
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 3,
-    },
-
-    // Thinking Editor Styles
-    thinkingSection: {
-        marginTop: 16,
-        marginBottom: 16,
-        backgroundColor: '#F7F7F7',
-        borderRadius: 12,
-        padding: 12,
-    },
-    thinkingInput: {
-        fontSize: 15,
-        lineHeight: 22,
-        color: '#333',
-        minHeight: 80,
-    },
-    imageGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        marginTop: 12,
-        gap: 8,
-    },
-    imageWrapper: {
-        width: 60,
-        height: 60,
-        borderRadius: 8,
-        position: 'relative',
-    },
-    imageThumb: {
-        width: '100%',
-        height: '100%',
-        borderRadius: 8,
-    },
-    removeImageBtn: {
-        position: 'absolute',
-        top: -6,
-        right: -6,
-        backgroundColor: '#FFF',
-        borderRadius: 10,
-    },
-    addImageBtn: {
-        width: 60,
-        height: 60,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: '#DDD',
-        borderStyle: 'dashed',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#FFF',
-    },
-
-    // Suggestion Styles
-    suggestionsContainer: {
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        backgroundColor: 'rgba(255,255,255,0.98)',
-        borderTopWidth: 1,
-        borderColor: '#EEE',
-        maxHeight: 200,
-        paddingBottom: 20, // visible with keyboard
-        zIndex: 100,
-    },
-    groupHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        backgroundColor: '#F9F9F9',
-    },
-    groupTitle: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    suggestionItem: {
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: '#EEE',
-    },
-    suggestionText: {
-        fontSize: 15,
-        color: '#333',
-    },
-
-    breadcrumbPill: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, backgroundColor: '#F2F2F7', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
-    breadcrumbText: { fontSize: 12, color: '#666', fontWeight: '500' },
-
-    titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
-    projectTitle: { fontSize: 26, fontWeight: '700', color: '#1C1C1E', flex: 1, marginRight: 10, letterSpacing: -0.5 },
-    inputTitle: { fontSize: 26, fontWeight: '700', color: '#1C1C1E', flex: 1, borderBottomWidth: 1, borderBottomColor: '#CCC' },
-
-    statusPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, alignSelf: 'flex-start' },
-    statusText: { fontSize: 12, fontWeight: '700' },
-
-    divider: { height: 1, backgroundColor: '#F5F5F5', marginBottom: 20 },
-
-    statsGrid: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginBottom: 10 },
-    statItem: { alignItems: 'center' },
-    statValue: { fontSize: 20, fontWeight: '700', color: '#333', marginBottom: 4 },
-    statLabel: { fontSize: 12, color: '#999' },
-    statSeparator: { width: 1, height: 30, backgroundColor: '#F0F0F0' },
-
-    sectionLabel: { fontSize: 13, color: '#999', fontWeight: '600' },
-
-    actionBtn: { marginHorizontal: 20, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 10 },
-    actionBtnText: { fontSize: 16, fontWeight: '700' },
-
-    // 日期范围设置样式
-    dateRangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginVertical: 12 },
-    datePickerBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
-    datePickerText: { fontSize: 14, color: '#333', marginLeft: 6 },
-    frequencyBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F2F2F7', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, marginTop: 8 },
-    frequencyBtnText: { fontSize: 15, color: '#333', marginLeft: 8 },
-    totalTimesRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E5EA' },
-    totalTimesLabel: { fontSize: 14, color: '#666' },
-    totalTimesValue: { fontSize: 18, fontWeight: '700', color: '#34C759' },
-
-    // Inline Frequency Styles
-    freqLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-    sectionLabelWithIcon: { fontSize: 13, color: '#999', fontWeight: '600', marginLeft: 6 },
-
-    freqTypeSegment: { flexDirection: 'row', backgroundColor: '#F2F2F7', borderRadius: 10, padding: 3, marginBottom: 16 },
-    freqTypeBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-    freqTypeBtnActive: { backgroundColor: '#FFF', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
-    freqTypeText: { fontSize: 13, color: '#666', fontWeight: '500' },
-    freqTypeTextActive: { color: '#000', fontWeight: '600' },
-
-    weekContainer: { marginVertical: 8 },
-    subLabel: { fontSize: 12, color: '#666', marginBottom: 8 },
-    weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
-    weekBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F2F2F7', justifyContent: 'center', alignItems: 'center' },
-    weekBtnActive: { backgroundColor: '#007AFF' },
-    weekBtnText: { fontSize: 14, color: '#666' },
-    weekBtnTextActive: { color: '#FFF', fontWeight: '600' },
-
-    intervalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-    intervalInput: { backgroundColor: '#F2F2F7', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, width: 60, textAlign: 'center', marginHorizontal: 10, fontSize: 16 },
-
-    // Linked Items Styles
-    itemChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, marginRight: 8, marginBottom: 8 },
-    itemChipText: { fontSize: 13, color: '#333' },
-
-    // Time Info Styles
-    timeInfoContainer: { backgroundColor: '#F2F2F7', borderRadius: 12, padding: 12, marginVertical: 12 },
-    timeInfoRow: { flexDirection: 'row', alignItems: 'center' },
-    timeInfoLabel: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500' },
-    timeInfoValue: { fontSize: 14, color: '#333', fontWeight: '600', marginLeft: 'auto' },
-
-    // Pickers
-    pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' },
-    pickerContainer: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 40 },
-    pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
-    pickerTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
-    pickerDone: { fontSize: 16, color: '#007AFF', fontWeight: '600' },
-    wheelRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 20 },
-    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: 'bold', color: '#333' },
-
-    // Redesign Styles
-    checkInBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 24 },
-    checkInBtnText: { fontSize: 14, fontWeight: '700' },
-
-    statsBand: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 8, backgroundColor: '#FAFAFA', borderRadius: 16, paddingVertical: 16 },
-    statBox: { alignItems: 'center' },
-    statBigValue: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto' },
-    statUnit: { fontSize: 12, fontWeight: '600', color: '#999', marginLeft: 2 },
-    statDivider: { width: 1, height: 32, backgroundColor: '#E5E5EA' },
-
-    cardHeaderTitle: { fontSize: 16, fontWeight: '700', color: '#1C1C1E' },
-    monthNav: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2F2F7', borderRadius: 16, padding: 4 },
-    navBtn: { padding: 4 },
-    monthLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginHorizontal: 8, minWidth: 60, textAlign: 'center' },
-
-    // Logs
-    logInputContainer: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: '#F9F9F9', borderRadius: 16, padding: 12, marginTop: 8, minHeight: 80 },
-    logInput: { flex: 1, fontSize: 15, color: '#333', paddingVertical: 4, textAlignVertical: 'top', lineHeight: 22 },
-    logSendBtn: { backgroundColor: '#34C759', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginLeft: 8, marginBottom: 4 },
-    emptyLogText: { textAlign: 'center', color: '#999', fontSize: 13, marginTop: 24, fontStyle: 'italic', marginBottom: 12 },
-
-    logItem: { flexDirection: 'row', marginBottom: 0 },
-    logLeft: { alignItems: 'center', width: 24, marginRight: 12 },
-    logDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34C759', marginTop: 7, zIndex: 1 },
-    logLine: { width: 2, backgroundColor: '#F2F2F7', position: 'absolute', top: 15, bottom: -15, left: 3 },
-    logContent: { flex: 1, paddingBottom: 20 },
-    logDate: { fontSize: 11, color: '#AAA', marginBottom: 3, fontWeight: '500' },
-    logText: { fontSize: 15, color: '#333', lineHeight: 22 },
-
-    // Plan Info Row Styles (Refined)
-    infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 0.5, borderBottomColor: '#F0F0F0' },
-    infoIconBox: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center', marginRight: 12 }, // Removed bg, adjusted size
-    infoLabel: { fontSize: 15, color: '#333', fontWeight: '500' },
-    infoValue: { fontSize: 15, color: '#666', marginRight: 8, textAlign: 'right' },
-
-    freqEditContainer: { backgroundColor: '#F9F9F9', borderRadius: 12, padding: 12, marginBottom: 12 },
-
-    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FAFAFA', borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#F5F5F5' },
-    linkedItemIcon: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#EEE', marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-    linkedItemTitle: { fontSize: 15, fontWeight: '600', color: '#333' },
-    linkedItemSubtitle: { fontSize: 12, color: '#999', marginTop: 2 },
-
-    // Thoughts Card Styles (Ported from ProjectDetailModal)
-    thoughtsContainer: { marginBottom: 16, backgroundColor: '#FFF9F0', borderRadius: 16, padding: 16 },
-    thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
-    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
-});
 
 export default ActionDetailModal;

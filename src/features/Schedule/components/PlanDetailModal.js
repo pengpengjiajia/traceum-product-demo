@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS, Image } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS, Image, Pressable } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { addGoalMilestone, getAllGoals, updateProjectStage, getPlanLogs, updatePlanDetails, updatePlanThinking, updatePlanTitle, syncMentionLinks } from '@shared/database';
@@ -179,7 +180,8 @@ const PlanDetailModal = ({
 
     return (
         <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-            <View style={styles.overlay}>
+            <Pressable style={styles.overlay} onPress={onClose}>
+                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
                 <View style={styles.container}>
                     {/* Header */}
                     <View style={styles.header}>
@@ -191,60 +193,66 @@ const PlanDetailModal = ({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView style={styles.content}>
-                        {/* Premium Card: Info Block */}
+                    <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 }}>
+
+                        {/* ── Badge (统一风格) ── */}
+                        <View style={{
+                            flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                            backgroundColor: 'rgba(232, 245, 252, 0.85)',
+                            paddingHorizontal: 12, paddingVertical: 5,
+                            borderRadius: 20, marginBottom: 10,
+                            borderWidth: 1, borderColor: 'rgba(200, 230, 245, 0.6)',
+                        }}>
+                            <Ionicons name="folder-open" size={10} color="#3B82C4" style={{ marginRight: 4 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#3B82C4', letterSpacing: 1.2 }}>
+                                PROJECT · 项目
+                            </Text>
+                        </View>
+
+                        {/* Title */}
+                        {isEditing ? (
+                            <TextInput
+                                style={{
+                                    fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                    textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                                    marginBottom: 12, padding: 0,
+                                }}
+                                value={title} onChangeText={setTitle} autoFocus
+                                onBlur={handleSave} onSubmitEditing={handleSave} returnKeyType="done"
+                            />
+                        ) : (
+                            <Text style={{
+                                fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                                marginBottom: 12,
+                            }}>
+                                {title}
+                            </Text>
+                        )}
+
+                        {/* Breadcrumb (关联目标) */}
+                        <TouchableOpacity
+                            onPress={handleGoalSelect}
+                            style={{
+                                flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                                marginBottom: 16,
+                            }}
+                        >
+                            <Ionicons name="flag-outline" size={13} color={currentGoal ? "#999" : "#007AFF"} />
+                            <Text style={{ fontSize: 13, color: currentGoal ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
+                                {currentGoal ? currentGoal.title : '关联长期目标 (独立项目)'}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
+                        </TouchableOpacity>
+
+                        {/* 思考与规划 */}
                         <View style={styles.card}>
-                            {/* Breadcrumbs (Always Visible for Goal Linking) */}
-                            <TouchableOpacity onPress={handleGoalSelect} style={styles.breadcrumbRow}>
-                                <Ionicons name="flag-outline" size={13} color={currentGoal ? "#999" : "#007AFF"} />
-                                <Text style={[styles.breadcrumbText, !currentGoal && { color: '#007AFF' }]} numberOfLines={1}>
-                                    {currentGoal ? currentGoal.title : '关联长期目标 (独立项目)'}
-                                </Text>
-                                <Ionicons name="chevron-forward" size={12} color="#CCC" />
-                            </TouchableOpacity>
-
-                            {/* Title Row */}
-                            <View style={styles.titleRow}>
-                                {isEditing ? (
-                                    <TextInput
-                                        style={styles.inputTitle} value={title} onChangeText={setTitle} autoFocus
-                                        onBlur={handleSave} onSubmitEditing={handleSave} returnKeyType="done"
-                                    />
-                                ) : (
-                                    <Text style={styles.projectTitle}>{title}</Text>
-                                )}
-                            </View>
-
-                            {/* 思考与规划卡片 — 点击跳转 BioDetailScreen */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    // 解析图片
-                                    let imgs = plan.images;
-                                    if (typeof imgs === 'string') {
-                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
-                                    }
-                                    // 先关闭当前 Modal，避免 Modal 与导航器冲突
                                     onClose && onClose();
-                                    // 延时导航，等 Modal 关闭动画结束后再跳转
                                     setTimeout(() => {
-                                        navigation.navigate('BioDetail', {
-                                            bioItem: {
-                                                id: plan.id,
-                                                title: title,
-                                                content: content,
-                                                date: startDate || new Date().toISOString().split('T')[0],
-                                                images: imgs || [],
-                                            },
-                                            onSave: async (newItem) => {
-                                                // 保存标题、内容、图片到 plan
-                                                await updatePlanTitle(plan.id, newItem.title);
-                                                await updatePlanThinking(plan.id, newItem.content, newItem.images || []);
-                                                // 同步 @提及 → 关系图谱链接
-                                                await syncMentionLinks(plan.id, 'plan', newItem.content || '');
-                                                // 通知父组件刷新数据
-                                                onUpdate && onUpdate(plan.id, newItem.title, newItem.content, startDate, endDate, colorType);
-                                            },
-                                            onDelete: null, // 长期目标的删除由 PlanDetailModal 自己处理
+                                        navigation.navigate('ThoughtPile', {
+                                            pile: { id: plan.id, title: title, type: 'pile' },
                                         });
                                     }, 350);
                                 }}
@@ -253,32 +261,17 @@ const PlanDetailModal = ({
                                 <View style={styles.thoughtsHeader}>
                                     <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
                                     <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                    <Ionicons name="create-outline" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                    <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
                                 </View>
-                                <Text style={styles.thoughtsContent} numberOfLines={3}>
-                                    {content || '点击编辑详细规划...'}
+                                <Text style={styles.thoughtsContent} numberOfLines={2}>
+                                    {'点击进入目标想法空间 →'}
                                 </Text>
-                                {/* 缩略图预览 */}
-                                {plan.images && (() => {
-                                    let imgs = plan.images;
-                                    if (typeof imgs === 'string') {
-                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
-                                    }
-                                    return imgs && imgs.length > 0 ? (
-                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                                            {imgs.map((img, idx) => (
-                                                <Image
-                                                    key={idx}
-                                                    source={{ uri: img }}
-                                                    style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: '#EEE' }}
-                                                />
-                                            ))}
-                                        </ScrollView>
-                                    ) : null;
-                                })()}
                             </TouchableOpacity>
+                        </View>
 
-                            {/* Date Row (Redesigned) */}
+                        {/* Date & Progress Card */}
+                        <View style={styles.card}>
+                            {/* Date Row */}
                             <View style={styles.dateSection}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                     <TouchableOpacity style={styles.iconBox} onPress={() => isEditing && openCalendar('start')}>
@@ -412,13 +405,13 @@ const PlanDetailModal = ({
                         selectedId={plan.stage_id || plan.parent_id}
                     />
                 </View>
-            </View>
+            </Pressable>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
     container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
