@@ -12,7 +12,7 @@ import { calculateStreak } from '../utils';
 export const useScheduleData = (onNeedQuantification) => {
     const [plans, setPlans] = useState([]);
     const [habitLogs, setHabitLogs] = useState({});
-    const [refreshing, setRefreshing] = useState(false);
+
 
     // Initial Load
     const loadPlans = useCallback(async () => {
@@ -43,12 +43,7 @@ export const useScheduleData = (onNeedQuantification) => {
 
 
     const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        try {
-            await Promise.all([loadPlans(), loadHabitLogs()]);
-        } finally {
-            setRefreshing(false);
-        }
+        await Promise.all([loadPlans(), loadHabitLogs()]);
     }, [loadPlans, loadHabitLogs]);
 
     // Initial fetch
@@ -164,7 +159,6 @@ export const useScheduleData = (onNeedQuantification) => {
     return {
         plans,
         habitLogs,
-        refreshing,
         onRefresh,
         loadPlans,
         loadHabitLogs,

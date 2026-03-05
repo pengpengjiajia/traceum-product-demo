@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated, RefreshControl, Dimensions, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated, Dimensions, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PinchGestureHandler, State, Swipeable } from 'react-native-gesture-handler';
 
@@ -49,7 +49,7 @@ const ScheduleView = ({
     onAdd,
 }) => {
     const {
-        plans, habitLogs, refreshing, onRefresh,
+        plans, habitLogs, onRefresh,
         handleDeletePlan, handleCheckIn, handleSkipHabit, handleDelayHabit
     } = scheduleData;
 
@@ -234,7 +234,6 @@ const ScheduleView = ({
                     plans={plans}
                     habitLogs={habitLogs}
                     unifiedActions={unifiedActions}
-                    refreshing={refreshing}
                     onRefresh={onRefresh}
                     onOpenPlanDetail={onOpenPlanDetail}
                     onOpenCreateHabit={onOpenCreateHabit}

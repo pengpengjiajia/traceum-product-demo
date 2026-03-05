@@ -68,8 +68,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
-    marginBottom: 2,
+    paddingVertical: 2,
+    marginBottom: 0,
     paddingRight: 20,
   },
   subCategoryTitle: {
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   },
   horizontalListContainer: {
     paddingHorizontal: 20,
-    paddingBottom: 0,
+    paddingBottom: 2,
   },
   gridContainer: {
     flexDirection: 'row',
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 3,
-    marginBottom: 16,
+    marginBottom: 2,
   },
   addCard: {
     backgroundColor: COLORS.addCard,

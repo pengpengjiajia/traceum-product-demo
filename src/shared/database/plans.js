@@ -217,6 +217,16 @@ export const updatePlanTime = async (id, startTime, endTime) => {
   );
 };
 
+// 更新行动地点
+export const updatePlanLocation = async (id, location) => {
+  await db.runAsync(
+    "UPDATE plans SET location = ?, updated_at = ? WHERE id = ?",
+    location || null,
+    Date.now(),
+    id,
+  );
+};
+
 // 保存行动的「根」（为什么做这件事）
 export const updatePlanRoot = async (id, rootText, rootThoughtId = null, rootItemId = null) => {
   try {
@@ -1410,6 +1420,7 @@ export const updatePlanSchedule = async (id, scheduleData) => {
       "frequency_value",
       "start_date",
       "end_date",
+      "location",
     ];
     const setClauses = [];
     const values = [];

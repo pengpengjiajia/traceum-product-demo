@@ -37,6 +37,9 @@ import {
   insertPlan,
   createLink,
   getLinkedPlansForThought,
+  getCustomColorLabels,
+  addColorLabel,
+  deleteColorLabel,
 } from "@shared/database";
 import { SOUL_COLORS, CUSTOM_PALETTE_OPTIONS, getSoulAttribute } from "@shared/theme/constants";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
@@ -90,6 +93,14 @@ export default function BioDetailScreen({ route, navigation }) {
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [customColorInput, setCustomColorInput] = useState('');
   const [customLabelInput, setCustomLabelInput] = useState('');
+  const [userLabels, setUserLabels] = useState([]);
+  const [showAddSection, setShowAddSection] = useState(false);
+
+  const loadUserLabels = async () => {
+    const rows = await getCustomColorLabels();
+    setUserLabels(rows || []);
+  };
+  useEffect(() => { loadUserLabels(); }, []);
 
   // 是否为阶段想法（标题只读）
   const isStageThought = !!linkedEntity && linkedEntity.type === "stage";
@@ -1044,8 +1055,8 @@ export default function BioDetailScreen({ route, navigation }) {
           <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 }}>
             <Text style={{ fontSize: 17, fontWeight: '700', color: '#1C1C1E', marginBottom: 16, textAlign: 'center' }}>🎨 选择颜色标签</Text>
 
-            {/* 预设颜色 */}
-            <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>预设</Text>
+            {/* 预设 + 用户自定义标签 */}
+            <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>标签（长按删除自定义标签）</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
               {Object.entries(SOUL_COLORS).map(([key, val]) => (
                 <TouchableOpacity
@@ -1064,68 +1075,110 @@ export default function BioDetailScreen({ route, navigation }) {
                   <Text style={{ fontSize: 13, color: '#4A4A4A' }}>{val.label}</Text>
                 </TouchableOpacity>
               ))}
-            </View>
-
-            {/* 自定义颜色 */}
-            <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>自定义</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
-              {CUSTOM_PALETTE_OPTIONS.map((c) => {
-                const isSelected = thoughtColor && thoughtColor.startsWith('custom|' + c);
+              {userLabels.map(ul => {
+                const ulKey = `custom|${ul.color}|${ul.label}`;
                 return (
                   <TouchableOpacity
-                    key={c}
-                    onPress={() => {
-                      setCustomColorInput(c);
-                      setCustomLabelInput('');
+                    key={ul.key}
+                    onPress={() => { setThoughtColor(ulKey); setShowColorPicker(false); }}
+                    onLongPress={() => {
+                      Alert.alert('删除标签', `确定删除「${ul.label}」？`, [
+                        { text: '取消', style: 'cancel' },
+                        {
+                          text: '删除', style: 'destructive', onPress: async () => {
+                            await deleteColorLabel(ul.key);
+                            loadUserLabels();
+                          }
+                        },
+                      ]);
                     }}
                     style={{
-                      width: 32, height: 32, borderRadius: 16, backgroundColor: c,
-                      borderWidth: customColorInput === c ? 3 : 0,
-                      borderColor: '#1C1C1E',
+                      flexDirection: 'row', alignItems: 'center',
+                      paddingHorizontal: 12, paddingVertical: 8,
+                      borderRadius: 20,
+                      backgroundColor: thoughtColor === ulKey ? ul.color + '20' : '#F5F5F5',
+                      borderWidth: thoughtColor === ulKey ? 1.5 : 0,
+                      borderColor: ul.color,
                     }}
-                  />
+                  >
+                    <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: ul.color, marginRight: 6 }} />
+                    <Text style={{ fontSize: 13, color: '#4A4A4A' }}>{ul.label}</Text>
+                  </TouchableOpacity>
                 );
               })}
+              {/* + 添加 按钮 */}
+              <TouchableOpacity
+                onPress={() => { setShowAddSection(!showAddSection); setCustomColorInput(''); }}
+                style={{
+                  flexDirection: 'row', alignItems: 'center',
+                  paddingHorizontal: 12, paddingVertical: 8,
+                  borderRadius: 20,
+                  backgroundColor: '#F5F5F5',
+                  borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed',
+                }}
+              >
+                <Ionicons name="add" size={16} color="#999" />
+                <Text style={{ fontSize: 13, color: '#999', marginLeft: 2 }}>添加</Text>
+              </TouchableOpacity>
             </View>
 
-            {/* 自定义名称输入 */}
-            {customColorInput ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
-                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customColorInput, marginRight: 10 }} />
-                <TextInput
-                  style={{
-                    flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5',
-                    paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E',
-                  }}
-                  placeholder="输入标签名称（如：灵感、忧虑…）"
-                  placeholderTextColor="#C7C7CC"
-                  value={customLabelInput}
-                  onChangeText={setCustomLabelInput}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (customLabelInput.trim()) {
-                      setThoughtColor(`custom|${customColorInput}|${customLabelInput.trim()}`);
-                      setShowColorPicker(false);
-                      setCustomColorInput('');
-                      setCustomLabelInput('');
-                    }
-                  }}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (customLabelInput.trim()) {
-                      setThoughtColor(`custom|${customColorInput}|${customLabelInput.trim()}`);
-                      setShowColorPicker(false);
-                      setCustomColorInput('');
-                      setCustomLabelInput('');
-                    }
-                  }}
-                  style={{ marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: customColorInput, borderRadius: 8 }}
-                >
-                  <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
-                </TouchableOpacity>
+            {showAddSection && (
+              <View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  {CUSTOM_PALETTE_OPTIONS.map((c) => (
+                    <TouchableOpacity
+                      key={c}
+                      onPress={() => { setCustomColorInput(c); setCustomLabelInput(''); }}
+                      style={{
+                        width: 32, height: 32, borderRadius: 16, backgroundColor: c,
+                        borderWidth: customColorInput === c ? 3 : 0, borderColor: '#1C1C1E',
+                      }}
+                    />
+                  ))}
+                </View>
+
+                {customColorInput ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+                    <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customColorInput, marginRight: 10 }} />
+                    <TextInput
+                      style={{ flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' }}
+                      placeholder="输入标签名称…"
+                      placeholderTextColor="#C7C7CC"
+                      value={customLabelInput}
+                      onChangeText={setCustomLabelInput}
+                      returnKeyType="done"
+                      onSubmitEditing={async () => {
+                        if (customLabelInput.trim()) {
+                          const labelName = customLabelInput.trim();
+                          const key = `ul_${Date.now()}`;
+                          await addColorLabel(key, customColorInput, labelName);
+                          await loadUserLabels();
+                          setThoughtColor(`custom|${customColorInput}|${labelName}`);
+                          setShowColorPicker(false);
+                          setCustomColorInput(''); setCustomLabelInput('');
+                        }
+                      }}
+                    />
+                    <TouchableOpacity
+                      onPress={async () => {
+                        if (customLabelInput.trim()) {
+                          const labelName = customLabelInput.trim();
+                          const key = `ul_${Date.now()}`;
+                          await addColorLabel(key, customColorInput, labelName);
+                          await loadUserLabels();
+                          setThoughtColor(`custom|${customColorInput}|${labelName}`);
+                          setShowColorPicker(false);
+                          setCustomColorInput(''); setCustomLabelInput('');
+                        }
+                      }}
+                      style={{ marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: customColorInput, borderRadius: 8 }}
+                    >
+                      <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>添加</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
-            ) : null}
+            )}
 
             {/* 清除颜色 */}
             {thoughtColor && (

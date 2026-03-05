@@ -5,7 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   Dimensions,
-  RefreshControl,
+
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -78,7 +78,7 @@ export default function StatisticsScreen({ navigation }) {
   const [data, setData] = useState(null);
   const [trend, setTrend] = useState([]);
   const [spending, setSpending] = useState({ categories: [], total: 0 });
-  const [refreshing, setRefreshing] = useState(false);
+
 
   const loadData = useCallback(async () => {
     const [stats, trendData, spendData] = await Promise.all([
@@ -89,17 +89,14 @@ export default function StatisticsScreen({ navigation }) {
     setData(stats);
     setTrend(trendData);
     setSpending(spendData);
-    setRefreshing(false);
+
   }, []);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadData();
-  };
+
 
   if (!data) {
     return (
@@ -135,9 +132,6 @@ export default function StatisticsScreen({ navigation }) {
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
       >
         {/* 1. Overview Cards */}
         <View style={styles.overviewGrid}>

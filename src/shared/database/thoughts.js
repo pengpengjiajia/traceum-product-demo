@@ -181,12 +181,19 @@ export const getThoughts = async (parentId = null) => {
     if (parentId) {
       query += " WHERE t.parent_id = ?";
       params.push(parentId);
-    } else {
-      // For root, get items with no parent AND piles
-      query += ' WHERE (t.parent_id IS NULL OR t.parent_id = "")';
-    }
 
-    query += " ORDER BY t.updated_at DESC";
+      // 如果父级是册，按 sort_order 排序；否则按时间排序
+      const parent = await db.getFirstAsync("SELECT type FROM thoughts WHERE id = ?", parentId);
+      if (parent && parent.type === 'book') {
+        query += " ORDER BY t.sort_order ASC, t.created_at ASC";
+      } else {
+        query += " ORDER BY t.updated_at DESC";
+      }
+    } else {
+      // For root, get items with no parent AND piles/books
+      query += ' WHERE (t.parent_id IS NULL OR t.parent_id = "")';
+      query += " ORDER BY t.updated_at DESC";
+    }
 
     const result = await db.getAllAsync(query, params);
     return result;
@@ -612,7 +619,7 @@ export const getAllNonDiaryPiles = async () => {
              COUNT(child.id) AS child_count
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE pile.type = 'pile'
+      WHERE (pile.type = 'pile' OR pile.type = 'book')
         AND (pile.status IS NULL OR pile.status != '__diary_pile__')
       GROUP BY pile.id
       ORDER BY pile.is_pinned DESC, pile.updated_at DESC
@@ -621,5 +628,105 @@ export const getAllNonDiaryPiles = async () => {
   } catch (e) {
     console.error("getAllNonDiaryPiles failed:", e);
     return [];
+  }
+};
+
+// ==============================
+// 册（Book）功能
+// ==============================
+
+/**
+ * 将堆升级为册：改 type 为 'book'，为现有子卡片按创建时间分配 sort_order
+ */
+export const upgradePileToBook = async (pileId) => {
+  try {
+    await db.withTransactionAsync(async () => {
+      // 1. 改类型
+      await db.runAsync(
+        "UPDATE thoughts SET type = 'book', updated_at = ? WHERE id = ?",
+        Date.now(), pileId
+      );
+      // 2. 为子卡片按创建时间分配 sort_order
+      const children = await db.getAllAsync(
+        "SELECT id FROM thoughts WHERE parent_id = ? AND type = 'thought' ORDER BY created_at ASC",
+        pileId
+      );
+      for (let i = 0; i < children.length; i++) {
+        await db.runAsync(
+          "UPDATE thoughts SET sort_order = ? WHERE id = ?",
+          (i + 1) * 100, children[i].id
+        );
+      }
+    });
+    return true;
+  } catch (e) {
+    console.error("upgradePileToBook failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 将册退化为堆：改 type 为 'pile'，清除 sort_order，删除章节卡
+ */
+export const downgradeBookToPile = async (bookId) => {
+  try {
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        "UPDATE thoughts SET type = 'pile', updated_at = ? WHERE id = ?",
+        Date.now(), bookId
+      );
+      // 清除子卡排序
+      await db.runAsync(
+        "UPDATE thoughts SET sort_order = NULL, chapter_id = NULL WHERE parent_id = ?",
+        bookId
+      );
+      // 删除章节卡
+      await db.runAsync(
+        "DELETE FROM thoughts WHERE parent_id = ? AND type = 'chapter'",
+        bookId
+      );
+    });
+    return true;
+  } catch (e) {
+    console.error("downgradeBookToPile failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 重排册内卡片顺序：接受有序 ID 数组，重新分配 sort_order
+ */
+export const reorderBookThoughts = async (bookId, orderedIds) => {
+  try {
+    await db.withTransactionAsync(async () => {
+      for (let i = 0; i < orderedIds.length; i++) {
+        await db.runAsync(
+          "UPDATE thoughts SET sort_order = ? WHERE id = ? AND parent_id = ?",
+          (i + 1) * 100, orderedIds[i], bookId
+        );
+      }
+    });
+    return true;
+  } catch (e) {
+    console.error("reorderBookThoughts failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 在册内指定位置插入章节标题
+ */
+export const addChapterToBook = async (bookId, title, sortOrder) => {
+  try {
+    const id = 'ch_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+    const now = Date.now();
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, type, parent_id, sort_order, created_at, updated_at) VALUES (?, ?, 'chapter', ?, ?, ?, ?)",
+      id, title, bookId, sortOrder, now, now
+    );
+    return id;
+  } catch (e) {
+    console.error("addChapterToBook failed:", e);
+    return null;
   }
 };

@@ -85,7 +85,7 @@ const CategoryBlock = React.memo(
         style={[
           styles.categoryContainer,
           // Removed background color to match design (transparent/global bg)
-          { marginTop: index === 0 ? 0 : 4, marginBottom: 0 }, // Reduced gap between categories
+          { marginTop: index === 0 ? 0 : 16, marginBottom: 0 }, // Clear separation between main categories
         ]}
         ref={(ref) => setRef && setRef(category.id, ref)}
       >
@@ -125,16 +125,6 @@ const CategoryBlock = React.memo(
                 {category.title}
               </Text>
             </TouchableOpacity>
-            <Text
-              style={{
-                fontSize: 12,
-                color: "#B0B4C0",
-                marginLeft: 10,
-                marginTop: 4,
-              }}
-            >
-              {String(totalItems).padStart(2, "0")}
-            </Text>
           </View>
 
           <TouchableOpacity

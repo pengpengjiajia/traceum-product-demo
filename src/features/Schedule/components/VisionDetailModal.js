@@ -4,20 +4,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase } from '@shared/database';
 import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
+import GlassCard from '@shared/components/ui/GlassCard';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 
-// ── 毛玻璃卡片（与首页 DaseinView 完全一致）──
-const GlassCard = ({ children, style }) => {
-    if (Platform.OS === 'ios') {
-        return (
-            <BlurView intensity={60} tint="light" style={[styles.glassCard, style]}>
-                <View style={styles.glassInner}>{children}</View>
-            </BlurView>
-        );
-    }
-    return <View style={[styles.glassCard, styles.glassAndroid, style]}>{children}</View>;
-};
+// GlassCard → @shared/components/ui/GlassCard
 
 const VisionDetailModal = ({
     visible,
@@ -536,29 +527,7 @@ const styles = StyleSheet.create({
         marginBottom: 16,
     },
 
-    // ── GlassCard（与首页一致）──
-    glassCard: {
-        borderRadius: 20,
-        overflow: 'hidden',
-        marginBottom: 16,
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.7)',
-    },
-    glassInner: {
-        paddingHorizontal: 14,
-        paddingVertical: 4,
-        backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    },
-    glassAndroid: {
-        backgroundColor: 'rgba(255, 255, 255, 0.75)',
-        paddingHorizontal: 14,
-        paddingVertical: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 3,
-    },
+    // ── GlassCard styles now in @shared/components/ui/GlassCard ──
 
     // ── Section Header（与首页一致）──
     sectionHeader: {

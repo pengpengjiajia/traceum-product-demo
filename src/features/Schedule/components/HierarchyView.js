@@ -12,7 +12,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity, ScrollView,
-    RefreshControl, Alert
+    Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
@@ -57,7 +57,6 @@ const ProgressRing = ({ size = 36, strokeWidth = 3.5, progress = 0, color = '#00
 const HierarchyView = ({
     plans,
     habitLogs,
-    refreshing,
     onRefresh,
     onOpenPlanDetail,
     onOpenCreateHabit,
@@ -260,7 +259,6 @@ const HierarchyView = ({
                 <ScrollView
                     style={{ flex: 1 }}
                     contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100 }}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleFullRefresh} />}
                     showsVerticalScrollIndicator={false}
                 >
                     {/* 项目甘特图（时间维度） */}

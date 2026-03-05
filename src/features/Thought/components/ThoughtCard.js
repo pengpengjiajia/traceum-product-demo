@@ -2,7 +2,7 @@
  * ThoughtCard — 想法/日记/堆卡片渲染组件
  * 
  * 从 ThoughtsScreen.renderThoughtOrPile 提取。
- * 处理三种类型：pile（堆）、thought（想法）、diary（日记）。
+ * 处理四种类型：pile（堆）、book（册）、thought（想法）、diary（日记）。
  */
 
 import React from 'react';
@@ -58,8 +58,9 @@ export default function ThoughtCard({
     startEditing,
     navigation,
 }) {
-    // --- 1. PILE 渲染 ---
-    if (item.type === 'pile') {
+    // --- 1. PILE / BOOK 渲染 ---
+    if (item.type === 'pile' || item.type === 'book') {
+        const isBook = item.type === 'book';
         const count = item.child_count || 0;
         const layerCount = Math.min(Math.max(count, 0), 3);
         const seed = (item.id || '')
@@ -109,58 +110,74 @@ export default function ThoughtCard({
                         );
                     })}
 
+                {/* 图钉 & 选择框 — 放在 overflow:hidden 卡片外面 */}
+                {item.is_pinned === 1 && (
+                    <View style={{ position: 'absolute', top: -4, right: -4, zIndex: 10 }}>
+                        <PushPin />
+                    </View>
+                )}
+                {isSelectionMode && (
+                    <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
+                        <Ionicons
+                            name={selectedThoughtIds.has(item.id) ? 'checkbox' : 'square-outline'}
+                            size={24}
+                            color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
+                        />
+                    </View>
+                )}
+
                 {/* 主卡片 */}
                 <View
                     style={{
-                        backgroundColor: COLORS.card, borderRadius: 24, padding: 16,
+                        backgroundColor: COLORS.card, borderRadius: 24,
                         borderWidth: 1, borderColor: 'rgba(0,0,0,0.03)',
                         shadowColor: '#000', shadowOffset: { width: 0, height: 6 },
                         shadowOpacity: 0.05, shadowRadius: 16, elevation: 4,
+                        overflow: 'hidden',
                     }}
                 >
-                    {isSelectionMode && (
-                        <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 10 }}>
-                            <Ionicons
-                                name={selectedThoughtIds.has(item.id) ? 'checkbox' : 'square-outline'}
-                                size={24}
-                                color={selectedThoughtIds.has(item.id) ? COLORS.accent : '#CCC'}
+                    {/* 封面图 */}
+                    {(() => {
+                        const imgs = item.images
+                            ? (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images); } catch { return []; } })() : item.images)
+                            : [];
+                        return imgs.length > 0 ? (
+                            <Image
+                                source={{ uri: imgs[0] }}
+                                style={{ width: '100%', height: 100, backgroundColor: '#F0F0F0' }}
+                                resizeMode="cover"
                             />
+                        ) : null;
+                    })()}
+                    <View style={{ padding: 16 }}>
+                        <View style={{ flexDirection: 'column', alignItems: 'flex-start', marginBottom: 12 }}>
+                            <Text
+                                style={{
+                                    fontSize: 18, fontFamily: 'NotoSerifSC_700Bold',
+                                    color: COLORS.primaryText, lineHeight: 26,
+                                    paddingRight: item.is_pinned === 1 ? 16 : 0,
+                                }}
+                            >
+                                {item.title}
+                            </Text>
                         </View>
-                    )}
 
-                    {item.is_pinned === 1 && (
-                        <View style={{ position: 'absolute', top: -4, right: -4, zIndex: 10 }}>
-                            <PushPin />
-                        </View>
-                    )}
-
-                    <View style={{ flexDirection: 'column', alignItems: 'flex-start', marginBottom: 12 }}>
-                        <Text
-                            style={{
-                                fontSize: 18, fontFamily: 'NotoSerifSC_700Bold',
-                                color: COLORS.primaryText, lineHeight: 26,
-                                paddingRight: item.is_pinned === 1 ? 16 : 0,
-                            }}
-                        >
-                            {item.title}
-                        </Text>
-                    </View>
-
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-                        <View style={{
-                            width: 28, height: 28, borderRadius: 8,
-                            backgroundColor: COLORS.accent + '15',
-                            alignItems: 'center', justifyContent: 'center',
-                        }}>
-                            <Ionicons name="layers" size={14} color={COLORS.accent} />
-                        </View>
-                        {count > 0 && (
-                            <View style={{ paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#F0F0F0', borderRadius: 8 }}>
-                                <Text style={{ fontSize: 11, fontFamily: 'NotoSansSC_400Regular', color: COLORS.secondaryText }}>
-                                    {count} 项
-                                </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                            <View style={{
+                                width: 28, height: 28, borderRadius: 8,
+                                backgroundColor: (isBook ? '#D97706' : COLORS.accent) + '15',
+                                alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <Ionicons name={isBook ? 'book-outline' : 'layers'} size={14} color={isBook ? '#D97706' : COLORS.accent} />
                             </View>
-                        )}
+                            {count > 0 && (
+                                <View style={{ paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#F0F0F0', borderRadius: 8 }}>
+                                    <Text style={{ fontSize: 11, color: COLORS.secondaryText }}>
+                                        {count} 项
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
                     </View>
                 </View>
             </TouchableOpacity>
@@ -245,7 +262,7 @@ export default function ThoughtCard({
                                 width: 8, height: 8, borderRadius: 4,
                                 backgroundColor: attr.color, marginRight: 6,
                             }} />
-                            <Text style={{ fontSize: 11, fontFamily: 'NotoSansSC_400Regular', color: attr.color }}>
+                            <Text style={{ fontSize: 11, color: attr.color }}>
                                 {attr.label}
                             </Text>
                         </View>
@@ -268,7 +285,7 @@ export default function ThoughtCard({
                 {item.content ? (
                     <Text
                         style={{
-                            fontSize: 14, fontFamily: 'NotoSansSC_400Regular',
+                            fontSize: 14,
                             color: textSecondaryColor, lineHeight: 22, marginBottom: 14,
                         }}
                         numberOfLines={6}
@@ -280,7 +297,7 @@ export default function ThoughtCard({
                 <View style={{ flexDirection: 'row', alignItems: 'center', opacity: 0.7 }}>
                     <Ionicons name="time-outline" size={12} color={metaTextColor} />
                     <Text style={{
-                        fontSize: 11, fontFamily: 'NotoSansSC_400Regular',
+                        fontSize: 11,
                         color: metaTextColor, marginLeft: 6, letterSpacing: 0.5,
                     }}>
                         {item.date || new Date(item.created_at).toISOString().split('T')[0]}
@@ -297,7 +314,7 @@ export default function ThoughtCard({
                                 paddingHorizontal: 7, paddingVertical: 3,
                             }}>
                                 <Text style={{ fontSize: 10 }}>🔗</Text>
-                                <Text style={{ fontSize: 10, fontFamily: 'NotoSansSC_400Regular', color: '#2E7D32', marginLeft: 3 }}>
+                                <Text style={{ fontSize: 10, color: '#2E7D32', marginLeft: 3 }}>
                                     被引用 {item.backlink_count} 次
                                 </Text>
                             </View>
@@ -309,7 +326,7 @@ export default function ThoughtCard({
                                 paddingHorizontal: 7, paddingVertical: 3,
                             }}>
                                 <Text style={{ fontSize: 10 }}>📝</Text>
-                                <Text style={{ fontSize: 10, fontFamily: 'NotoSansSC_400Regular', color: '#6366F1', marginLeft: 3 }}>
+                                <Text style={{ fontSize: 10, color: '#6366F1', marginLeft: 3 }}>
                                     迭代 {item.log_count} 次
                                 </Text>
                             </View>

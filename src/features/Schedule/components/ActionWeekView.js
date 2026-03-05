@@ -145,6 +145,13 @@ const WeekEventBlock = ({ action, onPress, onDragBegin, onDragMove, onDragEnd, i
         })
     ).current;
 
+    // 并排布局参数
+    const col = action._col || 0;
+    const totalCols = action._totalCols || 1;
+    const colWidth = COLUMN_WIDTH - 6; // 减去外边距
+    const eventWidth = colWidth / totalCols;
+    const leftPos = 3 + col * eventWidth;
+
     return (
         <View
             {...panResponder.panHandlers}
@@ -153,6 +160,9 @@ const WeekEventBlock = ({ action, onPress, onDragBegin, onDragMove, onDragEnd, i
                 {
                     top,
                     height,
+                    width: eventWidth - 1,
+                    left: leftPos,
+                    right: undefined,
                     backgroundColor: eventColor + '18',
                     borderLeftColor: eventColor,
                 },
@@ -172,6 +182,54 @@ const WeekEventBlock = ({ action, onPress, onDragBegin, onDragMove, onDragEnd, i
             )}
         </View>
     );
+};
+
+/**
+ * 重叠事件并排布局算法（Apple Calendar 风格）
+ * 检测时间重叠的事件组，为每个事件分配列索引 (_col) 和总列数 (_totalCols)
+ */
+const resolveOverlaps = (actions) => {
+    if (!actions || actions.length === 0) return [];
+
+    // 按开始时间排序
+    const sorted = [...actions].sort((a, b) =>
+        timeToMinutes(a.start_time) - timeToMinutes(b.start_time)
+    );
+
+    // 分组：找出所有互相重叠的事件簇
+    const groups = [];
+    let currentGroup = [sorted[0]];
+    let groupEnd = timeToMinutes(sorted[0].end_time);
+
+    for (let i = 1; i < sorted.length; i++) {
+        const startMin = timeToMinutes(sorted[i].start_time);
+        if (startMin < groupEnd) {
+            // 重叠 → 加入当前组
+            currentGroup.push(sorted[i]);
+            groupEnd = Math.max(groupEnd, timeToMinutes(sorted[i].end_time));
+        } else {
+            // 不重叠 → 结束当前组，开始新组
+            groups.push(currentGroup);
+            currentGroup = [sorted[i]];
+            groupEnd = timeToMinutes(sorted[i].end_time);
+        }
+    }
+    groups.push(currentGroup);
+
+    // 为每个组内的事件分配列
+    const result = [];
+    groups.forEach(group => {
+        const totalCols = group.length;
+        group.forEach((action, idx) => {
+            result.push({
+                ...action,
+                _col: idx,
+                _totalCols: totalCols,
+            });
+        });
+    });
+
+    return result;
 };
 
 const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate }) => {
@@ -396,8 +454,8 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                                     {/* 今日列高亮背景 */}
                                     {isToday && <View style={styles.todayColumnBg} />}
 
-                                    {/* 事件块 */}
-                                    {dayActions.map(action => (
+                                    {/* 事件块（支持重叠并排） */}
+                                    {resolveOverlaps(dayActions).map(action => (
                                         <WeekEventBlock
                                             key={action.id}
                                             action={action}
@@ -500,7 +558,7 @@ const styles = StyleSheet.create({
         fontSize: 15,
         fontWeight: '600',
         color: COLORS.text,
-        fontFamily: 'NotoSansSC_400Regular',
+        // system font
     },
     headerDateTextActive: {
         color: '#FFFFFF',
@@ -539,7 +597,7 @@ const styles = StyleSheet.create({
         fontWeight: '500',
         color: COLORS.textSecondary,
         marginTop: -6, // 对齐到网格线
-        fontFamily: 'NotoSansSC_400Regular',
+        // system font
     },
 
     // ---- 日列 ----
@@ -592,7 +650,7 @@ const styles = StyleSheet.create({
     eventTime: {
         fontSize: 9,
         marginTop: 2,
-        fontFamily: 'NotoSansSC_400Regular',
+        // system font
     },
 
     // ---- 当前时间线（与日视图一致） ----

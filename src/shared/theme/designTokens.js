@@ -51,6 +51,12 @@ export const COLOR = {
 // 字体
 // =============================================
 export const FONT = {
+    // 字族策略：系统字体为主，Serif 仅用于标题点缀
+    // - serif: 页面大标题、分类名、想法堆叠标题 —「命名即觉知」场景
+    // - system: 正文、按钮、时间标签、列表 — iOS 苹方已极优
+    serif: 'NotoSerifSC_700Bold',
+    system: undefined,          // undefined = 系统默认（iOS苹方 / Android Roboto）
+
     // 尺寸
     h1: 28,           // 页面大标题
     h2: 20,           // 区域标题

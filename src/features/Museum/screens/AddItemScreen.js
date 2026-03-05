@@ -4,6 +4,7 @@ import React, {
   useLayoutEffect,
   useCallback,
   useMemo,
+  useRef,
 } from "react";
 import {
   View,
@@ -15,7 +16,6 @@ import {
   ScrollView,
   Alert,
   Image,
-  SafeAreaView,
   LayoutAnimation,
   Platform,
   UIManager,
@@ -26,6 +26,7 @@ import {
   Animated,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -58,6 +59,7 @@ import {
   getItemIterationLinks,
 } from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
+import OptionPickerModal from "@shared/components/ui/OptionPickerModal";
 import styles, { COLORS, STATUS_OPTIONS_WISHLIST, STATUS_OPTIONS_STANDARD } from "./AddItemScreen.styles";
 import ImageCropModal from "../components/ImageCropModal";
 import CustomFieldBlock from "../components/CustomFieldBlock";
@@ -77,6 +79,11 @@ export default function AddItemScreen({ route, navigation }) {
 
   const [isBasicInfoExpanded, setIsBasicInfoExpanded] = useState(!item);
   const [isBasicInfoEditing, setIsBasicInfoEditing] = useState(false); // 控制详细信息网格的编辑模式
+
+  // --- 选项选择器 Modal 状态 ---
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [pickerConfig, setPickerConfig] = useState({ title: '', subtitle: '', options: [], showInput: false, inputPlaceholder: '', inputSubmitLabel: '确认', onInputSubmit: null });
+  const [pickerInputValue, setPickerInputValue] = useState('');
 
   const [name, setName] = useState(item?.title || "");
   const [subtitle, setSubtitle] = useState(item?.subtitle || "");
@@ -362,40 +369,10 @@ export default function AddItemScreen({ route, navigation }) {
     navigation.goBack();
   };
 
-  // --- Header Configuration ---
+  // 隐藏 React Navigation 原生 Header，改用内联 Header（随内容一起滚动）
   useLayoutEffect(() => {
-    navigation.setOptions({
-      headerTitle: "编辑实体",
-      headerTitleAlign: "center",
-      headerTitleStyle: {
-        fontSize: 18,
-        fontWeight: "600",
-        color: "#1C1C1E",
-      },
-      headerLeft: () => (
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={{ padding: 8, marginLeft: 8 }}
-        >
-          <Ionicons name="arrow-back" size={24} color="#1C1C1E" />
-        </TouchableOpacity>
-      ),
-      headerRight: () => (
-        <TouchableOpacity
-          onPress={() => setIsBasicInfoEditing(!isBasicInfoEditing)}
-          style={{ padding: 8, marginRight: 8 }}
-        >
-          <Ionicons
-            name={isBasicInfoEditing ? "checkmark-circle" : "create-outline"}
-            size={24}
-            color={isBasicInfoEditing ? COLORS.primary : "#1C1C1E"}
-          />
-        </TouchableOpacity>
-      ),
-      headerShadowVisible: false,
-      headerStyle: { backgroundColor: COLORS.background },
-    });
-  }, [navigation, item, isBasicInfoEditing]);
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
 
   // calculateHoldingCost 函数已移除
 
@@ -833,18 +810,18 @@ export default function AddItemScreen({ route, navigation }) {
                       <TouchableOpacity
                         key={tpl.id}
                         style={{
-                          paddingHorizontal: 16,
-                          paddingVertical: 8,
-                          borderRadius: 20,
-                          backgroundColor: isActive ? "#1C1C1E" : "#FFF",
-                          borderWidth: isActive ? 0 : 1,
-                          borderColor: "#F0F0F0",
+                          paddingHorizontal: 18,
+                          paddingVertical: 10,
+                          borderRadius: 12,
+                          backgroundColor: isActive ? "#1C1C1E" : "#F5F5F7",
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
                         }}
                         onLongPress={() => {
-                          // 长按删除模板
                           Alert.alert(
                             "删除模板",
-                            `确定要删除“${tpl.name}”模板吗？`,
+                            `确定要删除"${tpl.name}"模板吗？`,
                             [
                               { text: "取消", style: "cancel" },
                               {
@@ -865,13 +842,12 @@ export default function AddItemScreen({ route, navigation }) {
                           );
                         }}
                         onPress={() => {
-                          // 应用模板：完全切换信息字段和自定义区块 (仅保留同名字段的值)
                           setActiveTemplateName(tpl.name);
 
-                          // 1. 提取当前界面已填写的值 (只从有值的项里提取)
+                          // 1. 提取当前已填写的值
                           const currentPropValues = {};
                           basicProperties.forEach((p) => {
-                            if (p.value) currentPropValues[p.label] = p.value;
+                            if (p.value) currentPropValues[p.label] = { value: p.value, type: p.type };
                           });
 
                           const currentBlockData = {};
@@ -884,19 +860,40 @@ export default function AddItemScreen({ route, navigation }) {
                             }
                           });
 
-                          // 2. 根据新模板生成全新的 basicProperties，完全覆盖旧的属性集
-                          const newProps = (tpl.infoFields || []).map((f) => ({
-                            id:
-                              "prop_" +
-                              Date.now().toString(36) +
-                              Math.random().toString(36).substring(2, 6),
-                            label: f.label,
-                            value: currentPropValues[f.label] || "", // 取回原有的值，如果没有则为空
-                            type: f.type || "text", // 保留类型信息
-                          }));
-                          setBasicProperties(newProps);
+                          // 2. 始终保留"开始使用"和"价格"两个基础字段
+                          const genId = () =>
+                            "prop_" +
+                            Date.now().toString(36) +
+                            Math.random().toString(36).substring(2, 6);
 
-                          // 3. 根据新模板生成全新的 customBlocks，完全覆盖旧的小区块集
+                          const coreProps = [
+                            {
+                              id: genId(),
+                              label: "开始使用",
+                              value: currentPropValues["开始使用"]?.value || "",
+                              type: "date",
+                            },
+                            {
+                              id: genId(),
+                              label: "价格",
+                              value: currentPropValues["价格"]?.value || "",
+                              type: "price",
+                            },
+                          ];
+
+                          // 3. 追加模板中的其他字段（排除已有的 开始使用/价格）
+                          const templateProps = (tpl.infoFields || [])
+                            .filter((f) => f.label !== "开始使用" && f.label !== "价格")
+                            .map((f) => ({
+                              id: genId(),
+                              label: f.label,
+                              value: currentPropValues[f.label]?.value || "",
+                              type: f.type || "text",
+                            }));
+
+                          setBasicProperties([...coreProps, ...templateProps]);
+
+                          // 4. 覆盖 customBlocks
                           const newBlocks = (tpl.customBlocks || []).map(
                             (b) => ({
                               id:
@@ -910,7 +907,7 @@ export default function AddItemScreen({ route, navigation }) {
                           );
                           setCustomFields(newBlocks);
 
-                          // 4. 同步更新 fieldTemplates（确保模板的区块有对应的标签预设）
+                          // 5. 同步 fieldTemplates
                           (tpl.customBlocks || []).forEach((block) => {
                             const existing = fieldTemplates.find(
                               (ft) => ft.title === block.title,
@@ -930,9 +927,9 @@ export default function AddItemScreen({ route, navigation }) {
                       >
                         <Text
                           style={{
-                            fontSize: 13,
+                            fontSize: 14,
                             color: isActive ? "#FFF" : COLORS.primaryText,
-                            fontWeight: isActive ? "600" : "400",
+                            fontWeight: isActive ? "600" : "500",
                           }}
                         >
                           {tpl.name}
@@ -955,45 +952,42 @@ export default function AddItemScreen({ route, navigation }) {
                       alignItems: "center",
                     }}
                     onPress={() => {
-                      // 把当前配置存为新模板
-                      Alert.prompt(
-                        "保存为模板",
-                        "请输入模板名称",
-                        [
-                          { text: "取消", style: "cancel" },
-                          {
-                            text: "保存",
-                            onPress: (templateName) => {
-                              if (templateName && templateName.trim()) {
-                                const currentInfoFields = basicProperties.map(
-                                  (p) => ({
-                                    label: p.label,
-                                    type: p.type || "text",
-                                  }),
-                                );
-                                const currentBlocks = customFields.map((f) => ({
-                                  title: f.title,
-                                  presetTags:
-                                    fieldTemplates.find(
-                                      (ft) => ft.title === f.title,
-                                    )?.presetTags || [],
-                                }));
-                                insertDetailTemplate(
-                                  templateName.trim(),
-                                  currentInfoFields,
-                                  currentBlocks,
-                                ).then(() => {
-                                  getDetailTemplates().then((tpls) =>
-                                    setDetailTemplates(tpls),
-                                  );
-                                  setActiveTemplateName(templateName.trim());
-                                });
-                              }
-                            },
-                          },
-                        ],
-                        "plain-text",
-                      );
+                      setPickerInputValue('');
+                      setPickerConfig({
+                        title: '新增模板',
+                        subtitle: '请输入模板名称',
+                        showInput: true,
+                        options: [],
+                        inputPlaceholder: '输入模板名称',
+                        inputSubmitLabel: '保存',
+                        onInputSubmit: (templateName) => {
+                          const currentInfoFields = basicProperties.map(
+                            (p) => ({
+                              label: p.label,
+                              type: p.type || "text",
+                            }),
+                          );
+                          const currentBlocks = customFields.map((f) => ({
+                            title: f.title,
+                            presetTags:
+                              fieldTemplates.find(
+                                (ft) => ft.title === f.title,
+                              )?.presetTags || [],
+                          }));
+                          insertDetailTemplate(
+                            templateName,
+                            currentInfoFields,
+                            currentBlocks,
+                          ).then(() => {
+                            getDetailTemplates().then((tpls) =>
+                              setDetailTemplates(tpls),
+                            );
+                            setActiveTemplateName(templateName);
+                          });
+                          setPickerVisible(false);
+                        },
+                      });
+                      setPickerVisible(true);
                     }}
                   >
                     <Ionicons
@@ -1008,7 +1002,7 @@ export default function AddItemScreen({ route, navigation }) {
                         marginLeft: 4,
                       }}
                     >
-                      保存模板
+                      新增模板
                     </Text>
                   </TouchableOpacity>
                 </>
@@ -1184,112 +1178,81 @@ export default function AddItemScreen({ route, navigation }) {
                       justifyContent: "center",
                     }}
                     onPress={() => {
-                      // 弹出类型选择：日期 / 价格 / 文本
-                      Alert.alert("添加数据项", "请选择数据项的类型", [
-                        {
-                          text: "📅 日期",
-                          onPress: () => {
-                            Alert.prompt(
-                              "添加日期项",
-                              "请输入名称（如：购买日期、保修截止）",
-                              [
-                                { text: "取消", style: "cancel" },
-                                {
-                                  text: "添加",
-                                  onPress: (label) => {
-                                    if (label && label.trim()) {
-                                      setBasicProperties((prev) => [
-                                        ...prev,
-                                        {
-                                          id:
-                                            "prop_" +
-                                            Date.now().toString(36) +
-                                            Math.random()
-                                              .toString(36)
-                                              .substring(2, 6),
-                                          label: label.trim(),
-                                          value: "",
-                                          type: "date",
-                                        },
-                                      ]);
-                                    }
-                                  },
+                      setPickerInputValue('');
+                      setPickerConfig({
+                        title: '添加数据项',
+                        subtitle: '请选择数据项的类型',
+                        showInput: false,
+                        options: [
+                          {
+                            icon: '📅', label: '日期',
+                            onPress: () => {
+                              setPickerConfig(prev => ({
+                                ...prev,
+                                title: '添加日期项',
+                                subtitle: '如：购买日期、保修截止',
+                                showInput: true,
+                                options: [],
+                                inputPlaceholder: '请输入名称',
+                                inputSubmitLabel: '添加',
+                                onInputSubmit: (label) => {
+                                  setBasicProperties(p => [...p, {
+                                    id: 'prop_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                                    label, value: '', type: 'date',
+                                  }]);
+                                  setPickerVisible(false);
                                 },
-                              ],
-                              "plain-text",
-                            );
+                              }));
+                              setPickerInputValue('');
+                            },
                           },
-                        },
-                        {
-                          text: "🔢 数字",
-                          onPress: () => {
-                            Alert.prompt(
-                              "添加数字项",
-                              "请输入名称（如：原价、重量、数量）",
-                              [
-                                { text: "取消", style: "cancel" },
-                                {
-                                  text: "添加",
-                                  onPress: (label) => {
-                                    if (label && label.trim()) {
-                                      setBasicProperties((prev) => [
-                                        ...prev,
-                                        {
-                                          id:
-                                            "prop_" +
-                                            Date.now().toString(36) +
-                                            Math.random()
-                                              .toString(36)
-                                              .substring(2, 6),
-                                          label: label.trim(),
-                                          value: "",
-                                          type: "number",
-                                        },
-                                      ]);
-                                    }
-                                  },
+                          {
+                            icon: '🔢', label: '数字',
+                            onPress: () => {
+                              setPickerConfig(prev => ({
+                                ...prev,
+                                title: '添加数字项',
+                                subtitle: '如：原价、重量、数量',
+                                showInput: true,
+                                options: [],
+                                inputPlaceholder: '请输入名称',
+                                inputSubmitLabel: '添加',
+                                onInputSubmit: (label) => {
+                                  setBasicProperties(p => [...p, {
+                                    id: 'prop_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                                    label, value: '', type: 'number',
+                                  }]);
+                                  setPickerVisible(false);
                                 },
-                              ],
-                              "plain-text",
-                            );
+                              }));
+                              setPickerInputValue('');
+                            },
                           },
-                        },
-                        {
-                          text: "✏️ 文本",
-                          onPress: () => {
-                            Alert.prompt(
-                              "添加文本项",
-                              "请输入名称（如：品牌、材质、尺码）",
-                              [
-                                { text: "取消", style: "cancel" },
-                                {
-                                  text: "添加",
-                                  onPress: (label) => {
-                                    if (label && label.trim()) {
-                                      setBasicProperties((prev) => [
-                                        ...prev,
-                                        {
-                                          id:
-                                            "prop_" +
-                                            Date.now().toString(36) +
-                                            Math.random()
-                                              .toString(36)
-                                              .substring(2, 6),
-                                          label: label.trim(),
-                                          value: "",
-                                          type: "text",
-                                        },
-                                      ]);
-                                    }
-                                  },
+                          {
+                            icon: '✏️', label: '文本',
+                            onPress: () => {
+                              setPickerConfig(prev => ({
+                                ...prev,
+                                title: '添加文本项',
+                                subtitle: '如：品牌、材质、尺码',
+                                showInput: true,
+                                options: [],
+                                inputPlaceholder: '请输入名称',
+                                inputSubmitLabel: '添加',
+                                onInputSubmit: (label) => {
+                                  setBasicProperties(p => [...p, {
+                                    id: 'prop_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                                    label, value: '', type: 'text',
+                                  }]);
+                                  setPickerVisible(false);
                                 },
-                              ],
-                              "plain-text",
-                            );
+                              }));
+                              setPickerInputValue('');
+                            },
                           },
-                        },
-                        { text: "取消", style: "cancel" },
-                      ]);
+                        ],
+                      });
+                      setPickerVisible(true);
                     }}
                   >
                     <View
@@ -1394,75 +1357,55 @@ export default function AddItemScreen({ route, navigation }) {
                       "核心收获",
                       "搭配场景",
                     ];
-                    const options = [
-                      ...commonBlocks,
-                      "✨ 新建自定义区块",
-                      "取消",
-                    ];
-                    const cancelIndex = options.length - 1;
-                    Alert.alert(
-                      "添加区块",
-                      "选择一个模板或新建",
-                      options.map((opt, i) => {
-                        if (i === cancelIndex)
-                          return { text: opt, style: "cancel" };
-                        if (i === commonBlocks.length) {
-                          return {
-                            text: opt,
-                            onPress: () => {
-                              Alert.prompt(
-                                "新建区块",
-                                "请输入区块标题",
-                                [
-                                  { text: "取消", style: "cancel" },
-                                  {
-                                    text: "创建",
-                                    onPress: (title) => {
-                                      if (title?.trim()) {
-                                        const newField = {
-                                          id: "field_" + Date.now(),
-                                          title: title.trim(),
-                                          content: "",
-                                          tags: [],
-                                        };
-                                        setCustomFields((prev) => [
-                                          ...prev,
-                                          newField,
-                                        ]);
-                                        insertFieldTemplate(
-                                          title.trim(),
-                                          [],
-                                        ).then(() => {
-                                          getFieldTemplates().then((tpls) =>
-                                            setFieldTemplates(tpls),
-                                          );
-                                        });
-                                      }
-                                    },
-                                  },
-                                ],
-                                "plain-text",
-                              );
-                            },
-                          };
-                        }
-                        const selectedTitle = commonBlocks[i];
-                        return {
-                          text: opt,
+                    setPickerInputValue('');
+                    setPickerConfig({
+                      title: '添加区块',
+                      subtitle: '选择一个模板或新建',
+                      showInput: false,
+                      options: [
+                        ...commonBlocks.map(blockTitle => ({
+                          label: blockTitle,
                           onPress: () => {
-                            setCustomFields((prev) => [
-                              ...prev,
-                              {
-                                id: "field_" + Date.now(),
-                                title: selectedTitle,
-                                content: "",
-                                tags: [],
-                              },
-                            ]);
+                            setCustomFields(prev => [...prev, {
+                              id: 'field_' + Date.now(),
+                              title: blockTitle,
+                              content: '',
+                              tags: [],
+                            }]);
+                            setPickerVisible(false);
                           },
-                        };
-                      }),
-                    );
+                        })),
+                        {
+                          icon: '✨', label: '新建自定义区块',
+                          onPress: () => {
+                            setPickerConfig(prev => ({
+                              ...prev,
+                              title: '新建区块',
+                              subtitle: '请输入区块标题',
+                              showInput: true,
+                              options: [],
+                              inputPlaceholder: '输入区块标题',
+                              inputSubmitLabel: '创建',
+                              onInputSubmit: (title) => {
+                                const newField = {
+                                  id: 'field_' + Date.now(),
+                                  title,
+                                  content: '',
+                                  tags: [],
+                                };
+                                setCustomFields(prev => [...prev, newField]);
+                                insertFieldTemplate(title, []).then(() => {
+                                  getFieldTemplates().then(tpls => setFieldTemplates(tpls));
+                                });
+                                setPickerVisible(false);
+                              },
+                            }));
+                            setPickerInputValue('');
+                          },
+                        },
+                      ],
+                    });
+                    setPickerVisible(true);
                   }}
                 >
                   <Ionicons name="add" size={18} color={COLORS.primary} />
@@ -1552,844 +1495,890 @@ export default function AddItemScreen({ route, navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F4F5F9" }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        {/* --- Main White Card Wrapper --- */}
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "#FFF",
-            borderRadius: 36, // Apply radius to all corners for a floating card look
-            marginHorizontal: 16, // Side margins to detach from screen edges
-            marginTop: 10, // A slight gap below the navigation header
-            marginBottom: 20, // A gap at the bottom before screen edge
-            paddingTop: 24, // Padding at the top of the white card
-            paddingBottom: 40,
-          }}
-        >
-          {/* 1. 实体名称与标签 (Title & Tags) */}
+    <View style={{ flex: 1, backgroundColor: "#F4F5F9" }}>
+      <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+          {/* --- 内联 Header（随内容一起滚动） --- */}
           <View
             style={{
-              alignItems: "center",
-              paddingHorizontal: 20,
-              marginBottom: 16, // Margin before the image
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 10,
             }}
           >
-            <TextInput
-              style={{
-                fontSize: 32,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: "#1C1C1E",
-                textAlign: "center",
-                marginBottom: 4, // Space between title and tags
-                paddingHorizontal: 20,
-                width: "100%",
-                padding: 0,
-              }}
-              placeholder="输入实体名称"
-              placeholderTextColor={COLORS.secondaryText}
-              value={name}
-              onChangeText={(text) => {
-                nameRef.current = text;
-                setName(text);
-              }}
-              returnKeyType="done"
-            />
-
-            {/* Subtitle / Remark Input */}
-            {(isBasicInfoEditing || subtitle) && (
-              <View
-                style={{
-                  alignItems: "center",
-                  marginTop: 0,
-                }}
-              >
-                <TextInput
-                  style={{
-                    fontSize: 12,
-                    color: "#8E8E93", // Gray color text
-                    fontFamily: "NotoSerifSC_400Regular",
-                    textAlign: "center",
-                    paddingVertical: 6,
-                    paddingHorizontal: 16,
-                    minWidth: 80,
-                    backgroundColor: "#F5F6F8", // Light gray background for the pill
-                    borderRadius: 20, // Oval shape
-                    overflow: "hidden",
-                  }}
-                  placeholder="添加副标题..."
-                  placeholderTextColor="#C7C7CC"
-                  value={subtitle}
-                  onChangeText={setSubtitle}
-                  editable={isBasicInfoEditing}
-                />
-              </View>
-            )}
-          </View>
-
-          {/* 2. 图片 (Image Card) */}
-          <View style={{ marginHorizontal: 35, marginBottom: 24 }}>
             <TouchableOpacity
-              style={{
-                width: "100%",
-                aspectRatio: 1,
-                borderRadius: 24,
-                backgroundColor: "#F5F6F8",
-                overflow: "hidden",
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-              onPress={() => handleAddImage()}
+              onPress={() => navigation.goBack()}
+              style={{ padding: 8 }}
             >
-              {image ? (
-                <Image
-                  source={{ uri: image }}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    resizeMode: "cover",
-                  }}
-                />
-              ) : (
-                <View style={{ alignItems: "center" }}>
-                  <Text
-                    style={{
-                      fontSize: 32,
-                      color: COLORS.secondaryText,
-                      marginBottom: 8,
-                    }}
-                  >
-                    +
-                  </Text>
-                  <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>
-                    上传照片
-                  </Text>
-                </View>
-              )}
+              <Ionicons name="arrow-back" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+            <Text style={{ fontSize: 17, fontWeight: '600', color: '#1C1C1E' }}>
+              编辑实体
+            </Text>
+            <TouchableOpacity
+              onPress={() => setIsBasicInfoEditing(!isBasicInfoEditing)}
+              style={{ padding: 8 }}
+            >
+              <Ionicons
+                name={isBasicInfoEditing ? "checkmark-circle" : "create-outline"}
+                size={24}
+                color={isBasicInfoEditing ? COLORS.primary : "#1C1C1E"}
+              />
             </TouchableOpacity>
           </View>
 
-          {/* 3. 实体状态 (Item Status) - Always Visible */}
-          {renderStatusSection()}
-
-          {/* 迭代关联卡片：显示前任 / 继任 */}
-          {(iterationLinks.predecessor || iterationLinks.successor) && (
-            <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
-              {/* 前任 */}
-              {iterationLinks.predecessor && (
-                <TouchableOpacity
-                  onPress={() => {
-                    navigation.push("AddItem", {
-                      item: iterationLinks.predecessor,
-                      categoryTitle: "前任",
-                      onSave: route.params?.onSave,
-                      onDelete: route.params?.onDelete,
-                    });
-                  }}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center',
-                    backgroundColor: '#F8F8FA', borderRadius: 14,
-                    padding: 12, marginBottom: 8,
-                  }}
-                >
-                  {iterationLinks.predecessor.image ? (
-                    <Image
-                      source={{ uri: iterationLinks.predecessor.image }}
-                      style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
-                    />
-                  ) : (
-                    <View style={{
-                      width: 36, height: 36, borderRadius: 8, marginRight: 10,
-                      backgroundColor: '#EFEFEF', justifyContent: 'center', alignItems: 'center',
-                    }}>
-                      <Ionicons name="arrow-back" size={16} color="#999" />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
-                      {iterationLinks.predecessor.title}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                </TouchableOpacity>
-              )}
-              {/* 继任 */}
-              {iterationLinks.successor && (
-                <TouchableOpacity
-                  onPress={() => {
-                    navigation.push("AddItem", {
-                      item: iterationLinks.successor,
-                      categoryTitle: "继任",
-                      onSave: route.params?.onSave,
-                      onDelete: route.params?.onDelete,
-                    });
-                  }}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center',
-                    backgroundColor: '#F8F8FA', borderRadius: 14,
-                    padding: 12,
-                  }}
-                >
-                  {iterationLinks.successor.image ? (
-                    <Image
-                      source={{ uri: iterationLinks.successor.image }}
-                      style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
-                    />
-                  ) : (
-                    <View style={{
-                      width: 36, height: 36, borderRadius: 8, marginRight: 10,
-                      backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center',
-                    }}>
-                      <Ionicons name="arrow-forward" size={16} color="#4CAF50" />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
-                      {iterationLinks.successor.title}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-
-          {/* 4. 基本信息 (Details Section) */}
-          {renderDetailsSection()}
-          {/* 5. 传记 (Biography) - Only in Standard Mode */}
-          {status !== "待购买" && (
-            <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 15,
-                }}
-              >
-                <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
-                  实体小记
-                </Text>
-                <TouchableOpacity onPress={goToAddBio}>
-                  <Ionicons
-                    name="add-circle-outline"
-                    size={24}
-                    color={COLORS.accent}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {/* 行动记录聚合卡片 */}
-              {habitDetails.length > 0 && (
-                <View
-                  style={{
-                    backgroundColor: "#F8F9FA",
-                    borderRadius: 14,
-                    marginBottom: 14,
-                    overflow: "hidden",
-                    borderWidth: 1,
-                    borderColor: "#EFEFEF",
-                  }}
-                >
-                  {/* 文件夹头部 */}
-                  <TouchableOpacity
-                    onPress={() => setShowActionLogs(!showActionLogs)}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      padding: 14,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        backgroundColor: "#E8F5E9",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        marginRight: 10,
-                      }}
-                    >
-                      <Ionicons name="fitness" size={18} color="#4CAF50" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          fontSize: 15,
-                          fontWeight: "600",
-                          color: "#333",
-                        }}
-                      >
-                        行动记录
-                      </Text>
-                      <Text
-                        style={{ fontSize: 12, color: "#999", marginTop: 2 }}
-                      >
-                        {habitDetails.length} 个关联行动
-                        {habitDetails.reduce((acc, h) => {
-                          const s = h.totalValue > 0 ? ` · ${h.totalValue}${h.unit}` : '';
-                          return acc + (acc ? '' : '') + s;
-                        }, '')}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name={showActionLogs ? "chevron-up" : "chevron-down"}
-                      size={18}
-                      color="#999"
-                    />
-                  </TouchableOpacity>
-
-                  {/* 展开的行动列表 - 按习惯分组 */}
-                  {showActionLogs && (
-                    <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-                      {habitDetails.map((habit) => (
-                        <View key={habit.habitId} style={{ marginBottom: 8 }}>
-                          {/* 习惯汇总卡片 */}
-                          <TouchableOpacity
-                            onPress={() => setExpandedHabit(
-                              expandedHabit === habit.habitId ? null : habit.habitId
-                            )}
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              backgroundColor: "#FFF",
-                              borderRadius: 10,
-                              padding: 12,
-                              borderWidth: 1,
-                              borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : '#F0F0F0',
-                            }}
-                          >
-                            <View style={{
-                              width: 8, height: 8, borderRadius: 4,
-                              backgroundColor: '#4CAF50',
-                              marginRight: 10,
-                            }} />
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ fontSize: 14, fontWeight: '600', color: '#333' }}>
-                                {habit.habitTitle}
-                              </Text>
-                              <Text style={{ fontSize: 12, color: '#999', marginTop: 2 }}>
-                                共 {habit.totalCount} 次
-                                {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ''}
-                              </Text>
-                            </View>
-                            <Ionicons
-                              name={expandedHabit === habit.habitId ? "chevron-up" : "chevron-forward"}
-                              size={16}
-                              color="#CCC"
-                            />
-                          </TouchableOpacity>
-
-                          {/* 展开的每日明细 */}
-                          {expandedHabit === habit.habitId && habit.logs.length > 0 && (
-                            <View style={{
-                              marginTop: 4,
-                              marginLeft: 18,
-                              borderLeftWidth: 1.5,
-                              borderLeftColor: '#E0E0E0',
-                              paddingLeft: 12,
-                            }}>
-                              {habit.logs.slice(0, 30).map((log, idx) => (
-                                <View
-                                  key={`${log.date}-${idx}`}
-                                  style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    paddingVertical: 6,
-                                    borderBottomWidth: idx < habit.logs.length - 1 ? 0.5 : 0,
-                                    borderBottomColor: '#F0F0F0',
-                                  }}
-                                >
-                                  <View style={{
-                                    width: 6, height: 6, borderRadius: 3,
-                                    backgroundColor: '#4CAF50',
-                                    marginLeft: -15.5,
-                                    marginRight: 10,
-                                  }} />
-                                  <Text style={{ fontSize: 12, color: '#999', width: 80 }}>
-                                    {log.date}
-                                  </Text>
-                                  {log.value ? (
-                                    <View style={{
-                                      backgroundColor: '#E8F5E9',
-                                      paddingHorizontal: 8,
-                                      paddingVertical: 2,
-                                      borderRadius: 8,
-                                    }}>
-                                      <Text style={{ fontSize: 12, color: '#4CAF50', fontWeight: '600' }}>
-                                        {log.value} {log.unit}
-                                      </Text>
-                                    </View>
-                                  ) : (
-                                    <Text style={{ fontSize: 12, color: '#CCC' }}>✓</Text>
-                                  )}
-                                </View>
-                              ))}
-                              {habit.logs.length > 30 && (
-                                <Text style={{ fontSize: 11, color: '#BBB', paddingVertical: 6, textAlign: 'center' }}>
-                                  仅显示最近 30 条记录
-                                </Text>
-                              )}
-                            </View>
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {combinedNotes.length === 0 ? (
-                <View style={styles.emptyBio}>
-                  <Text style={styles.emptyBioText}>
-                    还没有记录，去写下关于它的故事吧~
-                  </Text>
-                </View>
-              ) : (
-                combinedNotes.map((noteItem) => (
-                  <TouchableOpacity
-                    key={noteItem.id}
-                    style={{
-                      flexDirection: "row",
-                      padding: 12,
-                      backgroundColor: "#FFF",
-                      borderRadius: 10,
-                      marginBottom: 10,
-                      borderWidth: 1,
-                      borderColor: "#EEE",
-                      // Shadow style
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 1 },
-                      shadowOpacity: 0.05,
-                      shadowRadius: 2,
-                      elevation: 1,
-                    }}
-                    onPress={() => goToEditBio(noteItem)}
-                  >
-                    {/* Icon Column */}
-                    <View style={{ marginRight: 10, marginTop: 2 }}>
-                      <Ionicons
-                        name={
-                          noteItem.source === "auto"
-                            ? "time-outline"
-                            : "document-text-outline"
-                        }
-                        size={18}
-                        color={
-                          noteItem.source === "auto"
-                            ? COLORS.secondaryText
-                            : COLORS.accent
-                        }
-                      />
-                    </View>
-
-                    {/* Content Column */}
-                    <View style={{ flex: 1 }}>
-                      {/* Header Row: Title/Date */}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          justifyContent: "space-between",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            flex: 1,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 15,
-                              fontWeight: "600",
-                              color: COLORS.primaryText,
-                              marginRight: 6,
-                            }}
-                            numberOfLines={1}
-                          >
-                            {noteItem.title || "实体小记"}
-                          </Text>
-                          {noteItem.source === "auto" && (
-                            <View
-                              style={{
-                                backgroundColor: "#F0F0F0",
-                                paddingHorizontal: 4,
-                                borderRadius: 3,
-                              }}
-                            >
-                              <Text style={{ fontSize: 10, color: "#999" }}>
-                                自动
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text
-                          style={{ fontSize: 12, color: COLORS.secondaryText }}
-                        >
-                          {noteItem.date}
-                        </Text>
-                      </View>
-
-                      {/* Content */}
-                      <Text
-                        style={{ fontSize: 14, color: "#666", lineHeight: 20 }}
-                        numberOfLines={3}
-                      >
-                        {noteItem.content}
-                      </Text>
-
-                      {/* Images (Preserve existing image logic) */}
-                      {noteItem.images &&
-                        Array.isArray(noteItem.images) &&
-                        noteItem.images.length > 0 && (
-                          <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            style={{ marginTop: 8 }}
-                          >
-                            {noteItem.images.map((img, idx) => (
-                              <Image
-                                key={idx}
-                                source={{ uri: img }}
-                                style={{
-                                  width: 60,
-                                  height: 60,
-                                  borderRadius: 6,
-                                  marginRight: 8,
-                                  backgroundColor: "#FAFAFA",
-                                }}
-                              />
-                            ))}
-                          </ScrollView>
-                        )}
-                    </View>
-                  </TouchableOpacity>
-                ))
-              )
-              }
-            </View >
-          )}
-
-          {/* 6. Delete Button */}
-          {
-            item && (
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={handleDelete}
-              >
-                <Text style={styles.deleteButtonText}>删除实体</Text>
-              </TouchableOpacity>
-            )
-          }
-
-          {/* End of Main White Card Wrapper */}
-        </View >
-      </ScrollView >
-
-      <ImageCropModal
-        visible={isCropModalVisible}
-        imageUri={tempImageUri}
-        onClose={() => setIsCropModalVisible(false)}
-        onConfirm={async (croppedUri) => {
-          try {
-            // 使用时间戳确保文件名唯一，避免覆盖
-            const timestamp = Date.now();
-            const originalFilename = croppedUri.split("/").pop();
-            const extension = originalFilename.split(".").pop() || "jpg";
-            const uniqueFilename = `item_${timestamp}.${extension}`;
-            const permanentPath = FileSystem.documentDirectory + uniqueFilename;
-
-            // 复制到持久化目录
-            await FileSystem.copyAsync({
-              from: croppedUri,
-              to: permanentPath,
-            });
-
-            // 验证文件确实存在
-            const fileInfo = await FileSystem.getInfoAsync(permanentPath);
-            if (fileInfo.exists) {
-              setImage(permanentPath);
-
-            } else {
-              throw new Error("文件复制后不存在");
-            }
-          } catch (e) {
-            console.error("Save image failed", e);
-            // 不再使用临时路径作为 fallback，而是提示用户重试
-            Alert.alert("保存失败", "图片保存失败，请重新选择图片");
-          }
-          setIsCropModalVisible(false);
-        }}
-      />
-      {/* Category Picker Modal */}
-      <Modal
-        visible={isCategoryPickerVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setCategoryPickerVisible(false)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.5)",
-            justifyContent: "flex-end",
-          }}
-        >
+          {/* --- Main White Card Wrapper --- */}
           <View
             style={{
               backgroundColor: "#FFF",
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              padding: 20,
-              maxHeight: "50%",
+              borderRadius: 36,
+              marginHorizontal: 16,
+              marginBottom: 20,
+              paddingTop: 24,
+              paddingBottom: 40,
             }}
           >
-            <Text
-              style={{
-                fontSize: 18,
-                fontWeight: "bold",
-                marginBottom: 15,
-                textAlign: "center",
-              }}
-            >
-              归入分类
-            </Text>
-            <FlatList
-              data={categories}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={{
-                    padding: 15,
-                    borderBottomWidth: 1,
-                    borderBottomColor: "#EEE",
-                  }}
-                  onPress={() => {
-                    setSelectedCategory(item.id);
-                    setCategoryPickerVisible(false);
-                    setStatus("正在使用"); // Commit status change
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Text style={{ fontSize: 24, marginRight: 10 }}>
-                      {item.icon}
-                    </Text>
-                    <Text style={{ fontSize: 16 }}>{item.title}</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-            />
-            <TouchableOpacity
-              style={{ padding: 15, marginTop: 10, alignItems: "center" }}
-              onPress={() => setCategoryPickerVisible(false)}
-            >
-              <Text style={{ color: COLORS.secondaryText }}>取消</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      <CustomCalendarModal
-        visible={isCalendarVisible}
-        onClose={() => {
-          setIsCalendarVisible(false);
-          setEditingDatePropIndex(null);
-        }}
-        onDateSelect={(selectedDate) => {
-          // 将选中的日期写回对应的 basicProperty
-          if (editingDatePropIndex !== null) {
-            setBasicProperties((prev) => {
-              const arr = [...prev];
-              arr[editingDatePropIndex] = {
-                ...arr[editingDatePropIndex],
-                value: selectedDate,
-              };
-              return arr;
-            });
-          }
-          setIsCalendarVisible(false);
-          setEditingDatePropIndex(null);
-        }}
-        selectedDate={
-          editingDatePropIndex !== null
-            ? basicProperties[editingDatePropIndex]?.value || ""
-            : ""
-        }
-        title="选择日期"
-      />
-
-      {/* 告别反思 Modal — 悬浮卡片 */}
-      <Modal
-        visible={showFarewellModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowFarewellModal(false)}
-      >
-        <TouchableOpacity
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            paddingHorizontal: 28,
-          }}
-          activeOpacity={1}
-          onPress={() => setShowFarewellModal(false)}
-        >
-          <TouchableOpacity activeOpacity={1} onPress={() => { }}>
+            {/* 1. 实体名称与标签 (Title & Tags) */}
             <View
               style={{
-                backgroundColor: '#FFF',
-                borderRadius: 24,
-                paddingHorizontal: 24,
-                paddingTop: 28,
-                paddingBottom: 28,
-                width: '100%',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.15,
-                shadowRadius: 24,
-                elevation: 10,
+                alignItems: "center",
+                paddingHorizontal: 20,
+                marginBottom: 16, // Margin before the image
               }}
             >
-              {/* 标题区域 */}
-              <View style={{ alignItems: 'center', marginBottom: 20 }}>
-                <Text style={{ fontSize: 36, marginBottom: 10 }}>🍂</Text>
-                <Text
-                  style={{
-                    fontSize: 18,
-                    fontWeight: '700',
-                    color: '#1C1C1E',
-                    marginBottom: 6,
-                  }}
-                >
-                  和它道个别
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 13,
-                    color: '#8E8E93',
-                    textAlign: 'center',
-                    lineHeight: 20,
-                  }}
-                >
-                  留下最后一笔记录吧
-                </Text>
-              </View>
-
-              {/* 反思输入框 */}
               <TextInput
                 style={{
-                  backgroundColor: '#F8F8FA',
-                  borderRadius: 16,
-                  padding: 16,
-                  fontSize: 15,
-                  color: '#1C1C1E',
-                  minHeight: 90,
-                  textAlignVertical: 'top',
-                  marginBottom: 12,
+                  fontSize: 32,
+                  fontFamily: "NotoSerifSC_700Bold",
+                  color: "#1C1C1E",
+                  textAlign: "center",
+                  marginBottom: 4, // Space between title and tags
+                  paddingHorizontal: 20,
+                  width: "100%",
+                  padding: 0,
                 }}
-                placeholder="可以留空，也可以写下你的感悟..."
-                placeholderTextColor="#C7C7CC"
-                multiline
-                value={farewellReflection}
-                onChangeText={setFarewellReflection}
+                placeholder="输入实体名称"
+                placeholderTextColor={COLORS.secondaryText}
+                value={name}
+                onChangeText={(text) => {
+                  nameRef.current = text;
+                  setName(text);
+                }}
+                returnKeyType="done"
               />
 
-              {/* 照片区域 */}
-              <View style={{ flexDirection: 'row', marginBottom: 20, gap: 8, flexWrap: 'wrap' }}>
-                {/* 已选照片预览 */}
-                {farewellImages.map((uri, idx) => (
-                  <View key={idx} style={{ position: 'relative' }}>
-                    <Image
-                      source={{ uri }}
-                      style={{ width: 60, height: 60, borderRadius: 10 }}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setFarewellImages(prev => prev.filter((_, i) => i !== idx))}
-                      style={{
-                        position: 'absolute', top: -6, right: -6,
-                        width: 20, height: 20, borderRadius: 10,
-                        backgroundColor: '#FF3B30', justifyContent: 'center', alignItems: 'center',
-                      }}
-                    >
-                      <Ionicons name="close" size={12} color="#FFF" />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-                {/* 添加照片按钮 — 复用 handleAddImage */}
-                <TouchableOpacity
-                  onPress={() => handleAddImage((uri) => setFarewellImages(prev => [...prev, uri]))}
+              {/* Subtitle / Remark Input */}
+              {(isBasicInfoEditing || subtitle) && (
+                <View
                   style={{
-                    width: 60, height: 60, borderRadius: 10,
-                    backgroundColor: '#F5F5F7',
-                    justifyContent: 'center', alignItems: 'center',
-                    borderWidth: 1.5, borderColor: '#E5E5EA', borderStyle: 'dashed',
+                    alignItems: "center",
+                    marginTop: 0,
                   }}
                 >
-                  <Ionicons name="camera-outline" size={22} color="#8E8E93" />
-                </TouchableOpacity>
-              </View>
-
-              {/* 按钮区域 */}
-              <View style={{ gap: 10 }}>
-                {/* 告别并迭代按钮 */}
-                {item?.id && (
-                  <TouchableOpacity
-                    onPress={handleFarewellAndIterate}
+                  <TextInput
                     style={{
-                      backgroundColor: '#1C1C1E',
+                      fontSize: 12,
+                      color: "#8E8E93", // Gray color text
+                      fontFamily: "NotoSerifSC_700Bold",
+                      textAlign: "center",
+                      paddingVertical: 6,
+                      paddingHorizontal: 16,
+                      minWidth: 80,
+                      backgroundColor: "#F5F6F8", // Light gray background for the pill
+                      borderRadius: 20, // Oval shape
+                      overflow: "hidden",
+                    }}
+                    placeholder="添加副标题..."
+                    placeholderTextColor="#C7C7CC"
+                    value={subtitle}
+                    onChangeText={setSubtitle}
+                    editable={isBasicInfoEditing}
+                  />
+                </View>
+              )}
+            </View>
+
+            {/* 2. 图片 (Image Card) */}
+            <View style={{ marginHorizontal: 35, marginBottom: 24 }}>
+              <TouchableOpacity
+                style={{
+                  width: "100%",
+                  aspectRatio: 1,
+                  borderRadius: 24,
+                  backgroundColor: "#F5F6F8",
+                  overflow: "hidden",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+                onPress={() => handleAddImage()}
+              >
+                {image ? (
+                  <Image
+                    source={{ uri: image }}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      resizeMode: "cover",
+                    }}
+                  />
+                ) : (
+                  <View style={{ alignItems: "center" }}>
+                    <Text
+                      style={{
+                        fontSize: 32,
+                        color: COLORS.secondaryText,
+                        marginBottom: 8,
+                      }}
+                    >
+                      +
+                    </Text>
+                    <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>
+                      上传照片
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* 3. 实体状态 (Item Status) - Always Visible */}
+            {renderStatusSection()}
+
+            {/* 迭代关联卡片：显示前任 / 继任 */}
+            {(iterationLinks.predecessor || iterationLinks.successor) && (
+              <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
+                {/* 前任 */}
+                {iterationLinks.predecessor && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      navigation.push("AddItem", {
+                        item: iterationLinks.predecessor,
+                        categoryTitle: "前任",
+                        onSave: route.params?.onSave,
+                        onDelete: route.params?.onDelete,
+                      });
+                    }}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      backgroundColor: '#F8F8FA', borderRadius: 14,
+                      padding: 12, marginBottom: 8,
+                    }}
+                  >
+                    {iterationLinks.predecessor.image ? (
+                      <Image
+                        source={{ uri: iterationLinks.predecessor.image }}
+                        style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                      />
+                    ) : (
+                      <View style={{
+                        width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                        backgroundColor: '#EFEFEF', justifyContent: 'center', alignItems: 'center',
+                      }}>
+                        <Ionicons name="arrow-back" size={16} color="#999" />
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
+                      <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                        {iterationLinks.predecessor.title}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                  </TouchableOpacity>
+                )}
+                {/* 继任 */}
+                {iterationLinks.successor && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      navigation.push("AddItem", {
+                        item: iterationLinks.successor,
+                        categoryTitle: "继任",
+                        onSave: route.params?.onSave,
+                        onDelete: route.params?.onDelete,
+                      });
+                    }}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      backgroundColor: '#F8F8FA', borderRadius: 14,
+                      padding: 12,
+                    }}
+                  >
+                    {iterationLinks.successor.image ? (
+                      <Image
+                        source={{ uri: iterationLinks.successor.image }}
+                        style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                      />
+                    ) : (
+                      <View style={{
+                        width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                        backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center',
+                      }}>
+                        <Ionicons name="arrow-forward" size={16} color="#4CAF50" />
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
+                      <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                        {iterationLinks.successor.title}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {/* 4. 基本信息 (Details Section) */}
+            {renderDetailsSection()}
+            {/* 5. 传记 (Biography) - Only in Standard Mode */}
+            {status !== "待购买" && (
+              <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 15,
+                  }}
+                >
+                  <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+                    实体小记
+                  </Text>
+                  <TouchableOpacity onPress={goToAddBio}>
+                    <Ionicons
+                      name="add-circle-outline"
+                      size={24}
+                      color={COLORS.accent}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                {/* 行动记录聚合卡片 */}
+                {habitDetails.length > 0 && (
+                  <View
+                    style={{
+                      backgroundColor: "#F8F9FA",
+                      borderRadius: 14,
+                      marginBottom: 14,
+                      overflow: "hidden",
+                      borderWidth: 1,
+                      borderColor: "#EFEFEF",
+                    }}
+                  >
+                    {/* 文件夹头部 */}
+                    <TouchableOpacity
+                      onPress={() => setShowActionLogs(!showActionLogs)}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        padding: 14,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          backgroundColor: "#E8F5E9",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          marginRight: 10,
+                        }}
+                      >
+                        <Ionicons name="fitness" size={18} color="#4CAF50" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={{
+                            fontSize: 15,
+                            fontWeight: "600",
+                            color: "#333",
+                          }}
+                        >
+                          行动记录
+                        </Text>
+                        <Text
+                          style={{ fontSize: 12, color: "#999", marginTop: 2 }}
+                        >
+                          {habitDetails.length} 个关联行动
+                          {habitDetails.reduce((acc, h) => {
+                            const s = h.totalValue > 0 ? ` · ${h.totalValue}${h.unit}` : '';
+                            return acc + (acc ? '' : '') + s;
+                          }, '')}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={showActionLogs ? "chevron-up" : "chevron-down"}
+                        size={18}
+                        color="#999"
+                      />
+                    </TouchableOpacity>
+
+                    {/* 展开的行动列表 - 按习惯分组 */}
+                    {showActionLogs && (
+                      <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
+                        {habitDetails.map((habit) => (
+                          <View key={habit.habitId} style={{ marginBottom: 8 }}>
+                            {/* 习惯汇总卡片 */}
+                            <TouchableOpacity
+                              onPress={() => setExpandedHabit(
+                                expandedHabit === habit.habitId ? null : habit.habitId
+                              )}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: "#FFF",
+                                borderRadius: 10,
+                                padding: 12,
+                                borderWidth: 1,
+                                borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : '#F0F0F0',
+                              }}
+                            >
+                              <View style={{
+                                width: 8, height: 8, borderRadius: 4,
+                                backgroundColor: '#4CAF50',
+                                marginRight: 10,
+                              }} />
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 14, fontWeight: '600', color: '#333' }}>
+                                  {habit.habitTitle}
+                                </Text>
+                                <Text style={{ fontSize: 12, color: '#999', marginTop: 2 }}>
+                                  共 {habit.totalCount} 次
+                                  {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ''}
+                                </Text>
+                              </View>
+                              <Ionicons
+                                name={expandedHabit === habit.habitId ? "chevron-up" : "chevron-forward"}
+                                size={16}
+                                color="#CCC"
+                              />
+                            </TouchableOpacity>
+
+                            {/* 展开的每日明细 */}
+                            {expandedHabit === habit.habitId && habit.logs.length > 0 && (
+                              <View style={{
+                                marginTop: 4,
+                                marginLeft: 18,
+                                borderLeftWidth: 1.5,
+                                borderLeftColor: '#E0E0E0',
+                                paddingLeft: 12,
+                              }}>
+                                {habit.logs.slice(0, 30).map((log, idx) => (
+                                  <View
+                                    key={`${log.date}-${idx}`}
+                                    style={{
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      paddingVertical: 6,
+                                      borderBottomWidth: idx < habit.logs.length - 1 ? 0.5 : 0,
+                                      borderBottomColor: '#F0F0F0',
+                                    }}
+                                  >
+                                    <View style={{
+                                      width: 6, height: 6, borderRadius: 3,
+                                      backgroundColor: '#4CAF50',
+                                      marginLeft: -15.5,
+                                      marginRight: 10,
+                                    }} />
+                                    <Text style={{ fontSize: 12, color: '#999', width: 80 }}>
+                                      {log.date}
+                                    </Text>
+                                    {log.value ? (
+                                      <View style={{
+                                        backgroundColor: '#E8F5E9',
+                                        paddingHorizontal: 8,
+                                        paddingVertical: 2,
+                                        borderRadius: 8,
+                                      }}>
+                                        <Text style={{ fontSize: 12, color: '#4CAF50', fontWeight: '600' }}>
+                                          {log.value} {log.unit}
+                                        </Text>
+                                      </View>
+                                    ) : (
+                                      <Text style={{ fontSize: 12, color: '#CCC' }}>✓</Text>
+                                    )}
+                                  </View>
+                                ))}
+                                {habit.logs.length > 30 && (
+                                  <Text style={{ fontSize: 11, color: '#BBB', paddingVertical: 6, textAlign: 'center' }}>
+                                    仅显示最近 30 条记录
+                                  </Text>
+                                )}
+                              </View>
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {combinedNotes.length === 0 ? (
+                  <View style={styles.emptyBio}>
+                    <Text style={styles.emptyBioText}>
+                      还没有记录，去写下关于它的故事吧~
+                    </Text>
+                  </View>
+                ) : (
+                  combinedNotes.map((noteItem) => (
+                    <TouchableOpacity
+                      key={noteItem.id}
+                      style={{
+                        flexDirection: "row",
+                        padding: 12,
+                        backgroundColor: "#FFF",
+                        borderRadius: 10,
+                        marginBottom: 10,
+                        borderWidth: 1,
+                        borderColor: "#EEE",
+                        // Shadow style
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 2,
+                        elevation: 1,
+                      }}
+                      onPress={() => goToEditBio(noteItem)}
+                    >
+                      {/* Icon Column */}
+                      <View style={{ marginRight: 10, marginTop: 2 }}>
+                        <Ionicons
+                          name={
+                            noteItem.source === "auto"
+                              ? "time-outline"
+                              : "document-text-outline"
+                          }
+                          size={18}
+                          color={
+                            noteItem.source === "auto"
+                              ? COLORS.secondaryText
+                              : COLORS.accent
+                          }
+                        />
+                      </View>
+
+                      {/* Content Column */}
+                      <View style={{ flex: 1 }}>
+                        {/* Header Row: Title/Date */}
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            marginBottom: 4,
+                          }}
+                        >
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              flex: 1,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 15,
+                                fontWeight: "600",
+                                color: COLORS.primaryText,
+                                marginRight: 6,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {noteItem.title || "实体小记"}
+                            </Text>
+                            {noteItem.source === "auto" && (
+                              <View
+                                style={{
+                                  backgroundColor: "#F0F0F0",
+                                  paddingHorizontal: 4,
+                                  borderRadius: 3,
+                                }}
+                              >
+                                <Text style={{ fontSize: 10, color: "#999" }}>
+                                  自动
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text
+                            style={{ fontSize: 12, color: COLORS.secondaryText }}
+                          >
+                            {noteItem.date}
+                          </Text>
+                        </View>
+
+                        {/* Content */}
+                        <Text
+                          style={{ fontSize: 14, color: "#666", lineHeight: 20 }}
+                          numberOfLines={3}
+                        >
+                          {noteItem.content}
+                        </Text>
+
+                        {/* Images (Preserve existing image logic) */}
+                        {noteItem.images &&
+                          Array.isArray(noteItem.images) &&
+                          noteItem.images.length > 0 && (
+                            <ScrollView
+                              horizontal
+                              showsHorizontalScrollIndicator={false}
+                              style={{ marginTop: 8 }}
+                            >
+                              {noteItem.images.map((img, idx) => (
+                                <Image
+                                  key={idx}
+                                  source={{ uri: img }}
+                                  style={{
+                                    width: 60,
+                                    height: 60,
+                                    borderRadius: 6,
+                                    marginRight: 8,
+                                    backgroundColor: "#FAFAFA",
+                                  }}
+                                />
+                              ))}
+                            </ScrollView>
+                          )}
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )
+                }
+              </View >
+            )}
+
+            {/* 6. Delete Button */}
+            {
+              item && (
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={handleDelete}
+                >
+                  <Text style={styles.deleteButtonText}>删除实体</Text>
+                </TouchableOpacity>
+              )
+            }
+
+            {/* End of Main White Card Wrapper */}
+          </View>
+        </ScrollView>
+
+        {/* --- 可复用选项选择器 --- */}
+        <OptionPickerModal
+          visible={pickerVisible}
+          title={pickerConfig.title}
+          subtitle={pickerConfig.subtitle}
+          options={pickerConfig.options}
+          onClose={() => setPickerVisible(false)}
+          showInput={pickerConfig.showInput}
+          inputPlaceholder={pickerConfig.inputPlaceholder}
+          inputValue={pickerInputValue}
+          onInputChange={setPickerInputValue}
+          onInputSubmit={(text) => pickerConfig.onInputSubmit?.(text)}
+          inputSubmitLabel={pickerConfig.inputSubmitLabel}
+        />
+
+        <ImageCropModal
+          visible={isCropModalVisible}
+          imageUri={tempImageUri}
+          onClose={() => setIsCropModalVisible(false)}
+          onConfirm={async (croppedUri) => {
+            try {
+              // 使用时间戳确保文件名唯一，避免覆盖
+              const timestamp = Date.now();
+              const originalFilename = croppedUri.split("/").pop();
+              const extension = originalFilename.split(".").pop() || "jpg";
+              const uniqueFilename = `item_${timestamp}.${extension}`;
+              const permanentPath = FileSystem.documentDirectory + uniqueFilename;
+
+              // 复制到持久化目录
+              await FileSystem.copyAsync({
+                from: croppedUri,
+                to: permanentPath,
+              });
+
+              // 验证文件确实存在
+              const fileInfo = await FileSystem.getInfoAsync(permanentPath);
+              if (fileInfo.exists) {
+                setImage(permanentPath);
+
+              } else {
+                throw new Error("文件复制后不存在");
+              }
+            } catch (e) {
+              console.error("Save image failed", e);
+              // 不再使用临时路径作为 fallback，而是提示用户重试
+              Alert.alert("保存失败", "图片保存失败，请重新选择图片");
+            }
+            setIsCropModalVisible(false);
+          }}
+        />
+        {/* Category Picker Modal */}
+        <Modal
+          visible={isCategoryPickerVisible}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setCategoryPickerVisible(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.5)",
+              justifyContent: "flex-end",
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: "#FFF",
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20,
+                padding: 20,
+                maxHeight: "50%",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontWeight: "bold",
+                  marginBottom: 15,
+                  textAlign: "center",
+                }}
+              >
+                归入分类
+              </Text>
+              <FlatList
+                data={categories}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={{
+                      padding: 15,
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#EEE",
+                    }}
+                    onPress={() => {
+                      setSelectedCategory(item.id);
+                      setCategoryPickerVisible(false);
+                      setStatus("正在使用"); // Commit status change
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Text style={{ fontSize: 24, marginRight: 10 }}>
+                        {item.icon}
+                      </Text>
+                      <Text style={{ fontSize: 16 }}>{item.title}</Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
+              />
+              <TouchableOpacity
+                style={{ padding: 15, marginTop: 10, alignItems: "center" }}
+                onPress={() => setCategoryPickerVisible(false)}
+              >
+                <Text style={{ color: COLORS.secondaryText }}>取消</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        <CustomCalendarModal
+          visible={isCalendarVisible}
+          onClose={() => {
+            setIsCalendarVisible(false);
+            setEditingDatePropIndex(null);
+          }}
+          onDateSelect={(selectedDate) => {
+            // 将选中的日期写回对应的 basicProperty
+            if (editingDatePropIndex !== null) {
+              setBasicProperties((prev) => {
+                const arr = [...prev];
+                arr[editingDatePropIndex] = {
+                  ...arr[editingDatePropIndex],
+                  value: selectedDate,
+                };
+                return arr;
+              });
+            }
+            setIsCalendarVisible(false);
+            setEditingDatePropIndex(null);
+          }}
+          selectedDate={
+            editingDatePropIndex !== null
+              ? basicProperties[editingDatePropIndex]?.value || ""
+              : ""
+          }
+          title="选择日期"
+        />
+
+        {/* 告别反思 Modal — 悬浮卡片 */}
+        <Modal
+          visible={showFarewellModal}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setShowFarewellModal(false)}
+        >
+          <TouchableOpacity
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 28,
+            }}
+            activeOpacity={1}
+            onPress={() => setShowFarewellModal(false)}
+          >
+            <TouchableOpacity activeOpacity={1} onPress={() => { }}>
+              <View
+                style={{
+                  backgroundColor: '#FFF',
+                  borderRadius: 24,
+                  paddingHorizontal: 24,
+                  paddingTop: 28,
+                  paddingBottom: 28,
+                  width: '100%',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 24,
+                  elevation: 10,
+                }}
+              >
+                {/* 标题区域 */}
+                <View style={{ alignItems: 'center', marginBottom: 20 }}>
+                  <Text style={{ fontSize: 36, marginBottom: 10 }}>🍂</Text>
+                  <Text
+                    style={{
+                      fontSize: 18,
+                      fontWeight: '700',
+                      color: '#1C1C1E',
+                      marginBottom: 6,
+                    }}
+                  >
+                    和它道个别
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: '#8E8E93',
+                      textAlign: 'center',
+                      lineHeight: 20,
+                    }}
+                  >
+                    留下最后一笔记录吧
+                  </Text>
+                </View>
+
+                {/* 反思输入框 */}
+                <TextInput
+                  style={{
+                    backgroundColor: '#F8F8FA',
+                    borderRadius: 16,
+                    padding: 16,
+                    fontSize: 15,
+                    color: '#1C1C1E',
+                    minHeight: 90,
+                    textAlignVertical: 'top',
+                    marginBottom: 12,
+                  }}
+                  placeholder="可以留空，也可以写下你的感悟..."
+                  placeholderTextColor="#C7C7CC"
+                  multiline
+                  value={farewellReflection}
+                  onChangeText={setFarewellReflection}
+                />
+
+                {/* 照片区域 */}
+                <View style={{ flexDirection: 'row', marginBottom: 20, gap: 8, flexWrap: 'wrap' }}>
+                  {/* 已选照片预览 */}
+                  {farewellImages.map((uri, idx) => (
+                    <View key={idx} style={{ position: 'relative' }}>
+                      <Image
+                        source={{ uri }}
+                        style={{ width: 60, height: 60, borderRadius: 10 }}
+                      />
+                      <TouchableOpacity
+                        onPress={() => setFarewellImages(prev => prev.filter((_, i) => i !== idx))}
+                        style={{
+                          position: 'absolute', top: -6, right: -6,
+                          width: 20, height: 20, borderRadius: 10,
+                          backgroundColor: '#FF3B30', justifyContent: 'center', alignItems: 'center',
+                        }}
+                      >
+                        <Ionicons name="close" size={12} color="#FFF" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                  {/* 添加照片按钮 — 复用 handleAddImage */}
+                  <TouchableOpacity
+                    onPress={() => handleAddImage((uri) => setFarewellImages(prev => [...prev, uri]))}
+                    style={{
+                      width: 60, height: 60, borderRadius: 10,
+                      backgroundColor: '#F5F5F7',
+                      justifyContent: 'center', alignItems: 'center',
+                      borderWidth: 1.5, borderColor: '#E5E5EA', borderStyle: 'dashed',
+                    }}
+                  >
+                    <Ionicons name="camera-outline" size={22} color="#8E8E93" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* 按钮区域 */}
+                <View style={{ gap: 10 }}>
+                  {/* 告别并迭代按钮 */}
+                  {item?.id && (
+                    <TouchableOpacity
+                      onPress={handleFarewellAndIterate}
+                      style={{
+                        backgroundColor: '#1C1C1E',
+                        borderRadius: 14,
+                        paddingVertical: 14,
+                        alignItems: 'center',
+                        flexDirection: 'row',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <Ionicons name="repeat" size={17} color="#FFF" />
+                      <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>
+                        告别并迭代
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {/* 仅告别按钮 */}
+                  <TouchableOpacity
+                    onPress={handleConfirmFarewell}
+                    style={{
+                      backgroundColor: '#F5F5F7',
                       borderRadius: 14,
                       paddingVertical: 14,
                       alignItems: 'center',
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      gap: 8,
                     }}
                   >
-                    <Ionicons name="repeat" size={17} color="#FFF" />
-                    <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>
-                      告别并迭代
+                    <Text style={{ color: '#8E8E93', fontSize: 15, fontWeight: '500' }}>
+                      仅告别
                     </Text>
                   </TouchableOpacity>
-                )}
 
-                {/* 仅告别按钮 */}
-                <TouchableOpacity
-                  onPress={handleConfirmFarewell}
-                  style={{
-                    backgroundColor: '#F5F5F7',
-                    borderRadius: 14,
-                    paddingVertical: 14,
-                    alignItems: 'center',
-                  }}
-                >
-                  <Text style={{ color: '#8E8E93', fontSize: 15, fontWeight: '500' }}>
-                    仅告别
-                  </Text>
-                </TouchableOpacity>
-
-                {/* 取消按钮 */}
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowFarewellModal(false);
-                    setFarewellReflection('');
-                    setFarewellImages([]);
-                  }}
-                  style={{ paddingVertical: 8, alignItems: 'center' }}
-                >
-                  <Text style={{ color: '#C7C7CC', fontSize: 13 }}>取消</Text>
-                </TouchableOpacity>
+                  {/* 取消按钮 */}
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowFarewellModal(false);
+                      setFarewellReflection('');
+                      setFarewellImages([]);
+                    }}
+                    style={{ paddingVertical: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#C7C7CC', fontSize: 13 }}>取消</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
           </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-    </SafeAreaView >
+        </Modal>
+      </SafeAreaView>
+    </View >
   );
 }

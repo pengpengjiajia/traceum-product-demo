@@ -9,3 +9,4 @@ export * from './plans';
 export * from './graph';
 export * from './backup';
 export * from './pomodoro';
+export * from './colorLabels';

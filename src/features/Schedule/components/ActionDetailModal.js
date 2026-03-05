@@ -4,67 +4,15 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
-import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
+import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
+
 import { getSoulAttribute, SOUL_COLORS, CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType } from '@shared/database';
+import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType, updatePlanLocation, getCustomColorLabels, addColorLabel, deleteColorLabel } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils';
 import styles from './ActionDetailModal.styles';
 
-
-// Helper: Wheel Picker
-const WheelPicker = ({ data, selectedValue, onValueChange, visible }) => {
-    const ITEM_HEIGHT = 40;
-    const VISIBLE_ITEMS = 3;
-    const scrollViewRef = useRef(null);
-    const selectedIndex = data.indexOf(selectedValue) >= 0 ? data.indexOf(selectedValue) : 0;
-
-    useEffect(() => {
-        if (visible) {
-            setTimeout(() => {
-                scrollViewRef.current?.scrollTo({
-                    y: selectedIndex * ITEM_HEIGHT,
-                    animated: false,
-                });
-            }, 50);
-        }
-    }, [visible]);
-
-    const handleMomentumScrollEnd = (event) => {
-        const offsetY = event.nativeEvent.contentOffset.y;
-        const index = Math.round(offsetY / ITEM_HEIGHT);
-        const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
-        if (data[clampedIndex] !== selectedValue) {
-            onValueChange(data[clampedIndex]);
-        }
-    };
-
-    return (
-        <View style={{ height: ITEM_HEIGHT * VISIBLE_ITEMS, overflow: 'hidden', width: 70 }}>
-            <View style={{ position: 'absolute', top: ITEM_HEIGHT, height: ITEM_HEIGHT, width: '100%', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#eee', backgroundColor: '#fafafa' }} />
-            <ScrollView
-                ref={scrollViewRef}
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                decelerationRate="fast"
-                onMomentumScrollEnd={handleMomentumScrollEnd}
-                contentContainerStyle={{ paddingVertical: ITEM_HEIGHT }}
-            >
-                {data.map((item, index) => (
-                    <View key={index} style={{ height: ITEM_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 18, color: item === selectedValue ? '#007AFF' : '#ccc', fontWeight: item === selectedValue ? '600' : '400' }}>
-                            {item}
-                        </Text>
-                    </View>
-                ))}
-            </ScrollView>
-        </View>
-    );
-};
-
-// Data Generation
-const HOURS = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
-const MINUTES = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
+// WheelPicker, HOURS, MINUTES → @shared/components/ui/WheelPicker
 
 const ActionDetailModal = ({
     visible,
@@ -120,6 +68,7 @@ const ActionDetailModal = ({
     const [pickerMode, setPickerMode] = useState('context'); // 'context' | 'item'
     const [showDateSection, setShowDateSection] = useState(false); // 日期展开区域
     const [showUnitPicker, setShowUnitPicker] = useState(null);   // 当前正在设置单位的实体ID
+    const [locationText, setLocationText] = useState(habit?.location || '');
 
     // Thought Template State (Specific Thinking)
     const [content, setContent] = useState('');
@@ -131,6 +80,15 @@ const ActionDetailModal = ({
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [customColorInput, setCustomColorInput] = useState('');
     const [customLabelInput, setCustomLabelInput] = useState('');
+    const [userLabels, setUserLabels] = useState([]);
+    const [showAddSection, setShowAddSection] = useState(false);
+
+    // 加载用户自定义颜色标签
+    const loadUserLabels = async () => {
+        const rows = await getCustomColorLabels();
+        setUserLabels(rows || []);
+    };
+    useEffect(() => { loadUserLabels(); }, []);
     const [farewellText, setFarewellText] = useState('');
 
     // 专注 (Focus Timer)
@@ -159,6 +117,7 @@ const ActionDetailModal = ({
             setFullLogs([]);
             setContent('');
             setImages([]);
+            setLocationText('');
             // 如果有从日历长按传入的预设时间，使用它
             if (initialTime) {
                 const [h, m] = initialTime.split(':');
@@ -196,6 +155,7 @@ const ActionDetailModal = ({
 
                 // Load Content & Images
                 setContent(habit.content || '');
+                setLocationText(habit.location || '');
                 try {
                     setImages(habit.images ? JSON.parse(habit.images) : []);
                 } catch (e) {
@@ -233,16 +193,7 @@ const ActionDetailModal = ({
         return habitLogs || new Set();
     }, [fullLogs, habitLogs, isCreateMode]);
 
-    const heatmapValues = useMemo(() => {
-        if (isCreateMode) return {};
-        const map = {};
-        logs.forEach(dateStr => {
-            if (!map[dateStr]) map[dateStr] = [];
-            const cType = localHabit?.color_type || habit?.color_type || 'pure';
-            map[dateStr].push(cType);
-        });
-        return map;
-    }, [logs, localHabit?.color_type, habit?.color_type, isCreateMode]);
+
 
     // Handlers
     const handleSaveTime = async () => {
@@ -543,67 +494,91 @@ const ActionDetailModal = ({
                             <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
                         </TouchableOpacity>
 
-                        {/* Calendar & Stats Card - 仅当有关联项目(displayParent存在)时才显示 */}
-                        {!isCreateMode && !!displayParent && (
-                            <View style={[styles.card, { marginTop: 10 }]}>
-                                {/* Header & Month Nav */}
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                                    <Text style={styles.cardHeaderTitle}>打卡记录</Text>
-                                    <View style={styles.monthNav}>
-                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} style={styles.navBtn}>
-                                            <Ionicons name="chevron-back" size={18} color="#666" />
-                                        </TouchableOpacity>
-                                        <Text style={styles.monthLabel}>
-                                            {currentMonth.getFullYear()}.{currentMonth.getMonth() + 1}
-                                        </Text>
-                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} style={styles.navBtn}>
-                                            <Ionicons name="chevron-forward" size={18} color="#666" />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
-
-                                {/* Stats Info (Merged here) */}
-                                <View style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between', // Use space-between with flex:1 children
-                                    marginBottom: 16,
-                                    backgroundColor: '#F9F9F9',
-                                    borderRadius: 12,
-                                    paddingVertical: 12
-                                }}>
-                                    <View style={[styles.statBox, { flex: 1 }]}>
-                                        <Text style={styles.statBigValue}>{completionRate}<Text style={styles.statUnit}>%</Text></Text>
-                                        <Text style={styles.statLabel}>完成率</Text>
-                                    </View>
-                                    <View style={styles.statDivider} />
-                                    <View style={[styles.statBox, { flex: 1 }]}>
-                                        <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
-                                        <Text style={styles.statLabel}>累计投入</Text>
-                                    </View>
-                                    <View style={styles.statDivider} />
-                                    <View style={[styles.statBox, { flex: 1 }]}>
-                                        <Text style={styles.statBigValue}>{streak}</Text>
-                                        <Text style={styles.statLabel}>连续天数</Text>
-                                    </View>
-                                </View>
-
-                                {/* Calendar Heatmap (Smaller Size) */}
-                                <CalendarHeatmap
-                                    values={heatmapValues}
-                                    mode="month"
-                                    endDate={currentMonth}
-                                    boxSize={16} // Reduced to match list view
-                                    onDayPress={() => { }}
-                                />
-                            </View>
-                        )}
-
-
-
-                        {/* Plan Info Card */}
+                        {/* ── Single Continuous Detail Card ── */}
                         <View style={[styles.card, { marginTop: 10 }]}>
-                            <Text style={styles.cardHeaderTitle}>计划周期与频率</Text>
+
+                            {/* Calendar & Stats - 仅当有关联项目(displayParent存在)时才显示 */}
+                            {!isCreateMode && !!displayParent && (
+                                <View>
+                                    {/* Header & Month Nav */}
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                                        <Text style={styles.cardHeaderTitle}>打卡记录</Text>
+                                        <View style={styles.monthNav}>
+                                            <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} style={styles.navBtn}>
+                                                <Ionicons name="chevron-back" size={18} color="#666" />
+                                            </TouchableOpacity>
+                                            <Text style={styles.monthLabel}>
+                                                {currentMonth.getFullYear()}.{currentMonth.getMonth() + 1}
+                                            </Text>
+                                            <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} style={styles.navBtn}>
+                                                <Ionicons name="chevron-forward" size={18} color="#666" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+
+                                    {/* Stats Info (Merged here) */}
+                                    <View style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between', // Use space-between with flex:1 children
+                                        marginBottom: 16,
+                                        backgroundColor: '#F9F9F9',
+                                        borderRadius: 12,
+                                        paddingVertical: 12
+                                    }}>
+                                        <View style={[styles.statBox, { flex: 1 }]}>
+                                            <Text style={styles.statBigValue}>{completionRate}<Text style={styles.statUnit}>%</Text></Text>
+                                            <Text style={styles.statLabel}>完成率</Text>
+                                        </View>
+                                        <View style={styles.statDivider} />
+                                        <View style={[styles.statBox, { flex: 1 }]}>
+                                            <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
+                                            <Text style={styles.statLabel}>累计投入</Text>
+                                        </View>
+                                        <View style={styles.statDivider} />
+                                        <View style={[styles.statBox, { flex: 1 }]}>
+                                            <Text style={styles.statBigValue}>{streak}</Text>
+                                            <Text style={styles.statLabel}>连续天数</Text>
+                                        </View>
+                                    </View>
+
+                                    {/* Compact Dot Calendar */}
+                                    {(() => {
+                                        const year = currentMonth.getFullYear();
+                                        const month = currentMonth.getMonth();
+                                        const daysInMonth = new Date(year, month + 1, 0).getDate();
+                                        const soulAttr = getSoulAttribute(localHabit?.color_type || habit?.color_type || 'pure');
+                                        const dotColor = soulAttr.color || '#34C759';
+                                        const days = [];
+                                        for (let d = 1; d <= daysInMonth; d++) {
+                                            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                                            const isChecked = logs.has(dateStr);
+                                            const isToday = dateStr === new Date().toISOString().split('T')[0];
+                                            days.push(
+                                                <View key={d} style={{ alignItems: 'center', width: 12 }}>
+                                                    <View style={{
+                                                        width: 8, height: 8, borderRadius: 4,
+                                                        backgroundColor: isChecked ? dotColor : '#ECECEC',
+                                                        borderWidth: isToday ? 1.5 : 0,
+                                                        borderColor: isToday ? dotColor : 'transparent',
+                                                    }} />
+                                                </View>
+                                            );
+                                        }
+                                        return (
+                                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3, justifyContent: 'flex-start' }}>
+                                                {days}
+                                            </View>
+                                        );
+                                    })()}
+                                </View>
+                            )}
+
+
+
+                            {/* Plan Info Section */}
+                            {!isCreateMode && !!displayParent && <View style={{ height: 1, backgroundColor: '#F0F0F0', marginVertical: 8 }} />}
+                            <Text style={[styles.cardHeaderTitle, { marginTop: 8 }]}>详情信息</Text>
 
                             {/* Date Range - 可展开的日期选择区域 */}
                             <TouchableOpacity style={styles.infoRow} onPress={() => setShowDateSection(!showDateSection)}>
@@ -820,108 +795,146 @@ const ActionDetailModal = ({
                                 </View>
                                 <Text style={[styles.infoValue, { color: '#34C759', fontWeight: 'bold' }]}>{calculateTotalTimes()} 次</Text>
                             </View>
-                        </View>
 
+                            {/* 地点 */}
+                            <TouchableOpacity
+                                style={[styles.infoRow, { borderBottomWidth: 0 }]}
+                                onPress={() => {
+                                    if (Platform.OS === 'ios') {
+                                        Alert.prompt('设置地点', '请输入行动地点', [
+                                            {
+                                                text: '清除', style: 'destructive', onPress: async () => {
+                                                    setLocationText('');
+                                                    if (!isCreateMode && habit?.id) {
+                                                        await updatePlanLocation(habit.id, null);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                }
+                                            },
+                                            { text: '取消', style: 'cancel' },
+                                            {
+                                                text: '确定', onPress: async (text) => {
+                                                    if (text && text.trim()) {
+                                                        setLocationText(text.trim());
+                                                        if (!isCreateMode && habit?.id) {
+                                                            await updatePlanLocation(habit.id, text.trim());
+                                                            onUpdate && onUpdate();
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ], 'plain-text', locationText);
+                                    }
+                                }}
+                            >
+                                <View style={styles.infoIconBox}><Ionicons name="location-outline" size={22} color="#FF6B6B" /></View>
+                                <Text style={styles.infoLabel}>地点</Text>
+                                <Text style={[styles.infoValue, { flex: 1 }]}>{locationText || '未设置'}</Text>
+                                <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                            </TouchableOpacity>
 
+                            {/* 分割线 */}
+                            <View style={{ height: 1, backgroundColor: '#F0F0F0', marginVertical: 8 }} />
 
-                        {/* Linked Items Card */}
-                        <View style={[styles.card, { marginTop: 16 }]}>
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Ionicons name="cube" size={18} color="#34C759" style={{ marginRight: 6 }} />
-                                    <Text style={styles.cardHeaderTitle}>关联实体</Text>
+                            {/* Linked Items Section */}
+                            <View style={{ marginTop: 8 }}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons name="cube" size={18} color="#34C759" style={{ marginRight: 6 }} />
+                                        <Text style={styles.cardHeaderTitle}>关联实体</Text>
+                                    </View>
+                                    <TouchableOpacity onPress={() => {
+                                        setPickerMode('item');
+                                        setShowContextPicker(true);
+                                    }}>
+                                        <Ionicons name="add-circle" size={24} color="#E0E0E0" />
+                                    </TouchableOpacity>
                                 </View>
-                                <TouchableOpacity onPress={() => {
-                                    setPickerMode('item');
-                                    setShowContextPicker(true);
-                                }}>
-                                    <Ionicons name="add-circle" size={24} color="#E0E0E0" />
-                                </TouchableOpacity>
-                            </View>
 
-                            <View>
-                                {(isCreateMode ? createLinkedItems : linkedItems).length === 0 ? (
-                                    <Text style={styles.emptyLogText}>暂无关联实体</Text>
-                                ) : (
-                                    (isCreateMode ? createLinkedItems : linkedItems).map((item, index) => (
-                                        <View key={item.id + index}>
-                                            <View style={styles.linkedItemRow}>
-                                                <View style={styles.linkedItemIcon}>
-                                                    {item.image ? (
-                                                        <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
-                                                    ) : (
-                                                        <Ionicons name="image-outline" size={20} color="#CCC" />
-                                                    )}
-                                                </View>
-                                                <View style={{ flex: 1 }}>
-                                                    <Text style={styles.linkedItemTitle}>{item.title}</Text>
-                                                    {/* 显示当前单位 */}
-                                                    <TouchableOpacity
-                                                        onPress={() => {
-                                                            if (isCreateMode) return;
-                                                            setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
-                                                        }}
-                                                    >
-                                                        <Text style={styles.linkedItemSubtitle}>
-                                                            📏 单位: {item.link_unit || '次'}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                </View>
-                                                <TouchableOpacity onPress={() => {
-                                                    // Remove logic
-                                                }}>
-                                                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                                                </TouchableOpacity>
-                                            </View>
-
-                                            {/* 单位选择器 */}
-                                            {showUnitPicker === item.id && !isCreateMode && (
-                                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingLeft: 50, paddingBottom: 10, gap: 8 }}>
-                                                    {['次', 'km', 'h', 'min', '页', '千米'].map(u => (
+                                <View>
+                                    {(isCreateMode ? createLinkedItems : linkedItems).length === 0 ? (
+                                        <Text style={styles.emptyLogText}>暂无关联实体</Text>
+                                    ) : (
+                                        (isCreateMode ? createLinkedItems : linkedItems).map((item, index) => (
+                                            <View key={item.id + index}>
+                                                <View style={styles.linkedItemRow}>
+                                                    <View style={styles.linkedItemIcon}>
+                                                        {item.image ? (
+                                                            <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
+                                                        ) : (
+                                                            <Ionicons name="image-outline" size={20} color="#CCC" />
+                                                        )}
+                                                    </View>
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={styles.linkedItemTitle}>{item.title}</Text>
+                                                        {/* 显示当前单位 */}
                                                         <TouchableOpacity
-                                                            key={u}
-                                                            style={[
-                                                                { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#F5F5F5' },
-                                                                item.link_unit === u && { backgroundColor: '#007AFF' }
-                                                            ]}
-                                                            onPress={async () => {
-                                                                await updateHabitItemUnit(habit.id, item.id, u);
-                                                                // 刷新linkedItems
-                                                                if (onUpdate) onUpdate();
-                                                                setShowUnitPicker(null);
+                                                            onPress={() => {
+                                                                if (isCreateMode) return;
+                                                                setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
                                                             }}
                                                         >
-                                                            <Text style={[
-                                                                { fontSize: 12, color: '#666' },
-                                                                item.link_unit === u && { color: '#FFF', fontWeight: '600' }
-                                                            ]}>{u}</Text>
+                                                            <Text style={styles.linkedItemSubtitle}>
+                                                                📏 单位: {item.link_unit || '次'}
+                                                            </Text>
                                                         </TouchableOpacity>
-                                                    ))}
-                                                    {/* 自定义单位 */}
-                                                    <TouchableOpacity
-                                                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' }}
-                                                        onPress={() => {
-                                                            Alert.prompt('自定义单位', '请输入单位名称', [
-                                                                { text: '取消', style: 'cancel' },
-                                                                {
-                                                                    text: '确定', onPress: async (text) => {
-                                                                        if (text && text.trim()) {
-                                                                            await updateHabitItemUnit(habit.id, item.id, text.trim());
-                                                                            if (onUpdate) onUpdate();
-                                                                            setShowUnitPicker(null);
-                                                                        }
-                                                                    }
-                                                                }
-                                                            ], 'plain-text', '');
-                                                        }}
-                                                    >
-                                                        <Text style={{ fontSize: 12, color: '#999' }}>+ 自定义</Text>
+                                                    </View>
+                                                    <TouchableOpacity onPress={() => {
+                                                        // Remove logic
+                                                    }}>
+                                                        <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                                                     </TouchableOpacity>
                                                 </View>
-                                            )}
-                                        </View>
-                                    ))
-                                )}
+
+                                                {/* 单位选择器 */}
+                                                {showUnitPicker === item.id && !isCreateMode && (
+                                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingLeft: 50, paddingBottom: 10, gap: 8 }}>
+                                                        {['次', 'km', 'h', 'min', '页', '千米'].map(u => (
+                                                            <TouchableOpacity
+                                                                key={u}
+                                                                style={[
+                                                                    { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#F5F5F5' },
+                                                                    item.link_unit === u && { backgroundColor: '#007AFF' }
+                                                                ]}
+                                                                onPress={async () => {
+                                                                    await updateHabitItemUnit(habit.id, item.id, u);
+                                                                    // 刷新linkedItems
+                                                                    if (onUpdate) onUpdate();
+                                                                    setShowUnitPicker(null);
+                                                                }}
+                                                            >
+                                                                <Text style={[
+                                                                    { fontSize: 12, color: '#666' },
+                                                                    item.link_unit === u && { color: '#FFF', fontWeight: '600' }
+                                                                ]}>{u}</Text>
+                                                            </TouchableOpacity>
+                                                        ))}
+                                                        {/* 自定义单位 */}
+                                                        <TouchableOpacity
+                                                            style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' }}
+                                                            onPress={() => {
+                                                                Alert.prompt('自定义单位', '请输入单位名称', [
+                                                                    { text: '取消', style: 'cancel' },
+                                                                    {
+                                                                        text: '确定', onPress: async (text) => {
+                                                                            if (text && text.trim()) {
+                                                                                await updateHabitItemUnit(habit.id, item.id, text.trim());
+                                                                                if (onUpdate) onUpdate();
+                                                                                setShowUnitPicker(null);
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                ], 'plain-text', '');
+                                                            }}
+                                                        >
+                                                            <Text style={{ fontSize: 12, color: '#999' }}>+ 自定义</Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                )}
+                                            </View>
+                                        ))
+                                    )}
+                                </View>
                             </View>
                         </View>
 
@@ -1100,9 +1113,10 @@ const ActionDetailModal = ({
                             <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 }}>
                                 <Text style={{ fontSize: 17, fontWeight: '700', color: '#1C1C1E', marginBottom: 16, textAlign: 'center' }}>🎨 选择颜色标签</Text>
 
-                                {/* 预设颜色 */}
-                                <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>预设</Text>
+                                {/* 预设 + 用户自定义标签（统一展示） */}
+                                <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>标签（长按删除自定义标签）</Text>
                                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                                    {/* 系统预设 */}
                                     {Object.entries(SOUL_COLORS).map(([key, val]) => {
                                         const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
                                         return (
@@ -1130,66 +1144,129 @@ const ActionDetailModal = ({
                                             </TouchableOpacity>
                                         );
                                     })}
-                                </View>
-
-                                {/* 自定义颜色 */}
-                                <Text style={{ fontSize: 13, color: '#999', marginBottom: 10 }}>自定义</Text>
-                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
-                                    {CUSTOM_PALETTE_OPTIONS.map((c) => (
-                                        <TouchableOpacity
-                                            key={c}
-                                            onPress={() => { setCustomColorInput(c); setCustomLabelInput(''); }}
-                                            style={{
-                                                width: 32, height: 32, borderRadius: 16, backgroundColor: c,
-                                                borderWidth: customColorInput === c ? 3 : 0, borderColor: '#1C1C1E',
-                                            }}
-                                        />
-                                    ))}
-                                </View>
-
-                                {/* 自定义名称输入 */}
-                                {customColorInput ? (
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
-                                        <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customColorInput, marginRight: 10 }} />
-                                        <TextInput
-                                            style={{ flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' }}
-                                            placeholder="输入标签名称…"
-                                            placeholderTextColor="#C7C7CC"
-                                            value={customLabelInput}
-                                            onChangeText={setCustomLabelInput}
-                                            returnKeyType="done"
-                                            onSubmitEditing={async () => {
-                                                if (customLabelInput.trim()) {
-                                                    const val = `custom|${customColorInput}|${customLabelInput.trim()}`;
-                                                    setLocalHabit(prev => ({ ...prev, color_type: val }));
+                                    {/* 用户自定义标签 */}
+                                    {userLabels.map(ul => {
+                                        const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
+                                        const ulKey = `custom|${ul.color}|${ul.label}`;
+                                        return (
+                                            <TouchableOpacity
+                                                key={ul.key}
+                                                onPress={async () => {
+                                                    setLocalHabit(prev => ({ ...prev, color_type: ulKey }));
                                                     if (!isCreateMode && habit?.id) {
-                                                        await updatePlanColorType(habit.id, val);
+                                                        await updatePlanColorType(habit.id, ulKey);
                                                         onUpdate && onUpdate();
                                                     }
                                                     setShowColorPicker(false);
-                                                    setCustomColorInput(''); setCustomLabelInput('');
-                                                }
-                                            }}
-                                        />
-                                        <TouchableOpacity
-                                            onPress={async () => {
-                                                if (customLabelInput.trim()) {
-                                                    const val = `custom|${customColorInput}|${customLabelInput.trim()}`;
-                                                    setLocalHabit(prev => ({ ...prev, color_type: val }));
-                                                    if (!isCreateMode && habit?.id) {
-                                                        await updatePlanColorType(habit.id, val);
-                                                        onUpdate && onUpdate();
-                                                    }
-                                                    setShowColorPicker(false);
-                                                    setCustomColorInput(''); setCustomLabelInput('');
-                                                }
-                                            }}
-                                            style={{ marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: customColorInput, borderRadius: 8 }}
-                                        >
-                                            <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
-                                        </TouchableOpacity>
+                                                }}
+                                                onLongPress={() => {
+                                                    Alert.alert('删除标签', `确定删除「${ul.label}」？`, [
+                                                        { text: '取消', style: 'cancel' },
+                                                        {
+                                                            text: '删除', style: 'destructive', onPress: async () => {
+                                                                await deleteColorLabel(ul.key);
+                                                                loadUserLabels();
+                                                            }
+                                                        },
+                                                    ]);
+                                                }}
+                                                style={{
+                                                    flexDirection: 'row', alignItems: 'center',
+                                                    paddingHorizontal: 12, paddingVertical: 8,
+                                                    borderRadius: 20,
+                                                    backgroundColor: currentColor === ulKey ? ul.color + '20' : '#F5F5F5',
+                                                    borderWidth: currentColor === ulKey ? 1.5 : 0,
+                                                    borderColor: ul.color,
+                                                }}
+                                            >
+                                                <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: ul.color, marginRight: 6 }} />
+                                                <Text style={{ fontSize: 13, color: '#4A4A4A' }}>{ul.label}</Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                    {/* + 添加 按钮 */}
+                                    <TouchableOpacity
+                                        onPress={() => { setShowAddSection(!showAddSection); setCustomColorInput(''); }}
+                                        style={{
+                                            flexDirection: 'row', alignItems: 'center',
+                                            paddingHorizontal: 12, paddingVertical: 8,
+                                            borderRadius: 20,
+                                            backgroundColor: '#F5F5F5',
+                                            borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed',
+                                        }}
+                                    >
+                                        <Ionicons name="add" size={16} color="#999" />
+                                        <Text style={{ fontSize: 13, color: '#999', marginLeft: 2 }}>添加</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                {/* 新增标签区（点击 + 后展开）*/}
+                                {showAddSection && (
+                                    <View>
+                                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                                            {CUSTOM_PALETTE_OPTIONS.map((c) => (
+                                                <TouchableOpacity
+                                                    key={c}
+                                                    onPress={() => { setCustomColorInput(c); setCustomLabelInput(''); }}
+                                                    style={{
+                                                        width: 32, height: 32, borderRadius: 16, backgroundColor: c,
+                                                        borderWidth: customColorInput === c ? 3 : 0, borderColor: '#1C1C1E',
+                                                    }}
+                                                />
+                                            ))}
+                                        </View>
+
+                                        {customColorInput ? (
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+                                                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: customColorInput, marginRight: 10 }} />
+                                                <TextInput
+                                                    style={{ flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' }}
+                                                    placeholder="输入标签名称…"
+                                                    placeholderTextColor="#C7C7CC"
+                                                    value={customLabelInput}
+                                                    onChangeText={setCustomLabelInput}
+                                                    returnKeyType="done"
+                                                    onSubmitEditing={async () => {
+                                                        if (customLabelInput.trim()) {
+                                                            const labelName = customLabelInput.trim();
+                                                            const key = `ul_${Date.now()}`;
+                                                            await addColorLabel(key, customColorInput, labelName);
+                                                            await loadUserLabels();
+                                                            // 同时选中这个新标签
+                                                            const val = `custom|${customColorInput}|${labelName}`;
+                                                            setLocalHabit(prev => ({ ...prev, color_type: val }));
+                                                            if (!isCreateMode && habit?.id) {
+                                                                await updatePlanColorType(habit.id, val);
+                                                                onUpdate && onUpdate();
+                                                            }
+                                                            setCustomColorInput(''); setCustomLabelInput('');
+                                                        }
+                                                    }}
+                                                />
+                                                <TouchableOpacity
+                                                    onPress={async () => {
+                                                        if (customLabelInput.trim()) {
+                                                            const labelName = customLabelInput.trim();
+                                                            const key = `ul_${Date.now()}`;
+                                                            await addColorLabel(key, customColorInput, labelName);
+                                                            await loadUserLabels();
+                                                            const val = `custom|${customColorInput}|${labelName}`;
+                                                            setLocalHabit(prev => ({ ...prev, color_type: val }));
+                                                            if (!isCreateMode && habit?.id) {
+                                                                await updatePlanColorType(habit.id, val);
+                                                                onUpdate && onUpdate();
+                                                            }
+                                                            setCustomColorInput(''); setCustomLabelInput('');
+                                                        }
+                                                    }}
+                                                    style={{ marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: customColorInput, borderRadius: 8 }}
+                                                >
+                                                    <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>添加</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        ) : null}
                                     </View>
-                                ) : null}
+                                )}
 
                                 <TouchableOpacity
                                     onPress={() => setShowColorPicker(false)}

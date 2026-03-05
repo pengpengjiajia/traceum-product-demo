@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 16,
         color: "#1C1C1E",
-        fontFamily: "NotoSansSC_400Regular",
+        // system font (no fontFamily needed)
         padding: 0,
     },
     cancelBtn: {
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     cancelText: {
         fontSize: 16,
         color: "#007AFF",
-        fontFamily: "NotoSansSC_400Regular",
+        // system font (no fontFamily needed)
     },
     resultHint: {
         paddingHorizontal: 20,
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     resultHintText: {
         fontSize: 13,
         color: "#8E8E93",
-        fontFamily: "NotoSansSC_400Regular",
+        // system font (no fontFamily needed)
     },
     emptyPrompt: {
         alignItems: "center",
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
         fontSize: 15,
         color: "#C7C7CC",
         marginTop: 16,
-        fontFamily: "NotoSansSC_400Regular",
+        // system font (no fontFamily needed)
     },
 });
 

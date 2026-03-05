@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
   Image,
   Dimensions,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@shared/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import * as db from "@shared/database";
@@ -29,6 +29,11 @@ export default function MuseumScreen({ navigation }) {
   const [dustyItems, setDustyItems] = useState([]);
   const [farewellItems, setFarewellItems] = useState([]);
 
+  // 隐藏原生导航栏，实现沉浸式
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
+
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
       loadMuseumItems();
@@ -48,11 +53,9 @@ export default function MuseumScreen({ navigation }) {
       };
       traverse(allCats);
 
-      // 分类到两个区域
       const dusty = candidates.filter((i) => i.status === "冷落期");
       const farewell = candidates.filter((i) => i.status === "告别");
 
-      // 按日期排序（最新的在前）
       dusty.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
       farewell.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
@@ -63,10 +66,8 @@ export default function MuseumScreen({ navigation }) {
     }
   };
 
-  // 当前展示的实体
   const currentItems = activeZone === ZONES.DUSTY ? dustyItems : farewellItems;
 
-  // 渲染单个实体卡片
   const renderItem = ({ item }) => {
     const isFarewell = item.status === "告别";
 
@@ -80,7 +81,7 @@ export default function MuseumScreen({ navigation }) {
             source={{ uri: item.image }}
             style={[
               styles.itemImage,
-              isFarewell && styles.farewellImage, // 告别实体添加复古效果
+              isFarewell && styles.farewellImage,
             ]}
           />
         ) : (
@@ -102,14 +103,12 @@ export default function MuseumScreen({ navigation }) {
           </View>
         )}
 
-        {/* 落灰图标 */}
         {!isFarewell && (
           <View style={styles.dustyBadge}>
             <Text style={styles.dustyIcon}>🍂</Text>
           </View>
         )}
 
-        {/* 老照片标记 */}
         {isFarewell && (
           <View style={styles.farewellBadge}>
             <Text style={styles.farewellIcon}>📸</Text>
@@ -125,7 +124,6 @@ export default function MuseumScreen({ navigation }) {
     );
   };
 
-  // 空状态提示
   const renderEmpty = () => {
     const isDustyZone = activeZone === ZONES.DUSTY;
     return (
@@ -149,91 +147,93 @@ export default function MuseumScreen({ navigation }) {
     );
   };
 
+  // 沉浸式 ListHeader：header + 分区切换 + 描述，跟随内容一起滚动
+  const renderListHeader = useCallback(() => (
+    <View>
+      {/* Inline Header — 跟随内容一起推出 */}
+      <View style={[styles.header, { borderBottomColor: theme.colors.line }]}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+        >
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={theme.colors.primaryText}
+          />
+        </TouchableOpacity>
+        <Text
+          style={[styles.headerTitle, { color: theme.colors.primaryText }]}
+        >
+          旧物博物馆
+        </Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {/* Segmented Control */}
+      <View style={styles.segmentedContainer}>
+        <TouchableOpacity
+          style={[
+            styles.segmentBtn,
+            activeZone === ZONES.DUSTY && styles.segmentBtnActive,
+          ]}
+          onPress={() => setActiveZone(ZONES.DUSTY)}
+        >
+          <Text style={styles.segmentEmoji}>🍂</Text>
+          <Text
+            style={[
+              styles.segmentText,
+              activeZone === ZONES.DUSTY && styles.segmentTextActive,
+            ]}
+          >
+            落灰阁
+          </Text>
+          <Text style={styles.segmentCount}>({dustyItems.length})</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.segmentBtn,
+            activeZone === ZONES.FAREWELL && styles.segmentBtnActive,
+          ]}
+          onPress={() => setActiveZone(ZONES.FAREWELL)}
+        >
+          <Text style={styles.segmentEmoji}>📸</Text>
+          <Text
+            style={[
+              styles.segmentText,
+              activeZone === ZONES.FAREWELL && styles.segmentTextActive,
+            ]}
+          >
+            告别馆
+          </Text>
+          <Text style={styles.segmentCount}>({farewellItems.length})</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 分区描述 */}
+      <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
+        {activeZone === ZONES.DUSTY
+          ? "暂时被遗忘的实体，等待重拾"
+          : "完成使命的实体，永久珍藏的回忆"}
+      </Text>
+    </View>
+  ), [activeZone, dustyItems.length, farewellItems.length, theme]);
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      <SafeAreaView style={{ flex: 1 }}>
-        {/* Header */}
-        <View style={[styles.header, { borderBottomColor: theme.colors.line }]}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backBtn}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={24}
-              color={theme.colors.primaryText}
-            />
-          </TouchableOpacity>
-          <Text
-            style={[styles.headerTitle, { color: theme.colors.primaryText }]}
-          >
-            旧物博物馆
-          </Text>
-          <View style={{ width: 40 }} />
-        </View>
-
-        {/* Segmented Control - 双分区切换 */}
-        <View style={styles.segmentedContainer}>
-          <TouchableOpacity
-            style={[
-              styles.segmentBtn,
-              activeZone === ZONES.DUSTY && styles.segmentBtnActive,
-            ]}
-            onPress={() => setActiveZone(ZONES.DUSTY)}
-          >
-            <Text style={styles.segmentEmoji}>🍂</Text>
-            <Text
-              style={[
-                styles.segmentText,
-                activeZone === ZONES.DUSTY && styles.segmentTextActive,
-              ]}
-            >
-              落灰阁
-            </Text>
-            <Text style={styles.segmentCount}>({dustyItems.length})</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.segmentBtn,
-              activeZone === ZONES.FAREWELL && styles.segmentBtnActive,
-            ]}
-            onPress={() => setActiveZone(ZONES.FAREWELL)}
-          >
-            <Text style={styles.segmentEmoji}>📸</Text>
-            <Text
-              style={[
-                styles.segmentText,
-                activeZone === ZONES.FAREWELL && styles.segmentTextActive,
-              ]}
-            >
-              告别馆
-            </Text>
-            <Text style={styles.segmentCount}>({farewellItems.length})</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* 分区描述 */}
-        <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
-          {activeZone === ZONES.DUSTY
-            ? "暂时被遗忘的实体，等待重拾"
-            : "完成使命的实体，永久珍藏的回忆"}
-        </Text>
-
-        {/* 实体列表 */}
-        {currentItems.length === 0 ? (
-          renderEmpty()
-        ) : (
-          <FlatList
-            data={currentItems}
-            renderItem={renderItem}
-            keyExtractor={(item) => item.id}
-            numColumns={COLUMN_COUNT}
-            contentContainerStyle={{ padding: 2 }}
-          />
-        )}
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+        <FlatList
+          data={currentItems}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          numColumns={COLUMN_COUNT}
+          contentContainerStyle={{ paddingBottom: 80 }}
+          ListHeaderComponent={renderListHeader}
+          ListEmptyComponent={renderEmpty}
+        />
       </SafeAreaView>
     </View>
   );
@@ -258,7 +258,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
   },
-  // Segmented Control 样式
   segmentedContainer: {
     flexDirection: "row",
     marginHorizontal: 16,
@@ -307,7 +306,6 @@ const styles = StyleSheet.create({
     marginVertical: 12,
     fontStyle: "italic",
   },
-  // 实体卡片
   itemGrid: {
     width: ITEM_WIDTH,
     height: ITEM_WIDTH * 1.2,
@@ -320,7 +318,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   farewellImage: {
-    opacity: 0.85, // 略微褪色效果
+    opacity: 0.85,
   },
   overlay: {
     position: "absolute",
@@ -332,7 +330,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   farewellOverlay: {
-    backgroundColor: "rgba(93, 64, 55, 0.8)", // 复古棕色
+    backgroundColor: "rgba(93, 64, 55, 0.8)",
   },
   itemTitle: {
     color: "#FFF",
@@ -340,7 +338,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     textAlign: "center",
   },
-  // 落灰徽章
   dustyBadge: {
     position: "absolute",
     top: 8,
@@ -352,7 +349,6 @@ const styles = StyleSheet.create({
   dustyIcon: {
     fontSize: 14,
   },
-  // 告别徽章
   farewellBadge: {
     position: "absolute",
     top: 8,
@@ -364,12 +360,12 @@ const styles = StyleSheet.create({
   farewellIcon: {
     fontSize: 14,
   },
-  // 空状态
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 40,
+    paddingTop: 80,
   },
   emptyText: {
     fontSize: 16,

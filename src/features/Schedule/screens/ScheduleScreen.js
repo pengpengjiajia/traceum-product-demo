@@ -19,7 +19,7 @@ import {
   Easing,
   Keyboard,
   InteractionManager,
-  RefreshControl,
+
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
@@ -37,6 +37,8 @@ import SearchOverlay from "@shared/components/ui/SearchOverlay";
 import { useFocusEffect } from "@react-navigation/native";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
+import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
+import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import {
   getDiaries,
   insertDiary,
@@ -110,50 +112,14 @@ import { BlurView } from 'expo-blur';
 // New Module Imports
 import { useScheduleData } from "../hooks/useScheduleData";
 import ScheduleView from "../ScheduleView";
-
-const DEFAULT_COLORS = {
-  background: "#F7F5F2",
-  card: "#FFFFFF",
-  primaryText: "#4A4A4A",
-  secondaryText: "#7B8A92",
-  accent: "#9AADBC",
-  accentBg: "#E1F0FF",
-  line: "#E5E5EA",
-  inputBg: "#F2F2F7",
-  delete: "#FF3B30",
-  edit: "#FF9500",
-  success: "#34C759",
-};
-
-const SHADOW = {
-  elevation: 3,
-  shadowColor: "#000",
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 6,
-};
+import styles, { DEFAULT_COLORS, SHADOW } from './ScheduleScreen.styles';
+import { getProjectHabits } from "@shared/utils/planHelpers";
 
 const { width, height } = Dimensions.get("window");
 
 // --- Minimalist Project Card ---
 
-// Helper to get all descendant habits (recursive)
-const getProjectHabits = (projectId, allPlans) => {
-  if (!projectId) return [];
-  const descendants = [];
-  const queue = [projectId];
-  while (queue.length > 0) {
-    const pid = queue.shift();
-    const children = allPlans.filter(
-      (p) => p.type === "habit" && p.parent_id === pid,
-    ); // type check strictly?
-    children.forEach((c) => {
-      descendants.push(c);
-      queue.push(c.id);
-    });
-  }
-  return descendants;
-};
+// getProjectHabits → @shared/utils/planHelpers
 
 export default function ScheduleScreen({ navigation }) {
   const { theme } = useTheme();
@@ -250,27 +216,6 @@ export default function ScheduleScreen({ navigation }) {
     expandedCategories, setExpandedCategories,
     toggleCategory, toggleItemSelection, confirmMentions,
   } = mentionPicker;
-  const [refreshing, setRefreshing] = useState(false);
-
-  // Selection Mode State
-  const [isSelectionMode, setIsSelectionMode] = useState(false);
-  const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([
-        loadDiaries(),
-        loadThoughts(),
-        loadCategoryTree(),
-        scheduleData?.onRefresh?.(),
-      ]);
-    } catch (e) {
-      console.error("Refresh failed", e);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadDiaries, loadThoughts, scheduleData?.onRefresh, loadCategoryTree]);
 
 
   // Active Link State for Editor
@@ -713,370 +658,29 @@ export default function ScheduleScreen({ navigation }) {
   // confirmDelete, toggleCategory, toggleItemSelection, confirmMentions
   // → 已提取到 useThoughtInput hook
 
-  const handleSubmit = async () => {
-    // Allow saving if content is empty but it's a migration/title update (for Thoughts)
-    // Adjust check: need at least Title OR Content OR Image
-    if (!diaryTitle && !inputText.trim() && selectedImages.length === 0) return;
+  // handleSubmit → useSubmitHandler hook
+  const { handleSubmit } = useSubmitHandler({
+    thoughts,
+    inputText,
+    diaryTitle,
+    selectedImages,
+    pendingMentionIds,
+    currentLinkedNodes,
+    editingDiaryId,
+    currentTab: "thought",
+    creationDate,
+    parentId: null,
+    setThoughts,
+    setSelectedThought,
+    setDiaryTitle,
+    setInputText,
+    setSelectedImages,
+    setPendingMentionIds,
+    setEditingDiaryId,
+    setIsAddModalVisible,
+    loadThoughts,
+  });
 
-    // Check for duplicate Title if creating a Thought (AND NOT Editing)
-    if (currentTab === "thought" && !editingDiaryId) {
-      const distinctTitle = diaryTitle ? diaryTitle.trim() : "";
-      const existingThought = thoughts.find((t) => t.title === distinctTitle);
-
-      if (existingThought) {
-        // If exists, redirect user flow
-        setSelectedThought(existingThought);
-        // setPendingThoughtContent(inputText); // Carry over the content - REMOVED
-        // setIsThoughtDetailVisible(true); // REMOVED
-
-        // Clear input
-        setDiaryTitle("");
-        setInputText("");
-        setSelectedImages([]);
-        setIsAddModalVisible(false);
-        return;
-      }
-    }
-
-    const pattern = /@([^\s]+)/g;
-    const matches = [...inputText.matchAll(pattern)];
-
-    // Track for feedback
-    const feedbackThoughts = [];
-    const feedbackItems = [];
-
-    // We use a Map to track {id, type} for links
-    // Initialize with manually selected nodes from Autocomplete
-    // Initialize with manually selected nodes from Autocomplete
-    const mentionsToLink = new Map();
-
-    // FIX: Do NOT pre-fill from currentLinkedNodes history.
-    // We solely rely on scanning the inputText (below) to determine what remains.
-    // This ensures deleted @tags are removed from the link list.
-    /*
-        currentLinkedNodes.current.forEach(str => {
-            const [id, type] = str.split(':');
-            mentionsToLink.set(id, {id, type});
-        });
-            */
-
-    // Also track IDs for Diary Mentions (Items only currently support this table, but we can extend)
-    const finalMentionIds = new Set(pendingMentionIds);
-
-    if (matches.length > 0) {
-      for (const m of matches) {
-        let raw = m[1];
-        // Strip common punctuation (CN/EN) from end
-        const title = raw.replace(/[.,;!?，。；！？]+$/, "");
-        if (!title) continue;
-
-        // 1. Search for potential items (fuzzy match)
-        const itemRes = await searchItems(title);
-
-        // 2. Check strict text match against candidates
-        const candidates = itemRes.sort(
-          (a, b) => b.title.length - a.title.length,
-        );
-        let bestMatchItem = null;
-
-        for (const candidate of candidates) {
-          if (title.toLowerCase() === candidate.title.toLowerCase()) {
-            bestMatchItem = candidate;
-            break;
-          }
-        }
-
-        if (bestMatchItem) {
-
-          finalMentionIds.add(bestMatchItem.id);
-          mentionsToLink.set(bestMatchItem.id, {
-            id: bestMatchItem.id,
-            type: "item",
-          });
-          feedbackItems.push(bestMatchItem.title);
-        } else {
-          // 3. Check for Plans (Goals/Projects/Actions)
-          // We need to fetch Plans or use a cached list if available.
-          // Assuming 'plans' state is available in MemoryScreen or we fetch logic.
-          // Let's implement a quick fetch for safety or use `plans` if in scope.
-          // `plans` is imported from database? No, it's state in MemoryScreen (line 39)?
-
-          // Direct DB search for robust matching
-          const matchedPlan = await (async () => {
-            // Simple scan of cached plans if available, or fetch
-            const allPlans = await getAllPlans(); // Need to ensure this is imported
-            return allPlans.find(
-              (p) => p.title.toLowerCase() === title.toLowerCase(),
-            );
-          })();
-
-          if (matchedPlan) {
-            mentionsToLink.set(matchedPlan.id, {
-              id: matchedPlan.id,
-              type: "plan",
-            }); // Generic 'plan' or specific
-            feedbackThoughts.push(`${matchedPlan.title} (${matchedPlan.type})`);
-          } else {
-            // 4. Default to Thought Node
-            const node = await getOrCreateNode(title, "thought"); // CORRECT: default to 'thought'
-            if (node) {
-              finalMentionIds.add(node.id);
-              mentionsToLink.set(node.id, { id: node.id, type: "thought" });
-              feedbackThoughts.push(title);
-            }
-          }
-        }
-      }
-    }
-
-    // 4. Ensure all Item links (from Manual Selection or Graph Links) are included in Diary Mentions
-    // FILTER: Only keep mentions that are ACTUALLY in the text (Sync Delete)
-    const finalMentionsToLink = new Map();
-
-    // Helper to check if title exists in text
-    const textHasTitle = (t) => {
-      // Simple check: @Title or just Title?
-      // Usually search for @Title.
-      // Should match logic in regex loop above.
-      return inputText.includes(`@${t}`);
-    };
-
-    // First, add matches found in text loop above (most accurate)
-    for (const [id, linkData] of mentionsToLink.entries()) {
-      // We need to know the TITLE to verify presence if it came from currentLinkedNodes
-      // But currentLinkedNodes only stores id:type.
-      // However, the loop ABOVE (lines 827-862) repopulates mentionsToLink based on text matches.
-      // The problem is lines 818-821 pre-filled mentionsToLink from currentLinkedNodes (history).
-      // We should ONLY keep them if they are re-confirmed by the text scan, OR if we can verify their title is in text.
-      // Text Scan (827-862) adds found items to mentionsToLink.
-      // BUT it relies on searchItems(title).
-      // STRATEGY:
-      // 1. CLEAR mentionsToLink at start.
-      // 2. Use currentLinkedNodes ONLY as a hint/cache for checking types, not as source of truth.
-      // 3. Actually, the text loop (lines 827) is the source of truth for "What is currently mentioned".
-      // Pivot: Let's refactor lines 816-821.
-    }
-
-    // RE-IMPLEMENTATION OF START OF FUNCTION (Conceptually):
-    // Don't init mentionsToLink from history blindly.
-    // Iterate text matches.
-    // For each match (title), check if we have a known ID in currentLinkedNodes (reverse lookup?) or search DB.
-
-    // Since I can't easily change the whole function structure in one go without big risk,
-    // I will add a filter here.
-
-    // But I don't have titles for the IDs in mentionsToLink if they came from 818.
-    // Wait, currentLinkedNodes is strict ID.
-
-    // Let's rely on the text loop (matches).
-    // If I deleted the pre-fill, mentions would be rebuilt from text.
-    // This solves "Zombie Links".
-    // Risk: Fuzzy match might be wrong if title is ambiguous.
-    // But `searchItems` + `exact match` (lines 841) is robust.
-
-    // Let's TRY commenting out the pre-fill.
-    // This forces the system to re-parse text and find matches, ensuring WYSIWYG.
-
-    /*
-        currentLinkedNodes.current.forEach(str => {
-             const [id, type] = str.split(':');
-            mentionsToLink.set(id, {id, type});
-        });
-            */
-
-    // Wait, if I created a NEW Node "Graph" (ID: 123), and text is "@Graph".
-    // Loop runs, searches "Graph". Finds Node 123? Yes, searchNodes/getOrCreateNode handles it.
-
-    // So relying on text scan is safer for sync.
-
-    // Let's clear the mentionsToLink source.
-    mentionsToLink.clear();
-
-    // But wait, the loop (827) populates it?
-    // Yes. `if (bestMatchItem) mentionsToLink.set(...)`
-
-    // So I just need to remove the initial population from 818-821.
-
-    // However, `mentionsToLink` variable is declared as `const` at 816.
-    // I can't redeclare or clear if it's not let? It is `const map`. `clear()` is fine.
-
-    // I will replace the block 865-871 to instead finalize the ids.
-
-    for (const [id, linkData] of mentionsToLink.entries()) {
-      if (linkData.type === "item") {
-        finalMentionIds.add(id);
-      }
-    }
-
-    const validIds = Array.from(finalMentionIds);
-
-
-    // Feedback Alert
-    if (feedbackThoughts.length > 0 || feedbackItems.length > 0) {
-      const msg = [
-        feedbackThoughts.length
-          ? `🌱 新增/关联想法: ${feedbackThoughts.join(", ")}`
-          : "",
-        feedbackItems.length ? `📦 关联实体: ${feedbackItems.join(", ")}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      // Small delay to ensure modal close animation doesn't conflict?
-      // Or just alert.
-
-      const allNodes = await getAllNodes();
-      setTimeout(() => {
-        Alert.alert(
-          "关联成功",
-          msg + `\n\n(Debug: DB Total Thoughts: ${allNodes.length})`,
-        );
-      }, 500);
-    }
-
-    // ... (rest of handleSubmit)
-
-    // UNIFIED THOUGHT SUBMISSION (No Diaries, just Thoughts with Time)
-
-    const dateStr = creationDate || new Date().toISOString().split("T")[0];
-
-    if (editingDiaryId) {
-      // UPDATE Existing Thought
-
-      await updateThought(
-        editingDiaryId,
-        diaryTitle,
-        inputText,
-        dateStr,
-        selectedImages,
-      );
-
-      // Optimistic Update
-      setThoughts((prev) =>
-        prev.map((t) =>
-          t.id === editingDiaryId
-            ? {
-              ...t,
-              title: diaryTitle,
-              content: inputText,
-              date: dateStr,
-              images: JSON.stringify(selectedImages),
-              updated_at: Date.now(),
-            }
-            : t,
-        ),
-      );
-      setEditingDiaryId(null);
-    } else {
-      // CREATE New Thought
-
-      // insertThought(title, content, date, images)
-      const newThought = await insertThought(
-        diaryTitle || "无题",
-        inputText,
-        dateStr,
-        selectedImages,
-      );
-
-      // Create Links
-      for (const target of mentionsToLink.values()) {
-        await createLink(newThought.id, "thought", target.id, target.type);
-      }
-
-      // Optimistic Update
-      setThoughts((prev) => [
-        {
-          id: newThought.id,
-          title: newThought.title,
-          content: newThought.content,
-          date: newThought.date,
-          images: JSON.stringify(newThought.images),
-          created_at: Date.now(),
-          updated_at: Date.now(),
-          type: "thought",
-        },
-        ...prev,
-      ]);
-    }
-
-    setDiaryTitle("");
-    setInputText("");
-    setSelectedImages([]);
-    setPendingMentionIds(new Set());
-    currentLinkedNodes.current.clear();
-    setIsAddModalVisible(false);
-
-    // Background Refresh
-    loadThoughts();
-  };
-
-  const handleMentionClick = async (itemTitle, potentialMentions = []) => {
-    // Priority 1: Check Item (Physical)
-    const searchRes = await searchItems(itemTitle);
-    const exactItem = searchRes.find((i) => i.title === itemTitle);
-
-    if (exactItem) {
-      // It is an item -> Go to Item Detail
-      const fullItem = await getItem(exactItem.id);
-      if (fullItem) {
-        if (isAddModalVisible) setIsAddModalVisible(false);
-        setTimeout(
-          () => navigation.navigate("AddItem", { item: fullItem }),
-          300,
-        );
-        return;
-      }
-    }
-
-    // Priority 2: Check Diary with this Title
-    // Note: thoughts might contain it too, but we treat it as diary as per user request
-    const exactDiary = diaries.find((d) => d.title === itemTitle);
-    if (exactDiary) {
-      // It is a Diary -> Open Diary Modal (View/Edit)
-      if (isAddModalVisible) setIsAddModalVisible(false);
-      setTimeout(() => {
-        startEditing(exactDiary);
-      }, 300);
-      return;
-    }
-
-    // Priority 3: Check Thought (Legacy)
-    const exactThought = thoughts.find((t) => t.title === itemTitle);
-    if (exactThought) {
-      // Treat as Diary (since user said "Node is a Diary")
-      if (isAddModalVisible) setIsAddModalVisible(false);
-      setTimeout(() => {
-        // We reuse startEditing but map thought fields
-        startEditing({
-          id: exactThought.id,
-          title: exactThought.title,
-          content: exactThought.content,
-          images: [],
-          type: "thought", // Track origin
-          updated_at: exactThought.updated_at,
-        });
-      }, 300);
-      return;
-    }
-
-    // Priority 4: Create Prompt?
-    Alert.alert("没有找到", `是否创建名为"${itemTitle}"的日记?`, [
-      { text: "取消", style: "cancel" },
-      {
-        text: "创建",
-        onPress: () => {
-          if (isAddModalVisible) setIsAddModalVisible(false);
-          setTimeout(() => {
-            setDiaryTitle(itemTitle);
-            setInputText("");
-            setSelectedImages([]);
-            setEditingDiaryId(null);
-            setModalBacklinks([]); // New, no backlinks
-            setIsAddModalVisible(true);
-          }, 300);
-        },
-      },
-    ]);
-  };
 
   const handleAddVision = () => {
     Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
@@ -1105,868 +709,242 @@ export default function ScheduleScreen({ navigation }) {
     });
   };
 
-  // --- Navigation Handler ---
-  const handleOpenPlanDetail = (plan, type) => {
-    const targetType = type || (plan ? plan.type : null);
+  // handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail → usePlanNavigation hook
+  const { handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail } = usePlanNavigation({
+    navigation,
+    plans,
+    thoughts,
+    diaries,
+    setSelectedPlan,
+    setSelectedProject,
+    setIsVisionDetailVisible,
+    setIsHabitDetailVisible,
+    setIsPlanDetailVisible,
+    handleAddVision,
+    handleAddStandaloneProject,
+    loadPlans,
+    isAddModalVisible,
+    setIsAddModalVisible,
+    startEditing,
+    setDiaryTitle,
+    setInputText,
+    setSelectedImages,
+    setEditingDiaryId,
+    setModalBacklinks,
+  });
 
 
-    // DEBUG: Temporary Alert to confirm touch works
-    // Alert.alert('Debug', `Opening ${targetType}: ${plan?.title}`);
 
-    if (targetType === "goal") {
-      if (plan) {
-        setSelectedPlan(plan);
-        setIsVisionDetailVisible(true);
-      } else {
-        handleAddVision();
-      }
-    } else if (targetType === "project") {
-      if (plan) {
-        setSelectedProject(plan);
-      } else {
-        handleAddStandaloneProject();
-      }
-    } else if (targetType === "habit") {
-      setSelectedPlan(plan);
-      setIsHabitDetailVisible(true);
-    } else if (targetType === "stage") {
-      // 阶段 -> 找到父级目标 -> 打开目标详情
-      const stage = plan; // In this context plan is stage node
-      if (stage && stage.parent_id) {
-        // We need to fetch the goal. Since we are in MemoryScreen, we might need to find it from 'plans'
-        const goal = plans.find((p) => p.id === stage.parent_id);
-        if (goal) {
-          setSelectedPlan(goal);
-          setIsVisionDetailVisible(true);
-        } else {
-          getPlanById(stage.parent_id).then((g) => {
-            if (g) {
-              setSelectedPlan(g);
-              setIsVisionDetailVisible(true);
-            }
-          });
-        }
-      }
-    } else {
-      setSelectedPlan(plan);
-      setIsPlanDetailVisible(true);
-    }
-  };
 
-  const handleOpenStageDetail = (stage) => {
-    // Close modals
-    setIsVisionDetailVisible(false);
+const renderTree = (nodes, level = 0) => {
+  if (!nodes) return null;
+  return nodes.map((node) => (
+    <View key={node.id}>
+      <TouchableOpacity
+        style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
+        onPress={() => toggleCategory(node.id)}
+      >
+        <Text style={styles.categoryTitle}>{node.title}</Text>
+        <Ionicons
+          name={
+            expandedCategories.has(node.id)
+              ? "chevron-down"
+              : "chevron-forward"
+          }
+          size={16}
+          color={COLORS.secondaryText}
+        />
+      </TouchableOpacity>
 
-    // Map Stage to "Unified Thought" format
-    const stageAsBioItem = {
-      id: stage.id,
-      title: stage.title,
-      content: stage.description,
-      date: stage.start_date || new Date().toISOString().split("T")[0],
-      images: [], // Can be populated if stage has images in future
-      type: "stage",
-    };
-
-    // Try to parse images if they exist in stage object (after DB update)
-    if (stage.images) {
-      try {
-        stageAsBioItem.images =
-          typeof stage.images === "string"
-            ? JSON.parse(stage.images)
-            : stage.images;
-      } catch (e) {
-        stageAsBioItem.images = [];
-      }
-    }
-
-    navigation.navigate("BioDetail", {
-      bioItem: stageAsBioItem,
-      onSave: async (updatedItem) => {
-        await updateStage(
-          stage.id,
-          updatedItem.title,
-          updatedItem.content,
-          updatedItem.date,
-          stage.end_date,
-          updatedItem.images || [],
-        );
-        // 同步 @提及 → 关系图谱链接
-        await syncMentionLinks(stage.id, "stage", updatedItem.content || "");
-        loadPlans();
-      },
-      onDelete: async (id) => {
-        // Stage deletion logic if needed, or disable deleting from here
-        Alert.alert("提示", "请在长期目标详情页删除阶段");
-      },
-    });
-  };
-
-  const renderTree = (nodes, level = 0) => {
-    if (!nodes) return null;
-    return nodes.map((node) => (
-      <View key={node.id}>
-        <TouchableOpacity
-          style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
-          onPress={() => toggleCategory(node.id)}
-        >
-          <Text style={styles.categoryTitle}>{node.title}</Text>
-          <Ionicons
-            name={
-              expandedCategories.has(node.id)
-                ? "chevron-down"
-                : "chevron-forward"
-            }
-            size={16}
-            color={COLORS.secondaryText}
-          />
-        </TouchableOpacity>
-
-        {expandedCategories.has(node.id) && (
-          <View>
-            {node.items &&
-              node.items.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
+      {expandedCategories.has(node.id) && (
+        <View>
+          {node.items &&
+            node.items.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[
+                  styles.itemRow,
+                  { paddingLeft: 30 + level * 15 },
+                  selectedMentionIds.has(item.id) && styles.itemRowSelected,
+                ]}
+                onPress={() => toggleItemSelection(item)}
+              >
+                <View
                   style={[
-                    styles.itemRow,
-                    { paddingLeft: 30 + level * 15 },
-                    selectedMentionIds.has(item.id) && styles.itemRowSelected,
+                    styles.itemCheck,
+                    selectedMentionIds.has(item.id) &&
+                    styles.itemCheckSelected,
                   ]}
-                  onPress={() => toggleItemSelection(item)}
                 >
-                  <View
-                    style={[
-                      styles.itemCheck,
-                      selectedMentionIds.has(item.id) &&
-                      styles.itemCheckSelected,
-                    ]}
-                  >
-                    {selectedMentionIds.has(item.id) && (
-                      <Ionicons name="checkmark" size={14} color="#FFF" />
-                    )}
-                  </View>
-                  {item.image && (
-                    <Image
-                      source={{ uri: item.image }}
-                      style={styles.itemThumb}
-                    />
+                  {selectedMentionIds.has(item.id) && (
+                    <Ionicons name="checkmark" size={14} color="#FFF" />
                   )}
-                  <Text style={styles.subCategoryTitle}>{item.title}</Text>
-                </TouchableOpacity>
-              ))}
-            {node.children && renderTree(node.children, level + 1)}
-          </View>
-        )}
-      </View>
-    ));
-  };
-
-  // Optimized Render Item
-  const renderDiaryItem = useCallback(
-    ({ item, index }) => {
-      return (
-        <DiaryItem
-          item={item}
-          index={index}
-          prevItem={diaries[index - 1]}
-          onEdit={startEditing}
-          onAction={handleAction}
-          onMentionClick={handleMentionClick}
-          onImagePress={setViewingImageUri}
-          expandedCardId={expandedCardId}
-          onExpand={(id) => setExpandedCardId(item.id)}
-          onCollapse={() => setExpandedCardId(null)}
-          onDelete={confirmDelete}
-          COLORS={COLORS}
-          SHADOW={SHADOW}
-        />
-      );
-    },
-    [diaries, expandedCardId, COLORS, SHADOW],
-  );
-
-  // --- 快速创建行动 (Quick Action Creation) ---
-  // 从日历视图长按时触发，time 是 "HH:mm" 格式
-  const handleCreateAction = useCallback((time) => {
-    // 关闭所有可能打开的 Modal
-    setIsVisionDetailVisible(false);
-    setIsPlanDetailVisible(false);
-    setSelectedProject(null);
-    setIsHabitDetailVisible(false);
-
-    // 设置预设时间，然后打开创建 Modal
-    setTimeout(() => {
-      setCreateInitialTime(time || "09:00");
-      setParentPlanId(null);
-      setPlanType("habit");
-      setIsHabitCreateModalVisible(true);
-    }, 300);
-  }, []);
-
-  return (
-    <View
-      style={{
-        flex: 1,
-        paddingTop: Math.max(0, insets.top - 10),
-      }}
-    >
-      {/* 壁纸渐变背景 */}
-      <LinearGradient
-        colors={wallpaper.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {/* 毛璃璃覆盖层 */}
-      <BlurView
-        intensity={50}
-        tint="light"
-        style={StyleSheet.absoluteFill}
-      />
-      <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-
-      {/* Background scale-down effect (iOS style) */}
-      <Animated.View style={{
-        flex: 1,
-        transform: showActionOverlay ? [{
-          scale: overlayAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [1, 0.92],
-          }),
-        }] : [],
-        borderRadius: showActionOverlay ? overlayAnim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, 20],
-        }) : 0,
-        overflow: 'hidden',
-      }}>
-        <ScheduleView
-          viewMode={effectiveViewMode}
-          actionSubView={actionSubView}
-          onChangeSubView={setActionSubView}
-          scheduleData={scheduleData}
-          onOpenCreateHabit={handleOpenHabitCreator}
-          onOpenPlanDetail={handleOpenPlanDetail}
-          onCreateAction={handleCreateAction}
-          onEventTimeUpdate={handleEventTimeUpdate}
-          onSwitchToAction={openActionOverlay}
-          navigation={navigation}
-          COLORS={COLORS}
-          onSearch={() => setSearchVisible(true)}
-          onAdd={() => {
-            Alert.alert("新建", "选择要创建的类型", [
-              { text: "取消", style: "cancel" },
-              { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
-              { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
-              { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
-            ]);
-          }}
-        />
-      </Animated.View>
-
-      {/* ====== Action Calendar Overlay ====== */}
-      {showActionOverlay && (
-        <ActionCalendarOverlay
-          overlayAnim={overlayAnim}
-          insets={insets}
-          actionSubView={actionSubView}
-          onChangeSubView={setActionSubView}
-          scheduleData={scheduleData}
-          onOpenCreateHabit={handleOpenHabitCreator}
-          onOpenPlanDetail={handleOpenPlanDetail}
-          onCreateAction={handleCreateAction}
-          onEventTimeUpdate={handleEventTimeUpdate}
-          onClose={closeActionOverlay}
-          navigation={navigation}
-          COLORS={COLORS}
-        />
+                </View>
+                {item.image && (
+                  <Image
+                    source={{ uri: item.image }}
+                    style={styles.itemThumb}
+                  />
+                )}
+                <Text style={styles.subCategoryTitle}>{item.title}</Text>
+              </TouchableOpacity>
+            ))}
+          {node.children && renderTree(node.children, level + 1)}
+        </View>
       )}
-
-      <ScheduleModals
-        isHabitDetailVisible={isHabitDetailVisible}
-        setIsHabitDetailVisible={setIsHabitDetailVisible}
-        selectedPlan={selectedPlan}
-        setSelectedPlan={setSelectedPlan}
-        selectedPlanItems={selectedPlanItems}
-        setSelectedPlanItems={setSelectedPlanItems}
-        performCheckIn={performCheckIn}
-        scheduleData={scheduleData}
-        isHabitCreateModalVisible={isHabitCreateModalVisible}
-        setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
-        parentPlanId={parentPlanId}
-        setParentPlanId={setParentPlanId}
-        createInitialTime={createInitialTime}
-        setCreateInitialTime={setCreateInitialTime}
-        plans={plans}
-        handleCreateHabitSubmit={handleCreateHabitSubmit}
-        isVisionDetailVisible={isVisionDetailVisible}
-        setIsVisionDetailVisible={setIsVisionDetailVisible}
-        loadPlans={loadPlans}
-        isPlanDetailVisible={isPlanDetailVisible}
-        setIsPlanDetailVisible={setIsPlanDetailVisible}
-        selectedProject={selectedProject}
-        setSelectedProject={setSelectedProject}
-        handleOpenHabitCreator={handleOpenHabitCreator}
-        handleOpenPlanDetail={handleOpenPlanDetail}
-        navigation={navigation}
-        searchVisible={searchVisible}
-        setSearchVisible={setSearchVisible}
-      />
     </View>
-  );
+  ));
+};
+
+// Optimized Render Item
+const renderDiaryItem = useCallback(
+  ({ item, index }) => {
+    return (
+      <DiaryItem
+        item={item}
+        index={index}
+        prevItem={diaries[index - 1]}
+        onEdit={startEditing}
+        onAction={handleAction}
+        onMentionClick={handleMentionClick}
+        onImagePress={setViewingImageUri}
+        expandedCardId={expandedCardId}
+        onExpand={(id) => setExpandedCardId(item.id)}
+        onCollapse={() => setExpandedCardId(null)}
+        onDelete={confirmDelete}
+        COLORS={COLORS}
+        SHADOW={SHADOW}
+      />
+    );
+  },
+  [diaries, expandedCardId, COLORS, SHADOW],
+);
+
+// --- 快速创建行动 (Quick Action Creation) ---
+// 从日历视图长按时触发，time 是 "HH:mm" 格式
+const handleCreateAction = useCallback((time) => {
+  // 关闭所有可能打开的 Modal
+  setIsVisionDetailVisible(false);
+  setIsPlanDetailVisible(false);
+  setSelectedProject(null);
+  setIsHabitDetailVisible(false);
+
+  // 设置预设时间，然后打开创建 Modal
+  setTimeout(() => {
+    setCreateInitialTime(time || "09:00");
+    setParentPlanId(null);
+    setPlanType("habit");
+    setIsHabitCreateModalVisible(true);
+  }, 300);
+}, []);
+
+return (
+  <View style={{ flex: 1 }}>
+    {/* 壁纸渐变背景 — 全屏覆盖 */}
+    <LinearGradient
+      colors={wallpaper.colors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={StyleSheet.absoluteFill}
+    />
+    {/* 毛玻璃覆盖层 */}
+    <BlurView
+      intensity={50}
+      tint="light"
+      style={StyleSheet.absoluteFill}
+    />
+    <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
+
+    {/* Background scale-down effect (iOS style) */}
+    <Animated.View style={{
+      flex: 1,
+      paddingTop: insets.top,
+      transform: showActionOverlay ? [{
+        scale: overlayAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, 0.92],
+        }),
+      }] : [],
+      borderRadius: showActionOverlay ? overlayAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 20],
+      }) : 0,
+      overflow: 'hidden',
+    }}>
+      <ScheduleView
+        viewMode={effectiveViewMode}
+        actionSubView={actionSubView}
+        onChangeSubView={setActionSubView}
+        scheduleData={scheduleData}
+        onOpenCreateHabit={handleOpenHabitCreator}
+        onOpenPlanDetail={handleOpenPlanDetail}
+        onCreateAction={handleCreateAction}
+        onEventTimeUpdate={handleEventTimeUpdate}
+        onSwitchToAction={openActionOverlay}
+        navigation={navigation}
+        COLORS={COLORS}
+        onSearch={() => setSearchVisible(true)}
+        onAdd={() => {
+          Alert.alert("新建", "选择要创建的类型", [
+            { text: "取消", style: "cancel" },
+            { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
+            { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
+            { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
+          ]);
+        }}
+      />
+    </Animated.View>
+
+    {/* ====== Action Calendar Overlay ====== */}
+    {showActionOverlay && (
+      <ActionCalendarOverlay
+        overlayAnim={overlayAnim}
+        insets={insets}
+        actionSubView={actionSubView}
+        onChangeSubView={setActionSubView}
+        scheduleData={scheduleData}
+        onOpenCreateHabit={handleOpenHabitCreator}
+        onOpenPlanDetail={handleOpenPlanDetail}
+        onCreateAction={handleCreateAction}
+        onEventTimeUpdate={handleEventTimeUpdate}
+        onClose={closeActionOverlay}
+        navigation={navigation}
+        COLORS={COLORS}
+      />
+    )}
+
+    <ScheduleModals
+      isHabitDetailVisible={isHabitDetailVisible}
+      setIsHabitDetailVisible={setIsHabitDetailVisible}
+      selectedPlan={selectedPlan}
+      setSelectedPlan={setSelectedPlan}
+      selectedPlanItems={selectedPlanItems}
+      setSelectedPlanItems={setSelectedPlanItems}
+      performCheckIn={performCheckIn}
+      scheduleData={scheduleData}
+      isHabitCreateModalVisible={isHabitCreateModalVisible}
+      setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
+      parentPlanId={parentPlanId}
+      setParentPlanId={setParentPlanId}
+      createInitialTime={createInitialTime}
+      setCreateInitialTime={setCreateInitialTime}
+      plans={plans}
+      handleCreateHabitSubmit={handleCreateHabitSubmit}
+      isVisionDetailVisible={isVisionDetailVisible}
+      setIsVisionDetailVisible={setIsVisionDetailVisible}
+      loadPlans={loadPlans}
+      isPlanDetailVisible={isPlanDetailVisible}
+      setIsPlanDetailVisible={setIsPlanDetailVisible}
+      selectedProject={selectedProject}
+      setSelectedProject={setSelectedProject}
+      handleOpenHabitCreator={handleOpenHabitCreator}
+      handleOpenPlanDetail={handleOpenPlanDetail}
+      navigation={navigation}
+      searchVisible={searchVisible}
+      setSearchVisible={setSearchVisible}
+    />
+  </View>
+);
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.background,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 0,
-    paddingBottom: 0,
-    backgroundColor: DEFAULT_COLORS.background,
-    zIndex: 10,
-  },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingTop: 10,
-    marginBottom: 5,
-  },
-  tabContainer: {
-    flexDirection: "row",
-    marginHorizontal: 20, // Added to match HomeScreen
-    backgroundColor: DEFAULT_COLORS.inputBg, // Adapted to DEFAULT_COLORS
-    borderRadius: 12,
-    padding: 4,
-  },
-  tabBtn: {
-    flex: 1,
-    justifyContent: "center", // Added
-    paddingVertical: 6, // 8 -> 6
-    alignItems: "center",
-    borderRadius: 10,
-  },
-  tabBtnActive: {
-    backgroundColor: DEFAULT_COLORS.card,
-    ...SHADOW,
-    shadowOpacity: 0.1,
-  },
-  tabText: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  tabTextActive: {
-    color: DEFAULT_COLORS.primaryText,
-  },
-  headerTitle: {
-    fontSize: 28,
-    color: DEFAULT_COLORS.primaryText,
-    letterSpacing: 0.5,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-    marginTop: 4,
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 150,
-  },
-  emptyContainer: {
-    alignItems: "center",
-    marginTop: 100,
-    opacity: 0.6,
-  },
-  emptyText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: DEFAULT_COLORS.secondaryText,
-  },
 
-  // Timeline Structure
-  timelineItem: {
-    flexDirection: "row",
-    marginBottom: 25,
-  },
-  timelineLeft: {
-    width: 50,
-    alignItems: "center",
-    marginRight: 10, // Reduced from 15
-  },
-  dateBubble: {
-    width: 46,
-    height: 54,
-    borderRadius: 12,
-    backgroundColor: DEFAULT_COLORS.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: DEFAULT_COLORS.line,
-    marginBottom: 8,
-  },
-  dateDay: {
-    fontSize: 20,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  dateMonth: {
-    fontSize: 11,
-    color: DEFAULT_COLORS.secondaryText,
-    marginTop: -2,
-  },
-  line: {
-    width: 2,
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.line,
-    borderRadius: 1,
-  },
-
-  // Card
-  cardContainer: {
-    flex: 1,
-  },
-  card: {
-    backgroundColor: DEFAULT_COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 10, // Spacing between cards
-    ...SHADOW,
-    shadowOpacity: 0.05, // Softer shadow for cards
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  moreBtn: {
-    padding: 4,
-    marginRight: -4, // Touch alignment
-  },
-  diaryText: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-    lineHeight: 22,
-  },
-  mentionLink: {
-    color: DEFAULT_COLORS.accent,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  timestamp: {
-    fontSize: 11,
-    color: "#C7C7CC", // Very light grey for non-intrusive timestamp
-    marginTop: 8,
-    alignSelf: "flex-end",
-  },
-
-  // Diary Images
-  diaryImagesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 10,
-  },
-  diaryImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 8,
-    marginRight: 8,
-    marginBottom: 8,
-    backgroundColor: "#F2F2F7",
-  },
-
-  // Mention Thumbnails
-  mentionImages: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F9F9F9",
-  },
-  mentionThumbContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginRight: 8,
-    marginBottom: 5,
-    backgroundColor: "#F5F7FA", // Matches background
-    borderRadius: 20,
-    paddingRight: 10,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: "#EFEFEF",
-  },
-  miniThumb: {
-    width: 24, // Smaller thumbnails
-    height: 24,
-    borderRadius: 12,
-    marginBottom: 2,
-    borderWidth: 1,
-    borderColor: "#FFF",
-  },
-  miniThumbText: {
-    fontSize: 10, // Tiny label
-    color: DEFAULT_COLORS.secondaryText,
-    marginLeft: 6,
-    maxWidth: 60,
-  },
-
-  // Input Area
-  inputWrapper: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "rgba(255,255,255,0.95)", // Glassy-ish
-    borderTopWidth: 1,
-    borderTopColor: "#E5E5EA",
-    paddingBottom: 0,
-  },
-  imagePreviewContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  previewImageWrapper: {
-    marginRight: 12,
-  },
-  previewImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
-  },
-  removeImageBtn: {
-    position: "absolute",
-    top: -6,
-    right: -6,
-    backgroundColor: DEFAULT_COLORS.delete,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#FFF",
-  },
-
-  inputContainer: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    alignItems: "flex-end", // Align bottom for multiline growth
-    marginBottom: 10, // Safe buffer
-  },
-  imageBtn: {
-    padding: 8,
-    marginBottom: 2, // Align with input text
-  },
-  cancelEditBtn: {
-    padding: 8,
-    marginBottom: 2,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.inputBg,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 16,
-    maxHeight: 120,
-    marginHorizontal: 8,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  inputEditing: {
-    backgroundColor: "#FFF8E1", // Subtle yellow tint for edit mode
-    borderWidth: 1,
-    borderColor: DEFAULT_COLORS.edit,
-  },
-  sendBtn: {
-    backgroundColor: DEFAULT_COLORS.accent,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sendBtnDisabled: {
-    backgroundColor: "#D1D1D6",
-  },
-
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)", // Darker dim for premium feel
-    backgroundColor: "rgba(0,0,0,0.4)", // Darker dim for premium feel
-    justifyContent: "flex-end",
-  },
-
-  // Thought Card Styles
-  thoughtCard: {
-    backgroundColor: DEFAULT_COLORS.card,
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 12,
-    ...SHADOW,
-  },
-  thoughtHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  thoughtTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-    marginBottom: 4,
-    flex: 1,
-  },
-  thoughtDate: {
-    fontSize: 12,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  thoughtPreview: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.primaryText,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  thoughtPreviewPlaceholder: {
-    fontSize: 14,
-    color: DEFAULT_COLORS.secondaryText,
-    fontStyle: "italic",
-    marginBottom: 12,
-  },
-  thoughtFooter: {
-    flexDirection: "row",
-    justifyContent: "flex-start",
-  },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  statusText: {
-    fontSize: 11,
-  },
-
-  // --- Diary Add Modal Styles ---
-  modalInputContainer: {
-    height: "90%", // High sheet
-    backgroundColor: DEFAULT_COLORS.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingBottom: 0, // No extra padding at bottom
-    overflow: "hidden", // Clip corners
-    ...SHADOW,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between", // Spread Cancel/Send
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-    backgroundColor: DEFAULT_COLORS.card, // Header bg
-    zIndex: 10,
-  },
-  modalCancelText: {
-    fontSize: 16,
-    color: DEFAULT_COLORS.secondaryText,
-  },
-  modalTitle: {
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  modalSendText: {
-    fontSize: 16,
-    color: DEFAULT_COLORS.accent, // Active color
-  },
-  modalInput: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 5,
-    paddingBottom: 80, // Add padding to avoid content being hidden by absolute toolbar
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-    textAlignVertical: "top",
-    lineHeight: 26,
-  },
-  modalImagePreview: {
-    maxHeight: 100,
-    paddingHorizontal: 16,
-    marginBottom: 60, // Lift above toolbar
-  },
-  modalToolBtn: {
-    padding: 8,
-    marginRight: 10,
-  },
-
-  // Keep existing modal styles just in case for Mention modal
-  modalContainer: {
-    width: "100%",
-    height: "80%", // Taller modal
-    backgroundColor: "#FFF",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: "hidden",
-  },
-  modalHeader: {
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  modalTitle: {
-    fontSize: 17,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  modalCloseText: {
-    color: DEFAULT_COLORS.secondaryText,
-    fontSize: 16,
-  },
-  modalConfirmText: {
-    color: DEFAULT_COLORS.accent,
-    fontSize: 16,
-  },
-  modalContent: {
-    flex: 1,
-    backgroundColor: DEFAULT_COLORS.background,
-  },
-
-  // Plan Styles
-  planSection: {
-    backgroundColor: "#FFF",
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
-    padding: 16,
-    ...SHADOW,
-  },
-  planSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-    borderBottomWidth: 0, // Remove divider for cleaner look
-    paddingBottom: 0, // Reduce padding
-  },
-  planSectionTitle: {
-    flex: 1,
-    fontSize: 16,
-    color: "#333",
-    marginLeft: 8,
-  },
-  planItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F9F9F9",
-  },
-  planStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 10,
-  },
-  planItemTitle: {
-    fontSize: 15,
-    color: "#333",
-    flex: 1,
-  },
-  emptyTextSmall: {
-    color: "#999",
-    fontSize: 13,
-    fontStyle: "italic",
-    textAlign: "center",
-    marginTop: 8,
-  },
-
-  // Tree/List Items
-  categoryHeader: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    backgroundColor: "#FFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#F5F5F5",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 10, // Separation for root categories
-  },
-  categoryTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F9F9F9",
-    backgroundColor: "#FFF",
-  },
-  itemRowSelected: {
-    backgroundColor: DEFAULT_COLORS.accentBg,
-  },
-  itemCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: "#C7C7CC",
-    marginRight: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  itemCheckSelected: {
-    backgroundColor: DEFAULT_COLORS.accent,
-    borderColor: DEFAULT_COLORS.accent,
-    borderWidth: 0,
-  },
-  itemThumb: {
-    width: 36,
-    height: 36,
-    borderRadius: 6,
-    marginRight: 12,
-    backgroundColor: "#F2F2F7",
-  },
-  subCategoryTitle: {
-    fontSize: 15,
-    color: DEFAULT_COLORS.primaryText,
-  },
-
-  // Image Viewer Modal Styles
-  imageViewOverlay: {
-    flex: 1,
-    backgroundColor: "#000",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  imageViewCloseBtn: {
-    position: "absolute",
-    top: 40,
-    right: 20,
-    zIndex: 10,
-    padding: 10,
-  },
-  createfullScreenImage: {
-    width: width,
-    height: height,
-  },
-});

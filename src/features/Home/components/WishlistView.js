@@ -4,19 +4,12 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem, getCategoriesWithItems } from '@shared/database';
 
-const COLORS = {
-    background: '#F7F5F2',
-    primaryText: '#4A4A4A',
-    secondaryText: '#8D9EA5',
-    cardBg: '#FFF',
-    accent: '#9AADBC',
-};
-
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const DRAWER_WIDTH = SCREEN_WIDTH * 0.75; // Drawer is 75% of screen
-const COLUMN_COUNT = 2;
+const DRAWER_WIDTH = SCREEN_WIDTH * 0.75;
+const PADDING_H = 16;
 const GAP = 10;
-const ITEM_WIDTH = (DRAWER_WIDTH - 24 - (GAP * (COLUMN_COUNT - 1))) / COLUMN_COUNT; // 24 = 12px padding * 2
+const COLUMN_COUNT = 2;
+const ITEM_WIDTH = (DRAWER_WIDTH - PADDING_H * 2 - GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
 
 export default function WishlistView({ isVisible }) {
     const navigation = useNavigation();
@@ -28,12 +21,9 @@ export default function WishlistView({ isVisible }) {
     };
 
     useEffect(() => {
-        if (isVisible) {
-            loadData();
-        }
+        if (isVisible) loadData();
     }, [isVisible]);
 
-    // Use focus listener to reload when coming back from Add/Edit
     useEffect(() => {
         const unsubscribe = navigation.addListener('focus', () => {
             if (isVisible) loadData();
@@ -41,19 +31,12 @@ export default function WishlistView({ isVisible }) {
         return unsubscribe;
     }, [navigation, isVisible]);
 
-
     const handleAddItem = () => {
         navigation.navigate('AddItem', {
             onSave: async (newItem) => {
-                // If it's a new item (no ID yet, though AddItem might generate one locally, usually logic is separate)
-                // Actually AddItemScreen usually sends back object. ID might be missing or temp.
-                // insertItem(categoryId, parentId, item) generates ID if missing.
-
-                // For Wishlist items, categoryId is null unless "Purchased" (newItem.categoryId set)
                 await insertItem(newItem.categoryId || null, newItem);
                 loadData();
             },
-            // Pre-set status for new item
             item: { status: '待购买' }
         });
     };
@@ -63,13 +46,9 @@ export default function WishlistView({ isVisible }) {
             item,
             onSave: async (newItem) => {
                 if (newItem.categoryId) {
-                    // If categoryId is returned, it means it was moved (e.g. Purchased)
-                    // Update content first
-                    await updateItem(newItem); // Updates title, status, etc.
-                    // Move to new category
+                    await updateItem(newItem);
                     await moveItem(newItem.id, newItem.categoryId);
                 } else {
-                    // Just update details
                     await updateItem(newItem);
                 }
                 loadData();
@@ -81,11 +60,9 @@ export default function WishlistView({ isVisible }) {
         });
     };
 
-    // 一键转为实体
     const handleConvertToItem = async (item) => {
         try {
             const cats = await getCategoriesWithItems();
-            // Flatten to root categories only
             const rootCats = cats.filter(c => !c.parent_id);
             if (rootCats.length === 0) {
                 Alert.alert('提示', '请先创建一个分类');
@@ -133,21 +110,21 @@ export default function WishlistView({ isVisible }) {
         }
     };
 
-
-
     const renderItem = ({ item }) => (
         <TouchableOpacity
             style={styles.card}
             onPress={() => handlePressItem(item)}
             onLongPress={() => handleConvertToItem(item)}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
         >
             <View style={styles.imageContainer}>
                 {item.image ? (
                     <Image source={{ uri: item.image }} style={styles.image} />
                 ) : (
                     <View style={styles.placeholderImage}>
-                        <Ionicons name="gift-outline" size={30} color={COLORS.accent + '80'} />
+                        <View style={styles.placeholderCircle}>
+                            <Ionicons name="gift-outline" size={24} color="#C5A880" />
+                        </View>
                     </View>
                 )}
             </View>
@@ -171,15 +148,30 @@ export default function WishlistView({ isVisible }) {
 
     return (
         <View style={styles.container}>
-            {/* Header removed - now shown in drawer header */}
+            {/* Stats bar */}
+            <View style={styles.statsBar}>
+                <View style={styles.statItem}>
+                    <Text style={styles.statNumber}>{wishlistItems.length}</Text>
+                    <Text style={styles.statLabel}>心愿</Text>
+                </View>
+                <View style={styles.statDivider} />
+                <View style={styles.statItem}>
+                    <Text style={styles.statNumber}>
+                        {wishlistItems.filter(i => i.price).reduce((sum, i) => sum + (parseFloat(i.price) || 0), 0).toFixed(0)}
+                    </Text>
+                    <Text style={styles.statLabel}>总价</Text>
+                </View>
+            </View>
 
             <FlatList
                 data={[...wishlistItems, { id: 'ADD_BUTTON' }]}
                 renderItem={({ item }) => {
                     if (item.id === 'ADD_BUTTON') {
                         return (
-                            <TouchableOpacity style={[styles.card, styles.addCard]} onPress={handleAddItem}>
-                                <Ionicons name="add" size={30} color={COLORS.accent} />
+                            <TouchableOpacity style={[styles.card, styles.addCard]} onPress={handleAddItem} activeOpacity={0.7}>
+                                <View style={styles.addCircle}>
+                                    <Ionicons name="add" size={22} color="#C5A880" />
+                                </View>
                                 <Text style={styles.addText}>添加心愿</Text>
                             </TouchableOpacity>
                         );
@@ -199,60 +191,80 @@ export default function WishlistView({ isVisible }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
-        paddingHorizontal: 12, // Reduced for drawer
-        paddingTop: 5,
+        paddingHorizontal: PADDING_H,
+        paddingTop: 4,
     },
-    header: {
+    statsBar: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 20,
-        marginTop: 10,
+        justifyContent: 'center',
+        backgroundColor: 'rgba(197, 168, 128, 0.08)',
+        borderRadius: 12,
+        paddingVertical: 10,
+        marginBottom: 14,
     },
-    headerTitle: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: COLORS.primaryText,
+    statItem: {
+        alignItems: 'center',
+        paddingHorizontal: 24,
     },
-    headerSubtitle: {
-        fontSize: 12,
-        color: COLORS.secondaryText,
-        marginTop: 4,
+    statNumber: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#2A303C',
+        fontFamily: 'NotoSerifSC_700Bold',
+    },
+    statLabel: {
+        fontSize: 11,
+        color: '#8E8E93',
+        marginTop: 2,
+    },
+    statDivider: {
+        width: 1,
+        height: 24,
+        backgroundColor: 'rgba(197, 168, 128, 0.2)',
     },
     listContent: {
         paddingBottom: 100,
     },
     card: {
         width: ITEM_WIDTH,
-        backgroundColor: COLORS.cardBg,
-        borderRadius: 16,
+        backgroundColor: '#FFF',
+        borderRadius: 14,
         marginBottom: GAP,
         overflow: 'hidden',
-        shadowColor: "#000",
+        shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 6,
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
         elevation: 2,
     },
     addCard: {
-        height: ITEM_WIDTH * 1.3, // Aspect ratio imitation
+        height: ITEM_WIDTH * 1.2,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#EBF0F3', // Slightly darker than white
-        borderWidth: 1,
-        borderColor: 'transparent',
+        backgroundColor: 'rgba(197, 168, 128, 0.06)',
+        borderWidth: 1.5,
+        borderColor: 'rgba(197, 168, 128, 0.2)',
+        borderStyle: 'dashed',
+    },
+    addCircle: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: 'rgba(197, 168, 128, 0.12)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 6,
     },
     addText: {
-        marginTop: 8,
-        color: COLORS.accent,
-        fontSize: 14,
+        color: '#C5A880',
+        fontSize: 12,
         fontWeight: '600',
     },
     imageContainer: {
         width: '100%',
         aspectRatio: 1,
-        backgroundColor: '#F5F5F5',
+        backgroundColor: '#F8F7F5',
     },
     image: {
         width: '100%',
@@ -263,35 +275,46 @@ const styles = StyleSheet.create({
         height: '100%',
         justifyContent: 'center',
         alignItems: 'center',
+        backgroundColor: '#F8F7F5',
+    },
+    placeholderCircle: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        backgroundColor: 'rgba(197, 168, 128, 0.1)',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     cardContent: {
-        padding: 12,
+        padding: 10,
     },
     title: {
-        fontSize: 14,
+        fontSize: 13,
         fontWeight: '600',
-        color: COLORS.primaryText,
-        marginBottom: 6,
+        color: '#2A303C',
+        marginBottom: 4,
+        lineHeight: 18,
     },
     price: {
-        fontSize: 12,
-        color: COLORS.accent,
-        fontWeight: 'bold',
-        marginBottom: 6,
+        fontSize: 13,
+        color: '#C5A880',
+        fontWeight: '700',
+        marginBottom: 4,
     },
     tagRow: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 4,
+        marginTop: 2,
     },
     miniTag: {
-        backgroundColor: '#F0F4F8',
+        backgroundColor: 'rgba(197, 168, 128, 0.1)',
         paddingHorizontal: 6,
         paddingVertical: 2,
         borderRadius: 4,
     },
     miniTagText: {
         fontSize: 10,
-        color: COLORS.secondaryText,
+        color: '#A89070',
     },
 });

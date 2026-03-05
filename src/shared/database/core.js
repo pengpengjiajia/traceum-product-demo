@@ -209,6 +209,8 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("thoughts", "type", 'TEXT DEFAULT "thought"');
     await addColumnIfNotExists("thoughts", "parent_id", "TEXT");
     await addColumnIfNotExists("thoughts", "is_pinned", "INTEGER DEFAULT 0");
+    await addColumnIfNotExists("thoughts", "sort_order", "INTEGER");       // 册内排序位置
+    await addColumnIfNotExists("thoughts", "chapter_id", "TEXT");          // 所属章节ID
 
     // MIGRATION: Auto-migrate Diaries to Thoughts on Init if Diaries exist
     try {
@@ -338,7 +340,7 @@ export const initDatabase = async () => {
           },
           {
             id: "dt_fashion",
-            name: "奢侈服饰",
+            name: "服饰",
             info_fields: [
               { label: "品牌" },
               { label: "尺码" },
@@ -362,22 +364,6 @@ export const initDatabase = async () => {
                   "#正式场合",
                   "#休闲出行",
                   "#运动健身",
-                ],
-              },
-            ],
-          },
-          {
-            id: "dt_daily",
-            name: "日常用品",
-            info_fields: [{ label: "品牌" }, { label: "规格" }],
-            custom_blocks: [
-              {
-                title: "购买动机",
-                presetTags: [
-                  "#日常使用",
-                  "#替换旧物",
-                  "#提升效率",
-                  "#增加幸福感",
                 ],
               },
             ],
@@ -421,6 +407,16 @@ export const initDatabase = async () => {
       }
     } catch (e) {
       console.warn("Detail template seed check:", e);
+    }
+
+    // 迁移：删除“日常用品”模板，重命名“奢侈服饰”为“服饰”
+    try {
+      await db.runAsync("DELETE FROM detail_templates WHERE id = 'dt_daily'");
+      await db.runAsync(
+        "UPDATE detail_templates SET name = '服饰' WHERE id = 'dt_fashion' AND name = '奢侈服饰'"
+      );
+    } catch (e) {
+      // 忽略
     }
 
     // Heatmap Soul Palette Migration
@@ -504,6 +500,7 @@ export const initDatabase = async () => {
     // Apple 日历/提醒事项 同步 ID
     await addColumnIfNotExists("plans", "apple_event_id", "TEXT");      // Apple 日历事件 ID
     await addColumnIfNotExists("plans", "apple_reminder_id", "TEXT");   // Apple 提醒事项 ID
+    await addColumnIfNotExists("plans", "location", "TEXT");            // 行动地点
 
     // 清理自动生成的打卡实体小记（冗余数据）
     await db.runAsync(
@@ -572,6 +569,16 @@ export const initDatabase = async () => {
             CREATE INDEX IF NOT EXISTS idx_focus_date ON focus_sessions(plan_id, date);
         `);
 
+    // 自定义颜色标签表
+    await db.runAsync(`
+      CREATE TABLE IF NOT EXISTS color_labels (
+        key TEXT PRIMARY KEY NOT NULL,
+        color TEXT NOT NULL,
+        label TEXT NOT NULL,
+        sort_order INTEGER DEFAULT 0,
+        created_at INTEGER
+      );
+    `);
 
   } catch (e) {
     console.error("Database initialization failed:", e);

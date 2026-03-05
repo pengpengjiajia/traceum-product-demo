@@ -60,6 +60,8 @@ import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import styles, { COLORS, SHADOW } from "./HomeScreen.styles";
 import { CategoryTitleInput, CategoryBlock, SubCategoryRow, MultiColumnCategoryBlock } from "../components/CategoryComponents";
+import RecentItemsPanel from "../components/RecentItemsPanel";
+import WarehouseHeader from "../components/WarehouseHeader";
 
 const { width } = Dimensions.get('window');
 const CARD_SIZE = 150;
@@ -75,13 +77,32 @@ export default function HomeScreen({ navigation }) {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchFilter, setSearchFilter] = useState(null);
 
-  // Refs for pull-to-reveal recent items
+  // Pull-to-reveal recent items (overlay panel approach)
   const categoryListRef = useRef(null);
-  const recentHeaderScrolledRef = useRef(false);
-  const recentHeaderHeight = useRef(0);
-  const hasTriggeredHaptic = useRef(false);
-  const isUserDragging = useRef(false);
   const isRecentOpen = useRef(false);
+  const hasTriggeredHaptic = useRef(false);
+  const scrollYRef = useRef(0);
+  const scrollYAnim = useRef(new Animated.Value(0)).current;
+  const recentPanelAnim = useRef(new Animated.Value(0)).current;
+  const [recentPanelHeight, setRecentPanelHeight] = useState(160); // measured via onLayout
+
+  const openRecentPanel = useCallback(() => {
+    if (isRecentOpen.current) return;
+    isRecentOpen.current = true;
+    // Haptic already triggered in onScroll, don't duplicate
+    Animated.spring(recentPanelAnim, {
+      toValue: 1, useNativeDriver: false, tension: 40, friction: 7,
+    }).start();
+  }, []);
+
+  const closeRecentPanel = useCallback(() => {
+    if (!isRecentOpen.current) return;
+    isRecentOpen.current = false;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Animated.spring(recentPanelAnim, {
+      toValue: 0, useNativeDriver: false, tension: 65, friction: 11,
+    }).start();
+  }, []);
 
   // Drawer state for Wishlist side panel
   const [isDrawerOpen, setDrawerOpen] = useState(false);
@@ -884,7 +905,7 @@ export default function HomeScreen({ navigation }) {
               numberOfLines={1}
               style={{
                 fontSize: 12,
-                fontFamily: "NotoSansSC_400Regular",
+                // system font
                 color: "#1C1C1E",
                 letterSpacing: 0.2,
                 textAlign: "center",
@@ -896,8 +917,8 @@ export default function HomeScreen({ navigation }) {
             <Text
               numberOfLines={1}
               style={{
-                fontSize: 9,
-                fontFamily: "NotoSansSC_400Regular",
+                fontSize: 10,
+                // system font
                 color: "#8E8E93",
                 textAlign: "center",
               }}
@@ -1021,272 +1042,11 @@ export default function HomeScreen({ navigation }) {
         width: 200, height: 200, borderRadius: 100,
         backgroundColor: 'rgba(174, 198, 207, 0.08)',
       }} />
-      {/* Custom Warehouse Header (Editorial Style) */}
-      <View
-        style={{
-          paddingHorizontal: 20,
-          paddingTop: 0,
-          paddingBottom: 4,
-          backgroundColor: "transparent",
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
-            <Text
-              style={{
-                fontSize: 36,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: "#1C1C1E",
-                letterSpacing: -0.5,
-                marginBottom: 0,
-              }}
-            >
-              仓库
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            {/* View Switcher Segment */}
-            <View
-              style={{
-                flexDirection: "row",
-                backgroundColor: "rgba(255,255,255,0.85)",
-                borderRadius: 20,
-                padding: 3,
-                marginRight: 12,
-                position: "relative",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.06,
-                shadowRadius: 8,
-                elevation: 2,
-                borderWidth: 0.5,
-                borderColor: 'rgba(255,255,255,0.6)',
-              }}
-            >
-              {/* Animated Sliding Pill */}
-              <Animated.View
-                style={{
-                  position: "absolute",
-                  left: 3,
-                  top: 3,
-                  width: 34,
-                  height: 34,
-                  borderRadius: 17,
-                  backgroundColor: "#FFF",
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 1 },
-                  shadowOpacity: 0.15,
-                  shadowRadius: 3,
-                  elevation: 3,
-                  transform: [
-                    {
-                      translateX: tabSlideAnim.interpolate({
-                        inputRange: [0, 1, 2],
-                        outputRange: [0, 36, 72], // 34px width + 2px spacing = 36px step
-                      }),
-                    },
-                  ],
-                }}
-              />
-
-              <TouchableOpacity
-                onPress={() => setCardSize("large")}
-                style={{
-                  width: 34,
-                  height: 34,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 1,
-                  paddingRight: 1, // visual centering
-                }}
-              >
-                <Ionicons
-                  name={cardSize === "large" ? "cube" : "cube-outline"}
-                  size={16}
-                  color={cardSize === "large" ? "#007AFF" : "#8E8E93"}
-                />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setCardSize("medium")}
-                style={{
-                  width: 34,
-                  height: 34,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 1,
-                  marginLeft: 2,
-                }}
-              >
-                <Ionicons
-                  name={cardSize === "medium" ? "albums" : "albums-outline"}
-                  size={16}
-                  color={cardSize === "medium" ? "#007AFF" : "#8E8E93"}
-                />
-              </TouchableOpacity>
-
-
-            </View>
-
-            {/* Search Button */}
-            <TouchableOpacity
-              onPress={() => setSearchVisible(true)}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: "rgba(255,255,255,0.85)",
-                justifyContent: "center",
-                alignItems: "center",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.06,
-                shadowRadius: 8,
-                elevation: 1,
-                borderWidth: 0.5,
-                borderColor: 'rgba(255,255,255,0.6)',
-              }}
-            >
-              <Ionicons
-                name="search"
-                size={22}
-                color="#1C1C1E"
-                style={{ marginLeft: 1, marginBottom: 1 }}
-              />
-            </TouchableOpacity>
-
-            {/* Settings Button → Profile */}
-            <TouchableOpacity
-              onPress={() => navigation.navigate("Profile")}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: "rgba(255,255,255,0.85)",
-                justifyContent: "center",
-                alignItems: "center",
-                marginLeft: 8,
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.06,
-                shadowRadius: 8,
-                elevation: 1,
-                borderWidth: 0.5,
-                borderColor: 'rgba(255,255,255,0.6)',
-              }}
-            >
-              <Ionicons name="settings-outline" size={20} color="#1C1C1E" />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
       {/* Main Content: Inventory List with edge swipe detection */}
       <View style={{ flex: 1 }} {...drawerPanResponder.panHandlers}>
         {cardDimensions.isMasonry ? (
           // --- MASONRY FLAT ALL ITEMS VIEW ---
           <View style={{ flex: 1 }}>
-            {/* Filters Container */}
-            <View
-              style={{
-                paddingBottom: 10,
-                backgroundColor: 'transparent',
-                zIndex: 10,
-              }}
-            >
-              {/* Top Tier: Category Filters */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{
-                  paddingHorizontal: 20,
-                  paddingBottom: 12,
-                  paddingTop: 4,
-                }}
-              >
-                {["All", ...categories.map((c) => c.title)].map((catName) => (
-                  <TouchableOpacity
-                    key={catName}
-                    onPress={() => setActiveCategoryFilter(catName)}
-                    style={{
-                      paddingHorizontal: 20,
-                      paddingVertical: 10,
-                      backgroundColor:
-                        activeCategoryFilter === catName
-                          ? "#2D2D31"
-                          : "#FFFFFF",
-                      borderRadius: 24,
-                      marginRight: 12,
-                      // Pill shadow for unselected
-                      ...(activeCategoryFilter !== catName && {
-                        shadowColor: "#000",
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.04,
-                        shadowRadius: 6,
-                        elevation: 1,
-                      }),
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: "600",
-                        color:
-                          activeCategoryFilter === catName ? "#FFF" : "#73737A",
-                      }}
-                    >
-                      {catName === "All" ? "近期物品" : catName}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Second Tier: Sub Filters / Sort */}
-              {dynamicSubFilters.length > 0 && ( // Show if there are subcategories
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{
-                    paddingHorizontal: 20,
-                    paddingBottom: 4,
-                  }}
-                >
-                  {dynamicSubFilters.map((filterName) => (
-                    <TouchableOpacity
-                      key={filterName}
-                      onPress={() => setActiveSubFilter(filterName)}
-                      style={{
-                        marginRight: 24,
-                        paddingBottom: 4,
-                        borderBottomWidth: 2,
-                        borderBottomColor:
-                          activeSubFilter === filterName
-                            ? "#1C1C1E"
-                            : "transparent",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight:
-                            activeSubFilter === filterName ? "700" : "500",
-                          color:
-                            activeSubFilter === filterName ? "#1C1C1E" : "#999",
-                        }}
-                      >
-                        {filterName}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              )}
-            </View>
 
             {/* Flat items Grid */}
             <FlatList
@@ -1300,6 +1060,112 @@ export default function HomeScreen({ navigation }) {
               }}
               contentContainerStyle={{ paddingBottom: 120, paddingTop: 8 }}
               showsVerticalScrollIndicator={false}
+              ListHeaderComponent={
+                <View>
+                  {/* 仓库 Header — 跟随内容一起推出 */}
+                  <WarehouseHeader
+                    cardSize={cardSize}
+                    setCardSize={setCardSize}
+                    tabSlideAnim={tabSlideAnim}
+                    onSearch={() => setSearchVisible(true)}
+                    onSettings={() => navigation.navigate('Profile')}
+                  />
+                  {/* Filters Container */}
+                  <View
+                    style={{
+                      paddingBottom: 10,
+                      backgroundColor: 'transparent',
+                      zIndex: 10,
+                    }}
+                  >
+                    {/* Top Tier: Category Filters */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{
+                        paddingHorizontal: 20,
+                        paddingBottom: 12,
+                        paddingTop: 4,
+                      }}
+                    >
+                      {["All", ...categories.map((c) => c.title)].map((catName) => (
+                        <TouchableOpacity
+                          key={catName}
+                          onPress={() => setActiveCategoryFilter(catName)}
+                          style={{
+                            paddingHorizontal: 20,
+                            paddingVertical: 10,
+                            backgroundColor:
+                              activeCategoryFilter === catName
+                                ? "#2D2D31"
+                                : "#FFFFFF",
+                            borderRadius: 24,
+                            marginRight: 12,
+                            ...(activeCategoryFilter !== catName && {
+                              shadowColor: "#000",
+                              shadowOffset: { width: 0, height: 2 },
+                              shadowOpacity: 0.04,
+                              shadowRadius: 6,
+                              elevation: 1,
+                            }),
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: "600",
+                              color:
+                                activeCategoryFilter === catName ? "#FFF" : "#73737A",
+                            }}
+                          >
+                            {catName === "All" ? "近期物品" : catName}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
+                    {/* Second Tier: Sub Filters / Sort */}
+                    {dynamicSubFilters.length > 0 && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{
+                          paddingHorizontal: 20,
+                          paddingBottom: 4,
+                        }}
+                      >
+                        {dynamicSubFilters.map((filterName) => (
+                          <TouchableOpacity
+                            key={filterName}
+                            onPress={() => setActiveSubFilter(filterName)}
+                            style={{
+                              marginRight: 24,
+                              paddingBottom: 4,
+                              borderBottomWidth: 2,
+                              borderBottomColor:
+                                activeSubFilter === filterName
+                                  ? "#1C1C1E"
+                                  : "transparent",
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                fontWeight:
+                                  activeSubFilter === filterName ? "700" : "500",
+                                color:
+                                  activeSubFilter === filterName ? "#1C1C1E" : "#999",
+                              }}
+                            >
+                              {filterName}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    )}
+                  </View>
+                </View>
+              }
               renderItem={({ item }) =>
                 renderItemCard(item, item.parentCategoryId)
               }
@@ -1321,428 +1187,396 @@ export default function HomeScreen({ navigation }) {
           </View>
         ) : (
           // --- STANDARD CATEGORIZED VIEW ---
-          <FlatList
-            ref={categoryListRef}
-            data={categories}
-            renderItem={renderCategoryBlock}
-            keyExtractor={(cat) => cat.id}
-            contentContainerStyle={styles.verticalListContainer}
-            scrollEventThrottle={16}
-            onScrollBeginDrag={() => { isUserDragging.current = true; }}
-            onScroll={(e) => {
-              const y = e.nativeEvent.contentOffset.y;
-              const hH = recentHeaderHeight.current;
-              if (hH > 0 && isUserDragging.current && !isRecentOpen.current) {
-                const threshold = hH * 0.4;
-                if (y < threshold && !hasTriggeredHaptic.current) {
-                  hasTriggeredHaptic.current = true;
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                }
-                if (y >= threshold) {
-                  hasTriggeredHaptic.current = false;
-                }
-              }
-            }}
-            onScrollEndDrag={(e) => {
-              isUserDragging.current = false;
-              const y = e.nativeEvent.contentOffset.y;
-              const hH = recentHeaderHeight.current;
-              if (hH > 0 && y >= 0 && y < hH) {
-                if (isRecentOpen.current) {
-                  // Currently open → close if scrolled up even a bit (30%)
-                  if (y > hH * 0.3) {
-                    isRecentOpen.current = false;
-                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
-                  } else {
-                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
-                  }
-                } else {
-                  // Currently closed → open only if pulled past 60%
-                  if (y < hH * 0.4) {
-                    isRecentOpen.current = true;
-                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
-                  } else {
-                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
-                  }
-                }
-              }
-            }}
-            onMomentumScrollEnd={(e) => {
-              const y = e.nativeEvent.contentOffset.y;
-              const hH = recentHeaderHeight.current;
-              if (hH > 0 && y >= 0 && y < hH) {
-                if (isRecentOpen.current) {
-                  if (y > hH * 0.3) {
-                    isRecentOpen.current = false;
-                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
-                  } else {
-                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
-                  }
-                } else {
-                  if (y < hH * 0.4) {
-                    isRecentOpen.current = true;
-                    categoryListRef.current?.scrollToOffset({ offset: 0, animated: true });
-                  } else {
-                    categoryListRef.current?.scrollToOffset({ offset: hH, animated: true });
-                  }
-                }
-              }
-            }}
-            ListHeaderComponent={recentItems.length > 0 ? () => (
-              <View
-                onLayout={(e) => {
-                  const h = e.nativeEvent.layout.height;
-                  recentHeaderHeight.current = h;
-                  if (h > 0 && !recentHeaderScrolledRef.current) {
-                    recentHeaderScrolledRef.current = true;
-                    setTimeout(() => {
-                      categoryListRef.current?.scrollToOffset({ offset: h, animated: false });
-                    }, 50);
-                  }
-                }}
-                style={{ paddingTop: 8, paddingBottom: 12, marginBottom: 4 }}
-              >
-                <Text style={{
-                  fontSize: 13, fontWeight: '600', color: '#8E8E93',
-                  paddingHorizontal: 20, marginBottom: 10, letterSpacing: 0.3,
-                }}>最近实体</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-                >
-                  {recentItems.map(item => (
-                    <TouchableOpacity
-                      key={item.id}
-                      onPress={() => navigation.navigate('AddItem', {
-                        item: { ...item, isStack: false },
-                        categoryTitle: item.category_title || '',
-                        onSave: () => loadData(),
-                        onDelete: () => loadData(),
-                      })}
-                      style={{
-                        width: 72, alignItems: 'center',
-                      }}
-                    >
-                      <View style={{
-                        width: 60, height: 60, borderRadius: 14,
-                        backgroundColor: '#F0F0F5', overflow: 'hidden',
-                        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.08, shadowRadius: 4, elevation: 2,
-                        borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.04)',
-                      }}>
-                        {item.image ? (
-                          <Image source={{ uri: item.image }} style={{ width: 60, height: 60 }} />
-                        ) : (
-                          <View style={{ width: 60, height: 60, justifyContent: 'center', alignItems: 'center' }}>
-                            <Text style={{ fontSize: 22 }}>📦</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text
-                        numberOfLines={1}
-                        style={{
-                          fontSize: 11, color: '#1C1C1E', marginTop: 5,
-                          textAlign: 'center', fontWeight: '500',
-                        }}
-                      >{item.title}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
-            ListFooterComponent={() => (
-              <TouchableOpacity
-                style={styles.addCategoryButton}
-                onPress={handleAddCategoryPress}
-              >
-                <Text style={styles.addCategoryText}>+ 增加主栏</Text>
-              </TouchableOpacity>
-            )}
-          />
-        )}
-      </View>
-
-      {/* Drawer Overlay (dimmed background) */}
-      {isDrawerOpen && (
-        <TouchableOpacity
-          style={StyleSheet.absoluteFill}
-          activeOpacity={1}
-          onPress={closeDrawer}
-        >
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: "rgba(0,0,0,0.4)",
-                opacity: overlayOpacity,
-              },
-            ]}
-          />
-        </TouchableOpacity>
-      )}
-
-      {/* Wishlist Drawer Panel */}
-      <Animated.View
-        style={[
-          styles.drawerPanel,
-          {
-            transform: [{ translateX: drawerAnim }],
-            width: width * 0.75,
-          },
-        ]}
-      >
-        <View style={styles.drawerHeader}>
-          <Text style={[styles.drawerTitle, { color: COLORS.primaryText }]}>
-            🎁 心愿单
-          </Text>
-          <TouchableOpacity onPress={closeDrawer} style={styles.drawerCloseBtn}>
-            <Ionicons name="close" size={24} color={COLORS.secondaryText} />
-          </TouchableOpacity>
-        </View>
-        <WishlistView isVisible={isDrawerOpen} />
-      </Animated.View>
-
-      <Modal
-        visible={isStackModalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setStackModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>创建卡片堆</Text>
-            <Text style={styles.modalSubtitle}>选择要归档的实体</Text>
+          <View style={{ flex: 1, overflow: 'hidden' }}>
+            {/* 分类列表 — 占据整个空间 */}
             <FlatList
-              data={getAllItems()}
-              keyExtractor={(item) => item.id}
-              style={{ maxHeight: 400, width: "100%" }}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.itemSelectRow,
-                    selectedItemsForStack.includes(item.id) &&
-                    styles.itemSelected,
-                  ]}
-                  onPress={() => toggleItemSelection(item.id)}
-                >
-                  <Image
-                    source={item.image ? { uri: item.image } : null}
-                    style={styles.selectThumb}
+              ref={categoryListRef}
+              data={categories}
+              renderItem={renderCategoryBlock}
+              keyExtractor={(cat) => cat.id}
+              contentContainerStyle={[styles.verticalListContainer, { paddingTop: 50 }]}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={Animated.event(
+                [{ nativeEvent: { contentOffset: { y: scrollYAnim } } }],
+                {
+                  useNativeDriver: false,
+                  listener: (e) => {
+                    const y = e.nativeEvent.contentOffset.y;
+                    scrollYRef.current = y;
+                    // Haptic hint during overscroll pull-down at top
+                    if (!isRecentOpen.current && y < -40 && !hasTriggeredHaptic.current) {
+                      hasTriggeredHaptic.current = true;
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    }
+                    if (y >= 0) hasTriggeredHaptic.current = false;
+                  },
+                }
+              )}
+              onScrollEndDrag={(e) => {
+                const y = e.nativeEvent.contentOffset.y;
+                const vy = e.nativeEvent.velocity?.y ?? 0;
+
+                // OPEN: at top (overscroll) + pulling down
+                if (!isRecentOpen.current && y <= 0 && (y < -40 || vy > 0.5)) {
+                  openRecentPanel();
+                  return;
+                }
+
+                // CLOSE: at top + swiping up
+                if (isRecentOpen.current && y <= 5 && vy < -0.3) {
+                  closeRecentPanel();
+                }
+              }}
+              ListHeaderComponent={() => (
+                <>
+                  {/* 最近实体 — 在 header 下方展开（paddingTop 已为 header 留出空间） */}
+                  <RecentItemsPanel
+                    recentItems={recentItems}
+                    recentPanelAnim={recentPanelAnim}
+                    onClose={closeRecentPanel}
+                    onItemPress={(item) => navigation.navigate('AddItem', {
+                      item: { ...item, isStack: false },
+                      categoryTitle: item.category_title || '',
+                      onSave: () => loadData(),
+                      onDelete: () => loadData(),
+                    })}
                   />
-                  <Text style={styles.selectTitle}>{item.title}</Text>
-                  {selectedItemsForStack.includes(item.id) && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={20}
-                      color={COLORS.accent}
-                    />
-                  )}
+                </>
+              )}
+              ListFooterComponent={() => (
+                <TouchableOpacity
+                  style={styles.addCategoryButton}
+                  onPress={handleAddCategoryPress}
+                >
+                  <Text style={styles.addCategoryText}>+ 增加主栏</Text>
                 </TouchableOpacity>
               )}
             />
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                onPress={() => setStackModalVisible(false)}
-                style={styles.modalBtnCancel}
-              >
-                <Text style={styles.modalBtnTextInternal}>取消</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleCreateStack}
-                style={styles.modalBtnConfirm}
-              >
-                <Text style={[styles.modalBtnTextInternal, { color: "#FFF" }]}>
-                  创建
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
-      <Modal
-        visible={menuState.visible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() =>
-          setMenuState((prev) => ({ ...prev, visible: false }))
-        }
-      >
-        <TouchableOpacity
-          style={styles.menuOverlay}
-          activeOpacity={1}
-          onPress={() => setMenuState((prev) => ({ ...prev, visible: false }))}
-        >
-          <View
-            style={[
-              styles.customMenuContainer,
-              { top: menuState.y + 10, right: 40 },
-            ]}
-          >
-
-            <TouchableOpacity
-              style={styles.menuOption}
-              onPress={() => handleMenuAction("addSubColumn")}
-            >
-              <Text style={styles.menuOptionText}>+ 增加子栏</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.menuOption}
-              onPress={() => handleMenuAction("stack")}
-            >
-              <Text style={styles.menuOptionText}>组合到此栏</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.menuOption, { borderBottomWidth: 0 }]}
-              onPress={() => handleMenuAction("delete")}
-            >
-              <Text
-                style={[styles.menuOptionText, styles.menuOptionDestructive]}
-              >
-                删除该栏
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-
-      <SubCategoryManagerModal
-        visible={!!managerCategory}
-        category={managerCategory}
-        onClose={() => setManagerCategory(null)}
-        onAddSubCategory={handleSubCategoryAdd}
-        onDeleteSubCategory={handleSubCategoryDelete}
-        onReorder={handleSubCategoryReorder}
-        onRenameSubCategory={handleSubCategoryRename}
-        onDeleteCategory={handleDeleteCategory}
-        onStackItems={(catId) => openStackModal(catId)}
-      />
-
-      <Modal
-        visible={isMoveModalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setMoveModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={[styles.modalContent, { maxHeight: "80%" }]}>
-            <Text style={styles.modalTitle}>
-              移动 "{itemToMove?.title}" 到...
-            </Text>
-            <ScrollView style={{ width: "100%" }}>
-              {categories.map((cat) => (
-                <View key={cat.id}>
-                  <TouchableOpacity
-                    style={styles.modalCategoryRow}
-                    onPress={async () => {
-                      if (itemToMove) {
-                        await handleMoveItem(itemToMove.id, cat.id);
-                        setMoveModalVisible(false);
-                        setItemToMove(null);
-                      }
-                    }}
-                  >
-                    <Text style={styles.modalCategoryTitle}>{cat.title}</Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={16}
-                      color={COLORS.secondaryText}
-                    />
-                  </TouchableOpacity>
-                  {cat.children &&
-                    cat.children.map((sub) => (
-                      <TouchableOpacity
-                        key={sub.id}
-                        style={styles.modalSubCategoryRow}
-                        onPress={async () => {
-                          if (itemToMove) {
-                            await handleMoveItem(itemToMove.id, sub.id);
-                            setMoveModalVisible(false);
-                            setItemToMove(null);
-                          }
-                        }}
-                      >
-                        <View style={styles.subCategoryIndicator} />
-                        <Text style={styles.modalSubCategoryTitle}>
-                          {sub.title}
-                        </Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={14}
-                          color={COLORS.secondaryText}
-                        />
-                      </TouchableOpacity>
-                    ))}
-                </View>
-              ))}
-            </ScrollView>
-            <TouchableOpacity
-              style={[styles.modalBtnCancel, { marginTop: 10 }]}
-              onPress={() => {
-                setMoveModalVisible(false);
-                setItemToMove(null);
+            {/* 仓库 Header — absolute 定位，下拉不动，上滑推走 */}
+            <Animated.View
+              style={{
+                position: 'absolute',
+                top: 0, left: 0, right: 0,
+                zIndex: 10,
+                transform: [{
+                  translateY: scrollYAnim.interpolate({
+                    inputRange: [0, 50],
+                    outputRange: [0, -50],
+                    extrapolate: 'clamp',
+                  }),
+                }],
               }}
             >
-              <Text style={styles.modalBtnTextInternal}>取消</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Drag Overlay */}
-      {
-        draggingItem && (
-          <View style={StyleSheet.absoluteFill} pointerEvents="none" zIndex={999}>
-            <Animated.View
-              style={[
-                styles.card,
-                {
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  opacity: 0.9,
-                  shadowOpacity: 0.5,
-                  elevation: 10,
-                },
-              ]}
-            >
-              <Image
-                source={{ uri: draggingItem.image }}
-                style={styles.itemImage}
-                resizeMode="cover"
+              <WarehouseHeader
+                cardSize={cardSize}
+                setCardSize={setCardSize}
+                tabSlideAnim={tabSlideAnim}
+                onSearch={() => setSearchVisible(true)}
+                onSettings={() => navigation.navigate('Profile')}
               />
             </Animated.View>
           </View>
-        )
-      }
-      {/* Search Overlay */}
-      <SearchOverlay
-        visible={searchVisible}
-        onClose={() => setSearchVisible(false)}
-        data={getFlatItems}
-        filterFn={(item, query) => {
-          const q = query.toLowerCase();
-          const matchesQuery = !q || item.title?.toLowerCase().includes(q);
-          const matchesFilter = !searchFilter || item.status === searchFilter;
-          return matchesQuery && matchesFilter;
-        }}
-        renderItem={({ item }) => renderItemCard(item, item.parentCategoryId)}
-        placeholder="搜索实体..."
-        keyExtractor={(item) => item.id}
-        numColumns={3}
-        columnWrapperStyle={{
-          justifyContent: "space-between",
-          paddingHorizontal: 8,
-        }}
-        filters={[
-          { label: '🟢 正在使用', value: '正在使用' },
-          { label: '🟡 冷落期', value: '冷落期' },
-          { label: '⚪ 告别', value: '告别' },
-          { label: '🟠 待购买', value: '待购买' },
-        ]}
-        onFilterChange={setSearchFilter}
-      />
+        )}
+
+        {/* Drawer Overlay (dimmed background) */}
+        {isDrawerOpen && (
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={closeDrawer}
+          >
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: "rgba(0,0,0,0.4)",
+                  opacity: overlayOpacity,
+                },
+              ]}
+            />
+          </TouchableOpacity>
+        )}
+
+        {/* Wishlist Drawer Panel */}
+        <Animated.View
+          style={[
+            styles.drawerPanel,
+            {
+              transform: [{ translateX: drawerAnim }],
+              width: width * 0.75,
+              backgroundColor: '#FAF8F5',
+            },
+          ]}
+        >
+          <View style={{
+            flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+            paddingHorizontal: 20, paddingTop: 60, paddingBottom: 12,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: 'rgba(197, 168, 128, 0.2)',
+          }}>
+            <Text style={{
+              fontSize: 22, fontFamily: 'NotoSerifSC_700Bold',
+              color: '#2A303C', letterSpacing: 0.5,
+            }}>
+              🎁 心愿单
+            </Text>
+            <TouchableOpacity
+              onPress={closeDrawer}
+              style={{
+                width: 32, height: 32, borderRadius: 16,
+                backgroundColor: 'rgba(0,0,0,0.05)',
+                justifyContent: 'center', alignItems: 'center',
+              }}
+            >
+              <Ionicons name="close" size={18} color="#8E8E93" />
+            </TouchableOpacity>
+          </View>
+          <WishlistView isVisible={isDrawerOpen} />
+        </Animated.View>
+
+        <Modal
+          visible={isStackModalVisible}
+          animationType="slide"
+          transparent={true}
+          onRequestClose={() => setStackModalVisible(false)}
+        >
+          <View style={styles.modalContainer}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>创建卡片堆</Text>
+              <Text style={styles.modalSubtitle}>选择要归档的实体</Text>
+              <FlatList
+                data={getAllItems()}
+                keyExtractor={(item) => item.id}
+                style={{ maxHeight: 400, width: "100%" }}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={[
+                      styles.itemSelectRow,
+                      selectedItemsForStack.includes(item.id) &&
+                      styles.itemSelected,
+                    ]}
+                    onPress={() => toggleItemSelection(item.id)}
+                  >
+                    <Image
+                      source={item.image ? { uri: item.image } : null}
+                      style={styles.selectThumb}
+                    />
+                    <Text style={styles.selectTitle}>{item.title}</Text>
+                    {selectedItemsForStack.includes(item.id) && (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color={COLORS.accent}
+                      />
+                    )}
+                  </TouchableOpacity>
+                )}
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  onPress={() => setStackModalVisible(false)}
+                  style={styles.modalBtnCancel}
+                >
+                  <Text style={styles.modalBtnTextInternal}>取消</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleCreateStack}
+                  style={styles.modalBtnConfirm}
+                >
+                  <Text style={[styles.modalBtnTextInternal, { color: "#FFF" }]}>
+                    创建
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={menuState.visible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() =>
+            setMenuState((prev) => ({ ...prev, visible: false }))
+          }
+        >
+          <TouchableOpacity
+            style={styles.menuOverlay}
+            activeOpacity={1}
+            onPress={() => setMenuState((prev) => ({ ...prev, visible: false }))}
+          >
+            <View
+              style={[
+                styles.customMenuContainer,
+                { top: menuState.y + 10, right: 40 },
+              ]}
+            >
+
+              <TouchableOpacity
+                style={styles.menuOption}
+                onPress={() => handleMenuAction("addSubColumn")}
+              >
+                <Text style={styles.menuOptionText}>+ 增加子栏</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.menuOption}
+                onPress={() => handleMenuAction("stack")}
+              >
+                <Text style={styles.menuOptionText}>组合到此栏</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.menuOption, { borderBottomWidth: 0 }]}
+                onPress={() => handleMenuAction("delete")}
+              >
+                <Text
+                  style={[styles.menuOptionText, styles.menuOptionDestructive]}
+                >
+                  删除该栏
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+
+        <SubCategoryManagerModal
+          visible={!!managerCategory}
+          category={managerCategory}
+          onClose={() => setManagerCategory(null)}
+          onAddSubCategory={handleSubCategoryAdd}
+          onDeleteSubCategory={handleSubCategoryDelete}
+          onReorder={handleSubCategoryReorder}
+          onRenameSubCategory={handleSubCategoryRename}
+          onDeleteCategory={handleDeleteCategory}
+          onStackItems={(catId) => openStackModal(catId)}
+        />
+
+        <Modal
+          visible={isMoveModalVisible}
+          animationType="slide"
+          transparent={true}
+          onRequestClose={() => setMoveModalVisible(false)}
+        >
+          <View style={styles.modalContainer}>
+            <View style={[styles.modalContent, { maxHeight: "80%" }]}>
+              <Text style={styles.modalTitle}>
+                移动 "{itemToMove?.title}" 到...
+              </Text>
+              <ScrollView style={{ width: "100%" }}>
+                {categories.map((cat) => (
+                  <View key={cat.id}>
+                    <TouchableOpacity
+                      style={styles.modalCategoryRow}
+                      onPress={async () => {
+                        if (itemToMove) {
+                          await handleMoveItem(itemToMove.id, cat.id);
+                          setMoveModalVisible(false);
+                          setItemToMove(null);
+                        }
+                      }}
+                    >
+                      <Text style={styles.modalCategoryTitle}>{cat.title}</Text>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={16}
+                        color={COLORS.secondaryText}
+                      />
+                    </TouchableOpacity>
+                    {cat.children &&
+                      cat.children.map((sub) => (
+                        <TouchableOpacity
+                          key={sub.id}
+                          style={styles.modalSubCategoryRow}
+                          onPress={async () => {
+                            if (itemToMove) {
+                              await handleMoveItem(itemToMove.id, sub.id);
+                              setMoveModalVisible(false);
+                              setItemToMove(null);
+                            }
+                          }}
+                        >
+                          <View style={styles.subCategoryIndicator} />
+                          <Text style={styles.modalSubCategoryTitle}>
+                            {sub.title}
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={14}
+                            color={COLORS.secondaryText}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                ))}
+              </ScrollView>
+              <TouchableOpacity
+                style={[styles.modalBtnCancel, { marginTop: 10 }]}
+                onPress={() => {
+                  setMoveModalVisible(false);
+                  setItemToMove(null);
+                }}
+              >
+                <Text style={styles.modalBtnTextInternal}>取消</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Drag Overlay */}
+        {
+          draggingItem && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none" zIndex={999}>
+              <Animated.View
+                style={[
+                  styles.card,
+                  {
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    opacity: 0.9,
+                    shadowOpacity: 0.5,
+                    elevation: 10,
+                  },
+                ]}
+              >
+                <Image
+                  source={{ uri: draggingItem.image }}
+                  style={styles.itemImage}
+                  resizeMode="cover"
+                />
+              </Animated.View>
+            </View>
+          )
+        }
+        {/* Search Overlay */}
+        <SearchOverlay
+          visible={searchVisible}
+          onClose={() => setSearchVisible(false)}
+          data={getFlatItems}
+          filterFn={(item, query) => {
+            const q = query.toLowerCase();
+            const matchesQuery = !q || item.title?.toLowerCase().includes(q);
+            const matchesFilter = !searchFilter || item.status === searchFilter;
+            return matchesQuery && matchesFilter;
+          }}
+          renderItem={({ item }) => renderItemCard(item, item.parentCategoryId)}
+          placeholder="搜索实体..."
+          keyExtractor={(item) => item.id}
+          numColumns={3}
+          columnWrapperStyle={{
+            justifyContent: "space-between",
+            paddingHorizontal: 8,
+          }}
+          filters={[
+            { label: '🟢 正在使用', value: '正在使用' },
+            { label: '🟡 冷落期', value: '冷落期' },
+            { label: '⚪ 告别', value: '告别' },
+            { label: '🟠 待购买', value: '待购买' },
+          ]}
+          onFilterChange={setSearchFilter}
+        />
+      </View>
     </SafeAreaView >
   );
 }

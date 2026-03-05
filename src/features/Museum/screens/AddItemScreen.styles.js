@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     },
     sectionHeading: { fontSize: 14, color: '#666', fontWeight: '600', marginBottom: 10 },
     statusButtonsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-    statusButtonBase: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
+    statusButtonBase: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 3, borderRadius: 14, borderWidth: 1 },
     statusHintText: { textAlign: 'center', fontSize: 11, color: '#C4C4C4', marginTop: 12 },
     propertyGridItem: { width: '48%', marginBottom: 20 },
 });

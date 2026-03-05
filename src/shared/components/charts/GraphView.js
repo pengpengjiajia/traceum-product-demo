@@ -122,27 +122,105 @@ function getRingRadius(type) {
 }
 
 function initGraph(data) {
-    // 按圈层 + 均匀角度分配初始位置
-    const rings = { 0: [], 100: [], 220: [] };
-    data.nodes.forEach(n => {
-        const r = getRingRadius(n.type);
-        rings[r] = rings[r] || [];
-        rings[r].push(n);
+    // 构建邻接表
+    const adj = {};
+    data.nodes.forEach(n => { adj[n.id] = []; });
+    data.links.forEach(l => {
+        const s = typeof l.source === 'object' ? l.source.id : l.source;
+        const t = typeof l.target === 'object' ? l.target.id : l.target;
+        if (adj[s]) adj[s].push(t);
+        if (adj[t]) adj[t].push(s);
     });
 
+    // 按圈层分组
+    const ringGroups = {};
+    const nodeMap = {};
+    data.nodes.forEach(n => {
+        nodeMap[n.id] = n;
+        const r = getRingRadius(n.type);
+        if (!ringGroups[r]) ringGroups[r] = [];
+        ringGroups[r].push(n);
+    });
+
+    // BFS 排序：在每个环内，从最多连接的节点开始 BFS，相连的节点排在一起
+    function bfsOrder(ringNodes) {
+        if (ringNodes.length === 0) return [];
+        const ringIds = new Set(ringNodes.map(n => n.id));
+        // 按连接数排序，最多连接的先开始
+        const sorted = [...ringNodes].sort((a, b) => (adj[b.id]?.length || 0) - (adj[a.id]?.length || 0));
+        const visited = new Set();
+        const ordered = [];
+
+        for (const startNode of sorted) {
+            if (visited.has(startNode.id)) continue;
+            const queue = [startNode];
+            visited.add(startNode.id);
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                ordered.push(curr);
+                // 优先遍历同环的邻居
+                const neighbors = (adj[curr.id] || [])
+                    .filter(nid => ringIds.has(nid) && !visited.has(nid));
+                // 按连接数排序邻居（多连接的先）
+                neighbors.sort((a, b) => (adj[b]?.length || 0) - (adj[a]?.length || 0));
+                neighbors.forEach(nid => {
+                    visited.add(nid);
+                    queue.push(nodeMap[nid]);
+                });
+            }
+        }
+        return ordered;
+    }
+
+    // 处理跨圈对齐：计算每个节点的"目标角度"（基于其跨圈邻居的平均角度）
+    const nodeAngles = {}; // id -> angle
+
+    // 按环从内到外处理（内环先确定角度，外环对齐内环）
+    const ringKeys = Object.keys(ringGroups).map(Number).sort((a, b) => a - b);
+
     nodes = [];
-    for (const [ringR, ringNodes] of Object.entries(rings)) {
-        const r = Number(ringR);
-        ringNodes.forEach((n, i) => {
-            // 均匀分配角度 + 微小随机偏移
-            const angle = (i / ringNodes.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
-            const radius = r + (Math.random() - 0.5) * 20;
+    for (const ringR of ringKeys) {
+        const ordered = bfsOrder(ringGroups[ringR]);
+        const count = ordered.length;
+
+        // 如果内环已定位，计算每个节点应该对齐的角度
+        const targetAngles = {};
+        ordered.forEach(n => {
+            const crossNeighbors = (adj[n.id] || []).filter(nid => nodeAngles[nid] != null);
+            if (crossNeighbors.length > 0) {
+                // 用跨圈邻居的平均角度作为目标
+                let sinSum = 0, cosSum = 0;
+                crossNeighbors.forEach(nid => {
+                    sinSum += Math.sin(nodeAngles[nid]);
+                    cosSum += Math.cos(nodeAngles[nid]);
+                });
+                targetAngles[n.id] = Math.atan2(sinSum, cosSum);
+            }
+        });
+
+        // 有目标角度的节点：按目标角度排序，插入到 BFS 顺序里
+        // 没有目标角度的：保持 BFS 顺序
+        const withTarget = ordered.filter(n => targetAngles[n.id] != null);
+        const withoutTarget = ordered.filter(n => targetAngles[n.id] == null);
+
+        // 最终排序：有目标角度的按角度排，无目标角度的 BFS 穿插
+        withTarget.sort((a, b) => targetAngles[a.id] - targetAngles[b.id]);
+        const finalOrder = [];
+        let wi = 0, woi = 0;
+        // 简单策略：先放有目标角度的，再把无目标的均匀穿插
+        for (const n of withTarget) finalOrder.push(n);
+        for (const n of withoutTarget) finalOrder.push(n);
+
+        finalOrder.forEach((n, i) => {
+            const angle = (i / count) * Math.PI * 2;
+            const radius = ringR + (Math.random() - 0.5) * 10;
+            nodeAngles[n.id] = angle;
             nodes.push({
                 ...n,
                 x: Math.cos(angle) * radius,
                 y: Math.sin(angle) * radius,
                 vx: 0, vy: 0,
-                ring: r,
+                ring: ringR,
             });
         });
     }
@@ -155,7 +233,7 @@ function initGraph(data) {
     camScale = 1;
 }
 
-// --- 力模拟（径向约束优先）---
+// --- 力模拟（径向约束 + 强链接聚合）---
 function createSimulation(nodes, links) {
     const nodeMap = {};
     nodes.forEach(n => { nodeMap[n.id] = n; });
@@ -172,32 +250,26 @@ function createSimulation(nodes, links) {
         if (alpha < 0.003) { simRunning = false; return; }
         alpha *= (1 - alphaDecay);
 
-        // === 第 1 步：径向约束（最强力，维持圈层结构）===
+        // === 第 1 步：径向约束（维持圈层结构）===
         for (const n of nodes) {
             const targetR = n.ring;
             const dist = Math.sqrt(n.x * n.x + n.y * n.y) || 0.1;
-
-            {
-                // 想法/实体类：强力拉向环上
-                const diff = dist - targetR;
-                // 径向方向的单位向量
-                const ux = n.x / dist;
-                const uy = n.y / dist;
-                // 强约束：将节点拉回到环上
-                n.vx = (n.vx||0) - ux * diff * 0.15;
-                n.vy = (n.vy||0) - uy * diff * 0.15;
-            }
+            const diff = dist - targetR;
+            const ux = n.x / dist;
+            const uy = n.y / dist;
+            n.vx = (n.vx||0) - ux * diff * 0.15;
+            n.vy = (n.vy||0) - uy * diff * 0.15;
         }
 
-        // === 第 2 步：同圈角度排斥（让同一环上的节点均匀分布）===
+        // === 第 2 步：同圈角度排斥（均匀分布）===
         for (let i = 0; i < nodes.length; i++) {
-            if (nodes[i].ring === 0) continue; // 中心节点用普通排斥
+            if (nodes[i].ring === 0) continue;
             for (let j = i + 1; j < nodes.length; j++) {
-                if (nodes[j].ring !== nodes[i].ring) continue; // 只处理同圈
+                if (nodes[j].ring !== nodes[i].ring) continue;
                 const dx = nodes[j].x - nodes[i].x;
                 const dy = nodes[j].y - nodes[i].y;
                 const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
-                const minDist = 25; // 同圈最小间距
+                const minDist = 25;
                 if (d < minDist) {
                     const f = (minDist - d) / d * 0.5;
                     nodes[i].vx -= dx * f;
@@ -208,7 +280,7 @@ function createSimulation(nodes, links) {
             }
         }
 
-        // === 第 3 步：全局排斥（防止不同圈层的节点重叠）===
+        // === 第 3 步：全局排斥（防重叠）===
         for (let i = 0; i < nodes.length; i++) {
             for (let j = i + 1; j < nodes.length; j++) {
                 const dx = nodes[j].x - nodes[i].x;
@@ -217,14 +289,12 @@ function createSimulation(nodes, links) {
                 const d = Math.sqrt(d2) || 0.1;
                 const minD = 12;
                 if (d < minD) {
-                    // 太近了，直接推开
                     const f = (minD - d) / d * 0.3;
                     nodes[i].vx -= dx * f;
                     nodes[i].vy -= dy * f;
                     nodes[j].vx += dx * f;
                     nodes[j].vy += dy * f;
                 } else {
-                    // 远距排斥（较弱）
                     const f = -40 * alpha / d2;
                     nodes[i].vx += (dx/d) * f;
                     nodes[i].vy += (dy/d) * f;
@@ -234,7 +304,7 @@ function createSimulation(nodes, links) {
             }
         }
 
-        // === 第 4 步：链接力（只影响角度方向，不破坏圈层）===
+        // === 第 4 步：链接力（加强版 — 让相关节点靠近）===
         for (const l of resolvedLinks) {
             const s = l.source, t = l.target;
             const dx = t.x - s.x;
@@ -242,27 +312,20 @@ function createSimulation(nodes, links) {
             const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
 
             if (s.ring === t.ring && s.ring > 0) {
-                // 同圈：沿圆弧方向拉近（角度吸引）
-                const sDist = Math.sqrt(s.x*s.x + s.y*s.y) || 0.1;
-                const tDist = Math.sqrt(t.x*t.x + t.y*t.y) || 0.1;
-                // 切线方向的角度差
+                // 同圈：强力沿弧线拉近（比原来强 2.5 倍）
                 const sAngle = Math.atan2(s.y, s.x);
                 const tAngle = Math.atan2(t.y, t.x);
                 let angleDiff = tAngle - sAngle;
-                // 归一化到 [-PI, PI]
                 while (angleDiff > Math.PI) angleDiff -= 2*Math.PI;
                 while (angleDiff < -Math.PI) angleDiff += 2*Math.PI;
-                // 沿切线方向施力
-                const f = angleDiff * 0.8 * alpha;
-                // s 的切线方向
+                const f = angleDiff * 2.0 * alpha;
                 s.vx += (-Math.sin(sAngle)) * f;
                 s.vy += (Math.cos(sAngle)) * f;
-                // t 反方向
                 t.vx -= (-Math.sin(tAngle)) * f;
                 t.vy -= (Math.cos(tAngle)) * f;
             } else {
-                // 跨圈：很弱的拉力（不破坏圈层，只是微微靠近）
-                const f = (d - 80) * 0.005 * alpha;
+                // 跨圈：中等拉力（让相关节点径向对齐）
+                const f = (d - 60) * 0.02 * alpha;
                 s.vx += (dx/d) * f;
                 s.vy += (dy/d) * f;
                 t.vx -= (dx/d) * f;
@@ -308,10 +371,9 @@ function draw() {
     // 画线
     ctx.strokeStyle = linkColor;
     ctx.lineWidth = 0.5 / camScale;
-    const resolvedLinks = links;
     const nodeMap = {};
     nodes.forEach(n => { nodeMap[n.id] = n; });
-    for (const l of resolvedLinks) {
+    for (const l of links) {
         const s = typeof l.source === 'object' ? l.source : nodeMap[l.source];
         const t = typeof l.target === 'object' ? l.target : nodeMap[l.target];
         if (!s || !t) continue;

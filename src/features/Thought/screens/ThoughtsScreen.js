@@ -18,14 +18,14 @@ import {
   Animated,
   Keyboard,
   InteractionManager,
-  RefreshControl,
+
   ActionSheetIOS,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from "@expo/vector-icons";
 import {
-  PinchGestureHandler,
-  State,
+
   Swipeable,
   ScrollView as GHScrollView,
   RectButton,
@@ -35,6 +35,8 @@ import PagerView from "react-native-pager-view";
 import { useFocusEffect } from "@react-navigation/native";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
+import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
+import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import {
   getDiaries,
   insertDiary,
@@ -79,10 +81,18 @@ import {
   createThoughtPile,
   updateThoughtsParent,
   toggleThoughtPin,
+  upgradePileToBook,
+  downgradeBookToPile,
+  reorderBookThoughts,
+  addChapterToBook,
+  getLinkedPlansForThought,
 } from "@shared/database";
 import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
 import ThoughtCard from "../components/ThoughtCard";
 import ThoughtsModals from "../components/ThoughtsModals";
+import BatchOpsMenu from "../components/BatchOpsMenu";
+import PileMenuButton from "../components/PileMenuButton";
+import PilePlanPickerModal from "../components/PilePlanPickerModal";
 import DiaryItem from "@shared/components/shared/DiaryItem";
 import TaskItem from "@shared/components/shared/TaskItem";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
@@ -103,28 +113,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import styles, { DEFAULT_COLORS, SHADOW } from "./ThoughtsScreen.styles";
+import { getProjectHabits } from "@shared/utils/planHelpers";
 
 const { width, height } = Dimensions.get("window");
 
 // --- Minimalist Project Card ---
 
-// Helper to get all descendant habits (recursive)
-const getProjectHabits = (projectId, allPlans) => {
-  if (!projectId) return [];
-  const descendants = [];
-  const queue = [projectId];
-  while (queue.length > 0) {
-    const pid = queue.shift();
-    const children = allPlans.filter(
-      (p) => p.type === "habit" && p.parent_id === pid,
-    ); // type check strictly?
-    children.forEach((c) => {
-      descendants.push(c);
-      queue.push(c.id);
-    });
-  }
-  return descendants;
-};
+// getProjectHabits → @shared/utils/planHelpers
 
 
 export default function ThoughtsScreen({ navigation, route }) {
@@ -189,28 +184,12 @@ export default function ThoughtsScreen({ navigation, route }) {
     expandedCategories, setExpandedCategories,
     toggleCategory, toggleItemSelection, confirmMentions,
   } = mentionPicker;
-  const [refreshing, setRefreshing] = useState(false);
 
   // Selection Mode State
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
   const [searchVisible, setSearchVisible] = useState(false);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([
-        loadDiaries(),
-        loadThoughts(),
-        loadCategoryTree(),
-        scheduleData?.onRefresh?.(),
-      ]);
-    } catch (e) {
-      console.error("Refresh failed", e);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadDiaries, loadThoughts, scheduleData?.onRefresh, loadCategoryTree]);
   // Active Link State for Editor
   const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
@@ -232,16 +211,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [targetDate, setTargetDate] = useState(null);
   const [upgradeSourceHabit, setUpgradeSourceHabit] = useState(null); // Upgrade Action support
 
-  // Timeline Scroll Control
-  const [isTimelineScrollEnabled, setIsTimelineScrollEnabled] = useState(true);
-  const timelineScrollViewRef = useRef(null);
-  const scrollOffsetRef = useRef(0);
-  const baseScaleRef = useRef(50); // 初始 dayWidth
-  const baseFocalXRef = useRef(0);
-  const baseScrollXRef = useRef(0); // Scroll position at start of pinch
-  const targetScrollXRef = useRef(null); // Pending scroll target
-  const pendingDayWidthRef = useRef(50); // 拖拽中的宽度（避免状态更新导致抖动）
-  const isPinchingRef = useRef(false); // 是否正在缩放
+
   const [planStartDate, setPlanStartDate] = useState(""); // YYYY-MM-DD
   const [planEndDate, setPlanEndDate] = useState(""); // YYYY-MM-DD
 
@@ -252,6 +222,10 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [isParentContextPickerVisible, setIsParentContextPickerVisible] =
     useState(false); // Link Project to Goal
+
+  // Pile linked plans
+  const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
+  const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
 
   // Graph View State
@@ -287,8 +261,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [editMilestoneData, setEditMilestoneData] = useState(null);
 
   const [planContent, setPlanContent] = useState("");
-  // Timeline Zoom State
-  const [dayWidth, setDayWidth] = useState(50); // pixels per day, adjustable for zoom
+
 
   // Schedule Data Hook
   // 当打卡需要量化输入时，打开详情弹窗让用户填写
@@ -326,81 +299,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [milestoneInput, setMilestoneInput] = useState("");
   const inputRef = useRef(null);
 
-  // Sync Zoom Scroll - 每次 dayWidth 变化时执行
-  useEffect(() => {
-    if (targetScrollXRef.current !== null && timelineScrollViewRef.current) {
-      timelineScrollViewRef.current.scrollTo({
-        x: targetScrollXRef.current,
-        animated: false,
-      });
-      // 缩放过程中不清除 targetScrollXRef，让最终位置生效
-      if (!isPinchingRef.current) {
-        targetScrollXRef.current = null;
-      }
-    }
-  }, [dayWidth]);
 
-  // 初始化时滚动到"今天"居中位置
-  const hasScrolledToTodayRef = useRef(false);
-  useEffect(() => {
-    // 只在首次渲染后执行一次
-    if (!hasScrolledToTodayRef.current && timelineScrollViewRef.current) {
-      // 今天在时间轴中的索引是 60（时间轴 = 60 天前 + 今天 + 29 天后）
-      // 居中需要减去屏幕宽度的一半
-      const screenWidth = Dimensions.get("window").width;
-      const todayOffset = 60 * dayWidth - screenWidth / 2 + dayWidth / 2;
-      setTimeout(() => {
-        if (timelineScrollViewRef.current) {
-          timelineScrollViewRef.current.scrollTo({
-            x: Math.max(0, todayOffset),
-            animated: false,
-          });
-          scrollOffsetRef.current = Math.max(0, todayOffset);
-          hasScrolledToTodayRef.current = true;
-        }
-      }, 100); // 等待布局完成
-    }
-  }, [dayWidth]);
-
-  // Pinch Gesture Handlers
-  const onPinchHandlerStateChange = useCallback(
-    (event) => {
-      if (event.nativeEvent.state === State.BEGAN) {
-        setIsTimelineScrollEnabled(false);
-        isPinchingRef.current = true;
-        baseScaleRef.current = dayWidth;
-        baseFocalXRef.current = event.nativeEvent.focalX;
-        baseScrollXRef.current = scrollOffsetRef.current;
-      } else if (event.nativeEvent.oldState === State.ACTIVE) {
-        isPinchingRef.current = false;
-        setIsTimelineScrollEnabled(true);
-      }
-    },
-    [dayWidth],
-  );
-
-  const onPinchGestureEvent = useCallback((event) => {
-    if (event.nativeEvent.state === State.ACTIVE && isPinchingRef.current) {
-      const scale = event.nativeEvent.scale;
-      let newWidth = baseScaleRef.current * scale;
-
-      // Clamp width
-      if (newWidth < 20) newWidth = 20;
-      if (newWidth > 150) newWidth = 150;
-
-      // Calculate scroll correction
-      // We want the time point under the focal point to remain stationary
-      // (baseScrollX + baseFocalX) / baseWidth = (newScrollX + focalX) / newWidth
-      // Simplified: keep focal point relative to content constant-ish
-      // Using baseFocalX for stability during pinch
-      const timePoint =
-        (baseScrollXRef.current + baseFocalXRef.current) / baseScaleRef.current;
-      const newScrollX = timePoint * newWidth - baseFocalXRef.current;
-
-      targetScrollXRef.current = Math.max(0, newScrollX);
-      setDayWidth(newWidth);
-    }
-  }, []);
 
   // ... existing loadDiaries ...
 
@@ -556,37 +455,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   };
 
   const handleAddThought = () => {
-    const pile = route.params?.pile;
-    if (pile) {
-      // Inside a pile: create thought inline via prompt
-      Alert.prompt(
-        "新想法",
-        null,
-        [
-          { text: "取消", style: "cancel" },
-          {
-            text: "创建",
-            onPress: async (text) => {
-              if (!text || !text.trim()) return;
-              const dateStr = new Date().toISOString().split("T")[0];
-              await insertThought(
-                text.trim(),
-                "",
-                dateStr,
-                [],
-                "seed",
-                "thought",
-                pile.id, // parent_id = pile
-              );
-              loadThoughts();
-            },
-          },
-        ],
-        "plain-text",
-      );
-      return;
-    }
-    // Root level: navigate to BioDetail for full editor
+    // Unified: always navigate to BioDetail rich editor
     navigation.navigate("BioDetail", {
       bioItem: null,
       onSave: async (newItem) => {
@@ -663,472 +532,71 @@ export default function ThoughtsScreen({ navigation, route }) {
   // toggleCategory, toggleItemSelection, confirmMentions
   // → 已提取到 useThoughtInput hook
 
-  const handleSubmit = async () => {
-    // Allow saving if content is empty but it's a migration/title update (for Thoughts)
-    // Adjust check: need at least Title OR Content OR Image
-    if (!diaryTitle && !inputText.trim() && selectedImages.length === 0) return;
+  // handleSubmit → useSubmitHandler hook
+  const { handleSubmit } = useSubmitHandler({
+    thoughts,
+    inputText,
+    diaryTitle,
+    selectedImages,
+    pendingMentionIds,
+    currentLinkedNodes,
+    editingDiaryId,
+    currentTab: "thought",
+    creationDate,
+    parentId: route.params?.pile ? route.params.pile.id : null,
+    setThoughts,
+    setSelectedThought,
+    setDiaryTitle,
+    setInputText,
+    setSelectedImages,
+    setPendingMentionIds,
+    setEditingDiaryId,
+    setIsAddModalVisible,
+    loadThoughts,
+  });
 
-    // Check for duplicate Title if creating a Thought (AND NOT Editing)
-    if (currentTab === "thought" && !editingDiaryId) {
-      const distinctTitle = diaryTitle ? diaryTitle.trim() : "";
-      const existingThought = thoughts.find((t) => t.title === distinctTitle);
-
-      if (existingThought) {
-        // If exists, redirect user flow
-        setSelectedThought(existingThought);
-        // setPendingThoughtContent(inputText); // Carry over the content - REMOVED
-        // setIsThoughtDetailVisible(true); // REMOVED
-
-        // Clear input
-        setDiaryTitle("");
-        setInputText("");
-        setSelectedImages([]);
-        setIsAddModalVisible(false);
-        return;
-      }
-    }
-
-    const pattern = /@([^\s]+)/g;
-    const matches = [...inputText.matchAll(pattern)];
-
-    // Track for feedback
-    const feedbackThoughts = [];
-    const feedbackItems = [];
-
-    // We use a Map to track {id, type} for links
-    // Initialize with manually selected nodes from Autocomplete
-    // Initialize with manually selected nodes from Autocomplete
-    const mentionsToLink = new Map();
-
-    // FIX: Do NOT pre-fill from currentLinkedNodes history.
-    // We solely rely on scanning the inputText (below) to determine what remains.
-    // This ensures deleted @tags are removed from the link list.
-    /*
-            currentLinkedNodes.current.forEach(str => {
-                const [id, type] = str.split(':');
-                mentionsToLink.set(id, { id, type });
-            });
-            */
-
-    // Also track IDs for Diary Mentions (Items only currently support this table, but we can extend)
-    const finalMentionIds = new Set(pendingMentionIds);
-
-    if (matches.length > 0) {
-      for (const m of matches) {
-        let raw = m[1];
-        // Strip common punctuation (CN/EN) from end
-        const title = raw.replace(/[.,;!?，。；！？]+$/, "");
-        if (!title) continue;
-
-        // 1. Search for potential items (fuzzy match)
-        const itemRes = await searchItems(title);
-
-        // 2. Check strict text match against candidates
-        const candidates = itemRes.sort(
-          (a, b) => b.title.length - a.title.length,
+  const handleAddVision = () => {
+    Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
+      if (text && text.trim()) {
+        const newPlan = await insertPlan(
+          "goal",
+          text.trim(),
+          "",
+          new Date().toISOString().split("T")[0],
+          null, null, 0, "pure", null, null, null,
         );
-        let bestMatchItem = null;
-
-        for (const candidate of candidates) {
-          if (title.toLowerCase() === candidate.title.toLowerCase()) {
-            bestMatchItem = candidate;
-            break;
-          }
-        }
-
-        if (bestMatchItem) {
-
-          finalMentionIds.add(bestMatchItem.id);
-          mentionsToLink.set(bestMatchItem.id, {
-            id: bestMatchItem.id,
-            type: "item",
-          });
-          feedbackItems.push(bestMatchItem.title);
-        } else {
-          // 3. Check for Plans (Goals/Projects/Actions)
-          // We need to fetch Plans or use a cached list if available.
-          // Assuming 'plans' state is available in MemoryScreen or we fetch logic.
-          // Let's implement a quick fetch for safety or use `plans` if in scope.
-          // `plans` is imported from database? No, it's state in MemoryScreen (line 39)?
-
-          // Direct DB search for robust matching
-          const matchedPlan = await (async () => {
-            // Simple scan of cached plans if available, or fetch
-            const allPlans = await getAllPlans(); // Need to ensure this is imported
-            return allPlans.find(
-              (p) => p.title.toLowerCase() === title.toLowerCase(),
-            );
-          })();
-
-          if (matchedPlan) {
-            mentionsToLink.set(matchedPlan.id, {
-              id: matchedPlan.id,
-              type: "plan",
-            }); // Generic 'plan' or specific
-            feedbackThoughts.push(`${matchedPlan.title} (${matchedPlan.type})`);
-          } else {
-            // 4. Default to Thought Node
-            const node = await getOrCreateNode(title, "thought"); // CORRECT: default to 'thought'
-            if (node) {
-              finalMentionIds.add(node.id);
-              mentionsToLink.set(node.id, { id: node.id, type: "thought" });
-              feedbackThoughts.push(title);
-            }
-          }
-        }
-      }
-    }
-
-    // 4. Ensure all Item links (from Manual Selection or Graph Links) are included in Diary Mentions
-    // FILTER: Only keep mentions that are ACTUALLY in the text (Sync Delete)
-    const finalMentionsToLink = new Map();
-
-    // Helper to check if title exists in text
-    const textHasTitle = (t) => {
-      // Simple check: @Title or just Title?
-      // Usually search for @Title.
-      // Should match logic in regex loop above.
-      return inputText.includes(`@${t}`);
-    };
-
-    // First, add matches found in text loop above (most accurate)
-    for (const [id, linkData] of mentionsToLink.entries()) {
-      // We need to know the TITLE to verify presence if it came from currentLinkedNodes
-      // But currentLinkedNodes only stores id:type.
-      // However, the loop ABOVE (lines 827-862) repopulates mentionsToLink based on text matches.
-      // The problem is lines 818-821 pre-filled mentionsToLink from currentLinkedNodes (history).
-      // We should ONLY keep them if they are re-confirmed by the text scan, OR if we can verify their title is in text.
-      // Text Scan (827-862) adds found items to mentionsToLink.
-      // BUT it relies on searchItems(title).
-      // STRATEGY:
-      // 1. CLEAR mentionsToLink at start.
-      // 2. Use currentLinkedNodes ONLY as a hint/cache for checking types, not as source of truth.
-      // 3. Actually, the text loop (lines 827) is the source of truth for "What is currently mentioned".
-      // Pivot: Let's refactor lines 816-821.
-    }
-
-    // RE-IMPLEMENTATION OF START OF FUNCTION (Conceptually):
-    // Don't init mentionsToLink from history blindly.
-    // Iterate text matches.
-    // For each match (title), check if we have a known ID in currentLinkedNodes (reverse lookup?) or search DB.
-
-    // Since I can't easily change the whole function structure in one go without big risk,
-    // I will add a filter here.
-
-    // But I don't have titles for the IDs in mentionsToLink if they came from 818.
-    // Wait, currentLinkedNodes is strict ID.
-
-    // Let's rely on the text loop (matches).
-    // If I deleted the pre-fill, mentions would be rebuilt from text.
-    // This solves "Zombie Links".
-    // Risk: Fuzzy match might be wrong if title is ambiguous.
-    // But `searchItems` + `exact match` (lines 841) is robust.
-
-    // Let's TRY commenting out the pre-fill.
-    // This forces the system to re-parse text and find matches, ensuring WYSIWYG.
-
-    /*
-            currentLinkedNodes.current.forEach(str => {
-                 const [id, type] = str.split(':');
-                 mentionsToLink.set(id, { id, type });
-            });
-            */
-
-    // Wait, if I created a NEW Node "Graph" (ID: 123), and text is "@Graph".
-    // Loop runs, searches "Graph". Finds Node 123? Yes, searchNodes/getOrCreateNode handles it.
-
-    // So relying on text scan is safer for sync.
-
-    // Let's clear the mentionsToLink source.
-    mentionsToLink.clear();
-
-    // But wait, the loop (827) populates it?
-    // Yes. `if (bestMatchItem) mentionsToLink.set(...)`
-
-    // So I just need to remove the initial population from 818-821.
-
-    // However, `mentionsToLink` variable is declared as `const` at 816.
-    // I can't redeclare or clear if it's not let? It is `const map`. `clear()` is fine.
-
-    // I will replace the block 865-871 to instead finalize the ids.
-
-    for (const [id, linkData] of mentionsToLink.entries()) {
-      if (linkData.type === "item") {
-        finalMentionIds.add(id);
-      }
-    }
-
-    const validIds = Array.from(finalMentionIds);
-
-
-    // Feedback Alert
-    if (feedbackThoughts.length > 0 || feedbackItems.length > 0) {
-      const msg = [
-        feedbackThoughts.length
-          ? `🌱 新增/关联想法: ${feedbackThoughts.join(", ")}`
-          : "",
-        feedbackItems.length ? `📦 关联实体: ${feedbackItems.join(", ")}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      // Small delay to ensure modal close animation doesn't conflict?
-      // Or just alert.
-
-      const allNodes = await getAllNodes();
-      setTimeout(() => {
-        Alert.alert(
-          "关联成功",
-          msg + `\n\n(Debug: DB Total Thoughts: ${allNodes.length})`,
-        );
-      }, 500);
-    }
-
-    // ... (rest of handleSubmit)
-
-    // UNIFIED THOUGHT SUBMISSION (No Diaries, just Thoughts with Time)
-
-    const dateStr = creationDate || new Date().toISOString().split("T")[0];
-
-    if (editingDiaryId) {
-      // UPDATE Existing Thought
-
-      await updateThought(
-        editingDiaryId,
-        diaryTitle,
-        inputText,
-        dateStr,
-        selectedImages,
-      );
-
-      // Optimistic Update
-      setThoughts((prev) =>
-        prev.map((t) =>
-          t.id === editingDiaryId
-            ? {
-              ...t,
-              title: diaryTitle,
-              content: inputText,
-              date: dateStr,
-              images: JSON.stringify(selectedImages),
-              updated_at: Date.now(),
-            }
-            : t,
-        ),
-      );
-      setEditingDiaryId(null);
-    } else {
-      // CREATE New Thought
-
-      // insertThought(title, content, date, images, status, type, parentId)
-      const parentId = route.params?.pile ? route.params.pile.id : null;
-      const newThought = await insertThought(
-        diaryTitle || "无题",
-        inputText,
-        dateStr,
-        selectedImages,
-        "seed",
-        "thought",
-        parentId,
-      );
-
-      // Create Links
-      for (const target of mentionsToLink.values()) {
-        await createLink(newThought.id, "thought", target.id, target.type);
-      }
-
-      // Optimistic Update
-      setThoughts((prev) => [
-        {
-          id: newThought.id,
-          title: newThought.title,
-          content: newThought.content,
-          date: newThought.date,
-          images: JSON.stringify(newThought.images),
-          created_at: Date.now(),
-          updated_at: Date.now(),
-          type: "thought",
-        },
-        ...prev,
-      ]);
-    }
-
-    setDiaryTitle("");
-    setInputText("");
-    setSelectedImages([]);
-    setPendingMentionIds(new Set());
-    currentLinkedNodes.current.clear();
-    setIsAddModalVisible(false);
-
-    // Background Refresh
-    loadThoughts();
-  };
-
-  const handleMentionClick = async (itemTitle, potentialMentions = []) => {
-    // Priority 1: Check Item (Physical)
-    const searchRes = await searchItems(itemTitle);
-    const exactItem = searchRes.find((i) => i.title === itemTitle);
-
-    if (exactItem) {
-      // It is an item -> Go to Item Detail
-      const fullItem = await getItem(exactItem.id);
-      if (fullItem) {
-        if (isAddModalVisible) setIsAddModalVisible(false);
-        setTimeout(
-          () => navigation.navigate("AddItem", { item: fullItem }),
-          300,
-        );
-        return;
-      }
-    }
-
-    // Priority 2: Check Diary with this Title
-    // Note: thoughts might contain it too, but we treat it as diary as per user request
-    const exactDiary = diaries.find((d) => d.title === itemTitle);
-    if (exactDiary) {
-      // It is a Diary -> Open Diary Modal (View/Edit)
-      if (isAddModalVisible) setIsAddModalVisible(false);
-      setTimeout(() => {
-        startEditing(exactDiary);
-      }, 300);
-      return;
-    }
-
-    // Priority 3: Check Thought (Legacy)
-    const exactThought = thoughts.find((t) => t.title === itemTitle);
-    if (exactThought) {
-      // Treat as Diary (since user said "Node is a Diary")
-      if (isAddModalVisible) setIsAddModalVisible(false);
-      setTimeout(() => {
-        // We reuse startEditing but map thought fields
-        startEditing({
-          id: exactThought.id,
-          title: exactThought.title,
-          content: exactThought.content,
-          images: [],
-          type: "thought", // Track origin
-          updated_at: exactThought.updated_at,
-        });
-      }, 300);
-      return;
-    }
-
-    // Priority 4: Create Prompt?
-    Alert.alert("没有找到", `是否创建名为"${itemTitle}"的日记?`, [
-      { text: "取消", style: "cancel" },
-      {
-        text: "创建",
-        onPress: () => {
-          if (isAddModalVisible) setIsAddModalVisible(false);
-          setTimeout(() => {
-            setDiaryTitle(itemTitle);
-            setInputText("");
-            setSelectedImages([]);
-            setEditingDiaryId(null);
-            setModalBacklinks([]); // New, no backlinks
-            setIsAddModalVisible(true);
-          }, 300);
-        },
-      },
-    ]);
-  };
-
-  // --- Navigation Handler ---
-  const handleOpenPlanDetail = (plan, type) => {
-    const targetType = type || (plan ? plan.type : null);
-
-
-    // DEBUG: Temporary Alert to confirm touch works
-    // Alert.alert('Debug', `Opening ${targetType}: ${plan?.title}`);
-
-    if (targetType === "goal") {
-      if (plan) {
-        setSelectedPlan(plan);
-        setIsVisionDetailVisible(true);
-      } else {
-        handleAddVision();
-      }
-    } else if (targetType === "project") {
-      if (plan) {
-        setSelectedProject(plan);
-      } else {
-        handleAddStandaloneProject();
-      }
-    } else if (targetType === "habit") {
-      setSelectedPlan(plan);
-      setIsHabitDetailVisible(true);
-    } else if (targetType === "stage") {
-      // 阶段 -> 找到父级目标 -> 打开目标详情
-      const stage = plan; // In this context plan is stage node
-      if (stage && stage.parent_id) {
-        // We need to fetch the goal. Since we are in MemoryScreen, we might need to find it from 'plans'
-        const goal = plans.find((p) => p.id === stage.parent_id);
-        if (goal) {
-          setSelectedPlan(goal);
+        await loadPlans();
+        if (newPlan) {
+          setSelectedPlan(newPlan);
           setIsVisionDetailVisible(true);
-        } else {
-          getPlanById(stage.parent_id).then((g) => {
-            if (g) {
-              setSelectedPlan(g);
-              setIsVisionDetailVisible(true);
-            }
-          });
         }
       }
-    } else {
-      setSelectedPlan(plan);
-      setIsPlanDetailVisible(true);
-    }
-  };
-
-  const handleOpenStageDetail = (stage) => {
-    // Close modals
-    setIsVisionDetailVisible(false);
-
-    // Map Stage to "Unified Thought" format
-    const stageAsBioItem = {
-      id: stage.id,
-      title: stage.title,
-      content: stage.description,
-      date: stage.start_date || new Date().toISOString().split("T")[0],
-      images: [], // Can be populated if stage has images in future
-      type: "stage",
-    };
-
-    // Try to parse images if they exist in stage object (after DB update)
-    if (stage.images) {
-      try {
-        stageAsBioItem.images =
-          typeof stage.images === "string"
-            ? JSON.parse(stage.images)
-            : stage.images;
-      } catch (e) {
-        stageAsBioItem.images = [];
-      }
-    }
-
-    navigation.navigate("BioDetail", {
-      bioItem: stageAsBioItem,
-      onSave: async (updatedItem) => {
-        // Determine end date (keep existing if possible, or null)
-        // Note: BioDetail doesn't edit EndDate, so we preserve stage.end_date
-        await updateStage(
-          stage.id,
-          updatedItem.title,
-          updatedItem.content,
-          updatedItem.date,
-          stage.end_date, // Preserve end date
-          updatedItem.images || [],
-        );
-        // 同步 @提及 → 关系图谱链接
-        await syncMentionLinks(stage.id, "stage", updatedItem.content || "");
-        loadPlans(); // Refresh data on return
-      },
-      onDelete: async (id) => {
-        // Stage deletion logic if needed, or disable deleting from here
-        Alert.alert("提示", "请在长期目标详情页删除阶段");
-      },
     });
   };
+
+  // handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail → usePlanNavigation hook
+  const { handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail } = usePlanNavigation({
+    navigation,
+    plans,
+    thoughts,
+    diaries,
+    setSelectedPlan,
+    setSelectedProject,
+    setIsVisionDetailVisible,
+    setIsHabitDetailVisible,
+    setIsPlanDetailVisible,
+    handleAddVision,
+    handleAddStandaloneProject,
+    loadPlans,
+    isAddModalVisible,
+    setIsAddModalVisible,
+    startEditing,
+    setDiaryTitle,
+    setInputText,
+    setSelectedImages,
+    setEditingDiaryId,
+    setModalBacklinks,
+  });
 
   const renderTree = (nodes, level = 0) => {
     if (!nodes) return null;
@@ -1232,6 +700,18 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   const currentPile = route.params?.pile;
 
+  // 加载堆/册关联的项目/目标
+  const loadPileLinkedPlans = useCallback(async () => {
+    if (currentPile?.id) {
+      const linked = await getLinkedPlansForThought(currentPile.id);
+      setPileLinkedPlans(linked || []);
+    } else {
+      setPileLinkedPlans([]);
+    }
+  }, [currentPile?.id]);
+
+  useEffect(() => { loadPileLinkedPlans(); }, [loadPileLinkedPlans]);
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'transparent' }}>
       {/* 壁纸渐变层 */}
@@ -1294,8 +774,39 @@ export default function ThoughtsScreen({ navigation, route }) {
               }}
               numberOfLines={1}
             >
-              {currentPile ? currentPile.title : "想法"}
+              {currentPile ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title : "想法"}
             </Text>
+            {/* 堆/册关联的项目/目标 */}
+            {currentPile && pileLinkedPlans.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginLeft: 8, gap: 4 }}>
+                {pileLinkedPlans.map(p => {
+                  const icon = p.type === 'goal' ? '🎯' : '📋';
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      onLongPress={() => {
+                        Alert.alert('取消关联', `取消与「${p.title}」的关联？`, [
+                          { text: '取消', style: 'cancel' },
+                          {
+                            text: '确定', style: 'destructive', onPress: async () => {
+                              await deleteLink(currentPile.id, String(p.id), 'plan');
+                              loadPileLinkedPlans();
+                            }
+                          },
+                        ]);
+                      }}
+                      style={{
+                        flexDirection: 'row', alignItems: 'center',
+                        paddingHorizontal: 8, paddingVertical: 3,
+                        backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 10,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: '#666' }}>{icon} {p.title}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           {/* View Switcher and Add Button */}
@@ -1429,114 +940,38 @@ export default function ThoughtsScreen({ navigation, route }) {
                   />
                 </TouchableOpacity>
 
-                {isBatchMenuVisible &&
-                  (() => {
-                    // Check if all selected items are already pinned
-                    const selectedItems = Array.from(selectedThoughtIds)
-                      .map((id) => thoughts.find((t) => t.id === id))
-                      .filter(Boolean);
-                    const isAllPinned =
-                      selectedItems.length > 0 &&
-                      selectedItems.every((t) => t.is_pinned === 1);
-
-                    return (
-                      <View
-                        style={{
-                          position: "absolute",
-                          top: 44, // Directly below the 36px height button
-                          right: 0,
-                          backgroundColor: "#FFF",
-                          borderRadius: 14,
-                          width: 140,
-                          shadowColor: "#000",
-                          shadowOffset: { width: 0, height: 6 },
-                          shadowOpacity: 0.15,
-                          shadowRadius: 10,
-                          elevation: 8,
-                        }}
-                      >
-                        <TouchableOpacity
-                          onPress={() => {
-                            setBatchMenuVisible(false);
-                            handleCreatePile();
-                          }}
-                          style={{
-                            paddingVertical: 12,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: "#F0F0F0",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: COLORS.primaryText,
-                              textAlign: "center",
-                            }}
-                          >
-                            成堆 (Group)
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => {
-                            setBatchMenuVisible(false);
-                            setMoveModalVisible(true);
-                          }}
-                          style={{
-                            paddingVertical: 12,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: "#F0F0F0",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: COLORS.primaryText,
-                              textAlign: "center",
-                            }}
-                          >
-                            移动到...
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => {
-                            handleBatchPin(!isAllPinned);
-                          }}
-                          style={{
-                            paddingVertical: 12,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: "#F0F0F0",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: COLORS.primaryText,
-                              textAlign: "center",
-                            }}
-                          >
-                            {isAllPinned ? "取消置顶" : "置顶"}
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => {
-                            setBatchMenuVisible(false);
-                            handleBatchDelete();
-                          }}
-                          style={{ paddingVertical: 12 }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 16,
-                              color: COLORS.delete,
-                              textAlign: "center",
-                            }}
-                          >
-                            删除
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
+                <BatchOpsMenu
+                  isBatchMenuVisible={isBatchMenuVisible}
+                  setBatchMenuVisible={setBatchMenuVisible}
+                  selectedThoughtIds={selectedThoughtIds}
+                  thoughts={thoughts}
+                  COLORS={COLORS}
+                  onCreatePile={handleCreatePile}
+                  onCreateBook={() => {
+                    Alert.prompt(
+                      '新建册', '请输入册名称',
+                      [{ text: '取消', style: 'cancel' },
+                      {
+                        text: '创建', onPress: async (text) => {
+                          if (!text || !text.trim()) return;
+                          const validName = text.trim();
+                          const pileId = await createThoughtPile(validName);
+                          const idsToMove = Array.from(selectedThoughtIds);
+                          await updateThoughtsParent(idsToMove, pileId);
+                          await upgradePileToBook(pileId);
+                          setIsSelectionMode(false);
+                          setSelectedThoughtIds(new Set());
+                          loadThoughts();
+                          Alert.alert('已创建', `成功将 ${idsToMove.length} 个想法整理为册「${validName}」`);
+                        }
+                      }
+                      ], 'plain-text'
                     );
-                  })()}
+                  }}
+                  onMoveToModal={() => setMoveModalVisible(true)}
+                  onBatchPin={handleBatchPin}
+                  onBatchDelete={handleBatchDelete}
+                />
               </View>
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -1566,6 +1001,18 @@ export default function ThoughtsScreen({ navigation, route }) {
                       style={{ marginLeft: 1, marginBottom: 1 }}
                     />
                   </TouchableOpacity>
+                )}
+                {/* ••• Menu Button for Pile/Book */}
+                {!isSelectionMode && (
+                  <PileMenuButton
+                    currentPile={currentPile}
+                    navigation={navigation}
+                    updateThought={updateThought}
+                    upgradePileToBook={upgradePileToBook}
+                    downgradeBookToPile={downgradeBookToPile}
+                    loadThoughts={loadThoughts}
+                    setShowPilePlanPicker={setShowPilePlanPicker}
+                  />
                 )}
                 {/* Add Button */}
                 <TouchableOpacity
@@ -1651,14 +1098,6 @@ export default function ThoughtsScreen({ navigation, route }) {
         ) : (
           <ScrollView
             contentContainerStyle={{ padding: 12, paddingBottom: 100 }}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                colors={[COLORS.accent]}
-                tintColor={COLORS.accent}
-              />
-            }
           >
             <View
               style={{ flexDirection: "row", justifyContent: "space-between" }}
@@ -1714,6 +1153,21 @@ export default function ThoughtsScreen({ navigation, route }) {
         searchVisible={searchVisible}
         setSearchVisible={setSearchVisible}
         renderThoughtOrPile={renderThoughtOrPile}
+      />
+
+      <PilePlanPickerModal
+        visible={showPilePlanPicker}
+        onClose={() => setShowPilePlanPicker(false)}
+        plans={plans}
+        pileLinkedPlans={pileLinkedPlans}
+        currentPileId={currentPile?.id}
+        onLinkPlan={async (p) => {
+          if (currentPile?.id) {
+            await createLink(currentPile.id, 'thought', String(p.id), 'plan');
+            await loadPileLinkedPlans();
+            setShowPilePlanPicker(false);
+          }
+        }}
       />
     </SafeAreaView>
   );
