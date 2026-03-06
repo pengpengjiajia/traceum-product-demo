@@ -16,6 +16,12 @@ export const thoughtRoutes = [
     {
         name: "ThoughtPile",
         component: ThoughtsScreen,
-        options: { title: "想法堆", headerShown: false }
+        options: ({ route }) => ({
+            title: "想法堆",
+            headerShown: false,
+            // pile 有 pilePosition → 禁用默认动画（使用自定义展开）
+            // book 有 bookPosition → 禁用默认动画（使用翻书动画）
+            animation: (route.params?.pilePosition || route.params?.bookPosition) ? 'none' : 'default',
+        })
     }
 ];

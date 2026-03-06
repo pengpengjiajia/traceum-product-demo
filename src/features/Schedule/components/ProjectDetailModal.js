@@ -6,7 +6,7 @@ import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProjec
 import HabitItem from '@shared/components/shared/HabitItem';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { calculateStreak } from '../utils';
+import { calculateStreak } from '../utils/actionHelpers';
 import { BlurView } from 'expo-blur';
 
 const STATUS_MAP = {

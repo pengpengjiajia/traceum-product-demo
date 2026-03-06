@@ -27,9 +27,13 @@ const RecentItemsPanel = ({
         <Animated.View style={{
             overflow: 'hidden',
             maxHeight: recentPanelAnim.interpolate({
-                inputRange: [0, 1], outputRange: [0, 200],
+                inputRange: [0, 200], outputRange: [0, 200],
+                extrapolate: 'clamp',
             }),
-            opacity: recentPanelAnim,
+            opacity: recentPanelAnim.interpolate({
+                inputRange: [0, 60, 200], outputRange: [0, 0.7, 1],
+                extrapolate: 'clamp',
+            }),
             backgroundColor: 'rgba(255,255,255,0.92)',
             borderRadius: 18,
             marginHorizontal: 10,

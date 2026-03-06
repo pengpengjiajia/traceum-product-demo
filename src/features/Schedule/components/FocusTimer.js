@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-    View, Text, Modal, TouchableOpacity,
+    View, Text, Modal, TouchableOpacity, ScrollView,
     Alert, TextInput, Dimensions, SafeAreaView,
     Animated, PanResponder, Platform,
 } from 'react-native';

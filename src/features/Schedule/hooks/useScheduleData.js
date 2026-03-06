@@ -4,9 +4,10 @@ import {
     getPlans, deletePlan, updatePlanStartDate,
     checkInHabit, removeHabitLog, getAllHabitLogs,
     addItemLog, getEntityLinks,
-    getHabitLinkedItems
+    getHabitLinkedItems,
+    saveFocusSession, deleteFocusSessionsByPlanDate,
 } from '@shared/database';
-import { calculateStreak } from '../utils';
+import { calculateStreak } from '../utils/actionHelpers';
 
 // onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象
 export const useScheduleData = (onNeedQuantification) => {
@@ -67,8 +68,9 @@ export const useScheduleData = (onNeedQuantification) => {
         try {
             const isChecked = habitLogs[id]?.has(dateStr);
             if (isChecked) {
-                // 取消打卡 — 直接执行
+                // 取消打卡 — 同时删除对应的 focus_session
                 await removeHabitLog(id, dateStr);
+                await deleteFocusSessionsByPlanDate(id, dateStr);
                 loadHabitLogs();
                 return;
             }
@@ -90,6 +92,24 @@ export const useScheduleData = (onNeedQuantification) => {
 
             // 普通打卡（单位是"次"或无单位）
             await checkInHabit(id, dateStr);
+
+            // 同时记录今日专注：使用行动的计划时长（start_time→end_time）
+            if (plan?.start_time && plan?.end_time) {
+                const [sh, sm] = plan.start_time.split(':').map(Number);
+                const [eh, em] = plan.end_time.split(':').map(Number);
+                const durationMinutes = (eh * 60 + em) - (sh * 60 + sm);
+                if (durationMinutes > 0) {
+                    await saveFocusSession(
+                        id,
+                        durationMinutes * 60, // 秒
+                        null,
+                        'checkin', // 标记为打卡产生
+                        null,
+                        dateStr,
+                    );
+                }
+            }
+
             loadHabitLogs();
         } catch (e) {
             console.error("Check-in failed", e);

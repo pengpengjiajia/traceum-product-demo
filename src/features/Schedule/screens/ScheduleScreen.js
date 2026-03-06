@@ -21,8 +21,8 @@ import {
   InteractionManager,
 
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import {
   PinchGestureHandler,
   State,
@@ -30,11 +30,7 @@ import {
   ScrollView as GHScrollView,
   RectButton,
 } from "react-native-gesture-handler";
-import PagerView from "react-native-pager-view";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SearchOverlay from "@shared/components/ui/SearchOverlay";
-
-import { useFocusEffect } from "@react-navigation/native";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
 import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
@@ -112,8 +108,9 @@ import { BlurView } from 'expo-blur';
 // New Module Imports
 import { useScheduleData } from "../hooks/useScheduleData";
 import ScheduleView from "../ScheduleView";
-import styles, { DEFAULT_COLORS, SHADOW } from './ScheduleScreen.styles';
+import styles, { SHADOW } from './ScheduleScreen.styles';
 import { getProjectHabits } from "@shared/utils/planHelpers";
+import { usePlanActions } from "@shared/hooks/usePlanActions";
 
 const { width, height } = Dimensions.get("window");
 
@@ -123,7 +120,7 @@ const { width, height } = Dimensions.get("window");
 
 export default function ScheduleScreen({ navigation }) {
   const { theme } = useTheme();
-  const { wallpaper } = useWallpaper();
+  const { wallpaper, scheduleWallpaperUri } = useWallpaper();
   const COLORS = theme.colors;
   const insets = useSafeAreaInsets();
 
@@ -133,6 +130,8 @@ export default function ScheduleScreen({ navigation }) {
   const [showActionOverlay, setShowActionOverlay] = useState(false);
   const overlayAnim = useRef(new Animated.Value(0)).current;
   const pagerRef = useRef(null);
+  const pendingTimersRef = useRef([]);  // P0: 收集所有 setTimeout id，unmount 时统一清理
+  useEffect(() => () => pendingTimersRef.current.forEach(clearTimeout), []);
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
   const [modalBacklinks, setModalBacklinks] = useState([]);
@@ -343,7 +342,7 @@ export default function ScheduleScreen({ navigation }) {
       // 居中需要减去屏幕宽度的一半
       const screenWidth = Dimensions.get("window").width;
       const todayOffset = 60 * dayWidth - screenWidth / 2 + dayWidth / 2;
-      setTimeout(() => {
+      const tid = setTimeout(() => {
         if (timelineScrollViewRef.current) {
           timelineScrollViewRef.current.scrollTo({
             x: Math.max(0, todayOffset),
@@ -353,6 +352,7 @@ export default function ScheduleScreen({ navigation }) {
           hasScrolledToTodayRef.current = true;
         }
       }, 100); // 等待布局完成
+      pendingTimersRef.current.push(tid);
     }
   }, [dayWidth]);
 
@@ -463,11 +463,12 @@ export default function ScheduleScreen({ navigation }) {
     setIsHabitDetailVisible(false);
 
     // Brief delay to allow Modals to close cleanly
-    setTimeout(() => {
+    const tid = setTimeout(() => {
       setParentPlanId(parentId);
       setPlanType("habit");
       setIsHabitCreateModalVisible(true);
     }, 300);
+    pendingTimersRef.current.push(tid);
   };
 
   const handleUpgradeHabit = (oldHabit) => {
@@ -478,63 +479,23 @@ export default function ScheduleScreen({ navigation }) {
     setSelectedProject(null);
 
     // 3. Open Create Modal after delay
-    setTimeout(() => {
+    const tid = setTimeout(() => {
       // Fix: Set Parent ID to Old Habit ID (Creating a Chain: Project -> Old -> New)
       setParentPlanId(oldHabit.id);
       setPlanType("habit");
       setIsHabitCreateModalVisible(true);
     }, 300);
+    pendingTimersRef.current.push(tid);
   };
 
-  const handleCreateHabitSubmit = async (
-    title,
-    parentId,
-    startDate,
-    endDate,
-    content,
-    colorType,
-    unitTemplate,
-    freqType,
-    freqValue,
-    linkedItems,
-    startTime,
-    endTime,
-  ) => {
-    const newPlan = await insertPlan(
-      "habit",
-      title,
-      content || "",
-      startDate,
-      endDate,
-      parentId,
-      0,
-      colorType,
-      unitTemplate,
-      freqType,
-      freqValue,
-      startTime || null,
-      endTime || null, // 传入时间参数
-    );
-
-    if (newPlan) {
-      if (linkedItems && linkedItems.length > 0) {
-        for (const item of linkedItems) {
-          await linkHabitToItem(newPlan.id, item.id);
-        }
-      }
-
-      // Upgrade Logic
-      if (upgradeSourceHabit) {
-        // 1. Mark old habit as done/archived
-        await updatePlanStatus(upgradeSourceHabit.id, "done");
-        // 2. Link Old -> New
-        await createLink(upgradeSourceHabit.id, "plan", newPlan.id, "plan");
-        setUpgradeSourceHabit(null);
-      }
-    }
-
-    loadPlans();
-  };
+  // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码）
+  const { handleCreateHabitSubmit } = usePlanActions({
+    goalMilestones: {},
+    loadPlans,
+    loadGoalMilestones: () => { },
+    upgradeSourceHabit,
+    setUpgradeSourceHabit,
+  });
 
   const handleEventTimeUpdate = async (action, newStart, newEnd) => {
 
@@ -736,215 +697,232 @@ export default function ScheduleScreen({ navigation }) {
 
 
 
-const renderTree = (nodes, level = 0) => {
-  if (!nodes) return null;
-  return nodes.map((node) => (
-    <View key={node.id}>
-      <TouchableOpacity
-        style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
-        onPress={() => toggleCategory(node.id)}
-      >
-        <Text style={styles.categoryTitle}>{node.title}</Text>
-        <Ionicons
-          name={
-            expandedCategories.has(node.id)
-              ? "chevron-down"
-              : "chevron-forward"
-          }
-          size={16}
-          color={COLORS.secondaryText}
-        />
-      </TouchableOpacity>
+  const renderTree = (nodes, level = 0) => {
+    if (!nodes) return null;
+    return nodes.map((node) => (
+      <View key={node.id}>
+        <TouchableOpacity
+          style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
+          onPress={() => toggleCategory(node.id)}
+        >
+          <Text style={styles.categoryTitle}>{node.title}</Text>
+          <Ionicons
+            name={
+              expandedCategories.has(node.id)
+                ? "chevron-down"
+                : "chevron-forward"
+            }
+            size={16}
+            color={COLORS.secondaryText}
+          />
+        </TouchableOpacity>
 
-      {expandedCategories.has(node.id) && (
-        <View>
-          {node.items &&
-            node.items.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.itemRow,
-                  { paddingLeft: 30 + level * 15 },
-                  selectedMentionIds.has(item.id) && styles.itemRowSelected,
-                ]}
-                onPress={() => toggleItemSelection(item)}
-              >
-                <View
+        {expandedCategories.has(node.id) && (
+          <View>
+            {node.items &&
+              node.items.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
                   style={[
-                    styles.itemCheck,
-                    selectedMentionIds.has(item.id) &&
-                    styles.itemCheckSelected,
+                    styles.itemRow,
+                    { paddingLeft: 30 + level * 15 },
+                    selectedMentionIds.has(item.id) && styles.itemRowSelected,
                   ]}
+                  onPress={() => toggleItemSelection(item)}
                 >
-                  {selectedMentionIds.has(item.id) && (
-                    <Ionicons name="checkmark" size={14} color="#FFF" />
+                  <View
+                    style={[
+                      styles.itemCheck,
+                      selectedMentionIds.has(item.id) &&
+                      styles.itemCheckSelected,
+                    ]}
+                  >
+                    {selectedMentionIds.has(item.id) && (
+                      <Ionicons name="checkmark" size={14} color="#FFF" />
+                    )}
+                  </View>
+                  {item.image && (
+                    <Image
+                      source={{ uri: item.image }}
+                      style={styles.itemThumb}
+                    />
                   )}
-                </View>
-                {item.image && (
-                  <Image
-                    source={{ uri: item.image }}
-                    style={styles.itemThumb}
-                  />
-                )}
-                <Text style={styles.subCategoryTitle}>{item.title}</Text>
-              </TouchableOpacity>
-            ))}
-          {node.children && renderTree(node.children, level + 1)}
-        </View>
+                  <Text style={styles.subCategoryTitle}>{item.title}</Text>
+                </TouchableOpacity>
+              ))}
+            {node.children && renderTree(node.children, level + 1)}
+          </View>
+        )}
+      </View>
+    ));
+  };
+
+  // Optimized Render Item
+  const renderDiaryItem = useCallback(
+    ({ item, index }) => {
+      return (
+        <DiaryItem
+          item={item}
+          index={index}
+          prevItem={diaries[index - 1]}
+          onEdit={startEditing}
+          onAction={handleAction}
+          onMentionClick={handleMentionClick}
+          onImagePress={setViewingImageUri}
+          expandedCardId={expandedCardId}
+          onExpand={(id) => setExpandedCardId(item.id)}
+          onCollapse={() => setExpandedCardId(null)}
+          onDelete={confirmDelete}
+          COLORS={COLORS}
+          SHADOW={SHADOW}
+        />
+      );
+    },
+    [diaries, expandedCardId, COLORS, SHADOW],
+  );
+
+  // --- 快速创建行动 (Quick Action Creation) ---
+  // 从日历视图长按时触发，time 是 "HH:mm" 格式
+  const handleCreateAction = useCallback((time) => {
+    // 关闭所有可能打开的 Modal
+    setIsVisionDetailVisible(false);
+    setIsPlanDetailVisible(false);
+    setSelectedProject(null);
+    setIsHabitDetailVisible(false);
+
+    // 设置预设时间，然后打开创建 Modal
+    const tid = setTimeout(() => {
+      setCreateInitialTime(time || "09:00");
+      setParentPlanId(null);
+      setPlanType("habit");
+      setIsHabitCreateModalVisible(true);
+    }, 300);
+    pendingTimersRef.current.push(tid);
+  }, []);
+
+  return (
+    <View style={{ flex: 1 }}>
+      {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
+      {scheduleWallpaperUri ? (
+        <>
+          <Image
+            source={{ uri: scheduleWallpaperUri }}
+            style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
+          />
+          <BlurView
+            intensity={60}
+            tint="light"
+            style={StyleSheet.absoluteFill}
+          />
+        </>
+      ) : (
+        <>
+          <LinearGradient
+            colors={wallpaper.colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <BlurView
+            intensity={50}
+            tint="light"
+            style={StyleSheet.absoluteFill}
+          />
+        </>
       )}
-    </View>
-  ));
-};
+      <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
 
-// Optimized Render Item
-const renderDiaryItem = useCallback(
-  ({ item, index }) => {
-    return (
-      <DiaryItem
-        item={item}
-        index={index}
-        prevItem={diaries[index - 1]}
-        onEdit={startEditing}
-        onAction={handleAction}
-        onMentionClick={handleMentionClick}
-        onImagePress={setViewingImageUri}
-        expandedCardId={expandedCardId}
-        onExpand={(id) => setExpandedCardId(item.id)}
-        onCollapse={() => setExpandedCardId(null)}
-        onDelete={confirmDelete}
-        COLORS={COLORS}
-        SHADOW={SHADOW}
-      />
-    );
-  },
-  [diaries, expandedCardId, COLORS, SHADOW],
-);
-
-// --- 快速创建行动 (Quick Action Creation) ---
-// 从日历视图长按时触发，time 是 "HH:mm" 格式
-const handleCreateAction = useCallback((time) => {
-  // 关闭所有可能打开的 Modal
-  setIsVisionDetailVisible(false);
-  setIsPlanDetailVisible(false);
-  setSelectedProject(null);
-  setIsHabitDetailVisible(false);
-
-  // 设置预设时间，然后打开创建 Modal
-  setTimeout(() => {
-    setCreateInitialTime(time || "09:00");
-    setParentPlanId(null);
-    setPlanType("habit");
-    setIsHabitCreateModalVisible(true);
-  }, 300);
-}, []);
-
-return (
-  <View style={{ flex: 1 }}>
-    {/* 壁纸渐变背景 — 全屏覆盖 */}
-    <LinearGradient
-      colors={wallpaper.colors}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={StyleSheet.absoluteFill}
-    />
-    {/* 毛玻璃覆盖层 */}
-    <BlurView
-      intensity={50}
-      tint="light"
-      style={StyleSheet.absoluteFill}
-    />
-    <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-
-    {/* Background scale-down effect (iOS style) */}
-    <Animated.View style={{
-      flex: 1,
-      paddingTop: insets.top,
-      transform: showActionOverlay ? [{
-        scale: overlayAnim.interpolate({
+      {/* Background scale-down effect (iOS style) */}
+      <Animated.View style={{
+        flex: 1,
+        paddingTop: insets.top,
+        transform: showActionOverlay ? [{
+          scale: overlayAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, 0.92],
+          }),
+        }] : [],
+        borderRadius: showActionOverlay ? overlayAnim.interpolate({
           inputRange: [0, 1],
-          outputRange: [1, 0.92],
-        }),
-      }] : [],
-      borderRadius: showActionOverlay ? overlayAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, 20],
-      }) : 0,
-      overflow: 'hidden',
-    }}>
-      <ScheduleView
-        viewMode={effectiveViewMode}
-        actionSubView={actionSubView}
-        onChangeSubView={setActionSubView}
-        scheduleData={scheduleData}
-        onOpenCreateHabit={handleOpenHabitCreator}
-        onOpenPlanDetail={handleOpenPlanDetail}
-        onCreateAction={handleCreateAction}
-        onEventTimeUpdate={handleEventTimeUpdate}
-        onSwitchToAction={openActionOverlay}
-        navigation={navigation}
-        COLORS={COLORS}
-        onSearch={() => setSearchVisible(true)}
-        onAdd={() => {
-          Alert.alert("新建", "选择要创建的类型", [
-            { text: "取消", style: "cancel" },
-            { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
-            { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
-            { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
-          ]);
-        }}
-      />
-    </Animated.View>
+          outputRange: [0, 20],
+        }) : 0,
+        overflow: 'hidden',
+      }}>
+        <ScheduleView
+          viewMode={effectiveViewMode}
+          actionSubView={actionSubView}
+          onChangeSubView={setActionSubView}
+          scheduleData={scheduleData}
+          onOpenCreateHabit={handleOpenHabitCreator}
+          onOpenPlanDetail={handleOpenPlanDetail}
+          onCreateAction={handleCreateAction}
+          onEventTimeUpdate={handleEventTimeUpdate}
+          onSwitchToAction={openActionOverlay}
+          navigation={navigation}
+          COLORS={COLORS}
+          graphData={graphData}
+          onSearch={() => setSearchVisible(true)}
+          onAdd={() => {
+            Alert.alert("新建", "选择要创建的类型", [
+              { text: "取消", style: "cancel" },
+              { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
+              { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
+              { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
+            ]);
+          }}
+        />
+      </Animated.View>
 
-    {/* ====== Action Calendar Overlay ====== */}
-    {showActionOverlay && (
-      <ActionCalendarOverlay
-        overlayAnim={overlayAnim}
-        insets={insets}
-        actionSubView={actionSubView}
-        onChangeSubView={setActionSubView}
-        scheduleData={scheduleData}
-        onOpenCreateHabit={handleOpenHabitCreator}
-        onOpenPlanDetail={handleOpenPlanDetail}
-        onCreateAction={handleCreateAction}
-        onEventTimeUpdate={handleEventTimeUpdate}
-        onClose={closeActionOverlay}
-        navigation={navigation}
-        COLORS={COLORS}
-      />
-    )}
+      {/* ====== Action Calendar Overlay ====== */}
+      {showActionOverlay && (
+        <ActionCalendarOverlay
+          overlayAnim={overlayAnim}
+          insets={insets}
+          actionSubView={actionSubView}
+          onChangeSubView={setActionSubView}
+          scheduleData={scheduleData}
+          onOpenCreateHabit={handleOpenHabitCreator}
+          onOpenPlanDetail={handleOpenPlanDetail}
+          onCreateAction={handleCreateAction}
+          onEventTimeUpdate={handleEventTimeUpdate}
+          onClose={closeActionOverlay}
+          navigation={navigation}
+          COLORS={COLORS}
+        />
+      )}
 
-    <ScheduleModals
-      isHabitDetailVisible={isHabitDetailVisible}
-      setIsHabitDetailVisible={setIsHabitDetailVisible}
-      selectedPlan={selectedPlan}
-      setSelectedPlan={setSelectedPlan}
-      selectedPlanItems={selectedPlanItems}
-      setSelectedPlanItems={setSelectedPlanItems}
-      performCheckIn={performCheckIn}
-      scheduleData={scheduleData}
-      isHabitCreateModalVisible={isHabitCreateModalVisible}
-      setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
-      parentPlanId={parentPlanId}
-      setParentPlanId={setParentPlanId}
-      createInitialTime={createInitialTime}
-      setCreateInitialTime={setCreateInitialTime}
-      plans={plans}
-      handleCreateHabitSubmit={handleCreateHabitSubmit}
-      isVisionDetailVisible={isVisionDetailVisible}
-      setIsVisionDetailVisible={setIsVisionDetailVisible}
-      loadPlans={loadPlans}
-      isPlanDetailVisible={isPlanDetailVisible}
-      setIsPlanDetailVisible={setIsPlanDetailVisible}
-      selectedProject={selectedProject}
-      setSelectedProject={setSelectedProject}
-      handleOpenHabitCreator={handleOpenHabitCreator}
-      handleOpenPlanDetail={handleOpenPlanDetail}
-      navigation={navigation}
-      searchVisible={searchVisible}
-      setSearchVisible={setSearchVisible}
-    />
-  </View>
-);
+      <ScheduleModals
+        isHabitDetailVisible={isHabitDetailVisible}
+        setIsHabitDetailVisible={setIsHabitDetailVisible}
+        selectedPlan={selectedPlan}
+        setSelectedPlan={setSelectedPlan}
+        selectedPlanItems={selectedPlanItems}
+        setSelectedPlanItems={setSelectedPlanItems}
+        performCheckIn={performCheckIn}
+        scheduleData={scheduleData}
+        isHabitCreateModalVisible={isHabitCreateModalVisible}
+        setIsHabitCreateModalVisible={setIsHabitCreateModalVisible}
+        parentPlanId={parentPlanId}
+        setParentPlanId={setParentPlanId}
+        createInitialTime={createInitialTime}
+        setCreateInitialTime={setCreateInitialTime}
+        plans={plans}
+        handleCreateHabitSubmit={handleCreateHabitSubmit}
+        isVisionDetailVisible={isVisionDetailVisible}
+        setIsVisionDetailVisible={setIsVisionDetailVisible}
+        loadPlans={loadPlans}
+        isPlanDetailVisible={isPlanDetailVisible}
+        setIsPlanDetailVisible={setIsPlanDetailVisible}
+        selectedProject={selectedProject}
+        setSelectedProject={setSelectedProject}
+        handleOpenHabitCreator={handleOpenHabitCreator}
+        handleOpenPlanDetail={handleOpenPlanDetail}
+        navigation={navigation}
+        searchVisible={searchVisible}
+        setSearchVisible={setSearchVisible}
+      />
+    </View>
+  );
 }
 
 

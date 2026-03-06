@@ -46,6 +46,11 @@ const MarkdownToolbar = ({
 
     /**
      * 核心函数：在光标位置插入 Markdown 语法
+     * 
+     * Obsidian 风格块级格式化：
+     * - wrap 类型（加粗/斜体/删除线/代码）：无选中时只包裹光标所在的「块」（段落）
+     * - prefix 类型（标题/列表）：只在当前行首插入
+     * - "块" 定义：两个 \n 之间的连续文本（即段落）
      */
     const handleFormat = (item) => {
         const { type, syntax } = item;
@@ -57,29 +62,61 @@ const MarkdownToolbar = ({
         let newCursorPos = start;
 
         if (type === 'wrap') {
-            const selectedText = text.substring(start, end);
-            if (start !== end && selectedText.length > 0) {
+            if (start !== end) {
                 // 有选中文本 -> 包裹选中部分
+                const selectedText = text.substring(start, end);
                 const before = text.substring(0, start);
                 const after = text.substring(end);
                 newText = before + syntax + selectedText + syntax + after;
                 newCursorPos = start + syntax.length + selectedText.length + syntax.length;
-            } else if (text.trim().length > 0) {
-                // 无选中但有文本 -> 包裹整个块
-                newText = syntax + text + syntax;
-                newCursorPos = newText.length;
             } else {
-                // 空块 -> 插入空标记
-                newText = syntax + syntax;
-                newCursorPos = syntax.length;
+                // 无选中 -> 找到光标所在的"块"（段落），只格式化该块
+                // 块 = 两个 \n 之间的文本
+                const blockStart = text.lastIndexOf('\n', start - 1) + 1;
+                let blockEnd = text.indexOf('\n', start);
+                if (blockEnd === -1) blockEnd = text.length;
+
+                const blockText = text.substring(blockStart, blockEnd);
+
+                if (blockText.length > 0) {
+                    // 块有内容 → 包裹该块
+                    // 先检查该块是否已有该语法（toggle 效果）
+                    if (blockText.startsWith(syntax) && blockText.endsWith(syntax) && blockText.length > syntax.length * 2) {
+                        // 已有语法 → 移除（toggle off）
+                        const unwrapped = blockText.slice(syntax.length, -syntax.length);
+                        newText = text.substring(0, blockStart) + unwrapped + text.substring(blockEnd);
+                        newCursorPos = Math.min(start, blockStart + unwrapped.length);
+                    } else {
+                        // 无语法 → 添加（toggle on）
+                        newText = text.substring(0, blockStart) + syntax + blockText + syntax + text.substring(blockEnd);
+                        newCursorPos = start + syntax.length;
+                    }
+                } else {
+                    // 空块 → 插入空标记，光标在中间
+                    newText = text.substring(0, blockStart) + syntax + syntax + text.substring(blockEnd);
+                    newCursorPos = blockStart + syntax.length;
+                }
             }
         } else if (type === 'prefix') {
-            // 前缀模式：在当前行首插入语法
+            // 前缀模式：在当前行首插入/移除语法（toggle）
             const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-            const before = text.substring(0, lineStart);
-            const after = text.substring(lineStart);
-            newText = before + syntax + after;
-            newCursorPos = start + syntax.length;
+            const lineContent = text.substring(lineStart);
+            const lineEnd = lineContent.indexOf('\n');
+            const currentLine = lineEnd === -1 ? lineContent : lineContent.substring(0, lineEnd);
+
+            if (currentLine.startsWith(syntax)) {
+                // 已有前缀 → 移除（toggle off）
+                const before = text.substring(0, lineStart);
+                const after = text.substring(lineStart + syntax.length);
+                newText = before + after;
+                newCursorPos = Math.max(lineStart, start - syntax.length);
+            } else {
+                // 无前缀 → 添加
+                const before = text.substring(0, lineStart);
+                const after = text.substring(lineStart);
+                newText = before + syntax + after;
+                newCursorPos = start + syntax.length;
+            }
         } else if (type === 'insert') {
             // 插入模式：在光标位置直接插入
             const before = text.substring(0, start);

@@ -2,50 +2,52 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = 'user_wallpaper_id';
+const SCHEDULE_WALLPAPER_KEY = 'schedule_wallpaper_uri';
+const WAREHOUSE_WALLPAPER_KEY = 'warehouse_wallpaper_uri';
+const THOUGHTS_WALLPAPER_KEY = 'thoughts_wallpaper_uri';
 
-// 预设壁纸列表
+// 预设壁纸列表（背景色）
 export const WALLPAPERS = [
-    {
-        id: 'default_blue',
-        name: '默认淡蓝',
-        colors: ['#EEF2FF', '#E0E7FF', '#C7D2FE'],
-    },
-    {
-        id: 'warm_sunset',
-        name: '暖霞',
-        colors: ['#FFF1EB', '#FCE4EC', '#F8BBD0'],
-    },
-    {
-        id: 'mint_fresh',
-        name: '薄荷',
-        colors: ['#E0F7FA', '#E8F5E9', '#C8E6C9'],
-    },
-    {
-        id: 'dream_purple',
-        name: '梦幻紫',
-        colors: ['#F3E5F5', '#E8DAEF', '#D1C4E9'],
-    },
-    {
-        id: 'deep_ocean',
-        name: '星空',
-        colors: ['#E8EAF6', '#C5CAE9', '#9FA8DA'],
-    },
-    {
-        id: 'pure_white',
-        name: '纯白',
-        colors: ['#FFFFFF', '#F9F9F9', '#F2F2F7'],
-    },
-    {
-        id: 'dark_charcoal',
-        name: '深邃',
-        colors: ['#1C1C1E', '#2C2C2E', '#3A3A3C'],
-    },
+    { id: 'default_blue', name: '默认淡蓝', colors: ['#EEF2FF', '#E0E7FF', '#C7D2FE'] },
+    { id: 'warm_sunset', name: '暖霞', colors: ['#FFF1EB', '#FCE4EC', '#F8BBD0'] },
+    { id: 'mint_fresh', name: '薄荷', colors: ['#E0F7FA', '#E8F5E9', '#C8E6C9'] },
+    { id: 'dream_purple', name: '梦幻紫', colors: ['#F3E5F5', '#E8DAEF', '#D1C4E9'] },
+    { id: 'deep_ocean', name: '星空', colors: ['#E8EAF6', '#C5CAE9', '#9FA8DA'] },
+    { id: 'pure_white', name: '纯白', colors: ['#FFFFFF', '#F9F9F9', '#F2F2F7'] },
+    { id: 'dark_charcoal', name: '深邃', colors: ['#1C1C1E', '#2C2C2E', '#3A3A3C'] },
 ];
 
 const WallpaperContext = createContext(null);
 
+// 通用壁纸 state 工厂
+function usePageWallpaper(storageKey) {
+    const [uri, setUriState] = useState(null);
+
+    const load = async () => {
+        try {
+            const saved = await AsyncStorage.getItem(storageKey);
+            if (saved) setUriState(saved);
+        } catch (e) { /* ignore */ }
+    };
+
+    const set = async (newUri) => {
+        setUriState(newUri);
+        try { await AsyncStorage.setItem(storageKey, newUri); } catch (e) { /* ignore */ }
+    };
+
+    const clear = async () => {
+        setUriState(null);
+        try { await AsyncStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    };
+
+    return { uri, load, set, clear };
+}
+
 export function WallpaperProvider({ children }) {
     const [wallpaperId, setWallpaperId] = useState('default_blue');
+    const schedule = usePageWallpaper(SCHEDULE_WALLPAPER_KEY);
+    const warehouse = usePageWallpaper(WAREHOUSE_WALLPAPER_KEY);
+    const thoughts = usePageWallpaper(THOUGHTS_WALLPAPER_KEY);
 
     useEffect(() => {
         (async () => {
@@ -54,25 +56,27 @@ export function WallpaperProvider({ children }) {
                 if (saved && WALLPAPERS.find(w => w.id === saved)) {
                     setWallpaperId(saved);
                 }
-            } catch (e) {
-                console.error('加载壁纸偏好失败:', e);
-            }
+            } catch (e) { /* ignore */ }
+            schedule.load();
+            warehouse.load();
+            thoughts.load();
         })();
     }, []);
 
     const setWallpaper = async (id) => {
         setWallpaperId(id);
-        try {
-            await AsyncStorage.setItem(STORAGE_KEY, id);
-        } catch (e) {
-            console.error('保存壁纸偏好失败:', e);
-        }
+        try { await AsyncStorage.setItem(STORAGE_KEY, id); } catch (e) { /* ignore */ }
     };
 
     const wallpaper = WALLPAPERS.find(w => w.id === wallpaperId) || WALLPAPERS[0];
 
     return (
-        <WallpaperContext.Provider value={{ wallpaper, setWallpaper, WALLPAPERS }}>
+        <WallpaperContext.Provider value={{
+            wallpaper, setWallpaper, WALLPAPERS,
+            scheduleWallpaperUri: schedule.uri, setScheduleWallpaper: schedule.set, clearScheduleWallpaper: schedule.clear,
+            warehouseWallpaperUri: warehouse.uri, setWarehouseWallpaper: warehouse.set, clearWarehouseWallpaper: warehouse.clear,
+            thoughtsWallpaperUri: thoughts.uri, setThoughtsWallpaper: thoughts.set, clearThoughtsWallpaper: thoughts.clear,
+        }}>
             {children}
         </WallpaperContext.Provider>
     );

@@ -25,7 +25,7 @@ import {
 import styles from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 import GlassCard from '@shared/components/ui/GlassCard';
 import ProgressRing from '@shared/components/ui/ProgressRing';
 import { getRelativeTime } from '@shared/utils/dateHelpers';
@@ -45,9 +45,12 @@ import {
 } from '@shared/database';
 import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
 import { getSoulAttribute } from '@shared/theme/constants';
-import { calculateStreak } from '../utils';
+import { calculateStreak, enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
+import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
 import WeekStrip from './WeekStrip';
+import GraphOverlay from './GraphOverlay';
+import SettingsOverlay from './SettingsOverlay';
 
 // GlassCard → @shared/components/ui/GlassCard
 // ProgressRing → @shared/components/ui/ProgressRing
@@ -68,10 +71,13 @@ const DaseinView = ({
     onOpenCreateHabit,
     onCheckIn,
     onSwitchToAction,
+    onCreateAction,
+    onEventTimeUpdate,
     navigation,
     COLORS,
     onSearch,
     onAdd,
+    graphData,
 }) => {
     const [linkedThoughts, setLinkedThoughts] = useState([]);
     const [pinnedPiles, setPinnedPiles] = useState([]);
@@ -91,7 +97,7 @@ const DaseinView = ({
     const [standaloneHabits, setStandaloneHabits] = useState([]);
     const [selectedGroupTab, setSelectedGroupTab] = useState(0);
     const pagerRef = useRef(null);
-    const { width: screenWidth } = Dimensions.get('window');
+    const { width: screenWidth, height: SCREEN_HEIGHT } = Dimensions.get('window');
     const contentWidth = screenWidth - 48;
 
     // Today
@@ -102,6 +108,17 @@ const DaseinView = ({
     const [selectedDate, setSelectedDate] = useState(todayStr);
     const [weekOffset, setWeekOffset] = useState(0);
     const [scrollEnabled, setScrollEnabled] = useState(true);
+    const [graphOpen, setGraphOpen] = useState(false);
+    const graphPeekAnim = useRef(new Animated.Value(0)).current;
+    const graphHinted = useRef(false);
+
+    // --- 底部上滑呼出设置 ---
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const settingsPeekAnim = useRef(new Animated.Value(0)).current;
+    const settingsHinted = useRef(false);
+    const settingsAnimating = useRef(false);
+    const contentSizeRef = useRef(0);
+    const layoutHeightRef = useRef(0);
     const isSelectedToday = selectedDate === todayStr;
 
     const isCheckedOnDate = useCallback((id, dateStr) => habitLogs[id]?.has(dateStr) || false, [habitLogs]);
@@ -174,77 +191,12 @@ const DaseinView = ({
         loadSelectedDiary();
     }, [selectedDate]);
 
-    // 计算选中日期的行动列表（从 plans 直接过滤，不依赖 unifiedActions）
+    // 计算选中日期的行动列表（使用共享过滤函数）
     const selectedActions = useMemo(() => {
-        const selDate = new Date(selectedDate + 'T00:00:00');
-        const selJsDay = selDate.getDay();
-
-        // 1. 从 plans 中筛选出该日期应显示的 habit
-        const habits = plans.filter(p => {
-            if (p.type !== 'habit') return false;
-            if (p.status === 'done' || p.status === 'farewell') return false;
-
-            const freqType = p.frequency_type || 'daily';
-            if (freqType === 'one_time') {
-                if (!p.start_date) return false;
-                return p.start_date.split('T')[0] === selectedDate;
-            }
-            if (freqType === 'daily') return true;
-            if (freqType === 'weekly') {
-                if (!p.frequency_value) return true;
-                return p.frequency_value.split(',').includes(String(selJsDay));
-            }
-            if (freqType === 'interval') {
-                if (!p.frequency_value) return true;
-                const interval = parseInt(p.frequency_value);
-                if (isNaN(interval) || interval <= 0) return true;
-                const startD = p.start_date ? new Date(p.start_date) : new Date(p.created_at);
-                startD.setHours(0, 0, 0, 0);
-                const diffTime = selDate.getTime() - startD.getTime();
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-                if (diffDays < 0) return false;
-                return diffDays % interval === 0;
-            }
-            return true;
-        });
-
-        // 2. 添加显示所需的附加字段
-        const mapped = habits.map(h => {
-            const streak = calculateStreak(h.id, habitLogs);
-            const soul = getSoulAttribute(h.color_type);
-
-            // 追溯上下文
-            let contextText = null;
-            const parent = h.parent_id ? plans.find(p => p.id === h.parent_id) : null;
-            if (parent) {
-                if (parent.type === 'goal') {
-                    contextText = `🎯${parent.title}`;
-                } else if (parent.type === 'project') {
-                    const gp = parent.parent_id ? plans.find(p => p.id === parent.parent_id) : null;
-                    contextText = gp?.type === 'goal' ? `🎯${gp.title}` : `📂${parent.title}`;
-                }
-            }
-
-            return {
-                ...h,
-                _class: 'habit',
-                _soul: soul,
-                _isChecked: isCheckedOnDate(h.id, selectedDate),
-                _streak: streak,
-                _contextText: contextText,
-            };
-        });
-
-        // 3. 按时间排序
-        mapped.sort((a, b) => {
-            if (a.start_time && b.start_time) return a.start_time.localeCompare(b.start_time);
-            if (a.start_time && !b.start_time) return -1;
-            if (!a.start_time && b.start_time) return 1;
-            return 0;
-        });
-
-        return mapped;
-    }, [plans, habitLogs, selectedDate, isCheckedOnDate]);
+        const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate));
+        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, selectedDate));
+        return sortActionsByTime(mapped);
+    }, [plans, habitLogs, selectedDate]);
 
     // 聚合所有打卡日志为热力图数据
     const allCheckInLogs = useMemo(() => {
@@ -446,8 +398,9 @@ const DaseinView = ({
 
                 {/* 打卡按钮：独立区域，用大 padding 代替 hitSlop 避免重叠 */}
                 <TouchableOpacity
-                    onPress={() => {
-                        onCheckIn(action.id, selectedDate);
+                    onPress={async () => {
+                        await onCheckIn(action.id, selectedDate);
+                        loadFocusStats();
                     }}
                     activeOpacity={0.3}
                     style={{
@@ -589,17 +542,112 @@ const DaseinView = ({
     // =============================================
     // 主渲染
     // =============================================
+    // ⚠️ 以下跟手下拉图谱交互已调试完毕，勿修改参数（见 _agents/workflows/gesture-principles.md）
+    // --- 跟手下拉呼出关系图谱 ---
+    const GRAPH_THRESHOLD = 120; // ⚠️ 勿改：阈值 120px
+    const graphAnimating = useRef(false); // 动画进行中时阻止 scroll 重置
+    const SETTINGS_THRESHOLD = 120; // 底部上滑阈值
+    const handleScroll = useCallback((e) => {
+        const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+        const offsetY = contentOffset.y;
+        contentSizeRef.current = contentSize.height;
+        layoutHeightRef.current = layoutMeasurement.height;
+
+        if (graphOpen || graphAnimating.current || settingsOpen || settingsAnimating.current) return;
+
+        // --- 下拉 → 图谱 ---
+        if (offsetY < 0) {
+            graphPeekAnim.setValue(Math.abs(offsetY));
+            if (Math.abs(offsetY) > GRAPH_THRESHOLD && !graphHinted.current) {
+                graphHinted.current = true;
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+            }
+            if (Math.abs(offsetY) <= GRAPH_THRESHOLD) graphHinted.current = false;
+            // 确保设置 peek 归零
+            settingsPeekAnim.setValue(0);
+            settingsHinted.current = false;
+        }
+        // --- 上滑越过底部 → 设置 ---
+        else {
+            graphPeekAnim.setValue(0);
+            graphHinted.current = false;
+            const bottomOverScroll = offsetY + layoutMeasurement.height - contentSize.height;
+            if (bottomOverScroll > 0) {
+                settingsPeekAnim.setValue(bottomOverScroll);
+                if (bottomOverScroll > SETTINGS_THRESHOLD && !settingsHinted.current) {
+                    settingsHinted.current = true;
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+                }
+                if (bottomOverScroll <= SETTINGS_THRESHOLD) settingsHinted.current = false;
+            } else {
+                settingsPeekAnim.setValue(0);
+                settingsHinted.current = false;
+            }
+        }
+    }, [graphOpen, settingsOpen]);
+
+    // 松手决策
+    const handleScrollEndDrag = useCallback((e) => {
+        const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+        const offsetY = contentOffset.y;
+
+        // --- 下拉 → 图谱决策 ---
+        if (!graphOpen) {
+            if (offsetY < -GRAPH_THRESHOLD) {
+                graphAnimating.current = true;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setGraphOpen(true);
+                Animated.timing(graphPeekAnim, {
+                    toValue: SCREEN_HEIGHT,
+                    duration: 400,
+                    useNativeDriver: false,
+                }).start(() => { graphAnimating.current = false; });
+            } else if (offsetY < 0) {
+                graphAnimating.current = true;
+                Animated.timing(graphPeekAnim, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: false,
+                }).start(() => { graphAnimating.current = false; });
+            }
+            graphHinted.current = false;
+        }
+
+        // --- 上滑越底 → 设置决策 ---
+        if (!settingsOpen) {
+            const bottomOverScroll = offsetY + layoutMeasurement.height - contentSize.height;
+            if (bottomOverScroll > SETTINGS_THRESHOLD) {
+                settingsAnimating.current = true;
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setSettingsOpen(true);
+                Animated.timing(settingsPeekAnim, {
+                    toValue: SCREEN_HEIGHT,
+                    duration: 400,
+                    useNativeDriver: false,
+                }).start(() => { settingsAnimating.current = false; });
+            } else if (bottomOverScroll > 0) {
+                settingsAnimating.current = true;
+                Animated.timing(settingsPeekAnim, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: false,
+                }).start(() => { settingsAnimating.current = false; });
+            }
+            settingsHinted.current = false;
+        }
+    }, [graphOpen, settingsOpen]);
+
     return (
         <View style={[styles.root, { backgroundColor: 'transparent' }]}>
-            {/* 装饰光斑 */}
-            <View style={styles.glowSpot1} />
-            <View style={styles.glowSpot2} />
 
             <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={styles.scroll}
                 showsVerticalScrollIndicator={false}
                 scrollEnabled={scrollEnabled}
+                onScroll={handleScroll}
+                onScrollEndDrag={handleScrollEndDrag}
+                scrollEventThrottle={16}
             >
                 {/* ====== 日期头 + 番茄钟入口 ====== */}
                 <View style={styles.dateBlock}>
@@ -610,7 +658,6 @@ const DaseinView = ({
                                 <Text style={styles.dateWeekday}>{dateHeader.weekday}</Text>
                                 <Text style={styles.dateMonth}>{dateHeader.month}</Text>
                             </View>
-                            <Ionicons name="calendar-outline" size={16} color="#9CA3AF" style={{ marginLeft: 6, marginTop: 2 }} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={onAdd} activeOpacity={0.6} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={{ marginLeft: 10 }}>
                             <Ionicons name="add-circle-outline" size={22} color="#9CA3AF" />
@@ -632,6 +679,7 @@ const DaseinView = ({
 
                 {/* ====== 迷你周历条 ====== */}
                 <WeekStrip selectedDate={selectedDate} onSelectDate={setSelectedDate} weekOffset={weekOffset} onWeekChange={setWeekOffset} onScrollLock={(locked) => setScrollEnabled(!locked)} />
+
 
                 {/* ====== 今日行动 ====== */}
                 <View>
@@ -1175,6 +1223,48 @@ const DaseinView = ({
                     loadFocusStats();
                     onRefresh?.();
                 }}
+            />
+
+            {/* ====== ⚠️ 关系图谱覆盖层 — 跟手交互，勿修改（见 gesture-principles.md）====== */}
+            <GraphOverlay
+                visible={graphOpen}
+                peekAnim={graphPeekAnim}
+                onClose={() => {
+                    setGraphOpen(false);
+                    Animated.timing(graphPeekAnim, {
+                        toValue: 0,
+                        duration: 250,
+                        useNativeDriver: false,
+                    }).start();
+                }}
+                graphData={graphData}
+                onNodePress={(node) => {
+                    setGraphOpen(false);
+                    Animated.timing(graphPeekAnim, {
+                        toValue: 0,
+                        duration: 250,
+                        useNativeDriver: false,
+                    }).start();
+                    if (node.type === 'habit' || node.type === 'goal' || node.type === 'project') {
+                        const plan = plans.find(p => String(p.id) === String(node.id));
+                        if (plan) onOpenPlanDetail?.(plan, plan.type);
+                    }
+                }}
+            />
+
+            {/* ====== 设置覆盖层 — 底部上滑呼出（与图谱对称）====== */}
+            <SettingsOverlay
+                visible={settingsOpen}
+                peekAnim={settingsPeekAnim}
+                onClose={() => {
+                    setSettingsOpen(false);
+                    Animated.timing(settingsPeekAnim, {
+                        toValue: 0,
+                        duration: 250,
+                        useNativeDriver: false,
+                    }).start();
+                }}
+                navigation={navigation}
             />
         </View>
     );

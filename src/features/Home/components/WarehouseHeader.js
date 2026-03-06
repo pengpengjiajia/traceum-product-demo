@@ -111,20 +111,6 @@ const WarehouseHeader = ({
                         <Ionicons name="search" size={22} color="#1C1C1E" style={{ marginLeft: 1, marginBottom: 1 }} />
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                        onPress={onSettings}
-                        style={{
-                            width: 36, height: 36, borderRadius: 18,
-                            backgroundColor: 'rgba(255,255,255,0.85)',
-                            justifyContent: 'center', alignItems: 'center',
-                            marginLeft: 8,
-                            shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-                            shadowOpacity: 0.06, shadowRadius: 8, elevation: 1,
-                            borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.6)',
-                        }}
-                    >
-                        <Ionicons name="settings-outline" size={20} color="#1C1C1E" />
-                    </TouchableOpacity>
                 </View>
             </View>
         </View>

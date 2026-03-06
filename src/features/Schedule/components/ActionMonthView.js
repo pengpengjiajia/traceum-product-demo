@@ -14,6 +14,7 @@ import {
     StyleSheet,
     Dimensions,
 } from 'react-native';
+import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -79,52 +80,8 @@ const getMonthGrid = (year, month) => {
  */
 const getActionsForDay = (actions, date) => {
     if (!actions) return [];
-
-    const dayOfWeek = date.getDay(); // 0=周日
-    const checkDate = new Date(date);
-    checkDate.setHours(0, 0, 0, 0);
-
-    return actions.filter(p => {
-        if (p.type !== 'habit') return false;
-        if (p.status === 'done') return false;
-
-        // 检查日期范围
-        const start = p.start_date ? new Date(p.start_date) : new Date(p.created_at);
-        start.setHours(0, 0, 0, 0);
-        if (checkDate < start) return false;
-
-        if (p.end_date) {
-            const end = new Date(p.end_date);
-            end.setHours(0, 0, 0, 0);
-            if (checkDate > end) return false;
-        }
-
-        // 检查 schedule_date（一次性行动）
-        if (p.schedule_date) {
-            const sd = new Date(p.schedule_date);
-            sd.setHours(0, 0, 0, 0);
-            return sd.getTime() === checkDate.getTime();
-        }
-
-        // 检查重复频率
-        const freqType = p.frequency_type || 'daily';
-        if (freqType === 'one_time') {
-            if (!p.start_date) return false;
-            return p.start_date.split('T')[0] === date.toISOString().split('T')[0];
-        }
-        if (freqType === 'daily') return true;
-        if (freqType === 'weekly') {
-            if (!p.frequency_value) return true;
-            return p.frequency_value.split(',').includes(String(dayOfWeek));
-        }
-        if (freqType === 'interval') {
-            const interval = parseInt(p.frequency_value);
-            if (!interval || interval <= 0) return true;
-            const diff = Math.floor((checkDate - start) / (1000 * 60 * 60 * 24));
-            return diff >= 0 && (diff % interval === 0);
-        }
-        return true;
-    });
+    const dateStr = date.toISOString().split('T')[0];
+    return actions.filter(p => shouldShowActionOnDate(p, dateStr));
 };
 
 // ============ 子组件 ============

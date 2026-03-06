@@ -9,7 +9,7 @@ import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
 import { getSoulAttribute, SOUL_COLORS, CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import { getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit, getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks, getPlanById, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType, updatePlanLocation, getCustomColorLabels, addColorLabel, deleteColorLabel } from '@shared/database';
-import { calculateStreak as calculateStreakFn } from '../utils';
+import { calculateStreak as calculateStreakFn } from '../utils/actionHelpers';
 import styles from './ActionDetailModal.styles';
 
 // WheelPicker, HOURS, MINUTES → @shared/components/ui/WheelPicker
@@ -58,7 +58,7 @@ const ActionDetailModal = ({
     const [createLinkedItems, setCreateLinkedItems] = useState([]);
     const [createColorType, setCreateColorType] = useState('pure');
     const [createStartDate, setCreateStartDate] = useState(new Date().toISOString().split('T')[0]);
-    const [createEndDate, setCreateEndDate] = useState(null);
+    const [createEndDate, setCreateEndDate] = useState(new Date().toISOString().split('T')[0]);
     const [createNote, setCreateNote] = useState('');
     // 日期选择器状态
     const [showStartDatePicker, setShowStartDatePicker] = useState(false);
@@ -108,8 +108,8 @@ const ActionDetailModal = ({
             setCreateLinkedItems([]);
             setCreateColorType('pure');
             setCreateStartDate(new Date().toISOString().split('T')[0]);
-            // 如果是从日历长按创建，默认开始和结束都是当天（单次行动）
-            setCreateEndDate(initialTime ? new Date().toISOString().split('T')[0] : null);
+            // 默认结束日期 = 当天（不要默认长期）
+            setCreateEndDate(new Date().toISOString().split('T')[0]);
             setCreateNote('');
             setIsEditingTitle(true);
             setIsEditingFreq(true);

@@ -13,6 +13,10 @@ module.exports = function (api) {
                     '@features': './src/features',
                 },
             }],
+            // P0: 生产构建时移除所有 console 调用（App Store 标准）
+            ...(process.env.NODE_ENV === 'production'
+                ? [['transform-remove-console', { exclude: ['error'] }]]
+                : []),
         ],
     };
 };

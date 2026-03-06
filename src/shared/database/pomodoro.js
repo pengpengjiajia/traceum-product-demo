@@ -179,3 +179,19 @@ export const deleteFocusSession = async (id) => {
         return false;
     }
 };
+
+/**
+ * 删除某行动某天的所有打卡产生的专注记录（mode = 'checkin'）
+ */
+export const deleteFocusSessionsByPlanDate = async (planId, date) => {
+    try {
+        await db.runAsync(
+            "DELETE FROM focus_sessions WHERE plan_id = ? AND date = ? AND mode = 'checkin'",
+            planId, date,
+        );
+        return true;
+    } catch (e) {
+        console.error("deleteFocusSessionsByPlanDate failed:", e);
+        return false;
+    }
+};

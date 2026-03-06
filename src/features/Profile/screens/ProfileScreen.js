@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import { exportDataAsJSON, importDataFromJSON } from "@shared/database";
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -22,7 +23,12 @@ import { useWallpaper } from "@shared/context/WallpaperContext";
 
 export default function ProfileScreen({ navigation }) {
   const { isDarkMode, toggleTheme, theme } = useTheme();
-  const { wallpaper, setWallpaper, WALLPAPERS } = useWallpaper();
+  const {
+    wallpaper, setWallpaper, WALLPAPERS,
+    scheduleWallpaperUri, setScheduleWallpaper, clearScheduleWallpaper,
+    warehouseWallpaperUri, setWarehouseWallpaper, clearWarehouseWallpaper,
+    thoughtsWallpaperUri, setThoughtsWallpaper, clearThoughtsWallpaper,
+  } = useWallpaper();
   const COLORS = theme.colors;
 
   const MenuItem = ({
@@ -72,8 +78,6 @@ export default function ProfileScreen({ navigation }) {
       </View>
     </TouchableOpacity>
   );
-
-  // const [isDarkMode, setIsDarkMode] = useState(false); // Removed local state
 
   // --- Backup & Restore Logic ---
   const handleExport = async () => {
@@ -140,6 +144,62 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
+  // --- 壁纸选择通用函数 ---
+  const handlePickImage = async (setFn, prefix) => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsEditing: true,
+    });
+    if (!result.canceled && result.assets?.[0]) {
+      const src = result.assets[0].uri;
+      const filename = `${prefix}_${Date.now()}.jpg`;
+      const dest = FileSystem.documentDirectory + filename;
+      try {
+        await FileSystem.copyAsync({ from: src, to: dest });
+        setFn(dest);
+      } catch (e) {
+        setFn(src);
+      }
+    }
+  };
+
+  // 壁纸行渲染
+  const WallpaperRow = ({ label, uri, onPick, onClear }) => (
+    <View style={styles.wallpaperRow}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.wallpaperLabel, { color: COLORS.primaryText }]}>{label}</Text>
+        <Text style={{ fontSize: 11, color: COLORS.secondaryText, marginTop: 2 }}>
+          {uri ? '已设置' : '未设置（使用默认背景色）'}
+        </Text>
+      </View>
+      {uri && (
+        <Image
+          source={{ uri }}
+          style={styles.wallpaperThumb}
+        />
+      )}
+      <View style={{ flexDirection: 'row', gap: 8, marginLeft: 10 }}>
+        <TouchableOpacity
+          onPress={onPick}
+          style={[styles.wallpaperBtn, { backgroundColor: '#007AFF' }]}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="image-outline" size={14} color="#FFF" />
+        </TouchableOpacity>
+        {uri && (
+          <TouchableOpacity
+            onPress={onClear}
+            style={[styles.wallpaperBtn, { backgroundColor: '#FF3B30' }]}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="close" size={14} color="#FFF" />
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+
   return (
     <View
       style={[styles.container, { backgroundColor: COLORS.background }]}
@@ -195,6 +255,7 @@ export default function ProfileScreen({ navigation }) {
           />
         </View>
 
+        {/* 壁纸与背景色 */}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <Text
             style={[
@@ -207,7 +268,7 @@ export default function ProfileScreen({ navigation }) {
               },
             ]}
           >
-            壁纸
+            背景色
           </Text>
           <ScrollView
             horizontal
@@ -260,6 +321,41 @@ export default function ProfileScreen({ navigation }) {
               );
             })}
           </ScrollView>
+        </View>
+
+        {/* 页面壁纸 */}
+        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
+          <Text
+            style={[
+              styles.menuTitle,
+              {
+                marginLeft: 16,
+                marginBottom: 10,
+                color: COLORS.secondaryText,
+                fontSize: 13,
+              },
+            ]}
+          >
+            壁纸
+          </Text>
+          <WallpaperRow
+            label="仓库壁纸"
+            uri={warehouseWallpaperUri}
+            onPick={() => handlePickImage(setWarehouseWallpaper, 'warehouse_wp')}
+            onClear={clearWarehouseWallpaper}
+          />
+          <WallpaperRow
+            label="规划页壁纸"
+            uri={scheduleWallpaperUri}
+            onPick={() => handlePickImage(setScheduleWallpaper, 'schedule_wp')}
+            onClear={clearScheduleWallpaper}
+          />
+          <WallpaperRow
+            label="想法页壁纸"
+            uri={thoughtsWallpaperUri}
+            onPick={() => handlePickImage(setThoughtsWallpaper, 'thoughts_wp')}
+            onClear={clearThoughtsWallpaper}
+          />
         </View>
 
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
@@ -375,5 +471,30 @@ const styles = StyleSheet.create({
   },
   toggleTextActive: {
     color: "#000",
+  },
+  wallpaperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E5EA',
+  },
+  wallpaperLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  wallpaperThumb: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    marginLeft: 8,
+  },
+  wallpaperBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

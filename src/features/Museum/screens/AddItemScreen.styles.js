@@ -23,9 +23,9 @@ export const STATUS_OPTIONS_WISHLIST = [
 ];
 
 export const STATUS_OPTIONS_STANDARD = [
-    { key: '正在使用', icon: '✨', label: '使用中', color: '#F9F9F9', activeColor: '#FFF', borderColor: '#E8D2B4', activeTextColor: '#B58E52' },
-    { key: '冷落期', icon: '🍂', label: '落灰期', color: '#F9F9F9', activeColor: '#F9F9F9', borderColor: 'transparent', activeTextColor: '#8E8E93' },
-    { key: '告别', icon: '👋', label: '告别', color: '#F9F9F9', activeColor: '#F9F9F9', borderColor: 'transparent', activeTextColor: '#8E8E93' },
+    { key: '正在使用', icon: '✨', label: '使用中', color: '#F9F9F9', activeColor: '#FFFEF8', borderColor: '#E8D2B4', activeTextColor: '#B58E52' },
+    { key: '冷落期', icon: '🍂', label: '落灰期', color: '#F9F9F9', activeColor: '#F3EFEA', borderColor: '#C9B99A', activeTextColor: '#7A6A55' },
+    { key: '告别', icon: '👋', label: '告别', color: '#F9F9F9', activeColor: '#EDEDED', borderColor: '#ADADAD', activeTextColor: '#555555' },
 ];
 
 const styles = StyleSheet.create({

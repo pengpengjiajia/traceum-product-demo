@@ -21,7 +21,7 @@ import {
 
   ActionSheetIOS,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -30,13 +30,14 @@ import {
   ScrollView as GHScrollView,
   RectButton,
 } from "react-native-gesture-handler";
-import PagerView from "react-native-pager-view";
 
-import { useFocusEffect } from "@react-navigation/native";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
+import BookOpenOverlay from '../components/BookOpenOverlay';
+import PileSpreadOverlay from '../components/PileSpreadOverlay';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
 import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
+import { usePlanActions } from '@shared/hooks/usePlanActions';
 import {
   getDiaries,
   insertDiary,
@@ -112,7 +113,7 @@ import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
-import styles, { DEFAULT_COLORS, SHADOW } from "./ThoughtsScreen.styles";
+import styles, { SHADOW } from "./ThoughtsScreen.styles";
 import { getProjectHabits } from "@shared/utils/planHelpers";
 
 const { width, height } = Dimensions.get("window");
@@ -124,7 +125,7 @@ const { width, height } = Dimensions.get("window");
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
-  const { wallpaper } = useWallpaper();
+  const { wallpaper, thoughtsWallpaperUri } = useWallpaper();
   const COLORS = theme.colors;
 
   const [diaries, setDiaries] = useState([]);
@@ -217,6 +218,24 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   const [heatmapMode, setHeatmapMode] = useState("year"); // 'week', 'month', 'year'
 
+  // ===== 翻书动画状态 =====
+  const [bookOverlay, setBookOverlay] = useState({ visible: false, book: null, layout: null, mode: 'expand' });
+  const bookDataRef = useRef(null); // ref 避免 stale closure
+
+  const handleBookOpen = useCallback((book, layout) => {
+    bookDataRef.current = { book, layout };
+    setBookOverlay({ visible: true, book, layout, mode: 'expand' });
+  }, []);
+
+  const handleBookTransitionEnd = useCallback(() => {
+    const data = bookDataRef.current;
+    setBookOverlay({ visible: false, book: null, layout: null, mode: 'expand' });
+    if (data?.book) {
+      navigation.push('ThoughtPile', { pile: data.book, bookPosition: data.layout });
+    }
+    bookDataRef.current = null;
+  }, [navigation]);
+
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);
   const [calendarMode, setCalendarMode] = useState("start"); // 'start' 或 'end'
   const [calendarMonth, setCalendarMonth] = useState(new Date());
@@ -236,10 +255,23 @@ export default function ThoughtsScreen({ navigation, route }) {
     new Animated.Value(thoughtViewMode === "list" ? 0 : 1),
   ).current;
 
+  // 堆内页面入场动画（背景 + 头部淡入）
+  const pileEntranceAnim = useRef(new Animated.Value(pileSourcePosition ? 0 : 1)).current;
+  useEffect(() => {
+    if (pileSourcePosition) {
+      Animated.timing(pileEntranceAnim, {
+        toValue: 1,
+        duration: 350,
+        delay: 100, // 让卡片先开始移动
+        useNativeDriver: true,
+      }).start();
+    }
+  }, []);
+
   // Animate tab slide
   useEffect(() => {
     Animated.spring(tabSlideAnim, {
-      toValue: thoughtViewMode === "list" ? 0 : 1, // Only 2 tabs: 0 or 1
+      toValue: thoughtViewMode === "list" ? 0 : 1,
       useNativeDriver: true,
       bounciness: 4,
       speed: 12,
@@ -365,51 +397,14 @@ export default function ThoughtsScreen({ navigation, route }) {
   }, [route.params?.pile]); // Depend on pile params
 
 
-  const handleCreateHabitSubmit = async (
-    title,
-    parentId,
-    startDate,
-    endDate,
-    content,
-    colorType,
-    unitTemplate,
-    freqType,
-    freqValue,
-    linkedItems,
-  ) => {
-    const newPlan = await insertPlan(
-      "habit",
-      title,
-      content || "",
-      startDate,
-      endDate,
-      parentId,
-      0,
-      colorType,
-      unitTemplate, // targetValue removed (0)
-      freqType,
-      freqValue,
-    );
-
-    if (newPlan) {
-      if (linkedItems && linkedItems.length > 0) {
-        for (const item of linkedItems) {
-          await linkHabitToItem(newPlan.id, item.id);
-        }
-      }
-
-      // Upgrade Logic
-      if (upgradeSourceHabit) {
-        // 1. Mark old habit as done/archived
-        await updatePlanStatus(upgradeSourceHabit.id, "done");
-        // 2. Link Old -> New
-        await createLink(upgradeSourceHabit.id, "plan", newPlan.id, "plan");
-        setUpgradeSourceHabit(null);
-      }
-    }
-
-    loadPlans();
-  };
+  // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
+  const { handleCreateHabitSubmit } = usePlanActions({
+    goalMilestones: {},
+    loadPlans,
+    loadGoalMilestones: () => { },
+    upgradeSourceHabit,
+    setUpgradeSourceHabit,
+  });
 
   const handleAddStandaloneProject = () => {
     Alert.prompt("新建项目", "输入项目名称", async (text) => {
@@ -682,7 +677,14 @@ export default function ThoughtsScreen({ navigation, route }) {
     [diaries, expandedCardId, COLORS, SHADOW],
   );
 
+  // 堆内页面的入场动画计数器
+  // 堆内页面：从 route.params 获取源堆位置
+  const isInsidePile = !!route.params?.pile;
+  const pileSourcePosition = route.params?.pilePosition || null;
+  let cardAnimCounter = 0;
+
   const renderThoughtOrPile = (item) => {
+    const animIndex = isInsidePile ? cardAnimCounter++ : undefined;
     return (
       <ThoughtCard
         key={item.id}
@@ -694,6 +696,9 @@ export default function ThoughtsScreen({ navigation, route }) {
         setIsSelectionMode={setIsSelectionMode}
         startEditing={startEditing}
         navigation={navigation}
+        pileSourcePosition={pileSourcePosition}
+        enterAnimIndex={animIndex}
+        onBookOpen={handleBookOpen}
       />
     );
   };
@@ -711,22 +716,30 @@ export default function ThoughtsScreen({ navigation, route }) {
   }, [currentPile?.id]);
 
   useEffect(() => { loadPileLinkedPlans(); }, [loadPileLinkedPlans]);
+  const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'transparent' }}>
-      {/* 壁纸渐变层 */}
-      <LinearGradient
-        colors={wallpaper.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {/* 毛玻璃覆盖层 */}
-      <BlurView
-        intensity={50}
-        tint="light"
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={{ flex: 1, backgroundColor: 'transparent', paddingTop: insets.top }}>
+      {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
+      {thoughtsWallpaperUri ? (
+        <>
+          <Image
+            source={{ uri: thoughtsWallpaperUri }}
+            style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
+          />
+          <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
+        </>
+      ) : (
+        <>
+          <LinearGradient
+            colors={wallpaper.colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <BlurView intensity={50} tint="light" style={StyleSheet.absoluteFill} />
+        </>
+      )}
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
       <View
         style={[
@@ -1169,7 +1182,17 @@ export default function ThoughtsScreen({ navigation, route }) {
           }
         }}
       />
-    </SafeAreaView>
+
+      {/* 翻书动画 Overlay */}
+      <BookOpenOverlay
+        visible={bookOverlay.visible}
+        book={bookOverlay.book}
+        sourceLayout={bookOverlay.layout}
+        onTransitionEnd={handleBookTransitionEnd}
+        onCollapseEnd={() => setBookOverlay(prev => ({ ...prev, visible: false }))}
+        mode={bookOverlay.mode}
+      />
+    </View>
   );
 }
 

@@ -17,7 +17,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { getStandaloneProjects, getUnlinkedHabits } from '@shared/database';
-import { calculateStreak } from '../utils';
+import { calculateStreak } from '../utils/actionHelpers';
 import { getSoulAttribute } from '@shared/theme/constants';
 import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
 

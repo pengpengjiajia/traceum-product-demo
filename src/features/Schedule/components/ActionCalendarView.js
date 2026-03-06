@@ -90,7 +90,7 @@ const CurrentTimeLine = ({ hourHeight }) => {
  *   长按前 → true（ScrollView 可抢走触摸去滚动）
  *   长按后 → false（拒绝 ScrollView，保持拖动）
  */
-const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging }) => {
+const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging, nativeGestureRef }) => {
     const startMinutes = timeToMinutes(action.start_time);
     const endMinutes = timeToMinutes(action.end_time);
     const duration = endMinutes - startMinutes;
@@ -175,39 +175,50 @@ const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDr
         })
     ).current;
 
+    // Gesture.Native() 告知 RNGH：这个区域由 RN PanResponder 管理，不要抢夺触摸
+    const nativeGesture = useMemo(() => {
+        const g = Gesture.Native().disallowInterruption(true);
+        if (nativeGestureRef) {
+            g.withRef(nativeGestureRef);
+        }
+        return g;
+    }, []);
+
     return (
-        <View
-            {...panResponder.panHandlers}
-            style={[
-                styles.eventBlock,
-                {
-                    top,
-                    height,
-                    backgroundColor: eventColor + '18',
-                    borderLeftColor: eventColor,
-                },
-                isDragging && { opacity: 0.3 },
-            ]}
-        >
-            <View style={[styles.eventBlockInner, isCompact && styles.eventBlockInnerCompact]}>
-                <Text
-                    style={[styles.eventTitle, { color: eventColor }]}
-                    numberOfLines={isCompact ? 1 : 2}
-                >
-                    {action.title}
-                </Text>
-                {!isCompact && action._contextText && (
-                    <Text style={[styles.eventContext, { color: eventColor + 'AA' }]} numberOfLines={1}>
-                        {action._contextText}
+        <GestureDetector gesture={nativeGesture}>
+            <View
+                {...panResponder.panHandlers}
+                style={[
+                    styles.eventBlock,
+                    {
+                        top,
+                        height,
+                        backgroundColor: eventColor + '18',
+                        borderLeftColor: eventColor,
+                    },
+                    isDragging && { opacity: 0.3 },
+                ]}
+            >
+                <View style={[styles.eventBlockInner, isCompact && styles.eventBlockInnerCompact]}>
+                    <Text
+                        style={[styles.eventTitle, { color: eventColor }]}
+                        numberOfLines={isCompact ? 1 : 2}
+                    >
+                        {action.title}
                     </Text>
-                )}
-                {!isCompact && (
-                    <Text style={styles.eventTime}>
-                        {action.start_time} - {action.end_time}
-                    </Text>
-                )}
+                    {!isCompact && action._contextText && (
+                        <Text style={[styles.eventContext, { color: eventColor + 'AA' }]} numberOfLines={1}>
+                            {action._contextText}
+                        </Text>
+                    )}
+                    {!isCompact && (
+                        <Text style={styles.eventTime}>
+                            {action.start_time} - {action.end_time}
+                        </Text>
+                    )}
+                </View>
             </View>
-        </View>
+        </GestureDetector>
     );
 };
 

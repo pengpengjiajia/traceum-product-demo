@@ -5,7 +5,7 @@ export * from './core';
 export * from './categories';
 export * from './items';
 export * from './thoughts';
-export * from './plans';
+export * from './plans/index';
 export * from './graph';
 export * from './backup';
 export * from './pomodoro';

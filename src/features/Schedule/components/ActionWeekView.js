@@ -16,6 +16,7 @@ import { View, Text, ScrollView, PanResponder, StyleSheet, Dimensions } from 're
 import { format, addDays } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
+import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -263,43 +264,15 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
         }, 100);
     }, []);
 
-    // 过滤指定日期的行动
+    // 过滤指定日期的行动（使用共享过滤函数）
     const getActionsForDay = useCallback((date) => {
         if (!actions) return [];
-        const dayOfWeek = date.getDay();
+        const dateStr = date.toISOString().split('T')[0];
 
         return actions.filter(p => {
-            if (p.type !== 'habit') return false;
+            // 周视图只显示有时间块的行动
             if (!p.start_time || !p.end_time) return false;
-            if (p.status === 'done') return false;
-
-            // 检查日期范围
-            const start = p.start_date ? new Date(p.start_date) : new Date(p.created_at);
-            start.setHours(0, 0, 0, 0);
-            const checkDate = new Date(date);
-            checkDate.setHours(0, 0, 0, 0);
-            if (checkDate < start) return false;
-
-            if (p.end_date) {
-                const end = new Date(p.end_date);
-                end.setHours(0, 0, 0, 0);
-                if (checkDate > end) return false;
-            }
-
-            // 频率判断
-            const type = p.frequency_type || 'daily';
-            if (type === 'daily') return true;
-            if (type === 'weekly') {
-                if (!p.frequency_value) return true;
-                return p.frequency_value.split(',').includes(String(dayOfWeek));
-            }
-            if (type === 'interval') {
-                const interval = parseInt(p.frequency_value);
-                if (!interval || interval <= 0) return true;
-                const diff = Math.floor((checkDate - start) / (1000 * 60 * 60 * 24));
-                return diff >= 0 && (diff % interval === 0);
-            }
-            return true;
+            return shouldShowActionOnDate(p, dateStr);
         });
     }, [actions]);
 

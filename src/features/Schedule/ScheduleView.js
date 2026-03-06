@@ -13,8 +13,9 @@ import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 
 // 工具 & 主题
 import { useTheme } from '@shared/context/ThemeContext';
-import { getSoulAttribute } from '@shared/theme/constants';
-import { calculateStreak } from './utils';
+
+import { shouldShowActionOnDate } from './utils/actionDateFilter';
+import { enrichActionForDisplay, sortActionsByTime } from './utils/actionHelpers';
 
 // Apple 日历/提醒事项同步
 import {
@@ -47,6 +48,7 @@ const ScheduleView = ({
     COLORS,
     onSearch,
     onAdd,
+    graphData,
 }) => {
     const {
         plans, habitLogs, onRefresh,
@@ -72,56 +74,37 @@ const ScheduleView = ({
     // 日历/周/月视图需要的统一行动列表
     // =============================================
     const unifiedActions = useMemo(() => {
-        const todayDate = new Date();
-        const todayStr = todayDate.toISOString().split('T')[0];
-        const currentJsDay = todayDate.getDay();
+        const todayStr = new Date().toISOString().split('T')[0];
 
         const habits = plans.filter(p => {
-            if (p.type !== 'habit') return false;
-            if (p.status === 'done') return false;
-            if (p.status === 'farewell') return false;
-
+            // 已打卡的始终显示
             const isChecked = habitLogs[p.id]?.has(todayStr);
-            if (isChecked) return true;
+            if (isChecked && p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell') return true;
 
-            const freqType = p.frequency_type || 'daily';
-            if (freqType === 'one_time') {
-                if (!p.start_date) return false;
-                return p.start_date.split('T')[0] === todayStr;
-            }
-
-            if (freqType === 'daily') return true;
-            if (freqType === 'weekly') {
-                if (!p.frequency_value) return true;
-                return p.frequency_value.split(',').includes(String(currentJsDay));
-            }
-            if (freqType === 'interval') {
-                if (!p.frequency_value) return true;
-                const interval = parseInt(p.frequency_value);
-                if (isNaN(interval) || interval <= 0) return true;
-
-                const startD = p.start_date ? new Date(p.start_date) : new Date(p.created_at);
-                startD.setHours(0, 0, 0, 0);
-                const todayD = new Date();
-                todayD.setHours(0, 0, 0, 0);
-
-                const diffTime = todayD.getTime() - startD.getTime();
-                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-                if (diffDays < 0) return false;
-
-                if (diffDays % interval === 0) return true;
-
-                // 逾期检查
-                const daysSinceLastDue = diffDays % interval;
-                if (daysSinceLastDue > 0) {
-                    const lastDueDateObj = new Date(todayD);
-                    lastDueDateObj.setDate(todayD.getDate() - daysSinceLastDue);
-                    const lastDueDateStr = lastDueDateObj.toISOString().split('T')[0];
-
-                    const logs = habitLogs[p.id];
-                    if (!logs || !logs.has(lastDueDateStr)) {
-                        p._overdueDate = lastDueDateStr;
-                        return true;
+            // 使用共享的日期+频率过滤
+            if (!shouldShowActionOnDate(p, todayStr)) {
+                // 额外逻辑：间隔行动的逾期检查
+                if (p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell' &&
+                    p.frequency_type === 'interval' && p.frequency_value) {
+                    const interval = parseInt(p.frequency_value);
+                    if (interval > 0) {
+                        const startD = p.start_date ? new Date(p.start_date + 'T00:00:00') : new Date(p.created_at);
+                        startD.setHours(0, 0, 0, 0);
+                        const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
+                        const diffDays = Math.floor((todayD - startD) / (1000 * 60 * 60 * 24));
+                        if (diffDays >= 0) {
+                            const daysSinceLastDue = diffDays % interval;
+                            if (daysSinceLastDue > 0) {
+                                const lastDueDateObj = new Date(todayD);
+                                lastDueDateObj.setDate(todayD.getDate() - daysSinceLastDue);
+                                const lastDueDateStr = lastDueDateObj.toISOString().split('T')[0];
+                                const logs = habitLogs[p.id];
+                                if (!logs || !logs.has(lastDueDateStr)) {
+                                    p._overdueDate = lastDueDateStr;
+                                    return true; // 逾期未完成，仍然显示
+                                }
+                            }
+                        }
                     }
                 }
                 return false;
@@ -129,52 +112,8 @@ const ScheduleView = ({
             return true;
         });
 
-        const mapped = habits.map(h => {
-            const streak = calculateStreak(h.id, habitLogs);
-            const freqMap = { daily: '每日', weekly: '每周', interval: h.frequency_value ? `每${h.frequency_value}天` : '间隔' };
-            const freqText = freqMap[h.frequency_type] || '每日';
-            const timeText = h.start_time && h.end_time ? `${h.start_time}-${h.end_time}` : '';
-            const streakText = streak > 0 ? `连续 ${streak} 天 🔥` : '';
-            const parts = [freqText, timeText].filter(Boolean).join(' ');
-            const subtitle = [parts, streakText].filter(Boolean).join(' · ') || '加油，开始新的坚持！';
-
-            // 追溯上下文：找到所属的目标名
-            // 行动 → 项目(parent) → 目标(parent的parent), 或 行动 → 目标(parent)
-            let contextText = null;
-            const parent = h.parent_id ? plans.find(p => p.id === h.parent_id) : null;
-            if (parent) {
-                if (parent.type === 'goal') {
-                    contextText = `🎯${parent.title}`;
-                } else if (parent.type === 'project') {
-                    const grandParent = parent.parent_id ? plans.find(p => p.id === parent.parent_id) : null;
-                    if (grandParent?.type === 'goal') {
-                        contextText = `🎯${grandParent.title}`;
-                    } else {
-                        contextText = `📂${parent.title}`;
-                    }
-                }
-            }
-
-            return {
-                ...h,
-                _class: 'habit',
-                _soul: getSoulAttribute(h.color_type),
-                _isChecked: habitLogs[h.id]?.has(todayStr),
-                _streak: streak,
-                _subtitle: subtitle,
-                _contextText: contextText,
-            };
-        });
-
-        // 按 start_time 时间顺序排列：有时间的在前（升序），无时间的在后
-        mapped.sort((a, b) => {
-            if (a.start_time && b.start_time) return a.start_time.localeCompare(b.start_time);
-            if (a.start_time && !b.start_time) return -1;
-            if (!a.start_time && b.start_time) return 1;
-            return 0;
-        });
-
-        return mapped;
+        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, todayStr));
+        return sortActionsByTime(mapped);
     }, [plans, habitLogs]);
 
     // =============================================
@@ -239,10 +178,13 @@ const ScheduleView = ({
                     onOpenCreateHabit={onOpenCreateHabit}
                     onCheckIn={(id, date) => handleCheckIn(id, date)}
                     onSwitchToAction={onSwitchToAction}
+                    onCreateAction={onCreateAction}
+                    onEventTimeUpdate={onEventTimeUpdate}
                     navigation={navigation}
                     COLORS={COLORS}
                     onSearch={onSearch}
                     onAdd={onAdd}
+                    graphData={graphData}
                 />
             )}
 

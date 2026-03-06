@@ -1,11 +1,26 @@
 /**
  * CategoryComponents.js — 仓库分类组件集
  *
- * 从 HomeScreen.js 提取的分类相关组件：
+ * 组件：
  * - CategoryTitleInput: 可编辑分类标题
- * - CategoryBlock: 单栏/多栏分类区块
- * - SubCategoryRow: 子分类行（递归）
+ * - CategoryBlock: 单栏/多栏分类区块（含树状层级线）
+ * - SubCategoryRow: 子分类行（递归，最深 5 层）
  * - MultiColumnCategoryBlock: 多栏分类区块
+ *
+ * ┌─────────────────────────── 树状层级线坐标系 ───────────────────────────┐
+ * │                                                                       │
+ * │  categoryContainer (paddingHorizontal: 0)                             │
+ * │  ├── 绝对竖线: left=16, top=20, bottom=0  ← 🔒 DO NOT MODIFY        │
+ * │  ├── headerRow (paddingHorizontal: 20)                                │
+ * │  │   └── 金色圆点: marginLeft=-7 → 圆心 X ≈ 16.5  ← 🔒              │
+ * │  └── 子分类 wrapper: marginLeft=28  ← 🔒                             │
+ * │      └── SubCategoryRow (depth=1, 无自身 borderLeft)                  │
+ * │          └── 灰色圆点: position=absolute, left=-22.5                  │
+ * │              → 圆心 X = 28 - 22.5 + 10(半触摸区) = 15.5 ≈ 竖线位置   │
+ * │                                                                       │
+ * │  ⚠️  修改以上任何一个值都会破坏树状对齐，                              │
+ * │      必须同时计算并调整所有相关值。                                     │
+ * └───────────────────────────────────────────────────────────────────────┘
  */
 
 import React from 'react';
@@ -84,26 +99,38 @@ const CategoryBlock = React.memo(
       <View
         style={[
           styles.categoryContainer,
-          // Removed background color to match design (transparent/global bg)
-          { marginTop: index === 0 ? 0 : 16, marginBottom: 0 }, // Clear separation between main categories
+          { marginTop: index === 0 ? 0 : 16, marginBottom: 0 },
         ]}
         ref={(ref) => setRef && setRef(category.id, ref)}
       >
+        {/* 树状竖线：绝对定位，从金色圆点延伸到子分类底部 */}
+        {!isCollapsed && category.children && category.children.length > 0 && (
+          <View
+            style={{
+              position: "absolute",
+              left: 16, // 🔒 与金色圆点圆心 X 对齐
+              top: 20,  // 🔒 金色圆点底部
+              bottom: 0, // 🔒 延伸到容器底部
+              width: 1,
+              backgroundColor: "#E2E4EB",
+            }}
+          />
+        )}
+
         <View style={[styles.headerRow, { paddingBottom: 2 }]}>
-          <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, position: "relative" }}>
+            {/* 圆点：marginLeft:-7 让圆心与子分类竖线上的圆点对齐 */}
             <TouchableOpacity
               onPress={() => onToggleCollapse(category.id)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{ marginLeft: -7, marginRight: 6 }} // 🔒 marginLeft:-7 对齐竖线
             >
-              {/* Dot indicator matching design */}
               <View
                 style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 3,
-                  backgroundColor: "#C5A880", // Elegant earthy tone
-                  marginRight: 8,
-                  marginLeft: 4,
+                  width: 7,
+                  height: 7,
+                  borderRadius: 3.5,
+                  backgroundColor: "#C5A880",
                   opacity: isCollapsed ? 0.5 : 1,
                 }}
               />
@@ -166,28 +193,31 @@ const CategoryBlock = React.memo(
                 </View>
               ))}
 
-            {/* 2. Sub-Columns Layer (Recursive) */}
-            {category.children &&
-              category.children.map((subCat, idx) => (
-                <SubCategoryRow
-                  key={subCat.id}
-                  subCategory={subCat}
-                  onUpdateTitle={(id, title) =>
-                    onUpdateSubCategoryTitle(id, title, null)
-                  }
-                  renderItemCard={renderItemCard}
-                  renderAddCard={renderAddCard}
-                  isCollapsed={checkCollapsed(subCat.id)}
-                  onToggleCollapse={onToggleCollapse}
-                  onInteract={onInteract}
-                  setRef={setRef}
-                  depth={1}
-                  onUpdateSubCategoryTitle={onUpdateSubCategoryTitle}
-                  checkCollapsed={checkCollapsed}
-                  cardDimensions={cardDimensions}
-                  isLast={idx === category.children.length - 1}
-                />
-              ))}
+            {/* 2. Sub-Columns Layer — 🔒 marginLeft:28 = left(16) + 竖线(1) + 间距(11) */}
+            {category.children && category.children.length > 0 && (
+              <View style={{ marginLeft: 28, paddingLeft: 1 }}>
+                {category.children.map((subCat, idx) => (
+                  <SubCategoryRow
+                    key={subCat.id}
+                    subCategory={subCat}
+                    onUpdateTitle={(id, title) =>
+                      onUpdateSubCategoryTitle(id, title, null)
+                    }
+                    renderItemCard={renderItemCard}
+                    renderAddCard={renderAddCard}
+                    isCollapsed={checkCollapsed(subCat.id)}
+                    onToggleCollapse={onToggleCollapse}
+                    onInteract={onInteract}
+                    setRef={setRef}
+                    depth={1}
+                    onUpdateSubCategoryTitle={onUpdateSubCategoryTitle}
+                    checkCollapsed={checkCollapsed}
+                    cardDimensions={cardDimensions}
+                    isLast={idx === category.children.length - 1}
+                  />
+                ))}
+              </View>
+            )}
           </>
         )}
       </View>
@@ -214,11 +244,11 @@ const SubCategoryRow = React.memo(
     // Limit recursion depth to 5
     if (depth > 5) return null;
 
-    // Dynamic Styles based on depth
+    // Dynamic Styles based on depth (depth=1 的线由外层容器负责)
     const indentWithBorder = {
       marginLeft: 16,
       borderLeftWidth: 1,
-      borderLeftColor: "#E2E4EB", // Very light crisp line
+      borderLeftColor: "#E2E4EB",
       paddingLeft: 12,
       marginTop: 0,
       marginBottom: 0,
@@ -228,18 +258,15 @@ const SubCategoryRow = React.memo(
       <View
         style={[
           styles.subCategoryContainer,
-          // 优化子分类缩进和间距
-          depth >= 1 && !isCollapsed
-            ? indentWithBorder
-            : { marginTop: 0, marginBottom: 0 },
-          // 折叠时样式
-          depth >= 1 &&
-          isCollapsed && {
+          // depth>=2 时才自带竖线缩进，depth=1 由外层包裹
+          depth >= 2 && !isCollapsed && indentWithBorder,
+          depth >= 2 && isCollapsed && {
             marginLeft: 16,
             paddingLeft: 12,
             borderLeftWidth: 1,
             borderLeftColor: "#E2E4EB",
           },
+          { marginTop: 0, marginBottom: 0 },
           isLast && { marginBottom: 0 },
         ]}
         ref={(ref) => setRef && setRef(subCategory.id, ref)}
@@ -252,22 +279,22 @@ const SubCategoryRow = React.memo(
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               style={{
                 position: "absolute",
-                left: -22.5, // Center on the border line (Offset: Padding 12 + Border 1 = 13 total. Dot center is at -12.5)
+                left: -22.5, // 居中在竖线上
                 top: "50%",
-                marginTop: -10, // Adjust for hit area
+                marginTop: -10,
                 width: 20,
-                height: 20, // Increased touch target
+                height: 20,
                 justifyContent: "center",
                 alignItems: "center",
               }}
             >
               <View
                 style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 3,
+                  width: 7,
+                  height: 7,
+                  borderRadius: 3.5,
                   backgroundColor: "#A3ADC0",
-                  opacity: isCollapsed ? 0.4 : 1, // Change opacity to give feedback
+                  opacity: isCollapsed ? 0.4 : 1,
                 }}
               />
             </TouchableOpacity>
