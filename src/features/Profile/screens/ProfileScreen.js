@@ -259,8 +259,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
     { id: 'bg_dawn', name: '微光晨露', src: require('../../../assets/wallpapers/bg_dawn.png') },
     { id: 'bg_dune', name: '流金岁月', src: require('../../../assets/wallpapers/bg_dune.png') },
     { id: 'bg_flora', name: '绿野幽兰', src: require('../../../assets/wallpapers/bg_flora.png') },
-    { id: 'bg_aurora', name: '极光微梦', src: require('../../../assets/wallpapers/bg_aurora.png') },
-    { id: 'bg_glacier', name: '冰川琉璃', src: require('../../../assets/wallpapers/bg_glacier.png') },
+    { id: 'bg_ocean_breeze', name: '晴空海盐', src: require('../../../assets/wallpapers/bg_ocean_breeze.png') },
     { id: 'bg_mood_love', name: '花样年华', src: require('../../../assets/wallpapers/bg_mood_love.png') },
     { id: 'bg_obsidian', name: '暗曜如墨', src: require('../../../assets/wallpapers/bg_obsidian.png') },
   ];
