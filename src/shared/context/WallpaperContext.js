@@ -43,8 +43,11 @@ function usePageWallpaper(storageKey) {
     return { uri, load, set, clear };
 }
 
+const GLASS_INTENSITY_KEY = 'user_glass_intensity';
+
 export function WallpaperProvider({ children }) {
     const [wallpaperId, setWallpaperId] = useState('default_blue');
+    const [glassIntensity, setGlassIntensityState] = useState(75); // 默认 75 毛玻璃强度
     const schedule = usePageWallpaper(SCHEDULE_WALLPAPER_KEY);
     const warehouse = usePageWallpaper(WAREHOUSE_WALLPAPER_KEY);
     const thoughts = usePageWallpaper(THOUGHTS_WALLPAPER_KEY);
@@ -55,6 +58,10 @@ export function WallpaperProvider({ children }) {
                 const saved = await AsyncStorage.getItem(STORAGE_KEY);
                 if (saved && WALLPAPERS.find(w => w.id === saved)) {
                     setWallpaperId(saved);
+                }
+                const savedIntensity = await AsyncStorage.getItem(GLASS_INTENSITY_KEY);
+                if (savedIntensity !== null) {
+                    setGlassIntensityState(parseInt(savedIntensity, 10));
                 }
             } catch (e) { /* ignore */ }
             schedule.load();
@@ -68,11 +75,17 @@ export function WallpaperProvider({ children }) {
         try { await AsyncStorage.setItem(STORAGE_KEY, id); } catch (e) { /* ignore */ }
     };
 
+    const setGlassIntensity = async (intensity) => {
+        setGlassIntensityState(intensity);
+        try { await AsyncStorage.setItem(GLASS_INTENSITY_KEY, intensity.toString()); } catch (e) { /* ignore */ }
+    };
+
     const wallpaper = WALLPAPERS.find(w => w.id === wallpaperId) || WALLPAPERS[0];
 
     return (
         <WallpaperContext.Provider value={{
             wallpaper, setWallpaper, WALLPAPERS,
+            glassIntensity, setGlassIntensity,
             scheduleWallpaperUri: schedule.uri, setScheduleWallpaper: schedule.set, clearScheduleWallpaper: schedule.clear,
             warehouseWallpaperUri: warehouse.uri, setWarehouseWallpaper: warehouse.set, clearWarehouseWallpaper: warehouse.clear,
             thoughtsWallpaperUri: thoughts.uri, setThoughtsWallpaper: thoughts.set, clearThoughtsWallpaper: thoughts.clear,

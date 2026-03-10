@@ -17,19 +17,110 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { exportDataAsJSON, importDataFromJSON } from "@shared/database";
 import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  requestCalendarPermission,
+  requestRemindersPermission,
+  checkPermissions,
+  importAllAppleEvents,
+  exportAllActionsToCalendar,
+} from '@shared/services/appleSync';
 
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
+import GlassSlider from '@shared/components/ui/GlassSlider';
 
-export default function ProfileScreen({ navigation }) {
+export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
   const { isDarkMode, toggleTheme, theme } = useTheme();
   const {
     wallpaper, setWallpaper, WALLPAPERS,
     scheduleWallpaperUri, setScheduleWallpaper, clearScheduleWallpaper,
     warehouseWallpaperUri, setWarehouseWallpaper, clearWarehouseWallpaper,
     thoughtsWallpaperUri, setThoughtsWallpaper, clearThoughtsWallpaper,
+    glassIntensity, setGlassIntensity,
   } = useWallpaper();
   const COLORS = theme.colors;
+
+  // ── Apple 同步状态 ──
+  const [syncCalendar, setSyncCalendar] = useState(false);
+  const [syncReminders, setSyncReminders] = useState(false);
+
+  // 初始化读取偏好
+  React.useEffect(() => {
+    (async () => {
+      const [cal, rem] = await Promise.all([
+        AsyncStorage.getItem('apple_sync_calendar'),
+        AsyncStorage.getItem('apple_sync_reminders'),
+      ]);
+      setSyncCalendar(cal === 'true');
+      setSyncReminders(rem === 'true');
+    })();
+  }, []);
+
+  const handleToggleCalendar = async (val) => {
+    if (val) {
+      // 开启 → 请求权限
+      const granted = await requestCalendarPermission();
+      if (!granted) {
+        Alert.alert('权限未授予', '请在「设置 → 减熵 → 日历」中开启日历权限');
+        return;
+      }
+    }
+    setSyncCalendar(val);
+    await AsyncStorage.setItem('apple_sync_calendar', val ? 'true' : 'false');
+  };
+
+  const handleToggleReminders = async (val) => {
+    if (val) {
+      const granted = await requestRemindersPermission();
+      if (!granted) {
+        Alert.alert('权限未授予', '请在「设置 → 减熵 → 提醒事项」中开启提醒权限');
+        return;
+      }
+    }
+    setSyncReminders(val);
+    await AsyncStorage.setItem('apple_sync_reminders', val ? 'true' : 'false');
+  };
+
+  const handleImportFromCalendar = async () => {
+    const granted = await requestCalendarPermission();
+    if (!granted) { Alert.alert('权限未授予', '请开启日历权限后重试'); return; }
+    Alert.alert(
+      '导入 Apple 日历',
+      '将读取近 30 天 + 未来 60 天的日历事件，导入为行动。已导入的不会重复。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '开始导入', onPress: async () => {
+            try {
+              const r = await importAllAppleEvents();
+              Alert.alert('导入完成', `✅ 导入 ${r.imported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`);
+            } catch (e) { Alert.alert('导入失败', e.message); }
+          }
+        },
+      ]
+    );
+  };
+
+  const handleExportToCalendar = async () => {
+    const granted = await requestCalendarPermission();
+    if (!granted) { Alert.alert('权限未授予', '请开启日历权限后重试'); return; }
+    Alert.alert(
+      '导出到 Apple 日历',
+      '将所有有时间的行动写入「减熵 · 行动」日历。已导出的不会重复。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '开始导出', onPress: async () => {
+            try {
+              const r = await exportAllActionsToCalendar();
+              Alert.alert('导出完成', `✅ 导出 ${r.exported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`);
+            } catch (e) { Alert.alert('导出失败', e.message); }
+          }
+        },
+      ]
+    );
+  };
 
   const MenuItem = ({
     icon,
@@ -149,7 +240,6 @@ export default function ProfileScreen({ navigation }) {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.8,
-      allowsEditing: true,
     });
     if (!result.canceled && result.assets?.[0]) {
       const src = result.assets[0].uri;
@@ -164,47 +254,120 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
-  // 壁纸行渲染
-  const WallpaperRow = ({ label, uri, onPick, onClear }) => (
-    <View style={styles.wallpaperRow}>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.wallpaperLabel, { color: COLORS.primaryText }]}>{label}</Text>
-        <Text style={{ fontSize: 11, color: COLORS.secondaryText, marginTop: 2 }}>
-          {uri ? '已设置' : '未设置（使用默认背景色）'}
-        </Text>
-      </View>
-      {uri && (
-        <Image
-          source={{ uri }}
-          style={styles.wallpaperThumb}
-        />
-      )}
-      <View style={{ flexDirection: 'row', gap: 8, marginLeft: 10 }}>
-        <TouchableOpacity
-          onPress={onPick}
-          style={[styles.wallpaperBtn, { backgroundColor: '#007AFF' }]}
-          activeOpacity={0.7}
+  // 官方壁纸配置 (诗意命名)
+  const OFFICIAL_WALLPAPERS = [
+    { id: 'bg_dawn', name: '微光晨露', src: require('../../../assets/wallpapers/bg_dawn.png') },
+    { id: 'bg_dune', name: '流金岁月', src: require('../../../assets/wallpapers/bg_dune.png') },
+    { id: 'bg_flora', name: '绿野幽兰', src: require('../../../assets/wallpapers/bg_flora.png') },
+    { id: 'bg_aurora', name: '极光微梦', src: require('../../../assets/wallpapers/bg_aurora.png') },
+    { id: 'bg_glacier', name: '冰川琉璃', src: require('../../../assets/wallpapers/bg_glacier.png') },
+    { id: 'bg_obsidian', name: '暗曜如墨', src: require('../../../assets/wallpapers/bg_obsidian.png') },
+  ];
+
+  // 壁纸行渲染 (带官方图库横向滚动)
+  const WallpaperRow = ({ label, uri, onPick, onClear, setFn }) => {
+    // 检查当前 uri 是否是官方壁纸
+    const isOfficialActive = (wpId) => uri && uri.includes(wpId);
+
+    const handleSelectOfficial = async (wpSrc, filename) => {
+      // 在生产环境中通常直接存 require ID，但为了和现有从相册选择的逻辑 (存本地绝对路径) 兼容，
+      // 我们这里使用 Image.resolveAssetSource 获取本地 URI 或把资源存到 document。
+      // Expo 的 require 资源可以直接作为 URI 保存并使用。
+      const resolvedUri = Image.resolveAssetSource(wpSrc).uri;
+      setFn(resolvedUri);
+    };
+
+    return (
+      <View style={[styles.wallpaperRow, { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 14, gap: 12 }]}>
+        <View style={{ flexDirection: 'row', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={[styles.wallpaperLabel, { color: COLORS.primaryText, fontSize: 15, fontWeight: '500' }]}>{label}</Text>
+          {uri ? (
+            <TouchableOpacity onPress={onClear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Text style={{ fontSize: 13, color: '#FF3B30' }}>恢复默认</Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>使用默认</Text>
+          )}
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 12, paddingRight: 16 }}
         >
-          <Ionicons name="image-outline" size={14} color="#FFF" />
-        </TouchableOpacity>
-        {uri && (
+          {OFFICIAL_WALLPAPERS.map((wp) => {
+            const isActive = isOfficialActive(wp.id);
+            return (
+              <TouchableOpacity
+                key={wp.id}
+                onPress={() => handleSelectOfficial(wp.src, wp.id)}
+                activeOpacity={0.8}
+                style={{ alignItems: 'center', gap: 6 }}
+              >
+                <View style={{
+                  width: 56, height: 84, // 9:16 比例的缩略图
+                  borderRadius: 12,
+                  borderWidth: isActive ? 2.5 : 1,
+                  borderColor: isActive ? COLORS.accent : 'rgba(0,0,0,0.08)',
+                  padding: 2,
+                }}>
+                  <Image
+                    source={wp.src}
+                    style={{ width: '100%', height: '100%', borderRadius: 9 }}
+                    resizeMode="cover"
+                  />
+                  {isActive && (
+                    <View style={{
+                      position: 'absolute', top: 4, right: 4,
+                      backgroundColor: COLORS.accent, borderRadius: 10, padding: 2
+                    }}>
+                      <Ionicons name="checkmark" size={12} color="#FFF" />
+                    </View>
+                  )}
+                </View>
+                <Text style={{
+                  fontSize: 10,
+                  color: isActive ? COLORS.primaryText : COLORS.secondaryText,
+                  fontWeight: isActive ? '600' : '400',
+                }}>
+                  {wp.name}
+                </Text>
+              </TouchableOpacity>
+            )
+          })}
+
+          {/* 相册自定义按钮 */}
           <TouchableOpacity
-            onPress={onClear}
-            style={[styles.wallpaperBtn, { backgroundColor: '#FF3B30' }]}
-            activeOpacity={0.7}
+            onPress={onPick}
+            activeOpacity={0.8}
+            style={{ alignItems: 'center', gap: 6 }}
           >
-            <Ionicons name="close" size={14} color="#FFF" />
+            <View style={{
+              width: 56, height: 84,
+              borderRadius: 12,
+              borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)',
+              backgroundColor: COLORS.background,
+              justifyContent: 'center', alignItems: 'center',
+            }}>
+              <Ionicons name="image-outline" size={24} color={COLORS.secondaryText} />
+            </View>
+            <Text style={{ fontSize: 10, color: COLORS.secondaryText }}>从相册</Text>
           </TouchableOpacity>
-        )}
+        </ScrollView>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <View
       style={[styles.container, { backgroundColor: COLORS.background }]}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        onScroll={onScroll}
+        onScrollEndDrag={onScrollEndDrag}
+        scrollEventThrottle={16}
+      >
 
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <Text
@@ -255,7 +418,7 @@ export default function ProfileScreen({ navigation }) {
           />
         </View>
 
-        {/* 壁纸与背景色 */}
+        {/* 外观（背景色 + 壁纸） */}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <Text
             style={[
@@ -268,12 +431,22 @@ export default function ProfileScreen({ navigation }) {
               },
             ]}
           >
-            背景色
+            外观
           </Text>
+
+          {/* ====== 全局毛玻璃强度调节 ====== */}
+          <GlassSlider
+            value={glassIntensity}
+            onValueChange={setGlassIntensity}
+            leftIcon="contrast-outline"
+            rightIcon="contrast"
+            label="全局毛玻璃透视度"
+          />
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 12 }}
+            contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 12, marginTop: 8 }}
           >
             {WALLPAPERS.map((wp) => {
               const isActive = wallpaper.id === wp.id;
@@ -321,40 +494,74 @@ export default function ProfileScreen({ navigation }) {
               );
             })}
           </ScrollView>
-        </View>
-
-        {/* 页面壁纸 */}
-        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-          <Text
-            style={[
-              styles.menuTitle,
-              {
-                marginLeft: 16,
-                marginBottom: 10,
-                color: COLORS.secondaryText,
-                fontSize: 13,
-              },
-            ]}
-          >
-            壁纸
-          </Text>
+          <View style={{ height: 1, backgroundColor: '#F0F0F0', marginHorizontal: 16, marginBottom: 4 }} />
           <WallpaperRow
             label="仓库壁纸"
             uri={warehouseWallpaperUri}
             onPick={() => handlePickImage(setWarehouseWallpaper, 'warehouse_wp')}
             onClear={clearWarehouseWallpaper}
+            setFn={setWarehouseWallpaper}
           />
           <WallpaperRow
             label="规划页壁纸"
             uri={scheduleWallpaperUri}
             onPick={() => handlePickImage(setScheduleWallpaper, 'schedule_wp')}
             onClear={clearScheduleWallpaper}
+            setFn={setScheduleWallpaper}
           />
           <WallpaperRow
             label="想法页壁纸"
             uri={thoughtsWallpaperUri}
             onPick={() => handlePickImage(setThoughtsWallpaper, 'thoughts_wp')}
             onClear={clearThoughtsWallpaper}
+            setFn={setThoughtsWallpaper}
+          />
+        </View>
+
+        {/* Apple 同步 */}
+        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
+          <Text
+            style={[
+              styles.menuTitle,
+              {
+                marginLeft: 16,
+                marginBottom: 8,
+                color: COLORS.secondaryText,
+                fontSize: 13,
+              },
+            ]}
+          >
+            Apple 同步
+          </Text>
+          <MenuItem
+            icon="calendar-outline"
+            color="#FF6B35"
+            title="同步到日历"
+            hasSwitch={true}
+            hasArrow={false}
+            value={syncCalendar}
+            onSwitch={handleToggleCalendar}
+          />
+          <MenuItem
+            icon="checkmark-circle-outline"
+            color="#34C759"
+            title="同步到提醒事项"
+            hasSwitch={true}
+            hasArrow={false}
+            value={syncReminders}
+            onSwitch={handleToggleReminders}
+          />
+          <MenuItem
+            icon="download-outline"
+            color="#007AFF"
+            title="从日历导入到 App"
+            onPress={handleImportFromCalendar}
+          />
+          <MenuItem
+            icon="push-outline"
+            color="#FF9500"
+            title="导出行动到日历"
+            onPress={handleExportToCalendar}
           />
         </View>
 
@@ -377,7 +584,7 @@ export default function ProfileScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F2F2F7", // Slightly darker for groupings
+    backgroundColor: "#F4F5F9",
   },
   scrollContent: {
     paddingHorizontal: 20,

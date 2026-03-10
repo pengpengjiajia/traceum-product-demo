@@ -10,36 +10,52 @@
 import React from 'react';
 import { View, Platform, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { useWallpaper } from '@shared/context/WallpaperContext';
 
 const GlassCard = ({ children, style }) => {
+    const { glassIntensity } = useWallpaper();
+
     if (Platform.OS === 'ios') {
         return (
-            <BlurView intensity={60} tint="light" style={[glassStyles.card, style]}>
-                <View style={glassStyles.cardInner}>
-                    {children}
-                </View>
-            </BlurView>
+            <View style={[glassStyles.shadowWrapper, style]}>
+                <BlurView intensity={glassIntensity || 75} tint="light" style={glassStyles.card}>
+                    <View style={glassStyles.cardInner}>
+                        {children}
+                    </View>
+                </BlurView>
+            </View>
         );
     }
     return (
-        <View style={[glassStyles.card, glassStyles.cardAndroid, style]}>
-            {children}
+        <View style={[glassStyles.shadowWrapper, style]}>
+            <View style={[glassStyles.card, glassStyles.cardAndroid]}>
+                {children}
+            </View>
         </View>
     );
 };
 
 const glassStyles = StyleSheet.create({
-    card: {
-        borderRadius: 18,
-        overflow: 'hidden',
+    shadowWrapper: {
         marginBottom: 16,
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.7)',
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.05, // Dialed back from 0.1, but higher than original 0.04
+        shadowRadius: 24, // Softer and more diffuse
+        elevation: 4,
+    },
+    card: {
+        flex: 1,
+        borderRadius: 20,
+        overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth, // Back to subtle hairlineWidth
+        borderColor: 'rgba(255, 255, 255, 0.7)', // Not pure white, but slightly prominent
     },
     cardInner: {
+        flex: 1,
         paddingHorizontal: 14,
         paddingVertical: 4,
-        backgroundColor: 'rgba(255, 255, 255, 0.3)',
+        backgroundColor: 'rgba(255, 255, 255, 0.35)',
     },
     cardAndroid: {
         backgroundColor: 'rgba(255, 255, 255, 0.75)',

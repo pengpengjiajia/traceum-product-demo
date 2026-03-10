@@ -15,6 +15,7 @@ import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { getRelativeTime } from '@shared/utils/dateHelpers';
+import { useWallpaper } from '@shared/context/WallpaperContext';
 import styles from './DaseinView.styles';
 
 // ── 白板迷你缩略图 ──
@@ -25,6 +26,7 @@ const CARD_H_SRC = 90;
 const COLORS = ['#6366F1', '#EC4899', '#14B8A6', '#F59E0B', '#8B5CF6', '#EF4444', '#06B6D4', '#10B981'];
 
 const MiniWhiteboard = React.memo(({ children, onPress }) => {
+    const { glassIntensity } = useWallpaper();
     const allCards = children || [];
     if (allCards.length === 0) return null;
 
@@ -71,7 +73,7 @@ const MiniWhiteboard = React.memo(({ children, onPress }) => {
                 alignSelf: 'center',
                 shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2,
             }}>
-                <BlurView intensity={75} tint="light" style={{
+                <BlurView intensity={glassIntensity || 75} tint="light" style={{
                     flex: 1,
                     borderWidth: StyleSheet.hairlineWidth,
                     borderColor: 'rgba(255, 255, 255, 0.65)',

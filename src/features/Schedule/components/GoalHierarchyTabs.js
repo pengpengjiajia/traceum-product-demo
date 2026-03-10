@@ -16,6 +16,7 @@ import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { calculateStreak } from '../utils/actionHelpers';
+import { useWallpaper } from '@shared/context/WallpaperContext';
 
 const GoalHierarchyTabs = React.memo(({
     allTabs,
@@ -25,6 +26,8 @@ const GoalHierarchyTabs = React.memo(({
     isCheckedToday,
     getActiveActions,
 }) => {
+    const { glassIntensity } = useWallpaper();
+
     if (!allTabs || allTabs.length === 0) return null;
 
     return (
@@ -41,7 +44,7 @@ const GoalHierarchyTabs = React.memo(({
 
                 return (
                     <View key={tab.id} style={s.goalCard}>
-                        <BlurView intensity={75} tint="light" style={s.goalCardBlur}>
+                        <BlurView intensity={glassIntensity || 75} tint="light" style={s.goalCardBlur}>
                             {/* ━━ Level 0: 长期目标头部 ━━ */}
                             <Bounceable
                                 onPress={() => onOpenPlanDetail(goal, 'goal')}
