@@ -10,9 +10,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-    View, TextInput, Text, StyleSheet
-} from 'react-native';
+import { TextInput } from 'react-native';
 import { searchNodes, getOrCreateNode } from '@shared/database';
 
 // ==================== 类型配置 ====================
@@ -361,95 +359,31 @@ const AutocompleteInput = ({
 
     // ==================== 渲染 ====================
 
-    /**
-     * 渲染高亮文本层
-     * @链接 显示为蓝色背景
-     */
-    const renderHighlights = () => {
-        if (!value) return null;
-
-        try {
-            const parts = value.split(/(@[^\s@]+)/g);
-            return (
-                <Text style={[style, { color: 'transparent', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }]}>
-                    {parts.map((part, index) => {
-                        if (part.startsWith('@')) {
-                            return (
-                                <Text key={index} style={styles.highlightedMention}>
-                                    {part}
-                                </Text>
-                            );
-                        }
-                        return <Text key={index} style={styles.normalText}>{part}</Text>;
-                    })}
-                </Text>
-            );
-        } catch (error) {
-            console.warn('[AutocompleteInput] renderHighlights error:', error);
-            return null;
-        }
-    };
-
     return (
-        <View style={styles.container}>
-            {/* 高亮层 - 不可交互 */}
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.highlightLayer]}>
-                {renderHighlights()}
-            </View>
-
-            {/* 输入层 - 透明文字 */}
-            <TextInput
-                ref={inputRef}
-                style={[style, styles.inputLayer]}
-                value={value}
-                onChangeText={handleTextChange}
-                onSelectionChange={(e) => {
-                    const newSel = e.nativeEvent.selection;
-                    setSelection(newSel);
-                    selectionRef.current = newSel;
-                    // 如果设置了跳过标志，则不调用 checkActiveLink
-                    if (skipNextCheckRef.current) {
-                        skipNextCheckRef.current = false;
-                    } else {
-                        // 使用 value prop 而不是 valueRef，因为 value 是最新的
-                        checkActiveLink(newSel, value);
-                    }
-                    // 通知父组件光标位置（给 MarkdownToolbar 用）
-                    onSelectionStateChange?.(newSel);
-                    props.onSelectionChange?.(e);
-                }}
-                placeholder={placeholder}
-                placeholderTextColor={placeholderTextColor}
-                autoFocus={autoFocus}
-                {...props}
-            />
-        </View>
+        <TextInput
+            ref={inputRef}
+            style={style}
+            value={value}
+            onChangeText={handleTextChange}
+            onSelectionChange={(e) => {
+                const newSel = e.nativeEvent.selection;
+                setSelection(newSel);
+                selectionRef.current = newSel;
+                if (skipNextCheckRef.current) {
+                    skipNextCheckRef.current = false;
+                } else {
+                    checkActiveLink(newSel, value);
+                }
+                onSelectionStateChange?.(newSel);
+                props.onSelectionChange?.(e);
+            }}
+            placeholder={placeholder}
+            placeholderTextColor={placeholderTextColor}
+            autoFocus={autoFocus}
+            {...props}
+        />
     );
 };
-
-// ==================== 样式 ====================
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        position: 'relative',
-    },
-    highlightLayer: {
-        zIndex: 0,
-    },
-    inputLayer: {
-        color: 'transparent',
-        zIndex: 1,
-        backgroundColor: 'transparent',
-    },
-    highlightedMention: {
-        color: '#007AFF',
-        fontWeight: '600',
-        backgroundColor: '#E8F4FD',
-    },
-    normalText: {
-        color: '#333',
-    },
-});
 
 export { TYPE_CONFIG };
 export default AutocompleteInput;

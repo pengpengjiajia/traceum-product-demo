@@ -17,47 +17,228 @@
  * 视觉风格：浅色毛玻璃（Light Glassmorphism）
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
     View, Text, TouchableOpacity, ScrollView,
-    Modal, Platform, Dimensions, PanResponder, Animated, Easing,
+    Modal, Dimensions, Animated, StyleSheet, Easing
 } from 'react-native';
 import styles from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { BlurView } from 'expo-blur';
 import GlassCard from '@shared/components/ui/GlassCard';
 import ProgressRing from '@shared/components/ui/ProgressRing';
-import { getRelativeTime } from '@shared/utils/dateHelpers';
-import {
-    getThoughtsLinkedToPlans,
-    getMostActivePile,
-    getPinnedPilesWithChildren,
-    getAllNonDiaryPiles,
-    toggleThoughtPin,
-    getTodayFocusStatsGlobal,
-    getTodayFocusSessionsWithPlan,
-    getStandaloneProjects,
-    getUnlinkedHabits,
-    getDiaries,
-    saveDiaryToThoughtsPile,
-    getTodayDiaryFromPile,
-} from '@shared/database';
-import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
+
+import { saveDiaryToThoughtsPile, saveFocusSession } from '@shared/database';
+import EnergyArc from '@shared/components/charts/EnergyArc';
 import { getSoulAttribute } from '@shared/theme/constants';
-import { calculateStreak, enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
-import { shouldShowActionOnDate } from '../utils/actionDateFilter';
-import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
-import WeekStrip from './WeekStrip';
+import { calculateStreak } from '../utils/actionHelpers';
+import ProjectGanttChart from './ProjectGanttChart';
+import OrbitalTimeline from '@shared/components/ui/OrbitalTimeline';
 import GraphOverlay from './GraphOverlay';
 import SettingsOverlay from './SettingsOverlay';
 
-// GlassCard → @shared/components/ui/GlassCard
-// ProgressRing → @shared/components/ui/ProgressRing
-// getRelativeTime → @shared/utils/dateHelpers
+import LinkedThoughtsSection from './LinkedThoughtsSection';
 
-// WeekStrip component extracted to ./WeekStrip.js
+import useDaseinData from '../hooks/useDaseinData';
+import Bounceable from '@shared/components/ui/Bounceable';
+import { useFocusEffect } from '@react-navigation/native';
+import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
+import GlassAddButton from '@shared/components/ui/GlassAddButton';
+import VitalityRings from '@shared/components/ui/VitalityRings';
 
+// =============================================
+// 性能优化：行动/目标/独立项 提升为 React.memo 组件
+// 避免 DaseinView 任意 state 变化时全部子项重渲染
+// =============================================
+
+const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration }) => {
+    const checked = action._isChecked;
+    const color = action._soul?.color || '#007AFF';
+    const hasTime = action.start_time;
+    const duration = calcDuration(action.start_time, action.end_time);
+    const tagLabel = action._contextText || '';
+
+    return (
+        <View style={styles.actionRow}>
+            <Bounceable
+                onPress={() => onPress(action, 'habit')}
+                scaleTo={0.97}
+                style={styles.actionRowBounceable}
+                contentStyle={{ flexDirection: 'row', alignItems: 'center' }}
+            >
+                <View style={styles.timeCol}>
+                    {hasTime ? (
+                        <>
+                            <Text style={styles.timeText}>{action.start_time}</Text>
+                            {duration && (
+                                <Text style={styles.durationText}>{duration}</Text>
+                            )}
+                        </>
+                    ) : (
+                        <Text style={styles.timeDot}>·</Text>
+                    )}
+                </View>
+                <View style={[styles.bar, { backgroundColor: color }]} />
+                <View style={styles.actionBody}>
+                    <Text
+                        style={[styles.actionTitle, checked && styles.actionTitleDone]}
+                        numberOfLines={1}
+                    >
+                        {action.title}
+                    </Text>
+                    {tagLabel ? (
+                        <View style={[styles.tag, { borderColor: color + '60' }]}>
+                            <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>
+                                {tagLabel}
+                            </Text>
+                        </View>
+                    ) : null}
+                </View>
+            </Bounceable>
+            <Bounceable
+                onPress={() => onCheckIn(action.id)}
+                scaleTo={0.88}
+                style={styles.checkBtnArea}
+            >
+                {checked ? (
+                    <Ionicons name="checkmark-circle" size={24} color="#34C759" />
+                ) : (
+                    <View style={styles.emptyCircle} />
+                )}
+            </Bounceable>
+        </View>
+    );
+});
+
+const GoalCard = React.memo(({ goal, stats, color, onPress }) => {
+    const progress = stats.totalActions > 0 ? stats.checkedActions / stats.totalActions : 0;
+    const allDone = stats.totalActions > 0 && stats.checkedActions === stats.totalActions;
+    const pct = stats.totalActions > 0 ? Math.round(progress * 100) : null;
+
+    return (
+        <Bounceable
+            onPress={() => onPress(goal, 'goal')}
+            scaleTo={0.98}
+            contentStyle={styles.goalCard}
+        >
+            <View style={[styles.goalAccent, { backgroundColor: color }]} />
+            <View style={styles.goalRow}>
+                <View style={styles.progressWrap}>
+                    <ProgressRing
+                        size={44}
+                        strokeWidth={3.5}
+                        progress={progress}
+                        color={color}
+                    />
+                    <View style={styles.progressCenter}>
+                        {pct !== null ? (
+                            <Text style={[styles.progressNum, { color: allDone ? '#34C759' : color }]}>
+                                {pct}%
+                            </Text>
+                        ) : (
+                            <Ionicons name="compass" size={14} color={color} />
+                        )}
+                    </View>
+                </View>
+                <View style={styles.goalInfo}>
+                    <Text style={styles.goalTitle} numberOfLines={1}>{goal.title}</Text>
+                    <View style={styles.goalMetaRow}>
+                        {stats.projects > 0 && (
+                            <View style={styles.goalChip}>
+                                <Ionicons name="folder-outline" size={10} color="#8E8E93" />
+                                <Text style={styles.goalChipText}>{stats.projects} 项目</Text>
+                            </View>
+                        )}
+                        {stats.totalActions > 0 && (
+                            <View style={styles.goalChip}>
+                                <Ionicons name="checkbox-outline" size={10} color={allDone ? '#34C759' : '#8E8E93'} />
+                                <Text style={[styles.goalChipText, allDone && { color: '#34C759' }]}>
+                                    {stats.checkedActions}/{stats.totalActions}
+                                </Text>
+                            </View>
+                        )}
+                        {stats.projects === 0 && stats.totalActions === 0 && (
+                            <Text style={styles.goalMeta}>点击查看详情</Text>
+                        )}
+                    </View>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
+            </View>
+        </Bounceable>
+    );
+});
+
+const StandaloneRow = React.memo(({ habit, checked, streak, onPress }) => {
+    const soul = getSoulAttribute(habit.color_type);
+    const color = soul?.color || '#007AFF';
+
+    return (
+        <Bounceable
+            onPress={() => onPress(habit, 'habit')}
+            scaleTo={0.97}
+            contentStyle={styles.standaloneRow}
+        >
+            <View style={[styles.saIconWrap, { backgroundColor: color + '14' }]}>
+                {checked ? (
+                    <Ionicons name="checkmark-circle" size={16} color="#34C759" />
+                ) : (
+                    <Ionicons name="radio-button-off" size={16} color={color} />
+                )}
+            </View>
+            <View style={styles.saBodyWrap}>
+                <Text style={[styles.standaloneTitle, checked && styles.titleDone]} numberOfLines={1}>
+                    {habit.title}
+                </Text>
+                {(streak > 0 || habit.start_time) && (
+                    <View style={styles.saMetaRow}>
+                        {habit.start_time && (
+                            <Text style={styles.saSubtext}>
+                                {habit.start_time}{habit.end_time ? `-${habit.end_time}` : ''}
+                            </Text>
+                        )}
+                        {streak > 0 && (
+                            <Text style={styles.streakBadge}>🔥{streak}天</Text>
+                        )}
+                    </View>
+                )}
+            </View>
+            <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
+        </Bounceable>
+    );
+});
+
+
+// =============================================
+// 子组件：金色小太阳（每次进入页面转一圈）
+// =============================================
+const AnimatedSun = () => {
+    const spinValue = useRef(new Animated.Value(0)).current;
+
+    useFocusEffect(
+        useCallback(() => {
+            spinValue.setValue(0);
+            Animated.timing(spinValue, {
+                toValue: 1,
+                duration: 1500,
+                useNativeDriver: true,
+                easing: Easing.out(Easing.cubic),
+            }).start();
+        }, [spinValue])
+    );
+
+    const spin = spinValue.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '360deg'],
+    });
+
+    return (
+        <Animated.View style={{ transform: [{ rotate: spin }] }}>
+            <Ionicons name="sunny-outline" size={24} color="#F5A623" />
+        </Animated.View>
+    );
+};
 
 // =============================================
 // 主组件
@@ -79,52 +260,60 @@ const DaseinView = ({
     onAdd,
     graphData,
 }) => {
-    const [linkedThoughts, setLinkedThoughts] = useState([]);
-    const [pinnedPiles, setPinnedPiles] = useState([]);
-    const [selectedPileIdx, setSelectedPileIdx] = useState(0);
-    const [showPilePicker, setShowPilePicker] = useState(false);
-    const [allPiles, setAllPiles] = useState([]);
-    const [focusMinutes, setFocusMinutes] = useState(0);
-    const [focusCount, setFocusCount] = useState(0);
-    const [todayFocusSessions, setTodayFocusSessions] = useState([]);
-    const [todayDiary, setTodayDiary] = useState(null);
+    // --- 日记卡片展开动画 ---
+    const diaryCardRef = useRef(null);
 
-    // ---- 专注计时器状态 ----
-    const [showFocusTimer, setShowFocusTimer] = useState(false);
-
-    // ---- 独立数据（来自 HierarchyView）----
-    const [standaloneProjects, setStandaloneProjects] = useState([]);
-    const [standaloneHabits, setStandaloneHabits] = useState([]);
-    const [selectedGroupTab, setSelectedGroupTab] = useState(0);
-    const pagerRef = useRef(null);
-    const { width: screenWidth, height: SCREEN_HEIGHT } = Dimensions.get('window');
-    const contentWidth = screenWidth - 48;
-
-    // Today
+    // =============================================
+    // 数据（来自 useDaseinData Hook）
+    // =============================================
     const today = useMemo(() => new Date(), []);
     const todayStr = useMemo(() => today.toISOString().split('T')[0], [today]);
 
-    // ---- 选中日期 ----
     const [selectedDate, setSelectedDate] = useState(todayStr);
     const [weekOffset, setWeekOffset] = useState(0);
-    const [scrollEnabled, setScrollEnabled] = useState(true);
-    const [graphOpen, setGraphOpen] = useState(false);
-    const graphPeekAnim = useRef(new Animated.Value(0)).current;
-    const graphHinted = useRef(false);
-
-    // --- 底部上滑呼出设置 ---
-    const [settingsOpen, setSettingsOpen] = useState(false);
-    const settingsPeekAnim = useRef(new Animated.Value(0)).current;
-    const settingsHinted = useRef(false);
-    const settingsAnimating = useRef(false);
-    const contentSizeRef = useRef(0);
-    const layoutHeightRef = useRef(0);
     const isSelectedToday = selectedDate === todayStr;
 
     const isCheckedOnDate = useCallback((id, dateStr) => habitLogs[id]?.has(dateStr) || false, [habitLogs]);
     const isCheckedToday = useCallback((id) => isCheckedOnDate(id, todayStr), [isCheckedOnDate, todayStr]);
 
-    // 日期格式化（基于选中日期）
+    const {
+        linkedThoughts, pinnedPiles, selectedPileIdx, setSelectedPileIdx,
+        stagesMap, showPilePicker, setShowPilePicker,
+        allPiles, focusMinutes, focusCount, todayFocusSessions,
+        todayDiary, standaloneProjects, standaloneHabits,
+        goals, goalColorMap, allTabsMemo, selectedActions,
+        allCheckInLogs, focusDisplay, focusDailyData, focusEmaDailyData,
+        getGoalStats, getActiveActions,
+        handleFullRefresh, loadFocusStats, loadFocusHistory,
+        loadAllPilesForPicker, handleTogglePilePin,
+        loadLinkedThoughts, loadPinnedPiles, loadSelectedDiary,
+    } = useDaseinData({ plans, habitLogs, selectedDate, todayStr, isCheckedToday, onRefresh });
+
+    // ---- UI 状态 ----
+    const [showFocusTimer, setShowFocusTimer] = useState(false);
+    const [selectedGroupTab, setSelectedGroupTab] = useState(0);
+    const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+    const [scrollEnabled, setScrollEnabled] = useState(true);
+
+    // ---- 图谱/设置 overlay（双值架构：跟手 JS + 释放 Native）----
+    const [graphOpen, setGraphOpen] = useState(false);
+    const graphTrackAnim = useRef(new Animated.Value(0)).current;   // JS 跟手
+    const graphSpringAnim = useRef(new Animated.Value(0)).current;  // Native 弹簧
+    const graphPeekAnim = useRef(Animated.add(graphTrackAnim, graphSpringAnim)).current;
+    const graphTrackValue = useRef(0); // 缓存当前跟手值
+    const graphHinted = useRef(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const settingsTrackAnim = useRef(new Animated.Value(0)).current;
+    const settingsSpringAnim = useRef(new Animated.Value(0)).current;
+    const settingsPeekAnim = useRef(Animated.add(settingsTrackAnim, settingsSpringAnim)).current;
+    const settingsTrackValue = useRef(0);
+    const settingsHinted = useRef(false);
+    const settingsAnimating = useRef(false);
+    const contentSizeRef = useRef(0);
+    const lastDirection = useRef('none');
+    const layoutHeightRef = useRef(0);
+
+    // 日期格式化
     const dateHeader = useMemo(() => {
         const d = new Date(selectedDate + 'T00:00:00');
         const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
@@ -134,195 +323,112 @@ const DaseinView = ({
         return { day, weekday: `星期${w}`, month: `${m}月` };
     }, [selectedDate]);
 
-    // 加载最近想法
-    const loadLinkedThoughts = useCallback(async () => {
-        try {
-            const groups = await getThoughtsLinkedToPlans();
-            setLinkedThoughts(groups);
-        } catch (e) {
-            console.error('加载关联想法失败:', e);
+    // ---- 动态问候语与仪表盘数据预计算 ----
+    const { 
+        checkedCount, 
+        thoughtCount, 
+        greeting, 
+        statusText,
+        actionProgress,
+        focusProgress,
+        thoughtProgress
+    } = useMemo(() => {
+        const cCount = selectedActions.filter(a => isCheckedToday(a.id)).length;
+        const totalActions = selectedActions.length;
+        const tCount = linkedThoughts.reduce((sum, g) => sum + g.thoughts.length, 0);
+        
+        let greet = '';
+        const hour = new Date().getHours();
+        if (hour < 5 || hour >= 23) greet = '夜深了，早点休息';
+        else if (hour < 9) greet = '早上好，新的一天';
+        else if (hour < 12) greet = '上午好';
+        else if (hour < 14) greet = '中午好';
+        else if (hour < 18) greet = '下午好';
+        else greet = '晚上好';
+
+        let status = '';
+        if (totalActions === 0) {
+            status = '今天还没有安排行动';
+        } else if (cCount === totalActions) {
+            status = '今天的行动已全部完成';
+        } else if (cCount === 0) {
+            status = `还有 ${totalActions} 项行动等待开始`;
+        } else {
+            status = `已经完成了 ${cCount} 项行动，继续保持`;
         }
+
+        // 环形进度防溢出处理
+        const aProg = totalActions > 0 ? cCount / totalActions : 0;
+        const fProg = focusMinutes / 120; // 假设 120 分钟满圈
+        const tProg = tCount / 5; // 假设 5 个想法满圈
+
+        return { 
+            checkedCount: cCount, 
+            thoughtCount: tCount,
+            greeting: greet,
+            statusText: status,
+            actionProgress: aProg,
+            focusProgress: fProg,
+            thoughtProgress: tProg
+        };
+    }, [selectedActions, isCheckedToday, linkedThoughts, focusMinutes]);
+
+    // ---- 潮汐流预计算（避免 JSX 内 .filter）----
+    const { timedActions, untimedActions } = useMemo(() => ({
+        timedActions: selectedActions.filter(a => a.start_time),
+        untimedActions: selectedActions.filter(a => !a.start_time),
+    }), [selectedActions]);
+
+    // (heatmapData removed — using EnergyArc which calculates its own dates based on allCheckInLogs)
+
+    // ---- Tab Bar 可见性控制 ----
+    const tabBarVis = useTabBarVisibility();
+
+    // ---- 稳定的 overlay / timer 回调 ----
+    const handleCloseGraph = useCallback(() => {
+        setGraphOpen(false);
+        tabBarVis?.show();
+        graphTrackAnim.setValue(0);  // 清空跟手值
+        graphTrackValue.current = 0;
+        Animated.spring(graphSpringAnim, {
+            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+        }).start(() => { lastDirection.current = 'none'; });
+    }, [graphSpringAnim, graphTrackAnim, tabBarVis]);
+
+    const handleGraphNodePress = useCallback((node) => {
+        setGraphOpen(false);
+        tabBarVis?.show();
+        graphTrackAnim.setValue(0);
+        graphTrackValue.current = 0;
+        Animated.spring(graphSpringAnim, {
+            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+        }).start(() => { lastDirection.current = 'none'; });
+        if (node.type === 'habit' || node.type === 'goal' || node.type === 'project') {
+            const plan = plans.find(p => String(p.id) === String(node.id));
+            if (plan) onOpenPlanDetail?.(plan, plan.type);
+        }
+    }, [graphSpringAnim, graphTrackAnim, plans, onOpenPlanDetail, tabBarVis]);
+
+
+    const handleCloseSettings = useCallback(() => {
+        setSettingsOpen(false);
+        tabBarVis?.show();
+        settingsTrackAnim.setValue(0);
+        settingsTrackValue.current = 0;
+        Animated.spring(settingsSpringAnim, {
+            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+        }).start(() => { lastDirection.current = 'none'; });
+    }, [settingsSpringAnim, settingsTrackAnim, tabBarVis]);
+
+    const handleCloseFocusTimer = useCallback(() => {
+        setShowFocusTimer(false);
     }, []);
 
-    const loadPinnedPiles = useCallback(async () => {
-        try {
-            const piles = await getPinnedPilesWithChildren();
-            setPinnedPiles(piles);
-            // 修正选中索引
-            setSelectedPileIdx(prev => Math.min(prev, Math.max(0, piles.length - 1)));
-        } catch (e) {
-            console.error('加载固定想法堆失败:', e);
-        }
-    }, []);
-
-    const loadAllPilesForPicker = useCallback(async () => {
-        try {
-            const piles = await getAllNonDiaryPiles();
-            setAllPiles(piles);
-        } catch (e) {
-            console.error('加载全部想法堆失败:', e);
-        }
-    }, []);
-
-    const handleTogglePilePin = useCallback(async (pileId, currentlyPinned) => {
-        await toggleThoughtPin([pileId], !currentlyPinned);
-        await loadAllPilesForPicker();
-        await loadPinnedPiles();
-    }, [loadAllPilesForPicker, loadPinnedPiles]);
-
-    // 加载选中日期日记
-    const loadSelectedDiary = useCallback(async () => {
-        try {
-            const pileDiary = await getTodayDiaryFromPile(selectedDate);
-            if (pileDiary) {
-                setTodayDiary(pileDiary);
-                return;
-            }
-            const all = await getDiaries();
-            const diary = all.find(d => d.date === selectedDate);
-            setTodayDiary(diary || null);
-        } catch (e) {
-            console.error('加载日记失败:', e);
-        }
-    }, [selectedDate]);
-
-    // 选中日期变化时重新加载日记
-    useEffect(() => {
-        loadSelectedDiary();
-    }, [selectedDate]);
-
-    // 计算选中日期的行动列表（使用共享过滤函数）
-    const selectedActions = useMemo(() => {
-        const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate));
-        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, selectedDate));
-        return sortActionsByTime(mapped);
-    }, [plans, habitLogs, selectedDate]);
-
-    // 聚合所有打卡日志为热力图数据
-    const allCheckInLogs = useMemo(() => {
-        const logs = [];
-        Object.values(habitLogs).forEach(dateSet => {
-            if (dateSet && dateSet.forEach) {
-                dateSet.forEach(dateStr => {
-                    logs.push({ date: dateStr });
-                });
-            }
-        });
-        return logs;
-    }, [habitLogs]);
-
-    // 加载今日专注时间 + 明细
-    const loadFocusStats = useCallback(async () => {
-        try {
-            const stats = await getTodayFocusStatsGlobal();
-            setFocusMinutes(stats.totalMinutes);
-            setFocusCount(stats.count);
-            const sessions = await getTodayFocusSessionsWithPlan();
-            setTodayFocusSessions(sessions);
-        } catch (e) {
-            setFocusMinutes(0);
-            setFocusCount(0);
-            setTodayFocusSessions([]);
-        }
-    }, []);
-
-    // 加载独立项目/行动（来自 HierarchyView）
-    const loadStandalone = useCallback(async () => {
-        try {
-            const sp = await getStandaloneProjects();
-            setStandaloneProjects(sp);
-            const uh = await getUnlinkedHabits();
-            setStandaloneHabits(uh.filter(h => h.status !== 'done' && h.status !== 'farewell'));
-        } catch (e) {
-            console.error('加载独立数据失败:', e);
-        }
-    }, []);
-
-    useEffect(() => {
-        loadLinkedThoughts();
-        loadPinnedPiles();
+    const handleFocusComplete = useCallback(() => {
         loadFocusStats();
-        loadStandalone();
-        loadSelectedDiary();
-    }, [plans]);
-
-    const handleFullRefresh = useCallback(async () => {
-        await onRefresh?.();
-        await loadLinkedThoughts();
-        await loadPinnedPiles();
-        await loadFocusStats();
-        await loadStandalone();
-        await loadSelectedDiary();
-    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadStandalone, loadSelectedDiary]);
-
-    // =============================================
-    // 数据计算
-    // =============================================
-    const goals = useMemo(() =>
-        plans.filter(p => p.type === 'goal').sort((a, b) => a.created_at - b.created_at),
-        [plans]
-    );
-
-    // 颜色映射（与甘特图同步，来自 HierarchyView）
-    const goalColorMap = useMemo(() => {
-        const projects = plans.filter(p => p.type === 'project' && p.start_date);
-        const map = {};
-        let colorIdx = 0;
-
-        goals.forEach(goal => {
-            const goalProjects = projects.filter(p => p.parent_id === goal.id);
-            if (goalProjects.length === 0) return;
-            map[goal.id] = BAR_COLORS[colorIdx % BAR_COLORS.length];
-            colorIdx++;
-        });
-
-        goals.forEach(goal => {
-            if (!map[goal.id]) {
-                map[goal.id] = BAR_COLORS[colorIdx % BAR_COLORS.length];
-                colorIdx++;
-            }
-        });
-
-        return map;
-    }, [plans, goals]);
-
-    const getGoalStats = useCallback((goalId) => {
-        const projects = plans.filter(p => p.type === 'project' && p.parent_id === goalId);
-        const directActions = plans.filter(p =>
-            p.type === 'habit' && p.parent_id === goalId &&
-            p.status !== 'done' && p.status !== 'farewell'
-        );
-
-        let totalActions = directActions.length;
-        let checkedActions = directActions.filter(a => isCheckedToday(a.id)).length;
-
-        projects.forEach(p => {
-            const actions = plans.filter(a =>
-                a.type === 'habit' && a.parent_id === p.id &&
-                a.status !== 'done' && a.status !== 'farewell'
-            );
-            totalActions += actions.length;
-            checkedActions += actions.filter(a => isCheckedToday(a.id)).length;
-        });
-
-        return { projects: projects.length, totalActions, checkedActions };
-    }, [plans, isCheckedToday]);
-
-
-
-    // 格式化专注时间
-    const focusDisplay = useMemo(() => {
-        if (focusMinutes >= 60) {
-            const h = Math.floor(focusMinutes / 60);
-            const m = focusMinutes % 60;
-            return m > 0 ? `${h}h${m}m` : `${h}h`;
-        }
-        return `${focusMinutes}m`;
-    }, [focusMinutes]);
-
-    // =============================================
-    // 辅助：计算时长文字
-    // =============================================
+        onRefresh?.();
+    }, [loadFocusStats, onRefresh]);
+    // ---- 辅助：计算时长文字 ----
     const calcDuration = useCallback((start, end) => {
         if (!start || !end) return null;
         const [sh, sm] = start.split(':').map(Number);
@@ -340,85 +446,66 @@ const DaseinView = ({
     }, []);
 
     // =============================================
-    // 渲染：行动条目
+    // 渲染：行动条目（useCallback 缓存）
     // =============================================
     const handleStartFocus = useCallback(() => {
         setShowFocusTimer(true);
     }, []);
 
-    const renderAction = (action) => {
-        const checked = action._isChecked;
-        const color = action._soul?.color || '#007AFF';
-        const hasTime = action.start_time;
-        const tagLabel = action._contextText || '';
-        const duration = calcDuration(action.start_time, action.end_time);
+    // ── 打卡完成度选择器状态 ──
+    const [durationPickerVisible, setDurationPickerVisible] = useState(false);
+    const [pendingCheckIn, setPendingCheckIn] = useState(null); // { planId, plannedMinutes, dateStr }
+    const [selectedMinutes, setSelectedMinutes] = useState(0);
+    const durationSliderWidth = useRef(0);
+    const durationSliderLeft = useRef(0);
+    const sliderTrackRef = useRef(null);
+    const lastSliderValue = useRef(0); // 用于 Haptics 去重
 
-        return (
-            <View key={action.id} style={styles.actionRow}>
-                {/* 左侧可点击区域：跳转详情 */}
-                <TouchableOpacity
-                    onPress={() => onOpenPlanDetail(action, 'habit')}
-                    activeOpacity={0.55}
-                    style={{ flexDirection: 'row', flex: 1, alignItems: 'center', marginRight: 4 }}
-                >
-                    {/* 时间 + 时长 */}
-                    <View style={styles.timeCol}>
-                        {hasTime ? (
-                            <>
-                                <Text style={styles.timeText}>{action.start_time}</Text>
-                                {duration && (
-                                    <Text style={styles.durationText}>{duration}</Text>
-                                )}
-                            </>
-                        ) : (
-                            <Text style={styles.timeDot}>•</Text>
-                        )}
-                    </View>
+    const handleCheckIn = useCallback(async (actionId) => {
+        const result = await onCheckIn(actionId, selectedDate);
+        if (result?.checked && result.plannedMinutes > 0) {
+            // 有计划时长 → 弹出完成度选择器
+            setPendingCheckIn(result);
+            setSelectedMinutes(result.plannedMinutes);
+            setDurationPickerVisible(true);
+        } else {
+            // 无计划时长或取消打卡 → 直接刷新
+            loadFocusStats();
+        }
+    }, [onCheckIn, selectedDate, loadFocusStats]);
 
-                    {/* 彩色竖条 */}
-                    <View style={[styles.bar, { backgroundColor: color }]} />
+    const handleDurationConfirm = useCallback(async () => {
+        if (pendingCheckIn && selectedMinutes > 0) {
+            await saveFocusSession(
+                pendingCheckIn.planId,
+                selectedMinutes * 60, // 转换为秒
+                null,
+                'checkin',
+                null,
+                pendingCheckIn.dateStr,
+            );
+        }
+        setDurationPickerVisible(false);
+        setPendingCheckIn(null);
+        loadFocusStats();
+        loadFocusHistory();
+    }, [pendingCheckIn, selectedMinutes, loadFocusStats, loadFocusHistory]);
 
-                    {/* 内容 */}
-                    <View style={styles.actionBody}>
-                        <Text
-                            style={[styles.actionTitle, checked && styles.actionTitleDone]}
-                            numberOfLines={1}
-                        >
-                            {action.title}
-                        </Text>
-                        {tagLabel ? (
-                            <View style={[styles.tag, { backgroundColor: color + '12' }]}>
-                                <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>
-                                    {tagLabel}
-                                </Text>
-                            </View>
-                        ) : null}
-                    </View>
-                </TouchableOpacity>
+    const handleDurationSkip = useCallback(() => {
+        setDurationPickerVisible(false);
+        setPendingCheckIn(null);
+        loadFocusStats();
+    }, [loadFocusStats]);
 
-                {/* 打卡按钮：独立区域，用大 padding 代替 hitSlop 避免重叠 */}
-                <TouchableOpacity
-                    onPress={async () => {
-                        await onCheckIn(action.id, selectedDate);
-                        loadFocusStats();
-                    }}
-                    activeOpacity={0.3}
-                    style={{
-                        paddingVertical: 4,
-                        paddingHorizontal: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
-                >
-                    {checked ? (
-                        <Ionicons name="checkmark-circle" size={24} color="#34C759" />
-                    ) : (
-                        <View style={styles.emptyCircle} />
-                    )}
-                </TouchableOpacity>
-            </View>
-        );
-    };
+    const renderAction = useCallback((action) => (
+        <ActionRow
+            key={action.id}
+            action={action}
+            onPress={onOpenPlanDetail}
+            onCheckIn={handleCheckIn}
+            calcDuration={calcDuration}
+        />
+    ), [onOpenPlanDetail, handleCheckIn, calcDuration]);
 
     // =============================================
     // 渲染：想法行
@@ -428,116 +515,28 @@ const DaseinView = ({
     // =============================================
     // 渲染：目标卡片（来自 HierarchyView，带进度环 + 详情）
     // =============================================
-    const renderGoal = (goal) => {
-        const stats = getGoalStats(goal.id);
-        const color = goalColorMap[goal.id] || '#007AFF';
-        const progress = stats.totalActions > 0 ? stats.checkedActions / stats.totalActions : 0;
-        const allDone = stats.totalActions > 0 && stats.checkedActions === stats.totalActions;
-        const pct = stats.totalActions > 0 ? Math.round(progress * 100) : null;
-
-        return (
-            <TouchableOpacity
-                key={goal.id}
-                style={styles.goalCard}
-                onPress={() => onOpenPlanDetail(goal, 'goal')}
-                activeOpacity={0.7}
-            >
-                {/* 左侧彩色指示条 */}
-                <View style={[styles.goalAccent, { backgroundColor: color }]} />
-                <View style={styles.goalRow}>
-                    {/* 进度环 */}
-                    <View style={styles.progressWrap}>
-                        <ProgressRing
-                            size={44}
-                            strokeWidth={3.5}
-                            progress={progress}
-                            color={color}
-                        />
-                        <View style={styles.progressCenter}>
-                            {pct !== null ? (
-                                <Text style={[styles.progressNum, { color: allDone ? '#34C759' : color }]}>
-                                    {pct}%
-                                </Text>
-                            ) : (
-                                <Ionicons name="compass" size={14} color={color} />
-                            )}
-                        </View>
-                    </View>
-
-                    {/* 目标信息 */}
-                    <View style={styles.goalInfo}>
-                        <Text style={styles.goalTitle} numberOfLines={1}>{goal.title}</Text>
-                        <View style={styles.goalMetaRow}>
-                            {stats.projects > 0 && (
-                                <View style={styles.goalChip}>
-                                    <Ionicons name="folder-outline" size={10} color="#8E8E93" />
-                                    <Text style={styles.goalChipText}>{stats.projects} 项目</Text>
-                                </View>
-                            )}
-                            {stats.totalActions > 0 && (
-                                <View style={styles.goalChip}>
-                                    <Ionicons name="checkbox-outline" size={10} color={allDone ? '#34C759' : '#8E8E93'} />
-                                    <Text style={[styles.goalChipText, allDone && { color: '#34C759' }]}>
-                                        {stats.checkedActions}/{stats.totalActions}
-                                    </Text>
-                                </View>
-                            )}
-                            {stats.projects === 0 && stats.totalActions === 0 && (
-                                <Text style={styles.goalMeta}>点击查看详情</Text>
-                            )}
-                        </View>
-                    </View>
-
-                    <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
-                </View>
-            </TouchableOpacity>
-        );
-    };
+    const renderGoal = useCallback((goal) => (
+        <GoalCard
+            key={goal.id}
+            goal={goal}
+            stats={getGoalStats(goal.id)}
+            color={goalColorMap[goal.id] || '#007AFF'}
+            onPress={onOpenPlanDetail}
+        />
+    ), [getGoalStats, goalColorMap, onOpenPlanDetail]);
 
     // =============================================
     // 渲染：独立行动行（来自 HierarchyView）
     // =============================================
-    const renderStandaloneAction = (habit) => {
-        const checked = isCheckedToday(habit.id);
-        const streak = calculateStreak(habit.id, habitLogs);
-        const soul = getSoulAttribute(habit.color_type);
-        const color = soul?.color || '#6366F1';
-
-        return (
-            <TouchableOpacity
-                key={habit.id}
-                style={styles.standaloneRow}
-                onPress={() => onOpenPlanDetail(habit, 'habit')}
-                activeOpacity={0.6}
-            >
-                <View style={[styles.saIconWrap, { backgroundColor: color + '14' }]}>
-                    {checked ? (
-                        <Ionicons name="checkmark-circle" size={16} color="#34C759" />
-                    ) : (
-                        <Ionicons name="radio-button-off" size={16} color={color} />
-                    )}
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={[styles.standaloneTitle, checked && styles.titleDone]} numberOfLines={1}>
-                        {habit.title}
-                    </Text>
-                    {(streak > 0 || habit.start_time) && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 }}>
-                            {habit.start_time && (
-                                <Text style={styles.saSubtext}>
-                                    {habit.start_time}{habit.end_time ? `-${habit.end_time}` : ''}
-                                </Text>
-                            )}
-                            {streak > 0 && (
-                                <Text style={styles.streakBadge}>🔥{streak}天</Text>
-                            )}
-                        </View>
-                    )}
-                </View>
-                <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
-            </TouchableOpacity>
-        );
-    };
+    const renderStandaloneAction = useCallback((habit) => (
+        <StandaloneRow
+            key={habit.id}
+            habit={habit}
+            checked={isCheckedToday(habit.id)}
+            streak={calculateStreak(habit.id, habitLogs)}
+            onPress={onOpenPlanDetail}
+        />
+    ), [isCheckedToday, habitLogs, onOpenPlanDetail]);
 
     // =============================================
     // 主渲染
@@ -557,31 +556,47 @@ const DaseinView = ({
 
         // --- 下拉 → 图谱 ---
         if (offsetY < 0) {
-            graphPeekAnim.setValue(Math.abs(offsetY));
-            if (Math.abs(offsetY) > GRAPH_THRESHOLD && !graphHinted.current) {
+            const v = Math.abs(offsetY);
+            graphTrackAnim.setValue(v);
+            graphTrackValue.current = v;
+            if (v > GRAPH_THRESHOLD && !graphHinted.current) {
                 graphHinted.current = true;
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
             }
-            if (Math.abs(offsetY) <= GRAPH_THRESHOLD) graphHinted.current = false;
-            // 确保设置 peek 归零
-            settingsPeekAnim.setValue(0);
-            settingsHinted.current = false;
+            if (v <= GRAPH_THRESHOLD) graphHinted.current = false;
+            // 仅在方向切换时归零设置值（避免每帧调用）
+            if (lastDirection.current !== 'graph') {
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                settingsHinted.current = false;
+                lastDirection.current = 'graph';
+            }
         }
         // --- 上滑越过底部 → 设置 ---
         else {
-            graphPeekAnim.setValue(0);
-            graphHinted.current = false;
+            // 仅在方向切换时归零图谱值
+            if (lastDirection.current !== 'settings' && lastDirection.current !== 'none') {
+                graphTrackAnim.setValue(0);
+                graphTrackValue.current = 0;
+                graphHinted.current = false;
+            }
             const bottomOverScroll = offsetY + layoutMeasurement.height - contentSize.height;
             if (bottomOverScroll > 0) {
-                settingsPeekAnim.setValue(bottomOverScroll);
+                lastDirection.current = 'settings';
+                settingsTrackAnim.setValue(bottomOverScroll);
+                settingsTrackValue.current = bottomOverScroll;
                 if (bottomOverScroll > SETTINGS_THRESHOLD && !settingsHinted.current) {
                     settingsHinted.current = true;
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
                 }
                 if (bottomOverScroll <= SETTINGS_THRESHOLD) settingsHinted.current = false;
             } else {
-                settingsPeekAnim.setValue(0);
-                settingsHinted.current = false;
+                if (lastDirection.current === 'settings') {
+                    settingsTrackAnim.setValue(0);
+                    settingsTrackValue.current = 0;
+                    settingsHinted.current = false;
+                }
+                lastDirection.current = 'none';
             }
         }
     }, [graphOpen, settingsOpen]);
@@ -597,18 +612,30 @@ const DaseinView = ({
                 graphAnimating.current = true;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 setGraphOpen(true);
-                Animated.timing(graphPeekAnim, {
+                tabBarVis?.hide();
+                // 双值切换：清空 track，把当前位置交给 spring，原生驱动弹到全屏
+                const currentVal = graphTrackValue.current;
+                graphTrackAnim.setValue(0);
+                graphTrackValue.current = 0;
+                graphSpringAnim.setValue(currentVal);
+                Animated.spring(graphSpringAnim, {
                     toValue: SCREEN_HEIGHT,
-                    duration: 400,
-                    useNativeDriver: false,
+                    useNativeDriver: true,
+                    speed: 10,
+                    bounciness: 4,
                 }).start(() => { graphAnimating.current = false; });
             } else if (offsetY < 0) {
                 graphAnimating.current = true;
-                Animated.timing(graphPeekAnim, {
+                const bounceVal = graphTrackValue.current;
+                graphTrackAnim.setValue(0);
+                graphTrackValue.current = 0;
+                graphSpringAnim.setValue(bounceVal);
+                Animated.spring(graphSpringAnim, {
                     toValue: 0,
-                    duration: 200,
-                    useNativeDriver: false,
-                }).start(() => { graphAnimating.current = false; });
+                    useNativeDriver: true,
+                    speed: 20,
+                    bounciness: 0,
+                }).start(() => { graphAnimating.current = false; lastDirection.current = 'none'; });
             }
             graphHinted.current = false;
         }
@@ -620,18 +647,29 @@ const DaseinView = ({
                 settingsAnimating.current = true;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 setSettingsOpen(true);
-                Animated.timing(settingsPeekAnim, {
+                tabBarVis?.hide();
+                const currentVal = settingsTrackValue.current;
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                settingsSpringAnim.setValue(currentVal);
+                Animated.spring(settingsSpringAnim, {
                     toValue: SCREEN_HEIGHT,
-                    duration: 400,
-                    useNativeDriver: false,
+                    useNativeDriver: true,
+                    speed: 10,
+                    bounciness: 4,
                 }).start(() => { settingsAnimating.current = false; });
             } else if (bottomOverScroll > 0) {
                 settingsAnimating.current = true;
-                Animated.timing(settingsPeekAnim, {
+                const bounceVal = settingsTrackValue.current;
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                settingsSpringAnim.setValue(bounceVal);
+                Animated.spring(settingsSpringAnim, {
                     toValue: 0,
-                    duration: 200,
-                    useNativeDriver: false,
-                }).start(() => { settingsAnimating.current = false; });
+                    useNativeDriver: true,
+                    speed: 20,
+                    bounciness: 0,
+                }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
             }
             settingsHinted.current = false;
         }
@@ -641,110 +679,118 @@ const DaseinView = ({
         <View style={[styles.root, { backgroundColor: 'transparent' }]}>
 
             <ScrollView
-                style={{ flex: 1 }}
+                style={styles.flex1}
                 contentContainerStyle={styles.scroll}
                 showsVerticalScrollIndicator={false}
                 scrollEnabled={scrollEnabled}
                 onScroll={handleScroll}
                 onScrollEndDrag={handleScrollEndDrag}
                 scrollEventThrottle={16}
+                removeClippedSubviews={true}
             >
-                {/* ====== 日期头 + 番茄钟入口 ====== */}
-                <View style={styles.dateBlock}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <TouchableOpacity style={styles.dateLeft} activeOpacity={0.6} onPress={() => onSwitchToAction?.()}>
-                            <Text style={styles.dateDay}>{dateHeader.day}</Text>
-                            <View style={styles.dateMeta}>
-                                <Text style={styles.dateWeekday}>{dateHeader.weekday}</Text>
-                                <Text style={styles.dateMonth}>{dateHeader.month}</Text>
-                            </View>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={onAdd} activeOpacity={0.6} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={{ marginLeft: 10 }}>
-                            <Ionicons name="add-circle-outline" size={22} color="#9CA3AF" />
-                        </TouchableOpacity>
-                    </View>
-                    <TouchableOpacity
-                        onPress={handleStartFocus}
-                        activeOpacity={0.7}
-                        style={styles.focusEntry}
-                    >
-                        <View style={styles.focusEntryPlayDot}>
-                            <Ionicons name="play" size={9} color="#FFF" style={{ marginLeft: 1 }} />
+
+                {/* ====== 极简悬浮顶栏 (尽显星系空间) ====== */}
+                <View style={styles.cosmicHeader}>
+                    <Text style={styles.cosmicHeaderTitle}>此在</Text>
+                    <GlassAddButton onPress={onAdd} size={32} />
+                </View>
+
+                {/* ====== 时间游丝 (取代旧的 WeekStrip) ====== */}
+                <OrbitalTimeline 
+                    selectedDate={selectedDate} 
+                    onSelectDate={setSelectedDate} 
+                />
+
+                {/* ====== 无界核心爆发区 (Cosmic Emergence Hub) ====== */}
+                <View style={styles.cosmicHubWrap}>
+                    {/* 顶部：生命体征环 (Hero Centric) + 动态问候 */}
+                    <View style={styles.heroVitalityWrap}>
+                        <VitalityRings 
+                            size={110} 
+                            actionProgress={actionProgress} 
+                            focusProgress={focusProgress} 
+                            thoughtProgress={thoughtProgress} 
+                        />
+                        <View style={styles.heroTextWrap}>
+                            <Text style={styles.heroGreeting}>{isSelectedToday ? greeting : `${dateHeader.weekday}的状态`}</Text>
+                            <Text style={styles.heroStatus}>{statusText}</Text>
                         </View>
-                        <Text style={styles.focusEntryLabel}>今日专注</Text>
-                        <View style={styles.focusEntryDivider} />
-                        <Text style={styles.focusEntryTime}>{focusDisplay}</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* ====== 迷你周历条 ====== */}
-                <WeekStrip selectedDate={selectedDate} onSelectDate={setSelectedDate} weekOffset={weekOffset} onWeekChange={setWeekOffset} onScrollLock={(locked) => setScrollEnabled(!locked)} />
-
-
-                {/* ====== 今日行动 ====== */}
-                <View>
-                    <View style={{ marginBottom: 12 }}>
-                        {selectedActions.length > 0 ? (
-                            selectedActions.map((a) => renderAction(a))
-                        ) : (
-                            <View style={styles.empty}>
-                                <Ionicons name="sunny-outline" size={24} color="#C7C7CC" />
-                                <Text style={styles.emptyText}>今日无事，好好休息</Text>
+                        
+                        <View style={styles.heroLegendRow}>
+                            <View style={[styles.heroPill, {backgroundColor: '#34C75915'}]}>
+                                <View style={[styles.pillDot, {backgroundColor: '#34C759'}]} />
+                                <Text style={[styles.pillText, {color: '#248A3D'}]}>行动 {checkedCount}/{selectedActions.length}</Text>
                             </View>
-                        )}
+                            <View style={[styles.heroPill, {backgroundColor: '#007AFF15'}]}>
+                                <View style={[styles.pillDot, {backgroundColor: '#007AFF'}]} />
+                                <Text style={[styles.pillText, {color: '#0056B3'}]}>专注 {focusDisplay}</Text>
+                            </View>
+                            <View style={[styles.heroPill, {backgroundColor: '#F59E0B15'}]}>
+                                <View style={[styles.pillDot, {backgroundColor: '#F59E0B'}]} />
+                                <Text style={[styles.pillText, {color: '#B47309'}]}>想法 {thoughtCount}</Text>
+                            </View>
+                        </View>
                     </View>
-                </View>
 
-                {/* ====== 投入轨迹 + 今日日记 (并排) ====== */}
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16, alignItems: 'stretch' }}>
-                    <GlassCard style={{ flex: 1, marginBottom: 0 }}>
-                        <View style={{ paddingVertical: 4 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                <View style={{ width: 16, height: 16, borderRadius: 5, backgroundColor: '#FF9500', alignItems: 'center', justifyContent: 'center', marginRight: 5 }}>
-                                    <Ionicons name="flame" size={9} color="#FFF" />
-                                </View>
-                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#4B5563', letterSpacing: 0.3 }}>{dateHeader.month}轨迹</Text>
+                    {/* 发丝分隔线 */}
+                    <View style={styles.dashboardDivider} />
+
+                    {/* 底部：能量弧线 + 日记 并排 */}
+                    <View style={styles.dashboardDualRow}>
+                        <Bounceable
+                            onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData })}
+                            scaleTo={0.97}
+                            style={styles.dashboardHalf}
+                        >
+                            <View style={styles.cardHeaderRow}>
+                                <Ionicons name="pulse" size={13} color="#007AFF" style={styles.cardIconMr4} />
+                                <Text style={styles.cardHeaderLabel}>能量弧线</Text>
                             </View>
                             {(() => {
-                                const now = new Date();
-                                const year = now.getFullYear();
-                                const month = now.getMonth();
-                                const daysInMonth = new Date(year, month + 1, 0).getDate();
-                                const monthStart = `${year}-${String(month + 1).padStart(2, '0')}-01`;
-                                const monthLogs = allCheckInLogs.filter(l => l.date >= monthStart && l.date <= `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`);
+                                const hasData = focusDailyData && focusDailyData.some(d => (d.minutes || 0) > 0);
+                                if (!hasData) {
+                                    return (
+                                        <View style={styles.energyEmptyWrap}>
+                                            <Ionicons name="pulse-outline" size={20} color="#D1D1D6" />
+                                            <Text style={styles.energyEmptyText}>
+                                                完成打卡后弧线生长
+                                            </Text>
+                                        </View>
+                                    );
+                                }
                                 return (
-                                    <EnergyHeatmap
-                                        logs={monthLogs}
-                                        color="#6366F1"
-                                        cols={7}
-                                        rows={Math.ceil(daysInMonth / 7)}
-                                        blockSize={8}
-                                        blockMargin={3}
-                                        startDate={monthStart}
-                                        maxDays={daysInMonth}
-                                        horizontal
+                                    <EnergyArc
+                                        focusDailyData={focusDailyData}
+                                        focusEmaDailyData={focusEmaDailyData}
+                                        color="#007AFF"
+                                        days={14}
+                                        height={60}
+                                        mini={true}
+                                        onDayPress={(dateStr) => setSelectedDate(dateStr)}
                                     />
                                 );
                             })()}
-                        </View>
-                    </GlassCard>
+                        </Bounceable>
 
-                    <GlassCard style={{ flex: 1, marginBottom: 0 }}>
-                        <TouchableOpacity
+                        <View style={styles.dashboardVertDivider} />
+
+                        <Bounceable
+                            ref={diaryCardRef}
                             onPress={() => {
+                                const bioItem = todayDiary ? {
+                                    id: todayDiary.id,
+                                    title: todayDiary.title || `${selectedDate} 日记`,
+                                    content: todayDiary.content || '',
+                                    date: todayDiary.date,
+                                    images: typeof todayDiary.images === 'string' ? JSON.parse(todayDiary.images || '[]') : (todayDiary.images || []),
+                                } : {
+                                    title: `${dateHeader.month}${dateHeader.day}日 日记`,
+                                    content: '',
+                                    date: selectedDate,
+                                    images: [],
+                                };
                                 navigation?.navigate('BioDetail', {
-                                    bioItem: todayDiary ? {
-                                        id: todayDiary.id,
-                                        title: todayDiary.title || `${selectedDate} 日记`,
-                                        content: todayDiary.content || '',
-                                        date: todayDiary.date,
-                                        images: typeof todayDiary.images === 'string' ? JSON.parse(todayDiary.images || '[]') : (todayDiary.images || []),
-                                    } : {
-                                        title: `${dateHeader.month}${dateHeader.day}日 日记`,
-                                        content: '',
-                                        date: selectedDate,
-                                        images: [],
-                                    },
+                                    bioItem,
                                     onSave: async (savedItem) => {
                                         await saveDiaryToThoughtsPile(savedItem);
                                         loadSelectedDiary();
@@ -752,26 +798,126 @@ const DaseinView = ({
                                     },
                                 });
                             }}
-                            activeOpacity={0.7}
-                            style={{ paddingVertical: 4, flex: 1 }}
+                            scaleTo={0.97}
+                            style={styles.dashboardHalf}
                         >
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                <View style={{ width: 16, height: 16, borderRadius: 5, backgroundColor: '#34C759', alignItems: 'center', justifyContent: 'center', marginRight: 5 }}>
-                                    <Ionicons name="book" size={9} color="#FFF" />
-                                </View>
-                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#4B5563', letterSpacing: 0.3 }}>{isSelectedToday ? '今日日记' : `${dateHeader.month}${dateHeader.day}日`}</Text>
+                            <View style={styles.cardHeaderRow}>
+                                <Ionicons name="book" size={13} color="#34C759" style={styles.cardIconMr4} />
+                                <Text style={styles.cardHeaderLabel}>{isSelectedToday ? '今日随笔' : '随笔回顾'}</Text>
                             </View>
-                            <Text style={{ fontSize: 12, color: todayDiary?.content ? '#4B5563' : '#9CA3AF', lineHeight: 18, fontStyle: todayDiary?.content ? 'normal' : 'italic' }} numberOfLines={3}>
+                            <Text style={{ fontSize: 12, color: todayDiary?.content ? '#666666' : '#8E8E93', lineHeight: 16, fontStyle: todayDiary?.content ? 'normal' : 'italic' }} numberOfLines={3}>
                                 {todayDiary?.content
                                     ? todayDiary.content.replace(/<[^>]*>/g, '').substring(0, 60)
                                     : '记录今天的想法与感受…'}
                             </Text>
-                        </TouchableOpacity>
-                    </GlassCard>
+                        </Bounceable>
+                    </View>
+
+                    {/* 发丝分隔线 向下引力 */}
+                    <View style={styles.cosmicGravityLine} />
+                </View>
+
+                {/* ====== 行动列表（直接开始，无大标题）====== */}
+                <View>
+                    <View style={{ marginBottom: 6 }}>
+                        {selectedActions.length > 0 ? (() => {
+                            const timed = timedActions;
+                            const untimed = untimedActions;
+                            const now = new Date();
+                            const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                            const isToday = selectedDate === todayStr;
+                            let nowInsertIdx = -1;
+                            if (isToday && timed.length > 0) {
+                                nowInsertIdx = timed.findIndex(a => a.start_time > nowStr);
+                                if (nowInsertIdx === -1) nowInsertIdx = timed.length;
+                            }
+                            const timedElements = [];
+                            timed.forEach((a, i) => {
+                                if (isToday && nowInsertIdx === i) {
+                                    timedElements.push(
+                                        <View key="__now__" style={tidalStyles.nowRow}>
+                                            <View style={tidalStyles.nowDotOuter}><View style={tidalStyles.nowDotInner} /></View>
+                                            <View style={tidalStyles.nowLine} />
+                                            <Text style={tidalStyles.nowLabel}>{nowStr} 现在</Text>
+                                        </View>
+                                    );
+                                }
+                                const isPast = isToday && a.start_time < nowStr;
+                                timedElements.push(
+                                    <View key={a.id} style={[styles.actionRow, { opacity: isPast ? 0.45 : 1 }]}>
+                                        <View style={tidalStyles.timelineCol}>
+                                            {i > 0 || (isToday && nowInsertIdx === 0) ? (
+                                                <View style={tidalStyles.timelineLineTop} />
+                                            ) : <View style={{ flex: 1 }} />}
+                                            <View style={[tidalStyles.timelineDot, a._isChecked && { backgroundColor: '#34C759' }]} />
+                                            {(i < timed.length - 1 || (isToday && nowInsertIdx === timed.length)) ? (
+                                                <View style={tidalStyles.timelineLineBottom} />
+                                            ) : <View style={{ flex: 1 }} />}
+                                        </View>
+                                        <View style={styles.timeCol}>
+                                            <Text style={styles.timeText}>{a.start_time}</Text>
+                                            {calcDuration(a.start_time, a.end_time) && (
+                                                <Text style={styles.durationText}>{calcDuration(a.start_time, a.end_time)}</Text>
+                                            )}
+                                        </View>
+                                        <View style={[styles.bar, { backgroundColor: a._soul?.color || '#007AFF' }]} />
+                                        <Bounceable onPress={() => onOpenPlanDetail(a, 'habit')} scaleTo={0.97} style={{ flex: 1 }} contentStyle={{ justifyContent: 'center' }}>
+                                            <Text style={[styles.actionTitle, a._isChecked && styles.actionTitleDone]} numberOfLines={1}>{a.title}</Text>
+                                            {a._contextText ? (
+                                                <View style={[styles.tag, { borderColor: (a._soul?.color || '#007AFF') + '60' }]}>
+                                                    <Text style={[styles.tagLabel, { color: a._soul?.color || '#007AFF' }]} numberOfLines={1}>{a._contextText}</Text>
+                                                </View>
+                                            ) : null}
+                                        </Bounceable>
+                                        <Bounceable onPress={() => handleCheckIn(a.id)} scaleTo={0.88} style={{ paddingVertical: 4, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}>
+                                            {a._isChecked ? (
+                                                <Ionicons name="checkmark-circle" size={24} color="#34C759" />
+                                            ) : (
+                                                <View style={styles.emptyCircle} />
+                                            )}
+                                        </Bounceable>
+                                    </View>
+                                );
+                            });
+                            if (isToday && nowInsertIdx === timed.length && timed.length > 0) {
+                                timedElements.push(
+                                    <View key="__now__" style={tidalStyles.nowRow}>
+                                        <View style={tidalStyles.nowDotOuter}><View style={tidalStyles.nowDotInner} /></View>
+                                        <View style={tidalStyles.nowLine} />
+                                        <Text style={tidalStyles.nowLabel}>{nowStr} 现在</Text>
+                                    </View>
+                                );
+                            }
+                            return (
+                                <>
+                                    {timedElements}
+                                    {untimed.length > 0 && (
+                                        <View style={tidalStyles.untimedSection}>
+                                            {timed.length > 0 && (
+                                                <View style={tidalStyles.untimedDivider}>
+                                                    <View style={tidalStyles.untimedDividerLine} />
+                                                    <Text style={tidalStyles.untimedDividerText}>随时</Text>
+                                                    <View style={tidalStyles.untimedDividerLine} />
+                                                </View>
+                                            )}
+                                            {untimed.map(a => renderAction(a))}
+                                        </View>
+                                    )}
+                                </>
+                            );
+                        })() : (
+                            <View style={styles.emptyStateInline}>
+                                <Text style={styles.emptyStateText}>今日无事，好好休息</Text>
+                                <Bounceable onPress={onAdd} scaleTo={0.95}>
+                                    <Text style={styles.emptyStateBtn}>+ 安排行动</Text>
+                                </Bounceable>
+                            </View>
+                        )}
+                    </View>
                 </View>
 
                 {/* ====== 甘特图（来自全局视图） ====== */}
-                <GlassCard style={{ paddingHorizontal: 0 }}>
+                <GlassCard style={styles.glassCardNoPadH}>
                     <ProjectGanttChart
                         plans={plans}
                         onProjectPress={onOpenPlanDetail}
@@ -779,495 +925,525 @@ const DaseinView = ({
                     />
                 </GlassCard>
 
-                {/* ========== 涌现 · 关联想法 ========== */}
-                {linkedThoughts.length > 0 && (
-                    <>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="link" size={13} color="#6366F1" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>关联想法</Text>
-                            <TouchableOpacity
-                                onPress={() => navigation?.navigate('Thoughts')}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            >
-                                <Text style={styles.seeAll}>全部 →</Text>
-                            </TouchableOpacity>
-                        </View>
-                        <GlassCard>
-                            {linkedThoughts.map((group) => (
-                                <View key={group.planId} style={{ paddingVertical: 8 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                                        <Ionicons
-                                            name={group.planType === 'goal' ? 'flag' : group.planType === 'project' ? 'folder' : 'flash'}
-                                            size={12}
-                                            color="#9CA3AF"
-                                        />
-                                        <Text style={{ fontSize: 11, color: '#9CA3AF', fontWeight: '500', marginLeft: 4 }} numberOfLines={1}>
-                                            {group.planTitle} · {group.thoughts.length}条想法
-                                        </Text>
-                                    </View>
-                                    {group.thoughts.slice(0, 2).map((t, idx) => (
-                                        <TouchableOpacity
-                                            key={t.id}
-                                            style={[styles.thoughtRow, idx < Math.min(group.thoughts.length, 2) - 1 && styles.rowBorder]}
-                                            onPress={() => navigation?.navigate('BioDetail', {
-                                                bioItem: t,
-                                                onSave: async () => { loadLinkedThoughts(); },
-                                            })}
-                                            activeOpacity={0.6}
-                                        >
-                                            <View style={styles.thoughtDot}>
-                                                <Ionicons name="bulb" size={12} color="#6366F1" />
-                                            </View>
-                                            <View style={{ flex: 1, marginLeft: 10 }}>
-                                                <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
-                                                {t.content ? (
-                                                    <Text style={styles.thoughtSub} numberOfLines={1}>
-                                                        {t.content.replace(/[#*\n]/g, ' ').trim().slice(0, 40)}
-                                                    </Text>
-                                                ) : null}
-                                            </View>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
-                            ))}
-                        </GlassCard>
-                    </>
-                )}
+                <LinkedThoughtsSection
+                    linkedThoughts={linkedThoughts}
+                    pinnedPiles={pinnedPiles}
+                    selectedPileIdx={selectedPileIdx}
+                    setSelectedPileIdx={setSelectedPileIdx}
+                    showPilePicker={showPilePicker}
+                    setShowPilePicker={setShowPilePicker}
+                    allPiles={allPiles}
+                    navigation={navigation}
+                    onLoadLinkedThoughts={loadLinkedThoughts}
+                    onLoadPinnedPiles={loadPinnedPiles}
+                    onLoadAllPilesForPicker={loadAllPilesForPicker}
+                    onTogglePilePin={handleTogglePilePin}
+                />
 
-                {/* ========== 涌现 · 最近沉思（多堆支持） ========== */}
-                {(() => {
-                    const selectedPile = pinnedPiles[selectedPileIdx] || null;
+                {/* ══════ 规划全景 · 战略级入口 ══════ */}
+                {allTabsMemo && allTabsMemo.length > 0 && (
+                    <View style={panoramaEntryStyles.container}>
+                        {/* 分界线已移除 */}
 
-                    return (
-                        <>
-                            <View style={styles.sectionHeader}>
-                                <Ionicons name="layers" size={13} color="#F59E0B" style={{ marginRight: 5 }} />
-                                <Text style={styles.sectionLabel}>最近沉思</Text>
-                                <View style={{ flex: 1 }} />
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        loadAllPilesForPicker();
-                                        setShowPilePicker(true);
-                                    }}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                    style={{ marginRight: 10 }}
-                                >
-                                    <Ionicons name="settings-outline" size={15} color="#9CA3AF" />
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() => navigation?.navigate('Thoughts')}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                >
-                                    <Text style={styles.seeAll}>查看 →</Text>
-                                </TouchableOpacity>
+                        {/* ── 大标题 ── */}
+                        <View style={panoramaEntryStyles.heroHeader}>
+                            <View>
+                                <Text style={panoramaEntryStyles.heroTitle}>我的规划</Text>
+                                <Text style={panoramaEntryStyles.heroSubtitle}>
+                                    {allTabsMemo.length} 个长期目标
+                                </Text>
                             </View>
-
-                            {pinnedPiles.length > 0 ? (
-                                <>
-                                    {/* ---- 横向 Pill Tab 栏 ---- */}
-                                    {pinnedPiles.length > 1 && (
-                                        <ScrollView
-                                            horizontal
-                                            showsHorizontalScrollIndicator={false}
-                                            style={{ marginBottom: 8 }}
-                                            contentContainerStyle={{ paddingHorizontal: 2, gap: 8 }}
-                                        >
-                                            {pinnedPiles.map((pile, idx) => {
-                                                const isActive = idx === selectedPileIdx;
-                                                return (
-                                                    <TouchableOpacity
-                                                        key={pile.id}
-                                                        style={[
-                                                            styles.pilePill,
-                                                            isActive && styles.pilePillActive,
-                                                        ]}
-                                                        onPress={() => setSelectedPileIdx(idx)}
-                                                        activeOpacity={0.7}
-                                                    >
-                                                        <Ionicons name="layers" size={11} color={isActive ? '#D97706' : '#9CA3AF'} style={{ marginRight: 4 }} />
-                                                        <Text
-                                                            style={[
-                                                                styles.pilePillText,
-                                                                isActive && styles.pilePillTextActive,
-                                                            ]}
-                                                            numberOfLines={1}
-                                                        >
-                                                            {pile.title}
-                                                        </Text>
-                                                        <Text style={[
-                                                            styles.pilePillCount,
-                                                            isActive && { color: '#D97706' },
-                                                        ]}>
-                                                            {pile.child_count}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                );
-                                            })}
-                                        </ScrollView>
-                                    )}
-
-                                    {/* ---- 选中堆内容 ---- */}
-                                    {selectedPile && (
-                                        <>
-                                            {(selectedPile.recentChildren || []).map((child) => (
-                                                <View key={child.id} style={styles.tcCard}>
-                                                    {/* 左侧琐琥色强调线 */}
-                                                    <View style={styles.tcAccent} />
-                                                    <TouchableOpacity
-                                                        style={styles.tcBody}
-                                                        onPress={() => navigation?.navigate('BioDetail', {
-                                                            bioItem: child,
-                                                            onSave: async () => { loadPinnedPiles(); },
-                                                        })}
-                                                        activeOpacity={0.55}
-                                                    >
-                                                        {/* 面包屑 */}
-                                                        <View style={styles.tcBreadcrumb}>
-                                                            <View style={styles.tcBreadcrumbDot} />
-                                                            <Text style={styles.tcBreadcrumbText} numberOfLines={1}>
-                                                                {selectedPile.title}
-                                                            </Text>
-                                                        </View>
-                                                        {/* 标题 */}
-                                                        <Text style={styles.tcTitle} numberOfLines={1}>{child.title}</Text>
-                                                        {/* 内容预览 */}
-                                                        {child.content ? (
-                                                            <View style={styles.tcContentRow}>
-                                                                <Ionicons name="bulb-outline" size={13} color="#F59E0B" style={{ marginTop: 1.5 }} />
-                                                                <Text style={styles.tcContentText} numberOfLines={2}>
-                                                                    {child.content.replace(/[#*\n]/g, ' ').replace(/<[^>]*>/g, '').trim().slice(0, 80)}
-                                                                </Text>
-                                                            </View>
-                                                        ) : null}
-                                                        {/* 底部信息行 */}
-                                                        <View style={styles.tcFooter}>
-                                                            {child.updated_at ? (
-                                                                <View style={styles.tcTimeRow}>
-                                                                    <Ionicons name="time-outline" size={11} color="#C7C7CC" />
-                                                                    <Text style={styles.tcTimeText}>{getRelativeTime(child.updated_at)}</Text>
-                                                                </View>
-                                                            ) : null}
-                                                            <View style={{ flex: 1 }} />
-                                                            <Ionicons name="chevron-forward" size={14} color="#D1D5DB" />
-                                                        </View>
-                                                    </TouchableOpacity>
-                                                </View>
-                                            ))}
-                                        </>
-                                    )}
-                                </>
-                            ) : (
-                                /* ---- 空状态 ---- */
-                                <GlassCard>
-                                    <TouchableOpacity
-                                        style={styles.emptyPilePrompt}
-                                        onPress={() => {
-                                            loadAllPilesForPicker();
-                                            setShowPilePicker(true);
-                                        }}
-                                        activeOpacity={0.6}
-                                    >
-                                        <Ionicons name="add-circle-outline" size={24} color="#F59E0B" />
-                                        <Text style={styles.emptyPileText}>选择想法堆</Text>
-                                        <Text style={styles.emptyPileSub}>固定常关注的想法堆到这里</Text>
-                                    </TouchableOpacity>
-                                </GlassCard>
-                            )}
-                        </>
-                    );
-                })()}
-
-                {/* ====== 堆选择器 Modal ====== */}
-                <Modal
-                    visible={showPilePicker}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setShowPilePicker(false)}
-                >
-                    <TouchableOpacity
-                        style={styles.pickerOverlay}
-                        activeOpacity={1}
-                        onPress={() => setShowPilePicker(false)}
-                    >
-                        <View style={styles.pickerSheet}>
-                            <View style={styles.pickerHandle} />
-                            <Text style={styles.pickerTitle}>选择想法堆</Text>
-                            <Text style={styles.pickerSub}>勾选后将固定显示在规划页</Text>
-                            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
-                                {allPiles.length === 0 && (
-                                    <Text style={{ textAlign: 'center', color: '#9CA3AF', paddingVertical: 30, fontSize: 14 }}>
-                                        暂无想法堆，去沉思页创建一个吧
-                                    </Text>
-                                )}
-                                {allPiles.map((pile) => {
-                                    const isPinned = pile.is_pinned === 1;
-                                    return (
-                                        <TouchableOpacity
-                                            key={pile.id}
-                                            style={styles.pickerRow}
-                                            onPress={() => handleTogglePilePin(pile.id, isPinned)}
-                                            activeOpacity={0.6}
-                                        >
-                                            <View style={[
-                                                styles.pickerCheck,
-                                                isPinned && styles.pickerCheckActive,
-                                            ]}>
-                                                {isPinned && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                                            </View>
-                                            <View style={{ flex: 1, marginLeft: 10 }}>
-                                                <Text style={styles.pickerRowTitle} numberOfLines={1}>{pile.title}</Text>
-                                                <Text style={styles.pickerRowCount}>{pile.child_count}条想法</Text>
-                                            </View>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </ScrollView>
-                            <TouchableOpacity
-                                style={styles.pickerDone}
-                                onPress={() => setShowPilePicker(false)}
+                            <Bounceable
+                                onPress={() => navigation.navigate('PlanPanorama')}
+                                scaleTo={0.95}
                             >
-                                <Text style={styles.pickerDoneText}>完成</Text>
-                            </TouchableOpacity>
+                                <View style={panoramaEntryStyles.viewAllBtn}>
+                                    <Text style={panoramaEntryStyles.viewAllText}>全景</Text>
+                                    <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+                                </View>
+                            </Bounceable>
                         </View>
-                    </TouchableOpacity>
-                </Modal>
 
-                {/* ========== 横向切换：目标 / 独立项目 / 独立行动 ========== */}
-                {(() => {
-                    // 构建所有分组 tab 数据
-                    const allTabs = [];
-
-                    goals.forEach(goal => {
-                        const color = goalColorMap[goal.id] || '#6366F1';
-                        const goalProjects = plans.filter(p => p.type === 'project' && p.parent_id === goal.id);
-                        const goalDirectActions = plans.filter(p =>
-                            p.type === 'habit' && p.parent_id === goal.id &&
-                            p.status !== 'done' && p.status !== 'farewell'
-                        );
-                        const children = [];
-                        // 项目 + 项目下的行动
-                        goalProjects.forEach(proj => {
-                            children.push({ type: 'project', item: proj, breadcrumb: `${goal.title} › 项目` });
-                            const projActions = plans.filter(a =>
-                                a.type === 'habit' && a.parent_id === proj.id &&
-                                a.status !== 'done' && a.status !== 'farewell'
+                        {/* ── 目标卡片列表 ── */}
+                        {allTabsMemo.map((tab, idx) => {
+                            const goal = tab.goalData;
+                            const color = tab.color || '#007AFF';
+                            const currentStage = tab.children.find(
+                                c => c.type === 'stage' && c.item.status === 'active'
                             );
-                            projActions.forEach(action => {
-                                children.push({ type: 'action', item: action, breadcrumb: `${goal.title} › ${proj.title}` });
-                            });
-                        });
-                        // 直属行动
-                        goalDirectActions.forEach(action => {
-                            children.push({ type: 'action', item: action, breadcrumb: `${goal.title} › 行动` });
-                        });
-                        if (children.length > 0) {
-                            allTabs.push({ id: goal.id, label: goal.title, color, icon: 'flag', goalData: goal, children });
-                        }
-                    });
+                            const projectCount = tab.children.filter(c => c.type === 'project').length;
 
-                    if (allTabs.length === 0) return null;
+                            // 进度与下一步行动计算
+                            const allActions = tab.children.filter(c => c.type === 'action');
+                            const nextAction = allActions.find(c => c.item.status === 'active' || !c.item.completed_at);
+                            const totalItems = allActions.length + projectCount;
+                            const completedItems = allActions.filter(c => c.item.completed_at).length + 
+                                                   tab.children.filter(c => c.type === 'project' && c.item.status === 'completed').length;
+                            const progress = totalItems > 0 ? completedItems / totalItems : 0;
+                            const progressPercent = Math.round(progress * 100);
 
-                    const safeIdx = selectedGroupTab < allTabs.length ? selectedGroupTab : 0;
-
-                    const handleTabPress = (idx) => {
-                        setSelectedGroupTab(idx);
-                        pagerRef.current?.scrollTo({ x: idx * contentWidth, animated: true });
-                    };
-
-                    const handlePagerScroll = (e) => {
-                        const page = Math.round(e.nativeEvent.contentOffset.x / contentWidth);
-                        if (page >= 0 && page < allTabs.length && page !== selectedGroupTab) {
-                            setSelectedGroupTab(page);
-                        }
-                    };
-
-                    const renderTabContent = (tab) => {
-                        return tab.children.map((child, idx) => {
-                            const isLast = idx === tab.children.length - 1;
-
-                            if (child.type === 'project') {
-                                const proj = child.item;
-                                const pActions = plans.filter(a => a.type === 'habit' && a.parent_id === proj.id && a.status !== 'done' && a.status !== 'farewell');
-                                const pChecked = pActions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
-                                return (
-                                    <TouchableOpacity
-                                        key={proj.id}
-                                        style={[styles.subCard, !isLast && styles.subCardBorder]}
-                                        onPress={() => onOpenPlanDetail(proj, 'project')}
-                                        activeOpacity={0.6}
-                                    >
-                                        <View style={styles.breadcrumbRow}>
-                                            <View style={[styles.breadcrumbDot, { backgroundColor: tab.color }]} />
-                                            <Text style={styles.breadcrumbText} numberOfLines={1}>
-                                                {child.breadcrumb}
-                                            </Text>
-                                        </View>
-                                        <Text style={styles.subCardTitle} numberOfLines={1}>{proj.title}</Text>
-                                        {pActions.length > 0 && (
-                                            <View style={styles.subCardMeta}>
-                                                <Ionicons name="checkbox-outline" size={11} color="#8E8E93" />
-                                                <Text style={styles.subCardMetaText}>{pChecked}/{pActions.length} 行动</Text>
+                            return (
+                                <Bounceable
+                                    key={tab.id}
+                                    onPress={() => onOpenPlanDetail(goal, 'goal')}
+                                    scaleTo={0.97}
+                                    contentStyle={panoramaEntryStyles.goalCard}
+                                >
+                                    <View style={[panoramaEntryStyles.goalAccent, { backgroundColor: color }]} />
+                                    <View style={panoramaEntryStyles.goalBody}>
+                                        <Text style={panoramaEntryStyles.goalTitle} numberOfLines={1}>
+                                            {goal.title}
+                                        </Text>
+                                        {(currentStage || projectCount > 0) && (
+                                            <View style={panoramaEntryStyles.metaRow}>
+                                                {currentStage && (
+                                                    <View style={[panoramaEntryStyles.stageBadge, { backgroundColor: color + '15' }]}>
+                                                        <Ionicons name="flag" size={9} color={color} style={styles.stageIconMr3} />
+                                                        <Text style={[panoramaEntryStyles.stageBadgeText, { color }]}>
+                                                            {currentStage.item.title}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                                {projectCount > 0 && (
+                                                    <Text style={panoramaEntryStyles.projectCount}>
+                                                        {projectCount} 个项目
+                                                    </Text>
+                                                )}
                                             </View>
                                         )}
-                                    </TouchableOpacity>
-                                );
-                            } else {
-                                const action = child.item;
-                                const checked = isCheckedToday(action.id);
-                                const streak = calculateStreak(action.id, habitLogs);
-                                return (
-                                    <TouchableOpacity
-                                        key={action.id}
-                                        style={[styles.subCard, !isLast && styles.subCardBorder]}
-                                        onPress={() => onOpenPlanDetail(action, 'habit')}
-                                        activeOpacity={0.6}
-                                    >
-                                        <View style={styles.breadcrumbRow}>
-                                            <View style={[styles.breadcrumbDot, { backgroundColor: tab.color }]} />
-                                            <Text style={styles.breadcrumbText} numberOfLines={1}>
-                                                {child.breadcrumb}
-                                            </Text>
-                                        </View>
-                                        <Text style={[styles.subCardTitle, checked && { color: '#C7C7CC', textDecorationLine: 'line-through' }]} numberOfLines={1}>
-                                            {action.title}
-                                        </Text>
-                                        <View style={styles.subCardMeta}>
-                                            {action.start_time && (
-                                                <>
-                                                    <Ionicons name="time-outline" size={11} color="#8E8E93" />
-                                                    <Text style={styles.subCardMetaText}>
-                                                        {action.start_time}{action.end_time ? `-${action.end_time}` : ''}
-                                                    </Text>
-                                                </>
-                                            )}
-                                            {streak > 0 && (
-                                                <Text style={styles.streakBadge}>🔥{streak}天</Text>
-                                            )}
-                                        </View>
-                                    </TouchableOpacity>
-                                );
-                            }
-                        });
-                    };
-
-                    return (
-                        <GlassCard>
-                            {/* ---- 横向 Tab 栏 ---- */}
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                style={styles.tabBar}
-                                contentContainerStyle={styles.tabBarContent}
-                            >
-                                {allTabs.map((tab, idx) => {
-                                    const isActive = idx === safeIdx;
-                                    return (
-                                        <TouchableOpacity
-                                            key={tab.id}
-                                            style={[
-                                                styles.tabPill,
-                                                isActive && { backgroundColor: tab.color + '18', borderColor: tab.color + '40' },
-                                            ]}
-                                            onPress={() => handleTabPress(idx)}
-                                            activeOpacity={0.7}
-                                        >
-                                            <View style={[styles.tabDot, { backgroundColor: tab.color }]} />
-                                            <Text
-                                                style={[
-                                                    styles.tabLabel,
-                                                    isActive && { color: tab.color, fontWeight: '600' },
-                                                ]}
-                                                numberOfLines={1}
-                                            >
-                                                {tab.label}
-                                            </Text>
-                                            <Text style={[styles.tabCount, isActive && { color: tab.color }]}>
-                                                {tab.children.length}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </ScrollView>
-
-                            {/* ---- 横向滑动内容区 ---- */}
-                            <ScrollView
-                                ref={pagerRef}
-                                horizontal
-                                pagingEnabled
-                                showsHorizontalScrollIndicator={false}
-                                onMomentumScrollEnd={handlePagerScroll}
-                                contentOffset={{ x: safeIdx * contentWidth, y: 0 }}
-                                nestedScrollEnabled
-                                style={styles.pager}
-                            >
-                                {allTabs.map((tab) => (
-                                    <View key={tab.id} style={{ width: contentWidth }}>
-                                        {renderTabContent(tab)}
+                                        
+                                        {/* 微行动透出（Next Action） */}
+                                        {nextAction && (
+                                            <View style={styles.nextActionRow}>
+                                                <View style={[styles.nextActionDot, { backgroundColor: color }]} />
+                                                <Text style={styles.nextActionText} numberOfLines={1}>
+                                                    下一步：{nextAction.item.title}
+                                                </Text>
+                                            </View>
+                                        )}
                                     </View>
-                                ))}
-                            </ScrollView>
-                        </GlassCard>
-                    );
-                })()}
+                                    
+                                    {/* 视觉锚点：进度环取代单调的箭头 */}
+                                    <View style={styles.progressRingWrap}>
+                                        <ProgressRing progress={progress} size={34} strokeWidth={3.5} color={color} />
+                                        <Text style={[styles.progressRingLabel, { color }]}>
+                                            {progressPercent}
+                                        </Text>
+                                    </View>
+                                </Bounceable>
+                            );
+                        })}
+                    </View>
+                )}
 
-                <View style={{ height: 100 }} />
+                <View style={styles.heightSpacer100} />
             </ScrollView>
 
             {/* ====== 专注计时器 Modal ====== */}
             <FocusTimer
                 visible={showFocusTimer}
-                onClose={() => setShowFocusTimer(false)}
+                onClose={handleCloseFocusTimer}
                 actions={unifiedActions}
                 onCheckIn={onCheckIn}
-                onComplete={() => {
-                    loadFocusStats();
-                    onRefresh?.();
-                }}
+                onComplete={handleFocusComplete}
             />
 
             {/* ====== ⚠️ 关系图谱覆盖层 — 跟手交互，勿修改（见 gesture-principles.md）====== */}
             <GraphOverlay
                 visible={graphOpen}
                 peekAnim={graphPeekAnim}
-                onClose={() => {
-                    setGraphOpen(false);
-                    Animated.timing(graphPeekAnim, {
-                        toValue: 0,
-                        duration: 250,
-                        useNativeDriver: false,
-                    }).start();
-                }}
+                onClose={handleCloseGraph}
                 graphData={graphData}
-                onNodePress={(node) => {
-                    setGraphOpen(false);
-                    Animated.timing(graphPeekAnim, {
-                        toValue: 0,
-                        duration: 250,
-                        useNativeDriver: false,
-                    }).start();
-                    if (node.type === 'habit' || node.type === 'goal' || node.type === 'project') {
-                        const plan = plans.find(p => String(p.id) === String(node.id));
-                        if (plan) onOpenPlanDetail?.(plan, plan.type);
-                    }
-                }}
+                onNodePress={handleGraphNodePress}
             />
 
             {/* ====== 设置覆盖层 — 底部上滑呼出（与图谱对称）====== */}
             <SettingsOverlay
                 visible={settingsOpen}
                 peekAnim={settingsPeekAnim}
-                onClose={() => {
-                    setSettingsOpen(false);
-                    Animated.timing(settingsPeekAnim, {
-                        toValue: 0,
-                        duration: 250,
-                        useNativeDriver: false,
-                    }).start();
-                }}
+                onClose={handleCloseSettings}
                 navigation={navigation}
             />
+
+            {/* ====== 打卡完成度选择器 ====== */}
+            <Modal
+                visible={durationPickerVisible}
+                transparent
+                animationType="slide"
+                onRequestClose={handleDurationSkip}
+            >
+                <TouchableOpacity
+                    style={durationStyles.overlay}
+                    activeOpacity={1}
+                    onPress={handleDurationSkip}
+                >
+                    <TouchableOpacity activeOpacity={1} style={durationStyles.sheet}>
+                        <View style={durationStyles.handle} />
+
+                        {/* 实际投入时间 */}
+                        <Text style={durationStyles.label}>实际投入</Text>
+                        <View style={durationStyles.valueRow}>
+                            <Text style={durationStyles.valueNum}>{selectedMinutes}</Text>
+                            <Text style={durationStyles.valueUnit}>分钟</Text>
+                        </View>
+
+                        {/* 进度条（可拖拽） */}
+                        <View
+                            ref={sliderTrackRef}
+                            style={durationStyles.sliderContainer}
+                            onLayout={() => {
+                                if (sliderTrackRef.current) {
+                                    // requestAnimationFrame 确保原生视图完成布局后再测量
+                                    requestAnimationFrame(() => {
+                                        sliderTrackRef.current?.measure((fx, fy, w, h, px, py) => {
+                                            durationSliderWidth.current = w;
+                                            durationSliderLeft.current = px;
+                                        });
+                                    });
+                                }
+                            }}
+                            onStartShouldSetResponder={() => true}
+                            onMoveShouldSetResponder={() => true}
+                            onResponderGrant={(evt) => {
+                                if (!durationSliderWidth.current || !pendingCheckIn) return;
+                                const x = evt.nativeEvent.pageX - durationSliderLeft.current;
+                                const maxMin = Math.max(pendingCheckIn.plannedMinutes, 30);
+                                const ratio = Math.max(0, Math.min(1, x / durationSliderWidth.current));
+                                const finalMins = Math.max(1, Math.round(ratio * maxMin));
+                                if (finalMins !== lastSliderValue.current) {
+                                    lastSliderValue.current = finalMins;
+                                    Haptics.selectionAsync();
+                                    setSelectedMinutes(finalMins);
+                                }
+                            }}
+                            onResponderMove={(evt) => {
+                                if (!durationSliderWidth.current || !pendingCheckIn) return;
+                                const x = evt.nativeEvent.pageX - durationSliderLeft.current;
+                                const maxMin = Math.max(pendingCheckIn.plannedMinutes, 30);
+                                const ratio = Math.max(0, Math.min(1, x / durationSliderWidth.current));
+                                const finalMins = Math.max(1, Math.round(ratio * maxMin));
+                                if (finalMins !== lastSliderValue.current) {
+                                    lastSliderValue.current = finalMins;
+                                    Haptics.selectionAsync();
+                                    setSelectedMinutes(finalMins);
+                                }
+                            }}
+                        >
+                            <View style={durationStyles.sliderTrackBg} />
+                            <View style={[durationStyles.sliderFill, {
+                                width: pendingCheckIn?.plannedMinutes > 0
+                                    ? `${Math.min((selectedMinutes / Math.max(pendingCheckIn.plannedMinutes, 30)) * 100, 100)}%`
+                                    : '0%'
+                            }]} />
+                            <View style={[durationStyles.sliderThumb, {
+                                left: pendingCheckIn?.plannedMinutes > 0
+                                    ? `${Math.min((selectedMinutes / Math.max(pendingCheckIn.plannedMinutes, 30)) * 100, 100)}%`
+                                    : '0%'
+                            }]} />
+                        </View>
+
+                        {/* 记录按钮 */}
+                        <TouchableOpacity style={durationStyles.confirmBtn} onPress={handleDurationConfirm}>
+                            <Text style={durationStyles.confirmBtnText}>记录</Text>
+                        </TouchableOpacity>
+                    </TouchableOpacity>
+                </TouchableOpacity>
+            </Modal>
+
+
         </View>
     );
 };
+
+// ── Tidal Flow 潮汐流样式 ──
+const tidalStyles = StyleSheet.create({
+    // 时间轴列（最左侧）
+    timelineCol: {
+        width: 20,
+        alignItems: 'center',
+        alignSelf: 'stretch',
+    },
+    timelineLineTop: {
+        flex: 1,
+        width: 1.5,
+        backgroundColor: '#E5E5EA',
+        alignSelf: 'center',
+    },
+    timelineLineBottom: {
+        flex: 1,
+        width: 1.5,
+        backgroundColor: '#E5E5EA',
+        alignSelf: 'center',
+    },
+    timelineDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 3.5,
+        backgroundColor: '#C7C7CC',
+    },
+
+    // "现在" 标记行
+    nowRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 6,
+        paddingLeft: 2,
+    },
+    nowDotOuter: {
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        backgroundColor: 'rgba(0, 122, 255, 0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    nowDotInner: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: '#007AFF',
+    },
+    nowLine: {
+        flex: 1,
+        height: 1.5,
+        backgroundColor: '#007AFF',
+        opacity: 0.3,
+        marginLeft: 4,
+    },
+    nowLabel: {
+        fontSize: 10,
+        fontWeight: '600',
+        color: '#007AFF',
+        marginLeft: 6,
+        fontVariant: ['tabular-nums'],
+        letterSpacing: 0.3,
+    },
+
+    // 随时可做分隔
+    untimedSection: {
+        marginTop: 4,
+    },
+    untimedDivider: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 4,
+    },
+    untimedDividerLine: {
+        flex: 1,
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: 'rgba(0,0,0,0.08)',
+    },
+    untimedDividerText: {
+        fontSize: 10,
+        fontWeight: '600',
+        color: '#AEAEB2',
+        marginHorizontal: 10,
+        letterSpacing: 1,
+    },
+});
+
+// ── 打卡完成度选择器样式（暗黑精致风） ──
+const durationStyles = StyleSheet.create({
+    overlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.4)',
+        justifyContent: 'flex-end',
+    },
+    sheet: {
+        backgroundColor: '#1C1C1E', // Apple Dark Mode 质感黑
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        paddingHorizontal: 24,
+        paddingBottom: 40,
+        paddingTop: 12,
+    },
+    handle: {
+        width: 36,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        alignSelf: 'center',
+        marginBottom: 20,
+    },
+    label: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: 'rgba(255,255,255,0.5)',
+        textAlign: 'center',
+        marginBottom: 4,
+    },
+    valueRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        justifyContent: 'center',
+        marginBottom: 32,
+    },
+    valueNum: {
+        fontSize: 56,
+        fontWeight: '700',
+        color: '#FFFFFF',
+        fontVariant: ['tabular-nums'],
+    },
+    valueUnit: {
+        fontSize: 16,
+        fontWeight: '500',
+        color: 'rgba(255,255,255,0.5)',
+        marginLeft: 6,
+    },
+    sliderContainer: {
+        height: 48,
+        justifyContent: 'center',
+        marginBottom: 36,
+        position: 'relative',
+    },
+    sliderTrackBg: {
+        position: 'absolute',
+        top: 22,
+        left: 0,
+        right: 0,
+        height: 4,
+        backgroundColor: '#3A3A3C',
+        borderRadius: 2,
+    },
+    sliderFill: {
+        position: 'absolute',
+        top: 22,
+        left: 0,
+        height: 4,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 2,
+    },
+    sliderThumb: {
+        position: 'absolute',
+        top: 14,
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        backgroundColor: '#FFFFFF',
+        marginLeft: -10,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.3,
+        shadowRadius: 4,
+        elevation: 4,
+    },
+    confirmBtn: {
+        height: 52,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: 16,
+        backgroundColor: '#FFFFFF',
+    },
+    confirmBtnText: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#000000',
+    },
+});
+
+// ── 规划全景 · 战略级入口样式 ──
+const panoramaEntryStyles = StyleSheet.create({
+    container: {
+        marginTop: 24,
+        marginBottom: 20,
+    },
+    // ── 分界区域 ──
+    dividerZone: {
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    dividerLine: {
+        width: 40,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#D1D1D6',
+    },
+    // ── Hero 标题区 ──
+    heroHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 14,
+        paddingHorizontal: 2,
+    },
+    heroTitle: {
+        fontSize: 22,
+        fontWeight: '800',
+        color: '#1C1C1E',
+        letterSpacing: -0.5,
+    },
+    heroSubtitle: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: '#8E8E93',
+        marginTop: 2,
+    },
+    viewAllBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#1C1C1E',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20,
+        gap: 2,
+    },
+    viewAllText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#FFFFFF',
+    },
+    // ── 每个目标独立卡片 ──
+    goalCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255,255,255,0.65)',
+        borderRadius: 16,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255,255,255,0.65)',
+        marginBottom: 8,
+        paddingVertical: 16,
+        paddingRight: 14,
+        overflow: 'hidden',
+    },
+    goalAccent: {
+        width: 4,
+        height: 36,
+        borderTopRightRadius: 4,
+        borderBottomRightRadius: 4,
+        marginRight: 14,
+    },
+    goalBody: {
+        flex: 1,
+    },
+    goalTitle: {
+        fontSize: 17,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        letterSpacing: -0.3,
+        marginBottom: 5,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    stageBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 7,
+        paddingVertical: 2.5,
+        borderRadius: 6,
+    },
+    stageBadgeText: {
+        fontSize: 11,
+        fontWeight: '600',
+    },
+    projectCount: {
+        fontSize: 11,
+        color: '#8E8E93',
+        fontWeight: '500',
+    },
+});
 
 export default DaseinView;

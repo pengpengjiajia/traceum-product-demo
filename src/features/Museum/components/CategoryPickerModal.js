@@ -9,58 +9,44 @@ export default function CategoryPickerModal({ visible, categories, onSelect, onC
     return (
         <Modal
             visible={visible}
-            transparent={true}
             animationType="slide"
             onRequestClose={onClose}
+            presentationStyle="pageSheet"
         >
             <View
                 style={{
                     flex: 1,
-                    backgroundColor: "rgba(0,0,0,0.5)",
-                    justifyContent: "flex-end",
+                    backgroundColor: "#FFF",
+                    padding: 20,
                 }}
             >
-                <View
+                <Text
                     style={{
-                        backgroundColor: "#FFF",
-                        borderTopLeftRadius: 20,
-                        borderTopRightRadius: 20,
-                        padding: 20,
-                        maxHeight: "50%",
+                        fontSize: 18,
+                        fontWeight: "bold",
+                        marginBottom: 15,
+                        textAlign: "center",
                     }}
                 >
-                    <Text
-                        style={{
-                            fontSize: 18,
-                            fontWeight: "bold",
-                            marginBottom: 15,
-                            textAlign: "center",
-                        }}
-                    >
-                        归入分类
-                    </Text>
-                    <FlatList
-                        data={categories}
-                        keyExtractor={(item) => item.id}
-                        renderItem={({ item }) => (
-                            <TouchableOpacity
-                                style={{ padding: 15, borderBottomWidth: 1, borderBottomColor: "#EEE" }}
-                                onPress={() => onSelect(item.id)}
-                            >
-                                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                                    <Text style={{ fontSize: 24, marginRight: 10 }}>{item.icon}</Text>
-                                    <Text style={{ fontSize: 16 }}>{item.title}</Text>
-                                </View>
-                            </TouchableOpacity>
-                        )}
-                    />
-                    <TouchableOpacity
-                        style={{ padding: 15, marginTop: 10, alignItems: "center" }}
-                        onPress={onClose}
-                    >
-                        <Text style={{ color: "#8E8E93" }}>取消</Text>
-                    </TouchableOpacity>
-                </View>
+                    归入分类
+                </Text>
+                <FlatList
+                    data={categories}
+                    keyExtractor={(item) => item.id}
+                    style={{ flex: 1 }}
+                    initialNumToRender={10}
+                    renderItem={({ item }) => (
+                        <TouchableOpacity
+                            style={{ padding: 15, borderBottomWidth: 1, borderBottomColor: "#EEE" }}
+                            onPress={() => onSelect(item.id)}
+                        >
+                            <View style={{ flexDirection: "row", alignItems: "center" }}>
+                                <Text style={{ fontSize: 24, marginRight: 10 }}>{item.icon}</Text>
+                                <Text style={{ fontSize: 16 }}>{item.title}</Text>
+                            </View>
+                        </TouchableOpacity>
+                    )}
+                />
             </View>
         </Modal>
     );

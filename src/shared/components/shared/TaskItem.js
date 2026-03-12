@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '../ui/Bounceable';
 
 const TaskItem = ({
     task,
@@ -10,27 +11,29 @@ const TaskItem = ({
 }) => {
     return (
         <View style={styles.card}>
-            <TouchableOpacity
-                style={[
+            <Bounceable
+                onPress={() => onToggle && onToggle(task)}
+                scaleTo={0.88}
+                contentStyle={[
                     styles.checkBtn,
                     isChecked && styles.checkBtnChecked,
                     { borderColor: '#007AFF', backgroundColor: isChecked ? '#007AFF' : 'transparent' }
                 ]}
-                onPress={() => onToggle && onToggle(task)}
             >
                 <Ionicons name="checkmark" size={18} color={isChecked ? "#FFF" : "transparent"} />
-            </TouchableOpacity>
+            </Bounceable>
 
-            <TouchableOpacity
-                style={styles.contentContainer}
+            <Bounceable
                 onPress={() => onPress && onPress(task)}
+                scaleTo={0.97}
+                contentStyle={styles.contentContainer}
             >
                 <Text style={[styles.title, isChecked && styles.textDone]}>{task.title}</Text>
                 <Text style={styles.meta}>
                     {task.due_date ? task.due_date : '随时'}
                     {task.postponed_count > 0 && ` · 延期 ${task.postponed_count} 次`}
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
         </View>
     );
 };

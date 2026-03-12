@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Dimensions, ActionSheetIOS, Platform, TextInput, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks } from '@shared/database';
+import { updateProjectStatus, getAllGoals, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, updatePlanDetails, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanThinking, updatePlanTitle, updatePlanStartDate, updatePlanEndDate, syncMentionLinks, deleteProject, updatePlanColorType } from '@shared/database';
 import HabitItem from '@shared/components/shared/HabitItem';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import { calculateStreak } from '../utils/actionHelpers';
-import { BlurView } from 'expo-blur';
+import { getSoulAttribute } from '@shared/theme/constants';
+import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
 
 const STATUS_MAP = {
     'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
@@ -50,14 +51,16 @@ const ProjectDetailModal = ({
 
     // Custom Parent Picker State
     const [showContextPicker, setShowContextPicker] = useState(false);
+    const [showColorPicker, setShowColorPicker] = useState(false);
+    const [localColorType, setLocalColorType] = useState(project?.color_type || 'pure');
 
     useEffect(() => {
         if (project && visible) {
             loadDeepData();
             loadAllGoalsForSelection();
-            // 初始化本地日期状态
             setLocalStartDate(project.start_date);
             setLocalEndDate(project.end_date);
+            setLocalColorType(project.color_type || 'pure');
         }
     }, [project, visible]);
 
@@ -232,11 +235,18 @@ const ProjectDetailModal = ({
     };
 
     const handleDeleteProject = () => {
-        Alert.alert('删除项目', '确定删除该项目及其所有关联数据吗？此操作无法撤销。', [
+        Alert.alert('删除项目', `确定删除「${project.title}」及其所有关联数据吗？此操作无法撤销。`, [
             { text: '取消', style: 'cancel' },
             {
                 text: '删除', style: 'destructive', onPress: async () => {
-                    Alert.alert('提示', '删除功能暂未开放 (防止误删)');
+                    try {
+                        await deleteProject(project.id);
+                        onUpdate && onUpdate();
+                        onClose && onClose();
+                    } catch (e) {
+                        console.error('删除项目失败:', e);
+                        Alert.alert('错误', '删除失败，请重试');
+                    }
                 }
             }
         ]);
@@ -324,261 +334,268 @@ const ProjectDetailModal = ({
     }
 
     return (
-        <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.overlay} onPress={onClose}>
-                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-                <View style={styles.container}>
-                    {/* Minimalist Header */}
-                    <View style={styles.header}>
-                        <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                            <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
-                        </TouchableOpacity>
-                        {/* More Options */}
-                        <TouchableOpacity onPress={handleMoreOptions} style={styles.moreBtn}>
-                            <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
-                        </TouchableOpacity>
+        <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
+            <View style={styles.container}>
+                {/* Header with Badge */}
+                <View style={styles.header}>
+                    <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                        <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => setShowColorPicker(true)}
+                        style={{
+                            flexDirection: 'row', alignItems: 'center',
+                            backgroundColor: getSoulAttribute(localColorType).color + '15',
+                            paddingHorizontal: 12, paddingVertical: 5,
+                            borderRadius: 20,
+                            borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
+                        }}
+                    >
+                        <Ionicons name="folder-open" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
+                            {getSoulAttribute(localColorType).label} · 项目
+                        </Text>
+                        <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
+                    </TouchableOpacity>
+                    {/* More Options */}
+                    <TouchableOpacity onPress={handleMoreOptions} style={styles.moreBtn}>
+                        <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
+                    </TouchableOpacity>
+                </View>
+
+                <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 }}>
+
+                    {/* Title + Status */}
+                    <View style={{ alignItems: 'center', marginBottom: 6 }}>
+                        <Text style={{
+                            fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                            textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                        }}>
+                            {project.title}
+                        </Text>
+                        {project.status !== 'in_progress' && (
+                            <View style={[styles.statusPill, { backgroundColor: status.bg, marginTop: 8 }]}>
+                                <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+                            </View>
+                        )}
                     </View>
 
-                    <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 }}>
-
-                        {/* ── Badge (统一风格) ── */}
-                        <View style={{
+                    {/* Breadcrumb (关联目标) */}
+                    <TouchableOpacity
+                        onPress={handleGoalSelect}
+                        style={{
                             flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
-                            backgroundColor: 'rgba(232, 245, 252, 0.85)',
-                            paddingHorizontal: 12, paddingVertical: 5,
-                            borderRadius: 20, marginBottom: 10,
-                            borderWidth: 1, borderColor: 'rgba(200, 230, 245, 0.6)',
-                        }}>
-                            <Ionicons name="folder-open" size={10} color="#3B82C4" style={{ marginRight: 4 }} />
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#3B82C4', letterSpacing: 1.2 }}>
-                                PROJECT · 项目
-                            </Text>
-                        </View>
+                            marginBottom: 16,
+                        }}
+                    >
+                        <Ionicons name="flag-outline" size={13} color={(goal || stage) ? "#999" : "#007AFF"} />
+                        <Text style={{ fontSize: 13, color: (goal || stage) ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
+                            {(goal || stage) ? (
+                                <>
+                                    {goal ? goal.title : '未命名目标'}
+                                    {stage ? ` / ${stage.title}` : ''}
+                                </>
+                            ) : '关联长期目标 (独立项目)'}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
+                    </TouchableOpacity>
 
-                        {/* Title + Status */}
-                        <View style={{ alignItems: 'center', marginBottom: 6 }}>
-                            <Text style={{
-                                fontSize: 24, fontWeight: '800', color: '#1C1C1E',
-                                textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
-                            }}>
-                                {project.title}
-                            </Text>
-                            {project.status !== 'in_progress' && (
-                                <View style={[styles.statusPill, { backgroundColor: status.bg, marginTop: 8 }]}>
-                                    <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
-                                </View>
-                            )}
-                        </View>
+                    {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
+                    <View style={styles.card}>
 
-                        {/* Breadcrumb (关联目标) */}
+                        {/* ── 章节 1: 思考与规划 ── */}
                         <TouchableOpacity
-                            onPress={handleGoalSelect}
-                            style={{
-                                flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
-                                marginBottom: 16,
+                            onPress={() => {
+                                onClose && onClose();
+                                setTimeout(() => {
+                                    navigation.navigate('ThoughtPile', {
+                                        pile: {
+                                            id: project.id,
+                                            title: project.title,
+                                            type: 'pile',
+                                        },
+                                    });
+                                }, 350);
                             }}
+                            style={styles.thoughtsContainer}
                         >
-                            <Ionicons name="flag-outline" size={13} color={(goal || stage) ? "#999" : "#007AFF"} />
-                            <Text style={{ fontSize: 13, color: (goal || stage) ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
-                                {(goal || stage) ? (
-                                    <>
-                                        {goal ? goal.title : '未命名目标'}
-                                        {stage ? ` / ${stage.title}` : ''}
-                                    </>
-                                ) : '关联长期目标 (独立项目)'}
+                            <View style={styles.thoughtsHeader}>
+                                <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
+                                <Text style={styles.thoughtsTitle}>思考与规划</Text>
+                                <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                            </View>
+                            <Text style={styles.thoughtsContent} numberOfLines={2}>
+                                {'点击进入项目想法空间 →'}
                             </Text>
-                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
                         </TouchableOpacity>
 
-                        {/* 思考与规划 */}
-                        <View style={styles.card}>
-                            <TouchableOpacity
-                                onPress={() => {
-                                    onClose && onClose();
-                                    setTimeout(() => {
-                                        navigation.navigate('ThoughtPile', {
-                                            pile: {
-                                                id: project.id,
-                                                title: project.title,
-                                                type: 'pile',
-                                            },
-                                        });
-                                    }, 350);
-                                }}
-                                style={styles.thoughtsContainer}
-                            >
-                                <View style={styles.thoughtsHeader}>
-                                    <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
-                                    <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                    <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
-                                </View>
-                                <Text style={styles.thoughtsContent} numberOfLines={2}>
-                                    {'点击进入项目想法空间 →'}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
+                        <View style={styles.divider} />
 
-                        {/* Date & Progress Card */}
-                        <View style={styles.card}>
-                            {/* Date Row (Redesigned - 可点击修改) */}
-                            <View style={styles.dateSection}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <View style={styles.iconBox}>
-                                        <Ionicons name="calendar-clear-outline" size={18} color="#555" />
+                        {/* ── 章节 2: 计划周期 ── */}
+                        <View style={styles.dateSection}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <View style={styles.iconBox}>
+                                    <Ionicons name="calendar-clear-outline" size={18} color="#555" />
+                                </View>
+                                <View style={{ marginLeft: 10, flex: 1 }}>
+                                    <Text style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>计划周期</Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        {/* 开始日期 - 可点击 */}
+                                        <TouchableOpacity onPress={() => setIsEditingStartDate(true)}>
+                                            <Text style={[styles.dateTextMain, { color: localStartDate ? '#1C1C1E' : '#999' }]}>
+                                                {localStartDate ? localStartDate.replace(/-/g, '.') : '开始日期'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <Text style={styles.dateTextMain}> - </Text>
+                                        {/* 结束日期 - 可点击 */}
+                                        <TouchableOpacity onPress={() => setIsEditingEndDate(true)}>
+                                            <Text style={[styles.dateTextMain, { color: localEndDate ? '#1C1C1E' : '#999' }]}>
+                                                {localEndDate ? localEndDate.replace(/-/g, '.') : '结束日期'}
+                                            </Text>
+                                        </TouchableOpacity>
                                     </View>
-                                    <View style={{ marginLeft: 10, flex: 1 }}>
-                                        <Text style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>计划周期</Text>
-                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                            {/* 开始日期 - 可点击 */}
-                                            <TouchableOpacity onPress={() => setIsEditingStartDate(true)}>
-                                                <Text style={[styles.dateTextMain, { color: localStartDate ? '#1C1C1E' : '#999' }]}>
-                                                    {localStartDate ? localStartDate.replace(/-/g, '.') : '开始日期'}
-                                                </Text>
-                                            </TouchableOpacity>
-                                            <Text style={styles.dateTextMain}> - </Text>
-                                            {/* 结束日期 - 可点击 */}
-                                            <TouchableOpacity onPress={() => setIsEditingEndDate(true)}>
-                                                <Text style={[styles.dateTextMain, { color: localEndDate ? '#1C1C1E' : '#999' }]}>
-                                                    {localEndDate ? localEndDate.replace(/-/g, '.') : '结束日期'}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                    <Ionicons name="chevron-forward" size={16} color="#CCC" />
                                 </View>
-                            </View>
-
-                            <View style={styles.divider} />
-
-                            {/* Progress Ring / Bar */}
-                            <View>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, alignItems: 'flex-end' }}>
-                                    <Text style={styles.sectionLabel}>当前进度</Text>
-                                    <Text style={styles.percentText}>{stats.percent}%</Text>
-                                </View>
-                                <View style={styles.progressBarBg}>
-                                    <View style={[styles.progressBarFill, { width: `${stats.percent}%`, backgroundColor: themeColor }]} />
-                                </View>
-                                <Text style={styles.progressDetailText}>{stats.completed}/{stats.total} 个行动已完成</Text>
+                                <Ionicons name="chevron-forward" size={16} color="#CCC" />
                             </View>
                         </View>
 
-                        {/* Associated Actions */}
-                        <View style={styles.sectionContainer}>
-                            <View style={styles.planSectionHeader}>
-                                <Ionicons name="bicycle-outline" size={20} color="#333" />
-                                <Text style={styles.planSectionTitle}>关联行动 ({stats.completed}/{stats.total})</Text>
-                                <View style={{ flexDirection: 'row' }}>
-                                    <TouchableOpacity
-                                        onPress={handleLinkExistingAction}
-                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                        style={{ marginRight: 16 }}
-                                    >
-                                        <Ionicons name="link-outline" size={20} color="#B0B0B0" />
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={handleCreateAction}
-                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                    >
-                                        <Ionicons name="add" size={20} color="#007AFF" />
-                                    </TouchableOpacity>
-                                </View>
+                        <View style={styles.divider} />
+
+                        {/* ── 章节 3: 当前进度 ── */}
+                        <View>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, alignItems: 'flex-end' }}>
+                                <Text style={styles.sectionLabel}>当前进度</Text>
+                                <Text style={styles.percentText}>{stats.percent}%</Text>
                             </View>
-
-                            {/* Action List */}
-                            {actions.length === 0 ? (
-                                <View style={styles.emptyContainer}>
-                                    <Text style={styles.emptyText}>暂无行动</Text>
-                                </View>
-                            ) : (
-                                actions.map(item => (
-                                    <HabitItem
-                                        key={item.id}
-                                        habit={item}
-                                        onCheckIn={handleHabitCheckIn}
-                                        onPress={() => onOpenHabit && onOpenHabit(item)}
-                                    />
-                                ))
-                            )}
+                            <View style={styles.progressBarBg}>
+                                <View style={[styles.progressBarFill, { width: `${stats.percent}%`, backgroundColor: themeColor }]} />
+                            </View>
+                            <Text style={styles.progressDetailText}>{stats.completed}/{stats.total} 个行动已完成</Text>
                         </View>
-                        <View style={{ height: 100 }} />
-                    </ScrollView>
-                </View>
-            </Pressable >
 
-            {/* 内嵌想法模板编辑弹窗 (Nested Thought Template Edit Modal) */}
-            {/* 内嵌编辑 Modal 已移除 — 现在直接导航到 BioDetailScreen */}
+                        <View style={styles.divider} />
 
-            {/* Start Date Calendar Modal */}
-            <CustomCalendarModal
-                visible={isEditingStartDate}
-                onClose={() => setIsEditingStartDate(false)}
-                onDateSelect={handleSaveStartDate}
-                selectedDate={localStartDate}
-                title="选择开始日期"
-            />
+                        {/* ── 章节 4: 关联行动 ── */}
+                        <View style={styles.planSectionHeader}>
+                            <Ionicons name="bicycle-outline" size={20} color="#333" />
+                            <Text style={styles.planSectionTitle}>关联行动 ({stats.completed}/{stats.total})</Text>
+                            <View style={{ flexDirection: 'row' }}>
+                                <TouchableOpacity
+                                    onPress={handleLinkExistingAction}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                    style={{ marginRight: 16 }}
+                                >
+                                    <Ionicons name="link-outline" size={20} color="#B0B0B0" />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={handleCreateAction}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                >
+                                    <Ionicons name="add" size={20} color="#007AFF" />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
 
-            {/* End Date Calendar Modal */}
-            <CustomCalendarModal
-                visible={isEditingEndDate}
-                onClose={() => setIsEditingEndDate(false)}
-                onDateSelect={handleSaveEndDate}
-                selectedDate={localEndDate}
-                title="选择结束日期"
-            />
+                        {/* Action List */}
+                        {actions.length === 0 ? (
+                            <View style={styles.emptyContainer}>
+                                <Text style={styles.emptyText}>暂无行动</Text>
+                            </View>
+                        ) : (
+                            actions.map(item => (
+                                <HabitItem
+                                    key={item.id}
+                                    habit={item}
+                                    onCheckIn={handleHabitCheckIn}
+                                    onPress={() => onOpenHabit && onOpenHabit(item)}
+                                />
+                            ))
+                        )}
 
-            {/* Context Picker for Goal/Stage Parent Selection */}
-            <ContextPicker
-                visible={showContextPicker}
-                onClose={() => setShowContextPicker(false)}
-                onSelect={async (ctx) => {
-                    if (ctx) {
-                        const newGoalId = ctx.type === 'vision' ? ctx.id : ctx.rootId;
-                        const newStageId = ctx.type === 'stage' ? ctx.id : null;
+                    </View>
+                </ScrollView>
 
-                        if (newGoalId !== project.parent_id || newStageId !== project.stage_id) {
-                            await updateProjectStage(project.id, newGoalId, newStageId);
-                            project.parent_id = newGoalId;
-                            project.stage_id = newStageId;
-                            loadDeepData();
-                            onUpdate && onUpdate();
+                {/* Start Date Calendar Modal */}
+                <CustomCalendarModal
+                    visible={isEditingStartDate}
+                    onClose={() => setIsEditingStartDate(false)}
+                    onDateSelect={handleSaveStartDate}
+                    selectedDate={localStartDate}
+                    title="选择开始日期"
+                />
+
+                {/* End Date Calendar Modal */}
+                <CustomCalendarModal
+                    visible={isEditingEndDate}
+                    onClose={() => setIsEditingEndDate(false)}
+                    onDateSelect={handleSaveEndDate}
+                    selectedDate={localEndDate}
+                    title="选择结束日期"
+                />
+
+                {/* Context Picker for Goal/Stage Parent Selection */}
+                <ContextPicker
+                    visible={showContextPicker}
+                    onClose={() => setShowContextPicker(false)}
+                    onSelect={async (ctx) => {
+                        if (ctx) {
+                            const newGoalId = ctx.type === 'vision' ? ctx.id : ctx.rootId;
+                            const newStageId = ctx.type === 'stage' ? ctx.id : null;
+
+                            if (newGoalId !== project.parent_id || newStageId !== project.stage_id) {
+                                await updateProjectStage(project.id, newGoalId, newStageId);
+                                project.parent_id = newGoalId;
+                                project.stage_id = newStageId;
+                                loadDeepData();
+                                onUpdate && onUpdate();
+                            }
+                        } else {
+                            if (project.parent_id || project.stage_id) {
+                                await updateProjectStage(project.id, null, null);
+                                project.parent_id = null;
+                                project.stage_id = null;
+                                loadDeepData();
+                                onUpdate && onUpdate();
+                            }
                         }
-                    } else {
-                        // "无关联"
-                        if (project.parent_id || project.stage_id) {
-                            await updateProjectStage(project.id, null, null);
-                            project.parent_id = null;
-                            project.stage_id = null;
-                            loadDeepData();
-                            onUpdate && onUpdate();
-                        }
-                    }
-                }}
-                mode="context"
-                targetType="project"
-                selectedId={project.stage_id || project.parent_id}
-            />
+                    }}
+                    mode="context"
+                    targetType="project"
+                    selectedId={project.stage_id || project.parent_id}
+                />
 
-            {/* Link Action Picker */}
-            <ContextPicker
-                visible={isLinkActionModalVisible}
-                onClose={() => setIsLinkActionModalVisible(false)}
-                onSelect={(ctx) => {
-                    if (ctx && ctx.type === 'action') {
-                        handleLinkAction(ctx.id);
-                    }
-                }}
-                mode="context"
-                targetType="link_action"
-                selectedId={null}
-                onAddNew={() => {
-                    setIsLinkActionModalVisible(false);
-                    setTimeout(() => {
-                        onOpenHabit && onOpenHabit(null, project);
-                    }, 350);
-                }}
-            />
-        </Modal >
+                {/* Link Action Picker */}
+                <ContextPicker
+                    visible={isLinkActionModalVisible}
+                    onClose={() => setIsLinkActionModalVisible(false)}
+                    onSelect={(ctx) => {
+                        if (ctx && ctx.type === 'action') {
+                            handleLinkAction(ctx.id);
+                        }
+                    }}
+                    mode="context"
+                    targetType="link_action"
+                    selectedId={null}
+                    onAddNew={() => {
+                        setIsLinkActionModalVisible(false);
+                        setTimeout(() => {
+                            onOpenHabit && onOpenHabit(null, project);
+                        }, 350);
+                    }}
+                />
+
+                <ColorLabelPicker
+                    visible={showColorPicker}
+                    onClose={() => setShowColorPicker(false)}
+                    currentColorType={localColorType}
+                    planId={project.id}
+                    onSelect={(newType) => {
+                        setLocalColorType(newType);
+                        onUpdate && onUpdate();
+                    }}
+                />
+            </View>
+        </Modal>
     );
 };
 
@@ -594,7 +611,7 @@ const styles = StyleSheet.create({
     // Premium Card - 统一与主页面卡片样式
     card: {
         backgroundColor: '#FFFFFF',
-        borderRadius: 16,
+        borderRadius: 24,
         padding: 16,
         marginBottom: 16,
         shadowColor: '#000',
@@ -615,7 +632,7 @@ const styles = StyleSheet.create({
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
     statusText: { fontSize: 12, fontWeight: '700' },
 
-    thoughtsContainer: { marginBottom: 24, backgroundColor: '#FFF9F0', borderRadius: 16, padding: 16 },
+    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 12, padding: 14 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
     thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
@@ -627,7 +644,7 @@ const styles = StyleSheet.create({
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: { fontSize: 12, fontWeight: '700' },
 
-    divider: { height: 1, backgroundColor: '#F5F5F5', marginVertical: 24 },
+    divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
 
     sectionLabel: { fontSize: 13, color: '#999', fontWeight: '600' },
     percentText: { fontSize: 18, color: '#333', fontWeight: '700' },
@@ -638,9 +655,8 @@ const styles = StyleSheet.create({
     sectionHeader: { fontSize: 20, fontWeight: '700', color: '#1C1C1E' },
     countBadge: { marginLeft: 8, backgroundColor: '#F2F2F7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
     countText: { fontSize: 12, fontWeight: '700', color: '#999' },
-    sectionContainer: { marginTop: 10, paddingBottom: 40 },
-    planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-    planSectionTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: '#1C1C1E', marginLeft: 8 },
+    planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: '#1C1C1E', marginLeft: 8 },
 
     emptyContainer: { alignItems: 'center', paddingVertical: 40 },
     emptyText: { color: '#CCC', fontSize: 15, fontWeight: '500' },
@@ -686,4 +702,4 @@ const styles = StyleSheet.create({
     },
 });
 
-export default ProjectDetailModal;
+export default React.memo(ProjectDetailModal);

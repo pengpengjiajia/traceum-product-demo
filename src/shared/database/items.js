@@ -547,12 +547,35 @@ export const getRecentItems = async (limit = 10) => {
        FROM items i
        LEFT JOIN categories c ON i.category_id = c.id
        WHERE i.status != '告别' AND i.parent_id IS NULL
-       ORDER BY COALESCE(i.updated_at, i.created_at) DESC
+       ORDER BY i.created_at DESC
        LIMIT ?`,
       limit,
     );
   } catch (e) {
     console.error("getRecentItems failed:", e);
+    return [];
+  }
+};
+
+// --- 未分类实体 (Uncategorized Items) ---
+export const getUncategorizedItems = async () => {
+  try {
+    return await db.getAllAsync(
+      `SELECT i.id, i.title, i.subtitle, i.image, i.status, i.category_id, i.date, i.price, i.created_at
+       FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE (
+         i.category_id IS NULL 
+         OR c.id IS NULL 
+         OR c.title = '未分类'
+       )
+         AND i.parent_id IS NULL
+         AND (i.status IS NULL OR i.status != '告别')
+         AND (i.status IS NULL OR i.status != '待购买')
+       ORDER BY i.created_at DESC`,
+    );
+  } catch (e) {
+    console.error("getUncategorizedItems failed:", e);
     return [];
   }
 };

@@ -182,6 +182,10 @@ const SearchOverlay = ({
                             keyboardShouldPersistTaps="handled"
                             keyboardDismissMode="on-drag"
                             showsVerticalScrollIndicator={false}
+                            initialNumToRender={10}
+                            maxToRenderPerBatch={5}
+                            windowSize={5}
+                            removeClippedSubviews={true}
                             ListHeaderComponent={ListHeaderComponent}
                             ListEmptyComponent={
                                 query.trim() === "" ? (

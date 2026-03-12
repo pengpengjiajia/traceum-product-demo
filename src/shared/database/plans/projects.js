@@ -100,7 +100,9 @@ export const updateProjectStatus = async (id, status) => {
 // 删除项目（含任务）
 export const deleteProject = async (id) => {
     await db.withTransactionAsync(async () => {
-        await db.runAsync("DELETE FROM tasks WHERE project_id = ?", id);
+        // 删除项目下的所有子行动（habits）
+        await db.runAsync("DELETE FROM plans WHERE parent_id = ? AND type = 'habit'", id);
+        // 删除项目本身
         await db.runAsync("DELETE FROM plans WHERE id = ?", id);
     });
 };

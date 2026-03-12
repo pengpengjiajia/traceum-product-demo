@@ -1,12 +1,16 @@
 import BioDetailScreen from './screens/BioDetailScreen';
 import ThoughtDetailScreen from './screens/ThoughtDetailScreen';
 import ThoughtsScreen from './screens/ThoughtsScreen';
+import WhiteboardScreen from './screens/WhiteboardScreen';
 
 export const thoughtRoutes = [
     {
         name: "BioDetail",
         component: BioDetailScreen,
-        options: { presentation: "modal", headerShown: false }
+        options: ({ route }) => ({
+            headerShown: false,
+            animation: route.params?.noAnimation ? 'none' : 'fade',
+        }),
     },
     {
         name: "ThoughtDetail",
@@ -23,5 +27,13 @@ export const thoughtRoutes = [
             // book 有 bookPosition → 禁用默认动画（使用翻书动画）
             animation: (route.params?.pilePosition || route.params?.bookPosition) ? 'none' : 'default',
         })
+    },
+    {
+        name: "Whiteboard",
+        component: WhiteboardScreen,
+        options: {
+            headerShown: false,
+            animation: 'fade',
+        }
     }
 ];

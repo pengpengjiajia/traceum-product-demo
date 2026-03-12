@@ -65,6 +65,31 @@ export const getDiaries = async () => {
   }
 };
 
+export const insertDiary = async (title, content, date, images = []) => {
+  const id = Date.now().toString();
+  const imagesJson = JSON.stringify(images);
+  await db.runAsync(
+    "INSERT INTO diaries (id, title, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    id, title, content, date, imagesJson, Date.now(),
+  );
+  return id;
+};
+
+export const updateDiary = async (id, title, content, date, images = []) => {
+  const imagesJson = JSON.stringify(images);
+  await db.runAsync(
+    "UPDATE diaries SET title = ?, content = ?, date = ?, images = ? WHERE id = ?",
+    title, content, date, imagesJson, id,
+  );
+};
+
+export const deleteDiary = async (id) => {
+  await db.runAsync("DELETE FROM diaries WHERE id = ?", [id]);
+  await db.runAsync("DELETE FROM diary_mentions WHERE diary_id = ?", [id]);
+  // 清理关联的链接
+  await db.runAsync("DELETE FROM links WHERE source_id = ? AND source_type = 'diary'", [id]);
+};
+
 export const insertThought = async (
   title,
   content,
@@ -580,12 +605,12 @@ export const getMostActivePile = async () => {
 export const getPinnedPilesWithChildren = async () => {
   try {
     const piles = await db.getAllAsync(`
-      SELECT pile.id, pile.title, pile.is_pinned,
+      SELECT pile.id, pile.title, pile.type, pile.is_pinned,
              COUNT(child.id) AS child_count,
              MAX(child.updated_at) AS latest_update
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE pile.type = 'pile'
+      WHERE (pile.type = 'pile' OR pile.type = 'book' OR pile.type = 'board')
         AND pile.is_pinned = 1
         AND (pile.status IS NULL OR pile.status != '__diary_pile__')
       GROUP BY pile.id
@@ -593,11 +618,11 @@ export const getPinnedPilesWithChildren = async () => {
     `);
     if (!piles || piles.length === 0) return [];
 
-    // 为每个堆加载最近3条子想法
+    // 为每个堆加载子想法（包含白板坐标）
     const result = [];
     for (const pile of piles) {
       const children = await db.getAllAsync(
-        "SELECT id, title, content, updated_at FROM thoughts WHERE parent_id = ? ORDER BY updated_at DESC LIMIT 3",
+        "SELECT id, title, content, updated_at, board_x, board_y FROM thoughts WHERE parent_id = ? AND type = 'thought' ORDER BY updated_at DESC LIMIT 20",
         pile.id,
       );
       result.push({ ...pile, recentChildren: children });
@@ -619,7 +644,7 @@ export const getAllNonDiaryPiles = async () => {
              COUNT(child.id) AS child_count
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE (pile.type = 'pile' OR pile.type = 'book')
+      WHERE (pile.type = 'pile' OR pile.type = 'book' OR pile.type = 'board')
         AND (pile.status IS NULL OR pile.status != '__diary_pile__')
       GROUP BY pile.id
       ORDER BY pile.is_pinned DESC, pile.updated_at DESC
@@ -727,6 +752,333 @@ export const addChapterToBook = async (bookId, title, sortOrder) => {
     return id;
   } catch (e) {
     console.error("addChapterToBook failed:", e);
+    return null;
+  }
+};
+
+// ==============================
+// 白板（Board）功能
+// ==============================
+
+/**
+ * 确保子卡片都有白板坐标 — 没有坐标的卡片分配网格位置，已有坐标的保留不动
+ * 不改变父节点的 type，只补坐标
+ */
+export const ensureBoardPositions = async (pileId) => {
+  try {
+    // 只选出没有坐标的子卡片
+    const children = await db.getAllAsync(
+      "SELECT id FROM thoughts WHERE parent_id = ? AND type = 'thought' AND (board_x IS NULL OR board_y IS NULL) ORDER BY created_at ASC",
+      pileId
+    );
+    if (children.length === 0) return true;
+
+    // 找到已有坐标的卡片的最大位置，避免重叠
+    const existing = await db.getFirstAsync(
+      "SELECT MAX(board_y) as maxY FROM thoughts WHERE parent_id = ? AND type = 'thought' AND board_x IS NOT NULL",
+      pileId
+    );
+    const cols = 3;
+    const spacingX = 200;
+    const spacingY = 180;
+    const startX = 1000;
+    const startY = existing?.maxY ? existing.maxY + spacingY : 1000;
+    for (let i = 0; i < children.length; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      await db.runAsync(
+        "UPDATE thoughts SET board_x = ?, board_y = ? WHERE id = ?",
+        startX + col * spacingX,
+        startY + row * spacingY,
+        children[i].id
+      );
+    }
+    return true;
+  } catch (e) {
+    console.error("ensureBoardPositions failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 将 board 类型降级为 pile — 仅改 type，保留 board_x/board_y 坐标
+ * （向后兼容：旧 board 可退化为 pile 但不再丢失坐标）
+ */
+export const downgradeBoardToPile = async (boardId) => {
+  try {
+    await db.runAsync(
+      "UPDATE thoughts SET type = 'pile', updated_at = ? WHERE id = ?",
+      Date.now(), boardId
+    );
+    return true;
+  } catch (e) {
+    console.error("downgradeBoardToPile failed:", e);
+    return false;
+  }
+};
+
+// 向后兼容别名
+export const upgradePileToBoard = ensureBoardPositions;
+
+/**
+ * 更新卡片在白板上的坐标
+ */
+export const updateBoardPosition = async (thoughtId, x, y) => {
+  try {
+    await db.runAsync(
+      "UPDATE thoughts SET board_x = ?, board_y = ? WHERE id = ?",
+      x, y, thoughtId
+    );
+    return true;
+  } catch (e) {
+    console.error("updateBoardPosition failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 获取白板内部卡片之间的关联
+ * 只返回 source 和 target 都属于同一个 board 的 links
+ */
+export const getBoardLinks = async (boardId) => {
+  try {
+    const rows = await db.getAllAsync(
+      `SELECT l.source_id, l.target_id, l.label
+       FROM links l
+       JOIN thoughts t1 ON l.source_id = t1.id AND t1.parent_id = ?
+       JOIN thoughts t2 ON l.target_id = t2.id AND t2.parent_id = ?`,
+      boardId, boardId
+    );
+    return rows;
+  } catch (e) {
+    console.error("getBoardLinks failed:", e);
+    return [];
+  }
+};
+
+/**
+ * 获取白板内所有卡片（包含坐标）
+ */
+export const getBoardChildren = async (boardId) => {
+  try {
+    const result = await db.getAllAsync(
+      "SELECT * FROM thoughts WHERE parent_id = ? AND type = 'thought' ORDER BY created_at ASC",
+      boardId
+    );
+    return result;
+  } catch (e) {
+    console.error("getBoardChildren failed:", e);
+    return [];
+  }
+};
+
+// ========== 白板分组 ==========
+
+export const createBoardGroup = async (boardId, title, x, y, width, height) => {
+  try {
+    const id = Date.now().toString() + Math.random().toString(36).substr(2, 4);
+    await db.runAsync(
+      "INSERT INTO board_groups (id, board_id, title, x, y, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      id, boardId, title, x, y, width, height, Date.now()
+    );
+    return id;
+  } catch (e) {
+    console.error("createBoardGroup failed:", e);
+    return null;
+  }
+};
+
+export const deleteBoardGroup = async (groupId) => {
+  try {
+    await db.runAsync("UPDATE thoughts SET board_group_id = NULL WHERE board_group_id = ?", groupId);
+    await db.runAsync("DELETE FROM board_groups WHERE id = ?", groupId);
+    return true;
+  } catch (e) {
+    console.error("deleteBoardGroup failed:", e);
+    return false;
+  }
+};
+
+export const updateBoardGroupPosition = async (groupId, x, y) => {
+  try {
+    await db.runAsync("UPDATE board_groups SET x = ?, y = ? WHERE id = ?", x, y, groupId);
+    return true;
+  } catch (e) {
+    console.error("updateBoardGroupPosition failed:", e);
+    return false;
+  }
+};
+
+export const getBoardGroups = async (boardId) => {
+  try {
+    return await db.getAllAsync(
+      "SELECT * FROM board_groups WHERE board_id = ? ORDER BY created_at ASC",
+      boardId
+    );
+  } catch (e) {
+    console.error("getBoardGroups failed:", e);
+    return [];
+  }
+};
+
+export const assignCardsToGroup = async (cardIds, groupId) => {
+  try {
+    for (const id of cardIds) {
+      await db.runAsync("UPDATE thoughts SET board_group_id = ? WHERE id = ?", groupId, id);
+    }
+    return true;
+  } catch (e) {
+    console.error("assignCardsToGroup failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 将单张卡片从分组中解除关联（拖出分组框时调用）
+ */
+export const unassignCardFromGroup = async (cardId) => {
+  try {
+    await db.runAsync("UPDATE thoughts SET board_group_id = NULL WHERE id = ?", cardId);
+    return true;
+  } catch (e) {
+    console.error("unassignCardFromGroup failed:", e);
+    return false;
+  }
+};
+
+// ========== 导入卡片到白板 ==========
+
+export const importCardToBoard = async (cardId, boardId, x, y) => {
+  try {
+    await db.runAsync(
+      "UPDATE thoughts SET parent_id = ?, board_x = ?, board_y = ?, updated_at = ? WHERE id = ?",
+      boardId, x, y, Date.now(), cardId
+    );
+    return true;
+  } catch (e) {
+    console.error("importCardToBoard failed:", e);
+    return false;
+  }
+};
+
+// ========== 白板便签 ==========
+
+export const createBoardNote = async (boardId, text, x, y, color = 'yellow') => {
+  try {
+    const id = Date.now().toString() + Math.random().toString(36).substr(2, 4);
+    await db.runAsync(
+      "INSERT INTO board_notes (id, board_id, text, x, y, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      id, boardId, text, x, y, color, Date.now()
+    );
+    return id;
+  } catch (e) {
+    console.error("createBoardNote failed:", e);
+    return null;
+  }
+};
+
+export const getBoardNotes = async (boardId) => {
+  try {
+    return await db.getAllAsync(
+      "SELECT * FROM board_notes WHERE board_id = ? ORDER BY created_at ASC", boardId
+    );
+  } catch (e) {
+    console.error("getBoardNotes failed:", e);
+    return [];
+  }
+};
+
+export const updateBoardNote = async (noteId, text, x, y) => {
+  try {
+    if (text === null || text === undefined) {
+      // 只更新位置
+      await db.runAsync("UPDATE board_notes SET x = ?, y = ? WHERE id = ?", x, y, noteId);
+    } else {
+      await db.runAsync("UPDATE board_notes SET text = ?, x = ?, y = ? WHERE id = ?", text, x, y, noteId);
+    }
+    return true;
+  } catch (e) {
+    console.error("updateBoardNote failed:", e);
+    return false;
+  }
+};
+
+export const deleteBoardNote = async (noteId) => {
+  try {
+    await db.runAsync("DELETE FROM board_notes WHERE id = ?", noteId);
+    return true;
+  } catch (e) {
+    console.error("deleteBoardNote failed:", e);
+    return false;
+  }
+};
+
+// ==============================
+// 长期目标 · 规划白板
+// ==============================
+
+/**
+ * 只读：获取长期目标已关联的白板（不创建）
+ * @returns {{ id: string, title: string, type: 'board' } | null}
+ */
+export const getGoalBoard = async (goalId) => {
+  try {
+    const goal = await db.getFirstAsync(
+      "SELECT board_id FROM plans WHERE id = ?", goalId
+    );
+    if (!goal?.board_id) return null;
+    const board = await db.getFirstAsync(
+      "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
+      goal.board_id
+    );
+    return board || null;
+  } catch (e) {
+    console.error("getGoalBoard failed:", e);
+    return null;
+  }
+};
+
+/**
+ * 获取或创建长期目标的专属白板
+ * - 如果 plans.board_id 已存在且对应 board 未被删除 → 返回该 board
+ * - 否则创建新 board → 写回 plans.board_id → 返回
+ * @param {string} goalId - 长期目标 plan ID
+ * @param {string} goalTitle - 目标标题（用于给白板命名）
+ * @returns {{ id: string, title: string, type: 'board' } | null}
+ */
+export const getOrCreateGoalBoard = async (goalId, goalTitle) => {
+  try {
+    // 检查是否已有 board_id
+    const goal = await db.getFirstAsync(
+      "SELECT board_id FROM plans WHERE id = ?", goalId
+    );
+    if (goal?.board_id) {
+      // 验证 board 存在
+      const board = await db.getFirstAsync(
+        "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
+        goal.board_id
+      );
+      if (board) return board;
+    }
+
+    // 创建新白板
+    const boardId = Date.now().toString();
+    const now = Date.now();
+    const boardTitle = (goalTitle || '规划') + ' · 规划空间';
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, 'board', ?, ?)",
+      boardId, boardTitle, now, now
+    );
+
+    // 关联到目标
+    await db.runAsync(
+      "UPDATE plans SET board_id = ? WHERE id = ?",
+      boardId, goalId
+    );
+
+    return { id: boardId, title: boardTitle, type: 'board' };
+  } catch (e) {
+    console.error("getOrCreateGoalBoard failed:", e);
     return null;
   }
 };

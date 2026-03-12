@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getSoulAttribute } from '../../theme/constants';
+import Bounceable from '../ui/Bounceable';
 
 const HabitItem = memo(({ habit, onCheckIn, onPress }) => {
     const soulColor = getSoulAttribute(habit.color_type).color;
@@ -11,16 +12,21 @@ const HabitItem = memo(({ habit, onCheckIn, onPress }) => {
 
     return (
         <View style={styles.habitCard}>
-            <TouchableOpacity
-                style={[styles.checkBtn, habit.isCheckedToday && styles.checkBtnChecked, { borderColor: habit.isCheckedToday ? soulColor : soulColor, backgroundColor: habit.isCheckedToday ? soulColor : 'transparent' }]}
+            <Bounceable
                 onPress={() => onCheckIn && onCheckIn(habit.id)}
+                scaleTo={0.88}
+                contentStyle={[styles.checkBtn, habit.isCheckedToday && styles.checkBtnChecked, { borderColor: soulColor, backgroundColor: habit.isCheckedToday ? soulColor : 'transparent' }]}
             >
                 <Ionicons name="checkmark" size={18} color={habit.isCheckedToday ? "#FFF" : "transparent"} />
-            </TouchableOpacity>
-            <TouchableOpacity style={{ flex: 1, marginLeft: 12 }} onPress={() => onPress && onPress(habit)}>
+            </Bounceable>
+            <Bounceable
+                onPress={() => onPress && onPress(habit)}
+                scaleTo={0.97}
+                style={{ flex: 1, marginLeft: 12 }}
+            >
                 <Text style={styles.habitTitle}>{habit.title}</Text>
                 <Text style={styles.habitStreak}>🔥 连续 {habit.streak || 0} 天</Text>
-            </TouchableOpacity>
+            </Bounceable>
         </View>
     );
 });
@@ -62,4 +68,4 @@ const styles = StyleSheet.create({
     }
 });
 
-export default HabitItem;
+export default React.memo(HabitItem);

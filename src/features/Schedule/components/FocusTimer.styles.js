@@ -10,19 +10,24 @@ const s = StyleSheet.create({
     },
     setupBackdrop: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'transparent',
+        backgroundColor: 'rgba(0, 0, 0, 0.15)',
     },
     setupCard: {
-        backgroundColor: '#1C1C1E',
+        backgroundColor: '#FFFFFF',
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         paddingBottom: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+        elevation: 8,
     },
     dragHandle: {
         width: 36,
         height: 4,
         borderRadius: 2,
-        backgroundColor: 'rgba(255,255,255,0.2)',
+        backgroundColor: 'rgba(0,0,0,0.12)',
         alignSelf: 'center',
         marginTop: 10,
         marginBottom: 4,
@@ -37,7 +42,7 @@ const s = StyleSheet.create({
     setupTitle: {
         fontSize: 17,
         fontWeight: '700',
-        color: '#FFFFFF',
+        color: '#1C1C1E',
     },
 
     // 模式标签
@@ -55,10 +60,10 @@ const s = StyleSheet.create({
     modeTabText: {
         fontSize: 14,
         fontWeight: '500',
-        color: 'rgba(255,255,255,0.4)',
+        color: 'rgba(0,0,0,0.35)',
     },
     modeTabTextActive: {
-        color: '#FFFFFF',
+        color: '#1C1C1E',
         fontWeight: '700',
     },
     modeTabBar: {
@@ -96,7 +101,7 @@ const s = StyleSheet.create({
     },
     stopwatchText: {
         fontSize: 15,
-        color: 'rgba(255,255,255,0.35)',
+        color: 'rgba(0,0,0,0.3)',
         fontWeight: '400',
     },
 
@@ -107,7 +112,7 @@ const s = StyleSheet.create({
     },
     pomodoroCard: {
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: 'rgba(0,0,0,0.08)',
         borderRadius: 12,
         paddingHorizontal: 14,
         paddingVertical: 12,
@@ -117,16 +122,16 @@ const s = StyleSheet.create({
     pomodoroCardTitle: {
         fontSize: 14,
         fontWeight: '700',
-        color: '#FFF',
+        color: '#1C1C1E',
         marginBottom: 2,
     },
     pomodoroCardSub: {
         fontSize: 11,
-        color: 'rgba(255,255,255,0.4)',
+        color: 'rgba(0,0,0,0.4)',
     },
     pomodoroCardTotal: {
         fontSize: 10,
-        color: 'rgba(255,255,255,0.25)',
+        color: 'rgba(0,0,0,0.25)',
         marginTop: 4,
     },
 
@@ -136,7 +141,7 @@ const s = StyleSheet.create({
     },
     actionSectionTitle: {
         fontSize: 13,
-        color: 'rgba(255,255,255,0.45)',
+        color: 'rgba(0,0,0,0.4)',
         marginBottom: 8,
         paddingHorizontal: 20,
     },
@@ -147,12 +152,12 @@ const s = StyleSheet.create({
     actionChip: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.06)',
+        backgroundColor: 'rgba(0,0,0,0.04)',
         borderRadius: 20,
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.08)',
+        borderColor: 'rgba(0,0,0,0.08)',
     },
     actionChipDot: {
         width: 8,
@@ -162,13 +167,13 @@ const s = StyleSheet.create({
     },
     actionChipText: {
         fontSize: 14,
-        color: 'rgba(255,255,255,0.7)',
+        color: 'rgba(0,0,0,0.6)',
         fontWeight: '500',
         maxWidth: 120,
     },
     noActionHint: {
         fontSize: 14,
-        color: 'rgba(255,255,255,0.3)',
+        color: 'rgba(0,0,0,0.3)',
         textAlign: 'center',
         paddingVertical: 12,
     },

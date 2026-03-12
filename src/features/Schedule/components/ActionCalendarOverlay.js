@@ -43,31 +43,39 @@ export default function ActionCalendarOverlay({
             style={{
                 ...StyleSheet.absoluteFillObject,
                 zIndex: 100,
-                top: insets.top,
+                top: 0,
                 overflow: 'hidden',
+                opacity: overlayAnim.interpolate({
+                    inputRange: [0, 0.3, 1],
+                    outputRange: [0, 1, 1],
+                }),
                 transform: [{
+                    scale: overlayAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.01, 1],
+                    }),
+                }, {
                     translateY: overlayAnim.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [screenHeight, 0],
+                        outputRange: [-screenHeight * 0.2, 0],
                     }),
                 }],
             }}
         >
             {/* Background */}
-            <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#FAFBFF' }} />
+            <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#FFF' }} />
 
             {/* Header Area */}
             <View style={{
                 paddingHorizontal: 20,
-                paddingTop: 8,
-                paddingBottom: 14,
+                paddingTop: insets.top + 8,
+                paddingBottom: 6,
             }}>
-                {/* Row: Date info + Close button */}
+                {/* Single Row: Date + View Toggle + Close */}
                 <View style={{
                     flexDirection: 'row',
-                    alignItems: 'flex-start',
+                    alignItems: 'center',
                     justifyContent: 'space-between',
-                    marginBottom: 12,
                 }}>
                     {/* Date display */}
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -100,6 +108,49 @@ export default function ActionCalendarOverlay({
                         </View>
                     </View>
 
+                    {/* Compact segmented control: 日 / 周 / 月 */}
+                    <View style={{
+                        flexDirection: 'row',
+                        backgroundColor: '#EDF2F7',
+                        borderRadius: 8,
+                        padding: 2,
+                    }}>
+                        {[
+                            { key: 'calendar', label: '日' },
+                            { key: 'week', label: '周' },
+                            { key: 'month', label: '月' },
+                        ].map((tab) => {
+                            const isActive = actionSubView === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    onPress={() => onChangeSubView(tab.key)}
+                                    style={{
+                                        paddingHorizontal: 14,
+                                        paddingVertical: 6,
+                                        borderRadius: 6,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        backgroundColor: isActive ? '#FFF' : 'transparent',
+                                        shadowColor: isActive ? '#000' : 'transparent',
+                                        shadowOffset: { width: 0, height: 1 },
+                                        shadowOpacity: isActive ? 0.08 : 0,
+                                        shadowRadius: 3,
+                                        elevation: isActive ? 2 : 0,
+                                    }}
+                                >
+                                    <Text style={{
+                                        fontSize: 13,
+                                        fontWeight: isActive ? '600' : '400',
+                                        color: isActive ? '#2D3748' : '#A0AEC0',
+                                    }}>
+                                        {tab.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+
                     {/* Close button */}
                     <TouchableOpacity
                         onPress={onClose}
@@ -110,59 +161,14 @@ export default function ActionCalendarOverlay({
                             backgroundColor: '#EDF2F7',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            marginTop: 4,
                         }}
                     >
                         <Ionicons name="close" size={18} color="#718096" />
                     </TouchableOpacity>
                 </View>
-
-                {/* Segmented control */}
-                <View style={{
-                    flexDirection: 'row',
-                    backgroundColor: '#EDF2F7',
-                    borderRadius: 10,
-                    padding: 2,
-                }}>
-                    {[
-                        { key: 'calendar', label: '日视图' },
-                        { key: 'week', label: '周视图' },
-                        { key: 'month', label: '月视图' },
-                    ].map((tab) => {
-                        const isActive = actionSubView === tab.key;
-                        return (
-                            <TouchableOpacity
-                                key={tab.key}
-                                onPress={() => onChangeSubView(tab.key)}
-                                style={{
-                                    flex: 1,
-                                    paddingVertical: 7,
-                                    borderRadius: 8,
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    backgroundColor: isActive ? '#FFF' : 'transparent',
-                                    shadowColor: isActive ? '#000' : 'transparent',
-                                    shadowOffset: { width: 0, height: 1 },
-                                    shadowOpacity: isActive ? 0.08 : 0,
-                                    shadowRadius: 3,
-                                    elevation: isActive ? 2 : 0,
-                                }}
-                            >
-                                <Text style={{
-                                    fontSize: 13,
-                                    fontWeight: isActive ? '600' : '400',
-                                    color: isActive ? '#2D3748' : '#A0AEC0',
-                                }}>
-                                    {tab.label}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
             </View>
 
-            {/* Subtle separator */}
-            <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: '#E2E8F0' }} />
+
 
             {/* Content */}
             <View style={{ flex: 1, backgroundColor: '#FFF' }}>

@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, ActionSheetIOS, Platform, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, ActionSheetIOS, Platform, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase } from '@shared/database';
+import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
 import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
-import GlassCard from '@shared/components/ui/GlassCard';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
+// GlassCard replaced by 一卡到底 unified card
+import { getSoulAttribute } from '@shared/theme/constants';
+import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import WhiteboardPreview from '@features/Thought/components/WhiteboardPreview';
+// PlanDetailModal no longer needed — project creation uses Alert.prompt
 
 // GlassCard → @shared/components/ui/GlassCard
 
@@ -25,10 +27,17 @@ const VisionDetailModal = ({
     const [stageProjects, setStageProjects] = useState({});
     const [orphanProjects, setOrphanProjects] = useState([]);
     const [expandedStages, setExpandedStages] = useState({});
+    const [showColorPicker, setShowColorPicker] = useState(false);
+    const [localColorType, setLocalColorType] = useState(plan?.color_type || 'pure');
+    const [stageThoughts, setStageThoughts] = useState([]);
+    const [goalBoard, setGoalBoard] = useState(null);
+    const [boardCards, setBoardCards] = useState([]);
+    // 新建项目现在使用 Alert.prompt，不再需要额外的 Modal 状态
 
     useEffect(() => {
         if (plan && visible) {
             setTitle(plan.title);
+            setLocalColorType(plan.color_type || 'pure');
             loadData();
         }
     }, [plan, visible]);
@@ -60,6 +69,46 @@ const VisionDetailModal = ({
             const expanded = {};
             stageData.forEach(s => { expanded[s.id] = true; });
             setExpandedStages(expanded);
+        }
+
+        // ── 加载每个项目关联的想法（按阶段分组）──
+        const stageThoughtsArr = [];
+        for (const stage of stageData) {
+            const projects = grouped[stage.id] || [];
+            const projectThoughts = [];
+            for (const proj of projects) {
+                const thoughts = await getBacklinks(String(proj.id));
+                if (thoughts.length > 0) {
+                    projectThoughts.push({ project: proj, thoughts });
+                }
+            }
+            stageThoughtsArr.push({ stage, projectThoughts });
+        }
+        // 未分配项目的想法
+        const orphanThoughts = [];
+        for (const proj of orphans) {
+            const thoughts = await getBacklinks(String(proj.id));
+            if (thoughts.length > 0) {
+                orphanThoughts.push({ project: proj, thoughts });
+            }
+        }
+        if (orphanThoughts.length > 0) {
+            stageThoughtsArr.push({ stage: { id: '__orphan__', title: '未分配项目' }, projectThoughts: orphanThoughts });
+        }
+        setStageThoughts(stageThoughtsArr);
+
+        // ── 加载目标专属白板（只读取，不自动创建）──
+        try {
+            const board = await getGoalBoard(plan.id);
+            setGoalBoard(board);
+            if (board) {
+                const children = await getBoardChildren(board.id);
+                setBoardCards(children);
+            } else {
+                setBoardCards([]);
+            }
+        } catch (e) {
+            console.warn('loadGoalBoard failed:', e);
         }
     };
 
@@ -139,19 +188,22 @@ const VisionDetailModal = ({
     };
 
     const handleAddProjectToStage = (stageId) => {
+        // Use Alert.prompt directly — works inside Modal on iOS, no need to close/reopen
         Alert.prompt('新建项目', '输入项目名称', async (text) => {
-            if (text && text.trim()) {
-                await addProject(plan.id, text.trim(), stageId);
+            if (text && text.trim() && plan?.id) {
+                await addProject(plan.id, text.trim(), stageId, '', null, null);
                 loadData();
+                onUpdate && onUpdate();
             }
         });
     };
 
     const handleAddOrphanProject = () => {
-        Alert.prompt('新建项目', '输入项目名称', async (text) => {
-            if (text && text.trim()) {
-                await addProject(plan.id, text.trim(), null);
+        Alert.prompt('新建独立项目', '输入项目名称', async (text) => {
+            if (text && text.trim() && plan?.id) {
+                await addProject(plan.id, text.trim(), null, '', null, null);
                 loadData();
+                onUpdate && onUpdate();
             }
         });
     };
@@ -205,6 +257,9 @@ const VisionDetailModal = ({
         return d;
     };
 
+
+
+
     if (!visible || !plan) return null;
 
     const renderProjectRow = (proj, isLast) => {
@@ -240,25 +295,30 @@ const VisionDetailModal = ({
     };
 
     return (
-        <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.overlay} onPress={onClose}>
-                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+        <>
+            <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
                 <View style={styles.container}>
-                    {/* 与首页一致的渐变背景 */}
-                    <LinearGradient
-                        colors={['#EEF2FF', '#F0F4FF', '#FDF2F8', '#EEF2FF']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={StyleSheet.absoluteFill}
-                    />
-                    {/* 装饰光斑 */}
-                    <View style={styles.glowSpot1} />
-                    <View style={styles.glowSpot2} />
 
                     {/* Header */}
                     <View style={styles.header}>
                         <TouchableOpacity onPress={onClose} style={styles.headerBtn}>
                             <Ionicons name="chevron-down" size={28} color="#8E8E93" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={() => setShowColorPicker(true)}
+                            style={{
+                                flexDirection: 'row', alignItems: 'center',
+                                backgroundColor: getSoulAttribute(localColorType).color + '15',
+                                paddingHorizontal: 12, paddingVertical: 5,
+                                borderRadius: 20,
+                                borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
+                            }}
+                        >
+                            <Ionicons name="star" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
+                                {getSoulAttribute(localColorType).label} · 长期目标
+                            </Text>
+                            <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={handleMoreOptions} style={styles.headerBtn}>
                             <Ionicons name="ellipsis-horizontal" size={22} color="#1C1C1E" />
@@ -270,231 +330,260 @@ const VisionDetailModal = ({
                         contentContainerStyle={styles.scrollContent}
                         showsVerticalScrollIndicator={false}
                     >
-                        {/* ── Badge + Title ── */}
-                        <View style={styles.badge}>
-                            <Ionicons name="star" size={10} color="#C9A44A" style={{ marginRight: 4 }} />
-                            <Text style={styles.badgeText}>VISION · 长期目标</Text>
-                        </View>
+                        {/* ── Title ── */}
                         <Text style={styles.goalTitle}>{title}</Text>
 
-                        {/* ── 我的初衷 (GlassCard) ── */}
-                        <GlassCard>
+                        {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
+                        <View style={styles.card}>
+
+                            {/* ── 章节 1: 规划空间（白板） ── */}
                             <TouchableOpacity
-                                onPress={() => {
-                                    let imgs = plan.images;
-                                    if (typeof imgs === 'string') {
-                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
+                                style={styles.inCardSectionHeader}
+                                activeOpacity={0.7}
+                                onPress={async () => {
+                                    let board = goalBoard;
+                                    if (!board) {
+                                        board = await getOrCreateGoalBoard(plan.id, plan.title);
+                                        setGoalBoard(board);
                                     }
-                                    onClose && onClose();
-                                    setTimeout(() => {
-                                        navigation.navigate('BioDetail', {
-                                            bioItem: {
-                                                id: plan.id,
-                                                title: title,
-                                                content: plan.content || '',
-                                                date: plan.start_date || new Date().toISOString().split('T')[0],
-                                                images: imgs || [],
-                                            },
-                                            onSave: async (newItem) => {
-                                                await updatePlanTitle(plan.id, newItem.title);
-                                                await updatePlanThinking(plan.id, newItem.content, newItem.images || []);
-                                                await syncMentionLinks(plan.id, 'plan', newItem.content || '');
-                                                onUpdate && onUpdate();
-                                            },
-                                            onDelete: null,
-                                        });
-                                    }, 350);
+                                    if (board) {
+                                        onClose();
+                                        setTimeout(() => {
+                                            navigation.navigate('Whiteboard', { board });
+                                        }, 350);
+                                    }
                                 }}
-                                activeOpacity={0.75}
-                                style={styles.thoughtsTouchable}
                             >
-                                <View style={styles.thoughtsHeader}>
-                                    <View style={styles.thoughtsIcon}>
-                                        <Ionicons name="bulb" size={13} color="#FFF" />
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                    <Ionicons name="map-outline" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                                    <Text style={styles.sectionLabel}>规划空间</Text>
+                                </View>
+                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" />
+                            </TouchableOpacity>
+
+                            {boardCards.length > 0 ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={async () => {
+                                        let board = goalBoard;
+                                        if (!board) {
+                                            board = await getOrCreateGoalBoard(plan.id, plan.title);
+                                            setGoalBoard(board);
+                                        }
+                                        if (board) {
+                                            onClose();
+                                            setTimeout(() => {
+                                                navigation.navigate('Whiteboard', { board });
+                                            }, 350);
+                                        }
+                                    }}
+                                >
+                                    <WhiteboardPreview
+                                        cards={boardCards.map(c => ({
+                                            id: c.id,
+                                            title: c.title || '无题',
+                                            content: c.content,
+                                            board_x: c.board_x ?? 0,
+                                            board_y: c.board_y ?? 0,
+                                        }))}
+                                        groups={[]}
+                                    />
+                                </TouchableOpacity>
+                            ) : (
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={async () => {
+                                        let board = goalBoard;
+                                        if (!board) {
+                                            board = await getOrCreateGoalBoard(plan.id, plan.title);
+                                            setGoalBoard(board);
+                                        }
+                                        if (board) {
+                                            onClose();
+                                            setTimeout(() => {
+                                                navigation.navigate('Whiteboard', { board });
+                                            }, 350);
+                                        }
+                                    }}
+                                    style={styles.emptyBoardPreview}
+                                >
+                                    <View style={styles.emptyBoardGrid}>
+                                        {Array.from({ length: 12 }).map((_, i) => (
+                                            <View key={i} style={styles.emptyBoardDot} />
+                                        ))}
                                     </View>
-                                    <Text style={styles.thoughtsLabel}>我的初衷</Text>
-                                    <Ionicons name="chevron-forward" size={16} color="#D1D1D6" style={{ marginLeft: 'auto' }} />
-                                </View>
-                                <Text style={styles.thoughtsBody} numberOfLines={3}>
-                                    {plan.content || '为什么走上这条路？写下心中那个最初的声音…'}
-                                </Text>
-                                {plan.images && (() => {
-                                    let imgs = plan.images;
-                                    if (typeof imgs === 'string') {
-                                        try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; }
-                                    }
-                                    return imgs && imgs.length > 0 ? (
-                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                                            {imgs.map((img, idx) => (
-                                                <Image key={idx} source={{ uri: img }} style={styles.thumbImg} />
-                                            ))}
-                                        </ScrollView>
-                                    ) : null;
-                                })()}
-                            </TouchableOpacity>
-                        </GlassCard>
+                                    <Ionicons name="easel-outline" size={24} color="#C7C7CC" style={{ marginBottom: 6 }} />
+                                    <Text style={{ fontSize: 12, color: '#AEAEB2', letterSpacing: 0.3 }}>
+                                        点击打开规划白板
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
 
-                        {/* ── 投入轨迹 (GlassCard) ── */}
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="flame" size={13} color="#FF9500" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>投入轨迹</Text>
-                        </View>
-                        <GlassCard>
+                            <View style={styles.divider} />
+
+                            {/* ── 章节 2: 投入轨迹 ── */}
+                            <View style={styles.inCardSectionHeader}>
+                                <Ionicons name="flame" size={13} color="#FF9500" style={{ marginRight: 5 }} />
+                                <Text style={styles.sectionLabel}>投入轨迹</Text>
+                            </View>
                             <EnergyHeatmap logs={activityLogs} />
-                        </GlassCard>
 
-                        {/* ── 阶段与项目 (GlassCard) ── */}
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="layers" size={13} color="#6366F1" style={{ marginRight: 5 }} />
-                            <Text style={styles.sectionLabel}>阶段与项目</Text>
-                            <TouchableOpacity
-                                onPress={handleAddStage}
-                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                style={{ marginLeft: 'auto' }}
-                            >
-                                <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
-                            </TouchableOpacity>
+                            <View style={styles.divider} />
+
+                            {/* ── 章节 3: 阶段与项目 ── */}
+                            <View style={styles.inCardSectionHeader}>
+                                <Ionicons name="layers" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                                <Text style={styles.sectionLabel}>阶段与项目</Text>
+                                <TouchableOpacity
+                                    onPress={handleAddStage}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                    style={{ marginLeft: 'auto' }}
+                                >
+                                    <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
+                                </TouchableOpacity>
+                            </View>
+
+                            {stages.length === 0 && (
+                                <TouchableOpacity style={styles.emptyStageBtn} onPress={handleAddStage}>
+                                    <Ionicons name="add" size={16} color="#8E8E93" />
+                                    <Text style={styles.emptyStageText}>添加第一个阶段</Text>
+                                </TouchableOpacity>
+                            )}
+
+                            {stages.map((stage) => {
+                                const isExpanded = expandedStages[stage.id];
+                                const projects = stageProjects[stage.id] || [];
+                                const today = new Date().toISOString().split('T')[0];
+
+                                let statusColor = '#D1D1D6';
+                                let statusIcon = 'time-outline';
+                                if (stage.start_date && stage.start_date <= today) {
+                                    if (stage.end_date && stage.end_date < today) {
+                                        statusColor = '#34C759';
+                                        statusIcon = 'checkmark-circle';
+                                    } else {
+                                        statusColor = '#6366F1';
+                                        statusIcon = 'radio-button-on';
+                                    }
+                                }
+
+                                return (
+                                    <View key={stage.id} style={{ marginBottom: 6 }}>
+                                        <TouchableOpacity
+                                            style={styles.stageHeader}
+                                            onPress={() => toggleStage(stage.id)}
+                                            onLongPress={() => handleStageLongPress(stage)}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Ionicons name={statusIcon} size={16} color={statusColor} style={{ marginRight: 10 }} />
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.stageTitle}>{stage.title}</Text>
+                                                {(stage.start_date || stage.end_date) && (
+                                                    <Text style={styles.stageDate}>
+                                                        {fmtDate(stage.start_date) || '未设定'} — {fmtDate(stage.end_date) || '进行中'}
+                                                    </Text>
+                                                )}
+                                            </View>
+                                            <TouchableOpacity
+                                                onPress={() => handleStagePress(stage)}
+                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                                style={{ paddingHorizontal: 6 }}
+                                            >
+                                                <Ionicons name="create-outline" size={15} color="#C7C7CC" />
+                                            </TouchableOpacity>
+                                            <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={16} color="#C7C7CC" />
+                                        </TouchableOpacity>
+
+                                        {isExpanded && projects.length > 0 && (
+                                            <View style={styles.stageContent}>
+                                                {projects.map((p, i) => renderProjectRow(p, i === projects.length - 1))}
+                                            </View>
+                                        )}
+                                        {isExpanded && projects.length === 0 && (
+                                            <Text style={styles.emptyHint}>暂无关联项目</Text>
+                                        )}
+                                        {isExpanded && (
+                                            <TouchableOpacity
+                                                style={styles.addProjectBtn}
+                                                onPress={() => handleAddProjectToStage(stage.id)}
+                                                activeOpacity={0.6}
+                                            >
+                                                <Ionicons name="add" size={14} color="#6366F1" />
+                                                <Text style={styles.addProjectText}>添加项目</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                );
+                            })}
+
+                            {/* ── 未分配项目 ── */}
+                            {orphanProjects.length > 0 && (
+                                <>
+                                    <View style={styles.divider} />
+                                    <View style={styles.inCardSectionHeader}>
+                                        <Ionicons name="albums" size={13} color="#8E8E93" style={{ marginRight: 5 }} />
+                                        <Text style={[styles.sectionLabel, { color: '#8E8E93' }]}>未分配项目</Text>
+                                        <TouchableOpacity
+                                            onPress={handleAddOrphanProject}
+                                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                            style={{ marginLeft: 'auto' }}
+                                        >
+                                            <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
+                                        </TouchableOpacity>
+                                    </View>
+                                    {orphanProjects.map((p, i) => renderProjectRow(p, i === orphanProjects.length - 1))}
+                                </>
+                            )}
+
                         </View>
 
-                        {stages.length === 0 && (
-                            <TouchableOpacity style={styles.emptyStageBtn} onPress={handleAddStage}>
-                                <Ionicons name="add" size={16} color="#8E8E93" />
-                                <Text style={styles.emptyStageText}>添加第一个阶段</Text>
-                            </TouchableOpacity>
-                        )}
-
-                        {stages.map((stage) => {
-                            const isExpanded = expandedStages[stage.id];
-                            const projects = stageProjects[stage.id] || [];
-                            const today = new Date().toISOString().split('T')[0];
-
-                            let statusColor = '#D1D1D6';
-                            let statusIcon = 'time-outline';
-                            if (stage.start_date && stage.start_date <= today) {
-                                if (stage.end_date && stage.end_date < today) {
-                                    statusColor = '#34C759';
-                                    statusIcon = 'checkmark-circle';
-                                } else {
-                                    statusColor = '#6366F1';
-                                    statusIcon = 'radio-button-on';
-                                }
-                            }
-
-                            return (
-                                <GlassCard key={stage.id} style={{ marginBottom: 10 }}>
-                                    <TouchableOpacity
-                                        style={styles.stageHeader}
-                                        onPress={() => toggleStage(stage.id)}
-                                        onLongPress={() => handleStageLongPress(stage)}
-                                        activeOpacity={0.7}
-                                    >
-                                        <Ionicons name={statusIcon} size={16} color={statusColor} style={{ marginRight: 10 }} />
-                                        <View style={{ flex: 1 }}>
-                                            <Text style={styles.stageTitle}>{stage.title}</Text>
-                                            {(stage.start_date || stage.end_date) && (
-                                                <Text style={styles.stageDate}>
-                                                    {fmtDate(stage.start_date) || '未设定'} — {fmtDate(stage.end_date) || '进行中'}
-                                                </Text>
-                                            )}
-                                        </View>
-                                        <TouchableOpacity
-                                            onPress={() => handleStagePress(stage)}
-                                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                            style={{ paddingHorizontal: 6 }}
-                                        >
-                                            <Ionicons name="create-outline" size={15} color="#C7C7CC" />
-                                        </TouchableOpacity>
-                                        <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={16} color="#C7C7CC" />
-                                    </TouchableOpacity>
-
-                                    {isExpanded && projects.length > 0 && (
-                                        <View style={styles.stageContent}>
-                                            {projects.map((p, i) => renderProjectRow(p, i === projects.length - 1))}
-                                        </View>
-                                    )}
-                                    {isExpanded && projects.length === 0 && (
-                                        <Text style={styles.emptyHint}>暂无关联项目</Text>
-                                    )}
-                                    {isExpanded && (
-                                        <TouchableOpacity
-                                            style={styles.addProjectBtn}
-                                            onPress={() => handleAddProjectToStage(stage.id)}
-                                            activeOpacity={0.6}
-                                        >
-                                            <Ionicons name="add" size={14} color="#6366F1" />
-                                            <Text style={styles.addProjectText}>添加项目</Text>
-                                        </TouchableOpacity>
-                                    )}
-                                </GlassCard>
-                            );
-                        })}
-
-                        {/* ── 未分配项目 ── */}
-                        {orphanProjects.length > 0 && (
-                            <>
-                                <View style={styles.sectionHeader}>
-                                    <Ionicons name="albums" size={13} color="#8E8E93" style={{ marginRight: 5 }} />
-                                    <Text style={[styles.sectionLabel, { color: '#8E8E93' }]}>未分配项目</Text>
-                                    <TouchableOpacity
-                                        onPress={handleAddOrphanProject}
-                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                        style={{ marginLeft: 'auto' }}
-                                    >
-                                        <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
-                                    </TouchableOpacity>
-                                </View>
-                                <GlassCard>
-                                    {orphanProjects.map((p, i) => renderProjectRow(p, i === orphanProjects.length - 1))}
-                                </GlassCard>
-                            </>
-                        )}
-
-                        <View style={{ height: 100 }} />
+                        <View style={{ height: 40 }} />
                     </ScrollView>
+                    <ColorLabelPicker
+                        visible={showColorPicker}
+                        onClose={() => setShowColorPicker(false)}
+                        currentColorType={localColorType}
+                        planId={plan.id}
+                        onSelect={(newType) => {
+                            setLocalColorType(newType);
+                            onUpdate && onUpdate();
+                        }}
+                    />
                 </View>
-            </Pressable>
-        </Modal>
+            </Modal>
+
+            {/* 新建项目使用 Alert.prompt，无需额外 Modal */}
+        </>
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
-    container: {
-        borderTopLeftRadius: 32,
-        borderTopRightRadius: 32,
-        height: '94%',
-        overflow: 'hidden',
-    },
-
-    // ── 装饰光斑（与首页一致）──
-    glowSpot1: {
-        position: 'absolute',
-        width: 200,
-        height: 200,
-        borderRadius: 100,
-        backgroundColor: 'rgba(99, 102, 241, 0.06)',
-        top: 60,
-        left: -40,
-    },
-    glowSpot2: {
-        position: 'absolute',
-        width: 160,
-        height: 160,
-        borderRadius: 80,
-        backgroundColor: 'rgba(245, 158, 11, 0.05)',
-        top: 200,
-        right: -30,
-    },
-
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 12,
-    },
+    overlay: { flex: 1, justifyContent: 'flex-end' },
+    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     headerBtn: { padding: 4 },
-    scrollContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 },
+    scrollContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 20 },
+
+    // ── 一卡到底 ──
+    card: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 24,
+        padding: 16,
+        marginBottom: 16,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 3,
+        borderWidth: 1,
+        borderColor: '#F0F0F0',
+    },
+    divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
+    inCardSectionHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
 
     // ── Badge ──
     badge: {
@@ -575,6 +664,36 @@ const styles = StyleSheet.create({
     emptyHint: { fontSize: 13, color: '#C7C7CC', textAlign: 'center', paddingVertical: 14 },
     emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.08)', borderStyle: 'dashed', marginBottom: 16 },
     emptyStageText: { fontSize: 13, color: '#8E8E93', marginLeft: 6, fontWeight: '500' },
+
+    // ── Board Preview Empty ──
+    emptyBoardPreview: {
+        height: 120,
+        borderRadius: 18,
+        backgroundColor: 'rgba(240,241,245,0.9)',
+        borderWidth: 1,
+        borderColor: 'rgba(99,102,241,0.06)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        marginBottom: 4,
+    },
+    emptyBoardGrid: {
+        position: 'absolute',
+        top: 0, left: 0, right: 0, bottom: 0,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 24,
+        padding: 20,
+        opacity: 0.25,
+    },
+    emptyBoardDot: {
+        width: 3,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: '#6366F1',
+    },
 });
 
-export default VisionDetailModal;
+export default React.memo(VisionDetailModal);

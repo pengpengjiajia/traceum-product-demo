@@ -1,13 +1,11 @@
 /**
  * BookOpenOverlay.js
- * 
- * 想法册打开动画 — 带弯折的翻页（Page Curl 模拟）
- * 
- * 原理：封面从右到左逐渐被"卷走"
- * - 封面宽度从 100% → 0%（右侧裁剪，左边缘固定 = 书脊）
- * - 折线位置有一条窄的"卷曲边"：带 rotateY + 阴影，模拟纸张弯折
- * - 折线右侧显示出底层的"书页"
- * - 翻完后书页展开为全屏
+ *
+ * 想法册打开动画 — 3D Book-Reveal (精简版)
+ *
+ * 两阶段：
+ *   flip   (0→1, 600ms)  — 封面以左侧为轴 3D 翻开 + 高光扫过
+ *   spread (0→1, spring)  — 书页展开全屏 + 标题飘移
  */
 
 import React, { useEffect, useRef, useMemo } from 'react';
@@ -17,11 +15,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 
 const { width: SW, height: SH } = Dimensions.get('window');
-
-// 卷曲边宽度
-const CURL_W = 24;
 
 const BookOpenOverlay = ({
     visible,
@@ -31,8 +27,8 @@ const BookOpenOverlay = ({
     onCollapseEnd,
     mode = 'expand',
 }) => {
-    const flip = useRef(new Animated.Value(0)).current;   // 0→1 翻页（from right to left）
-    const spread = useRef(new Animated.Value(0)).current; // 0→1 书页展开
+    const flip = useRef(new Animated.Value(0)).current;
+    const spread = useRef(new Animated.Value(0)).current;
     const hasRun = useRef(false);
     const insets = useSafeAreaInsets();
 
@@ -58,19 +54,21 @@ const BookOpenOverlay = ({
             hasRun.current = true;
             flip.setValue(0);
             spread.setValue(0);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
-            // ① 翻页（800ms，慢慢翻开）
+            // ① 翻页 600ms
             Animated.timing(flip, {
                 toValue: 1,
-                duration: 800,
+                duration: 600,
                 easing: Easing.bezier(0.4, 0.0, 0.2, 1),
                 useNativeDriver: false,
             }).start(() => {
                 // ② 书页展开
                 Animated.spring(spread, {
                     toValue: 1,
-                    tension: 50,
-                    friction: 13,
+                    damping: 20,
+                    stiffness: 180,
+                    mass: 0.8,
                     useNativeDriver: false,
                 }).start(({ finished }) => {
                     if (finished) setTimeout(() => cbEnd.current?.(), 30);
@@ -82,12 +80,13 @@ const BookOpenOverlay = ({
             hasRun.current = false;
             flip.setValue(1);
             spread.setValue(1);
+
             Animated.timing(spread, {
-                toValue: 0, duration: 250,
+                toValue: 0, duration: 200,
                 useNativeDriver: false,
             }).start(() => {
                 Animated.timing(flip, {
-                    toValue: 0, duration: 500,
+                    toValue: 0, duration: 400,
                     easing: Easing.bezier(0.4, 0.0, 0.2, 1),
                     useNativeDriver: false,
                 }).start(() => cbCollapse.current?.());
@@ -98,123 +97,130 @@ const BookOpenOverlay = ({
     if (!visible || !sourceLayout) return null;
 
     const { x, y, width, height } = sourceLayout;
+    const hasImage = bookImages.length > 0;
 
-    // 标题位置
+    // ── flip 插值 ──
+    const flipRotateY = flip.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '-90deg'],
+    });
+    const flipOpacity = flip.interpolate({
+        inputRange: [0, 0.6, 0.85, 1],
+        outputRange: [1, 1, 0.3, 0],
+    });
+    const flipShadow = flip.interpolate({
+        inputRange: [0, 0.3, 0.7, 1],
+        outputRange: [0, 0.25, 0.1, 0],
+    });
+    // 高光扫过（复用 flip 值，无额外动画值）
+    const highlightX = flip.interpolate({
+        inputRange: [0, 0.4],
+        outputRange: [-width * 0.3, width * 1.2],
+        extrapolate: 'clamp',
+    });
+    const highlightOpacity = flip.interpolate({
+        inputRange: [0, 0.1, 0.35, 0.45],
+        outputRange: [0, 0.35, 0.2, 0],
+        extrapolate: 'clamp',
+    });
+
+    // ── spread 插值 ──
+    const pageLeft = spread.interpolate({
+        inputRange: [0, 1], outputRange: [x, 0],
+    });
+    const pageTop = spread.interpolate({
+        inputRange: [0, 1], outputRange: [y, 0],
+    });
+    const pageW = spread.interpolate({
+        inputRange: [0, 1], outputRange: [width, SW],
+    });
+    const pageH = spread.interpolate({
+        inputRange: [0, 1], outputRange: [height, SH],
+    });
+    const pageRadius = spread.interpolate({
+        inputRange: [0, 0.5, 1], outputRange: [24, 10, 0],
+    });
+    const overlayBg = flip.interpolate({
+        inputRange: [0, 0.5, 1], outputRange: [0, 0.06, 0.12],
+    });
+
+    // 标题
     const titleEndX = 20 + 36;
     const titleEndY = insets.top + 12;
-    const hasImage = bookImages.length > 0;
     const titleStartX = x + 16;
     const titleStartY = y + (hasImage ? 100 : 0) + 16;
 
-    // 折线位置：从右边（width）往左移到 0
-    // flip=0 → 折线在 x+width（未翻）
-    // flip=1 → 折线在 x（全翻完）
-    const foldX = flip.interpolate({
-        inputRange: [0, 1],
-        outputRange: [x + width, x],
-    });
-
-    // 封面可见宽度：从 width → 0
-    const coverVisibleW = flip.interpolate({
-        inputRange: [0, 1],
-        outputRange: [width, 0],
+    // 书页纹理：交错出现
+    const makeLineStyle = (i) => ({
+        opacity: spread.interpolate({
+            inputRange: [0, 0.2 + i * 0.06, 0.5 + i * 0.05],
+            outputRange: [0, 0, 0.4],
+            extrapolate: 'clamp',
+        }),
+        transform: [{
+            translateY: spread.interpolate({
+                inputRange: [0, 0.2 + i * 0.06, 0.6 + i * 0.04],
+                outputRange: [12, 12, 0],
+                extrapolate: 'clamp',
+            }),
+        }],
     });
 
     return (
         <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
 
-            {/* 背景遮罩 */}
+            {/* 遮罩 */}
             <Animated.View
                 pointerEvents="none"
-                style={[StyleSheet.absoluteFill, {
-                    backgroundColor: '#000',
-                    opacity: flip.interpolate({
-                        inputRange: [0, 0.5, 1],
-                        outputRange: [0, 0.08, 0.12],
-                    }),
-                }]}
+                style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: overlayBg }]}
             />
 
-            {/* ---- 底层书页 — 折线右侧逐渐露出 → 翻完后展开全屏 ---- */}
+            {/* 底层书页 */}
             <Animated.View
                 pointerEvents="none"
                 style={{
                     position: 'absolute',
-                    left: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [x, 0],
-                    }),
-                    top: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [y, 0],
-                    }),
-                    width: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [width, SW],
-                    }),
-                    height: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [height, SH],
-                    }),
-                    borderRadius: spread.interpolate({
-                        inputRange: [0, 0.5, 1],
-                        outputRange: [24, 10, 0],
-                    }),
+                    left: pageLeft, top: pageTop,
+                    width: pageW, height: pageH,
+                    borderRadius: pageRadius,
                     backgroundColor: '#F5F5F7',
                     overflow: 'hidden',
                 }}
             >
-                {/* 书页纹理 */}
-                <Animated.View style={{
-                    opacity: spread.interpolate({
-                        inputRange: [0, 0.3, 0.8],
-                        outputRange: [0.5, 0.3, 0],
-                        extrapolate: 'clamp',
-                    }),
-                    paddingTop: 35, paddingHorizontal: 18,
-                }}>
+                <Animated.View style={{ paddingTop: 35, paddingHorizontal: 18 }}>
                     {[0, 1, 2, 3, 4, 5, 6].map(i => (
-                        <View key={i} style={{
-                            height: StyleSheet.hairlineWidth,
-                            backgroundColor: 'rgba(0,0,0,0.06)',
-                            marginBottom: 14,
-                        }} />
+                        <Animated.View
+                            key={i}
+                            style={[{
+                                height: StyleSheet.hairlineWidth * 2,
+                                backgroundColor: 'rgba(0,0,0,0.06)',
+                                marginBottom: 14,
+                            }, makeLineStyle(i)]}
+                        />
                     ))}
                 </Animated.View>
             </Animated.View>
 
-            {/* ★★★ 封面 — 从右到左裁剪（模拟翻页） ★★★ */}
+            {/* ★ 封面 — 3D 透视翻转 ★ */}
             <Animated.View
                 pointerEvents="none"
                 style={{
                     position: 'absolute',
-                    left: x,
-                    top: y,
-                    width: coverVisibleW,
-                    height: height,
-                    overflow: 'hidden', // 右侧裁剪
-                    borderTopLeftRadius: 24,
-                    borderBottomLeftRadius: 24,
-                    borderTopRightRadius: flip.interpolate({
-                        inputRange: [0, 0.1],
-                        outputRange: [24, 0],
-                        extrapolate: 'clamp',
-                    }),
-                    borderBottomRightRadius: flip.interpolate({
-                        inputRange: [0, 0.1],
-                        outputRange: [24, 0],
-                        extrapolate: 'clamp',
-                    }),
+                    left: x, top: y,
+                    width: width, height: height,
+                    opacity: flipOpacity,
+                    transform: [
+                        { perspective: 800 },
+                        { translateX: -width / 2 },
+                        { rotateY: flipRotateY },
+                        { translateX: width / 2 },
+                    ],
                 }}
             >
-                {/* 封面内容（定宽，不随裁剪缩放） */}
                 <View style={{
-                    width: width, // 固定为原始卡片宽度
-                    height: height,
+                    flex: 1, borderRadius: 24,
                     backgroundColor: '#FFF',
-                    borderRadius: 24,
-                    borderWidth: 1,
-                    borderColor: 'rgba(0,0,0,0.03)',
+                    borderWidth: 1, borderColor: 'rgba(0,0,0,0.03)',
                     overflow: 'hidden',
                 }}>
                     {hasImage && (
@@ -241,64 +247,40 @@ const BookOpenOverlay = ({
                             )}
                         </View>
                     </View>
+
+                    {/* 高光扫过 */}
+                    <Animated.View
+                        pointerEvents="none"
+                        style={{
+                            ...StyleSheet.absoluteFillObject,
+                            opacity: highlightOpacity,
+                            transform: [{ translateX: highlightX }],
+                        }}
+                    >
+                        <LinearGradient
+                            colors={['transparent', 'rgba(255,255,255,0.6)', 'transparent']}
+                            start={{ x: 0, y: 0.3 }}
+                            end={{ x: 1, y: 0.7 }}
+                            style={{ flex: 1, width: width * 0.35 }}
+                        />
+                    </Animated.View>
                 </View>
-            </Animated.View>
 
-            {/* ★ 卷曲边 — 在折线位置，模拟纸张弯折 ★ */}
-            <Animated.View
-                pointerEvents="none"
-                style={{
-                    position: 'absolute',
-                    left: Animated.subtract(foldX, CURL_W),
-                    top: y + 4,
-                    width: CURL_W,
-                    height: height - 8,
-                    // 翻开前不显示，翻到一定程度出现，翻完消失
-                    opacity: flip.interpolate({
-                        inputRange: [0, 0.05, 0.9, 1],
-                        outputRange: [0, 0.9, 0.7, 0],
-                    }),
-                    transform: [
-                        { perspective: 200 },
-                        {
-                            rotateY: flip.interpolate({
-                                inputRange: [0, 0.5, 1],
-                                outputRange: ['0deg', '35deg', '20deg'],
-                            }),
-                        },
-                    ],
-                }}
-            >
-                {/* 卷曲部分的渐变 — 左侧亮（纸面），右侧暗（阴影） */}
-                <LinearGradient
-                    colors={['rgba(255,255,255,0.9)', 'rgba(200,200,200,0.7)', 'rgba(180,180,180,0.4)']}
-                    start={{ x: 0, y: 0.5 }}
-                    end={{ x: 1, y: 0.5 }}
-                    style={{ flex: 1, borderRadius: 2 }}
-                />
-            </Animated.View>
-
-            {/* 折线阴影 — 在卷曲边左侧（落在书页上的阴影） */}
-            <Animated.View
-                pointerEvents="none"
-                style={{
-                    position: 'absolute',
-                    left: Animated.subtract(foldX, CURL_W - 4),
-                    top: y + 2,
-                    width: 12,
-                    height: height - 4,
-                    opacity: flip.interpolate({
-                        inputRange: [0, 0.05, 0.85, 1],
-                        outputRange: [0, 0.5, 0.3, 0],
-                    }),
-                }}
-            >
-                <LinearGradient
-                    colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0)']}
-                    start={{ x: 1, y: 0.5 }}
-                    end={{ x: 0, y: 0.5 }}
-                    style={{ flex: 1 }}
-                />
+                {/* 翻页投影 */}
+                <Animated.View
+                    style={{
+                        position: 'absolute', right: -6, top: 4,
+                        width: 12, height: height - 8,
+                        opacity: flipShadow,
+                    }}
+                >
+                    <LinearGradient
+                        colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0)']}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={{ flex: 1 }}
+                    />
+                </Animated.View>
             </Animated.View>
 
             {/* 标题飘到左上角 */}
@@ -307,12 +289,10 @@ const BookOpenOverlay = ({
                 style={{
                     position: 'absolute',
                     left: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [titleStartX, titleEndX],
+                        inputRange: [0, 1], outputRange: [titleStartX, titleEndX],
                     }),
                     top: spread.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [titleStartY, titleEndY],
+                        inputRange: [0, 1], outputRange: [titleStartY, titleEndY],
                     }),
                     opacity: flip.interpolate({
                         inputRange: [0, 0.7, 1],
@@ -324,8 +304,7 @@ const BookOpenOverlay = ({
                 <Animated.Text
                     style={{
                         fontSize: spread.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [18, 22],
+                            inputRange: [0, 1], outputRange: [18, 22],
                         }),
                         fontFamily: 'NotoSerifSC_700Bold',
                         color: '#1C1C1E',

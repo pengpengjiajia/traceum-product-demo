@@ -41,7 +41,7 @@ const getZoomLevel = (dw) => {
 
 const ZOOM_LABELS = { month: '月', week: '周', day: '日' };
 
-const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
+const ProjectGanttChart = React.memo(({ plans, onProjectPress, goalColorMap }) => {
     const scrollRef = useRef(null);
     const pinchHandlerRef = useRef(null);
     const nativeScrollRef = useRef(null);
@@ -73,7 +73,7 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
 
         goals.forEach(goal => {
             const goalProjects = projects.filter(p => p.parent_id === goal.id && p.start_date);
-            if (goalProjects.length === 0) return;
+            if (!goal.title || !goal.title.trim()) return; // 跳过无标题的目标
 
             const color = goalColorMap?.[goal.id] || BAR_COLORS[colorIdx % BAR_COLORS.length];
             colorIdx++;
@@ -83,7 +83,9 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                 goalTitle: goal.title,
                 goalData: goal,
                 color,
-                projects: goalProjects.map(p => ({ ...p, color })),
+                projects: goalProjects.length > 0
+                    ? goalProjects.map(p => ({ ...p, color }))
+                    : [{ id: `__placeholder_${goal.id}`, title: '', start_date: null, end_date: null, color, _placeholder: true }],
             });
         });
 
@@ -234,8 +236,22 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
         scrollOffsetRef.current = e.nativeEvent.contentOffset.x;
     }, []);
 
-    // === Early return ===
-    if (totalRows === 0) return null;
+    if (totalRows === 0) {
+        return (
+            <View style={styles.emptyState}>
+                <View style={styles.emptyHeaderRow}>
+                    <Ionicons name="git-network-outline" size={14} color="#007AFF" style={styles.emptyHeaderIcon} />
+                    <Text style={styles.emptyHeaderLabel}>项目时间线</Text>
+                </View>
+                <View style={styles.emptyBodyWrap}>
+                    <Ionicons name="calendar-outline" size={28} color="#D1D1D6" />
+                    <Text style={styles.emptyBodyText}>
+                        创建长期目标并添加项目后{'\n'}甘特图会在这里展开
+                    </Text>
+                </View>
+            </View>
+        );
+    }
 
     const timelineWidth = TOTAL_DAYS * dayWidth;
     const totalHeight = groupLayout.length > 0
@@ -410,6 +426,7 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
                                             />
                                         )}
                                         {group.projects.map((project, pIdx) => {
+                                            if (project._placeholder || !project.start_date) return null;
                                             const pos = getBarPosition(project);
                                             const isOngoing = !project.end_date;
                                             const isDone = project.status === 'done';
@@ -456,7 +473,8 @@ const ProjectGanttChart = ({ plans, onProjectPress, goalColorMap }) => {
             </PinchGestureHandler>
         </View>
     );
-};
+});
+ProjectGanttChart.displayName = 'ProjectGanttChart';
 
 const styles = StyleSheet.create({
     container: {
@@ -465,6 +483,10 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: '#E5E5EA',
+    },
+    emptyState: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
     },
     labelColumn: {
         width: LABEL_WIDTH,
@@ -603,6 +625,12 @@ const styles = StyleSheet.create({
         bottom: 0,
         width: 12,
     },
+    // Empty state
+    emptyHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+    emptyHeaderIcon: { marginRight: 5 },
+    emptyHeaderLabel: { fontSize: 12, fontWeight: '700', color: '#666', letterSpacing: 0.3 },
+    emptyBodyWrap: { alignItems: 'center', paddingVertical: 12 },
+    emptyBodyText: { fontSize: 12, color: '#AEAEB2', marginTop: 6, textAlign: 'center', lineHeight: 17 },
 });
 
 export default ProjectGanttChart;

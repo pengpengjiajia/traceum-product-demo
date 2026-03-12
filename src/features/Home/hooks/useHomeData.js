@@ -6,7 +6,9 @@ import {
     getCategoriesWithItems,
     seedDatabase,
     getRecentItems,
+    getUncategorizedItems,
 } from "@shared/database";
+import { loadSoulOverrides } from "@shared/theme/constants";
 
 /**
  * useHomeData
@@ -15,6 +17,7 @@ import {
 export function useHomeData(navigation) {
     const [categories, setCategories] = useState([]);
     const [recentItems, setRecentItems] = useState([]);
+    const [uncategorizedItems, setUncategorizedItems] = useState([]);
 
     // Pull-to-reveal recent items (overlay panel approach)
     const categoryListRef = useRef(null);
@@ -82,6 +85,9 @@ export function useHomeData(navigation) {
 
             const recent = await getRecentItems(10);
             setRecentItems(recent);
+
+            const uncategorized = await getUncategorizedItems();
+            setUncategorizedItems(uncategorized);
         } catch (e) {
             console.error("Failed to load data", e);
         }
@@ -91,6 +97,7 @@ export function useHomeData(navigation) {
         const init = async () => {
             await initDatabase();
             await seedDatabase();
+            await loadSoulOverrides();
             await loadData();
         };
         init();
@@ -149,23 +156,31 @@ export function useHomeData(navigation) {
                 new Date(a.created_at || a.date || 0),
         );
 
-        let filtered = all;
-        if (activeCategoryFilter !== "All") {
-            filtered = filtered.filter(
-                (item) => item.topLevelCategoryName === activeCategoryFilter,
-            );
+        // When 'All' (未分类), show uncategorized items
+        if (activeCategoryFilter === "All") {
+            return uncategorizedItems.map(item => ({
+                ...item,
+                topLevelCategoryName: null,
+                parentCategoryId: null,
+                subCategoryName: null,
+            }));
         }
-        if (activeCategoryFilter !== "All" && activeSubFilter !== "全部") {
+
+        let filtered = all;
+        filtered = filtered.filter(
+            (item) => item.topLevelCategoryName === activeCategoryFilter,
+        );
+        if (activeSubFilter !== "全部") {
             filtered = filtered.filter(
                 (item) => item.subCategoryName === activeSubFilter,
             );
         }
         return filtered;
-    }, [categories, activeCategoryFilter, activeSubFilter]);
+    }, [categories, activeCategoryFilter, activeSubFilter, uncategorizedItems]);
 
     return {
         categories, setCategories,
-        recentItems,
+        recentItems, uncategorizedItems,
         loadData,
         // Recent panel
         categoryListRef, isRecentOpen, hasTriggeredHaptic, scrollYRef,

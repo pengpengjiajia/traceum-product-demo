@@ -1,22 +1,19 @@
 /**
- * GoalHierarchyTabs — 规划全景树 (Island Tree Design)
+ * GoalHierarchyTabs — 规划全景树（独立目标卡片版）
  *
- * 以纵向层级树形视图完整展示：
- *   长期目标 → 阶段 → 项目 → 行动
- *
- * 设计升级：
- *   - 白色 Island Card 包裹每个目标及其子节点
- *   - 连续引导线 (Continuous Tree Line) 取代碎片竖线
- *   - 精致排版：大字标题、语义化图标、呼吸感间距
+ * 视觉升级：
+ *   - 每个目标独立卡片，顶部带目标色渐变条
+ *   - 阶段/项目/行动用缩进+色块表达层级，去掉冗余文字标签
+ *   - 进度条替代纯文字计数
+ *   - 更大的字号和间距，更有呼吸感
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
+import GlassCard from '@shared/components/ui/GlassCard';
 import { calculateStreak } from '../utils/actionHelpers';
-import { useWallpaper } from '@shared/context/WallpaperContext';
 
 const GoalHierarchyTabs = React.memo(({
     allTabs,
@@ -26,90 +23,84 @@ const GoalHierarchyTabs = React.memo(({
     isCheckedToday,
     getActiveActions,
 }) => {
-    const { glassIntensity } = useWallpaper();
-
     if (!allTabs || allTabs.length === 0) return null;
 
     return (
         <View style={s.container}>
-            {/* ── 区域标题 ── */}
-            <View style={s.sectionHeader}>
-                <Ionicons name="git-network-outline" size={14} color="#8E8E93" />
-                <Text style={s.sectionTitle}>规划全景</Text>
-            </View>
-
             {allTabs.map((tab) => {
                 const goal = tab.goalData;
                 const color = tab.color || '#007AFF';
 
                 return (
-                    <View key={tab.id} style={s.goalCard}>
-                        <BlurView intensity={glassIntensity || 75} tint="light" style={s.goalCardBlur}>
-                            {/* ━━ Level 0: 长期目标头部 ━━ */}
-                            <Bounceable
-                                onPress={() => onOpenPlanDetail(goal, 'goal')}
-                                scaleTo={0.98}
-                                contentStyle={s.goalRow}
-                            >
-                                {/* 彩色竖条装饰 */}
-                                <View style={[s.goalAccent, { backgroundColor: color }]} />
-                                <View style={s.goalInfo}>
-                                    <Text style={s.goalLabel}>长期目标</Text>
-                                    <Text style={s.goalTitle} numberOfLines={2}>{goal.title}</Text>
-                                </View>
-                                <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
-                            </Bounceable>
+                    <GlassCard key={tab.id} style={s.goalCard}>
+                        {/* ── 目标色彩条 ── */}
+                        <View style={[s.colorBar, { backgroundColor: color }]} />
 
-                            {/* ── 子节点区域：连续引导线 ── */}
-                            {tab.children.length > 0 && (
-                                <View style={s.childrenArea}>
-                                    {/* 连续引导线 */}
-                                    <View style={[s.continuousLine, { backgroundColor: color + '18' }]} />
-
-                                    {tab.children.map((child, childIdx) => {
-                                        const isLast = childIdx === tab.children.length - 1;
-                                        if (child.type === 'stage') {
-                                            return renderStage(child.item, color, isLast);
-                                        }
-                                        if (child.type === 'project') {
-                                            return renderProject(child.item, color, onOpenPlanDetail, getActiveActions, habitLogs, todayStr, isLast);
-                                        }
-                                        return renderAction(child.item, color, onOpenPlanDetail, isCheckedToday, habitLogs, isLast);
-                                    })}
+                        {/* ── 目标标题 ── */}
+                        <Bounceable
+                            onPress={() => onOpenPlanDetail(goal, 'goal')}
+                            scaleTo={0.98}
+                            contentStyle={s.goalHeader}
+                        >
+                            <View style={s.goalTitleArea}>
+                                <Text style={s.goalTitle} numberOfLines={2}>{goal.title}</Text>
+                                <View style={s.goalMeta}>
+                                    <ProgressPill
+                                        color={color}
+                                        children={tab.children}
+                                        getActiveActions={getActiveActions}
+                                        habitLogs={habitLogs}
+                                        todayStr={todayStr}
+                                        isCheckedToday={isCheckedToday}
+                                    />
                                 </View>
-                            )}
-                        </BlurView>
-                    </View>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color="#C7C7CC" />
+                        </Bounceable>
+
+                        {/* ── 子节点 ── */}
+                        {tab.children.length > 0 && (
+                            <View style={s.childrenArea}>
+                                {tab.children.map((child, childIdx) => {
+                                    const isLast = childIdx === tab.children.length - 1;
+                                    if (child.type === 'stage') {
+                                        return renderStage(child.item, color, isLast, onOpenPlanDetail);
+                                    }
+                                    if (child.type === 'project') {
+                                        return renderProject(child.item, color, onOpenPlanDetail, getActiveActions, habitLogs, todayStr, isLast);
+                                    }
+                                    return renderAction(child.item, color, onOpenPlanDetail, isCheckedToday, habitLogs, isLast);
+                                })}
+                            </View>
+                        )}
+                    </GlassCard>
                 );
             })}
         </View>
     );
 
-    // ── Stage renderer ──
-    function renderStage(stage, color, isLast) {
+    // ── Stage ──
+    function renderStage(stage, color, isLast, onOpenPlanDetail) {
+        const isActive = stage.status === 'active';
         return (
-            <View key={stage.id} style={[s.nodeRow, isLast && s.nodeRowLast]}>
-                {/* 节点指示器 */}
-                <View style={s.nodeIndicator}>
-                    <View style={[s.nodeDot, { backgroundColor: color, width: 8, height: 8, borderRadius: 4 }]} />
-                </View>
+            <View key={stage.id} style={[s.nodeRow, !isLast && s.nodeRowBorder]}>
+                {/* 竖线指示器 */}
+                <View style={[s.nodeDot, { backgroundColor: color }]} />
                 <View style={s.nodeContent}>
-                    <View style={s.nodeHeader}>
-                        <Ionicons name="flag-outline" size={12} color={color} style={{ marginRight: 4 }} />
-                        <Text style={[s.nodeLabel, { color }]}>阶段</Text>
-                        {stage.status === 'active' && (
-                            <View style={[s.badge, { backgroundColor: color + '15' }]}>
-                                <Text style={[s.badgeText, { color }]}>当前</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={[s.stageTitle, { color }]} numberOfLines={1}>{stage.title}</Text>
+                        {isActive && (
+                            <View style={[s.activeBadge, { backgroundColor: color + '18' }]}>
+                                <Text style={[s.activeBadgeText, { color }]}>当前</Text>
                             </View>
                         )}
                     </View>
-                    <Text style={[s.stageTitle, { color }]} numberOfLines={1}>{stage.title}</Text>
                 </View>
             </View>
         );
     }
 
-    // ── Project renderer ──
+    // ── Project ──
     function renderProject(proj, color, onOpenPlanDetail, getActiveActions, habitLogs, todayStr, isLast) {
         const isDone = proj.status === 'done' || proj.status === 'farewell';
         const pActions = getActiveActions(proj.id);
@@ -120,21 +111,13 @@ const GoalHierarchyTabs = React.memo(({
                 key={proj.id}
                 onPress={() => onOpenPlanDetail(proj, 'project')}
                 scaleTo={0.98}
-                contentStyle={[s.nodeRow, isLast && s.nodeRowLast, isDone && { opacity: 0.45 }]}
+                contentStyle={[s.nodeRow, !isLast && s.nodeRowBorder, isDone && { opacity: 0.4 }]}
             >
-                <View style={s.nodeIndicator}>
-                    <View style={[s.nodeDot, { backgroundColor: isDone ? '#C7C7CC' : color, width: 6, height: 6, borderRadius: 3 }]} />
-                </View>
+                <View style={[s.nodeDot, {
+                    backgroundColor: isDone ? '#C7C7CC' : color + '40',
+                    width: 6, height: 6, borderRadius: 3,
+                }]} />
                 <View style={s.nodeContent}>
-                    <View style={s.nodeHeader}>
-                        <Ionicons name="folder-outline" size={11} color={isDone ? '#C7C7CC' : '#8E8E93'} style={{ marginRight: 3 }} />
-                        <Text style={s.nodeLabel}>项目</Text>
-                        {isDone && (
-                            <View style={[s.badge, { backgroundColor: '#34C75912' }]}>
-                                <Text style={[s.badgeText, { color: '#34C759' }]}>已完成</Text>
-                            </View>
-                        )}
-                    </View>
                     <Text
                         style={[s.projectTitle, isDone && { textDecorationLine: 'line-through', color: '#B0B0B0' }]}
                         numberOfLines={1}
@@ -142,17 +125,29 @@ const GoalHierarchyTabs = React.memo(({
                         {proj.title}
                     </Text>
                     {!isDone && pActions.length > 0 && (
-                        <Text style={s.projectMeta}>
-                            {pChecked}/{pActions.length} 行动
-                        </Text>
+                        <View style={s.miniProgressRow}>
+                            <View style={s.miniProgressBg}>
+                                <View style={[s.miniProgressFill, {
+                                    backgroundColor: color,
+                                    width: `${Math.max((pChecked / pActions.length) * 100, 4)}%`,
+                                }]} />
+                            </View>
+                            <Text style={s.miniProgressText}>{pChecked}/{pActions.length}</Text>
+                        </View>
+                    )}
+                    {isDone && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                            <Ionicons name="checkmark-circle" size={11} color="#34C759" />
+                            <Text style={{ fontSize: 10, color: '#34C759', marginLeft: 3, fontWeight: '600' }}>已完成</Text>
+                        </View>
                     )}
                 </View>
-                <Ionicons name="chevron-forward" size={12} color="#D1D1D6" />
+                <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
             </Bounceable>
         );
     }
 
-    // ── Action renderer ──
+    // ── Action ──
     function renderAction(action, color, onOpenPlanDetail, isCheckedToday, habitLogs, isLast) {
         const checked = isCheckedToday(action.id);
         const streak = calculateStreak(action.id, habitLogs);
@@ -162,15 +157,14 @@ const GoalHierarchyTabs = React.memo(({
                 key={action.id}
                 onPress={() => onOpenPlanDetail(action, 'habit')}
                 scaleTo={0.98}
-                contentStyle={[s.nodeRow, isLast && s.nodeRowLast]}
+                contentStyle={[s.nodeRow, !isLast && s.nodeRowBorder]}
             >
-                <View style={s.nodeIndicator}>
-                    <Ionicons
-                        name={checked ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={14}
-                        color={checked ? '#34C759' : '#D1D1D6'}
-                    />
-                </View>
+                <Ionicons
+                    name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={16}
+                    color={checked ? '#34C759' : '#D1D1D6'}
+                    style={{ marginRight: 10 }}
+                />
                 <View style={s.nodeContent}>
                     <Text
                         style={[s.actionTitle, checked && { color: '#B0B0B0', textDecorationLine: 'line-through' }]}
@@ -179,7 +173,7 @@ const GoalHierarchyTabs = React.memo(({
                         {action.title}
                     </Text>
                     {(action.start_time || streak > 0) && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
                             {action.start_time && (
                                 <Text style={s.actionMeta}>
                                     {action.start_time}{action.end_time ? `–${action.end_time}` : ''}
@@ -196,156 +190,171 @@ const GoalHierarchyTabs = React.memo(({
     }
 });
 
+// ── 进度药丸组件 ──
+const ProgressPill = React.memo(({ color, children, getActiveActions, habitLogs, todayStr, isCheckedToday }) => {
+    // 统计目标下所有行动的完成情况
+    let totalActions = 0;
+    let checkedActions = 0;
+    let stageCount = 0;
+    let projectCount = 0;
+
+    for (const child of children) {
+        if (child.type === 'stage') stageCount++;
+        if (child.type === 'project') {
+            projectCount++;
+            const pActions = getActiveActions(child.item.id);
+            totalActions += pActions.length;
+            checkedActions += pActions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
+        }
+        if (child.type === 'action') {
+            totalActions++;
+            if (isCheckedToday(child.item.id)) checkedActions++;
+        }
+    }
+
+    const parts = [];
+    if (stageCount > 0) parts.push(`${stageCount} 阶段`);
+    if (projectCount > 0) parts.push(`${projectCount} 项目`);
+
+    return (
+        <Text style={{ fontSize: 11, color: '#8E8E93', fontWeight: '500' }}>
+            {parts.join(' · ')}
+            {totalActions > 0 ? ` · 今日 ${checkedActions}/${totalActions}` : ''}
+        </Text>
+    );
+});
+ProgressPill.displayName = 'ProgressPill';
+
 GoalHierarchyTabs.displayName = 'GoalHierarchyTabs';
 
 // ── Styles ──
 const s = StyleSheet.create({
     container: {
-        marginTop: 8,
-    },
-    sectionHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 14,
-        paddingHorizontal: 4,
-    },
-    sectionTitle: {
-        fontSize: 10,
-        fontWeight: '700',
-        color: '#8E8E93',
-        letterSpacing: 1.2,
-        textTransform: 'uppercase',
+        gap: 12,
     },
 
-    // ── Goal Card (Island) ──
+    // ── Goal Card ──
     goalCard: {
-        marginBottom: 14,
-        // 精致阴影
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 16,
-        elevation: 2,
-    },
-    goalCardBlur: {
-        flex: 1,
-        borderRadius: 16,
+        paddingHorizontal: 0,
+        paddingVertical: 0,
         overflow: 'hidden',
-        // 玻璃极细高光切边
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255, 255, 255, 0.65)',
-        backgroundColor: 'rgba(255, 255, 255, 0.45)' // 确保 Android 也能透射或降级
+        borderWidth: 0, // 移除不必要的边框
+        // 增加更高级的阴影
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.04,
+        shadowRadius: 16,
     },
-
-    // ── Goal Header Row ──
-    goalRow: {
+    // 将原本粗暴的顶部横条，改为精细的侧边游标卡尺风格
+    colorBar: {
+        position: 'absolute',
+        left: 0,
+        top: 24,
+        bottom: 24,
+        width: 4,
+        borderTopRightRadius: 2,
+        borderBottomRightRadius: 2,
+        opacity: 0.85,
+    },
+    goalHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 14,
-        paddingRight: 14,
-        paddingLeft: 0,
+        paddingVertical: 20,
+        paddingHorizontal: 22,
     },
-    goalAccent: {
-        width: 4,
-        borderRadius: 2,
-        alignSelf: 'stretch',
-        marginRight: 14,
-    },
-    goalInfo: {
+    goalTitleArea: {
         flex: 1,
-    },
-    goalLabel: {
-        fontSize: 10,
-        fontWeight: '600',
-        color: '#8E8E93',
-        letterSpacing: 0.6,
-        textTransform: 'uppercase',
-        marginBottom: 3,
+        paddingLeft: 4, // 为侧边条留一点呼吸空间
     },
     goalTitle: {
-        fontSize: 17,
+        fontSize: 18,
         fontWeight: '700',
         color: '#1C1C1E',
         letterSpacing: -0.3,
-        lineHeight: 22,
+        lineHeight: 24,
+    },
+    goalMeta: {
+        marginTop: 4,
     },
 
-    // ── Children Area (with continuous line) ──
+    // ── Children ──
     childrenArea: {
-        position: 'relative',
-        paddingLeft: 18,
+        paddingHorizontal: 18,
         paddingBottom: 6,
-    },
-    continuousLine: {
-        position: 'absolute',
-        left: 28,
-        top: 0,
-        bottom: 12,
-        width: 2,
-        borderRadius: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: 'rgba(0,0,0,0.04)',
+        marginHorizontal: 10,
     },
 
-    // ── Generic Node Row ──
+    // ── Node Row ──
     nodeRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 8,
-        paddingRight: 14,
-        paddingLeft: 6,
-        marginLeft: 6,
+        paddingVertical: 12,
+        paddingRight: 4,
     },
-    nodeRowLast: {
-        // 最后一个节点不需要额外间距
-    },
-    nodeIndicator: {
-        width: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 8,
-        zIndex: 2,
+    nodeRowBorder: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0,0,0,0.04)',
     },
     nodeDot: {
-        // 大小和颜色由调用处动态设置
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        marginRight: 12,
     },
     nodeContent: {
         flex: 1,
     },
-    nodeHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 2,
-    },
-    nodeLabel: {
-        fontSize: 10,
-        fontWeight: '600',
-        color: '#8E8E93',
-        letterSpacing: 0.3,
-        textTransform: 'uppercase',
-    },
 
     // ── Stage ──
     stageTitle: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '700',
         letterSpacing: 0.1,
+    },
+    activeBadge: {
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    activeBadgeText: {
+        fontSize: 10,
+        fontWeight: '700',
     },
 
     // ── Project ──
     projectTitle: {
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: '600',
         color: '#333',
     },
-    projectMeta: {
+    miniProgressRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 5,
+    },
+    miniProgressBg: {
+        flex: 1,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: 'rgba(0,0,0,0.04)',
+        maxWidth: 80,
+    },
+    miniProgressFill: {
+        height: '100%',
+        borderRadius: 1.5,
+    },
+    miniProgressText: {
         fontSize: 10,
         color: '#8E8E93',
-        marginTop: 2,
+        fontWeight: '500',
     },
 
     // ── Action ──
     actionTitle: {
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: '500',
         color: '#1C1C1E',
     },
@@ -357,19 +366,6 @@ const s = StyleSheet.create({
         fontSize: 10,
         color: '#FF9500',
         fontWeight: '600',
-    },
-
-    // ── Badge ──
-    badge: {
-        marginLeft: 6,
-        paddingHorizontal: 6,
-        paddingVertical: 1.5,
-        borderRadius: 4,
-    },
-    badgeText: {
-        fontSize: 9,
-        fontWeight: '700',
-        letterSpacing: 0.2,
     },
 });
 

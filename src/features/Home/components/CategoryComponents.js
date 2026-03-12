@@ -26,6 +26,7 @@
 import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Bounceable from '@shared/components/ui/Bounceable';
 import styles, { COLORS } from '../screens/HomeScreen.styles';
 
 // ... CategoryTitleInput ...
@@ -85,6 +86,8 @@ const CategoryBlock = React.memo(
     colors,
     cardDimensions,
     index,
+    onFocus,
+    onLongPressTitle,
   }) => {
     // Calculate total items including children
     let totalItems = 0;
@@ -99,7 +102,7 @@ const CategoryBlock = React.memo(
       <View
         style={[
           styles.categoryContainer,
-          { marginTop: index === 0 ? 0 : 16, marginBottom: 0 },
+          { marginTop: index === 0 ? 0 : 24, marginBottom: 0 }, // 🔒 DRAMATIC MARGIN (reduced from 40 to 24)
         ]}
         ref={(ref) => setRef && setRef(category.id, ref)}
       >
@@ -108,50 +111,55 @@ const CategoryBlock = React.memo(
           <View
             style={{
               position: "absolute",
-              left: 16, // 🔒 与金色圆点圆心 X 对齐
-              top: 20,  // 🔒 金色圆点底部
-              bottom: 0, // 🔒 延伸到容器底部
-              width: 1,
-              backgroundColor: "#E2E4EB",
+              left: 16.5, // 🔒 中心对齐
+              top: 32,  // 🔒 延伸起点
+              bottom: 0,
+              width: require('react-native').StyleSheet.hairlineWidth, // 极致细线
+              backgroundColor: "#E5E5EA", // 更加冰冷克制的淡灰线
             }}
           />
         )}
 
-        <View style={[styles.headerRow, { paddingBottom: 2 }]}>
+        {/* 🔒 HUGE BOTTOM PADDING REDUCED */}
+        <View style={[styles.headerRow, { paddingBottom: 4 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", flex: 1, position: "relative" }}>
             {/* 圆点：marginLeft:-7 让圆心与子分类竖线上的圆点对齐 */}
             <TouchableOpacity
               onPress={() => onToggleCollapse(category.id)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={{ marginLeft: -7, marginRight: 6 }} // 🔒 marginLeft:-7 对齐竖线
+              style={{ marginLeft: -7, marginRight: 8, zIndex: 2 }} // 🔒
             >
               <View
                 style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 3.5,
-                  backgroundColor: "#C5A880",
-                  opacity: isCollapsed ? 0.5 : 1,
+                  width: 9,
+                  height: 9,
+                  borderRadius: 4.5,
+                  borderWidth: 1.5,
+                  borderColor: "#BCA384", // 高级复古金边界
+                  backgroundColor: "#F7F5F2", // 穿透背景色或者白色
+                  opacity: isCollapsed ? 0.4 : 1,
                 }}
               />
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => onEditDetails && onEditDetails(category.id)}
-              activeOpacity={0.6}
+            <Bounceable
+              onPress={() => onFocus && onFocus(category.id)}
+              onLongPress={() => onLongPressTitle && onLongPressTitle(category.id)}
+              scaleTo={0.93}
+              haptic
               style={{ flex: 1 }}
             >
               <Text
                 style={{
-                  fontSize: 22,
+                  fontSize: 24, // 更大的画集感标题
                   fontFamily: "NotoSerifSC_700Bold",
-                  color: "#2A303C",
-                  letterSpacing: 0.5,
+                  color: "#111111", // 极致黑对比
+                  letterSpacing: 1.5,
                 }}
                 numberOfLines={1}
               >
                 {category.title}
               </Text>
-            </TouchableOpacity>
+            </Bounceable>
           </View>
 
           <TouchableOpacity
@@ -176,6 +184,7 @@ const CategoryBlock = React.memo(
                   horizontal={true}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalListContainer}
+                  initialNumToRender={5}
                   ItemSeparatorComponent={() => (
                     <View style={{ width: cardDimensions.gap }} />
                   )}
@@ -271,7 +280,7 @@ const SubCategoryRow = React.memo(
         ]}
         ref={(ref) => setRef && setRef(subCategory.id, ref)}
       >
-        <View style={[styles.subHeaderRow, { opacity: 1, paddingBottom: 2 }]}>
+        <View style={[styles.subHeaderRow, { opacity: 1, paddingBottom: 0 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
             {/* Tiny connector dot like in mockup */}
             <TouchableOpacity
@@ -293,7 +302,9 @@ const SubCategoryRow = React.memo(
                   width: 7,
                   height: 7,
                   borderRadius: 3.5,
-                  backgroundColor: "#A3ADC0",
+                  borderWidth: 1,
+                  borderColor: "#9AA5B4", // 银灰色边缘
+                  backgroundColor: "#F7F5F2", // 镂空
                   opacity: isCollapsed ? 0.4 : 1,
                 }}
               />
@@ -304,10 +315,10 @@ const SubCategoryRow = React.memo(
               title={subCategory.title}
               onUpdate={onUpdateSubCategoryTitle}
               style={{
-                fontSize: 14,
+                fontSize: 15, // 稍微加大
                 fontFamily: "NotoSerifSC_700Bold",
-                color: "#6E7891", // 柔和蓝灰色
-                letterSpacing: 0.5,
+                color: "#5B6476", // 深邃内敛沉色
+                letterSpacing: 1, // 增加字间距增强呼吸感
                 paddingVertical: 0,
                 minHeight: 24, // 适配更大字号
               }}
@@ -329,6 +340,7 @@ const SubCategoryRow = React.memo(
                 horizontal={true}
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.horizontalListContainer}
+                initialNumToRender={5}
                 ItemSeparatorComponent={() => (
                   <View style={{ width: cardDimensions.gap }} />
                 )}

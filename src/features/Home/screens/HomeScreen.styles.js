@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   verticalListContainer: {
-    paddingBottom: 50,
+    paddingBottom: 120,
   },
   categoryContainer: {
     marginBottom: 0,

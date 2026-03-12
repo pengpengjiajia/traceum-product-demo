@@ -451,3 +451,149 @@ export const batchSyncActions = async (actions, dateStr, options = {}) => {
 
     return results;
 };
+
+// ==================== 批量导入 Apple 日历 → App ====================
+
+/**
+ * 一次性导入 Apple 日历中的所有事件到 App
+ * 读取过去 30 天 + 未来 60 天的事件，创建为行动
+ * 
+ * @returns {{ imported: number, skipped: number, errors: number }}
+ */
+export const importAllAppleEvents = async () => {
+    if (Platform.OS !== 'ios') return { imported: 0, skipped: 0, errors: 0 };
+
+    try {
+        const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+        // 排除 App 自身的日历
+        const externalCalendarIds = calendars
+            .filter(c => c.title !== APP_CALENDAR_NAME)
+            .map(c => c.id);
+
+        if (externalCalendarIds.length === 0) return { imported: 0, skipped: 0, errors: 0 };
+
+        // 读取过去 30 天 + 未来 60 天
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
+        const endDate = new Date();
+        endDate.setDate(endDate.getDate() + 60);
+        endDate.setHours(23, 59, 59, 999);
+
+        const events = await Calendar.getEventsAsync(externalCalendarIds, startDate, endDate);
+
+        const results = { imported: 0, skipped: 0, errors: 0 };
+
+        // 获取已有的 apple_event_id 避免重复导入
+        const existing = await db.getAllAsync(
+            'SELECT apple_event_id FROM plans WHERE apple_event_id IS NOT NULL'
+        );
+        const existingIds = new Set(existing.map(r => r.apple_event_id));
+
+        for (const event of events) {
+            try {
+                // 跳过全天事件和已导入的
+                if (event.allDay) { results.skipped++; continue; }
+                if (existingIds.has(event.id)) { results.skipped++; continue; }
+
+                const eventStart = new Date(event.startDate);
+                const eventEnd = new Date(event.endDate);
+                const startTime = `${eventStart.getHours().toString().padStart(2, '0')}:${eventStart.getMinutes().toString().padStart(2, '0')}`;
+                const endTime = `${eventEnd.getHours().toString().padStart(2, '0')}:${eventEnd.getMinutes().toString().padStart(2, '0')}`;
+                const dateStr = eventStart.toISOString().split('T')[0];
+
+                const id = `apple_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+                const now = Date.now();
+                const calName = event.calendar?.title || '';
+                const notes = [
+                    event.notes || '',
+                    calName ? `来源日历: ${calName}` : '',
+                    '从 Apple 日历导入',
+                ].filter(Boolean).join('\n');
+
+                await db.runAsync(
+                    `INSERT INTO plans (id, type, title, content, status, start_date, end_date, start_time, end_time, apple_event_id, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    id, 'habit', event.title || '(无标题)', notes, 'todo',
+                    dateStr, dateStr, startTime, endTime,
+                    event.id, now, now,
+                );
+                results.imported++;
+            } catch (e) {
+                results.errors++;
+                console.warn(`导入事件 "${event.title}" 失败:`, e);
+            }
+        }
+
+        return results;
+    } catch (e) {
+        console.warn('批量导入失败:', e);
+        throw e;
+    }
+};
+
+// ==================== 批量导出 App 行动 → Apple 日历 ====================
+
+/**
+ * 一次性将 App 中所有行动导出到 Apple 日历
+ * 只导出有时间设置的行动
+ * 
+ * @returns {{ exported: number, skipped: number, errors: number }}
+ */
+export const exportAllActionsToCalendar = async () => {
+    if (Platform.OS !== 'ios') return { exported: 0, skipped: 0, errors: 0 };
+
+    try {
+        const calendarId = await getOrCreateAppCalendar();
+        if (!calendarId) throw new Error('无法获取日历');
+
+        // 获取所有 habit 类型且有时间的行动
+        const actions = await db.getAllAsync(
+            `SELECT * FROM plans WHERE type = 'habit' AND status != 'farewell' AND start_time IS NOT NULL AND end_time IS NOT NULL`
+        );
+
+        const results = { exported: 0, skipped: 0, errors: 0 };
+
+        for (const action of actions) {
+            try {
+                // 已有 event_id → 跳过（避免重复）
+                if (action.apple_event_id) {
+                    results.skipped++;
+                    continue;
+                }
+
+                const dateStr = action.start_date || new Date().toISOString().split('T')[0];
+                const startDate = buildDate(dateStr, action.start_time);
+                const endDate = buildDate(dateStr, action.end_time);
+                if (!startDate || !endDate) { results.skipped++; continue; }
+
+                const notes = `由「减熵」App 导出`;
+
+                const eventId = await Calendar.createEventAsync(calendarId, {
+                    title: action.title,
+                    startDate,
+                    endDate,
+                    notes,
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                });
+
+                // 回写 event_id
+                if (eventId) {
+                    await db.runAsync(
+                        'UPDATE plans SET apple_event_id = ? WHERE id = ?',
+                        eventId, action.id
+                    );
+                }
+                results.exported++;
+            } catch (e) {
+                results.errors++;
+                console.warn(`导出行动 "${action.title}" 失败:`, e);
+            }
+        }
+
+        return results;
+    } catch (e) {
+        console.warn('批量导出失败:', e);
+        throw e;
+    }
+};

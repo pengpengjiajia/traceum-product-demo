@@ -8,15 +8,17 @@
  * - useNativeDriver: false（因为 DaseinView 用 setValue）
  */
 
-import React from 'react';
+import React, { useContext } from 'react';
 import {
     View, TouchableOpacity, StyleSheet,
-    Animated, Dimensions,
+    Animated, Dimensions, Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { BlurView } from 'expo-blur';
 import GraphView from '@shared/components/charts/GraphView';
+import { WallpaperContext } from '@shared/context/WallpaperContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -28,6 +30,9 @@ const GraphOverlay = ({
     onNodePress,
 }) => {
     const insets = useSafeAreaInsets();
+    const ctx = useContext(WallpaperContext);
+    const graphWallpaperUri = ctx?.graphWallpaperUri;
+    const glassIntensity = ctx?.glassIntensity ?? 75;
 
     // 不可见且 peekAnim 为 0 时不渲染
     // 使用 peekAnim 驱动位置：0 = 完全隐藏在顶部, SCREEN_HEIGHT = 完全可见
@@ -56,6 +61,21 @@ const GraphOverlay = ({
             ]}
             pointerEvents={visible ? 'auto' : 'none'}
         >
+            {/* 壁纸背景层 */}
+            {graphWallpaperUri && (
+                <>
+                    <Image
+                        source={{ uri: graphWallpaperUri }}
+                        style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
+                    />
+                    <BlurView
+                        intensity={glassIntensity}
+                        tint="light"
+                        style={StyleSheet.absoluteFill}
+                    />
+                </>
+            )}
+
             {/* 图谱填满整个屏幕 — 仅 visible 时渲染，避免 WebView 拦截触摸 */}
             <View style={{ flex: 1 }}>
                 {visible && (
@@ -63,6 +83,7 @@ const GraphOverlay = ({
                         nodes={graphData.nodes}
                         links={graphData.links}
                         onNodePress={onNodePress}
+                        transparentBg={!!graphWallpaperUri}
                     />
                 )}
             </View>

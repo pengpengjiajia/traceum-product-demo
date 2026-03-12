@@ -47,7 +47,7 @@ const RecentItemsPanel = ({
                     <Text style={{
                         fontSize: 13, fontWeight: '600', color: '#8E8E93',
                         letterSpacing: 0.3,
-                    }}>最近实体</Text>
+                    }}>未分类</Text>
                     <TouchableOpacity
                         onPress={onClose}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

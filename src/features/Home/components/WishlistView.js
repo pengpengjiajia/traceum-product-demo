@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Dimensions, Alert, ActionSheetIOS, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem, getCategoriesWithItems } from '@shared/database';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -117,62 +118,38 @@ export default function WishlistView({ isVisible }) {
             onLongPress={() => handleConvertToItem(item)}
             activeOpacity={0.7}
         >
-            <View style={styles.imageContainer}>
+            {/* Image Block — matches warehouse ItemCard */}
+            <View style={styles.imageBlock}>
                 {item.image ? (
-                    <Image source={{ uri: item.image }} style={styles.image} />
+                    <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
                 ) : (
-                    <View style={styles.placeholderImage}>
-                        <View style={styles.placeholderCircle}>
-                            <Ionicons name="gift-outline" size={24} color="#C5A880" />
-                        </View>
-                    </View>
+                    <LinearGradient
+                        colors={['#F8F0E8', '#EFE8E0']}
+                        style={styles.placeholder}
+                    >
+                        <Ionicons name="gift-outline" size={24} color="#C8B8A8" />
+                    </LinearGradient>
                 )}
             </View>
-            <View style={styles.cardContent}>
-                <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-                {item.price ? (
-                    <Text style={styles.price}>¥{item.price}</Text>
-                ) : null}
-                {item.purchaseTags && item.purchaseTags.length > 0 && (
-                    <View style={styles.tagRow}>
-                        {item.purchaseTags.slice(0, 2).map((tag, index) => (
-                            <View key={index} style={styles.miniTag}>
-                                <Text style={styles.miniTagText}>{tag}</Text>
-                            </View>
-                        ))}
-                    </View>
-                )}
+            {/* Text Block — matches warehouse style */}
+            <View style={styles.textBlock}>
+                <Text numberOfLines={1} style={styles.title}>{item.title}</Text>
+                <Text numberOfLines={1} style={styles.subtitle}>
+                    {item.subtitle || (item.price ? `¥${item.price}` : ' ')}
+                </Text>
             </View>
         </TouchableOpacity>
     );
 
     return (
         <View style={styles.container}>
-            {/* Stats bar */}
-            <View style={styles.statsBar}>
-                <View style={styles.statItem}>
-                    <Text style={styles.statNumber}>{wishlistItems.length}</Text>
-                    <Text style={styles.statLabel}>心愿</Text>
-                </View>
-                <View style={styles.statDivider} />
-                <View style={styles.statItem}>
-                    <Text style={styles.statNumber}>
-                        {wishlistItems.filter(i => i.price).reduce((sum, i) => sum + (parseFloat(i.price) || 0), 0).toFixed(0)}
-                    </Text>
-                    <Text style={styles.statLabel}>总价</Text>
-                </View>
-            </View>
-
             <FlatList
                 data={[...wishlistItems, { id: 'ADD_BUTTON' }]}
                 renderItem={({ item }) => {
                     if (item.id === 'ADD_BUTTON') {
                         return (
-                            <TouchableOpacity style={[styles.card, styles.addCard]} onPress={handleAddItem} activeOpacity={0.7}>
-                                <View style={styles.addCircle}>
-                                    <Ionicons name="add" size={22} color="#C5A880" />
-                                </View>
-                                <Text style={styles.addText}>添加心愿</Text>
+                            <TouchableOpacity style={styles.addCard} onPress={handleAddItem} activeOpacity={0.7}>
+                                <Ionicons name="add" size={28} color="#A1A1AA" />
                             </TouchableOpacity>
                         );
                     }
@@ -183,6 +160,9 @@ export default function WishlistView({ isVisible }) {
                 contentContainerStyle={styles.listContent}
                 columnWrapperStyle={{ gap: GAP }}
                 showsVerticalScrollIndicator={false}
+                initialNumToRender={8}
+                maxToRenderPerBatch={4}
+                removeClippedSubviews={true}
             />
         </View>
     );
@@ -192,129 +172,73 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         paddingHorizontal: PADDING_H,
-        paddingTop: 4,
-    },
-    statsBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(197, 168, 128, 0.08)',
-        borderRadius: 12,
-        paddingVertical: 10,
-        marginBottom: 14,
-    },
-    statItem: {
-        alignItems: 'center',
-        paddingHorizontal: 24,
-    },
-    statNumber: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#2A303C',
-        fontFamily: 'NotoSerifSC_700Bold',
-    },
-    statLabel: {
-        fontSize: 11,
-        color: '#8E8E93',
-        marginTop: 2,
-    },
-    statDivider: {
-        width: 1,
-        height: 24,
-        backgroundColor: 'rgba(197, 168, 128, 0.2)',
+        paddingTop: 8,
     },
     listContent: {
         paddingBottom: 100,
     },
+    // Card — transparent, no border, matches warehouse
     card: {
         width: ITEM_WIDTH,
-        backgroundColor: '#FFF',
-        borderRadius: 14,
+        backgroundColor: 'transparent',
         marginBottom: GAP,
+        alignItems: 'flex-start',
+    },
+    // Square image block with rounded corners + subtle shadow
+    imageBlock: {
+        width: ITEM_WIDTH,
+        height: ITEM_WIDTH,
+        backgroundColor: 'rgba(255,255,255,0.9)',
+        borderRadius: 16,
         overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
+        shadowOpacity: 0.05,
         shadowRadius: 8,
         elevation: 2,
-    },
-    addCard: {
-        height: ITEM_WIDTH * 1.2,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(197, 168, 128, 0.06)',
-        borderWidth: 1.5,
-        borderColor: 'rgba(197, 168, 128, 0.2)',
-        borderStyle: 'dashed',
-    },
-    addCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: 'rgba(197, 168, 128, 0.12)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 6,
-    },
-    addText: {
-        color: '#C5A880',
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    imageContainer: {
-        width: '100%',
-        aspectRatio: 1,
-        backgroundColor: '#F8F7F5',
     },
     image: {
         width: '100%',
         height: '100%',
     },
-    placeholderImage: {
+    placeholder: {
         width: '100%',
         height: '100%',
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#F8F7F5',
     },
-    placeholderCircle: {
-        width: 48,
-        height: 48,
-        borderRadius: 24,
-        backgroundColor: 'rgba(197, 168, 128, 0.1)',
+    // Text below image — centered, no container box
+    textBlock: {
+        marginTop: 8,
+        width: '100%',
         justifyContent: 'center',
-        alignItems: 'center',
-    },
-    cardContent: {
-        padding: 10,
+        paddingHorizontal: 2,
     },
     title: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: '#2A303C',
-        marginBottom: 4,
-        lineHeight: 18,
+        fontSize: 12,
+        color: '#1C1C1E',
+        letterSpacing: 0.2,
+        textAlign: 'center',
+        marginBottom: 2,
     },
-    price: {
-        fontSize: 13,
-        color: '#C5A880',
-        fontWeight: '700',
-        marginBottom: 4,
-    },
-    tagRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 4,
-        marginTop: 2,
-    },
-    miniTag: {
-        backgroundColor: 'rgba(197, 168, 128, 0.1)',
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 4,
-    },
-    miniTagText: {
+    subtitle: {
         fontSize: 10,
-        color: '#A89070',
+        color: '#8E8E93',
+        textAlign: 'center',
+    },
+    // Add card — dashed border, matches warehouse
+    addCard: {
+        width: ITEM_WIDTH,
+        height: ITEM_WIDTH,
+        backgroundColor: 'transparent',
+        borderRadius: 16,
+        borderWidth: 1.5,
+        borderColor: '#D4D4D8',
+        borderStyle: 'dashed',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: GAP,
     },
 });

@@ -1,16 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, PanResponder, Animated, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, PanResponder, Animated, Dimensions, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 
 const CALENDAR_WIDTH = 288; // 日历网格宽度
+const { height: SCREEN_H } = Dimensions.get('window');
 
 const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, title }) => {
     const [calendarMonth, setCalendarMonth] = useState(new Date());
+    const [showYearMonthPicker, setShowYearMonthPicker] = useState(false);
+    const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
+    const [pickerMonth, setPickerMonth] = useState(new Date().getMonth());
 
     // 动画值 - 用于滑动位移
     const slideAnim = useRef(new Animated.Value(0)).current;
     const fadeAnim = useRef(new Animated.Value(1)).current;
+
+    // 铺开动画值
+    const animProgress = useRef(new Animated.Value(0)).current; // 0 = 收起, 1 = 展开
 
     // 滑动方向追踪
     const directionRef = useRef(0); // -1=左, 1=右
@@ -73,10 +79,15 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     const panResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => false,
+            onStartShouldSetPanResponderCapture: () => false,
             onMoveShouldSetPanResponder: (_, gestureState) => {
-                // 只有水平滑动超过15px时才响应
-                return Math.abs(gestureState.dx) > 15 && Math.abs(gestureState.dy) < 30;
+                // 只有水平滑动明显超过垂直时才响应，提高阈值避免误拦截点击
+                return Math.abs(gestureState.dx) > 20 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5;
             },
+            onMoveShouldSetPanResponderCapture: () => false,
+            // 允许子组件（TouchableOpacity 日期按钮）获取响应器
+            onPanResponderTerminationRequest: () => true,
+            onShouldBlockNativeResponder: () => false,
             onPanResponderMove: (_, gestureState) => {
                 // 实时跟随手指滑动
                 slideAnim.setValue(gestureState.dx);
@@ -175,7 +186,6 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
 
     useEffect(() => {
         if (visible) {
-            // console.log('[CustomCalendarModal] Modal became VISIBLE. SelectedDate:', selectedDate);
             if (selectedDate) {
                 setCalendarMonth(new Date(selectedDate));
             } else {
@@ -184,8 +194,46 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
             // 重置动画状态
             slideAnim.setValue(0);
             fadeAnim.setValue(1);
+            // 铺开动画
+            animProgress.setValue(0);
+            Animated.spring(animProgress, {
+                toValue: 1,
+                friction: 7,
+                tension: 80,
+                useNativeDriver: true,
+            }).start();
         }
     }, [visible, selectedDate]);
+
+    const handleClose = () => {
+        Animated.timing(animProgress, {
+            toValue: 0,
+            duration: 220,
+            useNativeDriver: true,
+        }).start(() => {
+            setIsRendered(false);
+            onClose();
+        });
+    };
+
+    // 插值动画值
+    const modalScale = animProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.01, 1],
+    });
+    const modalOpacity = animProgress.interpolate({
+        inputRange: [0, 0.4, 1],
+        outputRange: [0, 1, 1],
+    });
+    const overlayOpacity = animProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 1],
+    });
+    // 从上方偏移到中心
+    const modalTranslateY = animProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-SCREEN_H * 0.15, 0],
+    });
 
     const renderCalendarGrid = () => {
         const year = calendarMonth.getFullYear();
@@ -216,14 +264,14 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                         height: 36,
                         justifyContent: 'center',
                         alignItems: 'center',
-                        backgroundColor: isSelected ? '#FF6B6B' : isToday ? 'rgba(255,107,107,0.15)' : 'transparent',
+                        backgroundColor: isSelected ? '#FF6B6B' : isToday ? 'rgba(255,107,107,0.12)' : 'transparent',
                         borderRadius: 18,
                     }}
                 >
                     <Text style={{
                         fontSize: 15,
                         fontWeight: isToday || isSelected ? 'bold' : 'normal',
-                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : '#FFF',
+                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : '#1C1C1E',
                     }}>
                         {day}
                     </Text>
@@ -245,91 +293,194 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
         return weeks;
     };
 
+    // 控制渲染（关闭动画结束后才卸载）
+    const [isRendered, setIsRendered] = useState(false);
+
+    useEffect(() => {
+        if (visible) {
+            setIsRendered(true);
+        }
+    }, [visible]);
+
+    if (!isRendered) return null;
+
     return (
         <Modal
-            visible={visible}
+            visible={isRendered}
+            animationType="none"
             transparent={true}
-            animationType="fade"
-            onRequestClose={onClose}
+            statusBarTranslucent={true}
+            onRequestClose={handleClose}
         >
-            <TouchableOpacity
-                activeOpacity={1}
-                onPress={onClose}
-                style={styles.overlay}
-            >
-                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-                <TouchableOpacity activeOpacity={1} onPress={e => e.stopPropagation()}>
-                    <View style={styles.container}>
-                        {title && <Text style={styles.title}>{title}</Text>}
+            <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+                <TouchableOpacity
+                    style={StyleSheet.absoluteFill}
+                    activeOpacity={1}
+                    onPress={handleClose}
+                />
+                <Animated.View style={[styles.container, {
+                    transform: [
+                        { scale: modalScale },
+                        { translateY: modalTranslateY },
+                    ],
+                    opacity: modalOpacity,
+                }]}>
+                    {title && <Text style={styles.title}>{title}</Text>}
 
-                        {/* Month Navigation */}
-                        <View style={styles.navHeader}>
-                            <TouchableOpacity onPress={goToPreviousMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                <Ionicons name="chevron-back" size={24} color="#FF6B6B" />
-                            </TouchableOpacity>
+                    {/* Month Navigation */}
+                    <View style={styles.navHeader}>
+                        <TouchableOpacity onPress={goToPreviousMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                            <Ionicons name="chevron-back" size={24} color="#FF6B6B" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={() => {
+                                setPickerYear(calendarMonth.getFullYear());
+                                setPickerMonth(calendarMonth.getMonth());
+                                setShowYearMonthPicker(!showYearMonthPicker);
+                            }}
+                            hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+                        >
                             <Animated.Text style={[styles.monthTitle, { opacity: fadeAnim }]}>
                                 {calendarMonth.getFullYear()}年{calendarMonth.getMonth() + 1}月
                             </Animated.Text>
-                            <TouchableOpacity onPress={goToNextMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                <Ionicons name="chevron-forward" size={24} color="#FF6B6B" />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={goToNextMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                            <Ionicons name="chevron-forward" size={24} color="#FF6B6B" />
+                        </TouchableOpacity>
+                    </View>
+
+                    {showYearMonthPicker ? (
+                        /* 年月选择器 */
+                        <View style={{ height: 240 }}>
+                            <View style={{ flexDirection: 'row', height: 200 }}>
+                                {/* 年列 */}
+                                <ScrollView
+                                    style={{ flex: 1 }}
+                                    showsVerticalScrollIndicator={false}
+                                    contentContainerStyle={{ paddingVertical: 80 }}
+                                >
+                                    {Array.from({ length: 41 }, (_, i) => 2000 + i).map(year => (
+                                        <TouchableOpacity
+                                            key={year}
+                                            onPress={() => setPickerYear(year)}
+                                            style={{
+                                                paddingVertical: 8, alignItems: 'center',
+                                                backgroundColor: pickerYear === year ? 'rgba(255,107,107,0.10)' : 'transparent',
+                                                borderRadius: 10, marginHorizontal: 8, marginVertical: 1,
+                                            }}
+                                        >
+                                            <Text style={{
+                                                fontSize: 17,
+                                                fontWeight: pickerYear === year ? '700' : '400',
+                                                color: pickerYear === year ? '#FF6B6B' : '#1C1C1E',
+                                            }}>{year}年</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                                {/* 月列 */}
+                                <ScrollView
+                                    style={{ flex: 1 }}
+                                    showsVerticalScrollIndicator={false}
+                                    contentContainerStyle={{ paddingVertical: 80 }}
+                                >
+                                    {Array.from({ length: 12 }, (_, i) => i).map(month => (
+                                        <TouchableOpacity
+                                            key={month}
+                                            onPress={() => setPickerMonth(month)}
+                                            style={{
+                                                paddingVertical: 8, alignItems: 'center',
+                                                backgroundColor: pickerMonth === month ? 'rgba(255,107,107,0.10)' : 'transparent',
+                                                borderRadius: 10, marginHorizontal: 8, marginVertical: 1,
+                                            }}
+                                        >
+                                            <Text style={{
+                                                fontSize: 17,
+                                                fontWeight: pickerMonth === month ? '700' : '400',
+                                                color: pickerMonth === month ? '#FF6B6B' : '#1C1C1E',
+                                            }}>{month + 1}月</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </View>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setCalendarMonth(new Date(pickerYear, pickerMonth, 1));
+                                    setShowYearMonthPicker(false);
+                                }}
+                                style={{
+                                    alignSelf: 'center', paddingHorizontal: 32, paddingVertical: 8,
+                                    backgroundColor: '#FF6B6B', borderRadius: 20, marginTop: 6,
+                                }}
+                            >
+                                <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
                             </TouchableOpacity>
                         </View>
+                    ) : (
+                        <>
 
-                        {/* Weekday Header */}
-                        <View style={styles.weekHeader}>
-                            {['日', '一', '二', '三', '四', '五', '六'].map((day, i) => (
-                                <Text key={i} style={styles.weekDayText}>{day}</Text>
-                            ))}
-                        </View>
-
-                        {/* Calendar Grid with Swipe Animation - 支持左右滑动切换月份 */}
-                        <View style={styles.calendarWrapper}>
-                            <Animated.View
-                                {...panResponder.panHandlers}
-                                style={[
-                                    styles.calendarGrid,
-                                    {
-                                        transform: [{ translateX: slideAnim }],
-                                        opacity: fadeAnim,
-                                    }
-                                ]}
-                            >
-                                {renderCalendarGrid()}
-                            </Animated.View>
-                        </View>
-
-                        {/* 滑动提示 */}
-                        <Text style={styles.swipeHint}>← 左右滑动切换月份 →</Text>
+                    {/* Weekday Header */}
+                    <View style={styles.weekHeader}>
+                        {['日', '一', '二', '三', '四', '五', '六'].map((day, i) => (
+                            <Text key={i} style={styles.weekDayText}>{day}</Text>
+                        ))}
                     </View>
-                </TouchableOpacity>
-            </TouchableOpacity>
+
+                    {/* Calendar Grid with Swipe Animation */}
+                    <View style={styles.calendarWrapper}>
+                        <Animated.View
+                            {...panResponder.panHandlers}
+                            style={[
+                                styles.calendarGrid,
+                                {
+                                    transform: [{ translateX: slideAnim }],
+                                    opacity: fadeAnim,
+                                }
+                            ]}
+                        >
+                            {renderCalendarGrid()}
+                        </Animated.View>
+                    </View>
+
+                    {/* 滑动提示 */}
+                    <Text style={styles.swipeHint}>← 左右滑动切换月份 →</Text>
+                        </>
+                    )}
+                </Animated.View>
+            </Animated.View>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
+    fullScreenOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        zIndex: 9999,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'rgba(0,0,0,0.25)',
+    },
     overlay: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.15)',
+        backgroundColor: 'rgba(0,0,0,0.25)',
     },
     container: {
         width: 320,
-        backgroundColor: '#1C1C1E',
-        borderRadius: 16,
-        padding: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 10,
+        backgroundColor: '#FFF',
+        borderRadius: 20,
+        padding: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.12,
+        shadowRadius: 24,
+        elevation: 8,
     },
     title: {
         fontSize: 16,
-        fontWeight: '600',
-        color: '#FFF',
-        marginBottom: 12,
+        fontWeight: '700',
+        color: '#1C1C1E',
+        marginBottom: 14,
         alignSelf: 'center',
     },
     navHeader: {
@@ -340,7 +491,7 @@ const styles = StyleSheet.create({
     },
     monthTitle: {
         fontSize: 17,
-        fontWeight: '600',
+        fontWeight: '700',
         color: '#FF6B6B',
     },
     weekHeader: {
@@ -351,7 +502,8 @@ const styles = StyleSheet.create({
         flex: 1,
         textAlign: 'center',
         fontSize: 12,
-        color: '#888',
+        color: '#8E8E93',
+        fontWeight: '500',
     },
     // 日历容器 - 用于裁剪溢出内容
     calendarWrapper: {
@@ -366,8 +518,8 @@ const styles = StyleSheet.create({
     swipeHint: {
         textAlign: 'center',
         fontSize: 11,
-        color: '#666',
-        marginTop: 10,
+        color: '#B0B0B0',
+        marginTop: 12,
     },
 });
 

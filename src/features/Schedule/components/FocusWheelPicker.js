@@ -46,9 +46,19 @@ export const WheelPicker = ({ selectedValue, onValueChange }) => {
         const clampedIndex = Math.max(0, Math.min(index, MINUTE_OPTIONS.length - 1));
         if (MINUTE_OPTIONS[clampedIndex] !== selectedValue) {
             onValueChange(MINUTE_OPTIONS[clampedIndex]);
-            Haptics.selectionAsync();
         }
     }, [selectedValue, onValueChange]);
+
+    // 每格振动
+    const lastSnapRef = useRef(Math.max(0, initialIndex));
+    const handleScroll = useCallback((e) => {
+        const y = e.nativeEvent.contentOffset.y;
+        const index = Math.round(y / ITEM_HEIGHT);
+        if (index !== lastSnapRef.current && index >= 0 && index < MINUTE_OPTIONS.length) {
+            lastSnapRef.current = index;
+            Haptics.selectionAsync();
+        }
+    }, []);
 
     return (
         <View style={wheelStyles.container}>
@@ -59,6 +69,8 @@ export const WheelPicker = ({ selectedValue, onValueChange }) => {
                 snapToInterval={ITEM_HEIGHT}
                 decelerationRate="fast"
                 onMomentumScrollEnd={handleMomentumEnd}
+                onScroll={handleScroll}
+                scrollEventThrottle={16}
                 contentContainerStyle={{
                     paddingVertical: ITEM_HEIGHT * 1,
                 }}
@@ -115,9 +127,19 @@ export const GenericWheelPicker = ({ data, selectedValue, onValueChange, formatL
         const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
         if (data[clampedIndex] !== selectedValue) {
             onValueChange(data[clampedIndex]);
-            Haptics.selectionAsync();
         }
     }, [selectedValue, onValueChange, data]);
+
+    // 每格振动
+    const lastSnapRef = useRef(Math.max(0, initialIndex));
+    const handleScroll = useCallback((e) => {
+        const y = e.nativeEvent.contentOffset.y;
+        const index = Math.round(y / ITEM_HEIGHT);
+        if (index !== lastSnapRef.current && index >= 0 && index < data.length) {
+            lastSnapRef.current = index;
+            Haptics.selectionAsync();
+        }
+    }, [data.length]);
 
     return (
         <View style={wheelStyles.container}>
@@ -128,6 +150,8 @@ export const GenericWheelPicker = ({ data, selectedValue, onValueChange, formatL
                 snapToInterval={ITEM_HEIGHT}
                 decelerationRate="fast"
                 onMomentumScrollEnd={handleMomentumEnd}
+                onScroll={handleScroll}
+                scrollEventThrottle={16}
                 contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * 1 }}
             >
                 {data.map((val) => {
@@ -165,7 +189,7 @@ const wheelStyles = StyleSheet.create({
         left: 0,
         right: 0,
         height: ITEM_HEIGHT,
-        backgroundColor: 'rgba(255,255,255,0.08)',
+        backgroundColor: 'rgba(0,0,0,0.05)',
         borderRadius: 12,
         zIndex: 1,
     },
@@ -177,11 +201,11 @@ const wheelStyles = StyleSheet.create({
     itemText: {
         fontSize: 32,
         fontWeight: '300',
-        color: 'rgba(255,255,255,0.2)',
+        color: 'rgba(0,0,0,0.18)',
         fontVariant: ['tabular-nums'],
     },
     itemTextSelected: {
-        color: '#FFFFFF',
+        color: '#1C1C1E',
         fontWeight: '400',
         fontSize: 36,
     },

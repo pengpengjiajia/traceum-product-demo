@@ -233,6 +233,10 @@ export default function MuseumScreen({ navigation }) {
           contentContainerStyle={{ paddingBottom: 80 }}
           ListHeaderComponent={renderListHeader}
           ListEmptyComponent={renderEmpty}
+          initialNumToRender={12}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={true}
         />
       </SafeAreaView>
     </View>

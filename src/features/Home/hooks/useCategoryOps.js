@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { Alert } from "react-native";
+import { Alert, ActionSheetIOS, Platform } from "react-native";
 import {
     updateCategoryTitle,
     insertCategory,
@@ -28,6 +28,7 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         visible: false, categoryId: null, y: 0,
     });
     const [collapsedCategories, setCollapsedCategories] = useState(new Set());
+    const [focusedCategoryId, setFocusedCategoryId] = useState(null);
     const [managerCategory, setManagerCategory] = useState(null);
     const [isMoveModalVisible, setMoveModalVisible] = useState(false);
     const [itemToMove, setItemToMove] = useState(null);
@@ -257,6 +258,65 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         });
     }, []);
 
+    // ── 聚焦模式：点标题 toggle ──
+    const handleCategoryFocus = useCallback((categoryId) => {
+        setFocusedCategoryId(prev => prev === categoryId ? null : categoryId);
+    }, []);
+
+    // ── 长按标题拖动排序 ──
+    const handleCategoryLongPressReorder = useCallback((categoryId) => {
+        const topLevel = categories.filter(c => !c.parent_id && c.title !== '未分类');
+        const idx = topLevel.findIndex(c => c.id === categoryId);
+        if (idx === -1) return;
+
+        const options = [];
+        const actions = [];
+        if (idx > 0) { options.push('上移一位'); actions.push('up'); }
+        if (idx < topLevel.length - 1) { options.push('下移一位'); actions.push('down'); }
+        if (idx > 1) { options.push('移到最前'); actions.push('first'); }
+        if (idx < topLevel.length - 2) { options.push('移到最后'); actions.push('last'); }
+        options.push('取消');
+
+        if (Platform.OS === 'ios') {
+            ActionSheetIOS.showActionSheetWithOptions(
+                { options, cancelButtonIndex: options.length - 1, title: '调整分类顺序' },
+                async (buttonIndex) => {
+                    if (buttonIndex === options.length - 1) return; // cancel
+                    const action = actions[buttonIndex];
+                    const ids = topLevel.map(c => c.id);
+
+                    if (action === 'up') {
+                        [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+                    } else if (action === 'down') {
+                        [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+                    } else if (action === 'first') {
+                        ids.splice(idx, 1);
+                        ids.unshift(categoryId);
+                    } else if (action === 'last') {
+                        ids.splice(idx, 1);
+                        ids.push(categoryId);
+                    }
+                    await reorderCategories(ids);
+                    await loadData();
+                },
+            );
+        } else {
+            Alert.alert('调整分类顺序', '', [
+                ...(idx > 0 ? [{ text: '上移一位', onPress: async () => {
+                    const ids = topLevel.map(c => c.id);
+                    [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+                    await reorderCategories(ids); await loadData();
+                }}] : []),
+                ...(idx < topLevel.length - 1 ? [{ text: '下移一位', onPress: async () => {
+                    const ids = topLevel.map(c => c.id);
+                    [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+                    await reorderCategories(ids); await loadData();
+                }}] : []),
+                { text: '取消', style: 'cancel' },
+            ]);
+        }
+    }, [categories, loadData]);
+
     const checkCollapsed = useCallback(
         (id) => collapsedCategories.has(id),
         [collapsedCategories],
@@ -303,6 +363,8 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         handleSubCategoryRename, handleSubCategoryAdd,
         navigateToCategoryDetail,
         toggleCategoryCollapse, checkCollapsed,
+        handleCategoryFocus, focusedCategoryId,
+        handleCategoryLongPressReorder,
         handleMenuAction,
     };
 }

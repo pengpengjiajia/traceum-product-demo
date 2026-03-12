@@ -9,7 +9,6 @@ import ActionCalendarView from './components/ActionCalendarView';
 import ActionWeekView from './components/ActionWeekView';
 import ActionMonthView from './components/ActionMonthView';
 import DaseinView from './components/DaseinView';
-import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
 
 // 工具 & 主题
 import { useTheme } from '@shared/context/ThemeContext';
@@ -122,27 +121,39 @@ const ScheduleView = ({
     const [appleEvents, setAppleEvents] = useState([]);
 
     useEffect(() => {
-        if (viewMode !== 'calendar') return;
+        // 同步只在 action 视图触发（日/周/月都属于 action）
+        if (viewMode !== 'action') return;
 
         const todayStr = new Date().toISOString().split('T')[0];
         let isMounted = true;
 
         const doSync = async () => {
             try {
-                // 1. 检查权限（不主动弹窗，首次由按钮触发）
+                // 0. 检查用户偏好（AsyncStorage）
+                const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+                const [calPref, remPref] = await Promise.all([
+                    AsyncStorage.getItem('apple_sync_calendar'),
+                    AsyncStorage.getItem('apple_sync_reminders'),
+                ]);
+                const wantCalendar = calPref === 'true';
+                const wantReminders = remPref === 'true';
+
+                if (!wantCalendar && !wantReminders) return; // 用户未开启任何同步
+
+                // 1. 检查权限（不主动弹窗，首次由设置页触发）
                 const perms = await checkPermissions();
 
-                // 2. 如果有日历权限 → 读取 Apple 日历事件展示在时间轴上
-                if (perms.calendar) {
+                // 2. 如果有日历权限且用户开启 → 读取 Apple 日历事件展示在时间轴上
+                if (wantCalendar && perms.calendar) {
                     const events = await fetchAppleCalendarEvents(todayStr);
                     if (isMounted) setAppleEvents(events);
                 }
 
-                // 3. 如果有权限 → 批量同步行动到 Apple
-                if (perms.calendar || perms.reminders) {
+                // 3. 按用户偏好 + 权限 批量同步
+                if ((wantCalendar && perms.calendar) || (wantReminders && perms.reminders)) {
                     await batchSyncActions(unifiedActions, todayStr, {
-                        syncCalendar: perms.calendar,
-                        syncReminders: perms.reminders,
+                        syncCalendar: wantCalendar && perms.calendar,
+                        syncReminders: wantReminders && perms.reminders,
                     });
                 }
             } catch (e) {

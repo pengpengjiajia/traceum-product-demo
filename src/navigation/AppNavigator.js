@@ -17,12 +17,15 @@ import { BlurView } from 'expo-blur';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useTheme } from '@shared/context/ThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TabBarVisibilityProvider, useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 
 // Tab 页面（3 个主 Tab）
 import HomeScreen from '@features/Home/screens/HomeScreen';
 import ThoughtsScreen from '@features/Thought/screens/ThoughtsScreen';
 import ScheduleScreen from '@features/Schedule/screens/ScheduleScreen';
 import ProfileScreen from '@features/Profile/screens/ProfileScreen';
+import PlanPanoramaScreen from '@features/Schedule/screens/PlanPanoramaScreen';
+import EnergyArcDetailScreen from '@features/Schedule/screens/EnergyArcDetailScreen';
 
 // Feature 路由配置
 import { museumRoutes } from '@features/Museum/routes';
@@ -58,9 +61,15 @@ const TAB_CONFIG = {
 const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
     const insets = useSafeAreaInsets();
     const bottomOffset = insets.bottom > 0 ? insets.bottom - 16 : 6;
+    const tabBarVis = useTabBarVisibility();
+    const translateY = tabBarVis?.hideAnim?.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 100],
+        extrapolate: 'clamp',
+    }) || 0;
 
     return (
-        <View style={{ height: 0, overflow: 'visible' }}>
+        <Animated.View style={{ height: 0, overflow: 'visible', transform: [{ translateY }] }}>
             <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
                 <View style={capsuleStyles.capsule}>
                     <BlurView
@@ -106,7 +115,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                     </View>
                 </View>
             </View>
-        </View>
+        </Animated.View>
     );
 };
 
@@ -131,6 +140,23 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
             style={capsuleStyles.tabItem}
         >
             <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
+                {/* 弥散发光底座背景 (Neon Glow effect beneath the icon) */}
+                {isFocused && (
+                    <View style={[
+                        StyleSheet.absoluteFillObject,
+                        {
+                            backgroundColor: color,
+                            borderRadius: 20,
+                            top: 2, bottom: 2, left: 2, right: 2,
+                            opacity: 0.15,
+                            shadowColor: color,
+                            shadowOffset: { width: 0, height: 0 },
+                            shadowOpacity: 0.6,
+                            shadowRadius: 12,
+                        }
+                    ]} />
+                )}
+
                 <Ionicons
                     name={iconName}
                     size={26}
@@ -257,46 +283,74 @@ export default function AppNavigator() {
              * 注意：此 App 不使用 state persistence（状态持久化），
              * 所以 onSave 函数不可序列化这件事不会造成任何实际问题。
              */}
-            <NavigationContainer
-                onStateChange={() => { }}
-            >
-                <Stack.Navigator
-                    initialRouteName="Main"
-                    screenOptions={{
-                        headerTintColor: '#4A4A4A',
-                        headerBackTitleVisible: false,
-                    }}
+            <TabBarVisibilityProvider>
+                <NavigationContainer
+                    onStateChange={() => { }}
                 >
-                    {/* 主界面 (包含底部导航的 Tab 页) */}
-                    <Stack.Screen
-                        name="Main"
-                        component={MainTabs}
-                        options={{ headerShown: false }}
-                    />
-
-                    {/* 设置/我的页面（从仓库右上角 ⚙️ 进入） */}
-                    <Stack.Screen
-                        name="Profile"
-                        component={ProfileScreen}
-                        options={{
-                            title: '设置',
-                            headerShown: true,
-                            headerShadowVisible: false,
-                            headerStyle: { backgroundColor: '#F2F2F7' },
+                    <Stack.Navigator
+                        initialRouteName="Main"
+                        screenOptions={{
+                            headerTintColor: '#4A4A4A',
+                            headerBackTitleVisible: false,
                         }}
-                    />
-
-                    {/* Feature 注入页面 */}
-                    {featureRoutes.map(route => (
+                    >
+                        {/* 主界面 (包含底部导航的 Tab 页) */}
                         <Stack.Screen
-                            key={route.name}
-                            name={route.name}
-                            component={route.component}
-                            options={route.options}
+                            name="Main"
+                            component={MainTabs}
+                            options={{ headerShown: false }}
                         />
-                    ))}
-                </Stack.Navigator>
-            </NavigationContainer>
+
+                        {/* 设置/我的页面（从仓库右上角 ⚙️ 进入） */}
+                        <Stack.Screen
+                            name="Profile"
+                            component={ProfileScreen}
+                            options={{
+                                title: '设置',
+                                headerShown: true,
+                                headerShadowVisible: false,
+                                headerStyle: { backgroundColor: '#F2F2F7' },
+                            }}
+                        />
+
+                        {/* 规划全景二级页面 */}
+                        <Stack.Screen
+                            name="PlanPanorama"
+                            component={PlanPanoramaScreen}
+                            options={{
+                                title: '规划全景',
+                                headerShown: true,
+                                headerShadowVisible: false,
+                                headerStyle: { backgroundColor: '#F2F2F7' },
+                                headerBackTitle: '返回',
+                            }}
+                        />
+
+                        {/* 能量弧线详情 */}
+                        <Stack.Screen
+                            name="EnergyArcDetail"
+                            component={EnergyArcDetailScreen}
+                            options={{
+                                title: '能量弧线',
+                                headerShown: true,
+                                headerShadowVisible: false,
+                                headerStyle: { backgroundColor: '#F2F2F7' },
+                                headerBackTitle: '返回',
+                            }}
+                        />
+
+                        {/* Feature 注入页面 */}
+                        {featureRoutes.map(route => (
+                            <Stack.Screen
+                                key={route.name}
+                                name={route.name}
+                                component={route.component}
+                                options={route.options}
+                            />
+                        ))}
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </TabBarVisibilityProvider>
         </GestureHandlerRootView>
     );
 }

@@ -18,7 +18,7 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
  * - 外部传入 nodes/links 数据（通过 injectedJavaScript）
  * - 节点点击通过 postMessage 回传给 React Native
  */
-const GraphView = ({ nodes = [], links = [], onNodePress }) => {
+const GraphView = ({ nodes = [], links = [], onNodePress, transparentBg = false }) => {
     const { theme } = useTheme();
     const webviewRef = useRef(null);
 
@@ -39,7 +39,7 @@ const GraphView = ({ nodes = [], links = [], onNodePress }) => {
     }, [nodes, links]);
 
     const isDark = theme.dark;
-    const bgColor = isDark ? '#1C1C1E' : '#F5F5F7';
+    const bgColor = transparentBg ? 'transparent' : (isDark ? '#1C1C1E' : '#F5F5F7');
 
     // 构建完整的 HTML 页面（包含 d3-force + Canvas 渲染 + 手势处理）
     const htmlContent = useMemo(() => `
@@ -565,7 +565,7 @@ if (window.__GRAPH_DATA__) {
 </script>
 </body>
 </html>
-    `, [isDark, bgColor]);
+    `, [isDark, bgColor, transparentBg]);
 
     // 当 graphDataJson 变化时，注入到 WebView
     useEffect(() => {

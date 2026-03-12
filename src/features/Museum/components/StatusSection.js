@@ -33,10 +33,10 @@ export default function StatusSection({
                 </Text>
                 {isBasicInfoEditing && (
                     <TouchableOpacity
-                        onPress={handleDelete}
+                        onPress={() => setStatus(null)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
-                        <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
+                        <Ionicons name="close-circle-outline" size={20} color="#8E8E93" />
                     </TouchableOpacity>
                 )}
             </View>

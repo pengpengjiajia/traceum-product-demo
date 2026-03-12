@@ -16,116 +16,138 @@ export const COLORS = {
 };
 
 // ==================== Markdown 渲染样式 ====================
-// 这些样式控制 Markdown 预览模式下各元素的外观
+// 精致的阅读体验：温暖色调 + 层次分明的排版
 const markdownStyles = StyleSheet.create({
   body: {
     fontSize: 16,
-    lineHeight: 26,
-    color: "#4A4A4A",
+    lineHeight: 28,
+    color: "#3C3C43",
+    letterSpacing: 0.2,
   },
+  // ── 标题 ──
   heading1: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "800",
     color: "#1C1C1E",
-    marginTop: 16,
-    marginBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E5EA",
-    paddingBottom: 8,
+    marginTop: 24,
+    marginBottom: 10,
+    letterSpacing: -0.5,
   },
   heading2: {
     fontSize: 22,
     fontWeight: "700",
     color: "#1C1C1E",
-    marginTop: 14,
-    marginBottom: 6,
+    marginTop: 20,
+    marginBottom: 8,
+    letterSpacing: -0.3,
   },
   heading3: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#333",
-    marginTop: 12,
-    marginBottom: 4,
+    color: "#2C2C2E",
+    marginTop: 16,
+    marginBottom: 6,
+    letterSpacing: -0.1,
   },
+  // ── 行内样式 ──
   strong: {
     fontWeight: "700",
     color: "#1C1C1E",
   },
   em: {
     fontStyle: "italic",
-    color: "#555",
+    color: "#48484A",
   },
   s: {
     textDecorationLine: "line-through",
-    color: "#999",
+    color: "#AEAEB2",
   },
+  // ── 引用 ──
   blockquote: {
-    backgroundColor: "#F7F5F2",
+    backgroundColor: "#FAF8F5",
     borderLeftWidth: 4,
-    borderLeftColor: "#D9C8B0",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginVertical: 8,
-    borderRadius: 4,
+    borderLeftColor: "#C8B89A",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginVertical: 12,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#EDE8E0",
   },
+  // ── 代码 ──
   code_inline: {
-    backgroundColor: "#F0F0F5",
-    color: "#D63384",
+    backgroundColor: "#F2EFF8",
+    color: "#7C3AED",
     fontSize: 14,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E4DFF2",
   },
   code_block: {
-    backgroundColor: "#F5F5F5",
-    padding: 12,
-    borderRadius: 8,
+    backgroundColor: "#1E1E2E",
+    padding: 16,
+    borderRadius: 12,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     fontSize: 13,
-    lineHeight: 20,
-    marginVertical: 8,
+    lineHeight: 21,
+    color: "#CDD6F4",
+    marginVertical: 12,
   },
   fence: {
-    backgroundColor: "#F5F5F5",
-    padding: 12,
-    borderRadius: 8,
+    backgroundColor: "#1E1E2E",
+    padding: 16,
+    borderRadius: 12,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     fontSize: 13,
-    lineHeight: 20,
-    marginVertical: 8,
+    lineHeight: 21,
+    color: "#CDD6F4",
+    marginVertical: 12,
   },
+  // ── 列表 ──
   list_item: {
     flexDirection: "row",
-    marginVertical: 3,
+    marginVertical: 4,
     alignItems: "flex-start",
   },
   bullet_list: {
-    marginVertical: 4,
+    marginVertical: 6,
   },
   bullet_list_icon: {
     fontSize: 16,
-    lineHeight: 26,
-    marginRight: 8,
-    color: "#4A4A4A",
+    lineHeight: 28,
+    marginRight: 10,
+    color: "#C8B89A",
+    fontWeight: "700",
   },
   ordered_list: {
-    marginVertical: 4,
+    marginVertical: 6,
   },
   ordered_list_icon: {
-    fontSize: 16,
-    lineHeight: 26,
-    marginRight: 8,
-    color: "#4A4A4A",
+    fontSize: 15,
+    lineHeight: 28,
+    marginRight: 10,
+    color: "#9AADBC",
+    fontWeight: "600",
   },
+  // ── 分割线 ──
   hr: {
-    backgroundColor: "#E5E5EA",
-    height: 1,
-    marginVertical: 16,
+    backgroundColor: "#E8E0D6",
+    height: 1.5,
+    marginVertical: 20,
+    borderRadius: 1,
   },
+  // ── 链接 ──
   link: {
     color: "#007AFF",
-    textDecorationLine: "underline",
+    textDecorationLine: "none",
+    fontWeight: "500",
+  },
+  // ── 段落 ──
+  paragraph: {
+    marginVertical: 6,
   },
 });
 
@@ -136,14 +158,16 @@ const styles = StyleSheet.create({
   },
   editorContainer: {
     marginTop: 10,
-    minHeight: 200, // Ensure there is always tap space
-    paddingBottom: 40,
+    minHeight: 80,
+    paddingBottom: 16,
+    width: '100%',
   },
   editorInput: {
-    fontSize: 16,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 24,
     color: "#4A4A4A",
-    minHeight: 120, // To give a comfortable initial area
+    minHeight: 60,
+    width: '100%',
   },
   addBlockArea: {
     minHeight: 80,
@@ -566,6 +590,68 @@ const styles = StyleSheet.create({
     color: "#BBB",
     marginTop: 8,
   },
+
+  // ── Extracted inline styles ──
+
+  // Layout
+  flex1: { flex: 1 },
+  scrollPadBottom: { paddingBottom: 20 },
+  heightSpacer40: { height: 40 },
+  minHeight120: { minHeight: 120 },
+  suggestionsScroll: { maxHeight: 180 },
+  toolbarCreateRow: { flexDirection: 'row', flex: 1 },
+  toolBarSpacer: { flex: 1 },
+  deleteBtn: { padding: 8 },
+
+  // Color label
+  colorLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingVertical: 6 },
+  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
+  colorLabelDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
+  colorLabelText: { fontSize: 13, fontWeight: '500' },
+  colorLabelChevron: { marginLeft: 4 },
+  colorToolDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#FFF' },
+
+  // Backlink icon
+  backlinkIcon: { marginRight: 8 },
+
+  // Planted plans
+  plantedContainer: { marginHorizontal: 16, marginTop: 16, padding: 12, backgroundColor: '#F0FFF4', borderRadius: 10 },
+  plantedHeader: { fontSize: 14, fontWeight: '600', color: '#2E7D32', marginBottom: 8 },
+  plantedItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
+  plantedText: { fontSize: 13, color: '#4A4A4A' },
+
+  // Color picker modal
+  cpOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  cpSheet: { backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 },
+  cpTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E', marginBottom: 16, textAlign: 'center' },
+  cpSectionLabel: { fontSize: 13, color: '#999', marginBottom: 10 },
+  cpTagGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  cpTag: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
+  cpTagInactive: { backgroundColor: '#F5F5F5' },
+  cpTagDot: { width: 14, height: 14, borderRadius: 7, marginRight: 6 },
+  cpTagText: { fontSize: 13, color: '#4A4A4A' },
+  cpAddBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' },
+  cpAddText: { fontSize: 13, color: '#999', marginLeft: 2 },
+  cpPaletteGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  cpPaletteSwatch: { width: 32, height: 32, borderRadius: 16 },
+  cpCustomRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  cpCustomDot: { width: 24, height: 24, borderRadius: 12, marginRight: 10 },
+  cpCustomInput: { flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' },
+  cpCustomSaveBtn: { marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  cpCustomSaveText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
+  cpClearBtn: { paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10, marginBottom: 8 },
+  cpClearText: { fontSize: 15, color: '#FF3B30' },
+  cpCancelBtn: { paddingVertical: 12, alignItems: 'center' },
+  cpCancelText: { fontSize: 15, color: '#999' },
+
+  // Plant menu modal
+  pmTitle: { fontSize: 17, fontWeight: '700', color: '#2E7D32', marginBottom: 16, textAlign: 'center' },
+  pmRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: '#EEE' },
+  pmRowLast: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  pmLabel: { fontSize: 16, color: '#4A4A4A', marginLeft: 12 },
+  pmHint: { fontSize: 13, color: '#999', marginLeft: 'auto' },
+  pmCancelBtn: { marginTop: 12, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10 },
+  pmCancelText: { fontSize: 16, color: '#999' },
 });
 
 export default styles;

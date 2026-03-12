@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, Image, StyleSheet } from 'react-native';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '../ui/Bounceable';
 
 // Memoized Helper for parsing mentions
 const DiaryContent = React.memo(({ content, mentions, onMentionClick, colors }) => {
@@ -101,13 +102,13 @@ const DiaryItem = React.memo(({
 
             {/* Right: Card */}
             <View style={styles.cardContainer}>
-                <TouchableOpacity
-                    activeOpacity={0.9}
+                <Bounceable
                     onPress={() => {
                         if (isExpanded) onCollapse();
                         onEdit(item);
                     }}
-                    style={styles.card}
+                    scaleTo={0.97}
+                    contentStyle={styles.card}
                 >
                     {/* Header Row: Title/Content + Menu Button */}
                     <View style={styles.cardHeader}>
@@ -125,30 +126,25 @@ const DiaryItem = React.memo(({
                                 colors={COLORS}
                             />
                         </View>
-                        <TouchableOpacity
-                            style={styles.moreBtn}
-                            onPress={(e) => {
-                                e.stopPropagation();
-                                onAction(item);
-                            }}
+                        <Bounceable
+                            onPress={() => onAction(item)}
+                            scaleTo={0.88}
+                            contentStyle={styles.moreBtn}
                         >
                             <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.secondaryText} />
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
 
                     {item.images && Array.isArray(item.images) && item.images.length > 0 && (
                         <View style={styles.diaryImagesGrid}>
                             {item.images.map((imgUri, idx) => (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={idx}
-                                    onPress={(e) => {
-                                        e.stopPropagation();
-                                        onImagePress(imgUri);
-                                    }}
-                                    activeOpacity={0.9}
+                                    onPress={() => onImagePress(imgUri)}
+                                    scaleTo={0.94}
                                 >
                                     <Image source={{ uri: imgUri }} style={styles.diaryImage} />
-                                </TouchableOpacity>
+                                </Bounceable>
                             ))}
                         </View>
                     )}
@@ -157,17 +153,15 @@ const DiaryItem = React.memo(({
                         <View style={styles.mentionImages}>
                             {item.mentions.map(m => (
                                 m.item_image ? (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         key={m.item_id}
-                                        style={styles.mentionThumbContainer}
-                                        onPress={(e) => {
-                                            e.stopPropagation();
-                                            onMentionClick(m.item_title, item.mentions);
-                                        }}
+                                        onPress={() => onMentionClick(m.item_title, item.mentions)}
+                                        scaleTo={0.94}
+                                        contentStyle={styles.mentionThumbContainer}
                                     >
                                         <Image source={{ uri: m.item_image }} style={styles.miniThumb} />
                                         <Text style={styles.miniThumbText} numberOfLines={1}>{m.item_title}</Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 ) : null
                             ))}
                         </View>
@@ -178,34 +172,34 @@ const DiaryItem = React.memo(({
                         {new Date(item.created_at).getHours().toString().padStart(2, '0')}:
                         {new Date(item.created_at).getMinutes().toString().padStart(2, '0')}
                     </Text>
-                </TouchableOpacity>
+                </Bounceable>
 
                 {/* Dropdown Menu */}
                 {isExpanded && (
                     <View style={[styles.dropdownMenu, SHADOW]}>
-                        <TouchableOpacity
-                            onPress={(e) => {
-                                e.stopPropagation();
+                        <Bounceable
+                            onPress={() => {
                                 onCollapse();
                                 onEdit(item);
                             }}
-                            style={styles.dropdownItem}
+                            scaleTo={0.97}
+                            contentStyle={styles.dropdownItem}
                         >
                             <Ionicons name="create-outline" size={18} color={COLORS.primaryText} />
                             <Text style={[styles.dropdownText, { color: COLORS.primaryText }]}>编辑</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
 
-                        <TouchableOpacity
-                            onPress={(e) => {
-                                e.stopPropagation();
+                        <Bounceable
+                            onPress={() => {
                                 onCollapse();
                                 onDelete(item.id);
                             }}
-                            style={styles.dropdownItem}
+                            scaleTo={0.97}
+                            contentStyle={styles.dropdownItem}
                         >
                             <Ionicons name="trash-outline" size={18} color={COLORS.delete} />
                             <Text style={[styles.dropdownText, { color: COLORS.delete }]}>删除</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
                 )}
             </View>

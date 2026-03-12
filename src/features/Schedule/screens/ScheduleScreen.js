@@ -6,31 +6,20 @@ import {
   TouchableOpacity,
   StatusBar,
   Image,
-  FlatList,
-  TextInput,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   Modal,
   Alert,
   Dimensions,
-  PanResponder,
   Animated,
-  Easing,
   Keyboard,
   InteractionManager,
-
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  PinchGestureHandler,
   State,
-  Swipeable,
-  ScrollView as GHScrollView,
-  RectButton,
 } from "react-native-gesture-handler";
-import SearchOverlay from "@shared/components/ui/SearchOverlay";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
 import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
@@ -45,8 +34,6 @@ import {
   updateThought,
   deleteThought,
   getThought,
-  getNodes,
-  getLinks,
   getOrCreateNode,
   createLink,
   deleteLink,
@@ -80,27 +67,17 @@ import {
   syncMentionLinks,
   updatePlanSchedule,
 } from "@shared/database";
-import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
 import ActionDetailModal from "../components/ActionDetailModal";
 import ActionCalendarOverlay from "../components/ActionCalendarOverlay";
 import ScheduleModals from "../components/ScheduleModals";
-import VisionDetailModal from "../components/VisionDetailModal";
-import PlanDetailModal from "../components/PlanDetailModal";
-import ProjectDetailModal from "../components/ProjectDetailModal";
 import DiaryItem from "@shared/components/shared/DiaryItem";
-import TaskItem from "@shared/components/shared/TaskItem";
-import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
-import MilestoneAddModal from "../components/MilestoneAddModal";
 import ContextPicker from "@shared/components/shared/ContextPicker";
-import TimelineItem from "../components/TimelineItem";
-import MinimalistProjectCard from "../components/MinimalistProjectCard";
 import {
   SOUL_COLORS,
   CUSTOM_PALETTE_OPTIONS,
   getSoulAttribute,
   STATUS_MAP,
 } from "@shared/theme/constants";
-import GraphView from "@shared/components/charts/GraphView";
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
@@ -111,6 +88,7 @@ import ScheduleView from "../ScheduleView";
 import styles, { SHADOW } from './ScheduleScreen.styles';
 import { getProjectHabits } from "@shared/utils/planHelpers";
 import { usePlanActions } from "@shared/hooks/usePlanActions";
+import usePlanCreator from "../hooks/usePlanCreator";
 
 const { width, height } = Dimensions.get("window");
 
@@ -120,7 +98,7 @@ const { width, height } = Dimensions.get("window");
 
 export default function ScheduleScreen({ navigation }) {
   const { theme } = useTheme();
-  const { wallpaper, scheduleWallpaperUri } = useWallpaper();
+  const { wallpaper, scheduleWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
   const insets = useSafeAreaInsets();
 
@@ -222,22 +200,34 @@ export default function ScheduleScreen({ navigation }) {
 
   // Modal State
 
-  const [isPlanModalVisible, setIsPlanModalVisible] = useState(false); // New state for Plan Modal
-  const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] =
-    useState(false); // Unified Create Habit Modal
-  const [createInitialTime, setCreateInitialTime] = useState(null); // 从日历长按传入的预设时间
-  const [planType, setPlanType] = useState("habit"); // 'project', 'habit', 'goal'
-  const [planTitle, setPlanTitle] = useState(""); // Title
-  const [parentPlanId, setParentPlanId] = useState(null); // For linking habit to goal
-  const [targetValue, setTargetValue] = useState(""); // For habit target days
-  const [planColorType, setPlanColorType] = useState("pure"); // 'pure' | 'muddy'
-  const [unitTemplate, setUnitTemplate] = useState(""); // 打卡单位模板（如 "公里"、"分钟"）
-  const [freqType, setFreqType] = useState("daily"); // 'daily', 'weekly', 'interval'
-  const [freqValue, setFreqValue] = useState(""); // "1,3,5" or "2"
-  // Habit Target State
-  const [targetGoalType, setTargetGoalType] = useState("days"); // 'days' | 'date'
-  const [targetDate, setTargetDate] = useState(null);
-  const [upgradeSourceHabit, setUpgradeSourceHabit] = useState(null); // Upgrade Action support
+  // --- Plan Creator Hook (封装创建行动/习惯的全部状态) ---
+  const planCreator = usePlanCreator({ loadPlans, pendingTimersRef });
+  const {
+    isHabitCreateModalVisible, setIsHabitCreateModalVisible,
+    createInitialTime, setCreateInitialTime,
+    parentPlanId, setParentPlanId,
+    upgradeSourceHabit, setUpgradeSourceHabit,
+  } = planCreator;
+
+  // 关闭所有详情弹窗的辅助函数
+  const closeAllDetailModals = useCallback(() => {
+    setIsVisionDetailVisible(false);
+    setIsPlanDetailVisible(false);
+    setSelectedProject(null);
+    setIsHabitDetailVisible(false);
+  }, []);
+
+  const handleOpenHabitCreator = useCallback((parentId = null) => {
+    planCreator.handleOpenHabitCreator(parentId, closeAllDetailModals);
+  }, [planCreator, closeAllDetailModals]);
+
+  const handleCreateAction = useCallback((time) => {
+    planCreator.handleCreateAction(time, closeAllDetailModals);
+  }, [planCreator, closeAllDetailModals]);
+
+  const handleUpgradeHabit = useCallback((oldHabit) => {
+    planCreator.handleUpgradeHabit(oldHabit, () => setSelectedProject(null));
+  }, [planCreator]);
 
   // Timeline Scroll Control
   const [isTimelineScrollEnabled, setIsTimelineScrollEnabled] = useState(true);
@@ -249,8 +239,6 @@ export default function ScheduleScreen({ navigation }) {
   const targetScrollXRef = useRef(null); // Pending scroll target
   const pendingDayWidthRef = useRef(50); // 拖拽中的宽度（避免状态更新导致抖动）
   const isPinchingRef = useRef(false); // 是否正在缩放
-  const [planStartDate, setPlanStartDate] = useState(""); // YYYY-MM-DD
-  const [planEndDate, setPlanEndDate] = useState(""); // YYYY-MM-DD
 
   const [heatmapMode, setHeatmapMode] = useState("year"); // 'week', 'month', 'year'
 
@@ -454,39 +442,7 @@ export default function ScheduleScreen({ navigation }) {
     });
   }, []);
 
-  // Unified Habit Creator Launcher
-  const handleOpenHabitCreator = (parentId = null) => {
-    // Close all potentially open detail modals first
-    setIsVisionDetailVisible(false);
-    setIsPlanDetailVisible(false);
-    setSelectedProject(null);
-    setIsHabitDetailVisible(false);
-
-    // Brief delay to allow Modals to close cleanly
-    const tid = setTimeout(() => {
-      setParentPlanId(parentId);
-      setPlanType("habit");
-      setIsHabitCreateModalVisible(true);
-    }, 300);
-    pendingTimersRef.current.push(tid);
-  };
-
-  const handleUpgradeHabit = (oldHabit) => {
-    // 1. Prepare data
-    setUpgradeSourceHabit(oldHabit);
-
-    // 2. Close current modal (PlanDetailModal)
-    setSelectedProject(null);
-
-    // 3. Open Create Modal after delay
-    const tid = setTimeout(() => {
-      // Fix: Set Parent ID to Old Habit ID (Creating a Chain: Project -> Old -> New)
-      setParentPlanId(oldHabit.id);
-      setPlanType("habit");
-      setIsHabitCreateModalVisible(true);
-    }, 300);
-    pendingTimersRef.current.push(tid);
-  };
+  // handleOpenHabitCreator, handleCreateAction, handleUpgradeHabit → usePlanCreator hook
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码）
   const { handleCreateHabitSubmit } = usePlanActions({
@@ -549,12 +505,15 @@ export default function ScheduleScreen({ navigation }) {
   };
 
   const handleAddStandaloneProject = () => {
-    Alert.prompt("新建项目", "输入项目名称", async (text) => {
-      if (text && text.trim()) {
-        await addProject(null, text.trim(), null); // No Goal, No Stage
-        loadPlans(); // Reload all plans
-      }
-    });
+    // Delay to let any previous Alert dismiss first (iOS drops back-to-back alerts)
+    setTimeout(() => {
+      Alert.prompt("新建项目", "输入项目名称", async (text) => {
+        if (text && text.trim()) {
+          await addProject(null, text.trim(), null); // No Goal, No Stage
+          loadPlans(); // Reload all plans
+        }
+      });
+    }, 500);
   };
 
   // 执行实际的打卡操作（被 ActionDetailModal 回调使用）
@@ -644,30 +603,32 @@ export default function ScheduleScreen({ navigation }) {
 
 
   const handleAddVision = () => {
-    Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
-      if (text && text.trim()) {
-        // Goals are top-level plans (parent_id = null)
-        const newPlan = await insertPlan(
-          "goal",
-          text.trim(),
-          "", // content
-          new Date().toISOString().split("T")[0], // startDate today
-          null, // endDate
-          null, // parentId
-          0, // targetValue
-          "pure", // colorType default
-          null, // unitTemplate
-          null, // freqType
-          null, // freqValue
-        );
-        await loadPlans(); // Reload data
+    // Delay to let any previous Alert dismiss first (iOS drops back-to-back alerts)
+    setTimeout(() => {
+      Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
+        if (text && text.trim()) {
+          const newPlan = await insertPlan(
+            "goal",
+            text.trim(),
+            "", // content
+            new Date().toISOString().split("T")[0], // startDate today
+            null, // endDate
+            null, // parentId
+            0, // targetValue
+            "pure", // colorType default
+            null, // unitTemplate
+            null, // freqType
+            null, // freqValue
+          );
+          await loadPlans();
 
-        if (newPlan) {
-          setSelectedPlan(newPlan);
-          setIsVisionDetailVisible(true);
+          if (newPlan) {
+            setSelectedPlan(newPlan);
+            setIsVisionDetailVisible(true);
+          }
         }
-      }
-    });
+      });
+    }, 500);
   };
 
   // handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail → usePlanNavigation hook
@@ -781,24 +742,7 @@ export default function ScheduleScreen({ navigation }) {
     [diaries, expandedCardId, COLORS, SHADOW],
   );
 
-  // --- 快速创建行动 (Quick Action Creation) ---
-  // 从日历视图长按时触发，time 是 "HH:mm" 格式
-  const handleCreateAction = useCallback((time) => {
-    // 关闭所有可能打开的 Modal
-    setIsVisionDetailVisible(false);
-    setIsPlanDetailVisible(false);
-    setSelectedProject(null);
-    setIsHabitDetailVisible(false);
-
-    // 设置预设时间，然后打开创建 Modal
-    const tid = setTimeout(() => {
-      setCreateInitialTime(time || "09:00");
-      setParentPlanId(null);
-      setPlanType("habit");
-      setIsHabitCreateModalVisible(true);
-    }, 300);
-    pendingTimersRef.current.push(tid);
-  }, []);
+  // handleCreateAction → usePlanCreator hook (line 247)
 
   return (
     <View style={{ flex: 1 }}>
@@ -810,7 +754,7 @@ export default function ScheduleScreen({ navigation }) {
             style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
           />
           <BlurView
-            intensity={60}
+            intensity={glassIntensity}
             tint="light"
             style={StyleSheet.absoluteFill}
           />
@@ -824,7 +768,7 @@ export default function ScheduleScreen({ navigation }) {
             style={StyleSheet.absoluteFill}
           />
           <BlurView
-            intensity={50}
+            intensity={glassIntensity}
             tint="light"
             style={StyleSheet.absoluteFill}
           />

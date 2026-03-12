@@ -41,30 +41,48 @@ const PileSpreadOverlay = ({
         const layouts = [];
 
         // 扇形排布，中心点在堆位置
-        const spreadRadius = 140; // 散开半径
-        const angleStep = displayCount === 1 ? 0 : Math.PI * 0.8 / (displayCount - 1);
-        const startAngle = -Math.PI * 0.4; // 从左上到右下
+        const targetSpreadRadius = 150; // 稍微扩大散开半径，让卡片不要太挤
+        const fanAngleDegrees = 110; // 卡片最左到最右展开的扇形夹角（度）
+        const fanAngleRadians = (fanAngleDegrees * Math.PI) / 180;
+
+        // 当 displayCount 为 1 时不散开，其他情况计算每张卡片的相对角度
+        const startAngle = displayCount === 1 ? 0 : -fanAngleRadians / 2;
+        const angleStep = displayCount === 1 ? 0 : fanAngleRadians / (displayCount - 1);
 
         for (let i = 0; i < displayCount; i++) {
+            // angle 是相对于中间卡片（0度）的夹角
             const angle = displayCount === 1 ? 0 : startAngle + i * angleStep;
-            const tx = cx + Math.sin(angle) * spreadRadius - CARD_W / 2;
-            const ty = cy + Math.cos(angle) * (spreadRadius * 0.6) - CARD_H / 2;
 
-            // 堆叠时每张卡的初始偏移和旋转（模拟堆叠效果）
+            // X、Y 的位移
+            // Math.sin(angle) 提供水平偏移，Math.cos(angle) 提供垂直拱形偏移
+            // 为了让中间高，两边低，拱形的起点和终点与 radius 有关
+            const translateX = Math.sin(angle) * targetSpreadRadius;
+            const translateY = -(Math.cos(angle) * (targetSpreadRadius * 0.45)); // 使用略扁平的椭圆弧线，向上为负
+
+            // 堆叠时的相对偏移和旋转（表现出杂乱感）
             const stackOffsetX = (i - displayCount / 2) * 3;
             const stackOffsetY = -i * 2;
             const stackRotate = ((i % 2 === 0 ? -1 : 1) * (3 + i * 2));
 
+            // 最终自然散开的角度：应该顺着扇形的切线方向（即本身夹角的一定比例）
+            // 例如最右边的卡片（angle为正），应该向右边倾斜
+            const endRotate = angle * (180 / Math.PI) * 0.7; // 乘以0.7避免过度倾斜
+
             layouts.push({
-                // 堆叠态（初始）
-                startX: cx - CARD_W / 2 + stackOffsetX,
-                startY: cy - CARD_H / 2 + stackOffsetY,
+                // 位置统一以中心为基准，使用 transform 移动
+                baseLeft: cx - CARD_W / 2,
+                baseTop: cy - CARD_H / 2,
+
+                // 堆叠态相对基准点的偏移
+                startX: stackOffsetX,
+                startY: stackOffsetY,
                 startRotate: stackRotate,
                 startScale: 0.85 - i * 0.05,
-                // 散开态（目标）
-                endX: tx,
-                endY: ty,
-                endRotate: (i % 2 === 0 ? -1 : 1) * (2 + i),
+
+                // 散开态相对基准点的偏移
+                endX: translateX,
+                endY: translateY,
+                endRotate: endRotate,
                 endScale: 1,
             });
         }
@@ -82,9 +100,9 @@ const PileSpreadOverlay = ({
             // 卡片从堆叠状态散开
             Animated.spring(progress, {
                 toValue: 1,
-                tension: 65,
-                friction: 9,
-                useNativeDriver: false,
+                tension: 50,    // 减弱拉力，更自然
+                friction: 6.5,  // 略微减少摩擦，增加轻微呼吸弹跳
+                useNativeDriver: true, // 因为只动用了 transform，可以开启原生驱动
             }).start(() => {
                 // 散开动画完成 → 短暂停留让用户看到效果 → 触发导航
                 setTimeout(() => {
@@ -99,8 +117,8 @@ const PileSpreadOverlay = ({
 
             Animated.timing(progress, {
                 toValue: 0,
-                duration: 300,
-                useNativeDriver: false,
+                duration: 250,  // 收起时干脆点
+                useNativeDriver: true,
             }).start(() => {
                 onCollapseEnd?.();
             });
@@ -139,7 +157,7 @@ const PileSpreadOverlay = ({
                 },
             ]}>
                 <Text style={styles.titleText}>
-                    {pile?.type === 'book' ? '📖 ' : ''}{pile?.title}
+                    {pile?.type === 'book' ? '📖 ' : ''}{pile?.title || '卡片堆'}
                 </Text>
             </Animated.View>
 
@@ -147,6 +165,17 @@ const PileSpreadOverlay = ({
             {cardLayouts.map((layout, i) => {
                 const item = childItems[i];
                 if (!item) return null;
+
+                // 利用插值加入级联(stagger)差值效果，形成飞牌感
+                // 底层的牌(i越小)越晚出发，越晚完成
+                const delayStart = i * 0.06;
+                const progressRange = [delayStart, Math.min(1, delayStart + 0.7), 1];
+
+                const cardProgress = progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 1],
+                    extrapolate: 'clamp',
+                });
 
                 return (
                     <Animated.View
@@ -156,27 +185,33 @@ const PileSpreadOverlay = ({
                             position: 'absolute',
                             width: CARD_W,
                             height: CARD_H,
-                            left: progress.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [layout.startX, layout.endX],
-                            }),
-                            top: progress.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [layout.startY, layout.endY],
-                            }),
+                            left: layout.baseLeft,
+                            top: layout.baseTop,
                             opacity: progress.interpolate({
                                 inputRange: [0, 0.15, 1],
-                                outputRange: [0.3, 0.8, 1],
+                                outputRange: [0, 0.8, 1], // 从0开始淡入更柔和
                             }),
                             transform: [
                                 {
-                                    scale: progress.interpolate({
+                                    translateX: cardProgress.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: [layout.startX, layout.endX],
+                                    }),
+                                },
+                                {
+                                    translateY: cardProgress.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: [layout.startY, layout.endY],
+                                    }),
+                                },
+                                {
+                                    scale: cardProgress.interpolate({
                                         inputRange: [0, 1],
                                         outputRange: [layout.startScale, layout.endScale],
                                     }),
                                 },
                                 {
-                                    rotate: progress.interpolate({
+                                    rotate: cardProgress.interpolate({
                                         inputRange: [0, 1],
                                         outputRange: [`${layout.startRotate}deg`, `${layout.endRotate}deg`],
                                     }),

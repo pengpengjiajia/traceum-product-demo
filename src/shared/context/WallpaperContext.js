@@ -5,6 +5,7 @@ const STORAGE_KEY = 'user_wallpaper_id';
 const SCHEDULE_WALLPAPER_KEY = 'schedule_wallpaper_uri';
 const WAREHOUSE_WALLPAPER_KEY = 'warehouse_wallpaper_uri';
 const THOUGHTS_WALLPAPER_KEY = 'thoughts_wallpaper_uri';
+const GRAPH_WALLPAPER_KEY = 'graph_wallpaper_uri';
 
 // 预设壁纸列表（背景色）
 export const WALLPAPERS = [
@@ -17,7 +18,7 @@ export const WALLPAPERS = [
     { id: 'dark_charcoal', name: '深邃', colors: ['#1C1C1E', '#2C2C2E', '#3A3A3C'] },
 ];
 
-const WallpaperContext = createContext(null);
+export const WallpaperContext = createContext(null);
 
 // 通用壁纸 state 工厂
 function usePageWallpaper(storageKey) {
@@ -51,6 +52,7 @@ export function WallpaperProvider({ children }) {
     const schedule = usePageWallpaper(SCHEDULE_WALLPAPER_KEY);
     const warehouse = usePageWallpaper(WAREHOUSE_WALLPAPER_KEY);
     const thoughts = usePageWallpaper(THOUGHTS_WALLPAPER_KEY);
+    const graph = usePageWallpaper(GRAPH_WALLPAPER_KEY);
 
     useEffect(() => {
         (async () => {
@@ -67,6 +69,7 @@ export function WallpaperProvider({ children }) {
             schedule.load();
             warehouse.load();
             thoughts.load();
+            graph.load();
         })();
     }, []);
 
@@ -89,6 +92,7 @@ export function WallpaperProvider({ children }) {
             scheduleWallpaperUri: schedule.uri, setScheduleWallpaper: schedule.set, clearScheduleWallpaper: schedule.clear,
             warehouseWallpaperUri: warehouse.uri, setWarehouseWallpaper: warehouse.set, clearWarehouseWallpaper: warehouse.clear,
             thoughtsWallpaperUri: thoughts.uri, setThoughtsWallpaper: thoughts.set, clearThoughtsWallpaper: thoughts.clear,
+            graphWallpaperUri: graph.uri, setGraphWallpaper: graph.set, clearGraphWallpaper: graph.clear,
         }}>
             {children}
         </WallpaperContext.Provider>

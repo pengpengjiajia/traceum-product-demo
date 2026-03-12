@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
 import { Ionicons } from '@expo/vector-icons';
 import { getStagesByGoal } from '@shared/database';
 
@@ -36,9 +37,10 @@ const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
     const progress = total > 0 ? (completed / total) : 0;
 
     return (
-        <TouchableOpacity
+        <Bounceable
             onPress={onPress}
-            style={{
+            scaleTo={0.97}
+            contentStyle={{
                 backgroundColor: COLORS.card,
                 borderRadius: 16,
                 padding: 16,
@@ -97,7 +99,7 @@ const MinimalistProjectCard = ({ item, onPress, theme, COLORS }) => {
             <View style={{ height: 4, backgroundColor: COLORS.line, borderRadius: 2, marginTop: 14, overflow: 'hidden' }}>
                 <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: item.color || COLORS.accent }} />
             </View>
-        </TouchableOpacity>
+        </Bounceable>
     );
 };
 

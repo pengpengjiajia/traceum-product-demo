@@ -125,6 +125,7 @@ export default function MuseumView({ isVisible }) {
                     decelerationRate="fast"
                     contentContainerStyle={styles.listContent}
                     showsHorizontalScrollIndicator={false}
+                    initialNumToRender={3}
                 />
             )}
         </View>

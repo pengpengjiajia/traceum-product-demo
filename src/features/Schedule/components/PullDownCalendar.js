@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import ActionCalendarView from './ActionCalendarView';
 import ActionWeekView from './ActionWeekView';
-import ActionMonthView from './ActionMonthView';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 

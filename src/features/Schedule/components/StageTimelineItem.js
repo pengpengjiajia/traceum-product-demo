@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const StageTimelineItem = memo(({
     stage,
@@ -44,7 +45,7 @@ const StageTimelineItem = memo(({
                         )}
                     </View>
 
-                    <TouchableOpacity
+                    <Bounceable
                         style={styles.moreBtn}
                         onPress={(e) => {
                             e.stopPropagation();
@@ -61,17 +62,17 @@ const StageTimelineItem = memo(({
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
                         <Ionicons name="ellipsis-horizontal" size={18} color="#C7C7CC" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
 
                 {/* Content Section */}
                 <View style={styles.stageExpandedContent}>
 
                     {/* Thinking & Planning Section - Tactical Style */}
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={() => onEdit && onEdit(stage)}
-                        style={styles.thoughtsContainer}
-                        activeOpacity={0.8}
+                        scaleTo={0.97}
+                        contentStyle={styles.thoughtsContainer}
                     >
                         <View style={styles.thoughtsHeader}>
                             <Ionicons name="map-outline" size={14} color="#718096" style={{ marginRight: 6 }} />
@@ -81,7 +82,7 @@ const StageTimelineItem = memo(({
                         <Text style={stage.description ? styles.thoughtsContent : styles.thoughtsPlaceholder} numberOfLines={3}>
                             {stage.description || '点击规划本阶段的关键策略...'}
                         </Text>
-                    </TouchableOpacity>
+                    </Bounceable>
 
                     {/* Associated Projects List */}
                     <View style={styles.projectListContainer}>
@@ -90,10 +91,11 @@ const StageTimelineItem = memo(({
                             const progress = stats.total > 0 ? (stats.completed / stats.total) : 0;
 
                             return (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={proj.id}
-                                    style={styles.projectRow}
                                     onPress={() => onProjectPress && onProjectPress(proj)}
+                                    scaleTo={0.97}
+                                    contentStyle={styles.projectRow}
                                 >
                                     <View style={[styles.iconBox, { backgroundColor: theme.bg }]}>
                                         <Ionicons name="folder-open" size={16} color={theme.color} />
@@ -111,18 +113,19 @@ const StageTimelineItem = memo(({
                                     </View>
 
                                     <Ionicons name="chevron-forward" size={14} color="#C7C7CC" />
-                                </TouchableOpacity>
+                                </Bounceable>
                             );
                         })}
 
                         {/* Add Project Button (Footer Style) */}
-                        <TouchableOpacity
-                            style={styles.addProjectRow}
+                        <Bounceable
                             onPress={() => onAddProject && onAddProject(stage)}
+                            scaleTo={0.95}
+                            contentStyle={styles.addProjectRow}
                         >
                             <Ionicons name="add" size={16} color={theme.color} />
                             <Text style={[styles.addProjectText, { color: theme.color }]}>关联新项目</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
                 </View>
             </View>

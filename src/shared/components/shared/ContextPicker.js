@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import * as SQLite from 'expo-sqlite';
 
 const { width, height } = Dimensions.get('window');
@@ -141,196 +140,133 @@ const ContextPicker = ({
     return (
         <Modal
             visible={visible}
-            transparent
-            animationType="fade"
+            animationType="slide"
             onRequestClose={onClose}
+            presentationStyle="pageSheet"
         >
-            <TouchableOpacity
-                style={styles.overlay}
-                activeOpacity={1}
-                onPress={onClose}
-            >
-                <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-                <View style={styles.container}>
-                    <View style={styles.header}>
-                        <Text style={styles.title}>{mode === 'item' ? '关联实体' : '选择关联目标/项目'}</Text>
-                        <TouchableOpacity onPress={onClose}>
-                            <Ionicons name="close" size={24} color="#666" />
-                        </TouchableOpacity>
-                    </View>
+            <View style={styles.container}>
+                <View style={styles.header}>
+                    <Text style={styles.title}>{mode === 'item' ? '关联实体' : '选择关联目标/项目'}</Text>
+                    <TouchableOpacity onPress={onClose}>
+                        <Ionicons name="close" size={24} color="#666" />
+                    </TouchableOpacity>
+                </View>
 
-                    <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-                        {/* 1. Global / None Option */}
-                        <TouchableOpacity
-                            style={styles.itemRow}
-                            onPress={() => onSelect(null) || onClose()}
-                        >
-                            <View style={[styles.iconBox, { backgroundColor: '#EEE' }]}>
-                                <Ionicons name="apps-outline" size={18} color="#666" />
-                            </View>
-                            <Text style={styles.itemTitle}>无关联 (Inbox)</Text>
-                            {selectedId === null && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                        </TouchableOpacity>
+                <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+                    {/* 1. Global / None Option */}
+                    <TouchableOpacity
+                        style={styles.itemRow}
+                        onPress={() => onSelect(null) || onClose()}
+                    >
+                        <View style={[styles.iconBox, { backgroundColor: '#EEE' }]}>
+                            <Ionicons name="apps-outline" size={18} color="#666" />
+                        </View>
+                        <Text style={styles.itemTitle}>无关联 (Inbox)</Text>
+                        {selectedId === null && <Ionicons name="checkmark" size={20} color="#007AFF" />}
+                    </TouchableOpacity>
 
-                        <View style={styles.divider} />
+                    <View style={styles.divider} />
 
-                        {/* 2. Content based on Mode */}
-                        {mode === 'context' ? (
-                            <>
-                                {/* Visions -> Stages -> Projects */}
-                                {visions.map(vision => {
-                                    const visionStages = getStagesForVision(vision.id);
-                                    const directProjects = getDirectProjectsForVision(vision.id);
-                                    const isVisionSelected = selectedId === vision.id;
+                    {/* 2. Content based on Mode */}
+                    {mode === 'context' ? (
+                        <>
+                            {/* Visions -> Stages -> Projects */}
+                            {visions.map(vision => {
+                                const visionStages = getStagesForVision(vision.id);
+                                const directProjects = getDirectProjectsForVision(vision.id);
+                                const isVisionSelected = selectedId === vision.id;
 
-                                    return (
-                                        <View key={vision.id} style={styles.visionGroup}>
-                                            <TouchableOpacity
-                                                style={[styles.itemRow, styles.visionRow, { opacity: targetType === 'project' ? 1 : 0.6 }]}
-                                                onPress={() => handleSelect(vision, 'vision')}
-                                                disabled={targetType === 'action'}
-                                            >
-                                                <View style={[styles.iconBox, { backgroundColor: '#FFD700' }]}>
-                                                    <Ionicons name="star" size={16} color="#FFF" />
-                                                </View>
-                                                <Text style={styles.visionTitle}>{vision.title}</Text>
-                                                {isVisionSelected && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                                            </TouchableOpacity>
+                                return (
+                                    <View key={vision.id} style={styles.visionGroup}>
+                                        <TouchableOpacity
+                                            style={[styles.itemRow, styles.visionRow, { opacity: targetType === 'project' ? 1 : 0.6 }]}
+                                            onPress={() => handleSelect(vision, 'vision')}
+                                            disabled={targetType === 'action'}
+                                        >
+                                            <View style={[styles.iconBox, { backgroundColor: '#FFD700' }]}>
+                                                <Ionicons name="star" size={16} color="#FFF" />
+                                            </View>
+                                            <Text style={styles.visionTitle}>{vision.title}</Text>
+                                            {isVisionSelected && <Ionicons name="checkmark" size={20} color="#007AFF" />}
+                                        </TouchableOpacity>
 
-                                            {visionStages.map(stage => {
-                                                const stageProjects = getProjectsForStage(stage.id);
-                                                // 隐藏没有项目的阶段，除非是为项目选择父级
-                                                if (stageProjects.length === 0 && targetType === 'action') return null;
-                                                const isStageSelected = selectedId === stage.id;
+                                        {visionStages.map(stage => {
+                                            const stageProjects = getProjectsForStage(stage.id);
+                                            // 隐藏没有项目的阶段，除非是为项目选择父级
+                                            if (stageProjects.length === 0 && targetType === 'action') return null;
+                                            const isStageSelected = selectedId === stage.id;
 
-                                                const StageRowContent = (
-                                                    <View style={[styles.itemRow, { paddingVertical: 6, opacity: targetType === 'project' ? 1 : 0.7 }]}>
-                                                        <View style={styles.connector} />
-                                                        <View style={[styles.iconBox, { backgroundColor: '#4CD964', width: 20, height: 20, borderRadius: 6 }]}>
-                                                            <Ionicons name="flag" size={12} color="#FFF" />
-                                                        </View>
-                                                        <Text style={{ fontSize: 13, color: '#666', fontWeight: '600' }}>{stage.title}</Text>
-                                                        {isStageSelected && targetType === 'project' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                            const StageRowContent = (
+                                                <View style={[styles.itemRow, { paddingVertical: 6, opacity: targetType === 'project' ? 1 : 0.7 }]}>
+                                                    <View style={styles.connector} />
+                                                    <View style={[styles.iconBox, { backgroundColor: '#4CD964', width: 20, height: 20, borderRadius: 6 }]}>
+                                                        <Ionicons name="flag" size={12} color="#FFF" />
                                                     </View>
-                                                );
+                                                    <Text style={{ fontSize: 13, color: '#666', fontWeight: '600' }}>{stage.title}</Text>
+                                                    {isStageSelected && targetType === 'project' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                                </View>
+                                            );
 
-                                                return (
-                                                    <View key={stage.id} style={{ paddingLeft: 10 }}>
-                                                        {targetType === 'project' ? (
-                                                            <TouchableOpacity onPress={() => handleSelect(stage, 'stage')}>
-                                                                {StageRowContent}
+                                            return (
+                                                <View key={stage.id} style={{ paddingLeft: 10 }}>
+                                                    {targetType === 'project' ? (
+                                                        <TouchableOpacity onPress={() => handleSelect(stage, 'stage')}>
+                                                            {StageRowContent}
+                                                        </TouchableOpacity>
+                                                    ) : (
+                                                        StageRowContent
+                                                    )}
+
+                                                    {(targetType === 'action' || targetType === 'link_action') && stageProjects.map(project => {
+                                                        const isProjectSelected = selectedId === project.id;
+
+                                                        const ProjectRow = (
+                                                            <TouchableOpacity
+                                                                key={project.id}
+                                                                style={[styles.itemRow, styles.projectRow]}
+                                                                onPress={() => targetType === 'action' && handleSelect(project, 'project')}
+                                                                disabled={targetType !== 'action'}
+                                                            >
+                                                                <View style={styles.connector} />
+                                                                <View style={[styles.iconBox, { backgroundColor: '#007AFF', width: 24, height: 24 }]}>
+                                                                    <Ionicons name="rocket" size={14} color="#FFF" />
+                                                                </View>
+                                                                <Text style={styles.projectTitle}>{project.title}</Text>
+                                                                {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
                                                             </TouchableOpacity>
-                                                        ) : (
-                                                            StageRowContent
-                                                        )}
+                                                        );
 
-                                                        {(targetType === 'action' || targetType === 'link_action') && stageProjects.map(project => {
-                                                            const isProjectSelected = selectedId === project.id;
-
-                                                            const ProjectRow = (
+                                                        const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
+                                                            const isActionSelected = selectedId === action.id;
+                                                            return (
                                                                 <TouchableOpacity
-                                                                    key={project.id}
-                                                                    style={[styles.itemRow, styles.projectRow]}
-                                                                    onPress={() => targetType === 'action' && handleSelect(project, 'project')}
-                                                                    disabled={targetType !== 'action'}
+                                                                    key={action.id}
+                                                                    style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
+                                                                    onPress={() => handleSelect(action, 'action')}
                                                                 >
-                                                                    <View style={styles.connector} />
-                                                                    <View style={[styles.iconBox, { backgroundColor: '#007AFF', width: 24, height: 24 }]}>
-                                                                        <Ionicons name="rocket" size={14} color="#FFF" />
+                                                                    <View style={[styles.connector, { left: 47 }]} />
+                                                                    <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
+                                                                        <Ionicons name="bicycle" size={12} color="#007AFF" />
                                                                     </View>
-                                                                    <Text style={styles.projectTitle}>{project.title}</Text>
-                                                                    {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                                                    <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
+                                                                    {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
                                                                 </TouchableOpacity>
                                                             );
+                                                        });
 
-                                                            const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
-                                                                const isActionSelected = selectedId === action.id;
-                                                                return (
-                                                                    <TouchableOpacity
-                                                                        key={action.id}
-                                                                        style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
-                                                                        onPress={() => handleSelect(action, 'action')}
-                                                                    >
-                                                                        <View style={[styles.connector, { left: 47 }]} />
-                                                                        <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
-                                                                            <Ionicons name="bicycle" size={12} color="#007AFF" />
-                                                                        </View>
-                                                                        <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
-                                                                        {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                                                    </TouchableOpacity>
-                                                                );
-                                                            });
-
-                                                            return (
-                                                                <View key={project.id}>
-                                                                    {ProjectRow}
-                                                                    {ProjectChildren}
-                                                                </View>
-                                                            );
-                                                        })}
-                                                    </View>
-                                                );
-                                            })}
-
-                                            {/* Legacy DIRECT Projects under a Vision */}
-                                            {(targetType === 'action' || targetType === 'link_action') && directProjects.map(project => {
-                                                const isProjectSelected = selectedId === project.id;
-
-                                                const ProjectRow = (
-                                                    <TouchableOpacity
-                                                        key={project.id}
-                                                        style={[styles.itemRow, styles.projectRow]}
-                                                        onPress={() => targetType === 'action' && handleSelect(project, 'project')}
-                                                        disabled={targetType !== 'action'}
-                                                    >
-                                                        <View style={styles.connector} />
-                                                        <View style={[styles.iconBox, { backgroundColor: '#007AFF', width: 24, height: 24 }]}>
-                                                            <Ionicons name="rocket" size={14} color="#FFF" />
-                                                        </View>
-                                                        <Text style={styles.projectTitle}>{project.title}</Text>
-                                                        {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                                    </TouchableOpacity>
-                                                );
-
-                                                const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
-                                                    const isActionSelected = selectedId === action.id;
-                                                    return (
-                                                        <TouchableOpacity
-                                                            key={action.id}
-                                                            style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
-                                                            onPress={() => handleSelect(action, 'action')}
-                                                        >
-                                                            <View style={[styles.connector, { left: 47 }]} />
-                                                            <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
-                                                                <Ionicons name="bicycle" size={12} color="#007AFF" />
+                                                        return (
+                                                            <View key={project.id}>
+                                                                {ProjectRow}
+                                                                {ProjectChildren}
                                                             </View>
-                                                            <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
-                                                            {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                                        </TouchableOpacity>
-                                                    );
-                                                });
+                                                        );
+                                                    })}
+                                                </View>
+                                            );
+                                        })}
 
-                                                return (
-                                                    <View key={project.id}>
-                                                        {ProjectRow}
-                                                        {ProjectChildren}
-                                                    </View>
-                                                );
-                                            })}
-                                        </View>
-                                    );
-                                })}
-
-                                {/* Orphan Projects (Projects without parent_id) */}
-                                {(targetType === 'action' || targetType === 'link_action') && getOrphanProjects().length > 0 && (
-                                    <View style={styles.visionGroup}>
-                                        <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-                                            <View style={[styles.iconBox, { backgroundColor: '#8E8E93' }]}>
-                                                <Ionicons name="folder-open" size={16} color="#FFF" />
-                                            </View>
-                                            <Text style={styles.visionTitle}>独立项目</Text>
-                                        </View>
-                                        {getOrphanProjects().map(project => {
+                                        {/* Legacy DIRECT Projects under a Vision */}
+                                        {(targetType === 'action' || targetType === 'link_action') && directProjects.map(project => {
                                             const isProjectSelected = selectedId === project.id;
 
                                             const ProjectRow = (
@@ -375,26 +311,46 @@ const ContextPicker = ({
                                             );
                                         })}
                                     </View>
-                                )}
+                                );
+                            })}
 
-                                {/* Orphan Actions (Actions without project_id) */}
-                                {targetType === 'link_action' && actions.filter(a => !a.project_id).length > 0 && (
-                                    <View style={styles.visionGroup}>
-                                        <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-                                            <View style={[styles.iconBox, { backgroundColor: '#8E8E93' }]}>
-                                                <Ionicons name="albums-outline" size={16} color="#FFF" />
-                                            </View>
-                                            <Text style={styles.visionTitle}>独立行动</Text>
+                            {/* Orphan Projects (Projects without parent_id) */}
+                            {(targetType === 'action' || targetType === 'link_action') && getOrphanProjects().length > 0 && (
+                                <View style={styles.visionGroup}>
+                                    <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
+                                        <View style={[styles.iconBox, { backgroundColor: '#8E8E93' }]}>
+                                            <Ionicons name="folder-open" size={16} color="#FFF" />
                                         </View>
-                                        {actions.filter(a => !a.project_id).map(action => {
+                                        <Text style={styles.visionTitle}>独立项目</Text>
+                                    </View>
+                                    {getOrphanProjects().map(project => {
+                                        const isProjectSelected = selectedId === project.id;
+
+                                        const ProjectRow = (
+                                            <TouchableOpacity
+                                                key={project.id}
+                                                style={[styles.itemRow, styles.projectRow]}
+                                                onPress={() => targetType === 'action' && handleSelect(project, 'project')}
+                                                disabled={targetType !== 'action'}
+                                            >
+                                                <View style={styles.connector} />
+                                                <View style={[styles.iconBox, { backgroundColor: '#007AFF', width: 24, height: 24 }]}>
+                                                    <Ionicons name="rocket" size={14} color="#FFF" />
+                                                </View>
+                                                <Text style={styles.projectTitle}>{project.title}</Text>
+                                                {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                            </TouchableOpacity>
+                                        );
+
+                                        const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
                                             const isActionSelected = selectedId === action.id;
                                             return (
                                                 <TouchableOpacity
                                                     key={action.id}
-                                                    style={[styles.itemRow, styles.projectRow]}
+                                                    style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
                                                     onPress={() => handleSelect(action, 'action')}
                                                 >
-                                                    <View style={styles.connector} />
+                                                    <View style={[styles.connector, { left: 47 }]} />
                                                     <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
                                                         <Ionicons name="bicycle" size={12} color="#007AFF" />
                                                     </View>
@@ -402,119 +358,148 @@ const ContextPicker = ({
                                                     {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
                                                 </TouchableOpacity>
                                             );
-                                        })}
-                                    </View>
-                                )}
-                            </>
-                        ) : (
-                            /* Item List - Category Accordion */
-                            <View>
-                                {/* Inbox Items */}
-                                {inboxItems.length > 0 && (
-                                    <View style={styles.visionGroup}>
-                                        <View style={[styles.itemRow, styles.visionRow, { opacity: 0.8 }]}>
-                                            <View style={[styles.iconBox, { backgroundColor: '#E5E5EA' }]}>
-                                                <Ionicons name="inbox" size={16} color="#4A4A4A" />
+                                        });
+
+                                        return (
+                                            <View key={project.id}>
+                                                {ProjectRow}
+                                                {ProjectChildren}
                                             </View>
-                                            <Text style={styles.visionTitle}>收件箱 (未分类)</Text>
+                                        );
+                                    })}
+                                </View>
+                            )}
+
+                            {/* Orphan Actions (Actions without project_id) */}
+                            {targetType === 'link_action' && actions.filter(a => !a.project_id).length > 0 && (
+                                <View style={styles.visionGroup}>
+                                    <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
+                                        <View style={[styles.iconBox, { backgroundColor: '#8E8E93' }]}>
+                                            <Ionicons name="albums-outline" size={16} color="#FFF" />
                                         </View>
-                                        {inboxItems.map(item => (
+                                        <Text style={styles.visionTitle}>独立行动</Text>
+                                    </View>
+                                    {actions.filter(a => !a.project_id).map(action => {
+                                        const isActionSelected = selectedId === action.id;
+                                        return (
                                             <TouchableOpacity
-                                                key={item.id}
+                                                key={action.id}
                                                 style={[styles.itemRow, styles.projectRow]}
-                                                onPress={() => handleSelect(item)}
+                                                onPress={() => handleSelect(action, 'action')}
                                             >
                                                 <View style={styles.connector} />
                                                 <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
-                                                    <Ionicons name="cube-outline" size={12} color="#4A4A4A" />
+                                                    <Ionicons name="bicycle" size={12} color="#007AFF" />
                                                 </View>
-                                                <Text style={styles.itemTitle}>{item.title}</Text>
-                                                {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                                <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
+                                                {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
                                             </TouchableOpacity>
-                                        ))}
-                                    </View>
-                                )}
-
-                                {/* Categories (Recursive) */}
-                                {(() => {
-                                    const renderCategoryNode = (cat, depth = 0) => {
-                                        const subCats = categories.filter(c => c.parent_id === cat.id);
-                                        const catItems = items.filter(i => i.category_id === cat.id);
-                                        const hasChildren = subCats.length > 0 || catItems.length > 0;
-
-                                        if (!hasChildren && depth > 0) return null; // Hide empty subcategories
-
-                                        const isExpanded = expandedCategories[cat.id];
-                                        const paddingLeft = depth * 20;
-
-                                        return (
-                                            <View key={cat.id}>
-                                                <TouchableOpacity
-                                                    style={[styles.itemRow, styles.visionRow, { paddingLeft }]}
-                                                    onPress={() => toggleCategory(cat.id)}
-                                                >
-                                                    {depth > 0 && <View style={[styles.connector, { left: paddingLeft - 14, top: 0, bottom: 0 }]} />}
-                                                    <View style={[styles.iconBox, { backgroundColor: depth === 0 ? '#E8E8E8' : '#F5F5F5' }]}>
-                                                        <Ionicons name={depth === 0 ? "folder" : "folder-open"} size={depth === 0 ? 16 : 14} color="#555" />
-                                                    </View>
-                                                    <Text style={[styles.visionTitle, depth > 0 && { fontSize: 15, fontWeight: '500' }]}>{cat.title}</Text>
-                                                    {hasChildren && <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={18} color="#999" />}
-                                                </TouchableOpacity>
-
-                                                {isExpanded && (
-                                                    <View>
-                                                        {/* Render Subcategories */}
-                                                        {subCats.map(subCat => renderCategoryNode(subCat, depth + 1))}
-
-                                                        {/* Render Items for this category */}
-                                                        {catItems.map(item => (
-                                                            <TouchableOpacity
-                                                                key={item.id}
-                                                                style={[styles.itemRow, styles.projectRow, { paddingLeft: paddingLeft + 20 }]}
-                                                                onPress={() => handleSelect(item)}
-                                                            >
-                                                                <View style={[styles.connector, { left: paddingLeft + 6 }]} />
-                                                                <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
-                                                                    <Ionicons name="cube-outline" size={12} color="#555" />
-                                                                </View>
-                                                                <Text style={styles.itemTitle}>{item.title}</Text>
-                                                                {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                                            </TouchableOpacity>
-                                                        ))}
-                                                    </View>
-                                                )}
-                                            </View>
                                         );
-                                    };
-
-                                    return topLevelCategories.map(cat => (
-                                        <View key={cat.id} style={styles.visionGroup}>
-                                            {renderCategoryNode(cat, 0)}
+                                    })}
+                                </View>
+                            )}
+                        </>
+                    ) : (
+                        /* Item List - Category Accordion */
+                        <View>
+                            {/* Inbox Items */}
+                            {inboxItems.length > 0 && (
+                                <View style={styles.visionGroup}>
+                                    <View style={[styles.itemRow, styles.visionRow, { opacity: 0.8 }]}>
+                                        <View style={[styles.iconBox, { backgroundColor: '#E5E5EA' }]}>
+                                            <Ionicons name="inbox" size={16} color="#4A4A4A" />
                                         </View>
-                                    ));
-                                })()}
-                            </View>
-                        )}
+                                        <Text style={styles.visionTitle}>收件箱 (未分类)</Text>
+                                    </View>
+                                    {inboxItems.map(item => (
+                                        <TouchableOpacity
+                                            key={item.id}
+                                            style={[styles.itemRow, styles.projectRow]}
+                                            onPress={() => handleSelect(item)}
+                                        >
+                                            <View style={styles.connector} />
+                                            <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
+                                                <Ionicons name="cube-outline" size={12} color="#4A4A4A" />
+                                            </View>
+                                            <Text style={styles.itemTitle}>{item.title}</Text>
+                                            {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
 
-                        <View style={{ height: 40 }} />
-                    </ScrollView>
-                </View>
-            </TouchableOpacity>
+                            {/* Categories (Recursive) */}
+                            {(() => {
+                                const renderCategoryNode = (cat, depth = 0) => {
+                                    const subCats = categories.filter(c => c.parent_id === cat.id);
+                                    const catItems = items.filter(i => i.category_id === cat.id);
+                                    const hasChildren = subCats.length > 0 || catItems.length > 0;
+
+                                    if (!hasChildren && depth > 0) return null; // Hide empty subcategories
+
+                                    const isExpanded = expandedCategories[cat.id];
+                                    const paddingLeft = depth * 20;
+
+                                    return (
+                                        <View key={cat.id}>
+                                            <TouchableOpacity
+                                                style={[styles.itemRow, styles.visionRow, { paddingLeft }]}
+                                                onPress={() => toggleCategory(cat.id)}
+                                            >
+                                                {depth > 0 && <View style={[styles.connector, { left: paddingLeft - 14, top: 0, bottom: 0 }]} />}
+                                                <View style={[styles.iconBox, { backgroundColor: depth === 0 ? '#E8E8E8' : '#F5F5F5' }]}>
+                                                    <Ionicons name={depth === 0 ? "folder" : "folder-open"} size={depth === 0 ? 16 : 14} color="#555" />
+                                                </View>
+                                                <Text style={[styles.visionTitle, depth > 0 && { fontSize: 15, fontWeight: '500' }]}>{cat.title}</Text>
+                                                {hasChildren && <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={18} color="#999" />}
+                                            </TouchableOpacity>
+
+                                            {isExpanded && (
+                                                <View>
+                                                    {/* Render Subcategories */}
+                                                    {subCats.map(subCat => renderCategoryNode(subCat, depth + 1))}
+
+                                                    {/* Render Items for this category */}
+                                                    {catItems.map(item => (
+                                                        <TouchableOpacity
+                                                            key={item.id}
+                                                            style={[styles.itemRow, styles.projectRow, { paddingLeft: paddingLeft + 20 }]}
+                                                            onPress={() => handleSelect(item)}
+                                                        >
+                                                            <View style={[styles.connector, { left: paddingLeft + 6 }]} />
+                                                            <View style={[styles.iconBox, { backgroundColor: '#F0F0F5', width: 20, height: 20 }]}>
+                                                                <Ionicons name="cube-outline" size={12} color="#555" />
+                                                            </View>
+                                                            <Text style={styles.itemTitle}>{item.title}</Text>
+                                                            {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            )}
+                                        </View>
+                                    );
+                                };
+
+                                return topLevelCategories.map(cat => (
+                                    <View key={cat.id} style={styles.visionGroup}>
+                                        {renderCategoryNode(cat, 0)}
+                                    </View>
+                                ));
+                            })()}
+                        </View>
+                    )}
+
+                    <View style={{ height: 40 }} />
+                </ScrollView>
+            </View>
         </Modal >
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.15)',
-        justifyContent: 'flex-end',
-    },
     container: {
+        flex: 1,
         backgroundColor: '#FFF',
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        height: height * 0.7,
         padding: 20,
     },
     header: {
@@ -597,4 +582,4 @@ const styles = StyleSheet.create({
     }
 });
 
-export default ContextPicker;
+export default React.memo(ContextPicker);

@@ -1,4 +1,5 @@
 import { db } from "./core";
+import { insertThought } from "./thoughts";
 
 export const getOrCreateNode = async (title, type = "thought") => {
   try {
@@ -239,6 +240,24 @@ export const createLink = async (
 
   } catch (e) {
     console.error("Error createLink:", e);
+  }
+};
+
+export const updateLinkLabel = async (sourceId, targetId, label) => {
+  try {
+    await db.runAsync(
+      "UPDATE links SET label = ? WHERE source_id = ? AND target_id = ?",
+      label, sourceId, targetId
+    );
+    // 也尝试反向
+    await db.runAsync(
+      "UPDATE links SET label = ? WHERE source_id = ? AND target_id = ?",
+      label, targetId, sourceId
+    );
+    return true;
+  } catch (e) {
+    console.error("updateLinkLabel failed:", e);
+    return false;
   }
 };
 
@@ -846,5 +865,55 @@ export const insertLink = async (
     );
   } catch (e) {
     console.warn("insertLink failed", e);
+  }
+};
+
+/**
+ * 获取完整想法树（所有层级一次性加载）
+ * @returns {Array} 根节点列表，每个节点含 children 数组
+ */
+export const getThoughtTree = async () => {
+  try {
+    const rows = await db.getAllAsync(
+      `SELECT *,
+        (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count,
+        (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = thoughts.id) AS log_count
+       FROM thoughts
+       ORDER BY is_pinned DESC, type DESC, updated_at DESC`,
+    );
+
+    // 构建 id → node 映射
+    const nodeMap = {};
+    rows.forEach(r => {
+      nodeMap[r.id] = { ...r, type: r.type || 'thought', children: [] };
+    });
+
+    // 递归构建树
+    const roots = [];
+    rows.forEach(r => {
+      const node = nodeMap[r.id];
+      if (r.parent_id && nodeMap[r.parent_id]) {
+        nodeMap[r.parent_id].children.push(node);
+      } else {
+        roots.push(node);
+      }
+    });
+
+    // 排序：pile 在前，pinned 在前
+    const sortNodes = (arr) => {
+      arr.sort((a, b) => {
+        if ((b.is_pinned || 0) !== (a.is_pinned || 0)) return (b.is_pinned || 0) - (a.is_pinned || 0);
+        if (a.type === 'pile' && b.type !== 'pile') return -1;
+        if (a.type !== 'pile' && b.type === 'pile') return 1;
+        return (b.updated_at || 0) - (a.updated_at || 0);
+      });
+      arr.forEach(n => { if (n.children.length) sortNodes(n.children); });
+    };
+    sortNodes(roots);
+
+    return roots;
+  } catch (e) {
+    console.error("Error getThoughtTree:", e);
+    return [];
   }
 };

@@ -12,7 +12,7 @@
  */
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, ScrollView, PanResponder, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, ScrollView, PanResponder, StyleSheet, Dimensions, Animated } from 'react-native';
 import { format, addDays } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
@@ -233,6 +233,19 @@ const resolveOverlaps = (actions) => {
     return result;
 };
 
+// 当前时间线（外提 + memo，避免每次渲染重建函数）
+const CurrentTimeLine = React.memo(() => {
+    const now = new Date();
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const top = (minutes / 60) * HOUR_HEIGHT;
+    return (
+        <View style={[styles.currentTimeLine, { top: top - 5 }]} pointerEvents="none">
+            <View style={styles.currentTimeCircle} />
+            <View style={styles.currentTimeBar} />
+        </View>
+    );
+});
+
 const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate }) => {
     const bodyScrollRef = useRef(null);
     const [weekStart, setWeekStart] = useState(addDays(currentDate || new Date(), -1)); // 从昨天开始，显示昨/今/明
@@ -245,6 +258,92 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
     // onEventTimeUpdate 的 ref 镜像
     const onEventTimeUpdateRef = useRef(onEventTimeUpdate);
     onEventTimeUpdateRef.current = onEventTimeUpdate;
+
+    // ===================== 水平滑动导航（跟手 + 弹性滑出） =====================
+    const slideX = useRef(new Animated.Value(0)).current;
+    const isSwipingRef = useRef(false);
+    const weekStartRef = useRef(weekStart);
+    weekStartRef.current = weekStart;
+
+    const horizontalPan = useRef(
+        PanResponder.create({
+            onMoveShouldSetPanResponder: (_, gs) => {
+                // 水平位移明显 > 垂直，才拦截（避免干扰上下滚动）
+                return Math.abs(gs.dx) > 15 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.8;
+            },
+            onPanResponderGrant: () => {
+                isSwipingRef.current = true;
+                slideX.stopAnimation();
+                slideX.setValue(0);
+            },
+            onPanResponderMove: (_, gs) => {
+                // 跟手：直接设值（带阻尼：边缘 rubber band 效果）
+                slideX.setValue(gs.dx * 0.6);
+            },
+            onPanResponderRelease: (_, gs) => {
+                isSwipingRef.current = false;
+                const dx = gs.dx;
+                const vx = gs.vx;
+                const shouldSwipe = Math.abs(dx) > 60 || Math.abs(vx) > 0.5;
+                const direction = dx < 0 ? 1 : -1; // 1 = 向左滑看后面，-1 = 向右滑看前面
+
+                if (shouldSwipe) {
+                    // 滑出动画：内容滑出屏幕
+                    Animated.timing(slideX, {
+                        toValue: -direction * SCREEN_WIDTH,
+                        duration: 200,
+                        useNativeDriver: true,
+                    }).start(() => {
+                        // 更新数据
+                        setWeekStart(prev => addDays(prev, direction * 1));
+                        // 从对面滑入：先跳到对面，再弹回原位
+                        slideX.setValue(direction * SCREEN_WIDTH);
+                        Animated.spring(slideX, {
+                            toValue: 0,
+                            damping: 24,
+                            stiffness: 220,
+                            mass: 0.8,
+                            useNativeDriver: true,
+                        }).start();
+                    });
+                } else {
+                    // 不够远，弹回原位
+                    Animated.spring(slideX, {
+                        toValue: 0,
+                        damping: 20,
+                        stiffness: 300,
+                        useNativeDriver: true,
+                    }).start();
+                }
+            },
+            onPanResponderTerminate: () => {
+                isSwipingRef.current = false;
+                Animated.spring(slideX, {
+                    toValue: 0,
+                    damping: 20,
+                    stiffness: 300,
+                    useNativeDriver: true,
+                }).start();
+            },
+        })
+    ).current;
+
+    // 是否包含今天
+    const isTodayVisible = useMemo(() => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        for (let i = 0; i < DAYS_TO_SHOW; i++) {
+            const d = addDays(weekStart, i);
+            if (d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear()) {
+                return true;
+            }
+        }
+        return false;
+    }, [weekStart]);
+
+    const goToToday = useCallback(() => {
+        setWeekStart(addDays(new Date(), -1));
+    }, []);
 
     // 生成3天日期
     const weekDays = useMemo(() =>
@@ -264,17 +363,19 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
         }, 100);
     }, []);
 
-    // 过滤指定日期的行动（使用共享过滤函数）
-    const getActionsForDay = useCallback((date) => {
-        if (!actions) return [];
-        const dateStr = date.toISOString().split('T')[0];
-
-        return actions.filter(p => {
-            // 周视图只显示有时间块的行动
-            if (!p.start_time || !p.end_time) return false;
-            return shouldShowActionOnDate(p, dateStr);
+    // 过滤指定日期的行动（使用共享过滤函数）— 结果 useMemo 缓存
+    const dayActionsMap = useMemo(() => {
+        if (!actions) return {};
+        const map = {};
+        weekDays.forEach(day => {
+            const dateStr = day.toISOString().split('T')[0];
+            map[dateStr] = actions.filter(p => {
+                if (!p.start_time || !p.end_time) return false;
+                return shouldShowActionOnDate(p, dateStr);
+            });
         });
-    }, [actions]);
+        return map;
+    }, [actions, weekDays]);
 
     // 判断是否是今天
     const isSameDay = useCallback((d1, d2) => {
@@ -282,19 +383,6 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
             d1.getMonth() === d2.getMonth() &&
             d1.getFullYear() === d2.getFullYear();
     }, []);
-
-    // 当前时间线
-    const CurrentTimeLine = () => {
-        const now = new Date();
-        const minutes = now.getHours() * 60 + now.getMinutes();
-        const top = (minutes / 60) * HOUR_HEIGHT;
-        return (
-            <View style={[styles.currentTimeLine, { top: top - 5 }]} pointerEvents="none">
-                <View style={styles.currentTimeCircle} />
-                <View style={styles.currentTimeBar} />
-            </View>
-        );
-    };
 
     // ===================== 事件拖动系统 =====================
     const handleEventDragBegin = useCallback((action) => {
@@ -346,11 +434,21 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
     }, []);
 
     return (
-        <View style={styles.container}>
+        <View style={styles.container} {...horizontalPan.panHandlers}>
+          <Animated.View style={{ flex: 1, transform: [{ translateX: slideX }] }}>
             {/* 日期头部（固定） */}
             <View style={styles.headerContainer}>
-                {/* 左侧占位 */}
-                <View style={styles.headerTimeSlot} />
+                {/* 左侧占位 — 包含"今天"按钮 */}
+                <View style={styles.headerTimeSlot}>
+                    {!isTodayVisible && (
+                        <Text
+                            onPress={goToToday}
+                            style={{ fontSize: 10, fontWeight: '600', color: '#007AFF', textAlign: 'center' }}
+                        >
+                            今天
+                        </Text>
+                    )}
+                </View>
                 {/* 日期列头 - 3列平铺无需滚动 */}
                 <View style={styles.headerDaysRow}>
                     {weekDays.map((day, i) => {
@@ -405,7 +503,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                     {/* 日列网格 - 3列平铺无需横向滚动 */}
                     <View style={styles.daysGridRow}>
                         {weekDays.map((day, dayIdx) => {
-                            const dayActions = getActionsForDay(day);
+                            const dayActions = dayActionsMap[day.toISOString().split('T')[0]] || [];
                             const isToday = isSameDay(day, new Date());
                             return (
                                 <View key={dayIdx} style={[styles.dayColumn, { width: COLUMN_WIDTH }]}>
@@ -481,6 +579,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                     </View>
                 </View>
             </ScrollView>
+          </Animated.View>
         </View>
     );
 };

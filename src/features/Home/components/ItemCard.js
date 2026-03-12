@@ -63,11 +63,15 @@ export const renderItemCardFactory = ({
             <View
                 style={{
                     width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
-                    backgroundColor: "rgba(255,255,255,0.9)", borderRadius: 16,
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: cardDimensions.imageRadius || 16,
+                    borderCurve: "continuous", // 顶级平滑曲率
                     overflow: "hidden", justifyContent: "center", alignItems: "center",
                     position: "relative",
-                    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
+                    shadowColor: "#000", shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.02, shadowRadius: 10, elevation: 1, // 顶级奢侈品的弱投影
+                    borderWidth: require('react-native').StyleSheet.hairlineWidth,
+                    borderColor: "rgba(0,0,0,0.03)", // 极细高光边，增加立体感
                 }}
             >
                 {item.image ? (
@@ -78,17 +82,17 @@ export const renderItemCardFactory = ({
                     />
                 ) : (
                     <LinearGradient
-                        colors={['#F8F0E8', '#EFE8E0']}
+                        colors={['#F9F9F9', '#F2F2F2']}
                         style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
                     >
-                        <Ionicons name="cube-outline" size={28} color="#C8B8A8" />
+                        <Ionicons name="cube-outline" size={28} color="#D1D3D9" />
                     </LinearGradient>
                 )}
                 {/* 关联想法徽章 */}
                 {item.linkCount > 0 && (
                     <View style={{
                         position: 'absolute', top: 6, right: 6,
-                        backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10,
+                        backgroundColor: 'rgba(20,20,22,0.4)', borderRadius: 10,
                         paddingHorizontal: 6, paddingVertical: 2,
                         flexDirection: 'row', alignItems: 'center',
                     }}>
@@ -101,13 +105,13 @@ export const renderItemCardFactory = ({
             <View style={{ marginTop: 8, width: "100%", justifyContent: "center", paddingHorizontal: 2 }}>
                 <Text
                     numberOfLines={1}
-                    style={{ fontSize: 12, color: "#1C1C1E", letterSpacing: 0.2, textAlign: "center", marginBottom: 2 }}
+                    style={{ fontSize: 11, color: "#3A3A3C", letterSpacing: 0.5, textAlign: "center", marginBottom: 2 }}
                 >
                     {item.title}
                 </Text>
                 <Text
                     numberOfLines={1}
-                    style={{ fontSize: 10, color: "#8E8E93", textAlign: "center" }}
+                    style={{ fontSize: 9, color: "#A1A1A6", textAlign: "center", letterSpacing: 0.2 }}
                 >
                     {item.subtitle || " "}
                 </Text>
@@ -130,9 +134,14 @@ export const renderAddCardFactory = ({
                 styles.card,
                 {
                     width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
-                    backgroundColor: "transparent", borderRadius: 16,
-                    borderWidth: 1.5, borderColor: "#D4D4D8", borderStyle: "dashed",
+                    backgroundColor: "transparent",
+                    borderRadius: cardDimensions.imageRadius || 16,
+                    borderCurve: "continuous", // 顶级平滑曲率
+                    borderWidth: 1,
+                    borderColor: "#D1D3D9",
+                    borderStyle: "dashed",
                     justifyContent: "center", alignItems: "center",
+                    shadowOpacity: 0, elevation: 0,
                 },
             ]}
             onPress={() =>
@@ -143,7 +152,7 @@ export const renderAddCardFactory = ({
             }
         >
             <View style={{ justifyContent: "center", alignItems: "center" }}>
-                <Ionicons name="add" size={28} color="#A1A1AA" />
+                <Ionicons name="add" size={28} color="#C7C7CC" style={{ marginLeft: 1, marginTop: 1 }} />
             </View>
         </TouchableOpacity>
     );

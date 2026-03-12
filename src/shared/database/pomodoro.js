@@ -181,6 +181,34 @@ export const deleteFocusSession = async (id) => {
 };
 
 /**
+ * 获取日期范围内每天的专注分钟数汇总
+ * 用于 EnergyArc 能量弧线的数据驱动
+ * @param {string} startDate - 'YYYY-MM-DD'
+ * @param {string} endDate   - 'YYYY-MM-DD'
+ * @returns {Array<{ date: string, minutes: number }>}
+ */
+export const getFocusDailyByRange = async (startDate, endDate) => {
+    try {
+        const rows = await db.getAllAsync(
+            `SELECT fs.date,
+                    CAST(COALESCE(SUM(fs.duration * COALESCE(tw.weight, 1.0)), 0) AS REAL) / 60.0 as minutes
+             FROM focus_sessions fs
+             LEFT JOIN plans p ON fs.plan_id = p.id
+             LEFT JOIN tag_weights tw ON p.color_type = tw.tag_key
+             WHERE fs.date >= ? AND fs.date <= ?
+             GROUP BY fs.date
+             ORDER BY fs.date ASC`,
+            startDate,
+            endDate,
+        );
+        return rows.map(r => ({ date: r.date, minutes: Math.round(r.minutes) }));
+    } catch (e) {
+        console.error('getFocusDailyByRange failed:', e);
+        return [];
+    }
+};
+
+/**
  * 删除某行动某天的所有打卡产生的专注记录（mode = 'checkin'）
  */
 export const deleteFocusSessionsByPlanDate = async (planId, date) => {

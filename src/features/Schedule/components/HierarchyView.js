@@ -19,7 +19,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { getStandaloneProjects, getUnlinkedHabits } from '@shared/database';
 import { calculateStreak } from '../utils/actionHelpers';
 import { getSoulAttribute } from '@shared/theme/constants';
-import ProjectGanttChart, { BAR_COLORS } from './ProjectGanttChart';
+import ProjectGanttChart from './ProjectGanttChart';
 
 // =============================================
 // 进度环组件
@@ -123,25 +123,11 @@ const HierarchyView = ({
     // 颜色映射（与甘特图同步）
     // =============================================
     const goalColorMap = useMemo(() => {
-        const projects = plans.filter(p => p.type === 'project' && p.start_date);
         const map = {};
-        let colorIdx = 0;
-
         goals.forEach(goal => {
-            const goalProjects = projects.filter(p => p.parent_id === goal.id);
-            if (goalProjects.length === 0) return;
-            map[goal.id] = BAR_COLORS[colorIdx % BAR_COLORS.length];
-            colorIdx++;
+            // 使用目标自身的 color_type，与 VisionDetailModal 保持一致
+            map[goal.id] = getSoulAttribute(goal.color_type).color;
         });
-
-        // 没有出现在甘特图中的目标，也分配颜色
-        goals.forEach(goal => {
-            if (!map[goal.id]) {
-                map[goal.id] = BAR_COLORS[colorIdx % BAR_COLORS.length];
-                colorIdx++;
-            }
-        });
-
         return map;
     }, [plans, goals]);
 

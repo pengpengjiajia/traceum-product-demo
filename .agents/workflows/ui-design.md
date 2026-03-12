@@ -4,7 +4,7 @@ description: 减熵 App UI 设计系统与产品哲学 — 写 UI 代码时必�
 
 # UI 设计 Skill
 
-> 本 Skill 综合 `docs/ui_design_system.md`、`docs/product_philosophy.md` 和 `docs/product_requirements.md`。
+> 产品哲学详细版见 `docs/product_philosophy.md`。
 
 ## 产品哲学核心
 
@@ -43,12 +43,17 @@ App 以**此在（规划）为中枢**，左右两翼分别是实体和想法：
 
 ## 视觉基调
 
+**减法与无界 (Borderless & Subtractive)**
+摒弃多余的框线与底色，用留白和排版建立秩序，追求极致清爽与呼吸感。
+
 | 维度 | 规范 |
 |------|------|
-| 背景 | LinearGradient `#EEF2FF → #F0F4FF → #FDF2F8 → #EEF2FF` 对角 |
-| 装饰 | 两个柔和光斑（靛蓝 + 粉色，极低透明度） |
-| 容器 | GlassCard iOS: `BlurView intensity=60 tint="light"` / Android: `rgba(255,255,255,0.75)` |
-| 品牌色 | 靛蓝 `#6366F1` |
+| 背景 | `WallpaperContext` 壁纸系统：7 档预设色（默认淡蓝/暖霞/薄荷/梦幻紫/星空/纯白/深邃）+ 每页可设自定义图片壁纸 |
+| 毛玻璃 | `glassIntensity`（默认 75）可由用户调节，GlassCard 的 BlurView 强度跟随此值 |
+| 容器 | 节制使用 GlassCard。列表项应去掉外围卡片，仅用 `hairlineWidth` 的极浅分割线 (`rgba(0,0,0,0.05)`) |
+| **层级与光影** | **微边框与深邃悬浮 (Micro-borders & Depth)**：摒弃僵硬的实心边框或深色分割线。卡片应采用 `StyleSheet.hairlineWidth` 宽度的极细反光边框（如 `rgba(255,255,255,0.7)` 模拟通透玻璃光泽）。配合一层极柔和宽阔、带有一定冷色/主题色的阴影（如 `shadowColor: '#002B5B', shadowOpacity: 0.08, shadowRadius: 24`），将容器"托"起来拉开 Z 轴空间，消除"贴片感"。 |
+| 图标 | 优先使用无背景的裸图标 (Naked glyphs)，摒弃将图标包裹在彩色圆角矩阵中的廉价做法 |
+| 分割 | 必须使用 `StyleSheet.hairlineWidth` 作为唯一的线条宽度尺度 |
 
 ## 字体策略（方案B）
 
@@ -56,8 +61,10 @@ App 以**此在（规划）为中枢**，左右两翼分别是实体和想法：
 
 | 字体 | 用途 | 哲学定位 |
 |------|------|---------|
-| **系统默认**（iOS苹方/Android Roboto） | 正文、按钮、时间标签、列表、辅助文字 | 日常阅读，清晰高效 |
-| **NotoSerifSC_700Bold** | 页面大标题、分类名、想法堆叠标题、实体名 | 「命名即觉知」— 凡被命名的都用衬线体赋予仪式感 |
+| **Hero Numbers** (系统) | 仪表盘关键指标、核心大数字 | 极致冲击力：`28px/800`，紧凑字距 `letterSpacing: -1.0`，表格数字 |
+| **Micro Labels** (系统) | 图标下方标签、统计单位 | 极致克制：`10px/600`，全大写，宽字距 `letterSpacing: 0.5` |
+| **系统默认** (iOS/Android) | 正文、按钮、时间标签、列表 | 日常阅读，清晰高效 |
+| **NotoSerifSC_700Bold** | 页面大标题、分类名、各类实体名 | 「命名即觉知」— 凡被命名的都用衬线体赋予仪式感 |
 
 ### 使用规则
 
@@ -96,8 +103,10 @@ style={{ fontVariant: ['tabular-nums'] }}  // 等宽数字对齐
 
 | 组件 | 规范 |
 |------|------|
-| GlassCard | 一级页面内容块，圆角 16，毛玻璃 + 白色边框 |
-| Pill 胶囊 | `[图标] [文字] [·] [数值]`，背景 brandLight，圆角 20 |
+| **Bounceable** | **必须使用**。替代所有 `TouchableOpacity`。按下时使用物理弹簧缩放 (`scaleTo={0.97}` / `0.88`)，而非廉价的透明度闪烁。 |
+| **GlassAddButton** | **所有页面级圆形图标按钮统一使用** `@shared/components/ui/GlassAddButton`（导出名 `GlassIconButton`）。毛玻璃圆形（BlurView + `rgba(255,255,255,0.4)` 白膜 + `hairlineWidth` 极细白色边框 + `#002B5B` 冷调阴影），包裹 `Bounceable`（`scaleTo=0.88`）。默认 `iconColor='#3C3C43'`（iOS secondaryLabel），`size` 默认 36。支持 `active` 态（高亮背景色）。**禁止**各页面独立写白色圆形 + shadow 的操作按钮。 |
+| GlassCard | 一级页面内容悬浮块，圆角 16-22，毛玻璃 + 白色极细边框 |
+| Pill 胶囊 | `[图标] [文字] [·] [数值]`，背景极其微弱的透明，边框 `transparent` |
 | Section Header | `[图标 13px] [标题 13px/600] [操作文字]`，标题 textSecondary |
 | 列表行 | `[左区] [主内容 flex:1] [右操作]`，paddingV 11-14 |
 | Modal | 遮罩 `rgba(0,0,0,0.5)`，白底，顶部圆角 24，灰色拖拽条 |
@@ -150,9 +159,17 @@ style={{ fontVariant: ['tabular-nums'] }}  // 等宽数字对齐
 <View style={styles.card}>{/* C */}</View>
 ```
 
-## 灵魂六色
+> [!IMPORTANT]
+> **Modal 弹窗也遵守此规则**。如 `PlanDetailModal`、`VisionDetailModal` 等以 Modal slide-up 形式展示的详情页，正文区域同样使用一整张连续卡片，不拆分。
+
+## 灵魂六色与克制原则
 
 6 种人格色 (`SOUL_COLORS`)，全局影响配色。使用 `getSoulAttribute(color_type)` 获取。
+
+**克制的灵魂色 (Restrained Soul Colors)**：
+- **禁止大面积铺色**：灵魂色是精神属性的映射，应如点睛之笔，而非视觉噪音。
+- **化作极细线索**：替代粗壮的色块，使用极细的指示线（如 2px 宽的竖条 `bar`，`opacity: 0.75`）。
+- **框纱替代实心**：对于标签(Tag)，替代高透明度背景铺色，使用微边框配合文字色（`borderWidth: 1, borderColor: color+'60'`）。
 
 ## 技术栈
 

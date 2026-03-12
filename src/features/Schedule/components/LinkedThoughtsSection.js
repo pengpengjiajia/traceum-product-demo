@@ -8,127 +8,142 @@
  */
 
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Modal, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { getRelativeTime } from '@shared/utils/dateHelpers';
-import { useWallpaper } from '@shared/context/WallpaperContext';
+import { WallpaperContext } from '@shared/context/WallpaperContext';
 import styles from './DaseinView.styles';
 
 // ── 白板迷你缩略图 ──
-const THUMB_W = 320;
+const { width: SCREEN_W } = Dimensions.get('window');
+const THUMB_W = SCREEN_W - 40; // 恢复 20px 边距，无外层卡片约束
 const THUMB_H = 160;
-const CARD_W_SRC = 160;
-const CARD_H_SRC = 90;
-const COLORS = ['#6366F1', '#EC4899', '#14B8A6', '#F59E0B', '#8B5CF6', '#EF4444', '#06B6D4', '#10B981'];
+const MINI_CARD_W = 170;
 
 const MiniWhiteboard = React.memo(({ children, onPress }) => {
-    const { glassIntensity } = useWallpaper();
     const allCards = children || [];
     if (allCards.length === 0) return null;
 
-    // 为每张卡片分配坐标：有 board_x/board_y 用真实坐标，否则按网格自动排布
-    const hasBoard = allCards.some(c => c.board_x != null && c.board_y != null);
+    // 为每张卡片分配坐标 + 预估高度
     const cards = allCards.map((c, idx) => {
+        const preview = (c.content || '').replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
+        let rawX, rawY;
         if (c.board_x != null && c.board_y != null) {
-            return { ...c, _x: c.board_x, _y: c.board_y };
+            rawX = c.board_x; rawY = c.board_y;
+        } else {
+            const col = idx % 3;
+            const row = Math.floor(idx / 3);
+            rawX = col * 200; rawY = row * 180;
         }
-        // 网格布局：3列，带微小错位增加自然感
-        const cols = 3;
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const jitterX = (idx * 17) % 20 - 10; // 伪随机偏移
-        const jitterY = (idx * 13) % 16 - 8;
-        return {
-            ...c,
-            _x: 100 + col * 200 + jitterX,
-            _y: 100 + row * 140 + jitterY,
-        };
+        // 预估卡片高度
+        let h = 70;
+        if (preview.length > 30) h += 18;
+        if (preview.length > 60) h += 14;
+        if (c.date) h += 14;
+        return { ...c, _x: rawX, _y: rawY, _h: h, _preview: preview };
     });
 
-    // 计算 bounding box
+    // bounding box
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const c of cards) {
         if (c._x < minX) minX = c._x;
         if (c._y < minY) minY = c._y;
-        if (c._x + CARD_W_SRC > maxX) maxX = c._x + CARD_W_SRC;
-        if (c._y + CARD_H_SRC > maxY) maxY = c._y + CARD_H_SRC;
+        if (c._x + MINI_CARD_W > maxX) maxX = c._x + MINI_CARD_W;
+        if (c._y + c._h > maxY) maxY = c._y + c._h;
     }
-    const PAD = 30;
-    minX -= PAD; minY -= PAD; maxX += PAD; maxY += PAD;
-    const srcW = maxX - minX;
-    const srcH = maxY - minY;
-    const scale = Math.min(THUMB_W / srcW, THUMB_H / srcH);
+    const pad = 20;
+    const contentW = (maxX - minX) + pad * 2;
+    const contentH = (maxY - minY) + pad * 2;
+    const scale = Math.min(THUMB_W / contentW, THUMB_H / contentH, 0.6);
+    const offsetX = (THUMB_W - contentW * scale) / 2;
+    const offsetY = (THUMB_H - contentH * scale) / 2;
 
     return (
         <Bounceable onPress={onPress} scaleTo={0.97}>
             <View style={{
-                width: THUMB_W,
-                height: THUMB_H,
-                borderRadius: 14,
-                overflow: 'hidden',
-                alignSelf: 'center',
-                shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2,
+                width: THUMB_W, height: THUMB_H, borderRadius: 20,
+                overflow: 'hidden', alignSelf: 'center',
+                backgroundColor: '#F7F7F9', // 更柔和的白板底色
+                borderWidth: 1,
+                borderColor: 'rgba(0,0,0,0.04)', // 极其轻微的边界
+                // 更现代的弥散阴影
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.05,
+                shadowRadius: 24,
+                elevation: 4,
             }}>
-                <BlurView intensity={glassIntensity || 75} tint="light" style={{
-                    flex: 1,
-                    borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: 'rgba(255, 255, 255, 0.65)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.45)', // 确保 Android 也能透视
-                }}>
-                    {/* 网格背景 */}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.15 }}>
-                        {Array.from({ length: 12 }).map((_, i) => (
-                            <View key={`h${i}`} style={{
-                                position: 'absolute', left: 0, top: i * 14,
-                                width: THUMB_W, height: 0.5, backgroundColor: '#D1D5DB',
-                            }} />
-                        ))}
-                        {Array.from({ length: 24 }).map((_, i) => (
-                            <View key={`v${i}`} style={{
-                                position: 'absolute', top: 0, left: i * 14,
-                                height: THUMB_H, width: 0.5, backgroundColor: '#D1D5DB',
-                            }} />
-                        ))}
-                    </View>
-                    {/* 微缩卡片 */}
-                    {cards.map((c, idx) => {
-                        const x = (c._x - minX) * scale;
-                        const y = (c._y - minY) * scale;
-                        const w = CARD_W_SRC * scale;
-                        const h = CARD_H_SRC * scale;
-                        const color = COLORS[idx % COLORS.length];
-                        return (
-                            <View key={c.id} style={{
-                                position: 'absolute', left: x, top: y, width: w, height: h,
-                                backgroundColor: '#FFF', // 保持纸张实色
-                                borderRadius: 3, borderWidth: 0.5, borderColor: color + '40',
-                                shadowColor: '#000', shadowOffset: { width: 0, height: 0.5 },
-                                shadowOpacity: 0.08, shadowRadius: 2,
-                                padding: 2, overflow: 'hidden',
-                            }}>
-                                <View style={{ height: 1.5, borderRadius: 1, backgroundColor: color, marginBottom: 1.5 }} />
-                                <Text style={{ fontSize: 4, fontWeight: '700', color: '#1C1C1E', lineHeight: 5.5 }} numberOfLines={2}>
-                                    {c.title}
-                                </Text>
+                {/* 伪装网格背景 */}
+                <View style={[StyleSheet.absoluteFill, { opacity: 0.4 }]} pointerEvents="none">
+                    {Array.from({ length: 15 }).map((_, i) => (
+                        <View key={`h-${i}`} style={{ position: 'absolute', top: i * 20, left: 0, right: 0, height: 1, backgroundColor: 'rgba(0,0,0,0.03)' }} />
+                    ))}
+                    {Array.from({ length: 30 }).map((_, i) => (
+                        <View key={`v-${i}`} style={{ position: 'absolute', left: i * 20, top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(0,0,0,0.03)' }} />
+                    ))}
+                </View>
+
+                {/* 预计算屏幕坐标 */}
+                {cards.map(c => {
+                    const screenX = (c._x - minX + pad) * scale + offsetX;
+                    const screenY = (c._y - minY + pad) * scale + offsetY;
+                    const w = MINI_CARD_W * scale;
+                    const h = c._h * scale;
+                    return (
+                        <View key={c.id} style={{
+                            position: 'absolute', left: screenX, top: screenY,
+                            width: w, height: h,
+                            backgroundColor: '#FFFFFF',
+                            borderRadius: 8 * scale, // 更圆润的卡片
+                            borderWidth: 1,
+                            borderColor: 'rgba(0,0,0,0.03)',
+                            overflow: 'hidden',
+                            // 更具质感的卡片阴影
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: 2 },
+                            shadowOpacity: 0.08,
+                            shadowRadius: 6,
+                        }}>
+                            <View style={{ padding: 6 * scale }}>
+                                <Text style={{
+                                    fontSize: 10 * scale, fontWeight: '700',
+                                    color: '#1C1C1E', lineHeight: 14 * scale,
+                                    letterSpacing: -0.2,
+                                }} numberOfLines={2}>{c.title || '无标题想法'}</Text>
+                                {c._preview ? (
+                                    <Text style={{
+                                        fontSize: 8.5 * scale, color: '#636366', // 稍微加深避免太虚
+                                        lineHeight: 12 * scale, marginTop: 2 * scale,
+                                    }} numberOfLines={2}>{c._preview}</Text>
+                                ) : null}
                             </View>
-                        );
-                    })}
-                    {/* 底部卡片数量标签 */}
-                    <View style={{
-                        position: 'absolute', bottom: 6, right: 8,
-                        backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 8,
-                        paddingHorizontal: 6, paddingVertical: 2,
-                        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,1)'
+                        </View>
+                    );
+                })}
+                {/* 底部计数胶囊 — 更精致的设计 */}
+                <View style={{
+                    position: 'absolute', bottom: 10, right: 12,
+                    backgroundColor: 'rgba(255,255,255,0.9)',
+                    borderRadius: 14,
+                    paddingHorizontal: 10, paddingVertical: 4,
+                    borderWidth: 1,
+                    borderColor: 'rgba(0,0,0,0.04)',
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                }}>
+                    <Text style={{
+                        fontSize: 10, color: '#3A3A3C', fontWeight: '600',
+                        letterSpacing: 0.2,
                     }}>
-                        <Text style={{ fontSize: 9, color: '#6A6A6E', fontWeight: '600' }}>
-                            {allCards.length} 张卡片
-                        </Text>
-                    </View>
-                </BlurView>
+                        {allCards.length} 卡片
+                    </Text>
+                </View>
             </View>
         </Bounceable>
     );
@@ -154,11 +169,8 @@ const LinkedThoughtsSection = React.memo(({
     // 打开白板/堆/册
     const handleOpenPile = (pile) => {
         if (!pile) return;
-        if (pile.type === 'board') {
-            navigation?.navigate('Whiteboard', { board: pile });
-        } else {
-            navigation?.navigate('ThoughtPile', { pile });
-        }
+        // 所有类型都可以打开白板视图（双视图架构）
+        navigation?.navigate('Whiteboard', { board: pile });
     };
 
     return (
@@ -167,7 +179,7 @@ const LinkedThoughtsSection = React.memo(({
             {linkedThoughts.length > 0 && (
                 <>
                     <View style={styles.sectionHeader}>
-                        <Ionicons name="link" size={13} color="#007AFF" style={{ marginRight: 5 }} />
+                        <Ionicons name="link" size={13} color="#007AFF" style={styles.ltIconMr5} />
                         <Text style={styles.sectionLabel}>关联想法</Text>
                         <Bounceable
                             onPress={() => navigation?.navigate('Thoughts')}
@@ -178,14 +190,14 @@ const LinkedThoughtsSection = React.memo(({
                     </View>
                     <GlassCard>
                         {linkedThoughts.map((group) => (
-                            <View key={group.planId} style={{ paddingVertical: 8 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                            <View key={group.planId} style={styles.ltGroupPadY}>
+                                <View style={styles.ltGroupHeaderRow}>
                                     <Ionicons
                                         name={group.planType === 'goal' ? 'flag' : group.planType === 'project' ? 'folder' : 'flash'}
                                         size={12}
                                         color="#8E8E93"
                                     />
-                                    <Text style={{ fontSize: 11, color: '#8E8E93', fontWeight: '500', marginLeft: 4 }} numberOfLines={1}>
+                                    <Text style={styles.ltGroupLabel} numberOfLines={1}>
                                         {group.planTitle} · {group.thoughts.length}条想法
                                     </Text>
                                 </View>
@@ -209,7 +221,7 @@ const LinkedThoughtsSection = React.memo(({
                                         <View style={styles.thoughtDot}>
                                             <Ionicons name="bulb" size={12} color="#007AFF" />
                                         </View>
-                                        <View style={{ flex: 1, marginLeft: 10 }}>
+                                        <View style={styles.ltBodyFlex}>
                                             <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
                                             {t.content ? (
                                                 <Text style={styles.thoughtSub} numberOfLines={1}>
@@ -226,17 +238,17 @@ const LinkedThoughtsSection = React.memo(({
             )}
 
             {/* ========== 涌现 · 最近沉思（多堆支持） ========== */}
-            <View style={styles.sectionHeader}>
-                <Ionicons name="layers" size={13} color="#007AFF" style={{ marginRight: 5 }} />
+            <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+                <Ionicons name="layers" size={13} color="#007AFF" style={styles.ltIconMr5} />
                 <Text style={styles.sectionLabel}>最近沉思</Text>
-                <View style={{ flex: 1 }} />
+                <View style={styles.flex1} />
                 <Bounceable
                     onPress={() => {
                         onLoadAllPilesForPicker();
                         setShowPilePicker(true);
                     }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={{ marginRight: 10 }}
+                    style={styles.ltSettingsBtn}
                 >
                     <Ionicons name="settings-outline" size={15} color="#8E8E93" />
                 </Bounceable>
@@ -254,8 +266,8 @@ const LinkedThoughtsSection = React.memo(({
                     <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        style={{ marginBottom: 10 }}
-                        contentContainerStyle={{ paddingHorizontal: 2, gap: 8 }}
+                        style={styles.ltPileTabScroll}
+                        contentContainerStyle={styles.ltPileTabContent}
                     >
                         {pinnedPiles.map((pile, idx) => {
                             const isActive = idx === selectedPileIdx;
@@ -271,7 +283,7 @@ const LinkedThoughtsSection = React.memo(({
                                         isActive && styles.pilePillActive,
                                     ]}
                                 >
-                                    <Ionicons name={typeIcon} size={11} color={isActive ? '#007AFF' : '#8E8E93'} style={{ marginRight: 4 }} />
+                                    <Ionicons name={typeIcon} size={12} color={isActive ? '#007AFF' : '#B0B0B5'} style={styles.ltIconMr5} />
                                     <Text
                                         style={[
                                             styles.pilePillText,
@@ -281,12 +293,18 @@ const LinkedThoughtsSection = React.memo(({
                                     >
                                         {pile.title}
                                     </Text>
-                                    <Text style={[
-                                        styles.pilePillCount,
-                                        isActive && { color: '#007AFF' },
+                                    {/* 数量角标 */}
+                                    <View style={[
+                                        styles.pilePillCountBadge,
+                                        isActive && styles.pilePillCountBadgeActive,
                                     ]}>
-                                        {pile.child_count}
-                                    </Text>
+                                        <Text style={[
+                                            styles.pilePillCount,
+                                            isActive && { color: '#007AFF' },
+                                        ]}>
+                                            {pile.child_count}
+                                        </Text>
+                                    </View>
                                 </Bounceable>
                             );
                         })}
@@ -301,7 +319,7 @@ const LinkedThoughtsSection = React.memo(({
                     )}
                 </>
             ) : (
-                <GlassCard>
+                <GlassCard style={styles.ltGlassCardMh20}>
                     <Bounceable
                         onPress={() => {
                             onLoadAllPilesForPicker();
@@ -333,9 +351,9 @@ const LinkedThoughtsSection = React.memo(({
                         <View style={styles.pickerHandle} />
                         <Text style={styles.pickerTitle}>选择想法堆</Text>
                         <Text style={styles.pickerSub}>勾选后将固定显示在规划页</Text>
-                        <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+                        <ScrollView style={styles.ltPickerScroll} showsVerticalScrollIndicator={false}>
                             {allPiles.length === 0 && (
-                                <Text style={{ textAlign: 'center', color: '#8E8E93', paddingVertical: 30, fontSize: 14 }}>
+                                <Text style={styles.ltPickerEmpty}>
                                     暂无想法堆，去沉思页创建一个吧
                                 </Text>
                             )}
@@ -354,7 +372,7 @@ const LinkedThoughtsSection = React.memo(({
                                         ]}>
                                             {isPinned && <Ionicons name="checkmark" size={14} color="#FFF" />}
                                         </View>
-                                        <View style={{ flex: 1, marginLeft: 10 }}>
+                                        <View style={styles.ltPickerBodyWrap}>
                                             <Text style={styles.pickerRowTitle} numberOfLines={1}>{pile.title}</Text>
                                             <Text style={styles.pickerRowCount}>{pile.child_count}条想法</Text>
                                         </View>

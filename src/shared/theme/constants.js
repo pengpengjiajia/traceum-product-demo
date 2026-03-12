@@ -33,8 +33,37 @@ export const CUSTOM_PALETTE_OPTIONS = [
   "#3478F6", // 天蓝
 ];
 
+// ── 运行时覆盖缓存 ──
+// 由 loadSoulOverrides() 在启动时 / TagWeightsScreen 保存后调用
+// 格式: { tagKey: { color, label } }
+let _soulOverrides = {};
+
 /**
- * 解析颜色类型字符串
+ * 加载 tag_weights 表中的自定义颜色/名称覆盖到内存缓存
+ * 调用时机：App 启动 + TagWeightsScreen 保存后
+ */
+export const loadSoulOverrides = async () => {
+  try {
+    // 延迟导入避免循环依赖
+    const { getAllTagWeights } = require('../database/tagWeights');
+    const weights = await getAllTagWeights();
+    const overrides = {};
+    Object.entries(weights).forEach(([key, val]) => {
+      if (val.customColor || val.customLabel) {
+        overrides[key] = {
+          color: val.customColor || null,
+          label: val.customLabel || null,
+        };
+      }
+    });
+    _soulOverrides = overrides;
+  } catch (e) {
+    // 静默失败，使用默认值
+  }
+};
+
+/**
+ * 解析颜色类型字符串（带覆盖缓存）
  * @param {string} typeStr - 预设 key（如 'work'）或自定义格式 "custom|#HEX|标签名"
  * @returns {{ color: string, label: string, isCustom?: boolean }}
  */
@@ -54,8 +83,17 @@ export const getSoulAttribute = (typeStr) => {
     }
   }
 
-  // 预设颜色
-  return SOUL_COLORS[typeStr] || SOUL_COLORS.pure;
+  // 预设颜色 + 覆盖
+  const base = SOUL_COLORS[typeStr] || SOUL_COLORS.pure;
+  const override = _soulOverrides[typeStr];
+  if (override) {
+    return {
+      ...base,
+      color: override.color || base.color,
+      label: override.label || base.label,
+    };
+  }
+  return base;
 };
 
 // ==========================================

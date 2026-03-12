@@ -5,13 +5,14 @@
 
 import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
-    View, Text, StyleSheet, TouchableOpacity,
+    View, Text, StyleSheet,
     Dimensions, PanResponder, Animated, Easing,
 } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const STRIP_WIDTH = Dimensions.get('window').width - 32;
 
-const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScrollLock }) => {
+const WeekStrip = React.memo(({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScrollLock }) => {
     const getWeekDays = useCallback((offset) => {
         const today = new Date();
         const dayOfWeek = today.getDay();
@@ -109,8 +110,8 @@ const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScr
             onStartShouldSetPanResponderCapture: () => false,
             onMoveShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponderCapture: (_, gs) => Math.abs(gs.dx) > 5,
-            onPanResponderTerminationRequest: () => false,
-            onShouldBlockNativeResponder: () => true,
+            onPanResponderTerminationRequest: () => true,
+            onShouldBlockNativeResponder: () => false,
             onPanResponderGrant: () => {
                 isSwiping.current = false;
                 onScrollLock?.(true);
@@ -127,7 +128,10 @@ const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScr
                 }
             },
             onPanResponderRelease: (_, gs) => {
-                if (!isSwiping.current) return;
+                if (!isSwiping.current) {
+                    onScrollLock?.(false);
+                    return;
+                }
                 isSwiping.current = false;
 
                 const currentOffset = weekOffsetRef.current;
@@ -166,29 +170,29 @@ const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScr
     const renderDay = useCallback((d, i) => {
         const isSelected = d.fullDate === selectedDate;
         return (
-            <TouchableOpacity key={d.fullDate} style={wsStyles.weekDay} onPress={() => onSelectDate?.(d.fullDate)} activeOpacity={0.6}>
+            <Bounceable key={d.fullDate} onPress={() => onSelectDate?.(d.fullDate)} scaleTo={0.88} contentStyle={wsStyles.weekDay}>
                 <Text style={[wsStyles.weekLabel, (d.isToday || isSelected) && wsStyles.weekLabelToday]}>
                     {d.label}
                 </Text>
                 <View style={[
                     wsStyles.weekDateCircle,
-                    d.isToday && wsStyles.weekDateCircleToday,
-                    isSelected && !d.isToday && { backgroundColor: '#6366F120', borderWidth: 1.5, borderColor: '#6366F1' },
+                    isSelected && wsStyles.weekDateCircleSelected,
+                    !isSelected && d.isToday && wsStyles.weekDateCircleTodayUnselected,
                 ]}>
                     <Text style={[
                         wsStyles.weekDate,
-                        d.isToday && wsStyles.weekDateToday,
-                        isSelected && !d.isToday && { color: '#6366F1', fontWeight: '700' },
+                        isSelected && wsStyles.weekDateSelected,
+                        !isSelected && d.isToday && wsStyles.weekDateTodayUnselected,
                     ]}>
                         {d.date}
                     </Text>
                 </View>
-            </TouchableOpacity>
+            </Bounceable>
         );
     }, [selectedDate, onSelectDate]);
 
     return (
-        <View style={{ overflow: 'hidden' }} {...panResponder.panHandlers}>
+        <View style={{ overflow: 'visible' }} {...panResponder.panHandlers}>
             <Animated.View style={[
                 wsStyles.weekStrip,
                 {
@@ -203,47 +207,65 @@ const WeekStrip = ({ selectedDate, onSelectDate, weekOffset, onWeekChange, onScr
             </Animated.View>
         </View>
     );
-};
+});
+WeekStrip.displayName = 'WeekStrip';
 
 const wsStyles = StyleSheet.create({
     weekStrip: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 12,
+        marginBottom: 10,
         paddingHorizontal: 4,
+        paddingVertical: 4,
     },
     weekDay: {
         alignItems: 'center',
         flex: 1,
     },
     weekLabel: {
-        fontSize: 11,
-        fontWeight: '500',
-        color: '#9CA3AF',
-        marginBottom: 4,
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#8E8E93',
+        marginBottom: 6,
     },
     weekLabelToday: {
-        color: '#6366F1',
-        fontWeight: '600',
+        color: '#007AFF',
+        fontWeight: '700',
     },
     weekDateCircle: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
+        width: 36,
+        height: 42,
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    weekDateCircleToday: {
-        backgroundColor: '#6366F1',
+    // 被选中的日期——纯蓝底 + 柔和的外延光晕（去除了硬边的白框）
+    weekDateCircleSelected: {
+        backgroundColor: '#007AFF',
+        shadowColor: '#007AFF', // 同色系光晕
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.35, // 降低透明度让光晕更柔和
+        shadowRadius: 10,   // 适当的弥散范围
+        elevation: 3,       // 安卓端的微弱投影
+    },
+    // 没有被选中，但是是今天——只有蓝色框边
+    weekDateCircleTodayUnselected: {
+        backgroundColor: 'transparent',
+        borderWidth: 1.5,
+        borderColor: '#007AFF',
     },
     weekDate: {
-        fontSize: 14,
-        fontWeight: '500',
-        color: '#6B7280',
+        fontSize: 17,
+        fontWeight: '700',
+        color: '#666666',
     },
-    weekDateToday: {
+    weekDateSelected: {
         color: '#FFFFFF',
+        fontWeight: '800',
+    },
+    weekDateTodayUnselected: {
+        color: '#007AFF',
         fontWeight: '700',
     },
 });

@@ -211,7 +211,39 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("thoughts", "is_pinned", "INTEGER DEFAULT 0");
     await addColumnIfNotExists("thoughts", "sort_order", "INTEGER");       // 册内排序位置
     await addColumnIfNotExists("thoughts", "chapter_id", "TEXT");          // 所属章节ID
+    await addColumnIfNotExists("thoughts", "board_x", "REAL");            // 白板卡片 X 坐标
+    await addColumnIfNotExists("thoughts", "board_y", "REAL");            // 白板卡片 Y 坐标
+    await addColumnIfNotExists("thoughts", "board_group_id", "TEXT");     // 所属白板分组
 
+    // 白板分组表
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS board_groups (
+        id TEXT PRIMARY KEY NOT NULL,
+        board_id TEXT NOT NULL,
+        title TEXT DEFAULT '',
+        x REAL DEFAULT 0,
+        y REAL DEFAULT 0,
+        width REAL DEFAULT 300,
+        height REAL DEFAULT 200,
+        created_at INTEGER
+      );
+    `);
+
+    // 连线标注
+    await addColumnIfNotExists("links", "label", "TEXT");
+
+    // 白板便签表
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS board_notes (
+        id TEXT PRIMARY KEY NOT NULL,
+        board_id TEXT NOT NULL,
+        text TEXT DEFAULT '',
+        x REAL DEFAULT 0,
+        y REAL DEFAULT 0,
+        color TEXT DEFAULT 'yellow',
+        created_at INTEGER
+      );
+    `);
     // MIGRATION: Auto-migrate Diaries to Thoughts on Init if Diaries exist
     try {
       const diaryCount = await db.getFirstAsync(
@@ -501,6 +533,7 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("plans", "apple_event_id", "TEXT");      // Apple 日历事件 ID
     await addColumnIfNotExists("plans", "apple_reminder_id", "TEXT");   // Apple 提醒事项 ID
     await addColumnIfNotExists("plans", "location", "TEXT");            // 行动地点
+    await addColumnIfNotExists("plans", "board_id", "TEXT");             // 长期目标关联的白板ID
 
     // 清理自动生成的打卡实体小记（冗余数据）
     await db.runAsync(
@@ -577,6 +610,16 @@ export const initDatabase = async () => {
         label TEXT NOT NULL,
         sort_order INTEGER DEFAULT 0,
         created_at INTEGER
+      );
+    `);
+
+    // 标签能量权重表（影响能量弧线计算）
+    await db.runAsync(`
+      CREATE TABLE IF NOT EXISTS tag_weights (
+        tag_key TEXT PRIMARY KEY NOT NULL,
+        weight REAL DEFAULT 1.0,
+        custom_color TEXT,
+        custom_label TEXT
       );
     `);
 

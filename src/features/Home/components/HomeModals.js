@@ -25,6 +25,7 @@ export default function HomeModals({
     handleSubCategoryAdd, handleSubCategoryDelete,
     handleSubCategoryReorder, handleSubCategoryRename,
     handleDeleteCategory, openStackModal,
+    navigateToCategoryDetail,
     // Move Modal
     isMoveModalVisible, setMoveModalVisible,
     itemToMove, setItemToMove, categories, handleMoveItem,
@@ -64,7 +65,7 @@ export default function HomeModals({
             >
                 <View style={{
                     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                    paddingHorizontal: 20, paddingTop: 60, paddingBottom: 12,
+                    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12,
                     borderBottomWidth: StyleSheet.hairlineWidth,
                     borderBottomColor: 'rgba(197, 168, 128, 0.2)',
                 }}>
@@ -103,6 +104,8 @@ export default function HomeModals({
                             data={getAllItems()}
                             keyExtractor={(item) => item.id}
                             style={{ maxHeight: 400, width: "100%" }}
+                            initialNumToRender={10}
+                            maxToRenderPerBatch={5}
                             renderItem={({ item }) => (
                                 <TouchableOpacity
                                     style={[
@@ -190,6 +193,7 @@ export default function HomeModals({
                 onRenameSubCategory={handleSubCategoryRename}
                 onDeleteCategory={handleDeleteCategory}
                 onStackItems={(catId) => openStackModal(catId)}
+                onEditDetails={navigateToCategoryDetail}
             />
 
             {/* Move Item Modal */}
@@ -209,11 +213,12 @@ export default function HomeModals({
                                 <View key={cat.id}>
                                     <TouchableOpacity
                                         style={styles.modalCategoryRow}
-                                        onPress={async () => {
+                                        onPress={() => {
                                             if (itemToMove) {
-                                                await handleMoveItem(itemToMove.id, cat.id);
-                                                setMoveModalVisible(false);
-                                                setItemToMove(null);
+                                                handleMoveItem(itemToMove.id, cat.id).then(() => {
+                                                    setMoveModalVisible(false);
+                                                    setItemToMove(null);
+                                                });
                                             }
                                         }}
                                     >
@@ -225,11 +230,12 @@ export default function HomeModals({
                                             <TouchableOpacity
                                                 key={sub.id}
                                                 style={styles.modalSubCategoryRow}
-                                                onPress={async () => {
+                                                onPress={() => {
                                                     if (itemToMove) {
-                                                        await handleMoveItem(itemToMove.id, sub.id);
-                                                        setMoveModalVisible(false);
-                                                        setItemToMove(null);
+                                                        handleMoveItem(itemToMove.id, sub.id).then(() => {
+                                                            setMoveModalVisible(false);
+                                                            setItemToMove(null);
+                                                        });
                                                     }
                                                 }}
                                             >

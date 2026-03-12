@@ -14,6 +14,7 @@ import {
     Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from 'expo-haptics';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 const ROW_HEIGHT = 48;
@@ -44,6 +45,7 @@ export default function SubCategoryManagerModal({
     onRenameSubCategory,
     onDeleteCategory,
     onStackItems,
+    onEditDetails,
 }) {
     const [editingId, setEditingId] = useState(null);
     const [editingText, setEditingText] = useState("");
@@ -215,8 +217,9 @@ export default function SubCategoryManagerModal({
         [],
     );
 
-    /** Called when user long-presses a drag handle */
+    /** Called when user long-presses a row */
     const startDrag = useCallback((node) => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         setEditingId(null);
 
         const fl = flatListRef.current;
@@ -297,6 +300,7 @@ export default function SubCategoryManagerModal({
                         },
                         isBeingDragged && styles.nodeRowActive,
                     ]}
+                    {...(isBeingDragged ? panResponder.panHandlers : {})}
                 >
                     {/* Expand/Collapse */}
                     <TouchableOpacity
@@ -320,12 +324,14 @@ export default function SubCategoryManagerModal({
                         style={{ marginRight: 6 }}
                     />
 
-                    {/* Title */}
+                    {/* Title — long press to drag */}
                     <TouchableOpacity
                         style={styles.titleArea}
                         activeOpacity={0.6}
                         onPress={() => startRename(node.id, node.title)}
-                        disabled={isDragging}
+                        onLongPress={() => startDrag(node)}
+                        delayLongPress={200}
+                        disabled={isDragging && !isBeingDragged}
                     >
                         {editingId === node.id ? (
                             <TextInput
@@ -367,21 +373,6 @@ export default function SubCategoryManagerModal({
                     >
                         <Ionicons name="close-circle" size={17} color="#D1D1D6" />
                     </TouchableOpacity>
-
-                    {/* ★ Drag handle ★ */}
-                    <View
-                        {...(isBeingDragged ? panResponder.panHandlers : {})}
-                        style={styles.dragHandle}
-                    >
-                        <TouchableOpacity
-                            onLongPress={() => startDrag(node)}
-                            delayLongPress={150}
-                            activeOpacity={0.6}
-                            disabled={isDragging && !isBeingDragged}
-                        >
-                            <Ionicons name="menu" size={18} color={isBeingDragged ? "#4A90D9" : "#C7C7CC"} />
-                        </TouchableOpacity>
-                    </View>
                 </Animated.View>
 
                 {showMarkerAfter && (
@@ -416,6 +407,15 @@ export default function SubCategoryManagerModal({
                             {displayList.length} 个子栏 · {totalItems} 个实体
                         </Text>
                     </View>
+                    {onEditDetails && (
+                        <TouchableOpacity
+                            onPress={() => { handleClose(); setTimeout(() => onEditDetails(category?.id), 200); }}
+                            style={styles.editBtn}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                            <Ionicons name="create-outline" size={18} color="#8E8E93" />
+                        </TouchableOpacity>
+                    )}
                     <TouchableOpacity onPress={handleClose} style={styles.doneBtn}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                         <Text style={styles.doneBtnText}>完成</Text>
@@ -491,6 +491,7 @@ const styles = StyleSheet.create({
     rootMeta: { fontSize: 12, color: "#8E8E93", marginTop: 1 },
     doneBtn: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: "#F2F2F7" },
     doneBtnText: { fontSize: 14, fontWeight: "600", color: "#007AFF" },
+    editBtn: { padding: 6, marginRight: 8 },
 
     treeContainer: { flex: 1, paddingTop: 4 },
 

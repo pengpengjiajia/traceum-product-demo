@@ -8,6 +8,7 @@ import {
   Switch,
   Image,
   Alert,
+  ActionSheetIOS,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,8 +38,30 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
     scheduleWallpaperUri, setScheduleWallpaper, clearScheduleWallpaper,
     warehouseWallpaperUri, setWarehouseWallpaper, clearWarehouseWallpaper,
     thoughtsWallpaperUri, setThoughtsWallpaper, clearThoughtsWallpaper,
+    graphWallpaperUri, setGraphWallpaper, clearGraphWallpaper,
     glassIntensity, setGlassIntensity,
   } = useWallpaper();
+
+  // 壁纸应用到指定页面的 ActionSheet
+  const applyWallpaperToPage = (uri) => {
+    const options = ['仓库页', '规划页', '想法页', '关系图谱', '应用到全部', '取消'];
+    const cancelButtonIndex = 5;
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options, cancelButtonIndex, title: '选择应用到哪个页面' },
+      (idx) => {
+        if (idx === 0) setWarehouseWallpaper(uri);
+        else if (idx === 1) setScheduleWallpaper(uri);
+        else if (idx === 2) setThoughtsWallpaper(uri);
+        else if (idx === 3) setGraphWallpaper(uri);
+        else if (idx === 4) {
+          setWarehouseWallpaper(uri);
+          setScheduleWallpaper(uri);
+          setThoughtsWallpaper(uri);
+          setGraphWallpaper(uri);
+        }
+      }
+    );
+  };
   const COLORS = theme.colors;
 
   // ── Apple 同步状态 ──
@@ -256,8 +279,6 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
 
   // 官方壁纸配置 (诗意命名)
   const OFFICIAL_WALLPAPERS = [
-    { id: 'bg_dawn', name: '微光晨露', src: require('../../../assets/wallpapers/bg_dawn.png') },
-    { id: 'bg_dune', name: '流金岁月', src: require('../../../assets/wallpapers/bg_dune.png') },
     { id: 'bg_flora', name: '绿野幽兰', src: require('../../../assets/wallpapers/bg_flora.png') },
     { id: 'bg_ocean_breeze', name: '晴空海盐', src: require('../../../assets/wallpapers/bg_ocean_breeze.png') },
     { id: 'bg_mood_love', name: '花样年华', src: require('../../../assets/wallpapers/bg_mood_love.png') },
@@ -416,6 +437,12 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             title="数据管理中心"
             onPress={() => navigation.navigate("DataManagement")}
           />
+          <MenuItem
+            icon="flash-outline"
+            color="#FF9500"
+            title="能量权重设置"
+            onPress={() => navigation.navigate("TagWeights")}
+          />
         </View>
 
         {/* 外观（背景色 + 壁纸） */}
@@ -446,7 +473,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 12, marginTop: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 16, paddingBottom: 16, marginTop: 12 }}
           >
             {WALLPAPERS.map((wp) => {
               const isActive = wallpaper.id === wp.id;
@@ -458,9 +485,9 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                   activeOpacity={0.7}
                 >
                   <View style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 26,
+                    width: 56,
+                    height: 56,
+                    borderRadius: 28,
                     borderWidth: isActive ? 2.5 : 1,
                     borderColor: isActive ? wp.colors[1] : '#E0E0E0',
                     padding: 2,
@@ -473,7 +500,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                       style={{
                         width: '100%',
                         height: '100%',
-                        borderRadius: 24,
+                        borderRadius: 26,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -494,28 +521,120 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
               );
             })}
           </ScrollView>
-          <View style={{ height: 1, backgroundColor: '#F0F0F0', marginHorizontal: 16, marginBottom: 4 }} />
-          <WallpaperRow
-            label="仓库壁纸"
-            uri={warehouseWallpaperUri}
-            onPick={() => handlePickImage(setWarehouseWallpaper, 'warehouse_wp')}
-            onClear={clearWarehouseWallpaper}
-            setFn={setWarehouseWallpaper}
-          />
-          <WallpaperRow
-            label="规划页壁纸"
-            uri={scheduleWallpaperUri}
-            onPick={() => handlePickImage(setScheduleWallpaper, 'schedule_wp')}
-            onClear={clearScheduleWallpaper}
-            setFn={setScheduleWallpaper}
-          />
-          <WallpaperRow
-            label="想法页壁纸"
-            uri={thoughtsWallpaperUri}
-            onPick={() => handlePickImage(setThoughtsWallpaper, 'thoughts_wp')}
-            onClear={clearThoughtsWallpaper}
-            setFn={setThoughtsWallpaper}
-          />
+          {/* ====== 统一壁纸选择（点击后选择应用到哪个页面） ====== */}
+          <View style={{ flexDirection: 'column', alignItems: 'flex-start', paddingBottom: 20, gap: 16 }}>
+            {/* 标题栏单独控制水平 padding对齐外部 */}
+            <View style={{ flexDirection: 'row', width: '100%', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16 }}>
+              <Text style={{ color: COLORS.primaryText, fontSize: 13, fontWeight: '500' }}>页面壁纸</Text>
+              {(warehouseWallpaperUri || scheduleWallpaperUri || thoughtsWallpaperUri || graphWallpaperUri) ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    const options = ['仓库页', '规划页', '想法页', '关系图谱', '全部恢复', '取消'];
+                    const destructiveButtonIndex = 4;
+                    const cancelButtonIndex = 5;
+                    ActionSheetIOS.showActionSheetWithOptions(
+                      { options, cancelButtonIndex, destructiveButtonIndex, title: '选择恢复哪个页面的壁纸' },
+                      (idx) => {
+                        if (idx === 0) clearWarehouseWallpaper();
+                        else if (idx === 1) clearScheduleWallpaper();
+                        else if (idx === 2) clearThoughtsWallpaper();
+                        else if (idx === 3) clearGraphWallpaper();
+                        else if (idx === 4) { clearWarehouseWallpaper(); clearScheduleWallpaper(); clearThoughtsWallpaper(); clearGraphWallpaper(); }
+                      }
+                    );
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Text style={{ fontSize: 13, color: '#FF3B30' }}>恢复默认</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>使用默认</Text>
+              )}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
+            >
+              {OFFICIAL_WALLPAPERS.map((wp) => {
+                const resolvedUri = Image.resolveAssetSource(wp.src).uri;
+                // 判断是否为任一页面所使用的壁纸
+                const usedIn = [
+                  warehouseWallpaperUri?.includes(wp.id) && '仓',
+                  scheduleWallpaperUri?.includes(wp.id) && '规',
+                  thoughtsWallpaperUri?.includes(wp.id) && '想',
+                  graphWallpaperUri?.includes(wp.id) && '图',
+                ].filter(Boolean);
+                const isActive = usedIn.length > 0;
+                return (
+                  <TouchableOpacity
+                    key={wp.id}
+                    onPress={() => applyWallpaperToPage(resolvedUri)}
+                    activeOpacity={0.8}
+                    style={{ alignItems: 'center', gap: 6 }}
+                  >
+                    <View style={{
+                      width: 56, height: 84,
+                      borderRadius: 12,
+                      borderWidth: isActive ? 2.5 : 1,
+                      borderColor: isActive ? COLORS.accent : 'rgba(0,0,0,0.08)',
+                      padding: 2,
+                    }}>
+                      <Image
+                        source={wp.src}
+                        style={{ width: '100%', height: '100%', borderRadius: 9 }}
+                        resizeMode="cover"
+                      />
+                      {isActive && (
+                        <View style={{
+                          position: 'absolute', top: 4, right: 4,
+                          backgroundColor: COLORS.accent, borderRadius: 10, padding: 2
+                        }}>
+                          <Ionicons name="checkmark" size={12} color="#FFF" />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{
+                      fontSize: 10,
+                      color: isActive ? COLORS.primaryText : COLORS.secondaryText,
+                      fontWeight: isActive ? '600' : '400',
+                    }}>
+                      {wp.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {/* 相册自定义按钮 */}
+              <TouchableOpacity
+                onPress={async () => {
+                  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                  if (status !== 'granted') { Alert.alert('提示', '需要相册权限才能选择壁纸'); return; }
+                  const result = await ImagePicker.launchImageLibraryAsync({
+                    mediaTypes: ['images'],
+                    quality: 0.9,
+                  });
+                  if (!result.canceled && result.assets?.length > 0) {
+                    applyWallpaperToPage(result.assets[0].uri);
+                  }
+                }}
+                activeOpacity={0.8}
+                style={{ alignItems: 'center', gap: 6 }}
+              >
+                <View style={{
+                  width: 56, height: 84,
+                  borderRadius: 12,
+                  borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)',
+                  backgroundColor: COLORS.background,
+                  justifyContent: 'center', alignItems: 'center',
+                }}>
+                  <Ionicons name="image-outline" size={24} color={COLORS.secondaryText} />
+                </View>
+                <Text style={{ fontSize: 10, color: COLORS.secondaryText }}>从相册</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
         </View>
 
         {/* Apple 同步 */}

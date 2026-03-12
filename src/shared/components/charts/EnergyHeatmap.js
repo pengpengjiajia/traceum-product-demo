@@ -24,7 +24,7 @@ const parseLocalDate = (str) => {
 /**
  * Particle Component (Standard Animated)
  */
-const Particle = ({ color, index }) => {
+const Particle = React.memo(({ color, index }) => {
     const animVal = useRef(new Animated.Value(0)).current;
 
     // Random params
@@ -79,13 +79,13 @@ const Particle = ({ color, index }) => {
             }}
         />
     );
-};
+});
 
 /**
  * EnergyHeatmap (Standard Animated + View Grid)
  * No Reanimated, No SVG for robust animation.
  */
-const EnergyHeatmap = ({
+const EnergyHeatmap = React.memo(({
     logs = [],
     color = '#007AFF',
     cols = DEF_COLS,
@@ -160,8 +160,8 @@ const EnergyHeatmap = ({
         }
     }, [recentLogCount]);
 
-    // 3. Render Grid
-    const renderGrid = () => {
+    // 3. Render Grid (memoized to avoid rebuilding 91+ View nodes)
+    const gridColumns = useMemo(() => {
         const cells = [];
         let gridStart;
         if (startDate) {
@@ -228,14 +228,14 @@ const EnergyHeatmap = ({
             );
         }
         return columns;
-    };
+    }, [heatmapData, cols, rows, blockSize, blockMargin, color, effectiveDays, startDate, animValues, horizontal]);
 
     const particleCount = recentLogCount > 0 ? Math.min(8, recentLogCount + 3) : 0;
 
     return (
         <View style={styles.container}>
             <View style={styles.gridContainer}>
-                {renderGrid()}
+                {gridColumns}
             </View>
 
             {/* Particles Overlay */}
@@ -246,7 +246,7 @@ const EnergyHeatmap = ({
             </View>
         </View>
     );
-};
+});
 
 const styles = StyleSheet.create({
     container: {

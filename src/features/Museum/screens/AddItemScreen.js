@@ -13,6 +13,7 @@ import {
   ScrollView,
   Alert,
   Image,
+  StyleSheet,
   LayoutAnimation,
   Platform,
   UIManager,
@@ -58,7 +59,7 @@ if (
 
 
 export default function AddItemScreen({ route, navigation }) {
-  const { onSave, onDelete, item, categoryTitle } = route.params || {};
+  const { onSave, onDelete, item, categoryTitle, categoryId } = route.params || {};
   const initialStatus = item?.status;
 
   const [isBasicInfoExpanded, setIsBasicInfoExpanded] = useState(!item);
@@ -97,14 +98,13 @@ export default function AddItemScreen({ route, navigation }) {
     }
     return [
       { id: "prop_date_default", label: "开始使用", value: item?.date || "", type: "date" },
-      { id: "prop_price_default", label: "价格", value: item?.price ? String(item.price) : "", type: "price" },
     ];
   });
 
-  const [status, setStatus] = useState(item?.status || "正在使用");
+  const [status, setStatus] = useState(item?.status || null);
   const [categories, setCategories] = useState([]);
   const [isCategoryPickerVisible, setCategoryPickerVisible] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState(item?.category_id || null);
+  const [selectedCategory, setSelectedCategory] = useState(item?.category_id || categoryId || null);
 
   useEffect(() => {
     getCategoriesWithItems().then((cats) => setCategories(cats));
@@ -125,7 +125,7 @@ export default function AddItemScreen({ route, navigation }) {
 
   const [customFields, setCustomFields] = useState(() => {
     if (item?.customFields && item.customFields.length > 0) return item.customFields;
-    return [{ id: "field_default", title: "购买动机", content: "", tags: [] }];
+    return [];
   });
   const [fieldTemplates, setFieldTemplates] = useState([]);
   const [detailTemplates, setDetailTemplates] = useState([]);
@@ -472,11 +472,23 @@ export default function AddItemScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
 
-          {/* Main White Card */}
+          {/* Main Card — 方案 B：悬浮岛 */}
           <View style={{
-            backgroundColor: "#FFF", borderRadius: 36,
-            marginHorizontal: 16, marginBottom: 20,
-            paddingTop: 24, paddingBottom: 40,
+            backgroundColor: "#FFF",
+            borderRadius: 28,
+            marginHorizontal: 16,
+            marginBottom: 20,
+            paddingTop: 24,
+            paddingBottom: 40,
+            // ▸ 微描边
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: 'rgba(0,0,0,0.12)',
+            // ▸ 柔和阴影
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 12 },
+            shadowOpacity: 0.08,
+            shadowRadius: 36,
+            elevation: 12,
           }}>
             {/* 1. 实体名称与副标题 */}
             <View style={{ alignItems: "center", paddingHorizontal: 20, marginBottom: 16 }}>
@@ -493,24 +505,23 @@ export default function AddItemScreen({ route, navigation }) {
                 onChangeText={(text) => { nameRef.current = text; setName(text); }}
                 returnKeyType="done"
               />
-              {(isBasicInfoEditing || subtitle) && (
-                <View style={{ alignItems: "center", marginTop: 0 }}>
-                  <TextInput
-                    style={{
-                      fontSize: 12, color: "#8E8E93",
-                      fontFamily: "NotoSerifSC_700Bold", textAlign: "center",
-                      paddingVertical: 6, paddingHorizontal: 16,
-                      minWidth: 80, backgroundColor: "#F5F6F8",
-                      borderRadius: 20, overflow: "hidden",
-                    }}
-                    placeholder="添加副标题..."
-                    placeholderTextColor="#C7C7CC"
-                    value={subtitle}
-                    onChangeText={setSubtitle}
-                    editable={isBasicInfoEditing}
-                  />
-                </View>
-              )}
+              <View style={{ alignItems: "center", marginTop: 0 }}>
+                <TextInput
+                  style={{
+                    fontSize: 12, color: "#8E8E93",
+                    fontFamily: "NotoSerifSC_700Bold", textAlign: "center",
+                    paddingVertical: 6, paddingHorizontal: 16,
+                    minWidth: 80, backgroundColor: "#F5F6F8",
+                    borderRadius: 20, overflow: "hidden",
+                  }}
+                  placeholder="一句短语描述..."
+                  placeholderTextColor="#C7C7CC"
+                  value={subtitle}
+                  onChangeText={setSubtitle}
+                  selectionColor="#FF6B6B"
+                  caretHidden={false}
+                />
+              </View>
             </View>
 
             {/* 2. 图片 */}
@@ -535,7 +546,19 @@ export default function AddItemScreen({ route, navigation }) {
             </View>
 
             {/* 3. 实体状态 */}
-            {renderStatusSection()}
+            {status !== null ? renderStatusSection() : (
+              isBasicInfoEditing && (
+                <View style={{ paddingHorizontal: 20, marginBottom: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => setStatus('正在使用')}
+                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
+                  >
+                    <Ionicons name="add-circle-outline" size={18} color="#8E8E93" />
+                    <Text style={{ fontSize: 14, color: '#8E8E93', marginLeft: 6, fontWeight: '500' }}>添加实体状态</Text>
+                  </TouchableOpacity>
+                </View>
+              )
+            )}
 
             {/* 迭代关联卡片 */}
             <IterationLinksSection
@@ -575,8 +598,8 @@ export default function AddItemScreen({ route, navigation }) {
               </View>
             )}
 
-            {/* 6. 删除按钮 */}
-            {item && (
+            {/* 6. 删除按钮 — 仅编辑模式可见 */}
+            {item && isBasicInfoEditing && (
               <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
                 <Text style={styles.deleteButtonText}>删除实体</Text>
               </TouchableOpacity>

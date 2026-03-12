@@ -1,0 +1,80 @@
+/**
+ * GlassIconButton — 统一的毛玻璃风格图标按钮
+ * 
+ * 所有页面 Header 级别的圆形按钮统一使用此组件。
+ * 风格：圆形毛玻璃背景 + 图标 + 弹性按压动画。
+ * 
+ * Props:
+ *   onPress    — 点击回调
+ *   icon       — Ionicons 图标名（默认 'add'）
+ *   size       — 按钮尺寸（默认 36）
+ *   iconSize   — 图标尺寸（默认 20）
+ *   iconColor  — 图标颜色（默认 '#3C3C43'）
+ *   style      — 外层容器样式覆盖
+ *   active     — 激活态（高亮背景色）
+ *   activeColor — 激活态背景色（默认 '#6366F1'）
+ */
+import React from 'react';
+import { View, StyleSheet, Platform } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '@shared/components/ui/Bounceable';
+
+const GlassIconButton = React.memo(({
+    onPress,
+    icon = 'add',
+    size = 36,
+    iconSize = 20,
+    iconColor = '#3C3C43',
+    style,
+    active = false,
+    activeColor = '#6366F1',
+}) => {
+    const radius = size / 2;
+
+    return (
+        <Bounceable onPress={onPress} scaleTo={0.88} style={style}>
+            <View style={[
+                styles.container,
+                { width: size, height: size, borderRadius: radius },
+                active && { backgroundColor: activeColor, borderColor: activeColor },
+            ]}>
+                {!active && (
+                    <>
+                        <BlurView
+                            tint="light"
+                            intensity={50}
+                            style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
+                        />
+                        <View style={[StyleSheet.absoluteFill, styles.tint, { borderRadius: radius }]} />
+                    </>
+                )}
+                <Ionicons name={icon} size={iconSize} color={active ? '#FFF' : iconColor} />
+            </View>
+        </Bounceable>
+    );
+});
+
+GlassIconButton.displayName = 'GlassIconButton';
+
+const styles = StyleSheet.create({
+    container: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255,255,255,0.9)',
+        shadowColor: '#002B5B', // Premium tinted shadow from design system
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+        elevation: 4,
+    },
+    tint: {
+        backgroundColor: Platform.OS === 'ios'
+            ? 'rgba(255,255,255,0.4)' // Bright, premium frosted glass
+            : 'rgba(255,255,255,0.7)',
+    },
+});
+
+export default GlassIconButton;

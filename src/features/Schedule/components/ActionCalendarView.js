@@ -54,7 +54,7 @@ const timeToMinutes = (time) => {
 /**
  * 当前时间指示线 - 优化版带发光效果
  */
-const CurrentTimeLine = ({ hourHeight }) => {
+const CurrentTimeLine = React.memo(({ hourHeight }) => {
     const [now, setNow] = useState(new Date());
 
     useEffect(() => {
@@ -75,7 +75,7 @@ const CurrentTimeLine = ({ hourHeight }) => {
             <View style={styles.currentTimeBar} />
         </View>
     );
-};
+});
 
 /**
  * 事件块 - Apple Calendar 风格
@@ -90,7 +90,7 @@ const CurrentTimeLine = ({ hourHeight }) => {
  *   长按前 → true（ScrollView 可抢走触摸去滚动）
  *   长按后 → false（拒绝 ScrollView，保持拖动）
  */
-const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging, nativeGestureRef }) => {
+const EventBlock = React.memo(({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging, nativeGestureRef }) => {
     const startMinutes = timeToMinutes(action.start_time);
     const endMinutes = timeToMinutes(action.end_time);
     const duration = endMinutes - startMinutes;
@@ -220,7 +220,7 @@ const EventBlock = ({ action, onPress, hourHeight, onDragBegin, onDragMove, onDr
             </View>
         </GestureDetector>
     );
-};
+});
 
 /**
  * 时间选择模态框

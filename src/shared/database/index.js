@@ -10,3 +10,4 @@ export * from './graph';
 export * from './backup';
 export * from './pomodoro';
 export * from './colorLabels';
+export * from './tagWeights';

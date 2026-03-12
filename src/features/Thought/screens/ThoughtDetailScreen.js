@@ -386,6 +386,9 @@ export default function ThoughtDetailScreen({ route, navigation }) {
         data={logs}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        initialNumToRender={10}
+        maxToRenderPerBatch={5}
+        windowSize={5}
         renderItem={({ item, index }) => (
           <View style={styles.logItem}>
             {/* 时间线连接器 */}

@@ -2,12 +2,12 @@ import React from 'react';
 import {
     View,
     Text,
-    TouchableOpacity,
     StyleSheet,
     Alert,
     Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * BatchOpsMenu — 批量操作的下拉菜单
@@ -40,50 +40,55 @@ const BatchOpsMenu = ({
 
     return (
         <View style={menuStyles.container}>
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => { setBatchMenuVisible(false); onCreatePile(); }}
-                style={menuStyles.item}
+                scaleTo={0.95}
+                contentStyle={menuStyles.item}
             >
                 <Text style={[menuStyles.text, { color: COLORS.primaryText }]}>
                     成堆 (Group)
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
 
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => { setBatchMenuVisible(false); onCreateBook(); }}
-                style={menuStyles.item}
+                scaleTo={0.95}
+                contentStyle={menuStyles.item}
             >
                 <Text style={[menuStyles.text, { color: '#D97706', fontWeight: '600' }]}>
                     📖 成册
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
 
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => { setBatchMenuVisible(false); onMoveToModal(); }}
-                style={menuStyles.item}
+                scaleTo={0.95}
+                contentStyle={menuStyles.item}
             >
                 <Text style={[menuStyles.text, { color: COLORS.primaryText }]}>
                     移动到...
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
 
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => onBatchPin(!isAllPinned)}
-                style={menuStyles.item}
+                scaleTo={0.95}
+                contentStyle={menuStyles.item}
             >
                 <Text style={[menuStyles.text, { color: COLORS.primaryText }]}>
                     {isAllPinned ? '取消置顶' : '置顶'}
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
 
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => { setBatchMenuVisible(false); onBatchDelete(); }}
-                style={menuStyles.lastItem}
+                scaleTo={0.95}
+                contentStyle={menuStyles.lastItem}
             >
                 <Text style={[menuStyles.text, { color: COLORS.delete }]}>
                     删除
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
         </View>
     );
 };

@@ -7,19 +7,22 @@
  * 使用方：DaseinView, VisionDetailModal, 以及需要毛玻璃卡片的任何组件
  */
 
-import React from 'react';
+import React, { useContext } from 'react';
 import { View, Platform, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { useWallpaper } from '@shared/context/WallpaperContext';
+import { WallpaperContext } from '@shared/context/WallpaperContext';
 
-const GlassCard = ({ children, style }) => {
-    const { glassIntensity } = useWallpaper();
+const GlassCard = React.memo(({ children, style, allowOverflow = false }) => {
+    // 防御性读取：直接使用 useContext，不会 throw
+    const ctx = useContext(WallpaperContext);
+    const glassIntensity = ctx?.glassIntensity ?? 85;
+    const overflowStyle = allowOverflow ? { overflow: 'visible' } : {};
 
     if (Platform.OS === 'ios') {
         return (
-            <View style={[glassStyles.shadowWrapper, style]}>
-                <BlurView intensity={glassIntensity || 75} tint="light" style={glassStyles.card}>
-                    <View style={glassStyles.cardInner}>
+            <View style={[glassStyles.shadowWrapper, overflowStyle, style]}>
+                <BlurView intensity={glassIntensity || 85} tint="systemMaterialLight" style={[glassStyles.card, overflowStyle]}>
+                    <View style={[glassStyles.cardInner, overflowStyle]}>
                         {children}
                     </View>
                 </BlurView>
@@ -27,45 +30,53 @@ const GlassCard = ({ children, style }) => {
         );
     }
     return (
-        <View style={[glassStyles.shadowWrapper, style]}>
-            <View style={[glassStyles.card, glassStyles.cardAndroid]}>
+        <View style={[glassStyles.shadowWrapper, overflowStyle, style]}>
+            <View style={[glassStyles.card, glassStyles.cardAndroid, overflowStyle]}>
                 {children}
             </View>
         </View>
     );
-};
+});
 
 const glassStyles = StyleSheet.create({
     shadowWrapper: {
         marginBottom: 16,
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.05, // Dialed back from 0.1, but higher than original 0.04
-        shadowRadius: 24, // Softer and more diffuse
-        elevation: 4,
+        // Premium diffuse cold ambient shadow to lift the card
+        shadowColor: '#002B5B',
+        shadowOffset: { width: 0, height: 12 },
+        shadowOpacity: 0.08,
+        shadowRadius: 32,
+        elevation: 6,
     },
     card: {
         flex: 1,
-        borderRadius: 20,
+        borderRadius: 22,
         overflow: 'hidden',
-        borderWidth: StyleSheet.hairlineWidth, // Back to subtle hairlineWidth
-        borderColor: 'rgba(255, 255, 255, 0.7)', // Not pure white, but slightly prominent
+        // Crisp, highly reflective rim light effect
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255, 255, 255, 0.95)',
     },
     cardInner: {
         flex: 1,
         paddingHorizontal: 14,
         paddingVertical: 4,
-        backgroundColor: 'rgba(255, 255, 255, 0.35)',
+        // Increased from 0.05 to 0.15 to ensure the card remains visible even against dark spots.
+        // It provides a "milky-clear" frost without totally washing out the blur.
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
     },
     cardAndroid: {
-        backgroundColor: 'rgba(255, 255, 255, 0.75)',
+        // Since Android lacks native real-time blur in expo-blur (in some configs), 
+        // fallback to a very crisp, elevated white tile with the same premium shadow.
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
         paddingHorizontal: 14,
         paddingVertical: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 10,
-        elevation: 2,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255, 255, 255, 1)',
+        shadowColor: '#002B5B',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.1,
+        shadowRadius: 16,
+        elevation: 4,
     },
 });
 

@@ -28,9 +28,11 @@ description: 减熵 App 手势交互原则 — 涉及拉动/滑动手势必须�
 - 如果用户把手指拉回阈值以内，不应该触发打开
 
 ### 4. 动画参数
-- 打开动画：`Animated.timing`, `duration: 350-450ms`
-- 关闭/弹回动画：`Animated.timing`, `duration: 200-300ms`（打开和关闭速度应一致或接近）
-- 避免使用 `Animated.spring` 做此类交互，因为弹簧的不可预测性会削弱跟手感
+- 跟手阶段：`peekAnim.setValue()` 直接设值（JS 端，不用动画）
+- 松手决策：`Animated.spring` + `useNativeDriver: true`
+  - 打开：`speed: 14, bounciness: 2`
+  - 弹回/关闭：`speed: 16∼20, bounciness: 0`
+- **驱动规则**：`onScroll` 中的 `setValue()` 是 JS 端操作，但松手后的动画可以用 `useNativeDriver: true`，因为松手后不再调用 `setValue()`
 
 ### 5. 动画锁（graphAnimating）
 - 松手后 iOS ScrollView 会自动弹回 offset=0，触发 `onScroll` 的 else 分支
@@ -44,6 +46,24 @@ description: 减熵 App 手势交互原则 — 涉及拉动/滑动手势必须�
 
 ---
 
+## 微交互与触觉反馈 (Micro-interactions & Tactile Motion)
+
+不再使用廉价的透明度变化 (`TouchableOpacity`)，全面拥抱基于真实物理规律的弹簧缩放。
+
+### 1. 核心组件 `Bounceable`
+所有可点击元素必须使用 `@shared/components/ui/Bounceable` 包裹。
+- **按下 (Press In)**：快速物理收缩（`speed: 40, bounciness: 0`），传达干脆有力的点击收紧感。
+- **松开 (Press Out)**：弹性释放（`speed: 24, bounciness: 4`），传达轻微的阻尼与物理复原感。
+- **驱动方式**：全程 `useNativeDriver: true` 保障 60fps。
+
+### 2. 缩放尺度 (Scale) 规范
+根据组件的视觉质量（Visual Mass）决定缩放极值：
+- **`scaleTo={0.97}`**：用于大面积元素（如完整的行动条目、目标卡片、列表行）。面积大，微小的缩放即有明显反馈。
+- **`scaleTo={0.94}`**：用于中等卡片（如 Dashboard 的 4 个指标小方框）。
+- **`scaleTo={0.88}`**：用于小而独立的按钮（如打卡圆圈 `Ionicons name="checkmark-circle"`）。面积小，需要更深的形变才能产生足够的触觉沉浸感。
+
+---
+
 ## 已保护的交互清单
 
 ### 1. 关系图谱下拉（DaseinView.js）
@@ -51,15 +71,19 @@ description: 减熵 App 手势交互原则 — 涉及拉动/滑动手势必须�
 |------|------|------|
 | 阈值 | 120px | 需要拉 120px 才振动并可触发 |
 | 跟手 | 1:1 | `graphPeekAnim.setValue(Math.abs(offsetY))` |
-| 打开动画 | 400ms | `toValue: SCREEN_HEIGHT` |
-| 弹回动画 | 200ms | `toValue: 0` |
-| 关闭动画 | 250ms | 按钮关闭时 |
+| 打开动画 | spring 14/2 | `useNativeDriver: true`, `toValue: SCREEN_HEIGHT` |
+| 弹回动画 | spring 20/0 | `useNativeDriver: true`, `toValue: 0` |
+| 关闭动画 | spring 16/0 | 按钮关闭时，稳定回调 `handleCloseGraph` |
 | 动画锁 | `graphAnimating` ref | 防止弹回重置 |
-| 驱动 | `useNativeDriver: false` | 因为 `setValue()` 是 JS 端 |
+| 驱动 | 混合 | 跟手 `setValue()` JS端 / 松手 `spring` 原生端 |
 
 **关键文件和行为 — ⚠️ 勿修改：**
 - `DaseinView.js` 的 `handleScroll` / `handleScrollEndDrag` / `graphPeekAnim` / `graphAnimating`
+- `DaseinView.js` 的 `handleCloseGraph` / `handleGraphNodePress` / `handleCloseSettings`（稳定 useCallback 回调）
 - `GraphOverlay.js` 的 `peekAnim.interpolate` transform 和 `visible` 条件渲染 GraphView
+
+> **模块注意**：手势逻辑仍在 `DaseinView.js`，数据加载在 `useDaseinData.js`，
+> 子组件 `GoalHierarchyTabs.js` / `LinkedThoughtsSection.js` 不涉及手势。
 
 ### 2. 最近实体面板下拉（HomeScreen.js）
 | 参数 | 值 | 说明 |
@@ -124,13 +148,15 @@ const handleScrollEndDrag = (e) => {
     const offsetY = e.nativeEvent.contentOffset.y;
     if (offsetY < -THRESHOLD) {
         animating.current = true; // ⚠️ 加锁
-        Animated.timing(peekAnim, {
-            toValue: TARGET, duration: 400, useNativeDriver: false,
+        Animated.spring(peekAnim, {
+            toValue: TARGET, useNativeDriver: true,
+            speed: 14, bounciness: 2,
         }).start(() => { animating.current = false; }); // ⚠️ 解锁
     } else if (offsetY < 0) {
         animating.current = true;
-        Animated.timing(peekAnim, {
-            toValue: 0, duration: 200, useNativeDriver: false,
+        Animated.spring(peekAnim, {
+            toValue: 0, useNativeDriver: true,
+            speed: 20, bounciness: 0,
         }).start(() => { animating.current = false; });
     }
 };

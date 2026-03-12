@@ -352,7 +352,7 @@ const FocusTimer = ({
                         {/* Header */}
                         <View style={s.setupHeader}>
                             <TouchableOpacity onPress={resetAndClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                                <Ionicons name="close" size={22} color="rgba(255,255,255,0.5)" />
+                                <Ionicons name="close" size={22} color="rgba(0,0,0,0.4)" />
                             </TouchableOpacity>
                             <Text style={s.setupTitle}>专注</Text>
                             <View style={{ width: 22 }} />
@@ -476,9 +476,9 @@ const FocusTimer = ({
                         {mode === 'retroactive' ? (
                             <TouchableOpacity
                                 style={[s.startBtn, { backgroundColor: themeColor }]}
-                                onPress={async () => {
+                                onPress={() => {
                                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                    await saveRetroactive();
+                                    saveRetroactive();
                                 }}
                                 activeOpacity={0.8}
                             >
@@ -648,4 +648,4 @@ const FocusTimer = ({
     );
 };
 
-export default FocusTimer;
+export default React.memo(FocusTimer);

@@ -238,6 +238,7 @@ export default function StackDetailScreen({ route, navigation }) {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 20 }}
           ItemSeparatorComponent={() => <View style={{ width: 15 }} />}
+          initialNumToRender={5}
         />
       </View>
     </SafeAreaView>

@@ -6,38 +6,30 @@ import {
   TouchableOpacity,
   StatusBar,
   Image,
-  FlatList,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
+  Platform,
   Modal,
   Alert,
   Dimensions,
-  PanResponder,
   Animated,
   Keyboard,
-  InteractionManager,
-
-  ActionSheetIOS,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from "@expo/vector-icons";
-import {
+import * as Haptics from 'expo-haptics';
 
-  Swipeable,
-  ScrollView as GHScrollView,
-  RectButton,
-} from "react-native-gesture-handler";
+import { Ionicons } from "@expo/vector-icons";
 
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import BookOpenOverlay from '../components/BookOpenOverlay';
-import PileSpreadOverlay from '../components/PileSpreadOverlay';
+import CardExpandOverlay from '../components/CardExpandOverlay';
 import useMentionPicker from '@shared/hooks/useMentionPicker';
 import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import { usePlanActions } from '@shared/hooks/usePlanActions';
+import GlassAddButton from '@shared/components/ui/GlassAddButton';
+const GlassIconButton = GlassAddButton; // same component, alias for clarity
+import usePlanFormState from '@shared/hooks/usePlanFormState';
 import {
   getDiaries,
   insertDiary,
@@ -48,13 +40,11 @@ import {
   updateThought,
   deleteThought,
   getThought,
-  getNodes,
-  getLinks,
   getOrCreateNode,
   createLink,
   deleteLink,
   deleteNode,
-  getGraphData,
+
   getAllLinksFromSource,
   getItem,
   searchItems,
@@ -87,19 +77,19 @@ import {
   reorderBookThoughts,
   addChapterToBook,
   getLinkedPlansForThought,
+  getBoardChildren,
+  getBoardGroups,
+  getThoughtTree,
 } from "@shared/database";
-import CalendarHeatmap from "@shared/components/charts/CalendarHeatmap";
 import ThoughtCard from "../components/ThoughtCard";
+import ThoughtTreeView from "../components/ThoughtTreeView";
 import ThoughtsModals from "../components/ThoughtsModals";
 import BatchOpsMenu from "../components/BatchOpsMenu";
-import PileMenuButton from "../components/PileMenuButton";
+import usePileMenuAction from "@shared/hooks/usePileMenuAction";
 import PilePlanPickerModal from "../components/PilePlanPickerModal";
 import DiaryItem from "@shared/components/shared/DiaryItem";
-import TaskItem from "@shared/components/shared/TaskItem";
-import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
-import MilestoneAddModal from "@features/Schedule/components/MilestoneAddModal";
 import ContextPicker from "@shared/components/shared/ContextPicker";
-import SearchOverlay from "@shared/components/ui/SearchOverlay";
+
 
 import {
   SOUL_COLORS,
@@ -107,7 +97,7 @@ import {
   getSoulAttribute,
   STATUS_MAP,
 } from "@shared/theme/constants";
-import GraphView from "@shared/components/charts/GraphView";
+// GraphView removed — thoughts page now focuses on list view only
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
@@ -125,7 +115,7 @@ const { width, height } = Dimensions.get("window");
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
-  const { wallpaper, thoughtsWallpaperUri } = useWallpaper();
+  const { wallpaper, thoughtsWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
 
   const [diaries, setDiaries] = useState([]);
@@ -133,6 +123,10 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [modalBacklinks, setModalBacklinks] = useState([]);
   const [isMoveModalVisible, setMoveModalVisible] = useState(false);
   const [isBatchMenuVisible, setBatchMenuVisible] = useState(false);
+
+  // 白板预览（pile 内页显示）
+  const [boardCards, setBoardCards] = useState([]);
+  const [boardGroups, setBoardGroups] = useState([]);
 
   // Custom Attribute State
   const [isCustomAttrMode, setIsCustomAttrMode] = useState(false);
@@ -152,9 +146,11 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [selectedThought, setSelectedThought] = useState(null);
 
   // --- Shared thought input hook ---
+  // loadThoughts is defined below (L367+); use ref wrapper to avoid temporal dead zone
+  const loadThoughtsRef = useRef(() => { });
   const thoughtInput = useThoughtInput({
     navigation,
-    loadThoughts,
+    loadThoughts: (...args) => loadThoughtsRef.current(...args),
     loadDiaries,
   });
   const {
@@ -174,6 +170,8 @@ export default function ThoughtsScreen({ navigation, route }) {
     clearInput,
   } = thoughtInput;
 
+
+
   // @提及选择器（独立 Hook）
   const mentionPicker = useMentionPicker({
     inputText, setInputText, setPendingMentionIds,
@@ -190,37 +188,35 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
   const [searchVisible, setSearchVisible] = useState(false);
+  const [viewMode, setViewMode] = useState('card'); // 'card' | 'tree'
+  const [treeData, setTreeData] = useState([]);
 
   // Active Link State for Editor
   const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
-  // Modal State
+  // Modal State — Plan Form（提取到共享 Hook）
+  const planForm = usePlanFormState();
+  const {
+    isPlanModalVisible, setIsPlanModalVisible,
+    isHabitCreateModalVisible, setIsHabitCreateModalVisible,
+    planType, setPlanType, planTitle, setPlanTitle,
+    parentPlanId, setParentPlanId, targetValue, setTargetValue,
+    planColorType, setPlanColorType, unitTemplate, setUnitTemplate,
+    freqType, setFreqType, freqValue, setFreqValue,
+    targetGoalType, setTargetGoalType, targetDate, setTargetDate,
+    upgradeSourceHabit, setUpgradeSourceHabit,
+    planStartDate, setPlanStartDate, planEndDate, setPlanEndDate,
+    planContent, setPlanContent,
+    isCalendarVisible, setIsCalendarVisible,
+    calendarMode, setCalendarMode, calendarMonth, setCalendarMonth,
+    isParentContextPickerVisible, setIsParentContextPickerVisible,
+  } = planForm;
 
-  const [isPlanModalVisible, setIsPlanModalVisible] = useState(false); // New state for Plan Modal
-  const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] =
-    useState(false); // Unified Create Habit Modal
-  const [planType, setPlanType] = useState("habit"); // 'project', 'habit', 'goal'
-  const [planTitle, setPlanTitle] = useState(""); // Title
-  const [parentPlanId, setParentPlanId] = useState(null); // For linking habit to goal
-  const [targetValue, setTargetValue] = useState(""); // For habit target days
-  const [planColorType, setPlanColorType] = useState("pure"); // 'pure' | 'muddy'
-  const [unitTemplate, setUnitTemplate] = useState(""); // 打卡单位模板（如 "公里"、"分钟"）
-  const [freqType, setFreqType] = useState("daily"); // 'daily', 'weekly', 'interval'
-  const [freqValue, setFreqValue] = useState(""); // "1,3,5" or "2"
-  // Habit Target State
-  const [targetGoalType, setTargetGoalType] = useState("days"); // 'days' | 'date'
-  const [targetDate, setTargetDate] = useState(null);
-  const [upgradeSourceHabit, setUpgradeSourceHabit] = useState(null); // Upgrade Action support
-
-
-  const [planStartDate, setPlanStartDate] = useState(""); // YYYY-MM-DD
-  const [planEndDate, setPlanEndDate] = useState(""); // YYYY-MM-DD
-
-  const [heatmapMode, setHeatmapMode] = useState("year"); // 'week', 'month', 'year'
+  const [heatmapMode, setHeatmapMode] = useState("year");
 
   // ===== 翻书动画状态 =====
   const [bookOverlay, setBookOverlay] = useState({ visible: false, book: null, layout: null, mode: 'expand' });
-  const bookDataRef = useRef(null); // ref 避免 stale closure
+  const bookDataRef = useRef(null);
 
   const handleBookOpen = useCallback((book, layout) => {
     bookDataRef.current = { book, layout };
@@ -236,24 +232,12 @@ export default function ThoughtsScreen({ navigation, route }) {
     bookDataRef.current = null;
   }, [navigation]);
 
-  const [isCalendarVisible, setIsCalendarVisible] = useState(false);
-  const [calendarMode, setCalendarMode] = useState("start"); // 'start' 或 'end'
-  const [calendarMonth, setCalendarMonth] = useState(new Date());
-  const [isParentContextPickerVisible, setIsParentContextPickerVisible] =
-    useState(false); // Link Project to Goal
-
   // Pile linked plans
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
   const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
 
-  // Graph View State
-  const [thoughtViewMode, setThoughtViewMode] = useState("list"); // 'list' or 'graph'
-
-  // Add tab animation ref
-  const tabSlideAnim = useRef(
-    new Animated.Value(thoughtViewMode === "list" ? 0 : 1),
-  ).current;
+  // Graph view removed — page always in list mode
 
   // 堆内页面入场动画（背景 + 头部淡入）
   const pileEntranceAnim = useRef(new Animated.Value(pileSourcePosition ? 0 : 1)).current;
@@ -268,16 +252,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     }
   }, []);
 
-  // Animate tab slide
-  useEffect(() => {
-    Animated.spring(tabSlideAnim, {
-      toValue: thoughtViewMode === "list" ? 0 : 1,
-      useNativeDriver: true,
-      bounciness: 4,
-      speed: 12,
-    }).start();
-  }, [thoughtViewMode]);
-  const [graphData, setGraphData] = useState({ nodes: [], links: [] });
+
   // Plan & Project State
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
@@ -292,7 +267,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [milestoneTargetPlanId, setMilestoneTargetPlanId] = useState(null);
   const [editMilestoneData, setEditMilestoneData] = useState(null);
 
-  const [planContent, setPlanContent] = useState("");
 
 
   // Schedule Data Hook
@@ -382,19 +356,33 @@ export default function ThoughtsScreen({ navigation, route }) {
   // Unified Load Function
   const loadThoughts = useCallback(async () => {
     const pile = route.params?.pile;
-    const parentId = pile ? pile.id : null; // If pile exists, use its ID. If not, use NULL (Root).
+    const parentId = pile ? pile.id : null;
 
-    // Now fetching 'nodes' (Concepts) filtered by parent
     const data = await getAllNodes(parentId);
     setThoughts(data);
 
-    // 图谱数据延迟加载：等页面动画完成后再计算，避免阻塞 UI
-    // InteractionManager 会在动画帧空闲时执行回调
-    InteractionManager.runAfterInteractions(async () => {
-      const gData = await getGraphData();
-      setGraphData(gData);
-    });
-  }, [route.params?.pile]); // Depend on pile params
+    // 树视图数据（仅根页面加载完整树）
+    if (!parentId) {
+      const tree = await getThoughtTree();
+      setTreeData(tree);
+    }
+
+    // 白板预览数据一并加载（避免单独 useEffect 导致二次异步）
+    if (pile?.id) {
+      const [children, grps] = await Promise.all([
+        getBoardChildren(pile.id),
+        getBoardGroups(pile.id),
+      ]);
+      setBoardCards(children);
+      setBoardGroups(grps);
+    } else {
+      setBoardCards([]);
+      setBoardGroups([]);
+    }
+  }, [route.params?.pile]);
+  loadThoughtsRef.current = loadThoughts;
+
+
 
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
@@ -683,6 +671,46 @@ export default function ThoughtsScreen({ navigation, route }) {
   const pileSourcePosition = route.params?.pilePosition || null;
   let cardAnimCounter = 0;
 
+  // --- 卡片展开动画状态 ---
+  const [expandOverlay, setExpandOverlay] = useState({
+    visible: false,
+    rect: null,
+    item: null,
+    mode: 'expand',
+  });
+
+  const handleCardExpand = useCallback((item, layout) => {
+    setExpandOverlay({ visible: true, rect: layout, item, mode: 'expand' });
+  }, []);
+
+  const handleExpandEnd = useCallback(() => {
+    const item = expandOverlay.item;
+    if (!item) return;
+    // 展开完成 → 导航到 BioDetail（无过渡动画，由 CardExpandOverlay 代替）
+    navigation.navigate('BioDetail', {
+      bioItem: item,
+      noAnimation: true,
+      onSave: async (saved) => {
+        await handleSaveFromDetail(saved);
+      },
+      onDelete: handleDeleteFromDetail,
+    });
+  }, [expandOverlay.item, navigation, handleSaveFromDetail, handleDeleteFromDetail]);
+
+  const handleCollapseEnd = useCallback(() => {
+    setExpandOverlay({ visible: false, rect: null, item: null, mode: 'expand' });
+  }, []);
+
+  // 监听导航 focus 事件 — 从 BioDetail 返回时触发收缩
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      if (expandOverlay.visible && expandOverlay.mode === 'expand') {
+        setExpandOverlay(prev => ({ ...prev, mode: 'collapse' }));
+      }
+    });
+    return unsubscribe;
+  }, [navigation, expandOverlay.visible, expandOverlay.mode]);
+
   const renderThoughtOrPile = (item) => {
     const animIndex = isInsidePile ? cardAnimCounter++ : undefined;
     return (
@@ -699,11 +727,18 @@ export default function ThoughtsScreen({ navigation, route }) {
         pileSourcePosition={pileSourcePosition}
         enterAnimIndex={animIndex}
         onBookOpen={handleBookOpen}
+        onCardExpand={handleCardExpand}
       />
     );
   };
 
   const currentPile = route.params?.pile;
+
+  const handleMenuPress = usePileMenuAction({
+    currentPile, navigation, updateThought,
+    upgradePileToBook, downgradeBookToPile,
+    loadThoughts, setShowPilePlanPicker,
+  });
 
   // 加载堆/册关联的项目/目标
   const loadPileLinkedPlans = useCallback(async () => {
@@ -727,7 +762,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             source={{ uri: thoughtsWallpaperUri }}
             style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
           />
-          <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
         </>
       ) : (
         <>
@@ -737,400 +772,252 @@ export default function ThoughtsScreen({ navigation, route }) {
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <BlurView intensity={50} tint="light" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
         </>
       )}
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: 'transparent',
-            borderBottomWidth: 0,
-            paddingBottom: 0,
-          },
-        ]}
-      >
-        {/* Header Row: Title on Left, Controls on Right */}
-        <View
-          style={[
-            styles.headerTop,
-            {
-              alignItems: "center",
-              paddingBottom: 0,
-              flexDirection: "row",
-              justifyContent: "space-between",
-            },
-          ]}
-        >
-          {/* Header Title with Back Button Support */}
-          <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-            {currentPile && (
-              <TouchableOpacity
-                onPress={() => navigation.goBack()}
-                style={{ marginRight: 8, padding: 4 }}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={28}
-                  color={COLORS.primaryText}
-                />
-              </TouchableOpacity>
-            )}
-            <Text
-              style={{
-                fontSize: currentPile ? 22 : 36,
-                fontFamily: "NotoSerifSC_700Bold",
-                color: "#1C1C1E",
-                letterSpacing: -0.5,
-                flexShrink: 1,
-              }}
-              numberOfLines={1}
-            >
-              {currentPile ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title : "想法"}
-            </Text>
-            {/* 堆/册关联的项目/目标 */}
-            {currentPile && pileLinkedPlans.length > 0 && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginLeft: 8, gap: 4 }}>
-                {pileLinkedPlans.map(p => {
-                  const icon = p.type === 'goal' ? '🎯' : '📋';
-                  return (
-                    <TouchableOpacity
-                      key={p.id}
-                      onLongPress={() => {
-                        Alert.alert('取消关联', `取消与「${p.title}」的关联？`, [
-                          { text: '取消', style: 'cancel' },
-                          {
-                            text: '确定', style: 'destructive', onPress: async () => {
-                              await deleteLink(currentPile.id, String(p.id), 'plan');
-                              loadPileLinkedPlans();
-                            }
-                          },
-                        ]);
-                      }}
-                      style={{
-                        flexDirection: 'row', alignItems: 'center',
-                        paddingHorizontal: 8, paddingVertical: 3,
-                        backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 10,
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, color: '#666' }}>{icon} {p.title}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-
-          {/* View Switcher and Add Button */}
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            {isSelectionMode && (
-              <TouchableOpacity
-                onPress={() => {
-                  setIsSelectionMode(false);
-                  setSelectedThoughtIds(new Set());
-                  setBatchMenuVisible(false);
-                }}
-                style={{
-                  paddingHorizontal: 16,
-                  paddingVertical: 6,
-                  marginRight: 8,
-                  backgroundColor: "rgba(0,0,0,0.05)",
-                  borderRadius: 20,
-                }}
-              >
-                <Text style={{ fontSize: 13, color: COLORS.primaryText }}>
-                  取消
-                </Text>
-              </TouchableOpacity>
-            )}
-            {/* Display the view toggles ONLY IF we are not in Selection Mode AND not viewing a specific Pile */}
-            {!isSelectionMode && !currentPile && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  backgroundColor: "#FFF", // White container
-                  borderRadius: 20,
-                  padding: 3,
-                  marginRight: 12,
-                  position: "relative",
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.05,
-                  shadowRadius: 6,
-                  elevation: 2,
-                }}
-              >
-                {/* Animated Sliding Pill */}
-                <Animated.View
-                  style={{
-                    position: "absolute",
-                    left: 3,
-                    top: 3,
-                    width: 34,
-                    height: 34,
-                    borderRadius: 17,
-                    backgroundColor: "#FFF", // White active pill
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: 0.15, // Slightly stronger shadow to separate from white background
-                    shadowRadius: 3,
-                    elevation: 3,
-                    transform: [
-                      {
-                        translateX: tabSlideAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, 36], // 34 width + 2 spacing = 36 step
-                        }),
-                      },
-                    ],
-                  }}
-                />
-
-                <TouchableOpacity
-                  onPress={() => setThoughtViewMode("list")}
-                  style={{
-                    width: 34,
-                    height: 34,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    zIndex: 1,
-                  }}
-                >
-                  <Ionicons
-                    name={thoughtViewMode === "list" ? "grid" : "grid-outline"}
-                    size={15}
-                    color={thoughtViewMode === "list" ? "#007AFF" : "#8E8E93"}
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => setThoughtViewMode("graph")}
-                  style={{
-                    width: 34,
-                    height: 34,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginLeft: 2,
-                    zIndex: 1,
-                  }}
-                >
-                  <Ionicons
-                    name={
-                      thoughtViewMode === "graph"
-                        ? "git-network"
-                        : "git-network-outline"
-                    }
-                    size={16}
-                    color={thoughtViewMode === "graph" ? "#007AFF" : "#8E8E93"}
-                  />
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {isSelectionMode ? (
-              <View style={{ position: "relative", zIndex: 999 }}>
-                <TouchableOpacity
-                  onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
-                  style={{
-                    padding: 4,
-                    backgroundColor: isBatchMenuVisible
-                      ? "#F0F0F0"
-                      : COLORS.card,
-                    borderRadius: 20,
-                    width: 36,
-                    height: 36,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderWidth: 1,
-                    borderColor: COLORS.line,
-                  }}
-                >
-                  <Ionicons
-                    name="ellipsis-horizontal"
-                    size={20}
-                    color={COLORS.primaryText}
-                  />
-                </TouchableOpacity>
-
-                <BatchOpsMenu
-                  isBatchMenuVisible={isBatchMenuVisible}
-                  setBatchMenuVisible={setBatchMenuVisible}
-                  selectedThoughtIds={selectedThoughtIds}
-                  thoughts={thoughts}
-                  COLORS={COLORS}
-                  onCreatePile={handleCreatePile}
-                  onCreateBook={() => {
-                    Alert.prompt(
-                      '新建册', '请输入册名称',
-                      [{ text: '取消', style: 'cancel' },
-                      {
-                        text: '创建', onPress: async (text) => {
-                          if (!text || !text.trim()) return;
-                          const validName = text.trim();
-                          const pileId = await createThoughtPile(validName);
-                          const idsToMove = Array.from(selectedThoughtIds);
-                          await updateThoughtsParent(idsToMove, pileId);
-                          await upgradePileToBook(pileId);
-                          setIsSelectionMode(false);
-                          setSelectedThoughtIds(new Set());
-                          loadThoughts();
-                          Alert.alert('已创建', `成功将 ${idsToMove.length} 个想法整理为册「${validName}」`);
-                        }
-                      }
-                      ], 'plain-text'
-                    );
-                  }}
-                  onMoveToModal={() => setMoveModalVisible(true)}
-                  onBatchPin={handleBatchPin}
-                  onBatchDelete={handleBatchDelete}
-                />
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                {/* Search Button — hide inside pile */}
-                {!currentPile && (
-                  <TouchableOpacity
-                    onPress={() => setSearchVisible(true)}
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 20,
-                      backgroundColor: "#FFF",
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.05,
-                      shadowRadius: 6,
-                      elevation: 2,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginRight: 10,
-                    }}
-                  >
-                    <Ionicons
-                      name="search"
-                      size={22}
-                      color="#1C1C1E"
-                      style={{ marginLeft: 1, marginBottom: 1 }}
-                    />
-                  </TouchableOpacity>
-                )}
-                {/* ••• Menu Button for Pile/Book */}
-                {!isSelectionMode && (
-                  <PileMenuButton
-                    currentPile={currentPile}
-                    navigation={navigation}
-                    updateThought={updateThought}
-                    upgradePileToBook={upgradePileToBook}
-                    downgradeBookToPile={downgradeBookToPile}
-                    loadThoughts={loadThoughts}
-                    setShowPilePlanPicker={setShowPilePlanPicker}
-                  />
-                )}
-                {/* Add Button */}
-                <TouchableOpacity
-                  onPress={handleAddThought}
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 20,
-                    backgroundColor: "#FFF",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.05,
-                    shadowRadius: 6,
-                    elevation: 2,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Ionicons
-                    name="add"
-                    size={24}
-                    color="#1C1C1E"
-                    style={{ marginLeft: 1, marginBottom: 1 }}
-                  />
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        </View>
-      </View>
-
       <View style={{ flex: 1, backgroundColor: 'transparent' }}>
-        {thoughtViewMode === "graph" ? (
-          <GraphView
-            nodes={graphData.nodes}
-            links={graphData.links}
-            onNodePress={async (node) => {
+        <ScrollView
+          contentContainerStyle={{ padding: 12, paddingTop: 4, paddingBottom: 100 }}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={true}
+        >
+              <>
+              {/* ====== Header（随内容滚动） ====== */}
+              <View
+                style={[
+                  styles.headerTop,
+                  {
+                    alignItems: 'center',
+                    paddingBottom: 0,
+                    paddingHorizontal: 0,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    backgroundColor: 'transparent',
+                  },
+                ]}
+              >
+                {/* Header Title */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                  {currentPile && (
+                    <TouchableOpacity
+                      onPress={() => navigation.goBack()}
+                      style={{ marginRight: 4, padding: 4 }}
+                    >
+                      <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
+                    </TouchableOpacity>
+                  )}
+                  <Text
+                    style={{
+                      fontSize: currentPile ? 20 : 36,
+                      fontFamily: 'NotoSerifSC_700Bold',
+                      color: '#1C1C1E',
+                      letterSpacing: -0.5,
+                      flexShrink: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {currentPile ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title : '想法'}
+                  </Text>
+                </View>
 
-              if (node.type === "item") {
-                // 实体 -> AddItem
-                const fullItem = await getItem(node.id); // Ensure we have full data
-                navigation.navigate("AddItem", { item: fullItem || node });
-              } else if (node.type === "thought" || node.type === "diary") {
-                // 统一处理想法 (Include 'diary' generic type just in case)
-                // Need full data for startEditing
-                const fullThought = await getThought(node.id);
-                if (fullThought) {
-                  startEditing({ ...fullThought, type: "thought" });
-                } else {
-                  // Fallback if not found (rare)
-                  Alert.alert("无法打开", "该想法数据似乎已丢失");
-                }
-              } else if (node.type === "stage") {
-                // 阶段 -> 找到父级目标 -> 打开目标详情
-                const stage = await getStageById(node.id);
-                if (stage && stage.plan_id) {
-                  const parentGoal = await getPlanById(stage.plan_id);
-                  if (parentGoal) {
-                    setSelectedPlan(parentGoal);
-                    setIsVisionDetailVisible(true);
-                    // TODO: Maybe scroll to specific stage in future?
-                  }
-                }
-              } else if (["goal", "project", "habit"].includes(node.type)) {
-                // 计划类 -> 详情弹窗
-                const fullPlan = await getPlanById(node.id);
-                if (fullPlan) {
-                  // Utilize the existing handler logic
-                  if (node.type === "goal") {
-                    setSelectedPlan(fullPlan);
-                    setIsVisionDetailVisible(true);
-                  } else if (node.type === "habit") {
-                    setSelectedPlan(fullPlan);
-                    setIsHabitDetailVisible(true);
-                  } else {
-                    setSelectedPlan(fullPlan);
-                    setIsPlanDetailVisible(true);
-                  }
-                }
-              }
-            }}
-          />
-        ) : (
-          <ScrollView
-            contentContainerStyle={{ padding: 12, paddingBottom: 100 }}
-          >
-            <View
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
-            >
-              {/* Left Column */}
-              <View style={{ flex: 1, marginRight: 6 }}>
-                {thoughts
-                  .filter((_, i) => i % 2 === 0)
-                  .map(renderThoughtOrPile)}
+                {/* Right Buttons */}
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {isSelectionMode && (
+                    <TouchableOpacity
+                      onPress={() => { setIsSelectionMode(false); setSelectedThoughtIds(new Set()); setBatchMenuVisible(false); }}
+                      style={{ paddingHorizontal: 16, paddingVertical: 6, marginRight: 8, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 20 }}
+                    >
+                      <Text style={{ fontSize: 13, color: COLORS.primaryText }}>取消</Text>
+                    </TouchableOpacity>
+                  )}
+                  {isSelectionMode ? (
+                    <View style={{ position: 'relative', zIndex: 999 }}>
+                      <TouchableOpacity
+                        onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
+                        style={{
+                          padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card,
+                          borderRadius: 20, width: 36, height: 36,
+                          alignItems: 'center', justifyContent: 'center',
+                          borderWidth: 1, borderColor: COLORS.line,
+                        }}
+                      >
+                        <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
+                      </TouchableOpacity>
+                      <BatchOpsMenu
+                        isBatchMenuVisible={isBatchMenuVisible}
+                        setBatchMenuVisible={setBatchMenuVisible}
+                        selectedThoughtIds={selectedThoughtIds}
+                        thoughts={thoughts}
+                        COLORS={COLORS}
+                        onCreatePile={handleCreatePile}
+                        onCreateBook={() => {
+                          Alert.prompt('新建册', '请输入册名称',
+                            [{ text: '取消', style: 'cancel' },
+                            {
+                              text: '创建', onPress: async (text) => {
+                                if (!text || !text.trim()) return;
+                                const validName = text.trim();
+                                const pileId = await createThoughtPile(validName);
+                                const idsToMove = Array.from(selectedThoughtIds);
+                                await updateThoughtsParent(idsToMove, pileId);
+                                await upgradePileToBook(pileId);
+                                setIsSelectionMode(false); setSelectedThoughtIds(new Set()); loadThoughts();
+                                Alert.alert('已创建', `成功将 ${idsToMove.length} 个想法整理为册「${validName}」`);
+                              }
+                            }], 'plain-text'
+                          );
+                        }}
+                        onMoveToModal={() => setMoveModalVisible(true)}
+                        onBatchPin={handleBatchPin}
+                        onBatchDelete={handleBatchDelete}
+                      />
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {!isSelectionMode && currentPile ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <GlassIconButton
+                            onPress={handleMenuPress}
+                            icon="ellipsis-horizontal"
+                            size={36}
+                            iconSize={20}
+                          />
+                          <GlassIconButton
+                            onPress={handleAddThought}
+                            icon="add"
+                            size={36}
+                            iconSize={24}
+                          />
+                        </View>
+                      ) : !isSelectionMode && !currentPile ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <GlassIconButton
+                            onPress={() => {
+                              setViewMode(prev => prev === 'card' ? 'tree' : 'card');
+                              Haptics.selectionAsync();
+                            }}
+                            icon={viewMode === 'card' ? 'list-outline' : 'grid-outline'}
+                            size={36}
+                            iconSize={20}
+                          />
+                          <GlassIconButton
+                            onPress={() => setSearchVisible(true)}
+                            icon="search"
+                            size={36}
+                            iconSize={20}
+                          />
+                          <GlassIconButton
+                            onPress={handleAddThought}
+                            icon="add"
+                            size={36}
+                            iconSize={24}
+                          />
+                        </View>
+                      ) : (
+                        <GlassAddButton onPress={handleAddThought} size={36} />
+                      )}
+                    </View>
+                  )}
+                </View>
               </View>
 
-              {/* Right Column */}
-              <View style={{ flex: 1, marginLeft: 6 }}>
-                {thoughts
-                  .filter((_, i) => i % 2 !== 0)
-                  .map(renderThoughtOrPile)}
+              {/* 堆/册关联的项目/目标（独立行） */}
+              {currentPile && pileLinkedPlans.length > 0 && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 4, gap: 6 }}>
+                  {pileLinkedPlans.map(p => {
+                    const icon = p.type === 'goal' ? '🎯' : '📋';
+                    return (
+                      <TouchableOpacity
+                        key={p.id}
+                        onLongPress={() => {
+                          Alert.alert('取消关联', `取消与「${p.title}」的关联？`, [
+                            { text: '取消', style: 'cancel' },
+                            {
+                              text: '确定', style: 'destructive', onPress: async () => {
+                                await deleteLink(currentPile.id, String(p.id), 'plan');
+                                loadPileLinkedPlans();
+                              }
+                            },
+                          ]);
+                        }}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center',
+                          paddingHorizontal: 8, paddingVertical: 3,
+                          backgroundColor: 'rgba(0,0,0,0.04)', borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, color: '#888' }}>{icon} {p.title}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Tree View */}
+              {viewMode === 'tree' && !currentPile && (
+                <ThoughtTreeView
+                  treeData={treeData}
+                  isSelectionMode={isSelectionMode}
+                  selectedThoughtIds={selectedThoughtIds}
+                  onPressThought={(node) => {
+                    if (isSelectionMode) {
+                      setSelectedThoughtIds(prev => {
+                        const next = new Set(prev);
+                        if (next.has(node.id)) {
+                          next.delete(node.id);
+                        } else {
+                          next.add(node.id);
+                        }
+                        if (next.size === 0) setIsSelectionMode(false);
+                        return next;
+                      });
+                    } else {
+                      const item = thoughts.find(t => t.id === node.id) || node;
+                      startEditing(item);
+                    }
+                  }}
+                  onPressPile={(pile) => {
+                    navigation.push('ThoughtPile', { pile });
+                  }}
+                  onLongPressThought={(node) => {
+                    setSelectedThoughtIds(prev => {
+                      const next = new Set(prev);
+                      next.add(node.id);
+                      return next;
+                    });
+                    setIsSelectionMode(true);
+                  }}
+                />
+              )}
+            </>
+
+          {/* ── Masonry two-column layout ── */}
+          {viewMode === 'card' && (() => {
+            const items = thoughts;
+            const leftCol = [];
+            const rightCol = [];
+            items.forEach((item, i) => {
+              if (i % 2 === 0) leftCol.push(item);
+              else rightCol.push(item);
+            });
+            return (
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  {leftCol.map(item => (
+                    <View key={item.id}>{renderThoughtOrPile(item)}</View>
+                  ))}
+                </View>
+                <View style={{ flex: 1 }}>
+                  {rightCol.map(item => (
+                    <View key={item.id}>{renderThoughtOrPile(item)}</View>
+                  ))}
+                </View>
               </View>
-            </View>
-          </ScrollView>
-        )}
+            );
+          })()}
+        </ScrollView>
+
       </View>
 
       <ThoughtsModals
@@ -1191,6 +1078,16 @@ export default function ThoughtsScreen({ navigation, route }) {
         onTransitionEnd={handleBookTransitionEnd}
         onCollapseEnd={() => setBookOverlay(prev => ({ ...prev, visible: false }))}
         mode={bookOverlay.mode}
+      />
+
+      {/* 卡片展开动画 Overlay */}
+      <CardExpandOverlay
+        visible={expandOverlay.visible}
+        sourceRect={expandOverlay.rect}
+        item={expandOverlay.item}
+        mode={expandOverlay.mode}
+        onExpandEnd={handleExpandEnd}
+        onCollapseEnd={handleCollapseEnd}
       />
     </View>
   );

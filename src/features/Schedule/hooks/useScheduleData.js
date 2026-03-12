@@ -72,7 +72,7 @@ export const useScheduleData = (onNeedQuantification) => {
                 await removeHabitLog(id, dateStr);
                 await deleteFocusSessionsByPlanDate(id, dateStr);
                 loadHabitLogs();
-                return;
+                return { cancelled: true };
             }
 
             // 查找该行动对象
@@ -87,32 +87,25 @@ export const useScheduleData = (onNeedQuantification) => {
             // 如果行动本身有单位模板，或关联实体有量化单位 → 弹出详情让用户填写
             if ((plan?.unit_template || hasQuantifiableUnit) && onNeedQuantification) {
                 onNeedQuantification(plan);
-                return; // 不直接打卡，等用户在弹窗里操作
+                return { needsQuantification: true };
             }
 
             // 普通打卡（单位是"次"或无单位）
             await checkInHabit(id, dateStr);
+            loadHabitLogs();
 
-            // 同时记录今日专注：使用行动的计划时长（start_time→end_time）
+            // 返回计划时长信息，让调用方决定如何处理专注记录
+            let plannedMinutes = 0;
             if (plan?.start_time && plan?.end_time) {
                 const [sh, sm] = plan.start_time.split(':').map(Number);
                 const [eh, em] = plan.end_time.split(':').map(Number);
-                const durationMinutes = (eh * 60 + em) - (sh * 60 + sm);
-                if (durationMinutes > 0) {
-                    await saveFocusSession(
-                        id,
-                        durationMinutes * 60, // 秒
-                        null,
-                        'checkin', // 标记为打卡产生
-                        null,
-                        dateStr,
-                    );
-                }
+                plannedMinutes = (eh * 60 + em) - (sh * 60 + sm);
             }
 
-            loadHabitLogs();
+            return { checked: true, planId: id, plannedMinutes, dateStr };
         } catch (e) {
             console.error("Check-in failed", e);
+            return { error: true };
         }
     };
 
