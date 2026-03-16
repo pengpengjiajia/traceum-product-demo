@@ -322,60 +322,6 @@ const styles = StyleSheet.create({
         color: '#333',
     },
 
-    // 长按菜单
-    menuOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    menuContent: {
-        width: '80%',
-        backgroundColor: '#FFF',
-        borderRadius: 16,
-        padding: 20,
-    },
-    menuTitle: {
-        fontSize: 16,
-        fontWeight: '600',
-        textAlign: 'center',
-        marginBottom: 16,
-    },
-    menuSection: {
-        marginBottom: 16,
-    },
-    menuSectionTitle: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
-        marginBottom: 8,
-    },
-    menuItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
-    },
-    menuItemText: {
-        fontSize: 15,
-        marginLeft: 12,
-        color: COLORS.text,
-    },
-    menuCreateBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#007AFF',
-        paddingVertical: 14,
-        borderRadius: 12,
-        marginTop: 8,
-    },
-    menuCreateBtnText: {
-        color: '#FFF',
-        fontSize: 16,
-        fontWeight: '600',
-        marginLeft: 8,
-    },
 });
 
 export default styles;

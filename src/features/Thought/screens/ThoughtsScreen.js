@@ -441,9 +441,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     // Unified: always navigate to BioDetail rich editor
     navigation.navigate("BioDetail", {
       bioItem: null,
-      onSave: async (newItem) => {
-        await handleSaveFromDetail({ ...newItem, id: null });
-      },
+      onSave: null,
       onDelete: null,
     });
   };

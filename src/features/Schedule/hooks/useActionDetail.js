@@ -13,7 +13,7 @@ import {
     getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit,
     getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks,
     getPlanById, updateHabitItemUnit, getHabitLinkedItems,
-    updatePlanSchedule, updatePlanParent, farewellPlan, updatePlanColorType,
+    updatePlanSchedule, updatePlanParent, updatePlanColorType,
     updatePlanLocation, getCustomColorLabels, addColorLabel, deleteColorLabel,
 } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils/actionHelpers';
@@ -75,14 +75,11 @@ export default function useActionDetail({
     const [content, setContent] = useState('');
     const [images, setImages] = useState([]);
 
-    // Farewell
-    const [showFarewellModal, setShowFarewellModal] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [customColorInput, setCustomColorInput] = useState('');
     const [customLabelInput, setCustomLabelInput] = useState('');
     const [userLabels, setUserLabels] = useState([]);
     const [showAddSection, setShowAddSection] = useState(false);
-    const [farewellText, setFarewellText] = useState('');
 
     // Optimistic UI
     const [localHabit, setLocalHabit] = useState(habit);
@@ -104,13 +101,13 @@ export default function useActionDetail({
             setTempUnit('');
             setCreateParent(parentPlan || null);
             setCreateLinkedItems([]);
-            setCreateColorType('pure');
+            setCreateColorType(parentPlan?.color_type || 'pure');
             setCreateStartDate(new Date().toISOString().split('T')[0]);
             setCreateEndDate(new Date().toISOString().split('T')[0]);
             setCreateNote('');
             setIsEditingTitle(true);
             setIsEditingFreq(true);
-            setLocalHabit({ title: '新建行动', color_type: 'pure' });
+            setLocalHabit({ title: '新建行动', color_type: parentPlan?.color_type || 'pure' });
             setFullLogs([]);
             setContent('');
             setImages([]);
@@ -319,19 +316,13 @@ export default function useActionDetail({
 
     const handleMoreOptions = useCallback(() => {
         if (Platform.OS !== 'ios') return;
-        const isFarewell = habit?.status === 'farewell';
-        const options = isFarewell
-            ? ['取消', '编辑标题', '删除行动']
-            : ['取消', '编辑标题', '告别行动', '删除行动'];
-        const destructiveIndex = isFarewell ? 2 : 3;
+        const options = ['取消', '编辑标题', '删除行动'];
         ActionSheetIOS.showActionSheetWithOptions(
-            { options, destructiveButtonIndex: destructiveIndex, cancelButtonIndex: 0 },
+            { options, destructiveButtonIndex: 2, cancelButtonIndex: 0 },
             async (idx) => {
                 if (idx === 1) {
                     setIsEditingTitle(true);
-                } else if (!isFarewell && idx === 2) {
-                    setShowFarewellModal(true);
-                } else if ((isFarewell && idx === 2) || (!isFarewell && idx === 3)) {
+                } else if (idx === 2) {
                     Alert.alert('删除', '确定删除该行动吗？', [
                         { text: '取消' },
                         { text: '删除', style: 'destructive', onPress: () => { onDelete && onDelete(habit.id); onClose(); } },
@@ -340,16 +331,6 @@ export default function useActionDetail({
             }
         );
     }, [habit, onDelete, onClose]);
-
-    const handleConfirmFarewell = useCallback(async () => {
-        if (!habit?.id) return;
-        await farewellPlan(habit.id, farewellText);
-        setShowFarewellModal(false);
-        Alert.alert('🍂 已告别', '这段经历已被珍藏。', [{
-            text: '好的',
-            onPress: () => { onUpdate && onUpdate(); onClose(); },
-        }]);
-    }, [habit, farewellText, onUpdate, onClose]);
 
     return {
         // State
@@ -382,13 +363,11 @@ export default function useActionDetail({
         locationText, setLocationText,
         content, setContent,
         images, setImages,
-        showFarewellModal, setShowFarewellModal,
         showColorPicker, setShowColorPicker,
         customColorInput, setCustomColorInput,
         customLabelInput, setCustomLabelInput,
         userLabels, setUserLabels,
         showAddSection, setShowAddSection,
-        farewellText, setFarewellText,
         localHabit, setLocalHabit,
         localParent, setLocalParent,
 
@@ -399,7 +378,7 @@ export default function useActionDetail({
         // Handlers
         handleSaveTime, openTimePicker, handleSaveTitle,
         handleCreateHabit, handleLocalCheckIn, executeCheckIn,
-        handleMoreOptions, handleConfirmFarewell,
+        handleMoreOptions,
         getDetailedFreqText, calculateTotalTimes, calculateDuration,
         loadUserLabels,
     };

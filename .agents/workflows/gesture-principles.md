@@ -58,7 +58,7 @@ description: 减熵 App 手势交互原则 — 涉及拉动/滑动手势必须�
 
 ### 2. 缩放尺度 (Scale) 规范
 根据组件的视觉质量（Visual Mass）决定缩放极值：
-- **`scaleTo={0.97}`**：用于大面积元素（如完整的行动条目、目标卡片、列表行）。面积大，微小的缩放即有明显反馈。
+- **`scaleTo={0.97}`**：用于大面积元素（如完整的行动条目、目标卡片、时间河流卡片、日记卡片）。面积大，微小的缩放即有明显反馈。
 - **`scaleTo={0.94}`**：用于中等卡片（如 Dashboard 的 4 个指标小方框）。
 - **`scaleTo={0.88}`**：用于小而独立的按钮（如打卡圆圈 `Ionicons name="checkmark-circle"`）。面积小，需要更深的形变才能产生足够的触觉沉浸感。
 
@@ -83,7 +83,7 @@ description: 减熵 App 手势交互原则 — 涉及拉动/滑动手势必须�
 - `GraphOverlay.js` 的 `peekAnim.interpolate` transform 和 `visible` 条件渲染 GraphView
 
 > **模块注意**：手势逻辑仍在 `DaseinView.js`，数据加载在 `useDaseinData.js`，
-> 子组件 `GoalHierarchyTabs.js` / `LinkedThoughtsSection.js` 不涉及手势。
+> 子组件 `GoalHierarchyTabs.js` / `LinkedThoughtsSection.js` / `TimeRiver` 不涉及手势。
 
 ### 2. 最近实体面板下拉（HomeScreen.js）
 | 参数 | 值 | 说明 |

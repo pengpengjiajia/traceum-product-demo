@@ -98,6 +98,7 @@ const buildLinearPath = (pts) => {
 const EnergyArc = React.memo(({
     focusDailyData = [],
     focusEmaDailyData = [],
+    moodDailyData = [],
     days = 14,
     height = 76,
     color = '#007AFF',
@@ -227,8 +228,40 @@ const EnergyArc = React.memo(({
         };
     }, [focusDailyData, dateWindow, days, stepX, CHART_H]);
 
+    // ── Mood → per-day opacity (灵魂色呼吸) ──
+    const dayMoodOpacities = useMemo(() => {
+        const moodMap = {};
+        moodDailyData.forEach(r => { moodMap[r.date] = r.avgMood; });
+        // mood 1→0.25, 2→0.5, 3→0.75, 4→1.0; null→0.3 (沉默)
+        return dateWindow.map(({ date }) => {
+            const mood = moodMap[date];
+            if (mood == null) return 0.35; // 无数据 — 默认淡色
+            return 0.25 + (mood - 1) * 0.25; // 线性映射 [1,4] → [0.25, 1.0]
+        });
+    }, [dateWindow, moodDailyData]);
+
     // ── Build SVG paths ──
     const linePath = useMemo(() => buildLinearPath(arcPts), [arcPts]);
+
+    // ── Per-day arc segments for mood coloring ──
+    const dayArcSegments = useMemo(() => {
+        if (!arcPts || arcPts.length < 2) return [];
+        const segments = [];
+        const ptsPerDay = Math.round(arcPts.length / Math.max(days, 1));
+        for (let dayIdx = 0; dayIdx < days; dayIdx++) {
+            const startPt = dayIdx * ptsPerDay;
+            // Include one extra overlap point to avoid gaps between segments
+            const endPt = Math.min((dayIdx + 1) * ptsPerDay + 1, arcPts.length);
+            const slice = arcPts.slice(startPt, endPt);
+            if (slice.length >= 2) {
+                segments.push({
+                    path: buildLinearPath(slice),
+                    opacity: dayMoodOpacities[dayIdx] ?? 0.35,
+                });
+            }
+        }
+        return segments;
+    }, [arcPts, days, dayMoodOpacities]);
     const areaPath = useMemo(() => {
         if (!linePath) return '';
         const last = arcPts[arcPts.length - 1];
@@ -251,14 +284,15 @@ const EnergyArc = React.memo(({
     });
 
     // ── Golden dot position tracking — synced with clip reveal ──
-    // Use x-position ratios (not uniform point indices) so dot matches the reveal line speed.
+    // Both clipWidth and dot position must use the SAME coordinate space (0 → SVG_W).
+    // clipWidth = revealAnim * SVG_W, so dot input must map arc x-positions into [0,1]
+    // relative to SVG_W (not relative to arc x-span) to stay in sync.
     const dotInputRange = useMemo(() => {
         if (arcPts.length < 2) return [0, 1];
-        const xMin = arcPts[0].x;
-        const xMax = arcPts[arcPts.length - 1].x;
-        const xSpan = xMax - xMin || 1;
-        return arcPts.map(p => (p.x - xMin) / xSpan);
-    }, [arcPts]);
+        // Map each arc point's x-position to a [0, 1] ratio relative to SVG_W,
+        // matching exactly how clipWidth reveals pixels from left to right.
+        return arcPts.map(p => Math.min(Math.max(p.x / SVG_W, 0), 1));
+    }, [arcPts, SVG_W]);
 
     const dotCx = revealAnim.interpolate({
         inputRange: dotInputRange,
@@ -376,8 +410,22 @@ const EnergyArc = React.memo(({
                     />
                 ) : null}
 
-                {/* Main energy arc — solid line */}
-                {linePath ? (
+                {/* Main energy arc — mood-colored segments (灵魂色呼吸) */}
+                {dayArcSegments.length > 0 ? (
+                    dayArcSegments.map((seg, i) => (
+                        <Path
+                            key={`arc-seg-${i}`}
+                            d={seg.path}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeOpacity={seg.opacity}
+                            clipPath="url(#revealClip)"
+                        />
+                    ))
+                ) : linePath ? (
                     <Path
                         d={linePath}
                         fill="none"

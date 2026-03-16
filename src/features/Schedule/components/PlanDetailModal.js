@@ -10,7 +10,7 @@ import ContextPicker from '@shared/components/shared/ContextPicker';
 import HabitItem from '@shared/components/shared/HabitItem';
 import { getSoulAttribute } from '@shared/theme/constants';
 // CollapsibleTextEditor 已被统一想法模板替代
-import CalendarHeatmap from '@shared/components/charts/CalendarHeatmap';
+// CalendarHeatmap removed — heatmap replaced by goal-scoped energy arc
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
 
 const { width } = Dimensions.get('window');
@@ -60,8 +60,7 @@ const PlanDetailModal = ({
     const [currentGoal, setCurrentGoal] = useState(null);
     const [showContextPicker, setShowContextPicker] = useState(false);
 
-    // Logs for Heatmap
-    const [logs, setLogs] = useState({});
+
 
     const [isHistoryVisible, setIsHistoryVisible] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
@@ -81,21 +80,11 @@ const PlanDetailModal = ({
             if (plan.type === 'project') {
                 loadGoals();
             }
-            loadLogs();
+
         }
     }, [plan, visible]);
 
-    const loadLogs = async () => {
-        if (plan && plan.id) {
-            const data = await getPlanLogs(plan.id);
-            const logMap = {};
-            data.forEach(log => {
-                if (!logMap[log.date]) logMap[log.date] = [];
-                logMap[log.date].push(log.attributes || 'pure');
-            });
-            setLogs(logMap);
-        }
-    };
+
 
     const loadGoals = async () => {
         const allGoals = await getAllGoals();
@@ -368,11 +357,6 @@ const PlanDetailModal = ({
                             </View>
                         )}
 
-                        <View style={styles.divider} />
-
-                        {/* ── 章节 5: 数据统计 ── */}
-                        <Text style={styles.sectionLabel}>数据统计 (HEATMAP)</Text>
-                        <CalendarHeatmap values={logs} mode="month" endDate={new Date()} />
 
                     </View>
 

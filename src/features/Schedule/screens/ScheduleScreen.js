@@ -286,12 +286,11 @@ export default function ScheduleScreen({ navigation }) {
 
   // Aggregate logs for Global Heatmap (Soul Palette Version)
   const allHabitLogs = React.useMemo(() => {
-    const dateColors = {}; // {"2023-10-01": ['pure', 'muddy', 'pure'] }
+    const planMap = new Map(plans.map(p => [p.id, p]));
+    const dateColors = {};
 
     Object.entries(habitLogs).forEach(([planId, dateSet]) => {
-      // Find plan to get its color_type
-      const plan = plans.find((p) => p.id === planId);
-      const colorType = plan ? plan.color_type || "pure" : "pure";
+      const colorType = planMap.get(planId)?.color_type || 'pure';
 
       dateSet.forEach((date) => {
         if (!dateColors[date]) {
@@ -393,8 +392,12 @@ export default function ScheduleScreen({ navigation }) {
 
 
 
+  const lastFocusLoadRef = useRef(0);
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
+      const now = Date.now();
+      if (now - lastFocusLoadRef.current < 3000) return; // 3s 节流
+      lastFocusLoadRef.current = now;
       loadDiaries();
       loadThoughts();
       loadPlans();

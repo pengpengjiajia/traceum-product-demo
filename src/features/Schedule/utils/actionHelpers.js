@@ -36,27 +36,43 @@ export const calculateStreak = (planId, habitLogs) => {
 };
 
 /**
+ * 构建 planMap 用于 O(1) 查找，避免 O(n) find()
+ * 缓存引用，只在 plans 数组变更时重建
+ */
+let _cachedPlans = null;
+let _planMap = new Map();
+
+function getPlanMap(plans) {
+    if (plans === _cachedPlans) return _planMap;
+    _cachedPlans = plans;
+    _planMap = new Map(plans.map(p => [p.id, p]));
+    return _planMap;
+}
+
+const EMPTY_CTX = { contextText: null, visionId: null, visionTitle: null };
+
+/**
  * 追溯行动的上下文文本（所属目标/项目名）
  * 行动 → 项目(parent) → 目标(parent的parent)
  * 行动 → 目标(parent)
+ * 返回 { contextText, visionId, visionTitle }
  */
-function getContextText(action, plans) {
-    if (!action.parent_id) return null;
-    const parent = plans.find(p => p.id === action.parent_id);
-    if (!parent) return null;
+function getContext(action, planMap) {
+    if (!action.parent_id) return EMPTY_CTX;
+    const parent = planMap.get(action.parent_id);
+    if (!parent) return EMPTY_CTX;
 
     if (parent.type === 'goal') {
-        return `🎯${parent.title}`;
+        return { contextText: `🎯${parent.title}`, visionId: parent.id, visionTitle: parent.title };
     }
     if (parent.type === 'project') {
-        const grandParent = parent.parent_id
-            ? plans.find(p => p.id === parent.parent_id)
-            : null;
-        return grandParent?.type === 'goal'
-            ? `🎯${grandParent.title}`
-            : `📂${parent.title}`;
+        const grandParent = parent.parent_id ? planMap.get(parent.parent_id) : null;
+        if (grandParent?.type === 'goal') {
+            return { contextText: `🎯${grandParent.title}`, visionId: grandParent.id, visionTitle: grandParent.title };
+        }
+        return { contextText: `📂${parent.title}`, visionId: null, visionTitle: null };
     }
-    return null;
+    return EMPTY_CTX;
 }
 
 /**
@@ -66,9 +82,10 @@ function getContextText(action, plans) {
  * @param {Array} plans - 完整 plans 列表（用于追溯上下文）
  * @param {Object} habitLogs - { planId: Set<dateStr> }
  * @param {string} dateStr - 'YYYY-MM-DD' 当前/选中日期
- * @returns {Object} 带有 _soul, _streak, _isChecked, _contextText, _subtitle, _class 的增强行动对象
+ * @returns {Object} 带有 _soul, _streak, _isChecked, _contextText, _visionId, _visionTitle, _subtitle, _class 的增强行动对象
  */
 export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
+    const planMap = getPlanMap(plans);
     const streak = calculateStreak(action.id, habitLogs);
     const soul = getSoulAttribute(action.color_type);
 
@@ -86,6 +103,8 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
     const parts = [freqText, timeText].filter(Boolean).join(' ');
     const subtitle = [parts, streakText].filter(Boolean).join(' · ') || '加油，开始新的坚持！';
 
+    const ctx = getContext(action, planMap);
+
     return {
         ...action,
         _class: 'habit',
@@ -93,7 +112,9 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
         _isChecked: habitLogs[action.id]?.has(dateStr) || false,
         _streak: streak,
         _subtitle: subtitle,
-        _contextText: getContextText(action, plans),
+        _contextText: ctx.contextText,
+        _visionId: ctx.visionId,
+        _visionTitle: ctx.visionTitle,
     };
 }
 

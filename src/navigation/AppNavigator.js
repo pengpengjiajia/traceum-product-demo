@@ -235,6 +235,7 @@ const capsuleStyles = StyleSheet.create({
 function MainTabs() {
     return (
         <Tab.Navigator
+            initialRouteName="Schedule"
             tabBar={(props) => <FloatingCapsuleTabBar {...props} />}
             screenOptions={{
                 headerShown: false,

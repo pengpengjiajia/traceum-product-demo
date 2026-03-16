@@ -17,14 +17,21 @@ import {
     getTodayFocusStatsGlobal,
     getTodayFocusSessionsWithPlan,
     getFocusDailyByRange,
+    getMoodDailyByRange,
+    getStreamDailyByRange,
     getStandaloneProjects,
     getUnlinkedHabits,
     getDiaries,
     getTodayDiaryFromPile,
+    getLifeTextureDailyData,
+    getGoalBoard,
+    getOrCreateGoalBoard,
+    getBoardChildren,
 } from '@shared/database';
 import { getStagesByGoal } from '@shared/database/plans/stages';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
+import { discoverLingxi } from '@shared/database/lingxiEngine';
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 
 // ── 活跃条目过滤 ──
@@ -47,6 +54,11 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
     const [standaloneProjects, setStandaloneProjects] = useState([]);
     const [standaloneHabits, setStandaloneHabits] = useState([]);
     const [focusDailyData, setFocusDailyData] = useState([]); // [{ date, minutes }] past 14 days
+    const [moodDailyData, setMoodDailyData] = useState([]); // [{ date, avgMood }] past 28 days
+    const [streamDailyData, setStreamDailyData] = useState([]); // [{ date, colorType, minutes }] past 30 days
+    const [lifeTextureData, setLifeTextureData] = useState([]); // [{ date, thoughts, diaries }] past 30 days
+    const [goalBoardsMap, setGoalBoardsMap] = useState({}); // { goalId: { board, cards } }
+    const [lingxiText, setLingxiText] = useState(null); // { id, text } | null
 
     // =============================================
     // 数据加载器
@@ -138,21 +150,82 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
             const startD = new Date(today);
             startD.setDate(startD.getDate() - 27); // 28 days
             const start = startD.toISOString().split('T')[0];
-            const rows = await getFocusDailyByRange(start, end);
+            const [rows, moodRows] = await Promise.all([
+                getFocusDailyByRange(start, end),
+                getMoodDailyByRange(start, end),
+            ]);
             setFocusDailyData(rows);
+            setMoodDailyData(moodRows);
         } catch (e) {
             console.error('加载专注历史失败:', e);
         }
     }, []);
 
+    const loadStreamData = useCallback(async () => {
+        try {
+            const today = new Date();
+            const end = today.toISOString().split('T')[0];
+            const startD = new Date(today);
+            startD.setDate(startD.getDate() - 29); // 30 days
+            const start = startD.toISOString().split('T')[0];
+            const rows = await getStreamDailyByRange(start, end);
+            setStreamDailyData(rows);
+        } catch (e) {
+            console.error('加载时间河流数据失败:', e);
+        }
+    }, []);
+
+    const loadLifeTexture = useCallback(async () => {
+        try {
+            const today = new Date();
+            const end = today.toISOString().split('T')[0];
+            const startD = new Date(today);
+            startD.setDate(startD.getDate() - 29);
+            const start = startD.toISOString().split('T')[0];
+            const rows = await getLifeTextureDailyData(start, end);
+            setLifeTextureData(rows);
+        } catch (e) {
+            console.error('加载生命纹理数据失败:', e);
+        }
+    }, []);
+
     const loadStandalone = useCallback(async () => {
         try {
-            const sp = await getStandaloneProjects();
+            const [sp, uh] = await Promise.all([
+                getStandaloneProjects(),
+                getUnlinkedHabits(),
+            ]);
             setStandaloneProjects(sp);
-            const uh = await getUnlinkedHabits();
             setStandaloneHabits(uh.filter(h => h.status !== 'done' && h.status !== 'farewell'));
         } catch (e) {
             console.error('加载独立数据失败:', e);
+        }
+    }, []);
+
+    const loadGoalBoards = useCallback(async () => {
+        try {
+            const activeGoals = plans.filter(p => p.type === 'goal' && p.status !== 'done' && p.status !== 'farewell');
+            const map = {};
+            await Promise.all(activeGoals.map(async (g) => {
+                // 自动创建白板（如果不存在）
+                const board = await getOrCreateGoalBoard(g.id, g.title);
+                if (board) {
+                    const children = await getBoardChildren(board.id);
+                    map[g.id] = { board, cards: children };
+                }
+            }));
+            setGoalBoardsMap(map);
+        } catch (e) {
+            console.error('加载目标白板失败:', e);
+        }
+    }, [plans]);
+
+    const loadLingxi = useCallback(async () => {
+        try {
+            const result = await discoverLingxi();
+            setLingxiText(result);
+        } catch (e) {
+            console.error('灵犀发现失败:', e);
         }
     }, []);
 
@@ -165,9 +238,13 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
             loadPinnedPiles();
             loadFocusStats();
             loadFocusHistory();
+            loadStreamData();
+            loadLifeTexture();
             loadStandalone();
             loadSelectedDiary();
             loadStages();
+            loadGoalBoards();
+            loadLingxi();
         });
         return () => handle.cancel();
     }, [plans]);
@@ -176,14 +253,17 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
 
     const handleFullRefresh = useCallback(async () => {
         await onRefresh?.();
-        await loadLinkedThoughts();
-        await loadPinnedPiles();
-        await loadFocusStats();
-        await loadFocusHistory();
-        await loadStandalone();
-        await loadSelectedDiary();
-        await loadStages();
-    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadFocusHistory, loadStandalone, loadSelectedDiary, loadStages]);
+        await Promise.all([
+            loadLinkedThoughts(),
+            loadPinnedPiles(),
+            loadFocusStats(),
+            loadFocusHistory(),
+            loadStreamData(),
+            loadStandalone(),
+            loadSelectedDiary(),
+            loadStages(),
+        ]);
+    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadFocusHistory, loadStreamData, loadStandalone, loadSelectedDiary, loadStages]);
 
     // =============================================
     // 计算数据（useMemo）
@@ -342,11 +422,11 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
         // 计算数据
         goals, goalColorMap, allTabsMemo, selectedActions,
         allCheckInLogs, focusDisplay, childrenByParent,
-        focusDailyData, focusEmaDailyData,
+        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, goalBoardsMap, lingxiText,
         // 工具函数
         getGoalStats, getActiveActions, getActiveProjects,
         // 加载器
-        handleFullRefresh, loadLinkedThoughts, loadFocusStats, loadFocusHistory,
+        handleFullRefresh, loadLinkedThoughts, loadFocusStats, loadFocusHistory, loadStreamData, loadLifeTexture,
         loadAllPilesForPicker, handleTogglePilePin, loadPinnedPiles,
         loadSelectedDiary,
     };

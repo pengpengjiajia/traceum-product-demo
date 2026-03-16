@@ -48,6 +48,8 @@ const ScheduleView = ({
     onSearch,
     onAdd,
     graphData,
+    selectedDate,
+    onDateChange,
 }) => {
     const {
         plans, habitLogs, onRefresh,
@@ -73,7 +75,7 @@ const ScheduleView = ({
     // 日历/周/月视图需要的统一行动列表
     // =============================================
     const unifiedActions = useMemo(() => {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = selectedDate || new Date().toISOString().split('T')[0];
 
         const habits = plans.filter(p => {
             // 已打卡的始终显示
@@ -113,7 +115,7 @@ const ScheduleView = ({
 
         const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, todayStr));
         return sortActionsByTime(mapped);
-    }, [plans, habitLogs]);
+    }, [plans, habitLogs, selectedDate]);
 
     // =============================================
     // Apple 日历/提醒事项同步
@@ -216,6 +218,8 @@ const ScheduleView = ({
                                         onCreateAction={onCreateAction}
                                         onEventTimeUpdate={onEventTimeUpdate}
                                         COLORS={COLORS}
+                                        selectedDate={selectedDate}
+                                        onDateChange={onDateChange}
                                     />
                                 </View>
                             )}

@@ -76,84 +76,62 @@ const styles = StyleSheet.create({
         marginHorizontal: 4,
         marginBottom: 8,
     },
-    // ====== 无界核心爆发区 ======
-    cosmicHubWrap: {
-        marginHorizontal: 8,
-        marginBottom: 10,
-        backgroundColor: 'rgba(255,255,255,0.4)', // 极其轻薄的底色
-        borderRadius: 24,
-    },
-    cosmicGravityLine: {
-        alignSelf: 'center',
-        width: 1,
-        height: 24,
-        backgroundColor: 'rgba(0,122,255,0.2)',
-        marginTop: 4,
-        marginBottom: 8,
-    },
-    dashboardDivider: {
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: 'rgba(0,0,0,0.08)',
-        marginHorizontal: 12,
-    },
-    dashboardDualRow: {
+    statsCardInner: {
         flexDirection: 'row',
-        paddingHorizontal: 4,
-        paddingVertical: 6,
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 8,
+        paddingVertical: 10,
     },
-    dashboardHalf: {
+    statColItem: {
         flex: 1,
-        padding: 8,
-    },
-    dashboardVertDivider: {
-        width: StyleSheet.hairlineWidth,
-        backgroundColor: 'rgba(0,0,0,0.08)',
-        marginVertical: 6,
-    },
-    // ====== 生命体征环 (Hero Centric Center) ======
-    heroVitalityWrap: {
         alignItems: 'center',
-        paddingVertical: 24,
-        paddingHorizontal: 16,
     },
-    heroTextWrap: {
+    statColIconRow: {
+        flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 16,
-        marginBottom: 20,
-    },
-    heroGreeting: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#111111',
         marginBottom: 6,
-        letterSpacing: -0.5,
+        gap: 4,
     },
-    heroStatus: {
-        fontSize: 14,
-        color: '#8E8E93',
+    statColLabel: {
+        fontSize: 10,
+        fontWeight: '500',
+        color: '#999999',
+        textTransform: 'uppercase',
+        letterSpacing: 0.8,
     },
-    heroLegendRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexWrap: 'wrap',
-        gap: 8,
+    statColVal: {
+        fontFamily: 'NotoSerifSC_700Bold',
+        fontSize: 20,
+        color: '#2C2C2E',
+        letterSpacing: -0.2,
+        fontVariant: ['tabular-nums'],
     },
-    heroPill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 100,
-        gap: 6,
-    },
-    pillDot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-    },
-    pillText: {
+    statColUnit: {
         fontSize: 11,
+        fontWeight: '500',
+        color: '#B0B0B5',
+    },
+    statColDivider: {
+        width: StyleSheet.hairlineWidth,
+        height: 16,
+        backgroundColor: 'rgba(0,0,0,0.06)',
+    },
+
+    // ===== 愿景连接 · 耳语 (Vision Whisper) =====
+    visionWhisperWrap: {
+        paddingHorizontal: 12,
+        paddingTop: 2,
+        paddingBottom: 4,
+        gap: 2,
+    },
+    visionWhisperText: {
+        fontSize: 11,
+        fontWeight: '400',
+        color: '#999999',
+        letterSpacing: 0.1,
+    },
+    visionWhisperName: {
         fontWeight: '600',
     },
 
@@ -491,24 +469,6 @@ const styles = StyleSheet.create({
         width: 32,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-
-    // ===== 轻量空状态（一行提示 + 小按钮）=====
-    emptyStateInline: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 20,
-        gap: 12,
-    },
-    emptyStateText: {
-        fontSize: 13,
-        color: '#8E8E93',
-    },
-    emptyStateBtn: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: '#007AFF',
     },
 
     // ===== 想法行（关联想法仍用） =====
@@ -1019,26 +979,36 @@ const styles = StyleSheet.create({
     // ActionRow
     actionRowBounceable: { flex: 1, marginRight: 4 },
     checkBtnArea: { paddingVertical: 4, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+    // ── 情绪选择器 ──
+    moodPickerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+        paddingHorizontal: 4,
+    },
+    moodBtn: {
+        width: 32,
+        height: 32,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    moodEmoji: {
+        fontSize: 18,
+    },
 
     // StandaloneRow
     saBodyWrap: { flex: 1, marginLeft: 10 },
     saMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 },
 
-    // ====== 极简宇宙顶栏 ======
-    cosmicHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        paddingBottom: 4,
+    // Header bar
+    headerBar: {
+        flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
+        paddingHorizontal: 8, paddingTop: 0, marginTop: -10, paddingBottom: 4,
     },
-    cosmicHeaderTitle: {
-        fontSize: 22,
-        fontWeight: '800',
-        color: '#111111',
-        letterSpacing: -0.5,
-    },
+    headerBaselineRow: { flexDirection: 'row', alignItems: 'baseline' },
+    headerMonth: { fontSize: 38, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', letterSpacing: -1, includeFontPadding: false },
+    headerMonthUnit: { fontSize: 15, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', marginLeft: 2, marginBottom: 4 },
+    headerMonthEng: { fontSize: 11, fontWeight: '700', color: '#A1A1A6', marginLeft: 6, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 4 },
 
     // Energy / Diary side-by-side
     dualCardRow: { flexDirection: 'row', gap: 8, marginBottom: 10, alignItems: 'stretch' },
@@ -1049,6 +1019,7 @@ const styles = StyleSheet.create({
     cardHeaderLabel: { fontSize: 11, fontWeight: '700', color: '#666666', letterSpacing: 0.3 },
     energyEmptyWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 16 },
     energyEmptyText: { fontSize: 11, color: '#AEAEB2', marginTop: 6, textAlign: 'center', lineHeight: 16 },
+    diaryPreviewText: { fontSize: 12, color: '#8E8E93', lineHeight: 18, fontStyle: 'italic' },
 
     // GlassCard overrides
     glassCardNoPadH: { paddingHorizontal: 0 },
@@ -1062,6 +1033,8 @@ const styles = StyleSheet.create({
     stageIconMr3: { marginRight: 3 },
 
     // Linked Thoughts section inline
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 8 },
+    sectionLabel: { fontSize: 13, fontWeight: '700', color: '#1C1C1E', letterSpacing: 0.3 },
     ltIconMr5: { marginRight: 5 },
     ltGroupPadY: { paddingVertical: 8 },
     ltGroupHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
@@ -1074,6 +1047,60 @@ const styles = StyleSheet.create({
     ltPickerEmpty: { textAlign: 'center', color: '#8E8E93', paddingVertical: 30, fontSize: 14 },
     ltPickerBodyWrap: { flex: 1, marginLeft: 10 },
     ltGlassCardMh20: { marginHorizontal: 20 },
+});
+
+// ── Tidal Flow 潮汐流样式 ──
+export const tidalStyles = StyleSheet.create({
+    timelineCol: { width: 20, alignItems: 'center', alignSelf: 'stretch' },
+    timelineLineTop: { flex: 1, width: 1.5, backgroundColor: '#E5E5EA', alignSelf: 'center' },
+    timelineLineBottom: { flex: 1, width: 1.5, backgroundColor: '#E5E5EA', alignSelf: 'center' },
+    timelineDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#C7C7CC' },
+    nowRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingLeft: 2 },
+    nowDotOuter: { width: 16, height: 16, borderRadius: 8, backgroundColor: 'rgba(0, 122, 255, 0.15)', alignItems: 'center', justifyContent: 'center' },
+    nowDotInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#007AFF' },
+    nowLine: { flex: 1, height: 1.5, backgroundColor: '#007AFF', opacity: 0.3, marginLeft: 4 },
+    nowLabel: { fontSize: 10, fontWeight: '600', color: '#007AFF', marginLeft: 6, fontVariant: ['tabular-nums'], letterSpacing: 0.3 },
+    untimedSection: { marginTop: 4 },
+    untimedDivider: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4 },
+    untimedDividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(0,0,0,0.08)' },
+    untimedDividerText: { fontSize: 10, fontWeight: '600', color: '#AEAEB2', marginHorizontal: 10, letterSpacing: 1 },
+});
+
+// ── 打卡完成度选择器样式 ──
+export const durationStyles = StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+    sheet: { backgroundColor: '#1C1C1E', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingBottom: 40, paddingTop: 12 },
+    handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
+    label: { fontSize: 13, fontWeight: '500', color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginBottom: 4 },
+    valueRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', marginBottom: 32 },
+    valueNum: { fontSize: 56, fontWeight: '700', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+    valueUnit: { fontSize: 16, fontWeight: '500', color: 'rgba(255,255,255,0.5)', marginLeft: 6 },
+    sliderContainer: { height: 48, justifyContent: 'center', marginBottom: 36, position: 'relative' },
+    sliderTrackBg: { position: 'absolute', top: 22, left: 0, right: 0, height: 4, backgroundColor: '#3A3A3C', borderRadius: 2 },
+    sliderFill: { position: 'absolute', top: 22, left: 0, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2 },
+    sliderThumb: { position: 'absolute', top: 14, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', marginLeft: -10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 4 },
+    confirmBtn: { height: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 16, backgroundColor: '#FFFFFF' },
+    confirmBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
+});
+
+// ── 规划全景入口样式 ──
+export const panoramaEntryStyles = StyleSheet.create({
+    container: { marginTop: 24, marginBottom: 20 },
+    dividerZone: { alignItems: 'center', marginBottom: 20 },
+    dividerLine: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D1D1D6' },
+    heroHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, paddingHorizontal: 2 },
+    heroTitle: { fontSize: 22, fontWeight: '800', color: '#1C1C1E', letterSpacing: -0.5 },
+    heroSubtitle: { fontSize: 13, fontWeight: '500', color: '#8E8E93', marginTop: 2 },
+    viewAllBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1C1C1E', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, gap: 2 },
+    viewAllText: { fontSize: 13, fontWeight: '600', color: '#FFFFFF' },
+    goalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.65)', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.65)', marginBottom: 8, paddingVertical: 16, paddingRight: 14, overflow: 'hidden' },
+    goalAccent: { width: 4, height: 36, borderTopRightRadius: 4, borderBottomRightRadius: 4, marginRight: 14 },
+    goalBody: { flex: 1 },
+    goalTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E', letterSpacing: -0.3, marginBottom: 5 },
+    metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    stageBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6 },
+    stageBadgeText: { fontSize: 11, fontWeight: '600' },
+    projectCount: { fontSize: 11, color: '#8E8E93', fontWeight: '500' },
 });
 
 export default styles;

@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, ActionSheetIOS, Platform, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { getGoalActivityDates, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
-import EnergyHeatmap from '@shared/components/charts/EnergyHeatmap';
+import { getGoalFocusDailyByRange, getGoalStreamDailyByRange, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
+import TimeRiver from '@shared/components/charts/TimeRiver';
 // GlassCard replaced by 一卡到底 unified card
 import { getSoulAttribute } from '@shared/theme/constants';
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
@@ -22,7 +22,6 @@ const VisionDetailModal = ({
 }) => {
     const navigation = useNavigation();
     const [title, setTitle] = useState('');
-    const [activityLogs, setActivityLogs] = useState([]);
     const [stages, setStages] = useState([]);
     const [stageProjects, setStageProjects] = useState({});
     const [orphanProjects, setOrphanProjects] = useState([]);
@@ -32,6 +31,11 @@ const VisionDetailModal = ({
     const [stageThoughts, setStageThoughts] = useState([]);
     const [goalBoard, setGoalBoard] = useState(null);
     const [boardCards, setBoardCards] = useState([]);
+    const [goalFocusDaily, setGoalFocusDaily] = useState([]);
+    const [goalStreamData, setGoalStreamData] = useState([]);
+
+    // EMA 基线现在由 TimeRiver 组件内部从 focusDailyData 自动计算
+
     // 新建项目现在使用 Alert.prompt，不再需要额外的 Modal 状态
 
     useEffect(() => {
@@ -44,13 +48,22 @@ const VisionDetailModal = ({
 
     const loadData = async () => {
         if (!plan) return;
-        const [logs, stageData, allProjects] = await Promise.all([
-            getGoalActivityDates(plan.id),
+        // Load goal-scoped focus data for energy arc
+        const today = new Date();
+        const end = today.toISOString().split('T')[0];
+        const startD = new Date(today);
+        startD.setDate(startD.getDate() - 27);
+        const start = startD.toISOString().split('T')[0];
+
+        const [stageData, allProjects, focusRows, streamRows] = await Promise.all([
             getStagesByGoal(plan.id),
             getProjectsByGoal(plan.id),
+            getGoalFocusDailyByRange(plan.id, start, end),
+            getGoalStreamDailyByRange(plan.id, start, end),
         ]);
-        setActivityLogs(logs);
         setStages(stageData);
+        setGoalFocusDaily(focusRows);
+        setGoalStreamData(streamRows);
 
         const grouped = {};
         const orphans = [];
@@ -426,7 +439,18 @@ const VisionDetailModal = ({
                                 <Ionicons name="flame" size={13} color="#FF9500" style={{ marginRight: 5 }} />
                                 <Text style={styles.sectionLabel}>投入轨迹</Text>
                             </View>
-                            <EnergyHeatmap logs={activityLogs} />
+                            {goalStreamData.length > 0 || goalFocusDaily.length > 0 ? (
+                                <TimeRiver
+                                    streamData={goalStreamData}
+                                    focusDailyData={goalFocusDaily}
+                                    days={28}
+                                    height={90}
+                                />
+                            ) : (
+                                <Text style={{ fontSize: 12, color: '#C7C7CC', textAlign: 'center', paddingVertical: 16 }}>
+                                    暂无专注记录
+                                </Text>
+                            )}
 
                             <View style={styles.divider} />
 

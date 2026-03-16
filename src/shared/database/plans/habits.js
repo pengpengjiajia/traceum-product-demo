@@ -3,7 +3,7 @@ import { addPlanLog } from "./planLogs";
 
 // --- Habit Check-in & Logs ---
 
-export const checkInHabit = async (planId, date, value = null, unit = null) => {
+export const checkInHabit = async (planId, date, value = null, unit = null, mood = null) => {
     try {
         const id =
             typeof crypto !== "undefined" && crypto.randomUUID
@@ -12,9 +12,9 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
 
         const timestamp = Date.now();
         await db.runAsync(
-            `INSERT INTO habit_logs (id, plan_id, date, value, unit, created_at) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT(plan_id, date) DO UPDATE SET value = excluded.value, unit = excluded.unit`,
-            id, planId, date, value, unit, timestamp,
+            `INSERT INTO habit_logs (id, plan_id, date, value, unit, mood, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(plan_id, date) DO UPDATE SET value = excluded.value, unit = excluded.unit, mood = excluded.mood`,
+            id, planId, date, value, unit, mood, timestamp,
         );
 
         // 自动记录到关联项目的进化史
@@ -33,6 +33,20 @@ export const checkInHabit = async (planId, date, value = null, unit = null) => {
         return true;
     } catch (e) {
         console.error("checkInHabit failed:", e);
+        return false;
+    }
+};
+
+// 更新打卡记录的情绪值（打卡后追加）
+export const updateHabitMood = async (planId, date, mood) => {
+    try {
+        await db.runAsync(
+            "UPDATE habit_logs SET mood = ? WHERE plan_id = ? AND date = ?",
+            mood, planId, date,
+        );
+        return true;
+    } catch (e) {
+        console.error("updateHabitMood failed:", e);
         return false;
     }
 };
@@ -81,6 +95,27 @@ export const getAllHabitLogs = async () => {
         return await db.getAllAsync("SELECT * FROM habit_logs ORDER BY date DESC");
     } catch (e) {
         console.error("getAllHabitLogs failed:", e);
+        return [];
+    }
+};
+
+/**
+ * 获取日期范围内每天的情绪均值
+ * 用于能量弧线的灵魂色呼吸（情绪着色）
+ * @returns {Array<{ date: string, avgMood: number }>}
+ */
+export const getMoodDailyByRange = async (startDate, endDate) => {
+    try {
+        return await db.getAllAsync(
+            `SELECT date, AVG(mood) as avgMood
+             FROM habit_logs
+             WHERE mood IS NOT NULL AND date >= ? AND date <= ?
+             GROUP BY date
+             ORDER BY date ASC`,
+            startDate, endDate,
+        );
+    } catch (e) {
+        console.error("getMoodDailyByRange failed:", e);
         return [];
     }
 };

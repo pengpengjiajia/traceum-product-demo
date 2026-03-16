@@ -61,7 +61,6 @@ const ActionDetailModal = ({
         locationText, setLocationText,
         content, setContent,
         images, setImages,
-        showFarewellModal, setShowFarewellModal,
         showColorPicker, setShowColorPicker,
         customColorInput, setCustomColorInput,
         customLabelInput, setCustomLabelInput,
@@ -76,7 +75,7 @@ const ActionDetailModal = ({
         // Handlers
         handleSaveTime, openTimePicker, handleSaveTitle,
         handleCreateHabit, handleLocalCheckIn, executeCheckIn,
-        handleMoreOptions, handleConfirmFarewell,
+        handleMoreOptions,
         getDetailedFreqText, calculateTotalTimes, calculateDuration,
         loadUserLabels,
     } = useActionDetail({
@@ -161,71 +160,24 @@ const ActionDetailModal = ({
                     {/* ── Single Continuous Detail Card ── */}
                     <View style={[styles.card, { marginTop: 10 }]}>
 
-                        {/* Calendar & Stats - 仅当有关联项目(displayParent存在)时才显示 */}
-                        {!isCreateMode && !!displayParent && (
-                            <View>
-                                {/* Header & Month Nav */}
-                                <View style={styles.statsRowHeader}>
-                                    <Text style={styles.cardHeaderTitle}>打卡记录</Text>
-                                    <View style={styles.monthNav}>
-                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} style={styles.navBtn}>
-                                            <Ionicons name="chevron-back" size={18} color="#666" />
-                                        </TouchableOpacity>
-                                        <Text style={styles.monthLabel}>
-                                            {currentMonth.getFullYear()}.{currentMonth.getMonth() + 1}
-                                        </Text>
-                                        <TouchableOpacity onPress={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} style={styles.navBtn}>
-                                            <Ionicons name="chevron-forward" size={18} color="#666" />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
-
-                                {/* Stats Info (Merged here) */}
+                        {/* Calendar & Stats — 镜子模式：有值才显示，无值沉默 */}
+                        {!isCreateMode && !!displayParent && (totalHours > 0 || streak > 0) && (
+                            <View style={{ paddingVertical: 12 }}>
                                 <View style={styles.statsRow}>
-                                    <View style={[styles.statBox, styles.statBoxFlex]}>
-                                        <Text style={styles.statBigValue}>{completionRate}<Text style={styles.statUnit}>%</Text></Text>
-                                        <Text style={styles.statLabel}>完成率</Text>
-                                    </View>
-                                    <View style={styles.statDivider} />
-                                    <View style={[styles.statBox, styles.statBoxFlex]}>
-                                        <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
-                                        <Text style={styles.statLabel}>累计投入</Text>
-                                    </View>
-                                    <View style={styles.statDivider} />
-                                    <View style={[styles.statBox, styles.statBoxFlex]}>
-                                        <Text style={styles.statBigValue}>{streak}</Text>
-                                        <Text style={styles.statLabel}>连续天数</Text>
-                                    </View>
-                                </View>
-
-                                {/* Compact Dot Calendar */}
-                                {(() => {
-                                    const year = currentMonth.getFullYear();
-                                    const month = currentMonth.getMonth();
-                                    const daysInMonth = new Date(year, month + 1, 0).getDate();
-                                    const soulAttr = getSoulAttribute(localHabit?.color_type || habit?.color_type || 'pure');
-                                    const dotColor = soulAttr.color || '#34C759';
-                                    const days = [];
-                                    for (let d = 1; d <= daysInMonth; d++) {
-                                        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                                        const isChecked = logs.has(dateStr);
-                                        const isToday = dateStr === new Date().toISOString().split('T')[0];
-                                        days.push(
-                                            <View key={d} style={styles.calDotContainer}>
-                                                <View style={[styles.calDotBase, {
-                                                    backgroundColor: isChecked ? dotColor : '#ECECEC',
-                                                    borderWidth: isToday ? 1.5 : 0,
-                                                    borderColor: isToday ? dotColor : 'transparent',
-                                                }]} />
-                                            </View>
-                                        );
-                                    }
-                                    return (
-                                        <View style={styles.calDotsRow}>
-                                            {days}
+                                    {totalHours > 0 && (
+                                        <View style={[styles.statBox, styles.statBoxFlex]}>
+                                            <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
+                                            <Text style={styles.statLabel}>累计投入</Text>
                                         </View>
-                                    );
-                                })()}
+                                    )}
+                                    {totalHours > 0 && streak > 0 && <View style={styles.statDivider} />}
+                                    {streak > 0 && (
+                                        <View style={[styles.statBox, styles.statBoxFlex]}>
+                                            <Text style={styles.statBigValue}>{streak}</Text>
+                                            <Text style={styles.statLabel}>连续天数</Text>
+                                        </View>
+                                    )}
+                                </View>
                             </View>
                         )}
 
@@ -659,22 +611,6 @@ const ActionDetailModal = ({
 
 
 
-                    {/* 告别状态标记 */}
-                    {!isCreateMode && (habit?.status === 'farewell') && (
-                        <View style={[styles.card, styles.farewellCard]}>
-                            <View style={styles.farewellHeader}>
-                                <Ionicons name="leaf" size={18} color="#9E9E9E" style={styles.badgeIcon} />
-                                <Text style={styles.farewellTitle}>🍂 已告别</Text>
-                            </View>
-                            {habit.farewell_reflection ? (
-                                <Text style={styles.farewellReflection}>
-                                    「{habit.farewell_reflection}」
-                                </Text>
-                            ) : (
-                                <Text style={styles.farewellEmpty}>无告别感悟</Text>
-                            )}
-                        </View>
-                    )}
 
                     {/* Create Button (only create mode) */}
                     {isCreateMode && (
@@ -834,40 +770,7 @@ const ActionDetailModal = ({
                     }}
                 />
 
-                {/* 告别反思 Modal */}
-                <Modal visible={showFarewellModal} transparent animationType="fade">
-                    <View style={styles.farewellOverlay}>
-                        <View style={styles.farewellSheet}>
-                            <Text style={styles.farewellModalTitle}>🍂 告别这个行动</Text>
-                            <Text style={styles.farewellModalSub}>
-                                这段经历教会了你什么？
-                            </Text>
-                            <TextInput
-                                style={styles.farewellModalInput}
-                                value={farewellText}
-                                onChangeText={setFarewellText}
-                                placeholder="写下你的感悟...（可留空）"
-                                placeholderTextColor="#FFCC80"
-                                multiline
-                                autoFocus
-                            />
-                            <View style={styles.farewellBtnRow}>
-                                <TouchableOpacity
-                                    style={styles.farewellCancelBtn}
-                                    onPress={() => { setShowFarewellModal(false); setFarewellText(''); }}
-                                >
-                                    <Text style={styles.farewellCancelText}>取消</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={styles.farewellConfirmBtn}
-                                    onPress={handleConfirmFarewell}
-                                >
-                                    <Text style={styles.farewellConfirmText}>确认告别</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </View>
-                    </View>
-                </Modal>
+
 
             </View>
         </Modal>

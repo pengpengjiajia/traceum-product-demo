@@ -5,7 +5,7 @@
  * 包含日期显示、日/周/月视图切换分段控件、以及 ScheduleView 内容。
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
     View,
     Text,
@@ -33,6 +33,11 @@ export default function ActionCalendarOverlay({
     navigation,
     COLORS,
 }) {
+    // 日视图选中日期（默认=今天）
+    const todayStr = new Date().toISOString().split('T')[0];
+    const [selectedDate, setSelectedDate] = useState(todayStr);
+    const handleDateChange = useCallback((newDate) => setSelectedDate(newDate), []);
+
     const now = new Date();
     const dayNum = now.getDate();
     const monthText = `${now.getMonth() + 1}月`;
@@ -184,6 +189,8 @@ export default function ActionCalendarOverlay({
                     onSwitchToAction={onClose}
                     navigation={navigation}
                     COLORS={COLORS}
+                    selectedDate={selectedDate}
+                    onDateChange={handleDateChange}
                 />
             </View>
         </Animated.View>

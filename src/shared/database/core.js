@@ -487,6 +487,7 @@ export const initDatabase = async () => {
     // 自定义打卡数值系统 (Custom Check-in Values)
     await addColumnIfNotExists("habit_logs", "value", "TEXT"); // 用户输入的数值
     await addColumnIfNotExists("habit_logs", "unit", "TEXT"); // 单位
+    await addColumnIfNotExists("habit_logs", "mood", "INTEGER"); // 情绪等级 1-4 (😣😐😊🔥)
     await addColumnIfNotExists("plans", "unit_template", "TEXT"); // 习惯的单位模板
 
     // 灵活任务频率 (Flexible Habit Scheduling)

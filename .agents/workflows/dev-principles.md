@@ -8,7 +8,7 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 
 ## 🔴 修改范围守护（最高优先级）
 
-**参照文档**：`docs/features/feature_inventory.md`
+**参照文档**：`docs/APP_OVERVIEW.md`
 
 每次修改代码前，必须明确：
 
@@ -21,7 +21,7 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 ✅ 正确：
   "本次修改 DaseinView.js 的 selectedActions 过滤逻辑。
    不影响：ActionCalendarView、ActionWeekView、日视图拖动。"
-  "DaseinView 已拆分为 DaseinView.js + useDaseinData.js 
+  "DaseinView 已拆分为 DaseinView.js + useDaseinData.js
    + GoalHierarchyTabs.js + LinkedThoughtsSection.js，
    本次只改 useDaseinData 的数据加载逻辑。"
 
@@ -32,14 +32,17 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 ### shared 层修改规则
 
 | 文件 | 修改前必须确认 |
-|------|--------------|
+|------|--------------| 
 | `database/core.js` | 所有表的迁移是否向后兼容 |
 | `database/plans.js` | Schedule + Home 功能正常 |
 | `database/items.js` | Home + Museum 功能正常 |
 | `database/graph.js` | 图谱 + @引用 + 反向链接正常 |
+| `database/pomodoro.js` | 专注计时 + 时间河流 + EnergyArcDetail 正常 |
 | `theme/designTokens.js` | 所有页面 UI 不变形 |
 | `theme/constants.js` | 灵魂色系 + 全局主题正常 |
 | `components/ui/Bounceable.js` | 物理弹簧触控全局生效，无动画卡顿 |
+| `components/charts/TimeRiver.js` | 主页河流可视化正常，EMA 趋势线不断裂 |
+| `components/charts/EnergyArc.js` | 目标详情页迷你弧线 + EnergyArcDetail 屏幕正常 |
 
 ## 修改前（必做）
 
@@ -77,7 +80,7 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
   主组件.styles.js → StyleSheet（可选，行数多时分离）
 ```
 
-### 性能优化铁律
+### 🔴 性能优化铁律
 
 ```
 ✅ 渲染函数（renderItem/renderAction）→ useCallback
@@ -89,6 +92,20 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 ❌ 避免使用 TouchableOpacity → 廉价的透明度闪烁，缺乏物理沉浸感
 ❌ 内联 async 回调（onPress={async () => {...}}）→ 提取 handleXxx
 ❌ 传 new Object/Array 字面量给 memo 子组件（每帧新引用）
+```
+
+### 🔴 异步与数据查询性能铁律
+
+```
+✅ 多个独立 DB 查询 → Promise.all 并行（绝不串行 await）
+✅ 循环中的 Array.find() → 预构建 Map，用 Map.get() O(1) 查找
+✅ Navigation focus listener → 加时间戳节流（≤3s 跳过）
+✅ 全量加载只取一条 → 新增按条件查询的 DB 函数
+✅ useMemo 中的 EMA / reduce 计算 → 确保依赖项精确
+❌ handleFullRefresh 中 7 个串行 await（应 Promise.all）
+❌ plans.find() 在循环中（O(N×M) → Map 预构建 O(N)）
+❌ NavigationFocus 每次切 Tab 全量重加载（应节流）
+❌ 内联 style={{}} 传给 React.memo 子组件（每帧新引用，memo 失效）
 ```
 
 ### React Native 手势规则
@@ -199,6 +216,9 @@ const pan = useRef(PanResponder.create({
 11. **自己实现 iOS 已有的原生功能**（Modal dismiss、ActionSheet 等）
 12. **PanResponder 闭包直接引用 props/state**（Ref-Sync 铁律，见上方）
 13. **导航只传 id 不传完整数据**（详情页内容丢失）
+14. **多个独立 DB 查询串行 await**（应 Promise.all 并行）
+15. **循环中 Array.find() 查找**（应预构建 Map）
+16. **内联 style={{}} 传给 memo 子组件**（每帧新引用破坏 memo）
 
 ## 错误处理与防御性编程
 
@@ -237,7 +257,7 @@ src/
 │   ├── Thought/       ← 涌现空间
 │   └── Profile/       ← 个人设置
 ├── shared/            ← 跨功能共享
-│   ├── components/    ← 通用 UI（Bounceable、GlassCard 等）
+│   ├── components/    ← 通用 UI（Bounceable、GlassCard、TimeRiver、EnergyArc 等）
 │   ├── database/      ← 数据库操作
 │   ├── hooks/         ← 通用 Hook
 │   ├── context/       ← 全局 Context（WallpaperContext 等）
@@ -248,4 +268,3 @@ src/
 
 放置规则：被多 feature 使用 → shared/ ；否则 → features/[当前功能]/
 ```
-

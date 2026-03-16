@@ -223,3 +223,105 @@ export const deleteFocusSessionsByPlanDate = async (planId, date) => {
         return false;
     }
 };
+
+/**
+ * 获取某长期目标下所有行动在日期范围内每天的专注分钟数
+ * 包含直接挂在目标上的行动和挂在目标下项目上的行动
+ * @param {string} goalId - 长期目标 ID
+ * @param {string} startDate - 'YYYY-MM-DD'
+ * @param {string} endDate   - 'YYYY-MM-DD'
+ * @returns {Array<{ date: string, minutes: number }>}
+ */
+export const getGoalFocusDailyByRange = async (goalId, startDate, endDate) => {
+    try {
+        const rows = await db.getAllAsync(
+            `SELECT fs.date,
+                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
+             FROM focus_sessions fs
+             WHERE fs.plan_id IN (
+                 SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
+                 UNION
+                 SELECT id FROM plans WHERE type = 'habit' AND parent_id IN (
+                     SELECT id FROM plans WHERE parent_id = ? AND type = 'project'
+                 )
+             )
+             AND fs.date >= ? AND fs.date <= ?
+             GROUP BY fs.date
+             ORDER BY fs.date ASC`,
+            goalId, goalId, startDate, endDate,
+        );
+        return rows.map(r => ({ date: r.date, minutes: Math.round(r.minutes) }));
+    } catch (e) {
+        console.error('getGoalFocusDailyByRange failed:', e);
+        return [];
+    }
+};
+
+/**
+ * 时间河流数据：按灵魂色分组的每日专注分钟数
+ * @param {string} startDate - 'YYYY-MM-DD'
+ * @param {string} endDate   - 'YYYY-MM-DD'
+ * @returns {Array<{ date: string, colorType: string, minutes: number }>}
+ */
+export const getStreamDailyByRange = async (startDate, endDate) => {
+    try {
+        const rows = await db.getAllAsync(
+            `SELECT fs.date,
+                    COALESCE(p.color_type, 'pure') as colorType,
+                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
+             FROM focus_sessions fs
+             LEFT JOIN plans p ON fs.plan_id = p.id
+             WHERE fs.date >= ? AND fs.date <= ?
+             GROUP BY fs.date, COALESCE(p.color_type, 'pure')
+             ORDER BY fs.date ASC`,
+            startDate, endDate,
+        );
+        return rows.map(r => ({
+            date: r.date,
+            colorType: r.colorType || 'pure',
+            minutes: Math.round(r.minutes * 10) / 10,
+        }));
+    } catch (e) {
+        console.error('getStreamDailyByRange failed:', e);
+        return [];
+    }
+};
+
+/**
+ * 目标范围的时间河流数据：按灵魂色分组的每日专注分钟数（限定在某目标下）
+ * 包含直接挂在目标上的行动和挂在目标下项目上的行动
+ * @param {string} goalId - 长期目标 ID
+ * @param {string} startDate - 'YYYY-MM-DD'
+ * @param {string} endDate   - 'YYYY-MM-DD'
+ * @returns {Array<{ date: string, colorType: string, minutes: number }>}
+ */
+export const getGoalStreamDailyByRange = async (goalId, startDate, endDate) => {
+    try {
+        const rows = await db.getAllAsync(
+            `SELECT fs.date,
+                    COALESCE(p.color_type, 'pure') as colorType,
+                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
+             FROM focus_sessions fs
+             LEFT JOIN plans p ON fs.plan_id = p.id
+             WHERE fs.plan_id IN (
+                 SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
+                 UNION
+                 SELECT id FROM plans WHERE type = 'habit' AND parent_id IN (
+                     SELECT id FROM plans WHERE parent_id = ? AND type = 'project'
+                 )
+             )
+             AND fs.date >= ? AND fs.date <= ?
+             GROUP BY fs.date, COALESCE(p.color_type, 'pure')
+             ORDER BY fs.date ASC`,
+            goalId, goalId, startDate, endDate,
+        );
+        return rows.map(r => ({
+            date: r.date,
+            colorType: r.colorType || 'pure',
+            minutes: Math.round(r.minutes * 10) / 10,
+        }));
+    } catch (e) {
+        console.error('getGoalStreamDailyByRange failed:', e);
+        return [];
+    }
+};

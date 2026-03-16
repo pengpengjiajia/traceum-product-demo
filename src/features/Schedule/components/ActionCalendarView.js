@@ -18,11 +18,12 @@ import {
     View,
     Text,
     TouchableOpacity,
-    TouchableWithoutFeedback,
+
     ScrollView,
     PanResponder,
+    Animated,
     Dimensions,
-    Modal,
+
     Alert,
 } from 'react-native';
 // Gesture + GestureDetector 仅用于空白长按创建和缩放（不涉及 Pan+ScrollView 冲突）
@@ -50,17 +51,34 @@ const timeToMinutes = (time) => {
     return hours * 60 + (minutes || 0);
 };
 
+// 将分钟数转换为 "HH:mm" 格式
+const minutesToTimeStr = (totalMinutes) => {
+    const clamped = Math.max(0, Math.min(1439, totalMinutes));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+};
+
+// 将分钟数吸附到最近的15分钟刻度
+const snapTo15 = (totalMinutes) => Math.round(totalMinutes / 15) * 15;
+
+// 24小时数组（模块级常量，避免每次 render 重建）
+const HOURS_ARRAY = Array.from({ length: 24 }, (_, i) => i);
+
 
 /**
  * 当前时间指示线 - 优化版带发光效果
  */
-const CurrentTimeLine = React.memo(({ hourHeight }) => {
+const CurrentTimeLine = React.memo(({ hourHeight, isToday }) => {
     const [now, setNow] = useState(new Date());
 
     useEffect(() => {
+        if (!isToday) return;
         const interval = setInterval(() => setNow(new Date()), 60000);
         return () => clearInterval(interval);
-    }, []);
+    }, [isToday]);
+
+    if (!isToday) return null;
 
     const minutes = now.getHours() * 60 + now.getMinutes();
     const top = (minutes / 60) * hourHeight;
@@ -222,46 +240,79 @@ const EventBlock = React.memo(({ action, onPress, hourHeight, onDragBegin, onDra
     );
 });
 
-/**
- * 时间选择模态框
- */
-// TimePickerModal Removed - replaced by ActionArrangementModal
+
 
 /**
- * 长按菜单模态框
+ * 内联创建卡片 — 从小到大弹出动画
+ * 长按空白区域后，在时间轴对应位置显示 1 小时蓝色卡片，
+ * spring 动画结束后自动打开新增行动详情页。
  */
-const LongPressMenuModal = ({ visible, time, unscheduledActions, onClose, onSelectAction, onCreateNew }) => {
+const CreatingBlockCard = React.memo(({ creatingBlock, hourHeight }) => {
+    const scaleAnim = useRef(new Animated.Value(0.3)).current;
+    const opacityAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        Animated.parallel([
+            Animated.spring(scaleAnim, {
+                toValue: 1,
+                useNativeDriver: true,
+                damping: 12,
+                stiffness: 200,
+                mass: 0.6,
+            }),
+            Animated.timing(opacityAnim, {
+                toValue: 1,
+                duration: 150,
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, []);
+
+    const top = (creatingBlock.startMinutes / 60) * hourHeight;
+    const height = ((creatingBlock.endMinutes - creatingBlock.startMinutes) / 60) * hourHeight;
+
     return (
-        <Modal visible={visible} transparent animationType="fade">
-            <TouchableWithoutFeedback onPress={onClose}>
-                <View style={styles.menuOverlay}>
-                    <View style={styles.menuContent}>
-                        <Text style={styles.menuTitle}>在 {time} 添加</Text>
-                        {unscheduledActions.length > 0 && (
-                            <View style={styles.menuSection}>
-                                <Text style={styles.menuSectionTitle}>选择待安排行动</Text>
-                                {unscheduledActions.slice(0, 5).map((action) => (
-                                    <TouchableOpacity
-                                        key={action.id}
-                                        style={styles.menuItem}
-                                        onPress={() => onSelectAction(action)}
-                                    >
-                                        <Ionicons name="checkbox-outline" size={20} color={COLORS.eventDefault} />
-                                        <Text style={styles.menuItemText}>{action.title}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        )}
-                        <TouchableOpacity style={styles.menuCreateBtn} onPress={onCreateNew}>
-                            <Ionicons name="add-circle" size={22} color="#FFF" />
-                            <Text style={styles.menuCreateBtnText}>创建新行动</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </TouchableWithoutFeedback>
-        </Modal>
+        <Animated.View
+            style={{
+                position: 'absolute',
+                top,
+                height,
+                left: 4,
+                right: 4,
+                zIndex: 150,
+                opacity: opacityAnim,
+                transform: [{ scale: scaleAnim }],
+                transformOrigin: 'left top',
+            }}
+        >
+            <View
+                style={{
+                    flex: 1,
+                    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+                    borderLeftWidth: 4,
+                    borderLeftColor: '#007AFF',
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    shadowColor: '#007AFF',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.2,
+                    shadowRadius: 12,
+                    elevation: 4,
+                }}
+            >
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#007AFF' }}>
+                    新建行动
+                </Text>
+                <Text style={{ fontSize: 12, color: '#007AFF', marginTop: 3, fontVariant: ['tabular-nums'] }}>
+                    {minutesToTimeStr(creatingBlock.startMinutes)} - {minutesToTimeStr(creatingBlock.endMinutes)}
+                </Text>
+            </View>
+        </Animated.View>
     );
-};
+});
+
+
 
 /**
  * 缩放控制栏
@@ -283,7 +334,7 @@ const ZoomControl = ({ hourHeight, onZoomIn, onZoomOut }) => {
 /**
  * ActionCalendarView 主组件
  */
-const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefresh, onCreateAction, onEventTimeUpdate, COLORS: themeColors }) => {
+const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefresh, onCreateAction, onEventTimeUpdate, COLORS: themeColors, selectedDate, onDateChange }) => {
     const scrollViewRef = useRef(null);
     const [selectedAction, setSelectedAction] = useState(null);
     const [hourHeight, setHourHeight] = useState(DEFAULT_HOUR_HEIGHT);
@@ -335,22 +386,12 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
 
     // 当前滚动位置
     const scrollYRef = useRef(0);
-    const handleScroll = (e) => {
+    const handleScroll = useCallback((e) => {
         scrollYRef.current = e.nativeEvent.contentOffset.y;
-    };
+    }, []);
 
-    // 将分钟数吸附到最近的15分钟刻度
-    const snapTo15 = (totalMinutes) => {
-        return Math.round(totalMinutes / 15) * 15;
-    };
 
-    // 将分钟数转换为 "HH:mm" 格式
-    const minutesToTimeStr = (totalMinutes) => {
-        const clamped = Math.max(0, Math.min(1439, totalMinutes));
-        const h = Math.floor(clamped / 60);
-        const m = clamped % 60;
-        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-    };
+
 
     // ===================== 事件拖动系统 =====================
     // 架构：EventBlock 的 PanResponder 在同一触摸序列中完成：
@@ -411,9 +452,6 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
     }, []);
 
     // --- 空白区域长按创建手势 ---
-    // 使用 Gesture.LongPress()（离散手势）替代 Gesture.Pan().manualActivation()
-    // ★ 关键：Pan 手势即使在 BEGAN 状态也会阻塞 RNGH ScrollView 的滚动
-    // LongPress 是离散手势，不会拦截触摸，ScrollView 可以正常滚动
     const blankAreaLongPressGesture = useMemo(() =>
         Gesture.LongPress()
             .minDuration(600)
@@ -423,19 +461,25 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
 
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-                // e.y 是相对于 gridContainer 的坐标
+                // 计算长按位置对应的时间（吸附 15 分钟刻度）
                 const hh = hourHeightRef.current;
                 const totalMinutes = (e.y / hh) * 60;
-                const snappedStart = Math.round(totalMinutes / 15) * 15;
-                const startMin = Math.max(0, snappedStart);
+                const startMin = Math.max(0, Math.round(totalMinutes / 15) * 15);
+                const endMin = Math.min(1440, startMin + 60);
 
-                // 直接触发创建行动（传入开始时间）
+                // 1️⃣ 在时间轴上弹出蓝色卡片（spring 动画）
+                setCreatingBlock({ startMinutes: startMin, endMinutes: endMin });
+
+                // 2️⃣ 动画播放后自动打开新增行动详情页
                 const startTime = minutesToTimeStr(startMin);
-                if (onCreateActionRef.current) onCreateActionRef.current(startTime);
+                setTimeout(() => {
+                    if (onCreateActionRef.current) onCreateActionRef.current(startTime);
+                }, 350);
             }),
         []);
 
     // --- 双指缩放手势 ---
+    const pinchRafId = useRef(null);
     const pinchGesture = useMemo(() =>
         Gesture.Pinch()
             .onStart((e) => {
@@ -448,13 +492,20 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                     MAX_HOUR_HEIGHT,
                     Math.max(MIN_HOUR_HEIGHT, pinchRef.current.baseHourHeight * e.scale)
                 );
-                const headerHeight = 180;
-                const focalYInGrid = pinchRef.current.focalY - headerHeight + pinchRef.current.baseScrollY;
-                const timeAtFocal = focalYInGrid / pinchRef.current.baseHourHeight;
-                const newFocalYInGrid = timeAtFocal * newHeight;
-                const newScrollY = newFocalYInGrid - (pinchRef.current.focalY - headerHeight);
-                setHourHeight(newHeight);
-                scrollViewRef.current?.scrollTo({ y: Math.max(0, newScrollY), animated: false });
+                // 节流：用 rAF 批量更新，避免 60fps React re-render
+                if (pinchRafId.current) cancelAnimationFrame(pinchRafId.current);
+                pinchRafId.current = requestAnimationFrame(() => {
+                    const headerHeight = 180;
+                    const focalYInGrid = pinchRef.current.focalY - headerHeight + pinchRef.current.baseScrollY;
+                    const timeAtFocal = focalYInGrid / pinchRef.current.baseHourHeight;
+                    const newFocalYInGrid = timeAtFocal * newHeight;
+                    const newScrollY = newFocalYInGrid - (pinchRef.current.focalY - headerHeight);
+                    setHourHeight(newHeight);
+                    scrollViewRef.current?.scrollTo({ y: Math.max(0, newScrollY), animated: false });
+                });
+            })
+            .onEnd(() => {
+                if (pinchRafId.current) cancelAnimationFrame(pinchRafId.current);
             }),
         []);
 
@@ -463,26 +514,128 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
         Gesture.Simultaneous(blankAreaLongPressGesture, pinchGesture),
         [blankAreaLongPressGesture, pinchGesture]);
 
-    // 缩放按钮处理
-    const handleZoomIn = () => {
-        setHourHeight(prev => Math.min(MAX_HOUR_HEIGHT, prev + 15));
+    // ===================== 水平滑动切换天 =====================
+    const isToday = selectedDate === new Date().toISOString().split('T')[0];
+
+    // gridArea 的滑动动画（只移动事件区域，时间标签不动）
+    const gridSlideX = useRef(new Animated.Value(0)).current;
+    const SCREEN_W = Dimensions.get('window').width;
+    const GRID_W = SCREEN_W - 60; // gridArea 宽度 = 屏幕宽 - 时间标签宽度
+
+    const changeDateByDeltaRef = useRef(null);
+    changeDateByDeltaRef.current = (delta) => {
+        if (!selectedDate || !onDateChange) return;
+        const current = new Date(selectedDate + 'T00:00:00');
+        current.setDate(current.getDate() + delta);
+        const newDate = current.toISOString().split('T')[0];
+        onDateChange(newDate);
     };
 
-    const handleZoomOut = () => {
+    const swipeGesture = useMemo(() =>
+        Gesture.Pan()
+            .maxPointers(1)                  // ← 关键！只响应单指，双指 pinch 不触发
+            .activeOffsetX([-20, 20])
+            .failOffsetY([-15, 15])
+            .onUpdate((e) => {
+                // 手指拖动时，事件区域跟随移动（有阻尼感）
+                gridSlideX.setValue(e.translationX * 0.4);
+            })
+            .onEnd((e) => {
+                const THRESHOLD = 60;
+                if (Math.abs(e.translationX) > THRESHOLD) {
+                    const direction = e.translationX > 0 ? 1 : -1; // 1=向右滑, -1=向左滑
+                    // ① 当前内容滑出去
+                    Animated.timing(gridSlideX, {
+                        toValue: direction * GRID_W,
+                        duration: 150,
+                        useNativeDriver: true,
+                    }).start(() => {
+                        // ② 切换日期
+                        changeDateByDeltaRef.current(direction > 0 ? -1 : 1);
+                        // ③ 新内容从反方向滑入
+                        gridSlideX.setValue(-direction * GRID_W);
+                        Animated.timing(gridSlideX, {
+                            toValue: 0,
+                            duration: 200,
+                            useNativeDriver: true,
+                        }).start();
+                    });
+                } else {
+                    // 没过阈值，回弹
+                    Animated.spring(gridSlideX, {
+                        toValue: 0,
+                        useNativeDriver: true,
+                        damping: 20,
+                        stiffness: 200,
+                    }).start();
+                }
+            }),
+        []);
+
+    // 水平滑动 和 网格手势(长按+缩放) 互斥
+    const composedGesture = useMemo(() =>
+        Gesture.Race(swipeGesture, gridGesture),
+        [swipeGesture, gridGesture]);
+
+    // 缩放按钮处理
+    const handleZoomIn = useCallback(() => {
+        setHourHeight(prev => Math.min(MAX_HOUR_HEIGHT, prev + 15));
+    }, []);
+
+    const handleZoomOut = useCallback(() => {
         setHourHeight(prev => Math.max(MIN_HOUR_HEIGHT, prev - 15));
-    };
+    }, []);
 
     // 处理点击待安排行动
-    const handleScheduleAction = (action) => {
-        if (onActionPress) {
-            onActionPress(action);
-        }
-    };
+    const handleScheduleAction = useCallback((action) => {
+        if (onActionPress) onActionPress(action);
+    }, [onActionPress]);
+
+    // 预计算过滤后的 Apple 日历事件（避免 JSX 中 .filter().map()）
+    const filteredAppleEvents = useMemo(() =>
+        appleEvents.filter(e => !e.isAllDay && e.start_time && e.end_time),
+        [appleEvents]
+    );
+
+    // 拖动事件的投影视图（避免 JSX 中 IIFE）
+    const dragOverlay = useMemo(() => {
+        if (!draggingEvent) return null;
+        const dragSoulColor = draggingEvent.action._soul?.color;
+        const dragColor = dragSoulColor || draggingEvent.action.custom_color || COLORS.eventDefault;
+        return (
+            <View
+                style={{
+                    position: 'absolute',
+                    top: (draggingEvent.startMinutes / 60) * hourHeight,
+                    height: Math.max((draggingEvent.duration / 60) * hourHeight, 44),
+                    left: 2,
+                    right: 2,
+                    backgroundColor: dragColor + '40',
+                    borderLeftWidth: 3,
+                    borderLeftColor: dragColor,
+                    borderRadius: 6,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    zIndex: 200,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.15,
+                    shadowRadius: 5,
+                    elevation: 5,
+                }}
+                pointerEvents="none"
+            >
+                <Text style={{ fontSize: 13, fontWeight: '600', color: dragColor }}>
+                    {draggingEvent.action.title}
+                </Text>
+                <Text style={{ fontSize: 11, color: dragColor, marginTop: 2 }}>
+                    {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
+                </Text>
+            </View>
+        );
+    }, [draggingEvent, hourHeight]);
 
 
-
-    // 时间网格渲染
-    const hours = Array.from({ length: 24 }, (_, i) => i);
 
     return (
         <View style={styles.container}>
@@ -495,11 +648,11 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                 onScroll={handleScroll}
                 scrollEnabled={scrollEnabled}
             >
-                <GestureDetector gesture={gridGesture}>
+                <GestureDetector gesture={composedGesture}>
                     <View style={[styles.gridContainer, { height: 24 * hourHeight }]} collapsable={false}>
                         {/* 时间标签 */}
                         <View style={styles.timeLabels}>
-                            {hours.map((hour) => (
+                            {HOURS_ARRAY.map((hour) => (
                                 <View key={hour} style={[styles.timeLabelRow, { height: hourHeight }]}>
                                     <Text style={styles.timeLabelText}>
                                         {hour.toString().padStart(2, '0')}:00
@@ -508,20 +661,20 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                             ))}
                         </View>
 
-                        {/* 网格区域 */}
-                        <View style={styles.gridArea}>
+                        {/* 网格区域（滑动动画仅作用于此区域） */}
+                        <Animated.View style={[styles.gridArea, { transform: [{ translateX: gridSlideX }] }]}>
                             {/* 整点线 */}
-                            {hours.map((hour) => (
+                            {HOURS_ARRAY.map((hour) => (
                                 <View key={hour} style={[styles.gridRow, { top: hour * hourHeight }]} />
                             ))}
                             {/* 半点虚线 */}
-                            {hours.map((hour) => (
+                            {HOURS_ARRAY.map((hour) => (
                                 <View
                                     key={`half-${hour}`}
                                     style={[styles.gridRowHalf, { top: hour * hourHeight + hourHeight / 2 }]}
                                 />
                             ))}
-                            <CurrentTimeLine hourHeight={hourHeight} />
+                            <CurrentTimeLine hourHeight={hourHeight} isToday={isToday} />
 
                             {/* 事件块：PanResponder 在 EventBlock 上，同一触摸完成长按+拖动 */}
                             {scheduledActions.map((action) => (
@@ -538,7 +691,7 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                             ))}
 
                             {/* Apple 日历事件（半透明只读叠加） */}
-                            {appleEvents.filter(e => !e.isAllDay && e.start_time && e.end_time).map((event) => {
+                            {filteredAppleEvents.map((event) => {
                                 const startMin = timeToMinutes(event.start_time);
                                 const endMin = timeToMinutes(event.end_time);
                                 const duration = endMin - startMin;
@@ -576,76 +729,20 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                                 );
                             })}
 
-                            {/* 正在拖动的事件块（半透明投影，显示目标位置） */}
-                            {draggingEvent && (() => {
-                                const dragSoulColor = draggingEvent.action._soul?.color;
-                                const dragColor = dragSoulColor || draggingEvent.action.custom_color || COLORS.eventDefault;
-                                return (
-                                    <View
-                                        style={{
-                                            position: 'absolute',
-                                            top: (draggingEvent.startMinutes / 60) * hourHeight,
-                                            height: Math.max((draggingEvent.duration / 60) * hourHeight, 44),
-                                            left: 2,
-                                            right: 2,
-                                            backgroundColor: dragColor + '40',
-                                            borderLeftWidth: 3,
-                                            borderLeftColor: dragColor,
-                                            borderRadius: 6,
-                                            paddingHorizontal: 8,
-                                            paddingVertical: 4,
-                                            zIndex: 200,
-                                            shadowColor: '#000',
-                                            shadowOffset: { width: 0, height: 4 },
-                                            shadowOpacity: 0.15,
-                                            shadowRadius: 5,
-                                            elevation: 5,
-                                        }}
-                                        pointerEvents="none"
-                                    >
-                                        <Text style={{ fontSize: 13, fontWeight: '600', color: dragColor }}>
-                                            {draggingEvent.action.title}
-                                        </Text>
-                                        <Text style={{ fontSize: 11, color: dragColor, marginTop: 2 }}>
-                                            {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
-                                        </Text>
-                                    </View>
-                                );
-                            })()}
+                            {/* 正在拖动的事件块（半透明投影） */}
+                            {dragOverlay}
 
-                            {/* 长按创建的内联事件块 */}
+                            {/* 长按创建的内联事件块 — 弹出动画 */}
                             {creatingBlock && (
-                                <View
-                                    style={{
-                                        position: 'absolute',
-                                        top: (creatingBlock.startMinutes / 60) * hourHeight,
-                                        height: ((creatingBlock.endMinutes - creatingBlock.startMinutes) / 60) * hourHeight,
-                                        left: 2,
-                                        right: 2,
-                                        backgroundColor: 'rgba(175, 82, 222, 0.35)',
-                                        borderLeftWidth: 3,
-                                        borderLeftColor: '#AF52DE',
-                                        borderRadius: 6,
-                                        paddingHorizontal: 8,
-                                        paddingVertical: 4,
-                                        zIndex: 100,
-                                    }}
-                                    pointerEvents="none"
-                                >
-                                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#AF52DE' }}>
-                                        新建行动
-                                    </Text>
-                                    <Text style={{ fontSize: 11, color: '#AF52DE', marginTop: 2 }}>
-                                        {minutesToTimeStr(creatingBlock.startMinutes)} - {minutesToTimeStr(creatingBlock.endMinutes)}
-                                    </Text>
-                                </View>
+                                <CreatingBlockCard
+                                    creatingBlock={creatingBlock}
+                                    hourHeight={hourHeight}
+                                />
                             )}
-                        </View>
+                        </Animated.View>
                     </View>
                 </GestureDetector>
             </ScrollView>
-
-
         </View>
     );
 };

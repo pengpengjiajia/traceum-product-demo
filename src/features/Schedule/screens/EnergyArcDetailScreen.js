@@ -17,7 +17,7 @@ import GlassCard from '@shared/components/ui/GlassCard';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export default function EnergyArcDetailScreen({ route }) {
-    const { focusDailyData = [], focusEmaDailyData = [] } = route.params || {};
+    const { focusDailyData = [], focusEmaDailyData = [], moodDailyData = [] } = route.params || {};
     const insets = useSafeAreaInsets();
 
     // ── 统计计算 ──
@@ -89,6 +89,7 @@ export default function EnergyArcDetailScreen({ route }) {
                     <EnergyArc
                         focusDailyData={focusDailyData}
                         focusEmaDailyData={focusEmaDailyData}
+                        moodDailyData={moodDailyData}
                         color="#007AFF"
                         days={30}
                         height={180}
