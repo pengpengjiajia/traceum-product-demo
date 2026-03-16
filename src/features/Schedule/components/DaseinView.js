@@ -20,7 +20,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
     View, Text, ScrollView,
-    Dimensions, Animated, Easing
+    Dimensions, Animated, Easing, TouchableOpacity
 } from 'react-native';
 import styles, { tidalStyles, panoramaEntryStyles } from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
@@ -60,7 +60,7 @@ const MOOD_OPTIONS = [
     { value: 4, emoji: '🔥', label: '超棒' },
 ];
 
-const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, selectedDate, onEnergyFill, onScrollLock }) => {
+const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, selectedDate, onEnergyFill, onScrollLock, onCancelCheckIn }) => {
     const checked = action._isChecked;
     const color = action._soul?.color || '#007AFF';
     const hasTime = action.start_time;
@@ -120,39 +120,66 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
         },
         onResponderMove: (evt) => {
             const dx = evt.nativeEvent.pageX - startX.current;
-            if (dx > THRESHOLD && rowWidth.current > 0) {
+            if (Math.abs(dx) > THRESHOLD && rowWidth.current > 0) {
                 if (!wasDrag.current) {
                     wasDrag.current = true;
                     setIsDragging(true);
                     onScrollLock?.(true);
                 }
-                const ratio = Math.min(1, Math.max(0, dx / rowWidth.current));
-                const mins = Math.max(1, Math.round(ratio * maxMinutes));
-                fillWidth.setValue(ratio * rowWidth.current);
-                currentMinutes.current = mins;
-                const tick5 = Math.floor(mins / 5);
-                if (tick5 !== lastTickMin.current) {
-                    lastTickMin.current = tick5;
-                    setDisplayMinutes(mins);
-                    Haptics.selectionAsync();
+                if (dx > 0) {
+                    // 向右拖→填充能量
+                    const ratio = Math.min(1, dx / rowWidth.current);
+                    const mins = Math.max(1, Math.round(ratio * maxMinutes));
+                    fillWidth.setValue(ratio * rowWidth.current);
+                    currentMinutes.current = mins;
+                    currentRatio.current = ratio;
+                    const tick5 = Math.floor(mins / 5);
+                    if (tick5 !== lastTickMin.current) {
+                        lastTickMin.current = tick5;
+                        setDisplayMinutes(mins);
+                        Haptics.selectionAsync();
+                    }
+                } else if (checked) {
+                    // 已打卡向左拖→缩回（取消预览）
+                    const ratio = Math.max(0, 1 + dx / rowWidth.current);
+                    fillWidth.setValue(ratio * rowWidth.current);
+                    currentRatio.current = ratio;
+                    currentMinutes.current = 0; // 标记为取消模式
+                    if (ratio < 0.1 && lastTickMin.current !== -1) {
+                        lastTickMin.current = -1;
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    } else if (ratio >= 0.1 && lastTickMin.current === -1) {
+                        lastTickMin.current = 0;
+                    }
                 }
             }
         },
         onResponderRelease: async () => {
             onScrollLock?.(false);
-            if (wasDrag.current && currentMinutes.current > 0) {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                const mins = currentMinutes.current;
-                setIsDragging(false);
-                if (onEnergyFill) await onEnergyFill(action.id, mins);
-                setShowMoodPicker(true);
-                Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-                moodTimer.current = setTimeout(() => {
-                    Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-                }, 4000);
-                return;
+            if (wasDrag.current) {
+                // 已打卡，向左拖到底 → 取消打卡
+                if (checked && currentRatio.current < 0.1 && currentMinutes.current === 0) {
+                    fillWidth.setValue(0);
+                    setIsDragging(false);
+                    setDisplayMinutes(0);
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    if (onCancelCheckIn) await onCancelCheckIn(action, selectedDate);
+                    return;
+                }
+                if (currentMinutes.current > 0) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    const mins = currentMinutes.current;
+                    setIsDragging(false);
+                    if (onEnergyFill) await onEnergyFill(action.id, mins);
+                    setShowMoodPicker(true);
+                    Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+                    moodTimer.current = setTimeout(() => {
+                        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
+                    }, 4000);
+                    return;
+                }
             }
-            fillWidth.setValue(0);
+            fillWidth.setValue(checked ? rowWidth.current : 0);
             setIsDragging(false);
             setDisplayMinutes(0);
             if (!wasDrag.current) onPress(action, 'habit');
@@ -163,7 +190,7 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
             setIsDragging(false);
             setDisplayMinutes(0);
         },
-    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock]);
+    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock, onCancelCheckIn, checked, selectedDate]);
 
     // 已打卡 → 填满
     useEffect(() => {
@@ -218,9 +245,13 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
                     )}
 
                     {checked && !isDragging && (
-                        <View style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 3 }}>
+                        <TouchableOpacity
+                            onPress={() => onCancelCheckIn?.(action, selectedDate)}
+                            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                            style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 10 }}
+                        >
                             <Ionicons name="checkmark-circle" size={20} color="#34C759" />
-                        </View>
+                        </TouchableOpacity>
                     )}
                 </View>
             </View>
@@ -249,7 +280,7 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
 // =============================================
 const TidalEnergyRow = React.memo(({
     action, isPast, showTimelineTop, showTimelineBottom,
-    onPress, onEnergyFill, calcDuration, selectedDate, onScrollLock,
+    onPress, onEnergyFill, calcDuration, selectedDate, onScrollLock, onCancelCheckIn,
 }) => {
     const color = action._soul?.color || '#007AFF';
     const checked = action._isChecked;
@@ -314,49 +345,67 @@ const TidalEnergyRow = React.memo(({
         },
         onResponderMove: (evt) => {
             const dx = evt.nativeEvent.pageX - startX.current;
-            if (dx > THRESHOLD && rowWidth.current > 0) {
+            if (Math.abs(dx) > THRESHOLD && rowWidth.current > 0) {
                 if (!wasDrag.current) {
                     wasDrag.current = true;
                     setIsDragging(true);
-                    onScrollLock?.(true);   // ★ 锁定 ScrollView
+                    onScrollLock?.(true);
                 }
-                const ratio = Math.min(1, Math.max(0, dx / rowWidth.current));
-                const mins = Math.max(1, Math.round(ratio * maxMinutes));
-
-                // ★ Animated.setValue — 零重渲染，跟手更新填充宽度
-                fillWidth.setValue(ratio * rowWidth.current);
-                currentMinutes.current = mins;
-                currentRatio.current = ratio;
-
-                // 每 5 分钟 tick 时才 setState 更新文本
-                const tick5 = Math.floor(mins / 5);
-                if (tick5 !== lastTickMin.current) {
-                    lastTickMin.current = tick5;
-                    setDisplayMinutes(mins);
-                    Haptics.selectionAsync();
+                if (dx > 0) {
+                    // 向右拖→填充能量
+                    const ratio = Math.min(1, dx / rowWidth.current);
+                    const mins = Math.max(1, Math.round(ratio * maxMinutes));
+                    fillWidth.setValue(ratio * rowWidth.current);
+                    currentMinutes.current = mins;
+                    currentRatio.current = ratio;
+                    const tick5 = Math.floor(mins / 5);
+                    if (tick5 !== lastTickMin.current) {
+                        lastTickMin.current = tick5;
+                        setDisplayMinutes(mins);
+                        Haptics.selectionAsync();
+                    }
+                } else if (checked) {
+                    // 已打卡向左拖→缩回（取消预览）
+                    const ratio = Math.max(0, 1 + dx / rowWidth.current);
+                    fillWidth.setValue(ratio * rowWidth.current);
+                    currentRatio.current = ratio;
+                    currentMinutes.current = 0;
+                    if (ratio < 0.1 && lastTickMin.current !== -1) {
+                        lastTickMin.current = -1;
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    } else if (ratio >= 0.1 && lastTickMin.current === -1) {
+                        lastTickMin.current = 0;
+                    }
                 }
             }
         },
         onResponderRelease: async () => {
-            onScrollLock?.(false);   // ★ 解锁 ScrollView
+            onScrollLock?.(false);
 
-            if (wasDrag.current && currentMinutes.current > 0) {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                const mins = currentMinutes.current;
-                setIsDragging(false);
-
-                if (onEnergyFill) await onEnergyFill(action.id, mins);
-
-                // 触发情绪选择
-                setShowMoodPicker(true);
-                Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-                moodTimer.current = setTimeout(() => {
-                    Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-                }, 4000);
-                return;
+            if (wasDrag.current) {
+                // 已打卡，向左拖到底 → 取消打卡
+                if (checked && currentRatio.current < 0.1 && currentMinutes.current === 0) {
+                    fillWidth.setValue(0);
+                    setIsDragging(false);
+                    setDisplayMinutes(0);
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    if (onCancelCheckIn) await onCancelCheckIn(action, selectedDate);
+                    return;
+                }
+                if (currentMinutes.current > 0) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    const mins = currentMinutes.current;
+                    setIsDragging(false);
+                    if (onEnergyFill) await onEnergyFill(action.id, mins);
+                    setShowMoodPicker(true);
+                    Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+                    moodTimer.current = setTimeout(() => {
+                        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
+                    }, 4000);
+                    return;
+                }
             }
-            // 非拖拽 → tap → 打开详情
-            fillWidth.setValue(0);
+            fillWidth.setValue(checked ? rowWidth.current : 0);
             setIsDragging(false);
             setDisplayMinutes(0);
             if (!wasDrag.current) onPress(action, 'habit');
@@ -367,7 +416,7 @@ const TidalEnergyRow = React.memo(({
             setIsDragging(false);
             setDisplayMinutes(0);
         },
-    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock]);
+    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock, onCancelCheckIn, checked, selectedDate]);
 
     const duration = calcDuration(action.start_time, action.end_time);
 
@@ -429,11 +478,15 @@ const TidalEnergyRow = React.memo(({
                     </View>
                 )}
 
-                {/* 已打卡 ✓ */}
+                {/* 已打卡 ✓ — 点击可取消 */}
                 {checked && !isDragging && (
-                    <View style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 3 }}>
+                    <TouchableOpacity
+                        onPress={() => onCancelCheckIn?.(action, selectedDate)}
+                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                        style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 10 }}
+                    >
                         <Ionicons name="checkmark-circle" size={20} color="#34C759" />
-                    </View>
+                    </TouchableOpacity>
                 )}
             </View>
             {showMoodPicker && (
@@ -901,6 +954,13 @@ const DaseinView = ({
         loadFocusStats();
     }, [onCheckIn, selectedDate, loadFocusStats]);
 
+    // ── 取消打卡（点击 ✅ 触发）──
+    const handleCancelCheckIn = useCallback(async (action) => {
+        await onCheckIn(action.id, selectedDate); // handleCheckIn 内部有 isChecked 分支，会执行 removeHabitLog
+        loadFocusStats();
+        loadFocusHistory();
+    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory]);
+
     // ── 能量条：拖拽释放时直接保存 FocusSession + 打卡 ──
     const handleEnergyFill = useCallback(async (actionId, minutes) => {
         const dateStr = selectedDate || new Date().toISOString().split('T')[0];
@@ -937,8 +997,9 @@ const DaseinView = ({
             calcDuration={calcDuration}
             selectedDate={selectedDate}
             onScrollLock={handleScrollLock}
+            onCancelCheckIn={handleCancelCheckIn}
         />
-    ), [onOpenPlanDetail, handleCheckIn, handleEnergyFill, calcDuration, selectedDate, handleScrollLock]);
+    ), [onOpenPlanDetail, handleCheckIn, handleEnergyFill, calcDuration, selectedDate, handleScrollLock, handleCancelCheckIn]);
 
     // =============================================
     // 渲染：想法行
@@ -1288,6 +1349,7 @@ const DaseinView = ({
                                         calcDuration={calcDuration}
                                         selectedDate={selectedDate}
                                         onScrollLock={handleScrollLock}
+                                        onCancelCheckIn={handleCancelCheckIn}
                                     />
                                 );
                             });

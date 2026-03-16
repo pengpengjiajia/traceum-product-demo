@@ -8,11 +8,11 @@
  *
  * 数据表映射：
  * - 行为打卡 → habit_logs (plan_id, date TEXT, mood, created_at)
- * - 专注记录 → focus_sessions (plan_id, duration_seconds, ended_at)
+ * - 专注记录 → focus_sessions (plan_id, duration INTEGER, date TEXT, created_at)
  * - 想法     → thoughts (type='thought', parent_id, created_at)
  * - 实体     → items (title, status, created_at)
  * - 关联     → links (source_id, target_id)
- * - 规划     → plans (type='goal'/'project'/'action', parent_id, goal_id)
+ * - 规划     → plans (type='goal'/'project'/'habit', parent_id)
  */
 
 import { db } from './core';
@@ -25,45 +25,76 @@ const daysAgoDate = (n) => {
     return d.toISOString().slice(0, 10);
 };
 
+// ── 公共 SQL 片段（函数形式，避免多表 JOIN 时列名歧义）──
+const ACTIVE = (t) => `${t}.status != 'done' AND ${t}.status != 'farewell'`;
+const ITEM_ACTIVE = (t) => `${t}.status != 'archived' AND ${t}.status != '心愿单' AND ${t}.status != '告别'`;
+
+/**
+ * 收集某个 goal 下所有 habit 的子查询（覆盖三条路径）：
+ *   goal → habit
+ *   goal → project → habit
+ *   goal → (stage →) project → habit  (通过 stage_id 关联)
+ */
+const GOAL_HABITS_SUBQUERY = `
+    SELECT id FROM plans WHERE parent_id = :goalId AND type = 'habit'
+    UNION
+    SELECT h.id FROM plans h
+    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+    WHERE proj.parent_id = :goalId AND proj.type = 'project'
+    UNION
+    SELECT h.id FROM plans h
+    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+    JOIN stages s ON proj.stage_id = s.id
+    WHERE s.plan_id = :goalId AND proj.type = 'project'
+`;
+
 // ==============================
 // 行为维度
 // ==============================
 
-/** 连续打卡天数 */
+/** 连续打卡天数（单次查询，消除 N+1） */
 const getActionStreaks = async () => {
     try {
-        const rows = await db.getAllAsync(`
-            SELECT p.id, p.title,
-                   COUNT(DISTINCT hl.date) as total_days
+        // 一次性取回所有活跃 habit 最近 90 天的打卡日期
+        const cutoff = daysAgoDate(90);
+        const allLogs = await db.getAllAsync(`
+            SELECT hl.plan_id, hl.date, p.title
             FROM habit_logs hl
             JOIN plans p ON hl.plan_id = p.id
-            WHERE p.type = 'action' AND p.status != 'done' AND p.status != 'farewell'
-            GROUP BY p.id
-            HAVING total_days >= 7
-        `);
+            WHERE p.type = 'habit' AND ${ACTIVE('p')}
+              AND hl.date >= ?
+            ORDER BY hl.plan_id, hl.date DESC
+        `, cutoff);
 
-        const results = [];
+        // 按 plan_id 分组
+        const grouped = {};
+        for (const log of allLogs) {
+            if (!grouped[log.plan_id]) grouped[log.plan_id] = { title: log.title, dates: [] };
+            grouped[log.plan_id].dates.push(log.date);
+        }
+
         const todayStr = today();
-        for (const row of rows) {
-            const days = await db.getAllAsync(`
-                SELECT DISTINCT date as d FROM habit_logs
-                WHERE plan_id = ? ORDER BY d DESC
-            `, row.id);
+        const results = [];
+
+        for (const [planId, { title, dates }] of Object.entries(grouped)) {
+            // 日期已按 DESC 排序且去重（habit_logs 有 UNIQUE 约束）
+            const uniqueDates = [...new Set(dates)];
+            if (uniqueDates.length < 7) continue;
 
             let streak = 0;
             const t = new Date(todayStr);
-            for (let i = 0; i < days.length; i++) {
+            for (let i = 0; i < uniqueDates.length; i++) {
                 const expected = new Date(t);
                 expected.setDate(expected.getDate() - i);
                 const expectedStr = expected.toISOString().slice(0, 10);
-                if (days[i].d === expectedStr) {
+                if (uniqueDates[i] === expectedStr) {
                     streak++;
                 } else {
                     break;
                 }
             }
             if (streak >= 7) {
-                results.push({ ...row, streak });
+                results.push({ id: planId, title, streak });
             }
         }
         return results;
@@ -87,7 +118,7 @@ const getMoodAnchors = async () => {
                    COUNT(*) as cnt
             FROM habit_logs hl
             JOIN plans p ON hl.plan_id = p.id
-            WHERE hl.mood IS NOT NULL AND hl.mood > 0
+            WHERE p.type = 'habit' AND hl.mood IS NOT NULL AND hl.mood > 0
             GROUP BY p.id
             HAVING cnt >= 5
         `);
@@ -140,13 +171,13 @@ const getRiverWidthChange = async () => {
         const lastWeekStart = now - 14 * 86400000;
 
         const thisWeek = await db.getFirstAsync(`
-            SELECT COALESCE(SUM(duration_seconds), 0) as total
-            FROM focus_sessions WHERE ended_at > ?
+            SELECT COALESCE(SUM(duration), 0) as total
+            FROM focus_sessions WHERE created_at > ?
         `, thisWeekStart);
 
         const lastWeek = await db.getFirstAsync(`
-            SELECT COALESCE(SUM(duration_seconds), 0) as total
-            FROM focus_sessions WHERE ended_at > ? AND ended_at <= ?
+            SELECT COALESCE(SUM(duration), 0) as total
+            FROM focus_sessions WHERE created_at > ? AND created_at <= ?
         `, lastWeekStart, thisWeekStart);
 
         if (!lastWeek?.total || lastWeek.total === 0) return null;
@@ -205,13 +236,13 @@ const getLastSilence = async () => {
 // 实体维度
 // ==============================
 
-/** 陪伴最久的实体 */
+/** 陪伴最久的实体（排除心愿单/告别/archived） */
 const getEntityCompanion = async () => {
     try {
         const row = await db.getFirstAsync(`
             SELECT id, title, created_at
             FROM items
-            WHERE status != 'archived' AND title IS NOT NULL AND title != ''
+            WHERE ${ITEM_ACTIVE('items')} AND title IS NOT NULL AND title != ''
             ORDER BY created_at ASC
             LIMIT 1
         `);
@@ -234,7 +265,7 @@ const getEntityActionBond = async () => {
             FROM links l
             JOIN items i ON l.source_id = i.id
             JOIN plans p ON l.target_id = p.id
-            WHERE p.type = 'action' AND p.status != 'done'
+            WHERE p.type = 'habit' AND ${ACTIVE('p')}
             GROUP BY i.id
             HAVING linkCount >= 2
             ORDER BY linkCount DESC
@@ -247,12 +278,13 @@ const getEntityActionBond = async () => {
     }
 };
 
-/** 实体增长 */
+/** 实体增长（排除心愿单/告别/archived） */
 const getEntityGrowth = async () => {
     try {
         const cutoff = Date.now() - 30 * 86400000;
         const row = await db.getFirstAsync(`
-            SELECT COUNT(*) as cnt FROM items WHERE created_at > ? AND status != 'archived'
+            SELECT COUNT(*) as cnt FROM items
+            WHERE created_at > ? AND ${ITEM_ACTIVE('items')}
         `, cutoff);
         if (!row || row.cnt < 5) return null;
         return { count: row.cnt };
@@ -273,9 +305,9 @@ const getProjectGrowth = async () => {
             SELECT p.id, p.title,
                    COUNT(c.id) as actionCount
             FROM plans p
-            JOIN plans c ON c.parent_id = p.id AND c.type = 'action'
-            WHERE p.type = 'project' AND p.status != 'done' AND p.status != 'farewell'
-              AND c.status != 'done' AND c.status != 'farewell'
+            JOIN plans c ON c.parent_id = p.id AND c.type = 'habit'
+            WHERE p.type = 'project' AND ${ACTIVE('p')}
+              AND ${ACTIVE('c')}
             GROUP BY p.id
             HAVING actionCount >= 3
             ORDER BY actionCount DESC
@@ -296,22 +328,40 @@ const getProjectGrowth = async () => {
 const getGoalTimeDominance = async () => {
     try {
         const cutoff = Date.now() - 30 * 86400000;
-        const rows = await db.getAllAsync(`
-            SELECT g.id, g.title,
-                   COALESCE(SUM(fs.duration_seconds), 0) as totalSecs
-            FROM plans g
-            JOIN plans act ON act.goal_id = g.id AND act.type = 'action'
-            JOIN focus_sessions fs ON fs.plan_id = act.id
-            WHERE g.type = 'goal' AND g.status != 'done' AND g.status != 'farewell'
-              AND fs.ended_at > ?
-            GROUP BY g.id
-            HAVING totalSecs > 0
-            ORDER BY totalSecs DESC
-        `, cutoff);
+        const activeGoals = await db.getAllAsync(`
+            SELECT id, title FROM plans
+            WHERE type = 'goal' AND ${ACTIVE('plans')}
+        `);
 
-        if (rows.length < 2) return null;
-        const total = rows.reduce((s, r) => s + r.totalSecs, 0);
-        const top = rows[0];
+        if (activeGoals.length < 2) return null;
+
+        const goalTotals = [];
+        for (const g of activeGoals) {
+            const result = await db.getFirstAsync(`
+                SELECT COALESCE(SUM(fs.duration), 0) as totalSecs
+                FROM focus_sessions fs
+                WHERE fs.plan_id IN (
+                    SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
+                    UNION
+                    SELECT h.id FROM plans h
+                    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+                    WHERE proj.parent_id = ? AND proj.type = 'project'
+                    UNION
+                    SELECT h.id FROM plans h
+                    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+                    JOIN stages s ON proj.stage_id = s.id
+                    WHERE s.plan_id = ? AND proj.type = 'project'
+                ) AND fs.created_at > ?
+            `, g.id, g.id, g.id, cutoff);
+
+            const secs = result?.totalSecs || 0;
+            if (secs > 0) goalTotals.push({ ...g, totalSecs: secs });
+        }
+
+        if (goalTotals.length < 2) return null;
+        goalTotals.sort((a, b) => b.totalSecs - a.totalSecs);
+        const total = goalTotals.reduce((s, r) => s + r.totalSecs, 0);
+        const top = goalTotals[0];
         const percent = Math.round((top.totalSecs / total) * 100);
         if (percent >= 40) return { title: top.title, percent };
         return null;
@@ -324,27 +374,46 @@ const getGoalTimeDominance = async () => {
 /** 哪个目标的行动情绪最高 */
 const getGoalMood = async () => {
     try {
-        const rows = await db.getAllAsync(`
-            SELECT g.id, g.title,
-                   AVG(hl.mood) as avgMood,
-                   COUNT(*) as cnt
-            FROM plans g
-            JOIN plans act ON act.goal_id = g.id AND act.type = 'action'
-            JOIN habit_logs hl ON hl.plan_id = act.id
-            WHERE g.type = 'goal' AND g.status != 'done' AND g.status != 'farewell'
-              AND hl.mood IS NOT NULL AND hl.mood > 0
-            GROUP BY g.id
-            HAVING cnt >= 5
-            ORDER BY avgMood DESC
-            LIMIT 1
+        const activeGoals = await db.getAllAsync(`
+            SELECT id, title FROM plans
+            WHERE type = 'goal' AND ${ACTIVE('plans')}
         `);
-        if (!rows[0]) return null;
+
+        if (activeGoals.length === 0) return null;
+
+        let bestGoal = null;
+        for (const g of activeGoals) {
+            const result = await db.getFirstAsync(`
+                SELECT AVG(hl.mood) as avgMood, COUNT(*) as cnt
+                FROM habit_logs hl
+                WHERE hl.plan_id IN (
+                    SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
+                    UNION
+                    SELECT h.id FROM plans h
+                    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+                    WHERE proj.parent_id = ? AND proj.type = 'project'
+                    UNION
+                    SELECT h.id FROM plans h
+                    JOIN plans proj ON h.parent_id = proj.id AND h.type = 'habit'
+                    JOIN stages s ON proj.stage_id = s.id
+                    WHERE s.plan_id = ? AND proj.type = 'project'
+                ) AND hl.mood IS NOT NULL AND hl.mood > 0
+            `, g.id, g.id, g.id);
+
+            if (result && result.cnt >= 5) {
+                if (!bestGoal || result.avgMood > bestGoal.avgMood) {
+                    bestGoal = { title: g.title, avgMood: result.avgMood };
+                }
+            }
+        }
+
+        if (!bestGoal) return null;
 
         const global = await db.getFirstAsync(`
             SELECT AVG(mood) as avg FROM habit_logs WHERE mood IS NOT NULL AND mood > 0
         `);
-        if (!global?.avg || rows[0].avgMood - global.avg < 0.3) return null;
-        return { title: rows[0].title };
+        if (!global?.avg || bestGoal.avgMood - global.avg < 0.3) return null;
+        return { title: bestGoal.title };
     } catch (e) {
         console.error('getGoalMood failed:', e);
         return null;
