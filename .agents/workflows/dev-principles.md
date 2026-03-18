@@ -44,6 +44,63 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 | `components/charts/TimeRiver.js` | 主页河流可视化正常，EMA 趋势线不断裂 |
 | `components/charts/EnergyArc.js` | 目标详情页迷你弧线 + EnergyArcDetail 屏幕正常 |
 
+## 🔴 操作逻辑先行（最高优先级，与修改范围守护并列）
+
+**任何功能的开发/修改，必须先与用户讨论清楚操作逻辑，写入代码文件头部，经用户确认后才能动手写代码。**
+
+### 强制执行流程
+
+```
+第 1 步：讨论 — 和用户共同梳理操作逻辑
+         输出：文字描述的交互流 + 状态 + 存储映射
+         ⚠ 涉及 UI 时，必须同时参照 ui-design.md 的视觉标准
+           （灵魂色规范、同色光晕、无界设计、字体策略等）
+
+第 2 步：写入 — 将确认的逻辑写入对应代码文件头部注释
+         位置：组件/Hook 文件的最顶部 JSDoc 块
+         格式：【操作流】【状态指示】【存储映射】
+         涉及 UI 时追加：【视觉规范】引用哪些 ui-design 标准
+
+第 3 步：确认 — 请用户审阅代码头部注释
+         ⛔ 未经确认不得进入第 4 步
+
+第 4 步：开发 — 严格按照头部注释描述的逻辑编写代码
+         开发中如发现逻辑需调整 → 回到第 1 步重新讨论
+         UI 代码必须遵守 ui-design.md 中的规范（同色光晕、
+         克制灵魂色、Bounceable、字体等），不得自行发明视觉风格
+```
+
+### ⛔ 禁止行为
+
+- ❌ 没讨论操作逻辑就直接写代码
+- ❌ 操作逻辑只存在于聊天记录中，未写入代码文件
+- ❌ 写入了操作逻辑但未经用户确认就开始开发
+- ❌ 开发中发现逻辑有问题，不回退讨论直接改
+- ❌ 涉及 UI 的改动不查阅 `ui-design.md` 就写样式代码
+
+### 头部注释格式模板
+
+```javascript
+/**
+ * 【操作流】
+ *   用户动作 → 视觉反馈 → 状态变化 → 动画效果
+ *
+ * 【状态指示】
+ *   完成态/未完成态/进行态各自的视觉表现
+ *
+ * 【存储映射】
+ *   操作 A：table_x(INSERT) + table_y(INSERT)
+ *   取消 A：table_x(DELETE) + table_y(DELETE)
+ *
+ * 【手势交互详见】→ useXxx.js（如有拆分）
+ */
+```
+
+### 已有范例
+
+- `DaseinView.js` — 当下行动完整操作逻辑
+- `useEnergySwipe.js` — 能量条手势交互流
+
 ## 修改前（必做）
 
 1. **先理解，后动手** — 涉及第三方库的功能，先读官方文档、搜 GitHub Issues、写最小 Demo 验证
@@ -108,53 +165,10 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 ❌ 内联 style={{}} 传给 React.memo 子组件（每帧新引用，memo 失效）
 ```
 
-### React Native 手势规则
+### 🔴 手势规则
 
-```
-优先级：内置 API > Gesture 组合 > manualActivation
-❌ 绝不在手势回调中用 setTimeout 管激活
-❌ 不在手势回调中直接读 useState（用 useRef）
-✅ PanResponder 中通过 onPanResponderTerminationRequest 与 ScrollView 协商
-```
-
-### 🔴 PanResponder Ref-Sync 铁律
-
-**`useRef(PanResponder.create({...}))` 的回调在组件整个生命周期中只创建一次！**
-里面通过闭包捕获的 props/state **永远是挂载时的初始值**，后续 re-render 不会更新。
-
-```javascript
-// ❌ 致命陷阱：PanResponder 闭包捕获了初始 item/onPress
-const pan = useRef(PanResponder.create({
-    onPanResponderRelease: () => onPress?.(item),  // item 永远是旧的！
-})).current;
-
-// ✅ 正确：Ref-Sync 模式 — 每次 render 同步最新值到 ref
-const itemRef = useRef(item);
-itemRef.current = item;                // ← 每次 render 更新
-const onPressRef = useRef(onPress);
-onPressRef.current = onPress;
-
-const pan = useRef(PanResponder.create({
-    onPanResponderRelease: () => onPressRef.current?.(itemRef.current),
-})).current;
-```
-
-**适用场景**：WhiteboardCard、PortDot 等所有用 `useRef(PanResponder.create())` 的组件。
-
-### 🍎 Native First 原则（铁律）
-
-**能用 iOS 原生的就用原生的，绝不自己造轮子。**
-
-| 场景 | ✅ 原生方案 | ❌ 禁止 |
-|------|-----------|--------|
-| Modal 下滑关闭 | `presentationStyle="pageSheet"` | 自定义 `useSwipeToDismiss` + PanResponder |
-| Modal 背景暗化 | `pageSheet` 系统自带 | 手动 `BlurView` + `Animated.View` overlay |
-| 弹出菜单 | `ActionSheetIOS` | 自定义 Modal 模拟 |
-| 滑动返回 | 系统导航手势 | 自定义 PanResponder 截获 |
-| 列表下拉刷新 | `RefreshControl` | 手写 PanResponder 拉动逻辑 |
-
-**判断标准**：如果 iOS SDK / React Native 内置组件已有此功能，直接用。
-只在原生方案无法满足精准 UI 需求时，才考虑自定义实现。
+> **详见 `gesture-principles.md`**（跟手准则、PanResponder Ref-Sync 铁律、Bounceable 缩放规范、已保护交互清单）。
+> 涉及任何拉动/滑动/捏合手势时，必须先阅读该文件。
 
 ### 🔴 全屏覆盖层（Overlay）铁律
 
@@ -186,6 +200,51 @@ const pan = useRef(PanResponder.create({
 4. 编译验证
 5. ❌ 绝不只删源头不删引用
 
+### 🧹 代码清洁指令（仅在用户下达清洁/审计指令时执行）
+
+> **触发条件**：用户明确要求"清理"、"审查残留"、"清理死代码"等。日常开发中不主动执行。
+
+**核心原则：删除是递归的。删掉 A 后，A 的消费者 B 可能变成死代码。**
+
+#### 执行清单（一次性跑完，不分多轮）
+
+```
+第 1 步：列出目标目录下所有文件，确定审计范围
+
+第 2 步：对每个文件逐行检查
+  □ 每个 import → grep 确认被引用文件是否存在
+  □ 每个 export / return 的 symbol → grep 确认是否有外部消费者
+  □ 每个 useState / useRef / useCallback / useMemo
+    → 在 JSX 和其他函数中是否实际被引用
+  □ 每个常量 / style entry → 是否有引用
+
+第 3 步：递归检查（关键！）
+  每删一批代码后，立刻对其下游做交叉引用：
+  - 删了 文件A → A 的 style/hook export 是否变成了死代码？
+  - 删了 functionX → functionX 的参数、import 是否变死？
+  - 删了 exportY → 这个 export 的内部依赖是否可以一起删？
+
+第 4 步：合并清理
+  将所有发现汇总到一份清单，一次性通知用户审批
+  ⛔ 不要分轮"发现→清理→发现→清理"
+
+第 5 步：验证
+  - grep 确认所有被删符号零引用
+  - 确认所有 import 指向存在的文件
+```
+
+#### 常见遗漏模式
+
+| 模式 | 示例 |
+|------|------|
+| **参数透传死亡** | `draggingItem={null}` 永远 null → 接收方的相关渲染分支全死 |
+| **Hook return 膨胀** | Hook 返回 15 个值，消费者只用 5 个 → 10 个死 export |
+| **Style 文件发胖** | 旧组件删了，但 styles 文件里的 30 个 entry 没人清 |
+| **空壳 stub** | 文件只剩 `// DELETED` 注释，占位但无意义 |
+| **import 链死亡** | A import B，B 只被 A 用 → 删 A 时 B 也是死文件 |
+| **定义未绑定** | `const handleXxx = useCallback(...)` 定义了但从未传给 JSX |
+| **state 只写不读** | `setHoveredTab(tab)` 写了但 `hoveredTab` 从未在 render 中使用 |
+
 ## 修改后（验证）
 
 - [ ] 编译通过
@@ -205,66 +264,24 @@ const pan = useRef(PanResponder.create({
 
 1. 盲目试错开发（不理解 API 就反复修改）
 2. God File（> 1000 行）
-3. setTimeout 管理手势
-4. 修改导出不清理引用
-5. 手势回调中读 state
-6. 一次改太多东西
-7. 复制粘贴代码
-8. 写完不编译就改下一步
-9. 内联闭包传给 React.memo 子组件（memo 失效）
-10. JSX 内执行 .filter()/.reduce()（每帧重算）
-11. **自己实现 iOS 已有的原生功能**（Modal dismiss、ActionSheet 等）
-12. **PanResponder 闭包直接引用 props/state**（Ref-Sync 铁律，见上方）
-13. **导航只传 id 不传完整数据**（详情页内容丢失）
-14. **多个独立 DB 查询串行 await**（应 Promise.all 并行）
-15. **循环中 Array.find() 查找**（应预构建 Map）
-16. **内联 style={{}} 传给 memo 子组件**（每帧新引用破坏 memo）
+3. 修改导出不清理引用
+4. 一次改太多东西
+5. 复制粘贴代码
+6. 写完不编译就改下一步
+7. 内联闭包传给 React.memo 子组件（memo 失效）
+8. JSX 内执行 .filter()/.reduce()（每帧重算）
+9. **导航只传 id 不传完整数据**（详情页内容丢失）
+10. **多个独立 DB 查询串行 await**（应 Promise.all 并行）
+11. **循环中 Array.find() 查找**（应预构建 Map）
+12. **内联 style={{}} 传给 memo 子组件**（每帧新引用破坏 memo）
+13. 手势相关反模式 → 见 `gesture-principles.md`
 
-## 错误处理与防御性编程
+## 错误处理
 
-```javascript
-// ✅ 数据库操作必须 try-catch
-const loadData = async () => {
-    try {
-        const data = await getPlans();
-        setPlans(data);
-    } catch (error) {
-        console.error('加载失败:', error);
-        Alert.alert('加载失败', '请稍后再试');
-    }
-};
-
-// ✅ 空值防御：可选链 + 默认值
-const title = action?.title || '未命名';
-const items = category?.items ?? [];
-
-// ✅ 函数入口防御性检查
-if (!draggingEventRef.current) return;
-```
+- 数据库操作必须 `try-catch` + `console.error` + 用户提示
+- 空值防御：可选链 `?.` + 默认值 `|| ''` / `?? []`
+- 函数入口防御性检查：`if (!ref.current) return`
 
 ## 项目目录结构
 
-```
-src/
-├── features/          ← 按功能模块划分（Feature-Sliced Design）
-│   ├── Home/          ← 照面空间
-│   │   ├── screens/   ← 页面
-│   │   ├── components/← 专用 UI 组件
-│   │   ├── hooks/     ← 专用逻辑 Hook
-│   │   └── utils/
-│   ├── Schedule/      ← 此在空间
-│   ├── Museum/        ← 博物馆
-│   ├── Thought/       ← 涌现空间
-│   └── Profile/       ← 个人设置
-├── shared/            ← 跨功能共享
-│   ├── components/    ← 通用 UI（Bounceable、GlassCard、TimeRiver、EnergyArc 等）
-│   ├── database/      ← 数据库操作
-│   ├── hooks/         ← 通用 Hook
-│   ├── context/       ← 全局 Context（WallpaperContext 等）
-│   ├── theme/         ← designTokens + constants
-│   ├── utils/         ← 通用工具
-│   └── services/      ← 外部服务封装
-└── navigation/        ← 导航配置
-
-放置规则：被多 feature 使用 → shared/ ；否则 → features/[当前功能]/
-```
+> 详见 `docs/APP_OVERVIEW.md`。核心规则：被多 feature 使用 → `shared/`；否则 → `features/[当前功能]/`

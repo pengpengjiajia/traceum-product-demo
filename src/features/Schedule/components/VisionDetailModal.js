@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, ActionSheetIOS, Platform, Image } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, ActionSheetIOS, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { getGoalFocusDailyByRange, getGoalStreamDailyByRange, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, getProjectsByStage, addProject, deleteProject, updatePlanThinking, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
+import { getGoalFocusDailyByRange, getGoalStreamDailyByRange, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, addProject, deleteProject, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
 import TimeRiver from '@shared/components/charts/TimeRiver';
 // GlassCard replaced by 一卡到底 unified card
 import { getSoulAttribute } from '@shared/theme/constants';

@@ -19,10 +19,7 @@ export const addColorLabel = async (key, color, label) => {
     );
 };
 
-/** 更新颜色标签名称 */
-export const updateColorLabel = async (key, label) => {
-    await db.runAsync('UPDATE color_labels SET label = ? WHERE key = ?', label, key);
-};
+
 
 /** 删除颜色标签 */
 export const deleteColorLabel = async (key) => {

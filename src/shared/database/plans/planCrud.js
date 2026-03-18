@@ -81,12 +81,8 @@ export const updatePlanStatus = async (id, status) => {
     );
 };
 
-export const updatePlanContent = async (id, content) => {
-    await db.runAsync(
-        "UPDATE plans SET content = ?, updated_at = ? WHERE id = ?",
-        content, Date.now(), id,
-    );
-};
+
+
 
 export const updatePlanTitle = async (id, title) => {
     await db.runAsync(
@@ -152,13 +148,6 @@ export const updatePlanUnit = async (id, unit) => {
     );
 };
 
-// 更新行动的开始/结束时间 (用于日历视图)
-export const updatePlanTime = async (id, startTime, endTime) => {
-    await db.runAsync(
-        "UPDATE plans SET start_time = ?, end_time = ?, updated_at = ? WHERE id = ?",
-        startTime, endTime, Date.now(), id,
-    );
-};
 
 // 更新行动地点
 export const updatePlanLocation = async (id, location) => {
@@ -168,29 +157,8 @@ export const updatePlanLocation = async (id, location) => {
     );
 };
 
-// 保存行动的「根」（为什么做这件事）
-export const updatePlanRoot = async (id, rootText, rootThoughtId = null, rootItemId = null) => {
-    try {
-        await db.runAsync(
-            "UPDATE plans SET root_text = ?, root_thought_id = ?, root_item_id = ?, updated_at = ? WHERE id = ?",
-            rootText || null, rootThoughtId || null, rootItemId || null, Date.now(), id,
-        );
-    } catch (e) {
-        console.error("Error updatePlanRoot:", e);
-    }
-};
 
-// 告别行动（改 status + 写反思感悟）
-export const farewellPlan = async (id, reflection) => {
-    try {
-        await db.runAsync(
-            "UPDATE plans SET status = 'farewell', farewell_reflection = ?, updated_at = ? WHERE id = ?",
-            reflection || null, Date.now(), id,
-        );
-    } catch (e) {
-        console.error("Error farewellPlan:", e);
-    }
-};
+
 
 export const deletePlan = async (id) => {
     await db.withTransactionAsync(async () => {
@@ -256,18 +224,8 @@ export const getAllPlans = async () => {
     }
 };
 
-export const searchPlans = async (query) => {
-    if (!query || query.trim() === "") {
-        return await db.getAllAsync(
-            "SELECT * FROM plans ORDER BY updated_at DESC LIMIT 50",
-        );
-    }
-    const result = await db.getAllAsync(
-        "SELECT * FROM plans WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC LIMIT 30",
-        `%${query}%`, `%${query}%`,
-    );
-    return result;
-};
+
+
 
 export const deleteEntity = async (table, id) => {
     try {

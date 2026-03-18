@@ -5,7 +5,6 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import WishlistView from "./WishlistView";
-import SubCategoryManagerModal from "./SubCategoryManagerModal";
 import styles from "../screens/HomeScreen.styles";
 
 /**
@@ -20,17 +19,9 @@ export default function HomeModals({
     getAllItems, selectedItemsForStack, toggleItemSelection, handleCreateStack,
     // Menu Modal
     menuState, setMenuState, handleMenuAction,
-    // SubCategory Manager
-    managerCategory, setManagerCategory,
-    handleSubCategoryAdd, handleSubCategoryDelete,
-    handleSubCategoryReorder, handleSubCategoryRename,
-    handleDeleteCategory, openStackModal,
-    navigateToCategoryDetail,
     // Move Modal
     isMoveModalVisible, setMoveModalVisible,
     itemToMove, setItemToMove, categories, handleMoveItem,
-    // Drag
-    draggingItem,
     // Screen width
     screenWidth,
 }) {
@@ -182,19 +173,6 @@ export default function HomeModals({
                 </TouchableOpacity>
             </Modal>
 
-            {/* SubCategory Manager */}
-            <SubCategoryManagerModal
-                visible={!!managerCategory}
-                category={managerCategory}
-                onClose={() => setManagerCategory(null)}
-                onAddSubCategory={handleSubCategoryAdd}
-                onDeleteSubCategory={handleSubCategoryDelete}
-                onReorder={handleSubCategoryReorder}
-                onRenameSubCategory={handleSubCategoryRename}
-                onDeleteCategory={handleDeleteCategory}
-                onStackItems={(catId) => openStackModal(catId)}
-                onEditDetails={navigateToCategoryDetail}
-            />
 
             {/* Move Item Modal */}
             <Modal
@@ -256,24 +234,6 @@ export default function HomeModals({
                     </View>
                 </View>
             </Modal>
-
-            {/* Drag Overlay */}
-            {draggingItem && (
-                <View style={StyleSheet.absoluteFill} pointerEvents="none" zIndex={999}>
-                    <Animated.View
-                        style={[
-                            styles.card,
-                            { position: "absolute", top: 0, left: 0, opacity: 0.9, shadowOpacity: 0.5, elevation: 10 },
-                        ]}
-                    >
-                        <Image
-                            source={{ uri: draggingItem.image }}
-                            style={styles.itemImage}
-                            resizeMode="cover"
-                        />
-                    </Animated.View>
-                </View>
-            )}
         </>
     );
 }

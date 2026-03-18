@@ -9,41 +9,51 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
     View, Text, TouchableOpacity, StyleSheet,
-    Dimensions, Alert, StatusBar, ScrollView, ActionSheetIOS, PanResponder,
+    Alert, StatusBar, ScrollView, Animated, PanResponder,
 } from 'react-native';
-import Svg, { Line, Polygon, Text as SvgText } from 'react-native-svg';
+import Svg, { Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { useTheme } from '@shared/context/ThemeContext';
 import {
     getBoardChildren, updateBoardPosition, insertThought,
-    downgradeBoardToPile, getBoardLinks, createLink, deleteLink,
+    getBoardLinks, createLink, deleteLink,
     getBoardGroups, createBoardGroup, deleteBoardGroup, assignCardsToGroup,
     unassignCardFromGroup,
     getBoardNotes, createBoardNote, updateBoardNote, deleteBoardNote,
-    updateBoardGroupPosition,
+    updateBoardGroupPosition, updateBoardGroupSize,
     ensureBoardPositions,
     updateThought, syncMentionLinks,
+    getCategoryBoardItems, updateItemBoardPosition, ensureItemBoardPositions,
+    ensureSubcategoryGroups, moveItemToCategory,
 } from '@shared/database';
 import { updateLinkLabel } from '@shared/database/graph';
 import WhiteboardCard, { getPortPositions, CARD_W } from '../components/WhiteboardCard';
+import EntityWhiteboardCard from '../components/EntityWhiteboardCard';
 import BoardGroupFrame from '../components/BoardGroupFrame';
 import ImportCardModal from '../components/ImportCardModal';
 import StickyNote from '../components/StickyNote';
 import Bounceable from '@shared/components/ui/Bounceable';
+import EditModeButton from '@shared/components/ui/EditModeButton';
 
-const { width: SCREEN_W } = Dimensions.get('window');
-const CANVAS_SIZE = 2400;
+const CANVAS_SIZE = 3000;
 const CARD_H = 90;
 
 export default function WhiteboardScreen({ navigation, route }) {
-    const { theme } = useTheme();
     const insets = useSafeAreaInsets();
     const board = route.params?.board;
+    const categoryId = route.params?.categoryId; // 分类白板模式
 
     const [cards, setCards] = useState([]);
+    const [entityCards, setEntityCards] = useState([]); // 实体卡片
+
+    // radial menu (iPadOS drag-to-select)
+    const [radialMenu, setRadialMenu] = useState({ visible: false, x: 0, y: 0, canvasX: 0, canvasY: 0 });
+    const [highlightedKey, setHighlightedKey] = useState(null);
+    const radialAnim = useRef(new Animated.Value(0)).current;
+    const radialRef = useRef({ visible: false, x: 0, y: 0, canvasX: 0, canvasY: 0, highlighted: null });
+    const longPressTimer = useRef(null);
     const [links, setLinks] = useState([]);
     const [groups, setGroups] = useState([]);
     const [notes, setNotes] = useState([]);
@@ -59,7 +69,8 @@ export default function WhiteboardScreen({ navigation, route }) {
     const [tempLine, setTempLine] = useState(null); // { fromX, fromY, toX, toY, fromCardId, fromSide }
 
     const scrollRef = useRef(null);
-    const didInitScroll = useRef(false);
+    const zoomScaleRef = useRef(1);
+
     const cardPosMap = useRef({});
     const cardHeightMap = useRef({});
     const tempLineRef = useRef(null);
@@ -69,9 +80,9 @@ export default function WhiteboardScreen({ navigation, route }) {
         if (!board?.id) return;
         const data = await getBoardChildren(board.id);
         setCards(data);
-        const m = {};
-        data.forEach(c => { m[c.id] = { x: c.board_x ?? 1000, y: c.board_y ?? 1000 }; });
-        cardPosMap.current = m;
+        // 合并而非替换，避免覆盖实体卡片位置
+        const existing = cardPosMap.current;
+        data.forEach(c => { existing[c.id] = { x: c.board_x ?? 1000, y: c.board_y ?? 1000 }; });
     }, [board?.id]);
 
     const loadLinks = useCallback(async () => {
@@ -89,35 +100,59 @@ export default function WhiteboardScreen({ navigation, route }) {
         setNotes(await getBoardNotes(board.id));
     }, [board?.id]);
 
+    const loadEntityCards = useCallback(async () => {
+        if (!categoryId) return;
+        const items = await getCategoryBoardItems(categoryId);
+        setEntityCards(items);
+        // 更新位置缓存
+        items.forEach(it => {
+            if (it.board_x != null && it.board_y != null) {
+                cardPosMap.current[`entity_${it.id}`] = { x: it.board_x, y: it.board_y };
+            }
+        });
+    }, [categoryId]);
+
     const loadAll = useCallback(async () => {
         if (!board?.id) return;
-        await Promise.all([loadCards(), loadLinks(), loadGroups(), loadNotes()]);
-    }, [board?.id, loadCards, loadLinks, loadGroups, loadNotes]);
+        await Promise.all([loadCards(), loadLinks(), loadGroups(), loadNotes(), loadEntityCards()]);
+    }, [board?.id, loadCards, loadLinks, loadGroups, loadNotes, loadEntityCards]);
 
     // 首次 mount：先确保坐标 → 再加载全部
+    // 使用 ref 避免 stale closure（loadAll 在此 effect 首次运行时可能尚未稳定）
     const hasMounted = useRef(false);
+    const loadAllRef = useRef(loadAll);
+    useEffect(() => { loadAllRef.current = loadAll; }, [loadAll]);
+
     useEffect(() => {
         if (!board?.id) return;
         (async () => {
             await ensureBoardPositions(board.id);
-            await loadAll();
+            if (categoryId) {
+                await ensureItemBoardPositions(categoryId);
+                await ensureSubcategoryGroups(board.id, categoryId);
+            }
+            await loadAllRef.current();
             hasMounted.current = true;
         })();
-    }, [board?.id]);
+    }, [board?.id, categoryId]);
     // focus 回来时只重新加载数据（跳过首次 mount，避免竞态）
     useEffect(() => {
         const u = navigation.addListener('focus', () => {
-            if (hasMounted.current) loadAll();
+            if (hasMounted.current) loadAllRef.current();
         });
         return u;
-    }, [navigation, loadAll]);
+    }, [navigation]);
 
-    // 初始滚动
+    // 初始滚动（同时考虑想法卡片和实体卡片）
+    const didInitScroll = useRef(false);
     useEffect(() => {
-        if (cards.length === 0 || didInitScroll.current) return;
+        const allItems = [...cards, ...entityCards.map(ec => ({ board_x: ec.board_x, board_y: ec.board_y }))];
+        if (allItems.length === 0) return;
+        // 只要有新内容到达且尚未滚动（或上次滚动时数据不完整），重新计算
+        if (didInitScroll.current && cards.length > 0 && entityCards.length > 0) return;
         didInitScroll.current = true;
         let minX = Infinity, minY = Infinity;
-        for (const c of cards) {
+        for (const c of allItems) {
             if ((c.board_x ?? Infinity) < minX) minX = c.board_x;
             if ((c.board_y ?? Infinity) < minY) minY = c.board_y;
         }
@@ -128,7 +163,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                 x: Math.max(0, minX - 30), y: Math.max(0, minY - 30), animated: false,
             });
         }, 80);
-    }, [cards]);
+    }, [cards, entityCards]);
 
     // ===== 普通模式回调 =====
     const handleDragEnd = useCallback(async (id, x, y) => {
@@ -187,6 +222,50 @@ export default function WhiteboardScreen({ navigation, route }) {
             onDelete: () => loadAll(),
         });
     }, [navigation, loadAll]);
+
+    // 实体卡片点击 → 进入实体详情
+    const handleEntityPress = useCallback((item) => {
+        navigation.navigate('AddItem', {
+            item,
+            onSave: () => loadAll(),
+        });
+    }, [navigation, loadAll]);
+
+    // 实体卡片拖拽完成
+    const handleEntityDragEnd = useCallback(async (id, x, y) => {
+        await updateItemBoardPosition(id, x, y);
+        cardPosMap.current[`entity_${id}`] = { x, y };
+
+        // ── 跨框拖拽检测：检测实体卡片中心是否落入某个分组框 ──
+        const cardCenterX = x + 75; // ENTITY_CARD_W / 2
+        const cardCenterY = y + 60; // ENTITY_CARD_H_MIN / 2
+        const entity = entityCards.find(ec => String(ec.id) === String(id));
+
+        for (const group of groups) {
+            if (!group.category_id) continue; // 非子分类分组框，跳过
+            const isInside = (
+                cardCenterX >= group.x &&
+                cardCenterX <= group.x + group.width &&
+                cardCenterY >= group.y &&
+                cardCenterY <= group.y + group.height
+            );
+            if (isInside && entity && String(entity.category_id) !== String(group.category_id)) {
+                // 移动到新子分类
+                await moveItemToCategory(id, group.category_id);
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setEntityCards(prev => prev.map(c =>
+                    c.id === id ? { ...c, board_x: x, board_y: y, category_id: group.category_id } : c
+                ));
+                return;
+            }
+        }
+
+        setEntityCards(prev => prev.map(c => c.id === id ? { ...c, board_x: x, board_y: y } : c));
+    }, [entityCards, groups]);
+
+    const handleEntityDragMove = useCallback((id, x, y) => {
+        cardPosMap.current[`entity_${id}`] = { x, y };
+    }, []);
 
     // ===== 编辑模式回调 =====
     const handleSelect = useCallback((cardId) => {
@@ -279,24 +358,36 @@ export default function WhiteboardScreen({ navigation, route }) {
         await loadAll();
     }, [loadAll]);
 
-    // 分组拖拽过程中实时移动成员卡片
+    const handleGroupResize = useCallback(async (groupId, w, h) => {
+        await updateBoardGroupSize(groupId, w, h);
+        await loadAll();
+    }, [loadAll]);
+
+    // 分组拖拽过程中实时移动成员卡片（想法卡片 + 实体卡片）
     const groupDragSnapshot = useRef(null); // 拖拽开始时的卡片快照
+    const entityDragSnapshot = useRef(null); // 实体卡片快照
 
     const handleGroupDragEnd = useCallback(async (groupId, newX, newY, dx, dy) => {
         // 更新分组框位置
         await updateBoardGroupPosition(groupId, newX, newY);
-        // 使用拖拽快照（原始位置 + 总偏移）保存最终位置到数据库
+        // 想法卡片：使用拖拽快照保存最终位置
         const snap = groupDragSnapshot.current || {};
-        const snapIds = Object.keys(snap);
-        if (snapIds.length > 0) {
-            for (const cardId of snapIds) {
-                const cx = snap[cardId].x + dx;
-                const cy = snap[cardId].y + dy;
-                await updateBoardPosition(cardId, cx, cy);
-                cardPosMap.current[cardId] = { x: cx, y: cy };
-            }
+        for (const cardId of Object.keys(snap)) {
+            const cx = snap[cardId].x + dx;
+            const cy = snap[cardId].y + dy;
+            await updateBoardPosition(cardId, cx, cy);
+            cardPosMap.current[cardId] = { x: cx, y: cy };
         }
-        groupDragSnapshot.current = null; // 清除快照
+        // 实体卡片：保存最终位置
+        const eSnap = entityDragSnapshot.current || {};
+        for (const entityId of Object.keys(eSnap)) {
+            const ex = eSnap[entityId].x + dx;
+            const ey = eSnap[entityId].y + dy;
+            await updateItemBoardPosition(entityId, ex, ey);
+            cardPosMap.current[`entity_${entityId}`] = { x: ex, y: ey };
+        }
+        groupDragSnapshot.current = null;
+        entityDragSnapshot.current = null;
         loadAll();
     }, [loadAll]);
 
@@ -304,56 +395,148 @@ export default function WhiteboardScreen({ navigation, route }) {
         // 首次调用时拍快照（原始位置）
         if (!groupDragSnapshot.current) {
             groupDragSnapshot.current = {};
+            entityDragSnapshot.current = {};
+            // 想法卡片（通过 board_group_id 匹配）
             cards.forEach(c => {
                 if (String(c.board_group_id) === String(groupId)) {
                     groupDragSnapshot.current[c.id] = { x: c.board_x ?? 0, y: c.board_y ?? 0 };
                 }
             });
+            // 实体卡片（通过 category_id 匹配分组框的 category_id）
+            const group = groups.find(g => String(g.id) === String(groupId));
+            if (group?.category_id) {
+                entityCards.forEach(ec => {
+                    if (String(ec.category_id) === String(group.category_id)) {
+                        entityDragSnapshot.current[ec.id] = { x: ec.board_x ?? 0, y: ec.board_y ?? 0 };
+                    }
+                });
+            }
         }
+        // 移动想法卡片
         const snap = groupDragSnapshot.current;
         const snapIds = Object.keys(snap);
-        if (snapIds.length === 0) return;
-
-        setCards(prev => prev.map(c => {
-            if (!snap[c.id]) return c;
-            const nx = snap[c.id].x + dx;
-            const ny = snap[c.id].y + dy;
-            cardPosMap.current[c.id] = { x: nx, y: ny };
-            return { ...c, board_x: nx, board_y: ny };
-        }));
+        if (snapIds.length > 0) {
+            setCards(prev => prev.map(c => {
+                if (!snap[c.id]) return c;
+                const nx = snap[c.id].x + dx;
+                const ny = snap[c.id].y + dy;
+                cardPosMap.current[c.id] = { x: nx, y: ny };
+                return { ...c, board_x: nx, board_y: ny };
+            }));
+        }
+        // 移动实体卡片
+        const eSnap = entityDragSnapshot.current;
+        const eSnapIds = Object.keys(eSnap);
+        if (eSnapIds.length > 0) {
+            setEntityCards(prev => prev.map(ec => {
+                if (!eSnap[ec.id]) return ec;
+                const nx = eSnap[ec.id].x + dx;
+                const ny = eSnap[ec.id].y + dy;
+                cardPosMap.current[`entity_${ec.id}`] = { x: nx, y: ny };
+                return { ...ec, board_x: nx, board_y: ny };
+            }));
+        }
         setLinksVersion(v => v + 1);
-    }, [cards]);
+    }, [cards, entityCards, groups]);
 
-    // ===== 其他 =====
-    const handleAddCard = useCallback(() => {
-        Alert.prompt('添加到白板', '输入想法标题', [
-            { text: '取消', style: 'cancel' },
-            {
-                text: '添加', onPress: async (text) => {
+    // ===== radial menu (iPadOS continuous gesture) =====
+    const closeRadialMenu = useCallback(() => {
+        Animated.timing(radialAnim, { toValue: 0, duration: 120, useNativeDriver: true })
+            .start(() => { setRadialMenu(m => ({ ...m, visible: false })); radialRef.current.visible = false; });
+        setHighlightedKey(null);
+        radialRef.current.highlighted = null;
+    }, [radialAnim]);
+
+    const executeRadialAction = useCallback((key, cx, cy) => {
+        setRadialMenu(m => ({ ...m, visible: false }));
+        radialRef.current.visible = false;
+        setHighlightedKey(null);
+        radialRef.current.highlighted = null;
+        radialAnim.setValue(0);
+        if (key === 'card') {
+            Alert.prompt('New Card', 'Title', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Add', onPress: async (text) => {
                     if (!text?.trim()) return;
                     const now = new Date().toISOString().split('T')[0];
                     const id = await insertThought(text.trim(), '', now, [], 'seed', 'thought', board.id);
-                    await updateBoardPosition(id, 1000 + (cards.length % 3) * 200, 1000 + Math.floor(cards.length / 3) * 180);
+                    await updateBoardPosition(id, cx, cy);
                     loadCards();
-                },
-            },
-        ], 'plain-text');
-    }, [board?.id, cards.length, loadCards]);
+                }},
+            ], 'plain-text');
+        } else if (key === 'note') {
+            Alert.prompt('New Note', 'Content', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Add', onPress: async (text) => {
+                    if (!text?.trim()) return;
+                    const colors = ['yellow', 'blue', 'green', 'pink'];
+                    await createBoardNote(board.id, text.trim(), cx, cy, colors[notes.length % colors.length]);
+                    loadNotes();
+                }},
+            ], 'plain-text');
+        } else if (key === 'import') {
+            setImportVisible(true);
+        }
+    }, [board?.id, notes.length, loadCards, loadNotes, radialAnim]);
 
-    const handleMenu = useCallback(() => {
-        ActionSheetIOS.showActionSheetWithOptions(
-            { options: ['搜索导入卡片', '新建便签', '取消'], cancelButtonIndex: 2 },
-            async (idx) => {
-                if (idx === 0) setImportVisible(true);
-                else if (idx === 1) handleAddNote();
-            },
-        );
-    }, [handleAddNote]);
+    const getHighlightedKey = useCallback((fX, fY, cX, cY) => {
+        const dx = fX - cX, dy = fY - cY;
+        if (Math.sqrt(dx * dx + dy * dy) < 30) return null;
+        for (const item of RADIAL_ITEMS) {
+            const rad = (item.angle * Math.PI) / 180;
+            const ix = Math.cos(rad) * RADIAL_RADIUS, iy = Math.sin(rad) * RADIAL_RADIUS;
+            if (Math.sqrt((dx - ix) ** 2 + (dy - iy) ** 2) < 42) return item.key;
+        }
+        return null;
+    }, []);
 
-    const handleDeleteLink = useCallback(async (sId, tId) => {
-        await deleteLink(String(sId), String(tId), 'thought');
-        loadLinks();
-    }, [loadLinks]);
+    const canvasPan = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponder: () => radialRef.current.visible,
+            onPanResponderGrant: (e) => {
+                const { pageX, pageY, locationX, locationY } = e.nativeEvent;
+                longPressTimer.current = setTimeout(() => {
+                    radialRef.current = { visible: true, x: pageX, y: pageY, canvasX: locationX, canvasY: locationY, highlighted: null };
+                    radialAnim.setValue(0);
+                    setRadialMenu({ visible: true, x: pageX, y: pageY, canvasX: locationX, canvasY: locationY });
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    Animated.spring(radialAnim, { toValue: 1, useNativeDriver: true, damping: 14, stiffness: 180, mass: 0.7 }).start();
+                    setScrollEnabled(false);
+                }, 400);
+            },
+            onPanResponderMove: (e) => {
+                if (!radialRef.current.visible) {
+                    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+                    return;
+                }
+                const { pageX, pageY } = e.nativeEvent;
+                const key = getHighlightedKey(pageX, pageY, radialRef.current.x, radialRef.current.y);
+                if (key !== radialRef.current.highlighted) {
+                    radialRef.current.highlighted = key;
+                    setHighlightedKey(key);
+                    if (key) Haptics.selectionAsync();
+                }
+            },
+            onPanResponderRelease: () => {
+                if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+                if (!radialRef.current.visible) return;
+                const { highlighted, canvasX, canvasY } = radialRef.current;
+                setScrollEnabled(true);
+                if (highlighted) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    executeRadialAction(highlighted, canvasX, canvasY);
+                } else {
+                    closeRadialMenu();
+                }
+            },
+            onPanResponderTerminate: () => {
+                if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+                setScrollEnabled(true);
+                if (radialRef.current.visible) closeRadialMenu();
+            },
+        })
+    ).current;
 
     // 连线标注编辑
     const handleEditLabel = useCallback((link) => {
@@ -368,21 +551,6 @@ export default function WhiteboardScreen({ navigation, route }) {
         ], 'plain-text', link.label || '');
     }, [loadLinks]);
 
-    // 便签
-    const handleAddNote = useCallback(() => {
-        Alert.prompt('新建便签', '输入内容', [
-            { text: '取消', style: 'cancel' },
-            {
-                text: '添加', onPress: async (text) => {
-                    if (!text?.trim()) return;
-                    const colors = ['yellow', 'blue', 'green', 'pink'];
-                    const color = colors[notes.length % colors.length];
-                    await createBoardNote(board.id, text.trim(), 1000 + Math.random() * 200, 1000 + Math.random() * 200, color);
-                    loadNotes();
-                },
-            },
-        ], 'plain-text');
-    }, [board?.id, notes.length, loadNotes]);
 
     const handleNoteDragEnd = useCallback(async (noteId, x, y) => {
         await updateBoardNote(noteId, null, x, y);
@@ -427,19 +595,32 @@ export default function WhiteboardScreen({ navigation, route }) {
         setLinksVersion(v => v + 1); // 仅触发连线重绘
     }, []);
 
-    // 计算箭头三角形的三个顶点（SVG Polygon points 字符串）
-    const arrowHead = (x1, y1, x2, y2) => {
-        const len = Math.hypot(x2 - x1, y2 - y1);
+    // 生成曲线 path 和箭头（cubic bezier）
+    const makeCurvePath = (x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        // 控制点偏移：水平距离大时用水平曲线，垂直距离大时用垂直曲线
+        const isHorizontal = Math.abs(dx) > Math.abs(dy);
+        const offset = Math.min(Math.max(Math.abs(isHorizontal ? dx : dy) * 0.4, 40), 200);
+        let cx1, cy1, cx2, cy2;
+        if (isHorizontal) {
+            cx1 = x1 + (dx > 0 ? offset : -offset); cy1 = y1;
+            cx2 = x2 - (dx > 0 ? offset : -offset); cy2 = y2;
+        } else {
+            cx1 = x1; cy1 = y1 + (dy > 0 ? offset : -offset);
+            cx2 = x2; cy2 = y2 - (dy > 0 ? offset : -offset);
+        }
+        return { d: `M${x1},${y1} C${cx1},${cy1} ${cx2},${cy2} ${x2},${y2}`, cx2, cy2 };
+    };
+
+    const arrowHead = (x1, y1, x2, y2, cx2, cy2) => {
+        // 箭头方向沿曲线末端切线(控制点2→终点)
+        const tdx = x2 - (cx2 ?? x1), tdy = y2 - (cy2 ?? y1);
+        const len = Math.hypot(tdx, tdy);
         if (len < 1) return '0,0 0,0 0,0';
         const size = 7;
-        const dx = (x2 - x1) / len, dy = (y2 - y1) / len;
-        const px = -dy, py = dx; // 垂直方向
-        const tipX = x2, tipY = y2;
-        const lx = x2 - dx * size + px * size * 0.5;
-        const ly = y2 - dy * size + py * size * 0.5;
-        const rx = x2 - dx * size - px * size * 0.5;
-        const ry = y2 - dy * size - py * size * 0.5;
-        return `${tipX},${tipY} ${lx},${ly} ${rx},${ry}`;
+        const ux = tdx / len, uy = tdy / len;
+        const px = -uy, py = ux;
+        return `${x2},${y2} ${x2 - ux * size + px * size * 0.5},${y2 - uy * size + py * size * 0.5} ${x2 - ux * size - px * size * 0.5},${y2 - uy * size - py * size * 0.5}`;
     };
 
     const toggleEditMode = useCallback(() => {
@@ -462,22 +643,23 @@ export default function WhiteboardScreen({ navigation, route }) {
         loadLinks();
     }, [loadLinks]);
 
-    // useMemo 缓存连线路由计算
+    // useMemo 缓存连线路由计算（曲线版）
     const computedLinks = useMemo(() => {
         return links.map(link => {
             const pts = getNearestPorts(link.source_id, link.target_id);
             if (!pts) return null;
-            const arrow = arrowHead(pts.x1, pts.y1, pts.x2, pts.y2);
+            const curve = makeCurvePath(pts.x1, pts.y1, pts.x2, pts.y2);
+            const arrow = arrowHead(pts.x1, pts.y1, pts.x2, pts.y2, curve.cx2, curve.cy2);
             const midX = (pts.x1 + pts.x2) / 2;
             const midY = (pts.y1 + pts.y2) / 2;
-            return { ...link, pts, arrow, midX, midY };
+            return { ...link, pts, curve, arrow, midX, midY };
         }).filter(Boolean);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [links, linksVersion]);
 
     return (
         <View style={[styles.root, { paddingTop: insets.top }]}>
-            <LinearGradient colors={['#EEF2FF', '#F0F4FF', '#FDF2F8', '#EEF2FF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['#F2F2F7', '#EEEEF3', '#F2F2F7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <StatusBar barStyle="dark-content" />
 
             {/* 工具栏 */}
@@ -489,24 +671,19 @@ export default function WhiteboardScreen({ navigation, route }) {
                     <Ionicons name="easel-outline" size={14} color="#6366F1" style={{ marginRight: 4 }} />
                     <Text style={styles.pillTxt} numberOfLines={1}>{board?.title || '白板'}</Text>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 2 }}>
-                    {/* 编辑模式：选中卡片后可连线 / 分组 */}
-                    <Bounceable onPress={toggleEditMode} contentStyle={[styles.btn, editMode && styles.btnActive]}>
-                        <Ionicons name="pencil" size={17} color={editMode ? '#FFF' : '#1C1C1E'} />
-                    </Bounceable>
+                <View style={{ flexDirection: 'row', gap: 2, overflow: 'visible' }}>
+                    {/* 编辑模式 */}
+                    <EditModeButton
+                        isActive={editMode}
+                        onToggle={toggleEditMode}
+                        accentColor="#6366F1"
+                        inactiveColor="#1C1C1E"
+                    />
                     {editMode && selectedCards.size >= 2 && (
                         <Bounceable onPress={handleCreateGroup} contentStyle={[styles.btn, { backgroundColor: '#6366F1' }]}>
                             <Ionicons name="albums-outline" size={17} color="#FFF" />
                         </Bounceable>
                     )}
-                    {/* 添加新想法卡片 */}
-                    <Bounceable onPress={handleAddCard} contentStyle={styles.btn}>
-                        <Ionicons name="add" size={22} color="#1C1C1E" />
-                    </Bounceable>
-                    {/* 更多操作 */}
-                    <Bounceable onPress={handleMenu} contentStyle={styles.btn}>
-                        <Ionicons name="ellipsis-horizontal" size={18} color="#1C1C1E" />
-                    </Bounceable>
                 </View>
             </View>
 
@@ -532,17 +709,20 @@ export default function WhiteboardScreen({ navigation, route }) {
                 scrollEventThrottle={32}
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}
+                onScroll={(e) => { zoomScaleRef.current = e.nativeEvent.zoomScale || 1; }}
             >
-                <View style={styles.canvas}>
+                <View
+                    {...canvasPan.panHandlers}
+                    style={styles.canvas}
+                >
                     <GridLines />
 
-
-                    {/* SVG 连线层 */}
+                    {/* SVG 连线层（曲线） */}
                     <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
                         {computedLinks.map(cl => (
                             <React.Fragment key={`${cl.source_id}-${cl.target_id}`}>
-                                <Line x1={cl.pts.x1} y1={cl.pts.y1} x2={cl.pts.x2} y2={cl.pts.y2}
-                                    stroke="rgba(99,102,241,0.4)" strokeWidth={1.5} />
+                                <Path d={cl.curve.d}
+                                    stroke="rgba(99,102,241,0.35)" strokeWidth={1.5} fill="none" />
                                 <Polygon points={cl.arrow} fill="rgba(99,102,241,0.4)" />
                                 {cl.label ? (
                                     <SvgText
@@ -554,14 +734,16 @@ export default function WhiteboardScreen({ navigation, route }) {
                                 ) : null}
                             </React.Fragment>
                         ))}
-                        {tempLine && (
-                            <>
-                                <Line x1={tempLine.fromX} y1={tempLine.fromY}
-                                    x2={tempLine.toX} y2={tempLine.toY}
-                                    stroke="#6366F1" strokeWidth={1.5} strokeDasharray="6,4" />
-                                <Polygon points={arrowHead(tempLine.fromX, tempLine.fromY, tempLine.toX, tempLine.toY)} fill="#6366F1" />
-                            </>
-                        )}
+                        {tempLine && (() => {
+                            const tc = makeCurvePath(tempLine.fromX, tempLine.fromY, tempLine.toX, tempLine.toY);
+                            return (
+                                <>
+                                    <Path d={tc.d}
+                                        stroke="#6366F1" strokeWidth={1.5} strokeDasharray="6,4" fill="none" />
+                                    <Polygon points={arrowHead(tempLine.fromX, tempLine.fromY, tempLine.toX, tempLine.toY, tc.cx2, tc.cy2)} fill="#6366F1" />
+                                </>
+                            );
+                        })()}
                     </Svg>
 
                     {/* 连线端点热区（编辑模式：点击编辑标注，拖拽重连/删除） */}
@@ -628,6 +810,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                             onPortDragMove={handlePortDragMove}
                             onPortDragEnd={handlePortDragEnd}
                             onHeightChange={handleCardHeight}
+                            zoomScaleRef={zoomScaleRef}
                         />
                     ))}
                     {/* 便签 */}
@@ -649,7 +832,27 @@ export default function WhiteboardScreen({ navigation, route }) {
                             onDelete={handleDeleteGroup}
                             onDragEnd={handleGroupDragEnd}
                             onDragMove={handleGroupDragMove}
+                            onResize={handleGroupResize}
                             setScrollEnabled={setScrollEnabled}
+                            zoomScaleRef={zoomScaleRef}
+                        />
+                    ))}
+
+                    {/* 实体卡片（分类白板模式） */}
+                    {entityCards.map(ec => (
+                        <EntityWhiteboardCard
+                            key={`entity_${ec.id}`}
+                            item={ec}
+                            initialX={ec.board_x ?? 1000}
+                            initialY={ec.board_y ?? 1400}
+                            editMode={editMode}
+                            selected={selectedCards.has(`entity_${ec.id}`)}
+                            onDragEnd={handleEntityDragEnd}
+                            onDragMove={handleEntityDragMove}
+                            onPress={handleEntityPress}
+                            onSelect={handleSelect}
+                            setScrollEnabled={setScrollEnabled}
+                            zoomScaleRef={zoomScaleRef}
                         />
                     ))}
                 </View>
@@ -657,7 +860,7 @@ export default function WhiteboardScreen({ navigation, route }) {
 
             <View style={styles.footer}>
                 <Text style={styles.footerTxt}>
-                    {cards.length} 卡片 · {links.length} 关联{notes.length > 0 ? ` · ${notes.length} 便签` : ''}{groups.length > 0 ? ` · ${groups.length} 分组` : ''}
+                    {cards.length + entityCards.length} 卡片 · {links.length} 关联{notes.length > 0 ? ` · ${notes.length} 便签` : ''}{groups.length > 0 ? ` · ${groups.length} 分组` : ''}{entityCards.length > 0 ? ` · ${entityCards.length} 实体` : ''}
                 </Text>
             </View>
 
@@ -669,6 +872,16 @@ export default function WhiteboardScreen({ navigation, route }) {
                 existingCardIds={cards.map(c => c.id)}
                 onImported={loadAll}
             />
+
+            {/* radial menu (visual only, gesture in PanResponder) */}
+            {radialMenu.visible && (
+                <RadialMenu
+                    x={radialMenu.x}
+                    y={radialMenu.y}
+                    anim={radialAnim}
+                    highlightedKey={highlightedKey}
+                />
+            )}
         </View>
     );
 }
@@ -704,9 +917,7 @@ const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEna
             onPanResponderGrant: () => {
                 const { x: px, y: py } = posRef.current;
                 cbRef.current.setScrollEnabled?.(false);
-                const anchor = end === 'source'
-                    ? { fromX: px, fromY: py, toX: px, toY: py }
-                    : { fromX: px, fromY: py, toX: px, toY: py };
+                const anchor = { fromX: px, fromY: py, toX: px, toY: py };
                 tempLineRef.current = anchor;
                 cbRef.current.setTempLine(anchor);
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -770,22 +981,87 @@ const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEna
         </View>
     );
 };
+// ===== radial menu (visual, gesture in PanResponder) =====
+const RADIAL_ITEMS = [
+    { icon: 'add-circle', label: '新建卡片', angle: -90, key: 'card' },
+    { icon: 'document-text', label: '新建便签', angle: 30, key: 'note' },
+    { icon: 'search', label: '导入卡片', angle: 150, key: 'import' },
+];
+const RADIAL_RADIUS = 72;
+const ITEM_SIZE = 52;
+
+const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
+    return (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Animated.View
+                style={[{
+                    position: 'absolute',
+                    left: x - 18, top: y - 18,
+                    width: 36, height: 36, borderRadius: 18,
+                    backgroundColor: 'rgba(99,102,241,0.15)',
+                }, { opacity: anim, transform: [{ scale: anim }] }]}
+            />
+            {RADIAL_ITEMS.map((item) => {
+                const rad = (item.angle * Math.PI) / 180;
+                const tx = Math.cos(rad) * RADIAL_RADIUS;
+                const ty = Math.sin(rad) * RADIAL_RADIUS;
+                const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
+                const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [0, tx] });
+                const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, ty] });
+                const isHi = highlightedKey === item.key;
+                return (
+                    <Animated.View
+                        key={item.key}
+                        style={[{
+                            position: 'absolute',
+                            left: x - ITEM_SIZE / 2, top: y - ITEM_SIZE / 2,
+                            width: ITEM_SIZE, height: ITEM_SIZE,
+                        }, {
+                            opacity: anim,
+                            transform: [{ translateX }, { translateY }, { scale }],
+                        }]}
+                    >
+                        <View style={{
+                            width: ITEM_SIZE, height: ITEM_SIZE,
+                            borderRadius: ITEM_SIZE / 2,
+                            backgroundColor: isHi ? '#6366F1' : '#FFF',
+                            alignItems: 'center', justifyContent: 'center',
+                            shadowColor: '#6366F1',
+                            shadowOffset: { width: 0, height: 4 },
+                            shadowOpacity: isHi ? 0.4 : 0.2,
+                            shadowRadius: isHi ? 16 : 12,
+                            elevation: 8,
+                            transform: [{ scale: isHi ? 1.15 : 1 }],
+                        }}>
+                            <Ionicons name={item.icon} size={22} color={isHi ? '#FFF' : '#6366F1'} />
+                            <Text style={{
+                                fontSize: 9, fontWeight: '600',
+                                color: isHi ? '#FFF' : '#6366F1',
+                                marginTop: 2, letterSpacing: 0.2,
+                            }}>{item.label}</Text>
+                        </View>
+                    </Animated.View>
+                );
+            })}
+        </View>
+    );
+});
+
 const styles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: '#F0F1F5' },
+    root: { flex: 1, backgroundColor: '#F2F2F7' },
     toolbar: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-        paddingHorizontal: 12, paddingVertical: 8, zIndex: 100,
+        paddingHorizontal: 12, paddingVertical: 8, zIndex: 100, overflow: 'visible',
     },
     btn: {
         width: 36, height: 36, borderRadius: 18,
         alignItems: 'center', justifyContent: 'center',
     },
-    btnActive: { backgroundColor: '#6366F1' },
     pill: {
         flexDirection: 'row', alignItems: 'center', flexShrink: 1,
         paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
     },
-    pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, color: '#1C1C1E', maxWidth: 100 },
+    pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, color: '#1C1C1E', flexShrink: 1 },
     canvas: { width: CANVAS_SIZE, height: CANVAS_SIZE },
     editHint: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

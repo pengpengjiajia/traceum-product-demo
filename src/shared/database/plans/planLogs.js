@@ -42,13 +42,3 @@ export const getPlanLogs = async (planId) => {
     }
 };
 
-// 删除进化史条目
-export const deletePlanLog = async (logId) => {
-    try {
-        await db.runAsync("DELETE FROM plan_logs WHERE id = ?", logId);
-        return true;
-    } catch (e) {
-        console.error("deletePlanLog failed:", e);
-        return false;
-    }
-};

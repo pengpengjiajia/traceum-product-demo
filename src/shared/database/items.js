@@ -100,6 +100,20 @@ export const deleteItem = async (id) => {
   await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
 };
 
+// 一次性清理：删除无名/空标题的实体
+export const cleanupUnnamedItems = async () => {
+  try {
+    const result = await db.runAsync(
+      `DELETE FROM items WHERE title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体'`
+    );
+    if (result.changes > 0) {
+      console.log(`[cleanup] Deleted ${result.changes} unnamed items`);
+    }
+  } catch (e) {
+    console.error('cleanupUnnamedItems failed:', e);
+  }
+};
+
 export const searchItems = async (query) => {
   // If query is empty, return recent items (or all)
   // We limit to 50 to avoid performance issues in the popup
@@ -217,9 +231,7 @@ export const updateFieldTemplate = async (id, title, presetTags = []) => {
   );
 };
 
-export const deleteFieldTemplate = async (id) => {
-  await db.runAsync("DELETE FROM field_templates WHERE id = ?", id);
-};
+
 
 // --- 详情模板 CRUD (Detail Templates) ---
 // 获取所有详情模板
@@ -539,23 +551,8 @@ export const getItemIterationLinks = async (itemId) => {
   }
 };
 
-// --- 最近实体 (Recent Items) ---
-export const getRecentItems = async (limit = 10) => {
-  try {
-    return await db.getAllAsync(
-      `SELECT i.id, i.title, i.image, i.status, i.category_id, c.title as category_title
-       FROM items i
-       LEFT JOIN categories c ON i.category_id = c.id
-       WHERE i.status != '告别' AND i.parent_id IS NULL
-       ORDER BY i.created_at DESC
-       LIMIT ?`,
-      limit,
-    );
-  } catch (e) {
-    console.error("getRecentItems failed:", e);
-    return [];
-  }
-};
+
+
 
 // --- 未分类实体 (Uncategorized Items) ---
 export const getUncategorizedItems = async () => {

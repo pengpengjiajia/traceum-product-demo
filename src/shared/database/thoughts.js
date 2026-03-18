@@ -65,23 +65,8 @@ export const getDiaries = async () => {
   }
 };
 
-export const insertDiary = async (title, content, date, images = []) => {
-  const id = Date.now().toString();
-  const imagesJson = JSON.stringify(images);
-  await db.runAsync(
-    "INSERT INTO diaries (id, title, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    id, title, content, date, imagesJson, Date.now(),
-  );
-  return id;
-};
 
-export const updateDiary = async (id, title, content, date, images = []) => {
-  const imagesJson = JSON.stringify(images);
-  await db.runAsync(
-    "UPDATE diaries SET title = ?, content = ?, date = ?, images = ? WHERE id = ?",
-    title, content, date, imagesJson, id,
-  );
-};
+
 
 export const deleteDiary = async (id) => {
   await db.runAsync("DELETE FROM diaries WHERE id = ?", [id]);
@@ -195,38 +180,7 @@ export const addThoughtLog = async (
   }
 };
 
-export const getThoughts = async (parentId = null) => {
-  try {
-    let query = `SELECT t.*,
-      (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = t.id) AS log_count,
-      (SELECT COUNT(*) FROM links l WHERE l.target_id = t.id) AS backlink_count
-    FROM thoughts t`;
-    let params = [];
 
-    if (parentId) {
-      query += " WHERE t.parent_id = ?";
-      params.push(parentId);
-
-      // 如果父级是册，按 sort_order 排序；否则按时间排序
-      const parent = await db.getFirstAsync("SELECT type FROM thoughts WHERE id = ?", parentId);
-      if (parent && parent.type === 'book') {
-        query += " ORDER BY t.sort_order ASC, t.created_at ASC";
-      } else {
-        query += " ORDER BY t.updated_at DESC";
-      }
-    } else {
-      // For root, get items with no parent AND piles/books
-      query += ' WHERE (t.parent_id IS NULL OR t.parent_id = "")';
-      query += " ORDER BY t.updated_at DESC";
-    }
-
-    const result = await db.getAllAsync(query, params);
-    return result;
-  } catch (e) {
-    console.error("Error getting thoughts:", e);
-    return [];
-  }
-};
 
 export const createThoughtPile = async (title) => {
   const id = Date.now().toString();
@@ -409,93 +363,8 @@ export const getThought = async (id) => {
   }
 };
 
-// --- Neural Link System Functions ---
 
-export const migrateThoughtToDiary = async (
-  id,
-  title,
-  content,
-  date,
-  images = [],
-  mentionedItemIds = [],
-  mentionsDetails = null,
-) => {
-  const imagesJson = JSON.stringify(images);
-  try {
-    await db.withTransactionAsync(async () => {
-      // 1. Get Thought Creation Date
-      const thought = await db.getFirstAsync(
-        "SELECT created_at FROM thoughts WHERE id = ?",
-        id,
-      );
-      const createdAt = thought ? thought.created_at : Date.now();
 
-      // 2. Insert into Diaries (Preserve ID)
-      await db.runAsync(
-        "INSERT INTO diaries (id, title, content, date, images, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        id,
-        title,
-        content,
-        date,
-        imagesJson,
-        createdAt,
-      );
-
-      // 3. Insert Mentions
-      for (const itemId of mentionedItemIds) {
-        await db.runAsync(
-          "INSERT INTO diary_mentions (diary_id, item_id) VALUES (?, ?)",
-          id,
-          itemId,
-        );
-      }
-
-      // 4. Delete from Thoughts
-      await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
-      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
-
-      // 5. Update Links (Type Migration & Sync)
-      // First, migrate any links where this node was the TARGET
-      await db.runAsync(
-        "UPDATE links SET target_type = ? WHERE target_id = ?",
-        "diary",
-        id,
-      );
-
-      if (mentionsDetails !== null) {
-        // If we have explicit new mentions, use them to RESET source links
-        // Delete old source links (from Thought era)
-        await db.runAsync("DELETE FROM links WHERE source_id = ?", id);
-
-        // Insert new source links (as Diary)
-        for (const m of mentionsDetails) {
-          const linkId =
-            Date.now().toString() + Math.random().toString(36).substring(2, 6);
-          await db.runAsync(
-            "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            linkId,
-            id,
-            "diary",
-            m.id,
-            m.type || "node",
-            Date.now(),
-          );
-        }
-      } else {
-        // Fallback: Just migrate existing source links to 'diary' type if no new details provided
-        await db.runAsync(
-          "UPDATE links SET source_type = ? WHERE source_id = ?",
-          "diary",
-          id,
-        );
-      }
-    });
-    return true;
-  } catch (e) {
-    console.error("Error migrating thought to diary:", e);
-    return false;
-  }
-};
 
 export const getAllThoughts = async () => {
   try {
@@ -568,36 +437,8 @@ export const getThoughtsLinkedToPlans = async () => {
   }
 };
 
-/**
- * 获取最活跃的非日记想法堆及其最近子想法
- */
-export const getMostActivePile = async () => {
-  try {
-    const pile = await db.getFirstAsync(`
-      SELECT pile.id, pile.title,
-             COUNT(child.id) AS child_count,
-             MAX(child.updated_at) AS latest_update
-      FROM thoughts pile
-      LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE pile.type = 'pile'
-        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
-      GROUP BY pile.id
-      HAVING child_count > 0
-      ORDER BY latest_update DESC
-      LIMIT 1
-    `);
-    if (!pile) return null;
 
-    const children = await db.getAllAsync(
-      "SELECT id, title, content, updated_at FROM thoughts WHERE parent_id = ? ORDER BY updated_at DESC LIMIT 3",
-      pile.id,
-    );
-    return { ...pile, recentChildren: children };
-  } catch (e) {
-    console.error("getMostActivePile failed:", e);
-    return null;
-  }
-};
+
 
 /**
  * 获取所有固定（is_pinned=1）的非日记想法堆及其最近子想法
@@ -708,17 +549,20 @@ export const getLifeTextureDailyData = async (startDate, endDate) => {
 // 册/白板/规划白板功能 → 已提取到 boardOperations.js
 // ==============================
 export {
-  upgradePileToBook, downgradeBookToPile,
-  reorderBookThoughts, addChapterToBook,
+  downgradeBookToPile,
   ensureBoardPositions, downgradeBoardToPile,
-  upgradePileToBoard, updateBoardPosition,
+  updateBoardPosition,
   getBoardLinks, getBoardChildren,
   createBoardGroup, deleteBoardGroup,
-  updateBoardGroupPosition, getBoardGroups,
+  updateBoardGroupPosition, updateBoardGroupSize, getBoardGroups,
   assignCardsToGroup, unassignCardFromGroup,
   importCardToBoard,
   createBoardNote, getBoardNotes,
   updateBoardNote, deleteBoardNote,
   getGoalBoard, getOrCreateGoalBoard,
+  getOrCreateCategoryBoard, getCategoryBoardItems,
+  updateItemBoardPosition, ensureItemBoardPositions,
+  getAllCategoryBoards,
+  ensureSubcategoryGroups, moveItemToCategory,
 } from './boardOperations';
 

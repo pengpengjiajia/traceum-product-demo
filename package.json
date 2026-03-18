@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@expo-google-fonts/noto-sans-sc": "^0.4.3",
-    "@expo-google-fonts/noto-serif-sc": "^0.4.3",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/slider": "5.0.1",
     "@react-navigation/bottom-tabs": "^7.9.0",

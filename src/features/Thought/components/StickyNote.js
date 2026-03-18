@@ -4,7 +4,7 @@
  */
 
 import React, { useRef, useState, useCallback } from 'react';
-import { View, Text, Animated, PanResponder, Alert, StyleSheet } from 'react-native';
+import { View, Text, Animated, PanResponder, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 const NOTE_W = 140;

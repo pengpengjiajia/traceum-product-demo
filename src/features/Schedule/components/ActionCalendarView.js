@@ -29,8 +29,7 @@ import {
 // Gesture + GestureDetector 仅用于空白长按创建和缩放（不涉及 Pan+ScrollView 冲突）
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
-import { updatePlanTime, updatePlanSchedule } from '@shared/database';
-import { getSoulAttribute, SOUL_COLORS } from '@shared/theme/constants';
+
 import * as Haptics from 'expo-haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -108,13 +107,19 @@ const CurrentTimeLine = React.memo(({ hourHeight, isToday }) => {
  *   长按前 → true（ScrollView 可抢走触摸去滚动）
  *   长按后 → false（拒绝 ScrollView，保持拖动）
  */
-const EventBlock = React.memo(({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging, nativeGestureRef }) => {
+const EventBlock = React.memo(({ action, onPress, hourHeight, onDragBegin, onDragMove, onDragEnd, isDragging, nativeGestureRef, colIndex = 0, colTotal = 1 }) => {
     const startMinutes = timeToMinutes(action.start_time);
     const endMinutes = timeToMinutes(action.end_time);
     const duration = endMinutes - startMinutes;
 
     const top = (startMinutes / 60) * hourHeight;
     const height = Math.max((duration / 60) * hourHeight, 44);
+
+    // 并列布局：根据列索引和总列数计算 left/width 百分比
+    const GAP = 2; // 列间距 px
+    const colWidthPct = 100 / colTotal;
+    const leftPct = `${colIndex * colWidthPct}%`;
+    const widthPct = `${colWidthPct}%`;
     const soulColor = action._soul?.color;
     const eventColor = soulColor || action.custom_color || COLORS.eventDefault;
     const isCompact = height < 60;
@@ -211,6 +216,9 @@ const EventBlock = React.memo(({ action, onPress, hourHeight, onDragBegin, onDra
                     {
                         top,
                         height,
+                        left: leftPct,
+                        width: widthPct,
+                        paddingRight: colIndex < colTotal - 1 ? GAP : 0,
                         backgroundColor: eventColor + '18',
                         borderLeftColor: eventColor,
                     },
@@ -371,6 +379,66 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
         });
         return { scheduledActions: scheduled, unscheduledActions: unscheduled };
     }, [actions]);
+
+    // ── 重叠检测：计算每个事件的列索引和总列数 ──
+    const overlapLayout = useMemo(() => {
+        const layout = {}; // { [actionId]: { colIndex, colTotal } }
+        const sorted = [...scheduledActions].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+        // 用贪心算法分配列
+        const columns = []; // 每列的结束时间
+        const colAssign = []; // 每个事件分配到的列
+
+        // 记录每个事件属于哪个"cluster"（一组互相重叠的事件）
+        const clusters = []; // [{ events: [idx...], colCount }]
+        let cStart = -1, cEnd = -1, cIndices = [];
+
+        sorted.forEach((action, i) => {
+            const s = timeToMinutes(action.start_time);
+            const e = timeToMinutes(action.end_time);
+            // 分配到第一个可用列
+            let placed = false;
+            for (let c = 0; c < columns.length; c++) {
+                if (columns[c] <= s) {
+                    columns[c] = e;
+                    colAssign[i] = c;
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                colAssign[i] = columns.length;
+                columns.push(e);
+            }
+            // cluster 管理：如果此事件和上一个 cluster 重叠，合并
+            if (s < cEnd) {
+                cEnd = Math.max(cEnd, e);
+                cIndices.push(i);
+            } else {
+                // 结束上一个 cluster
+                if (cIndices.length > 0) {
+                    const maxCol = Math.max(...cIndices.map(idx => colAssign[idx])) + 1;
+                    clusters.push({ indices: cIndices, colCount: maxCol });
+                }
+                cStart = s;
+                cEnd = e;
+                cIndices = [i];
+            }
+        });
+        // 最后一个 cluster
+        if (cIndices.length > 0) {
+            const maxCol = Math.max(...cIndices.map(idx => colAssign[idx])) + 1;
+            clusters.push({ indices: cIndices, colCount: maxCol });
+        }
+
+        // 写入 layout map
+        clusters.forEach(cl => {
+            cl.indices.forEach(idx => {
+                layout[sorted[idx].id] = { colIndex: colAssign[idx], colTotal: cl.colCount };
+            });
+        });
+
+        return layout;
+    }, [scheduledActions]);
 
     // 自动滚动到当前时间并居中
     useEffect(() => {
@@ -677,7 +745,9 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                             <CurrentTimeLine hourHeight={hourHeight} isToday={isToday} />
 
                             {/* 事件块：PanResponder 在 EventBlock 上，同一触摸完成长按+拖动 */}
-                            {scheduledActions.map((action) => (
+                            {scheduledActions.map((action) => {
+                                const ol = overlapLayout[action.id] || { colIndex: 0, colTotal: 1 };
+                                return (
                                 <EventBlock
                                     key={action.id}
                                     action={action}
@@ -687,8 +757,10 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                                     onDragMove={handleEventDragMove}
                                     onDragEnd={handleEventDragEnd}
                                     isDragging={draggingEvent && draggingEvent.action.id === action.id}
-                                />
-                            ))}
+                                    colIndex={ol.colIndex}
+                                    colTotal={ol.colTotal}
+                                />);
+                            })}
 
                             {/* Apple 日历事件（半透明只读叠加） */}
                             {filteredAppleEvents.map((event) => {

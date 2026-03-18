@@ -37,7 +37,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
 
     // 合并所有笔记来源：用户传记 + 自动日志 + 关联 Thought
     const combinedNotes = useMemo(() => {
-        const bios = biography.map((b) => ({ ...b, source: "user" }));
+        const bios = (Array.isArray(biography) ? biography : []).map((b) => ({ ...b, source: "user" }));
         const autos = autoLogs.map((l) => ({
             id: l.id,
             date: l.date,

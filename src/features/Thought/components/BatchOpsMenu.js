@@ -3,10 +3,8 @@ import {
     View,
     Text,
     StyleSheet,
-    Alert,
-    Platform,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+
 import Bounceable from '@shared/components/ui/Bounceable';
 
 /**

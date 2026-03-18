@@ -7,7 +7,7 @@ import {
     getHabitLinkedItems,
     saveFocusSession, deleteFocusSessionsByPlanDate,
 } from '@shared/database';
-import { calculateStreak } from '../utils/actionHelpers';
+
 
 // onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象
 export const useScheduleData = (onNeedQuantification) => {

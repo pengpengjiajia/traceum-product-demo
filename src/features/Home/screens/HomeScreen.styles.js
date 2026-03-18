@@ -1,289 +1,23 @@
 /**
  * HomeScreen.styles.js — 仓库页面样式表
- *
- * 从 HomeScreen.js 提取，减少主文件体积。
  */
 
 import { StyleSheet } from 'react-native';
 
 // 仓库页面颜色常量
-export const COLORS = {
+const COLORS = {
   background: '#F7F5F2',
   primaryText: '#2C2C2E',
   secondaryText: '#7B8A92',
-  cardBase: '#E3DFD2',
-  addCard: '#CED8D3',
   accent: '#9AADBC',
-  buttonText: '#FFF',
-  stackCard: '#D7CCC8',
 };
-
-export const SHADOW = {
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 5 },
-  shadowOpacity: 0.1,
-  shadowRadius: 10,
-  elevation: 5,
-};
-
-const CARD_SIZE = 150;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  verticalListContainer: {
-    paddingBottom: 120,
-  },
-  categoryContainer: {
-    marginBottom: 0,
-    paddingVertical: 0,
-    paddingHorizontal: 0,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 4,
-    marginBottom: 2,
-  },
-  categoryTitleInput: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: COLORS.primaryText,
-    letterSpacing: 0.5,
-    flex: 1,
-  },
-  multiColumnMainTitle: {
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  subCategoryContainer: {
-    marginTop: 0,
-    marginBottom: 0,
-  },
-  subHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 2,
-    marginBottom: 0,
-    paddingRight: 20,
-  },
-  subCategoryTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: COLORS.primaryText,
-  },
-  subCategorySubtitle: {
-    fontSize: 14,
-    color: COLORS.secondaryText,
-    fontStyle: 'italic',
-  },
-  addSubColumnButton: {
-    marginHorizontal: 20,
-    marginBottom: 20,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(154, 173, 188, 0.2)',
-    alignItems: 'center',
-  },
-  addSubColumnText: {
-    color: COLORS.accent,
-    fontWeight: '600',
-  },
-  horizontalListContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 2,
-  },
-  gridContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 15,
-    paddingBottom: 20,
-  },
-  gridItemWrapper: {
-    margin: 5,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#E0E0E0',
-    marginHorizontal: 20,
-    marginTop: 0,
-    marginBottom: 0,
-    opacity: 0.5,
-  },
-  headerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  headerTitle: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: COLORS.primaryText,
-    letterSpacing: -1,
-  },
-  segmentContainer: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    backgroundColor: 'rgba(200, 195, 188, 0.35)',
-    borderRadius: 12,
-    padding: 4,
-  },
-  segmentBtn: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingVertical: 6,
-    alignItems: 'center',
-    borderRadius: 10,
-  },
-  segmentBtnActive: {
-    backgroundColor: '#FFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  segmentText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.secondaryText,
-  },
-  segmentTextActive: {
-    color: COLORS.primaryText,
-  },
-  card: {
-    width: CARD_SIZE,
-    height: CARD_SIZE + 40,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    alignItems: 'center',
-    padding: 0,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-    marginBottom: 2,
-  },
-  addCard: {
-    backgroundColor: COLORS.addCard,
-    shadowOpacity: 0,
-    justifyContent: 'center',
-  },
-  imageContainer: {
-    width: '100%',
-    height: undefined,
-    aspectRatio: 1,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    overflow: 'hidden',
-    backgroundColor: '#F7F7F7',
-    marginBottom: 10,
-  },
-  itemImage: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#D1CDC7',
-  },
-  cardTitle: {
-    fontSize: 15,
-    color: COLORS.primaryText,
-    fontWeight: '600',
-    marginBottom: 8,
-    textAlign: 'center',
-    paddingHorizontal: 8,
-  },
-  addIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  addIcon: {
-    fontSize: 28,
-    color: '#fff',
-    lineHeight: 32,
-  },
-  addText: {
-    fontSize: 14,
-    color: '#fff',
-    fontWeight: '600',
-  },
-  addCategoryButton: {
-    margin: 20,
-    height: 55,
-    borderRadius: 28,
-    borderWidth: 1.5,
-    borderColor: 'rgba(180, 160, 140, 0.4)',
-    borderStyle: 'dashed',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 248, 240, 0.3)',
-  },
-  addCategoryText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: COLORS.accent,
-  },
-  stackCard: {
-    backgroundColor: COLORS.stackCard,
-    borderWidth: 1,
-    borderColor: '#BCAAA4',
-  },
-  stackImageContainer: {
-    borderWidth: 2,
-    borderColor: '#FFF',
-    backgroundColor: '#EFEFEF',
-  },
-  stackGrid: {
-    width: '100%',
-    height: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  stackGridItem: {
-    width: '50%',
-    height: '50%',
-    padding: 1,
-  },
-  stackGridImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 4,
-  },
-  stackCountBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderTopLeftRadius: 8,
-  },
-  stackCountText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
+  // ── Modal 通用 ──
   modalContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -308,6 +42,28 @@ const styles = StyleSheet.create({
     color: COLORS.secondaryText,
     marginBottom: 20,
   },
+  modalActions: {
+    flexDirection: 'row',
+    marginTop: 20,
+    width: '100%',
+    justifyContent: 'space-around',
+  },
+  modalBtnCancel: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  modalBtnConfirm: {
+    backgroundColor: COLORS.accent,
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+    borderRadius: 20,
+  },
+  modalBtnTextInternal: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: COLORS.secondaryText,
+  },
+  // ── Stack 创建 Modal 项 ──
   itemSelectRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -331,55 +87,7 @@ const styles = StyleSheet.create({
     color: COLORS.primaryText,
     flex: 1,
   },
-  modalActions: {
-    flexDirection: 'row',
-    marginTop: 20,
-    width: '100%',
-    justifyContent: 'space-around',
-  },
-  modalBtnCancel: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-  },
-  modalBtnConfirm: {
-    backgroundColor: COLORS.accent,
-    paddingVertical: 10,
-    paddingHorizontal: 30,
-    borderRadius: 20,
-  },
-  modalBtnTextInternal: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: COLORS.secondaryText,
-  },
-  cardNeglected: {
-    backgroundColor: '#F5F5F5',
-    opacity: 0.95,
-    borderColor: '#E0E0E0',
-    borderWidth: 1,
-  },
-  neglectedOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(100, 100, 100, 0.05)',
-  },
-  cardFarewell: {
-    backgroundColor: '#F3E5AB',
-    borderColor: '#E6D7B9',
-    borderWidth: 1,
-    transform: [{ rotate: '1deg' }],
-  },
-  imageContainerFarewell: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    borderWidth: 0,
-  },
-  farewellOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(139, 69, 19, 0.05)',
-  },
-  cardTitleFarewell: {
-    color: '#8B7355',
-    fontStyle: 'italic',
-  },
+  // ── 分类菜单 ──
   menuOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 999,
@@ -409,6 +117,7 @@ const styles = StyleSheet.create({
   menuOptionDestructive: {
     color: '#E53935',
   },
+  // ── 移动 Modal 分类列表 ──
   modalCategoryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -443,6 +152,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.secondaryText,
     opacity: 0.5,
   },
+  // ── 心愿单抽屉 ──
   drawerPanel: {
     position: 'absolute',
     top: 0,
@@ -455,23 +165,6 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 10,
     zIndex: 100,
-  },
-  drawerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 15,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0,0,0,0.1)',
-  },
-  drawerTitle: {
-    fontSize: 24,
-    fontFamily: 'NotoSerifSC_700Bold',
-  },
-  drawerCloseBtn: {
-    padding: 8,
   },
 });
 

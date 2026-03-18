@@ -39,7 +39,7 @@ function ThoughtCard({
     pileSourcePosition,  // { x, y, width, height } — 只有 pile 子卡片才有
     enterAnimIndex,      // number | undefined
     onBookOpen,          // (book, layout) => void — 册点击回调
-    onCardExpand,        // (item, layout) => void — 卡片展开动画回调
+
 }) {
     // 只有 pile（非 book）的子卡片才做展开动画
     const shouldAnimate = !!pileSourcePosition && enterAnimIndex != null;
@@ -261,14 +261,7 @@ function ThoughtCard({
                         setSelectedThoughtIds(newSet);
                         return;
                     }
-                    // 测量卡片位置 → 展开动画
-                    if (onCardExpand && cardRef.current) {
-                        cardRef.current.measureInWindow((x, y, w, h) => {
-                            onCardExpand(item, { x, y, width: w, height: h });
-                        });
-                    } else {
-                        startEditing(item);
-                    }
+                    startEditing(item);
                 }}
                 onLongPress={() => {
                     if (isSelectionMode) return;

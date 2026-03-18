@@ -94,15 +94,24 @@ export const insertSubCategory = async (parentId, title, subtitle) => {
     parentId,
   );
   const nextOrder = (maxResult?.maxOrder ?? -1) + 1;
-  await db.runAsync(
-    "INSERT INTO categories (id, title, subtitle, parent_id, type, display_order) VALUES (?, ?, ?, ?, ?, ?)",
-    id,
-    title,
-    subtitle,
-    parentId,
-    "sub",
-    nextOrder,
-  );
+
+  await db.withTransactionAsync(async () => {
+    // 1. 插入新子栏
+    await db.runAsync(
+      "INSERT INTO categories (id, title, subtitle, parent_id, type, display_order) VALUES (?, ?, ?, ?, ?, ?)",
+      id, title, subtitle, parentId, "sub", nextOrder,
+    );
+
+    // 2. 如果这是父分类的第一个子栏，自动迁移父分类的实体到新子栏
+    //    避免实体"悬挂"在父分类上导致所有子栏都显示同样的实体
+    if (nextOrder === 0) {
+      await db.runAsync(
+        "UPDATE items SET category_id = ? WHERE category_id = ?",
+        id, parentId,
+      );
+    }
+  });
+
   return id;
 };
 
@@ -129,58 +138,38 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
   }
 };
 
-export const updateCategoryDetails = async (
-  id,
-  title,
-  content,
-  date,
-  images,
-) => {
-  try {
-    const imagesJson = JSON.stringify(images || []);
-    await db.runAsync(
-      "UPDATE categories SET title = ?, content = ?, date = ?, images = ? WHERE id = ?",
-      title,
-      content,
-      date,
-      imagesJson,
-      id,
-    );
-    return true;
-  } catch (e) {
-    console.error("updateCategoryDetails failed:", e);
-    return false;
-  }
-};
+
+
 export const deleteCategory = async (id) => {
   await db.withTransactionAsync(async () => {
-    // 1. Get category info to check if it's a container
-    const cat = await db.getFirstAsync(
-      "SELECT * FROM categories WHERE id = ?",
-      id,
-    );
-
-    if (cat) {
-      // Check for sub-categories
-      const subCats = await db.getAllAsync(
+    // 递归收集所有后代分类 ID（无限层级）
+    const collectDescendantIds = async (parentId) => {
+      const children = await db.getAllAsync(
         "SELECT id FROM categories WHERE parent_id = ?",
-        id,
+        parentId,
       );
-      const subCatIds = subCats.map((c) => c.id);
-      const allCategoryIdsToDelete = [id, ...subCatIds];
-
-      // Delete all items in these categories
-      for (const cId of allCategoryIdsToDelete) {
-        await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
+      let ids = children.map((c) => c.id);
+      for (const childId of [...ids]) {
+        const grandchildren = await collectDescendantIds(childId);
+        ids = ids.concat(grandchildren);
       }
+      return ids;
+    };
 
-      // Delete sub-categories
-      if (subCatIds.length > 0) {
-        await db.runAsync(`DELETE FROM categories WHERE parent_id = ?`, id);
-      }
+    const descendantIds = await collectDescendantIds(id);
+    const allCategoryIds = [id, ...descendantIds];
+
+    // 删除所有后代分类中的实体
+    for (const cId of allCategoryIds) {
+      await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
     }
 
-    // Delete the category itself
+    // 删除所有后代分类
+    for (const cId of descendantIds) {
+      await db.runAsync("DELETE FROM categories WHERE id = ?", cId);
+    }
+
+    // 删除自身
     await db.runAsync("DELETE FROM categories WHERE id = ?", id);
   });
 };
@@ -231,25 +220,8 @@ export const moveItem = async (itemId, targetCategoryId) => {
   );
 };
 
-export const updateItemOrder = async (itemId, newOrder) => {
-  await db.runAsync(
-    "UPDATE items SET display_order = ? WHERE id = ?",
-    newOrder,
-    itemId,
-  );
-};
 
-export const reorderItems = async (itemIds) => {
-  await db.withTransactionAsync(async () => {
-    for (let i = 0; i < itemIds.length; i++) {
-      await db.runAsync(
-        "UPDATE items SET display_order = ? WHERE id = ?",
-        i,
-        itemIds[i],
-      );
-    }
-  });
-};
+
 export const getAllCategories = async () => {
   try {
     return await db.getAllAsync("SELECT * FROM categories ORDER BY id ASC");
@@ -258,14 +230,8 @@ export const getAllCategories = async () => {
   }
 };
 
-export const swapCategoryOrder = async (id1, id2) => {
-  const row1 = await db.getFirstAsync("SELECT display_order FROM categories WHERE id = ?", id1);
-  const row2 = await db.getFirstAsync("SELECT display_order FROM categories WHERE id = ?", id2);
-  const order1 = row1?.display_order ?? 0;
-  const order2 = row2?.display_order ?? 0;
-  await db.runAsync("UPDATE categories SET display_order = ? WHERE id = ?", order2, id1);
-  await db.runAsync("UPDATE categories SET display_order = ? WHERE id = ?", order1, id2);
-};
+
+
 
 export const reorderCategories = async (orderedIds) => {
   await db.withTransactionAsync(async () => {

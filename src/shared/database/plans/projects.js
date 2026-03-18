@@ -34,12 +34,8 @@ export const getAllGoals = async () => {
     );
 };
 
-// 获取所有项目 (Projects)
-export const getAllProjectPlans = async () => {
-    return await db.getAllAsync(
-        'SELECT * FROM plans WHERE type = "project" ORDER BY created_at DESC',
-    );
-};
+
+
 
 // 获取所有未关联项目的行动（habit）
 export const getUnlinkedHabits = async () => {
@@ -81,13 +77,6 @@ export const addProject = async (
     return id;
 };
 
-// 更新项目基本信息
-export const updateProject = async (id, title, content, endDate) => {
-    await db.runAsync(
-        "UPDATE plans SET title = ?, content = ?, end_date = ?, updated_at = ? WHERE id = ?",
-        title, content, endDate, Date.now(), id,
-    );
-};
 
 // 更新项目状态
 export const updateProjectStatus = async (id, status) => {
@@ -107,47 +96,11 @@ export const deleteProject = async (id) => {
     });
 };
 
-// 确保项目数据一致性
-export const ensureProjectConsistency = async (goalId, defaultStageId) => {
-    try {
-        await db.runAsync(
-            `UPDATE plans 
-             SET stage_id = ?, updated_at = ? 
-             WHERE parent_id = ? 
-             AND type = "project" 
-             AND (
-                stage_id IS NULL 
-                OR stage_id = "" 
-                OR stage_id NOT IN (SELECT id FROM stages WHERE plan_id = ?)
-             )`,
-            defaultStageId, Date.now(), goalId, goalId,
-        );
-        return true;
-    } catch (e) {
-        console.error("ensureProjectConsistency failed:", e);
-        return false;
-    }
-};
 
-// 获取项目下的所有任务
-export const getTasksByProject = async (projectId) => {
-    return await db.getAllAsync(
-        "SELECT * FROM tasks WHERE project_id = ? ORDER BY is_completed ASC, priority DESC, created_at ASC",
-        projectId,
-    );
-};
 
-// 添加任务
-export const addTask = async (projectId, title, dueDate = null, priority = 0) => {
-    const id =
-        "task_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-    const now = Date.now();
-    await db.runAsync(
-        'INSERT INTO tasks (id, project_id, title, is_completed, status, postponed_count, due_date, priority, created_at, updated_at) VALUES (?, ?, ?, 0, "todo", 0, ?, ?, ?, ?)',
-        id, projectId, title, dueDate, priority, now, now,
-    );
-    return id;
-};
+
+
+
 
 // 更新任务
 export const updateTask = async (id, title, dueDate, priority) => {
@@ -157,21 +110,8 @@ export const updateTask = async (id, title, dueDate, priority) => {
     );
 };
 
-// 切换任务完成状态 (兼容旧逻辑，优先使用 setTaskStatus)
-export const toggleTask = async (taskId) => {
-    const task = await db.getFirstAsync(
-        "SELECT status, is_completed FROM tasks WHERE id = ?", taskId,
-    );
-    if (!task) return;
-    let currentStatus = task.status || (task.is_completed ? "done" : "todo");
-    let newStatus = currentStatus === "todo" ? "done" : "todo";
-    const isCompleted = newStatus === "todo" ? 0 : 1;
-    await db.runAsync(
-        "UPDATE tasks SET status = ?, is_completed = ?, updated_at = ? WHERE id = ?",
-        newStatus, isCompleted, Date.now(), taskId,
-    );
-    return newStatus;
-};
+
+
 
 // 设置任务状态 (todo, done, overachieved)
 export const setTaskStatus = async (taskId, status) => {
@@ -203,15 +143,5 @@ export const deleteTask = async (taskId) => {
     await db.runAsync("DELETE FROM tasks WHERE id = ?", taskId);
 };
 
-export const getProjectTaskStats = async (projectId) => {
-    const totalResult = await db.getFirstAsync(
-        "SELECT COUNT(*) as count FROM tasks WHERE project_id = ?", projectId,
-    );
-    const completedResult = await db.getFirstAsync(
-        "SELECT COUNT(*) as count FROM tasks WHERE project_id = ? AND is_completed = 1", projectId,
-    );
-    return {
-        total: totalResult?.count || 0,
-        completed: completedResult?.count || 0,
-    };
-};
+
+

@@ -20,7 +20,6 @@ for (let i = 5; i <= 120; i += 5) MINUTE_OPTIONS.push(i);
 
 // 通用数据
 export const HOURS = Array.from({ length: 24 }, (_, i) => i);
-export const MINUTES_FULL = Array.from({ length: 12 }, (_, i) => i * 5);
 
 // =============================================
 // 分钟滚轮选择器

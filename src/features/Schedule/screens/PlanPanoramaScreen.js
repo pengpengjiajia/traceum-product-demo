@@ -106,7 +106,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
                 ) : (
                     <View style={styles.emptyState}>
                         <Ionicons name="telescope-outline" size={48} color="#C7C7CC" />
-                        <Text style={styles.emptyText}>还没有长期规划</Text>
+                        <Text style={styles.emptyText}>方向会自然浮现</Text>
                         <Text style={styles.emptyHint}>点击右上角 + 创建你的第一个目标</Text>
                     </View>
                 )}

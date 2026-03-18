@@ -41,65 +41,11 @@ export const addGoalMilestone = async (
     }
 };
 
-export const updateGoalMilestone = async (milestoneId, title, targetDate, startDate, endDate) => {
-    try {
-        await db.runAsync(
-            "UPDATE goal_milestones SET title = ?, target_date = ?, start_date = ?, end_date = ? WHERE id = ?",
-            title, targetDate, startDate, endDate, milestoneId,
-        );
-        return true;
-    } catch (e) {
-        console.error("updateGoalMilestone failed:", e);
-        return false;
-    }
-};
 
-// --- Milestone-Habit Linking ---
 
-export const linkHabitToMilestone = async (milestoneId, habitId) => {
-    try {
-        const id =
-            typeof crypto !== "undefined" && crypto.randomUUID
-                ? crypto.randomUUID()
-                : Math.random().toString(36).substring(2) + Date.now().toString(36);
-        const timestamp = Date.now();
-        await db.runAsync(
-            "INSERT OR IGNORE INTO milestone_habits (id, milestone_id, habit_id, created_at) VALUES (?, ?, ?, ?)",
-            id, milestoneId, habitId, timestamp,
-        );
-        return true;
-    } catch (e) {
-        console.error("linkHabitToMilestone failed:", e);
-        return false;
-    }
-};
 
-export const unlinkHabitFromMilestone = async (milestoneId, habitId) => {
-    try {
-        await db.runAsync(
-            "DELETE FROM milestone_habits WHERE milestone_id = ? AND habit_id = ?",
-            milestoneId, habitId,
-        );
-        return true;
-    } catch (e) {
-        console.error("unlinkHabitFromMilestone failed:", e);
-        return false;
-    }
-};
 
-export const getHabitsForMilestone = async (milestoneId) => {
-    try {
-        return await db.getAllAsync(
-            `SELECT p.* FROM plans p 
-             INNER JOIN milestone_habits mh ON p.id = mh.habit_id 
-             WHERE mh.milestone_id = ?`,
-            milestoneId,
-        );
-    } catch (e) {
-        console.error("getHabitsForMilestone failed:", e);
-        return [];
-    }
-};
+
 
 export const toggleGoalMilestone = async (milestoneId) => {
     try {
@@ -137,10 +83,5 @@ export const deleteGoalMilestone = async (milestoneId) => {
     }
 };
 
-export const getGoalMilestones = async (planId) => {
-    return []; // Deprecated
-};
 
-export const getAllGoalMilestones = async () => {
-    return []; // Deprecated
-};
+

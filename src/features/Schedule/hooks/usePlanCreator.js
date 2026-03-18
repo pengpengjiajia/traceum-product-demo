@@ -10,8 +10,7 @@
  * - 逻辑集中，便于维护
  */
 
-import { useState, useCallback, useRef } from 'react';
-import { CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
+import { useState, useCallback } from 'react';
 
 export default function usePlanCreator({ loadPlans, pendingTimersRef }) {
     // ===== 状态 =====

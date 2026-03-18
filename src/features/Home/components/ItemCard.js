@@ -1,48 +1,45 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Image } from "react-native";
+import { View, Text, Image, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import styles from "../screens/HomeScreen.styles";
+import Bounceable from "@shared/components/ui/Bounceable";
 
 /**
  * ItemCard
- * 单个实体/物品卡片的渲染。
- * 长按触发拖拽排序（通过 startDrag 回调）。
+ * 极简高端的实体/物品卡片
+ * - 物理弹簧按压感
+ * - 深邃悬浮阴影
+ * - 极细内边框
+ * - 编辑模式：选中/取消选中（✓ 勾选标记）
+ *
+ * 性能注意：selectedIdsRef 使用 ref 传递而非 value，
+ * 避免每次选中/取消时重建整个 FlatList 的 renderItem 闭包。
  */
 export const renderItemCardFactory = ({
     navigation, handleSaveItem, handleDeleteItem, handleSaveStack,
-    cardDimensions, draggingItem, startDrag,
+    cardDimensions, isEditing, selectedIdsRef, onToggleSelectRef,
 }) => (item, categoryId) => {
     const isFarewell = item.status === "告别";
     const isNeglected = item.status === "冷落期";
-    const isDragging = draggingItem?.item?.id === item.id;
+    const isSelected = isEditing && selectedIdsRef?.current?.has(item.id);
 
     return (
-        <TouchableOpacity
+        <Bounceable
             key={item.id}
-            style={[
-                styles.card,
-                {
-                    width: cardDimensions.cardWidth, height: "auto",
-                    backgroundColor: "transparent", borderRadius: 0,
-                    justifyContent: "flex-start", flexDirection: "column",
-                    shadowOpacity: 0, elevation: 0, alignItems: "flex-start",
-                },
-                isFarewell && { opacity: 0.5 },
-                isNeglected && { opacity: 0.8 },
-                isDragging && { opacity: 0.3 },
-            ]}
-            delayLongPress={400}
-            onLongPress={(evt) => {
-                if (startDrag) {
-                    startDrag(
-                        item, categoryId,
-                        evt.nativeEvent.pageX, evt.nativeEvent.pageY,
-                        cardDimensions.cardWidth, cardDimensions.cardWidth + 40,
-                    );
-                }
+            scaleTo={0.93}
+            haptic={true}
+            style={{
+                width: cardDimensions.cardWidth, height: "auto",
+                backgroundColor: "transparent",
+                justifyContent: "flex-start", flexDirection: "column",
+                alignItems: "center", marginBottom: 2,
+                opacity: isFarewell ? 0.5 : isNeglected ? 0.8 : 1,
             }}
             onPress={() => {
+                if (isEditing) {
+                    onToggleSelectRef?.current?.(item.id);
+                    return;
+                }
                 if (item.isStack) {
                     navigation.navigate("StackDetail", {
                         stackItem: item,
@@ -64,96 +61,85 @@ export const renderItemCardFactory = ({
                 style={{
                     width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
                     backgroundColor: "#FFFFFF",
-                    borderRadius: cardDimensions.imageRadius || 16,
-                    borderCurve: "continuous", // 顶级平滑曲率
+                    borderRadius: cardDimensions.imageRadius || 18,
+                    borderCurve: "continuous",
                     overflow: "hidden", justifyContent: "center", alignItems: "center",
                     position: "relative",
-                    shadowColor: "#000", shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: 0.02, shadowRadius: 10, elevation: 1, // 顶级奢侈品的弱投影
-                    borderWidth: require('react-native').StyleSheet.hairlineWidth,
-                    borderColor: "rgba(0,0,0,0.03)", // 极细高光边，增加立体感
+                    shadowColor: "#002B5B", shadowOffset: { width: 0, height: 8 },
+                    shadowOpacity: 0.08, shadowRadius: 16, elevation: 3,
+                    borderWidth: isSelected ? 2.5 : StyleSheet.hairlineWidth,
+                    borderColor: isSelected ? "#4F46E5" : "rgba(255,255,255,0.7)", 
                 }}
             >
                 {item.image ? (
                     <Image
                         source={{ uri: item.image }}
-                        style={{ width: "100%", height: "100%" }}
+                        style={{ width: "100%", height: "100%", backgroundColor: '#F0F0F0' }}
                         resizeMode="cover"
                     />
                 ) : (
                     <LinearGradient
-                        colors={['#F9F9F9', '#F2F2F2']}
+                        colors={['#FDFBFB', '#EBEDEE']}
+                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                         style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
                     >
-                        <Ionicons name="cube-outline" size={28} color="#D1D3D9" />
+                        <Ionicons name="cube-outline" size={32} color="#C4C8CC" />
                     </LinearGradient>
                 )}
-                {/* 关联想法徽章 */}
-                {item.linkCount > 0 && (
+                {/* 关联想法徽章（编辑模式隐藏） */}
+                {!isEditing && item.linkCount > 0 && (
+                    <View style={{
+                        position: 'absolute', top: 8, right: 8,
+                        backgroundColor: 'rgba(28,28,30,0.45)', borderRadius: 12,
+                        paddingHorizontal: 7, paddingVertical: 3,
+                        flexDirection: 'row', alignItems: 'center',
+                        borderWidth: StyleSheet.hairlineWidth,
+                        borderColor: 'rgba(255,255,255,0.2)'
+                    }}>
+                        <Text style={{ fontSize: 9, color: '#FFF', fontWeight: '600', letterSpacing: 0.5 }}>💭 {item.linkCount}</Text>
+                    </View>
+                )}
+                {/* 编辑模式选中勾选 */}
+                {isEditing && (
                     <View style={{
                         position: 'absolute', top: 6, right: 6,
-                        backgroundColor: 'rgba(20,20,22,0.4)', borderRadius: 10,
-                        paddingHorizontal: 6, paddingVertical: 2,
-                        flexDirection: 'row', alignItems: 'center',
+                        width: 24, height: 24, borderRadius: 12,
+                        backgroundColor: isSelected ? '#4F46E5' : 'rgba(0,0,0,0.15)',
+                        borderWidth: 2,
+                        borderColor: isSelected ? '#4F46E5' : 'rgba(255,255,255,0.8)',
+                        justifyContent: 'center', alignItems: 'center',
                     }}>
-                        <Text style={{ fontSize: 9, color: '#FFF' }}>💭 {item.linkCount}</Text>
+                        {isSelected && (
+                            <Ionicons name="checkmark" size={16} color="#FFF" />
+                        )}
                     </View>
                 )}
             </View>
 
-            {/* Text Block */}
-            <View style={{ marginTop: 8, width: "100%", justifyContent: "center", paddingHorizontal: 2 }}>
+            {/* Text Block - 命名即觉知 */}
+            <View style={{ marginTop: 10, width: cardDimensions.cardWidth, justifyContent: "center", alignItems: "center", paddingHorizontal: 4 }}>
                 <Text
                     numberOfLines={1}
-                    style={{ fontSize: 11, color: "#3A3A3C", letterSpacing: 0.5, textAlign: "center", marginBottom: 2 }}
+                    style={{ 
+                        fontSize: 13, 
+                        color: "#1C1C1E", 
+                        fontFamily: 'NotoSerifSC_700Bold',
+                        letterSpacing: 0.3, 
+                        textAlign: "center", 
+                        marginBottom: 2 
+                    }}
                 >
                     {item.title}
                 </Text>
-                <Text
-                    numberOfLines={1}
-                    style={{ fontSize: 9, color: "#A1A1A6", textAlign: "center", letterSpacing: 0.2 }}
-                >
-                    {item.subtitle || " "}
-                </Text>
+                {!!item.subtitle && (
+                    <Text
+                        numberOfLines={1}
+                        style={{ fontSize: 10, color: "#8E8E93", textAlign: "center", letterSpacing: 0.2 }}
+                    >
+                        {item.subtitle}
+                    </Text>
+                )}
             </View>
-        </TouchableOpacity>
-    );
-};
-
-/**
- * AddCard
- * 添加新实体的虚线卡片。
- */
-export const renderAddCardFactory = ({
-    navigation, handleSaveItem, cardDimensions,
-}) => (categoryId) => {
-    return (
-        <TouchableOpacity
-            key="add_btn"
-            style={[
-                styles.card,
-                {
-                    width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
-                    backgroundColor: "transparent",
-                    borderRadius: cardDimensions.imageRadius || 16,
-                    borderCurve: "continuous", // 顶级平滑曲率
-                    borderWidth: 1,
-                    borderColor: "#D1D3D9",
-                    borderStyle: "dashed",
-                    justifyContent: "center", alignItems: "center",
-                    shadowOpacity: 0, elevation: 0,
-                },
-            ]}
-            onPress={() =>
-                navigation.navigate("AddItem", {
-                    categoryTitle: "新实体",
-                    onSave: (newItem) => handleSaveItem(categoryId, newItem),
-                })
-            }
-        >
-            <View style={{ justifyContent: "center", alignItems: "center" }}>
-                <Ionicons name="add" size={28} color="#C7C7CC" style={{ marginLeft: 1, marginTop: 1 }} />
-            </View>
-        </TouchableOpacity>
+        </Bounceable>
     );
 };

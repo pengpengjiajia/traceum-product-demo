@@ -468,13 +468,13 @@ export const getGraphData = async () => {
     const itemNodes = items.map((i) => ({ ...i, type: "item" }));
 
     // 2. Get All Thoughts as Nodes (Unified 'thought')
-    // Note: Previously 'diaries' were distinct. Now everything is a thought.
-    // If there are legacy diaries that haven't been migrated, they won't appear unless we query them.
-    // Assuming implementation plan implies we stick to 'thoughts' table as source of truth.
-    const thoughts = await db.getAllAsync("SELECT id, title FROM thoughts");
+    // 过滤掉无标题的 thought（避免 "无题" 幽灵节点）
+    const thoughts = await db.getAllAsync(
+      "SELECT id, title FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题'"
+    );
     const thoughtNodes = thoughts.map((t) => ({
       id: String(t.id),
-      title: t.title || "无题",
+      title: t.title,
       type: "thought",
     }));
 
@@ -845,28 +845,7 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
   }
 };
 
-// 插入一个链接（通用）
-export const insertLink = async (
-  sourceId,
-  sourceType,
-  targetId,
-  targetType,
-) => {
-  const id = Date.now().toString() + Math.random().toString(36).substring(2, 6);
-  try {
-    await db.runAsync(
-      "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-      id,
-      sourceId,
-      sourceType,
-      targetId,
-      targetType,
-      Date.now(),
-    );
-  } catch (e) {
-    console.warn("insertLink failed", e);
-  }
-};
+
 
 /**
  * 获取完整想法树（所有层级一次性加载）

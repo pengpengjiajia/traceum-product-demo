@@ -1,8 +1,7 @@
 
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated, Dimensions, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { PinchGestureHandler, State, Swipeable } from 'react-native-gesture-handler';
+import { View, StyleSheet, Animated, Dimensions } from 'react-native';
+
 
 // 组件导入
 import ActionCalendarView from './components/ActionCalendarView';
@@ -18,7 +17,6 @@ import { enrichActionForDisplay, sortActionsByTime } from './utils/actionHelpers
 
 // Apple 日历/提醒事项同步
 import {
-    requestAllPermissions,
     batchSyncActions,
     fetchAppleCalendarEvents,
     checkPermissions,
@@ -83,33 +81,7 @@ const ScheduleView = ({
             if (isChecked && p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell') return true;
 
             // 使用共享的日期+频率过滤
-            if (!shouldShowActionOnDate(p, todayStr)) {
-                // 额外逻辑：间隔行动的逾期检查
-                if (p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell' &&
-                    p.frequency_type === 'interval' && p.frequency_value) {
-                    const interval = parseInt(p.frequency_value);
-                    if (interval > 0) {
-                        const startD = p.start_date ? new Date(p.start_date + 'T00:00:00') : new Date(p.created_at);
-                        startD.setHours(0, 0, 0, 0);
-                        const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
-                        const diffDays = Math.floor((todayD - startD) / (1000 * 60 * 60 * 24));
-                        if (diffDays >= 0) {
-                            const daysSinceLastDue = diffDays % interval;
-                            if (daysSinceLastDue > 0) {
-                                const lastDueDateObj = new Date(todayD);
-                                lastDueDateObj.setDate(todayD.getDate() - daysSinceLastDue);
-                                const lastDueDateStr = lastDueDateObj.toISOString().split('T')[0];
-                                const logs = habitLogs[p.id];
-                                if (!logs || !logs.has(lastDueDateStr)) {
-                                    p._overdueDate = lastDueDateStr;
-                                    return true; // 逾期未完成，仍然显示
-                                }
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
+            if (!shouldShowActionOnDate(p, todayStr)) return false;
             return true;
         });
 

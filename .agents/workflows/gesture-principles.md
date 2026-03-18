@@ -162,6 +162,79 @@ const handleScrollEndDrag = (e) => {
 };
 ```
 
+### 4. 时间河流捏合缩放（TimeRiver.js）
+| 参数 | 值 | 说明 |
+|------|------|------|
+| 手势 | `Gesture.Pinch()` | RNGH 原生线程，非 Responder |
+| 范围 | 7–90 天 | 连续线性，非离散跳档 |
+| 节流 | `requestAnimationFrame` | 每帧最多一次 setState |
+| 状态同步 | `activeDaysRef` | ref 镜像避免闭包陷阱 |
+| Haptic | 跨过 14/30/90 时 Light | 快捷档位触觉提示 |
+
+**关键文件和行为 — ⚠️ 勿修改：**
+- `TimeRiver.js` 的 `pinchGesture` / `pinchRef` / `activeDaysRef` / `GestureDetector`
+
+---
+
+## Gesture.Pinch 缩放实现模板
+
+> ⚠️ **绝不使用 Responder 系统做多指手势**。Responder 的 `onMoveShouldSetResponder` 在多指场景下会导致抽搐（每帧 setState → 完整组件重渲染）。必须使用 `react-native-gesture-handler` 的 `Gesture.Pinch()`。
+
+### 核心原则
+1. **RNGH 原生线程**：`Gesture.Pinch()` 在原生线程识别手势，不阻塞 JS
+2. **rAF 节流**：`onUpdate` 中用 `requestAnimationFrame` 批量合并，避免 60fps 全量重渲染
+3. **Ref-Sync 模式**：用 `useRef` 镜像 state（如 `activeDaysRef.current = days`），在手势回调中读 ref 而非闭包中的 state
+4. **基线快照**：`onStart` 中记录初始值到 `ref`，`onUpdate` 中基于 `基线 × scale` 计算
+
+```javascript
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+
+// ── 状态 ──
+const [value, setValue] = useState(initialValue);
+const valueRef = useRef(value);
+valueRef.current = value; // Ref-Sync：始终同步最新 state
+
+const pinchRef = useRef({ baseValue: value });
+const pinchRafId = useRef(null);
+
+// ── 手势 ──
+const pinchGesture = useMemo(() =>
+    Gesture.Pinch()
+        .onStart(() => {
+            pinchRef.current.baseValue = valueRef.current; // 快照当前值
+        })
+        .onUpdate((e) => {
+            const newVal = clamp(pinchRef.current.baseValue * e.scale, MIN, MAX);
+            if (newVal !== valueRef.current) {
+                if (pinchRafId.current) cancelAnimationFrame(pinchRafId.current);
+                pinchRafId.current = requestAnimationFrame(() => {
+                    setValue(newVal); // 每帧最多一次
+                });
+            }
+        })
+        .onEnd(() => {
+            if (pinchRafId.current) cancelAnimationFrame(pinchRafId.current);
+        }),
+[]);
+
+// ── JSX ──
+<GestureDetector gesture={pinchGesture}>
+    <View collapsable={false}>
+        {/* collapsable={false} 必须！否则 Android 可能合并 View 导致手势失效 */}
+    </View>
+</GestureDetector>
+```
+
+### 常见错误
+
+| ❌ 错误做法 | ✅ 正确做法 |
+|------------|------------|
+| Responder `onMoveShouldSetResponder` 做多指 | `Gesture.Pinch()` |
+| `onUpdate` 直接 `setState` | `requestAnimationFrame` 包一层 |
+| 闭包读 `days` state | `activeDaysRef.current` |
+| `useMemo` 依赖 `[days]` | 依赖 `[]`，通过 ref 读最新值 |
+| 忘记 `onEnd` 清理 rAF | `cancelAnimationFrame(pinchRafId.current)` |
+
 ## 覆盖层样式
 
 ```javascript

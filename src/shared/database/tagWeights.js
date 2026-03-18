@@ -57,30 +57,4 @@ export const setTagWeight = async (tagKey, weight, customColor = null, customLab
     }
 };
 
-/**
- * 获取单个标签的权重
- * @param {string} tagKey
- * @returns {Promise<number>} 权重值，默认 1.0
- */
-export const getTagWeight = async (tagKey) => {
-    try {
-        const row = await db.getFirstAsync(
-            'SELECT weight FROM tag_weights WHERE tag_key = ?',
-            tagKey,
-        );
-        return row?.weight ?? 1.0;
-    } catch (e) {
-        return 1.0;
-    }
-};
 
-/**
- * 删除标签权重（恢复默认 1.0）
- */
-export const deleteTagWeight = async (tagKey) => {
-    try {
-        await db.runAsync('DELETE FROM tag_weights WHERE tag_key = ?', tagKey);
-    } catch (e) {
-        console.error('deleteTagWeight failed:', e);
-    }
-};

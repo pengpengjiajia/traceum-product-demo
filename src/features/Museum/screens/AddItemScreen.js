@@ -47,6 +47,8 @@ import CategoryPickerModal from "../components/CategoryPickerModal";
 import TemplateSwitcher from "../components/TemplateSwitcher";
 import PropertyGrid from "../components/PropertyGrid";
 import CoolingOffSection from "../components/CoolingOffSection";
+import GlassCard from "@shared/components/ui/GlassCard";
+import EditModeButton from "@shared/components/ui/EditModeButton";
 import { useItemLifecycle } from "../hooks/useItemLifecycle";
 import { useItemNotes } from "../hooks/useItemNotes";
 
@@ -452,44 +454,31 @@ export default function AddItemScreen({ route, navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: "#F4F5F9" }}>
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           {/* 内联 Header */}
           <View style={{
             flexDirection: 'row', alignItems: 'center',
             justifyContent: 'space-between',
             paddingHorizontal: 16, paddingVertical: 10,
+            overflow: 'visible',
           }}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 8 }}>
               <Ionicons name="arrow-back" size={24} color="#1C1C1E" />
             </TouchableOpacity>
             <Text style={{ fontSize: 17, fontWeight: '600', color: '#1C1C1E' }}>编辑实体</Text>
-            <TouchableOpacity onPress={() => setIsBasicInfoEditing(!isBasicInfoEditing)} style={{ padding: 8 }}>
-              <Ionicons
-                name={isBasicInfoEditing ? "checkmark-circle" : "create-outline"}
-                size={24}
-                color={isBasicInfoEditing ? COLORS.primary : "#1C1C1E"}
-              />
-            </TouchableOpacity>
+            <EditModeButton
+                isActive={isBasicInfoEditing}
+                onToggle={() => setIsBasicInfoEditing(!isBasicInfoEditing)}
+            />
           </View>
 
-          {/* Main Card — 方案 B：悬浮岛 */}
-          <View style={{
-            backgroundColor: "#FFF",
+          {/* Main Card — 毛玻璃悬浮岛 */}
+          <GlassCard style={{
             borderRadius: 28,
             marginHorizontal: 16,
             marginBottom: 20,
-            paddingTop: 24,
-            paddingBottom: 40,
-            // ▸ 微描边
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: 'rgba(0,0,0,0.12)',
-            // ▸ 柔和阴影
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 12 },
-            shadowOpacity: 0.08,
-            shadowRadius: 36,
-            elevation: 12,
           }}>
+            <View style={{ paddingTop: 20, paddingBottom: 36 }}>
             {/* 1. 实体名称与副标题 */}
             <View style={{ alignItems: "center", paddingHorizontal: 20, marginBottom: 16 }}>
               <TextInput
@@ -512,7 +501,7 @@ export default function AddItemScreen({ route, navigation }) {
                     fontFamily: "NotoSerifSC_700Bold", textAlign: "center",
                     paddingVertical: 6, paddingHorizontal: 16,
                     minWidth: 80, backgroundColor: "#F5F6F8",
-                    borderRadius: 20, overflow: "hidden",
+                    borderRadius: 20,
                   }}
                   placeholder="一句短语描述..."
                   placeholderTextColor="#C7C7CC"
@@ -605,6 +594,7 @@ export default function AddItemScreen({ route, navigation }) {
               </TouchableOpacity>
             )}
           </View>
+          </GlassCard>
         </ScrollView>
 
         {/* 可复用选项选择器 */}

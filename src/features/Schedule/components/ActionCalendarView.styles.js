@@ -57,92 +57,6 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
 
-    // Picker
-    pickerContainer: {
-        alignItems: 'center',
-    },
-    pickerWrapper: {
-        width: 60,
-        overflow: 'hidden',
-    },
-    pickerHighlight: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        backgroundColor: 'rgba(0,122,255,0.1)',
-        borderRadius: 8,
-        zIndex: -1,
-    },
-    pickerItem: {
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    pickerItemText: {
-        fontSize: 22,
-        color: '#999',
-    },
-    pickerItemTextSelected: {
-        color: '#007AFF',
-        fontWeight: '600',
-    },
-
-    // 待安排池 - 增强版
-    unscheduledContainer: {
-        paddingVertical: 14,
-        paddingHorizontal: 16,
-        backgroundColor: COLORS.cardBg,
-        borderBottomWidth: 0.5,
-        borderBottomColor: COLORS.gridLine,
-    },
-    unscheduledHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 10,
-    },
-    unscheduledTitle: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: COLORS.textSecondary,
-        marginLeft: 6,
-    },
-    unscheduledCount: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: COLORS.eventDefault,
-        backgroundColor: COLORS.eventDefault + '15',
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 10,
-        marginLeft: 8,
-        overflow: 'hidden',
-    },
-    unscheduledChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#F5F5F7',
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderRadius: 20,
-        marginRight: 10,
-        shadowColor: COLORS.shadow,
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 1,
-        shadowRadius: 2,
-        elevation: 1,
-    },
-    unscheduledChipDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        marginRight: 8,
-    },
-    unscheduledChipText: {
-        fontSize: 14,
-        fontWeight: '500',
-        color: COLORS.text,
-        maxWidth: 120,
-    },
-
     // 时间网格
     gridContainer: {
         flexDirection: 'row',
@@ -226,8 +140,6 @@ const styles = StyleSheet.create({
     // 事件块 - 增强版
     eventBlock: {
         position: 'absolute',
-        left: 4,
-        right: 4,
         borderRadius: 10,
         borderLeftWidth: 4,
         overflow: 'hidden',
@@ -263,63 +175,6 @@ const styles = StyleSheet.create({
         fontSize: 11,
         marginTop: 2,
         fontWeight: '500',
-    },
-
-    // 模态框
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        justifyContent: 'flex-end',
-    },
-    modalContent: {
-        backgroundColor: '#FFF',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        padding: 20,
-        paddingBottom: 40,
-    },
-    modalHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    modalCancel: {
-        fontSize: 16,
-        color: COLORS.textSecondary,
-    },
-    modalTitle: {
-        fontSize: 17,
-        fontWeight: '600',
-    },
-    modalSave: {
-        fontSize: 16,
-        color: '#007AFF',
-        fontWeight: '600',
-    },
-    modalActionTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-        textAlign: 'center',
-        marginBottom: 20,
-    },
-    timeLabel: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: COLORS.text,
-        marginBottom: 8,
-        marginTop: 12,
-    },
-    timePickerRow: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    timeSeparator: {
-        fontSize: 28,
-        fontWeight: '600',
-        marginHorizontal: 8,
-        color: '#333',
     },
 
 });

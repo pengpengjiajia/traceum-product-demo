@@ -2,20 +2,19 @@ import React from 'react';
 import {
     View,
     Text,
-    TouchableOpacity,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import GlassIconButton from '@shared/components/ui/GlassAddButton';
+import EditModeButton from '@shared/components/ui/EditModeButton';
 
 /**
  * WarehouseHeader — 仓库标题栏
  * 
- * 包含: 大标题「仓库」+ 视图切换 (大/中) + 搜索 + 设置
- * 可独立使用（masonry 视图里跟随滚动）或 absolute 定位（分类视图里上滑推走）。
+ * 包含: 大标题「仓库」+ 编辑/完成按钮 + 搜索
  */
 const WarehouseHeader = React.memo(({
     onSearch,
-    onSettings,
+    isEditing,
+    onToggleEdit,
     style,
 }) => {
     return (
@@ -33,14 +32,13 @@ const WarehouseHeader = React.memo(({
                     </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <GlassIconButton
-                        onPress={onSettings}
-                        icon="diamond-outline"
-                        size={36}
-                        iconSize={18}
-                        style={{ marginRight: 8 }}
-                    />
+                <View style={{ flexDirection: 'row', alignItems: 'center', overflow: 'visible' }}>
+                    <View style={{ marginRight: 12, overflow: 'visible' }}>
+                        <EditModeButton
+                            isActive={isEditing}
+                            onToggle={onToggleEdit}
+                        />
+                    </View>
 
                     <GlassIconButton
                         onPress={onSearch}

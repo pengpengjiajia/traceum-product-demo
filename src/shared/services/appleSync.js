@@ -55,15 +55,6 @@ export const requestRemindersPermission = async () => {
     }
 };
 
-/**
- * 请求所有需要的权限（日历 + 提醒事项）
- * @returns {{ calendar: boolean, reminders: boolean }}
- */
-export const requestAllPermissions = async () => {
-    const calendar = await requestCalendarPermission();
-    const reminders = await requestRemindersPermission();
-    return { calendar, reminders };
-};
 
 /**
  * 检查权限状态（不弹窗）
@@ -258,17 +249,8 @@ export const syncActionToCalendar = async (action, dateStr) => {
     }
 };
 
-/**
- * 从 Apple 日历删除事件
- */
-export const removeCalendarEvent = async (eventId) => {
-    if (!eventId) return;
-    try {
-        await Calendar.deleteEventAsync(eventId);
-    } catch (e) {
-        console.warn('删除日历事件失败:', e);
-    }
-};
+
+
 
 // ==================== 同步行动 → Apple 提醒事项 ====================
 
@@ -338,17 +320,8 @@ export const syncActionToReminder = async (action, dateStr) => {
     }
 };
 
-/**
- * 从 Apple 提醒事项中删除
- */
-export const removeReminder = async (reminderId) => {
-    if (!reminderId) return;
-    try {
-        await Calendar.deleteReminderAsync(reminderId);
-    } catch (e) {
-        console.warn('删除提醒事项失败:', e);
-    }
-};
+
+
 
 // ==================== 读取 Apple 日历事件（只读展示） ====================
 

@@ -10,7 +10,7 @@ import {
   Alert,
   ActionSheetIOS,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -153,16 +153,21 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
     hasSwitch,
     onSwitch,
     hasArrow = true,
+    isLast = false,
     onPress,
   }) => (
     <TouchableOpacity
-      style={[styles.menuItem, { borderBottomColor: COLORS.line }]}
+      style={[
+        styles.menuItem,
+        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }
+      ]}
       onPress={onPress}
       disabled={hasSwitch && !onPress}
+      activeOpacity={0.7}
     >
       <View style={styles.menuLeft}>
-        <View style={[styles.iconContainer, { backgroundColor: color }]}>
-          <Ionicons name={icon} size={20} color="#FFF" />
+        <View style={styles.iconContainer}>
+          <Ionicons name={icon} size={22} color={COLORS.primaryText} />
         </View>
         <Text style={[styles.menuTitle, { color: COLORS.primaryText }]}>
           {title}
@@ -180,13 +185,14 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             onValueChange={onSwitch}
             trackColor={{ false: COLORS.line, true: COLORS.accent }}
             thumbColor="#FFF"
+            style={{ transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }] }}
           />
         )}
         {!hasSwitch && hasArrow && (
           <Ionicons
             name="chevron-forward"
-            size={20}
-            color={COLORS.secondaryText}
+            size={18}
+            color="#C7C7CC"
           />
         )}
       </View>
@@ -390,76 +396,55 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
         scrollEventThrottle={16}
       >
 
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>数据安全</Text>
+        </View>
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-          <Text
-            style={[
-              styles.menuTitle,
-              {
-                marginLeft: 16,
-                marginBottom: 8,
-                color: COLORS.secondaryText,
-                fontSize: 13,
-              },
-            ]}
-          >
-            数据安全
-          </Text>
           <MenuItem
             icon="cloud-upload-outline"
-            color="#007AFF"
             title="导出备份 (Export)"
             onPress={handleExport}
           />
           <MenuItem
             icon="cloud-download-outline"
-            color="#34C759"
             title="恢复数据 (Import)"
             onPress={handleImport}
+            isLast={true}
           />
         </View>
 
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>核心功能</Text>
+        </View>
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <MenuItem
             icon="cube-outline"
-            color="#FF9500"
             title="实体博物馆"
             onPress={() => navigation.navigate("Museum")}
           />
           <MenuItem
-            icon="stats-chart"
-            color="#5856D6"
+            icon="stats-chart-outline"
             title="数据统计中心"
             onPress={() => navigation.navigate("Statistics")}
           />
           <MenuItem
             icon="server-outline"
-            color="#FF2D55"
             title="数据管理中心"
             onPress={() => navigation.navigate("DataManagement")}
           />
           <MenuItem
             icon="flash-outline"
-            color="#FF9500"
             title="能量权重设置"
             onPress={() => navigation.navigate("TagWeights")}
+            isLast={true}
           />
         </View>
 
         {/* 外观（背景色 + 壁纸） */}
-        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-          <Text
-            style={[
-              styles.menuTitle,
-              {
-                marginLeft: 16,
-                marginBottom: 10,
-                color: COLORS.secondaryText,
-                fontSize: 13,
-              },
-            ]}
-          >
-            外观
-          </Text>
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>外观</Text>
+        </View>
+        <View style={[styles.section, { backgroundColor: COLORS.card, paddingVertical: 16 }]}>
 
           {/* ====== 全局毛玻璃强度调节 ====== */}
           <GlassSlider
@@ -638,23 +623,12 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
         </View>
 
         {/* Apple 同步 */}
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>Apple 同步</Text>
+        </View>
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
-          <Text
-            style={[
-              styles.menuTitle,
-              {
-                marginLeft: 16,
-                marginBottom: 8,
-                color: COLORS.secondaryText,
-                fontSize: 13,
-              },
-            ]}
-          >
-            Apple 同步
-          </Text>
           <MenuItem
             icon="calendar-outline"
-            color="#FF6B35"
             title="同步到日历"
             hasSwitch={true}
             hasArrow={false}
@@ -663,7 +637,6 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           />
           <MenuItem
             icon="checkmark-circle-outline"
-            color="#34C759"
             title="同步到提醒事项"
             hasSwitch={true}
             hasArrow={false}
@@ -672,27 +645,29 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           />
           <MenuItem
             icon="download-outline"
-            color="#007AFF"
             title="从日历导入到 App"
             onPress={handleImportFromCalendar}
           />
           <MenuItem
             icon="push-outline"
-            color="#FF9500"
             title="导出行动到日历"
             onPress={handleExportToCalendar}
+            isLast={true}
           />
         </View>
 
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>显示模式</Text>
+        </View>
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <MenuItem
             icon="moon-outline"
-            color="#8E8E93"
             title="深色模式 (Dark Mode)"
             hasSwitch={true}
             hasArrow={false}
             value={isDarkMode}
             onSwitch={toggleTheme}
+            isLast={true}
           />
         </View>
       </ScrollView>
@@ -718,27 +693,32 @@ const styles = StyleSheet.create({
   },
   section: {
     backgroundColor: "#FFF",
-    borderRadius: 12,
-    marginBottom: 20,
-    paddingVertical: 5,
+    borderRadius: 16,
+    marginBottom: 24,
+    overflow: 'hidden',
+  },
+  sectionHeaderContainer: {
+    marginLeft: 16,
+    marginBottom: 8,
+    marginTop: 8,
+  },
+  sectionHeaderText: {
+    fontSize: 13,
   },
   menuItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#C6C6C8",
+    paddingVertical: 16,
+    paddingHorizontal: 16,
   },
   menuLeft: {
     flexDirection: "row",
     alignItems: "center",
   },
   iconContainer: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
+    width: 24,
+    height: 24,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -751,7 +731,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   menuTitle: {
-    fontSize: 17,
+    fontSize: 16,
     color: "#000",
   },
   menuRight: {

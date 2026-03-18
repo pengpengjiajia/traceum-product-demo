@@ -524,6 +524,12 @@ export const initDatabase = async () => {
     // 实体修改时间追踪
     await addColumnIfNotExists("items", "updated_at", "INTEGER"); // 最后修改时间
 
+    // 分类白板关联 + 实体白板坐标
+    await addColumnIfNotExists("categories", "board_id", "TEXT");  // 分类关联的白板ID
+    await addColumnIfNotExists("items", "board_x", "REAL");        // 实体在白板上的 X 坐标
+    await addColumnIfNotExists("items", "board_y", "REAL");        // 实体在白板上的 Y 坐标
+    await addColumnIfNotExists("board_groups", "category_id", "TEXT");  // 分组框关联的子分类ID
+
     // 批次 B：扎根系统 (Action Root & Farewell)
     await addColumnIfNotExists("plans", "root_text", "TEXT");           // 根的文字描述（为什么做这件事）
     await addColumnIfNotExists("plans", "root_thought_id", "TEXT");     // 关联的想法ID

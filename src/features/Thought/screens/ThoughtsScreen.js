@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -7,24 +7,18 @@ import {
   StatusBar,
   Image,
   ScrollView,
-  Platform,
-  Modal,
   Alert,
-  Dimensions,
-  Animated,
-  Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as ImagePicker from 'expo-image-picker';
+
 import * as Haptics from 'expo-haptics';
 
 import { Ionicons } from "@expo/vector-icons";
 
 import useThoughtInput from '@shared/hooks/useThoughtInput';
 import BookOpenOverlay from '../components/BookOpenOverlay';
-import CardExpandOverlay from '../components/CardExpandOverlay';
-import useMentionPicker from '@shared/hooks/useMentionPicker';
-import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
+
+
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import { usePlanActions } from '@shared/hooks/usePlanActions';
 import GlassAddButton from '@shared/components/ui/GlassAddButton';
@@ -32,85 +26,40 @@ const GlassIconButton = GlassAddButton; // same component, alias for clarity
 import usePlanFormState from '@shared/hooks/usePlanFormState';
 import {
   getDiaries,
-  insertDiary,
-  updateDiary,
   deleteDiary,
-  getThoughts,
-  insertThought,
   updateThought,
   deleteThought,
-  getThought,
-  getOrCreateNode,
   createLink,
   deleteLink,
-  deleteNode,
-
-  getAllLinksFromSource,
-  getItem,
-  searchItems,
-  searchNodes,
-  getStageById,
-  getAllPlans,
-  getCategoriesWithItems,
   getAllNodes,
-  getPlans,
   insertPlan,
-  deletePlan,
-  updatePlanStatus,
-  updatePlanContent,
-  updatePlanDetails,
-  getPlanById,
-  addItemLog,
-  getEntityLinks,
-  updatePlanParent,
-  updatePlanStartDate,
   addProject,
-  linkHabitToItem,
   getHabitLinkedItems,
-  getBacklinks,
-  syncMentionLinks,
   createThoughtPile,
   updateThoughtsParent,
   toggleThoughtPin,
   upgradePileToBook,
   downgradeBookToPile,
-  reorderBookThoughts,
-  addChapterToBook,
   getLinkedPlansForThought,
-  getBoardChildren,
-  getBoardGroups,
   getThoughtTree,
+  getAllCategoryBoards,
 } from "@shared/database";
 import ThoughtCard from "../components/ThoughtCard";
 import ThoughtTreeView from "../components/ThoughtTreeView";
 import ThoughtsModals from "../components/ThoughtsModals";
 import BatchOpsMenu from "../components/BatchOpsMenu";
 import usePileMenuAction from "@shared/hooks/usePileMenuAction";
+import usePullDownPanel from "@shared/hooks/usePullDownPanel";
 import PilePlanPickerModal from "../components/PilePlanPickerModal";
-import DiaryItem from "@shared/components/shared/DiaryItem";
-import ContextPicker from "@shared/components/shared/ContextPicker";
+import ThoughtsDrawerPanel from "../components/ThoughtsDrawerPanel";
 
 
-import {
-  SOUL_COLORS,
-  CUSTOM_PALETTE_OPTIONS,
-  getSoulAttribute,
-  STATUS_MAP,
-} from "@shared/theme/constants";
-// GraphView removed — thoughts page now focuses on list view only
+
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
-import styles, { SHADOW } from "./ThoughtsScreen.styles";
-import { getProjectHabits } from "@shared/utils/planHelpers";
-
-const { width, height } = Dimensions.get("window");
-
-// --- Minimalist Project Card ---
-
-// getProjectHabits → @shared/utils/planHelpers
 
 
 export default function ThoughtsScreen({ navigation, route }) {
@@ -120,30 +69,8 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
-  const [modalBacklinks, setModalBacklinks] = useState([]);
   const [isMoveModalVisible, setMoveModalVisible] = useState(false);
   const [isBatchMenuVisible, setBatchMenuVisible] = useState(false);
-
-  // 白板预览（pile 内页显示）
-  const [boardCards, setBoardCards] = useState([]);
-  const [boardGroups, setBoardGroups] = useState([]);
-
-  // Custom Attribute State
-  const [isCustomAttrMode, setIsCustomAttrMode] = useState(false);
-  const [customAttrTitle, setCustomAttrTitle] = useState("");
-  const [customAttrColor, setCustomAttrColor] = useState(
-    CUSTOM_PALETTE_OPTIONS[0],
-  );
-
-  // Item Linking State
-  const [isItemPickerVisible, setIsItemPickerVisible] = useState(false);
-  const [linkedItem, setLinkedItem] = useState(null);
-
-  // Image Viewer State
-  const [viewingImageUri, setViewingImageUri] = useState(null);
-
-  // Thought Detail State
-  const [selectedThought, setSelectedThought] = useState(null);
 
   // --- Shared thought input hook ---
   // loadThoughts is defined below (L367+); use ref wrapper to avoid temporal dead zone
@@ -158,61 +85,27 @@ export default function ThoughtsScreen({ navigation, route }) {
     diaryTitle, setDiaryTitle,
     selectedImages, setSelectedImages,
     editingDiaryId, setEditingDiaryId,
-    editingItemType, setEditingItemType,
-    expandedCardId, setExpandedCardId,
     isAddModalVisible, setIsAddModalVisible,
-    pendingMentionIds, setPendingMentionIds,
-    currentLinkedNodes,
-    creationDate, setCreationDate,
-    handleInputChange, pickImage, removeImage, handleAction,
-    handleSaveFromDetail, handleDeleteFromDetail,
-    startEditing, cancelEditing, confirmDelete,
-    clearInput,
+    startEditing,
   } = thoughtInput;
 
-
-
-  // @提及选择器（独立 Hook）
-  const mentionPicker = useMentionPicker({
-    inputText, setInputText, setPendingMentionIds,
-  });
-  const {
-    isMentionModalVisible, setIsMentionModalVisible,
-    categoryTree, loadCategoryTree,
-    selectedMentionIds, setSelectedMentionIds,
-    expandedCategories, setExpandedCategories,
-    toggleCategory, toggleItemSelection, confirmMentions,
-  } = mentionPicker;
 
   // Selection Mode State
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
   const [searchVisible, setSearchVisible] = useState(false);
   const [viewMode, setViewMode] = useState('card'); // 'card' | 'tree'
+  const [categoryBoards, setCategoryBoards] = useState([]);
   const [treeData, setTreeData] = useState([]);
-
-  // Active Link State for Editor
-  const [activeLinkTitle, setActiveLinkTitle] = useState(null);
 
   // Modal State — Plan Form（提取到共享 Hook）
   const planForm = usePlanFormState();
   const {
-    isPlanModalVisible, setIsPlanModalVisible,
     isHabitCreateModalVisible, setIsHabitCreateModalVisible,
-    planType, setPlanType, planTitle, setPlanTitle,
-    parentPlanId, setParentPlanId, targetValue, setTargetValue,
-    planColorType, setPlanColorType, unitTemplate, setUnitTemplate,
-    freqType, setFreqType, freqValue, setFreqValue,
-    targetGoalType, setTargetGoalType, targetDate, setTargetDate,
+    parentPlanId, setParentPlanId,
     upgradeSourceHabit, setUpgradeSourceHabit,
-    planStartDate, setPlanStartDate, planEndDate, setPlanEndDate,
-    planContent, setPlanContent,
-    isCalendarVisible, setIsCalendarVisible,
-    calendarMode, setCalendarMode, calendarMonth, setCalendarMonth,
-    isParentContextPickerVisible, setIsParentContextPickerVisible,
   } = planForm;
 
-  const [heatmapMode, setHeatmapMode] = useState("year");
 
   // ===== 翻书动画状态 =====
   const [bookOverlay, setBookOverlay] = useState({ visible: false, book: null, layout: null, mode: 'expand' });
@@ -237,22 +130,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
 
-  // Graph view removed — page always in list mode
-
-  // 堆内页面入场动画（背景 + 头部淡入）
-  const pileEntranceAnim = useRef(new Animated.Value(pileSourcePosition ? 0 : 1)).current;
-  useEffect(() => {
-    if (pileSourcePosition) {
-      Animated.timing(pileEntranceAnim, {
-        toValue: 1,
-        duration: 350,
-        delay: 100, // 让卡片先开始移动
-        useNativeDriver: true,
-      }).start();
-    }
-  }, []);
-
-
   // Plan & Project State
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
@@ -262,10 +139,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   // Habit Detail State
   const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
   const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的实体
-  // Milestone Add Modal State
-  const [isMilestoneModalVisible, setIsMilestoneModalVisible] = useState(false);
-  const [milestoneTargetPlanId, setMilestoneTargetPlanId] = useState(null);
-  const [editMilestoneData, setEditMilestoneData] = useState(null);
 
 
 
@@ -277,37 +150,13 @@ export default function ThoughtsScreen({ navigation, route }) {
   });
   const {
     plans,
-    habitLogs,
     loadPlans,
     loadHabitLogs,
-  } = scheduleData; // Destructure for usages in Modals/Effects if needed
-
-  // Aggregate logs for Global Heatmap (Soul Palette Version)
-  const allHabitLogs = React.useMemo(() => {
-    const dateColors = {}; // { "2023-10-01": ['pure', 'muddy', 'pure'] }
-
-    Object.entries(habitLogs).forEach(([planId, dateSet]) => {
-      // Find plan to get its color_type
-      const plan = plans.find((p) => p.id === planId);
-      const colorType = plan ? plan.color_type || "pure" : "pure";
-
-      dateSet.forEach((date) => {
-        if (!dateColors[date]) {
-          dateColors[date] = [];
-        }
-        dateColors[date].push(colorType);
-      });
-    });
-    return dateColors;
-  }, [habitLogs, plans]);
-
-  // Legacy State
-  const [milestoneInput, setMilestoneInput] = useState("");
-  const inputRef = useRef(null);
+  } = scheduleData;
 
 
 
-  // ... existing loadDiaries ...
+
 
   const loadDiaries = useCallback(async () => {
     const data = await getDiaries();
@@ -316,12 +165,18 @@ export default function ThoughtsScreen({ navigation, route }) {
 
 
 
+  const loadCategoryBoards = useCallback(async () => {
+    const boards = await getAllCategoryBoards();
+    setCategoryBoards(boards);
+  }, []);
+
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
       loadDiaries();
       loadThoughts();
       loadPlans();
       loadHabitLogs();
+      loadCategoryBoards();
     });
     return unsubscribe;
   }, [
@@ -330,6 +185,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadThoughts,
     loadPlans,
     loadHabitLogs,
+    loadCategoryBoards,
   ]);
 
   // 当行动详情模态框打开时，加载该行动关联的实体
@@ -365,19 +221,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     if (!parentId) {
       const tree = await getThoughtTree();
       setTreeData(tree);
-    }
-
-    // 白板预览数据一并加载（避免单独 useEffect 导致二次异步）
-    if (pile?.id) {
-      const [children, grps] = await Promise.all([
-        getBoardChildren(pile.id),
-        getBoardGroups(pile.id),
-      ]);
-      setBoardCards(children);
-      setBoardGroups(grps);
-    } else {
-      setBoardCards([]);
-      setBoardGroups([]);
     }
   }, [route.params?.pile]);
   loadThoughtsRef.current = loadThoughts;
@@ -446,9 +289,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     });
   };
 
-  // STATUS_MAP, handleInputChange, pickImage, removeImage, handleAction,
-  // handleSaveFromDetail, handleDeleteFromDetail, startEditing, cancelEditing,
-  // confirmDelete → 已提取到 useThoughtInput hook
+
 
   const handleBatchDelete = () => {
     Alert.alert(
@@ -510,31 +351,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     }
   };
 
-  // toggleCategory, toggleItemSelection, confirmMentions
-  // → 已提取到 useThoughtInput hook
 
-  // handleSubmit → useSubmitHandler hook
-  const { handleSubmit } = useSubmitHandler({
-    thoughts,
-    inputText,
-    diaryTitle,
-    selectedImages,
-    pendingMentionIds,
-    currentLinkedNodes,
-    editingDiaryId,
-    currentTab: "thought",
-    creationDate,
-    parentId: route.params?.pile ? route.params.pile.id : null,
-    setThoughts,
-    setSelectedThought,
-    setDiaryTitle,
-    setInputText,
-    setSelectedImages,
-    setPendingMentionIds,
-    setEditingDiaryId,
-    setIsAddModalVisible,
-    loadThoughts,
-  });
 
   const handleAddVision = () => {
     Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
@@ -555,8 +372,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     });
   };
 
-  // handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail → usePlanNavigation hook
-  const { handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail } = usePlanNavigation({
+  const { handleMentionClick } = usePlanNavigation({
     navigation,
     plans,
     thoughts,
@@ -576,92 +392,9 @@ export default function ThoughtsScreen({ navigation, route }) {
     setInputText,
     setSelectedImages,
     setEditingDiaryId,
-    setModalBacklinks,
   });
 
-  const renderTree = (nodes, level = 0) => {
-    if (!nodes) return null;
-    return nodes.map((node) => (
-      <View key={node.id}>
-        <TouchableOpacity
-          style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
-          onPress={() => toggleCategory(node.id)}
-        >
-          <Text style={styles.categoryTitle}>{node.title}</Text>
-          <Ionicons
-            name={
-              expandedCategories.has(node.id)
-                ? "chevron-down"
-                : "chevron-forward"
-            }
-            size={16}
-            color={COLORS.secondaryText}
-          />
-        </TouchableOpacity>
 
-        {expandedCategories.has(node.id) && (
-          <View>
-            {node.items &&
-              node.items.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.itemRow,
-                    { paddingLeft: 30 + level * 15 },
-                    selectedMentionIds.has(item.id) && styles.itemRowSelected,
-                  ]}
-                  onPress={() => toggleItemSelection(item)}
-                >
-                  <View
-                    style={[
-                      styles.itemCheck,
-                      selectedMentionIds.has(item.id) &&
-                      styles.itemCheckSelected,
-                    ]}
-                  >
-                    {selectedMentionIds.has(item.id) && (
-                      <Ionicons name="checkmark" size={14} color="#FFF" />
-                    )}
-                  </View>
-                  {item.image && (
-                    <Image
-                      source={{ uri: item.image }}
-                      style={styles.itemThumb}
-                    />
-                  )}
-                  <Text style={styles.subCategoryTitle}>{item.title}</Text>
-                </TouchableOpacity>
-              ))}
-            {node.children && renderTree(node.children, level + 1)}
-          </View>
-        )}
-      </View>
-    ));
-  };
-
-  // Optimized Render Item
-  const renderDiaryItem = useCallback(
-    ({ item, index }) => {
-      return (
-        <DiaryItem
-          item={item}
-          index={index}
-          prevItem={diaries[index - 1]}
-          onEdit={startEditing}
-          onAction={handleAction}
-          onMentionClick={handleMentionClick}
-          onImagePress={setViewingImageUri}
-          expandedCardId={expandedCardId}
-          onExpand={(id) => setExpandedCardId(item.id)}
-          onCollapse={() => setExpandedCardId(null)}
-          onDelete={confirmDelete}
-          COLORS={COLORS}
-          SHADOW={SHADOW}
-        />
-      );
-    },
-    [diaries, expandedCardId, COLORS, SHADOW],
-  );
 
   // 堆内页面的入场动画计数器
   // 堆内页面：从 route.params 获取源堆位置
@@ -669,45 +402,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const pileSourcePosition = route.params?.pilePosition || null;
   let cardAnimCounter = 0;
 
-  // --- 卡片展开动画状态 ---
-  const [expandOverlay, setExpandOverlay] = useState({
-    visible: false,
-    rect: null,
-    item: null,
-    mode: 'expand',
-  });
 
-  const handleCardExpand = useCallback((item, layout) => {
-    setExpandOverlay({ visible: true, rect: layout, item, mode: 'expand' });
-  }, []);
-
-  const handleExpandEnd = useCallback(() => {
-    const item = expandOverlay.item;
-    if (!item) return;
-    // 展开完成 → 导航到 BioDetail（无过渡动画，由 CardExpandOverlay 代替）
-    navigation.navigate('BioDetail', {
-      bioItem: item,
-      noAnimation: true,
-      onSave: async (saved) => {
-        await handleSaveFromDetail(saved);
-      },
-      onDelete: handleDeleteFromDetail,
-    });
-  }, [expandOverlay.item, navigation, handleSaveFromDetail, handleDeleteFromDetail]);
-
-  const handleCollapseEnd = useCallback(() => {
-    setExpandOverlay({ visible: false, rect: null, item: null, mode: 'expand' });
-  }, []);
-
-  // 监听导航 focus 事件 — 从 BioDetail 返回时触发收缩
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      if (expandOverlay.visible && expandOverlay.mode === 'expand') {
-        setExpandOverlay(prev => ({ ...prev, mode: 'collapse' }));
-      }
-    });
-    return unsubscribe;
-  }, [navigation, expandOverlay.visible, expandOverlay.mode]);
 
   const renderThoughtOrPile = (item) => {
     const animIndex = isInsidePile ? cardAnimCounter++ : undefined;
@@ -725,7 +420,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         pileSourcePosition={pileSourcePosition}
         enterAnimIndex={animIndex}
         onBookOpen={handleBookOpen}
-        onCardExpand={handleCardExpand}
+
       />
     );
   };
@@ -750,6 +445,101 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   useEffect(() => { loadPileLinkedPlans(); }, [loadPileLinkedPlans]);
   const insets = useSafeAreaInsets();
+
+  // ─── 下拉抽屉 · 容器Tab过滤器 ───
+  const drawerPanel = usePullDownPanel();
+  const [activeDrawerTab, setActiveDrawerTab] = useState('__default__');
+  const [tabContentItems, setTabContentItems] = useState([]); // 非默认Tab时的子内容
+
+  // 构建容器列表（"默认" + 日记本 + 堆 + 册 + 白板）
+  const allContainers = useMemo(() => {
+    const result = [
+      { id: '__default__', title: '默认', tabType: '__default__', count: null },
+    ];
+
+    // 日记堆
+    const diary = thoughts.find(t => t.status === '__diary_pile__');
+    if (diary) {
+      result.push({
+        id: diary.id, title: '日记本', tabType: '__diary__',
+        count: diary.child_count ?? 0, countUnit: '篇',
+      });
+    }
+
+    // 堆和册（排除日记堆）
+    thoughts.filter(t => (t.type === 'pile' || t.type === 'book') && t.status !== '__diary_pile__').forEach(t => {
+      result.push({
+        id: t.id, title: t.title, tabType: t.type,
+        count: t.child_count ?? 0, countUnit: '项',
+      });
+    });
+
+    // 白板
+    thoughts.filter(t => t.type === 'board').forEach(t => {
+      result.push({
+        id: t.id, title: t.title, tabType: 'board',
+        count: t.child_count ?? 0, countUnit: '张卡片',
+        _raw: t, // 保留原始数据用于导航
+      });
+    });
+
+    return result;
+  }, [thoughts]);
+
+  // 构建仓库白板列表
+  const warehouseBoards = useMemo(() => {
+    return categoryBoards.map(cb => ({
+      id: cb.boardId,
+      title: cb.categoryTitle,
+      tabType: 'warehouse_board',
+      count: cb.itemCount,
+      countUnit: '张卡片',
+      _raw: { id: cb.boardId, title: cb.boardTitle, type: 'board' },
+      _categoryId: cb.categoryId,
+    }));
+  }, [categoryBoards]);
+
+  // 切换Tab时加载对应内容
+  const loadTabContent = useCallback(async (tabId) => {
+    if (tabId === '__default__') {
+      setTabContentItems([]);
+      return;
+    }
+    // 加载该堆/册/日记的子节点
+    const children = await getAllNodes(tabId);
+    setTabContentItems(children);
+  }, []);
+
+  // Tab点击回调
+  const handleDrawerTabPress = useCallback((container) => {
+    // 白板 → 跳转
+    if (container.tabType === 'board' || container.tabType === 'warehouse_board') {
+      drawerPanel.close();
+      navigation.navigate('Whiteboard', {
+        board: container._raw || container,
+        ...(container._categoryId ? { categoryId: container._categoryId } : {}),
+      });
+      return;
+    }
+    // 其他 → 切换过滤
+    setActiveDrawerTab(container.id);
+    loadTabContent(container.id);
+  }, [drawerPanel, navigation, loadTabContent]);
+
+  // 最终显示的内容
+  const displayItems = useMemo(() => {
+    if (isInsidePile) return thoughts; // 堆内页面不走Tab过滤
+
+    if (activeDrawerTab === '__default__') {
+      // 默认：只显示散装想法（排除堆/册/白板/日记堆）
+      return thoughts.filter(t =>
+        t.type === 'thought' && t.status !== '__diary_pile__'
+      );
+    }
+    // 非默认Tab → 显示loadTabContent加载的子内容
+    return tabContentItems;
+  }, [isInsidePile, thoughts, activeDrawerTab, tabContentItems]);
+
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent', paddingTop: insets.top }}>
@@ -779,21 +569,23 @@ export default function ThoughtsScreen({ navigation, route }) {
           contentContainerStyle={{ padding: 12, paddingTop: 4, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={true}
+          scrollEventThrottle={16}
+          {...(!isInsidePile ? {
+            onScroll: drawerPanel.onScroll,
+            onScrollEndDrag: drawerPanel.onScrollEndDrag,
+          } : {})}
         >
               <>
               {/* ====== Header（随内容滚动） ====== */}
               <View
-                style={[
-                  styles.headerTop,
-                  {
-                    alignItems: 'center',
-                    paddingBottom: 0,
-                    paddingHorizontal: 0,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    backgroundColor: 'transparent',
-                  },
-                ]}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingBottom: 0,
+                  paddingHorizontal: 0,
+                  backgroundColor: 'transparent',
+                }}
               >
                 {/* Header Title */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
@@ -920,6 +712,20 @@ export default function ThoughtsScreen({ navigation, route }) {
                 </View>
               </View>
 
+              {/* ====== 下拉抽屉 · 容器Tab过滤器 ====== */}
+              {!isInsidePile && (
+                <ThoughtsDrawerPanel
+                  panelAnim={drawerPanel.panelAnim}
+                  expandLevel={drawerPanel.expandLevel}
+                  onClose={drawerPanel.close}
+                  onToggleExpand={drawerPanel.toggleExpand}
+                  containers={allContainers}
+                  warehouseBoards={warehouseBoards}
+                  activeTab={activeDrawerTab}
+                  onTabPress={handleDrawerTabPress}
+                />
+              )}
+
               {/* 堆/册关联的项目/目标（独立行） */}
               {currentPile && pileLinkedPlans.length > 0 && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 4, gap: 6 }}>
@@ -992,7 +798,7 @@ export default function ThoughtsScreen({ navigation, route }) {
 
           {/* ── Masonry two-column layout ── */}
           {viewMode === 'card' && (() => {
-            const items = thoughts;
+            const items = displayItems;
             const leftCol = [];
             const rightCol = [];
             items.forEach((item, i) => {
@@ -1078,15 +884,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         mode={bookOverlay.mode}
       />
 
-      {/* 卡片展开动画 Overlay */}
-      <CardExpandOverlay
-        visible={expandOverlay.visible}
-        sourceRect={expandOverlay.rect}
-        item={expandOverlay.item}
-        mode={expandOverlay.mode}
-        onExpandEnd={handleExpandEnd}
-        onCollapseEnd={handleCollapseEnd}
-      />
+
     </View>
   );
 }

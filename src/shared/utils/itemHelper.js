@@ -38,11 +38,3 @@ export const calculateItemMetrics = (price, startDate, statusHistory = [], curre
     return { heldDays, dailyCost };
 };
 
-/**
- * Standardized status constants
- */
-export const ITEM_STATUS = {
-    IN_USE: '正在使用',
-    DUSTY: '冷落期',
-    FAREWELL: '告别'
-};

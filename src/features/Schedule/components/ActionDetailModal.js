@@ -1,14 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS, Pressable } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
 
-import { getSoulAttribute, SOUL_COLORS, CUSTOM_PALETTE_OPTIONS } from '@shared/theme/constants';
+import { getSoulAttribute } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
-import { updatePlanFrequency, updatePlanUnit, updatePlanThinking, syncMentionLinks, updateHabitItemUnit, getHabitLinkedItems, updatePlanSchedule, updatePlanParent, updatePlanColorType, updatePlanLocation, addColorLabel, deleteColorLabel } from '@shared/database';
+import { updatePlanFrequency, updatePlanUnit, updateHabitItemUnit, updatePlanSchedule, updatePlanParent, updatePlanLocation } from '@shared/database';
 import styles from './ActionDetailModal.styles';
 import useActionDetail from '../hooks/useActionDetail';
 
@@ -156,6 +156,17 @@ const ActionDetailModal = ({
                         </Text>
                         <Ionicons name="chevron-forward" size={12} color="#CCC" style={styles.breadcrumbChevron} />
                     </TouchableOpacity>
+
+                    {/* 根源路径：🎯 愿景 → 📂 项目 → 行动 */}
+                    {!isCreateMode && habit?._visionTitle && (
+                        <View style={styles.rootsPathRow}>
+                            <Text style={styles.rootsPathText} numberOfLines={1}>
+                                🎯 {habit._visionTitle}
+                                {displayParent ? ` → 📂 ${displayParent.title}` : ''}
+                                {` → ${localHabit?.title || habit?.title}`}
+                            </Text>
+                        </View>
+                    )}
 
                     {/* ── Single Continuous Detail Card ── */}
                     <View style={[styles.card, { marginTop: 10 }]}>

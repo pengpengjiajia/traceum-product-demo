@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { saveFocusSession, getTodayFocusStats } from '@shared/database';
+import { saveFocusSession } from '@shared/database';
 import { getSoulAttribute } from '@shared/theme/constants';
 import s from './FocusTimer.styles';
 import { WheelPicker } from './FocusWheelPicker';

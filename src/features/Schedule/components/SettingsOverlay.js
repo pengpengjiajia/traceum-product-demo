@@ -91,15 +91,7 @@ const SettingsOverlay = ({
                 )}
             </View>
 
-            {/* 浮动关闭按钮 — 底部 */}
-            {visible && (
-                <TouchableOpacity
-                    onPress={handleClose}
-                    style={[s.closeBtn, { bottom: insets.bottom + 12, right: 16 }]}
-                >
-                    <Ionicons name="chevron-down" size={18} color="#6B7280" />
-                </TouchableOpacity>
-            )}
+
         </Animated.View>
     );
 };

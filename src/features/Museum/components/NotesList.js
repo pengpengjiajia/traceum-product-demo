@@ -17,7 +17,7 @@ export default function NotesList({ combinedNotes, onEditNote }) {
         return (
             <View style={{ alignItems: 'center', paddingVertical: 30 }}>
                 <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>
-                    还没有记录，去写下关于它的故事吧~
+                    留白，也是一种记录
                 </Text>
             </View>
         );

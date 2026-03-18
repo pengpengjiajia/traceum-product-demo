@@ -149,7 +149,9 @@ export default function BioDetailScreen({ route, navigation }) {
                 onPress={() => setIsEditMode(true)}
                 style={styles.minHeight120}
               >
-                <Markdown style={markdownStyles}>{content}</Markdown>
+                <Markdown style={markdownStyles}>
+                  {(content || '').replace(/@([^\s@]+)/g, '[@$1](#mention)')}
+                </Markdown>
               </TouchableOpacity>
             )}
           </View>

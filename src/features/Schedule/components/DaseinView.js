@@ -1,20 +1,59 @@
 /**
  * DaseinView - 此在视图（自我觉知的镜子）
- * 
+ *
  * 布局哲学：首屏是感受而非信息。
  * 不展示零（零是沉默，沉默不需要被数字化）。
  * 当前行动聚焦放大，未来行动降级为淡灰。
- * 
+ *
  * 布局顺序：
  * 1. 日期头 + 迷你周历条
  * 2. 统计（条件渲染：有值才显示）
- * 3. 当下行动列表（当前行动放大）
+ * 3. 当下列表（当前行动放大）
  * 4. 时间河流（EMA 趋势线 + 灵魂色柱）
  * 5. 今日日记（情境感知提示语）
  * 6. 最近沉思
  * 7. 目标全景
- * 
+ *
  * 视觉风格：浅色毛玻璃（Light Glassmorphism）
+ *
+ * ═══════════════════════════════════════════
+ * 当下 · 操作逻辑
+ * ═══════════════════════════════════════════
+ *
+ * 【打卡流】
+ *   右滑 → 聚光灯展开（灵魂色 shadow glow）→ 显示分钟数
+ *   → 释放 → 打卡成功 + 保存专注时长
+ *   → 情绪选择器淡入（4 秒后自动消失）
+ *   → 聚光灯原地淡出（opacity → 0，非宽度缩回）
+ *
+ * 【打卡后状态】
+ *   标题划线(line-through) + 时间轴圆点变绿 + 时间指针继续显示
+ *   无 ✅ 图标（极简）
+ *
+ * 【取消打卡流】
+ *   长按已打卡行（400ms）→ 触感 → 聚光灯重新淡入（opacity → 1）
+ *   → 左滑超过 60px → 触感 → 释放 → 取消打卡
+ *   → 松开不滑 → 聚光灯再淡出，不取消
+ *
+ * 【已打卡行再拉动】
+ *   不触发 toggle（避免取消旧记录），直接追加 focus_session
+ *
+ * 【时间指针】
+ *   nowStr 每 60 秒自动刷新 → 指针实时移动
+ *   打卡后指针仍然显示（不因打卡消失）
+ *
+ * 【isPast 判断】
+ *   基于 end_time（或 start_time + planned_minutes），行动结束才算过去
+ *   当前行动不降低亮度
+ *
+ * 【存储映射】
+ *   打卡：habit_logs(INSERT) + focus_sessions(INSERT, mode='checkin')
+ *   情绪：habit_logs.mood(UPDATE)
+ *   取消：habit_logs(DELETE) + focus_sessions(DELETE WHERE mode='checkin')
+ *   再拉动：focus_sessions(INSERT 追加，不删旧)
+ *
+ * 【手势交互详见】→ useEnergySwipe.js
+ * ═══════════════════════════════════════════
  */
 
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -26,16 +65,19 @@ import styles, { tidalStyles, panoramaEntryStyles } from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { BlurView } from 'expo-blur';
+
 import GlassCard from '@shared/components/ui/GlassCard';
 import ProgressRing from '@shared/components/ui/ProgressRing';
 
-import { saveDiaryToThoughtsPile, updateHabitMood, saveFocusSession, getOrCreateGoalBoard } from '@shared/database';
+import { saveDiaryToThoughtsPile, saveFocusSession } from '@shared/database';
+import useEnergySwipe from '../hooks/useEnergySwipe';
 import TimeRiver from '@shared/components/charts/TimeRiver';
 import WhiteboardPreview from '@features/Thought/components/WhiteboardPreview';
-import { getSoulAttribute } from '@shared/theme/constants';
-import { calculateStreak } from '../utils/actionHelpers';
+
+
 import WeekStrip from './WeekStrip';
+import { getSoulAttribute } from '@shared/theme/constants';
+import DailyShape from '@shared/components/charts/DailyShape';
 import GraphOverlay from './GraphOverlay';
 import SettingsOverlay from './SettingsOverlay';
 import DurationPickerModal from './DurationPickerModal';
@@ -47,11 +89,6 @@ import Bounceable from '@shared/components/ui/Bounceable';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 import GlassAddButton from '@shared/components/ui/GlassAddButton';
-
-// =============================================
-// 性能优化：行动/目标/独立项 提升为 React.memo 组件
-// 避免 DaseinView 任意 state 变化时全部子项重渲染
-// =============================================
 
 const MOOD_OPTIONS = [
     { value: 1, emoji: '😣', label: '吃力' },
@@ -67,147 +104,16 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
     const duration = calcDuration(action.start_time, action.end_time);
     const tagLabel = action._contextText || '';
 
-    // ── Animated 驱动（零重渲染） ──
-    const fillWidth = useRef(new Animated.Value(0)).current;
-    const rowWidth = useRef(0);
-    const startX = useRef(0);
-    const wasDrag = useRef(false);
-    const lastTickMin = useRef(0);
-    const currentMinutes = useRef(0);
-
-    const [displayMinutes, setDisplayMinutes] = useState(0);
-    const [isDragging, setIsDragging] = useState(false);
-
-    const maxMinutes = useMemo(() => {
-        if (action.planned_minutes && action.planned_minutes > 0) return action.planned_minutes;
-        if (action.start_time && action.end_time) {
-            const [sh, sm] = action.start_time.split(':').map(Number);
-            const [eh, em] = action.end_time.split(':').map(Number);
-            const d = (eh * 60 + em) - (sh * 60 + sm);
-            if (d > 0) return d;
-        }
-        return 60;
-    }, [action.planned_minutes, action.start_time, action.end_time]);
-
-    // ── 情绪选择器 ──
-    const [showMoodPicker, setShowMoodPicker] = useState(false);
-    const moodFade = useRef(new Animated.Value(0)).current;
-    const moodTimer = useRef(null);
-    useEffect(() => () => { if (moodTimer.current) clearTimeout(moodTimer.current); }, []);
-
-    const handleMoodSelect = useCallback(async (mood) => {
-        if (moodTimer.current) clearTimeout(moodTimer.current);
-        const dateStr = selectedDate || new Date().toISOString().split('T')[0];
-        await updateHabitMood(action.id, dateStr, mood);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-    }, [action.id, selectedDate, moodFade]);
-
-    const THRESHOLD = 10;
-    const panHandlers = useMemo(() => ({
-        onStartShouldSetResponder: () => true,
-        onStartShouldSetResponderCapture: () => false,
-        onMoveShouldSetResponder: () => true,
-        onMoveShouldSetResponderCapture: (evt) => {
-            const dx = Math.abs(evt.nativeEvent.pageX - startX.current);
-            return dx > THRESHOLD;
-        },
-        onResponderGrant: (evt) => {
-            startX.current = evt.nativeEvent.pageX;
-            wasDrag.current = false;
-            lastTickMin.current = 0;
-            currentMinutes.current = 0;
-        },
-        onResponderMove: (evt) => {
-            const dx = evt.nativeEvent.pageX - startX.current;
-            if (Math.abs(dx) > THRESHOLD && rowWidth.current > 0) {
-                if (!wasDrag.current) {
-                    wasDrag.current = true;
-                    setIsDragging(true);
-                    onScrollLock?.(true);
-                }
-                if (dx > 0) {
-                    // 向右拖→填充能量
-                    const ratio = Math.min(1, dx / rowWidth.current);
-                    const mins = Math.max(1, Math.round(ratio * maxMinutes));
-                    fillWidth.setValue(ratio * rowWidth.current);
-                    currentMinutes.current = mins;
-                    currentRatio.current = ratio;
-                    const tick5 = Math.floor(mins / 5);
-                    if (tick5 !== lastTickMin.current) {
-                        lastTickMin.current = tick5;
-                        setDisplayMinutes(mins);
-                        Haptics.selectionAsync();
-                    }
-                } else if (checked) {
-                    // 已打卡向左拖→缩回（取消预览）
-                    const ratio = Math.max(0, 1 + dx / rowWidth.current);
-                    fillWidth.setValue(ratio * rowWidth.current);
-                    currentRatio.current = ratio;
-                    currentMinutes.current = 0; // 标记为取消模式
-                    if (ratio < 0.1 && lastTickMin.current !== -1) {
-                        lastTickMin.current = -1;
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    } else if (ratio >= 0.1 && lastTickMin.current === -1) {
-                        lastTickMin.current = 0;
-                    }
-                }
-            }
-        },
-        onResponderRelease: async () => {
-            onScrollLock?.(false);
-            if (wasDrag.current) {
-                // 已打卡，向左拖到底 → 取消打卡
-                if (checked && currentRatio.current < 0.1 && currentMinutes.current === 0) {
-                    fillWidth.setValue(0);
-                    setIsDragging(false);
-                    setDisplayMinutes(0);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                    if (onCancelCheckIn) await onCancelCheckIn(action, selectedDate);
-                    return;
-                }
-                if (currentMinutes.current > 0) {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    const mins = currentMinutes.current;
-                    setIsDragging(false);
-                    if (onEnergyFill) await onEnergyFill(action.id, mins);
-                    setShowMoodPicker(true);
-                    Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-                    moodTimer.current = setTimeout(() => {
-                        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-                    }, 4000);
-                    return;
-                }
-            }
-            fillWidth.setValue(checked ? rowWidth.current : 0);
-            setIsDragging(false);
-            setDisplayMinutes(0);
-            if (!wasDrag.current) onPress(action, 'habit');
-        },
-        onResponderTerminate: () => {
-            onScrollLock?.(false);
-            fillWidth.setValue(0);
-            setIsDragging(false);
-            setDisplayMinutes(0);
-        },
-    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock, onCancelCheckIn, checked, selectedDate]);
-
-    // 已打卡 → 填满
-    useEffect(() => {
-        if (checked && rowWidth.current > 0) fillWidth.setValue(rowWidth.current);
-    }, [checked]);
+    const {
+        fillWidth, fillOpacity, isDragging, displayMinutes,
+        showMoodPicker, moodFade, handleMoodSelect,
+        panHandlers, onRowLayout,
+    } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
 
     return (
         <View style={styles.actionRow}>
-            <View
-                onLayout={(e) => {
-                    rowWidth.current = e.nativeEvent.layout.width;
-                    if (checked) fillWidth.setValue(e.nativeEvent.layout.width);
-                }}
-                style={[styles.actionRowBounceable, { overflow: 'hidden' }]}
-                {...panHandlers}
-            >
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <View onLayout={onRowLayout} style={[styles.actionRowBounceable, { overflow: 'visible' }]} {...panHandlers}>
+                <View style={styles.rowCenter}>
                     <View style={styles.timeCol}>
                         {hasTime ? (
                             <>
@@ -229,30 +135,18 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
                             </View>
                         ) : null}
                     </View>
-
-                    {/* ★ 能量条填充层 — Animated.View */}
-                    <Animated.View style={{
-                        position: 'absolute', left: 0, top: 0, bottom: 0,
-                        width: fillWidth,
-                        backgroundColor: color + '30',
-                        borderRadius: 12, zIndex: 0,
-                    }} />
-
-                    {isDragging && (
-                        <View style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 3 }}>
-                            <Text style={{ fontSize: 16, fontWeight: '700', color, letterSpacing: -0.3 }}>{displayMinutes}m</Text>
+                    {/* ★ 能量条填充层 — 打破边界的舞台光 */}
+                    <Animated.View style={[
+                        styles.energyFillBase,
+                        { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
+                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 20, elevation: 8 },
+                    ]} />
+                    {isDragging && displayMinutes > 0 && (
+                        <View style={styles.minutesOverlay}>
+                            <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
                         </View>
                     )}
 
-                    {checked && !isDragging && (
-                        <TouchableOpacity
-                            onPress={() => onCancelCheckIn?.(action, selectedDate)}
-                            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                            style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 10 }}
-                        >
-                            <Ionicons name="checkmark-circle" size={20} color="#34C759" />
-                        </TouchableOpacity>
-                    )}
                 </View>
             </View>
             {showMoodPicker && (
@@ -268,178 +162,81 @@ const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, select
     );
 });
 
-
-
 // =============================================
 // TidalEnergyRow — 潮汐流行动行（时间轴 + 能量条）
-//
-// 性能关键：
-//   - Animated.Value 驱动填充宽度（setValue，零重渲染）
-//   - onScrollLock 锁定父 ScrollView（防止手势被抢）
-//   - ResponderCapture 优先级高于 ScrollView
+// 使用 useEnergySwipe Hook 消除与 ActionRow 的代码重复
 // =============================================
 const TidalEnergyRow = React.memo(({
-    action, isPast, showTimelineTop, showTimelineBottom,
+    action, isPast, isCurrent, showTimelineTop, showTimelineBottom,
     onPress, onEnergyFill, calcDuration, selectedDate, onScrollLock, onCancelCheckIn,
+    nowStr, diaryHintText, diaryPreview, onDiaryPress,
 }) => {
     const color = action._soul?.color || '#007AFF';
     const checked = action._isChecked;
-
-    // ── Animated 驱动（零重渲染） ──
-    const fillWidth = useRef(new Animated.Value(0)).current;
-    const minuteText = useRef(new Animated.Value(0)).current;  // 0=hidden, 1=visible
-    const rowWidth = useRef(0);
-    const startX = useRef(0);
-    const wasDrag = useRef(false);
-    const lastTickMin = useRef(0);
-    const currentMinutes = useRef(0);
-    const currentRatio = useRef(0);
-
-    // 分钟数文本（仅在 tick 时更新，最小化重渲染）
-    const [displayMinutes, setDisplayMinutes] = useState(0);
-    const [isDragging, setIsDragging] = useState(false);
-
-    const maxMinutes = useMemo(() => {
-        if (action.planned_minutes > 0) return action.planned_minutes;
-        if (action.start_time && action.end_time) {
-            const [sh, sm] = action.start_time.split(':').map(Number);
-            const [eh, em] = action.end_time.split(':').map(Number);
-            const d = (eh * 60 + em) - (sh * 60 + sm);
-            if (d > 0) return d;
-        }
-        return 60;
-    }, [action.planned_minutes, action.start_time, action.end_time]);
-
-    // 情绪选择器
-    const [showMoodPicker, setShowMoodPicker] = useState(false);
-    const moodFade = useRef(new Animated.Value(0)).current;
-    const moodTimer = useRef(null);
-    useEffect(() => () => { if (moodTimer.current) clearTimeout(moodTimer.current); }, []);
-
-    const handleMoodSelect = useCallback(async (mood) => {
-        if (moodTimer.current) clearTimeout(moodTimer.current);
-        const dateStr = selectedDate || new Date().toISOString().split('T')[0];
-        await updateHabitMood(action.id, dateStr, mood);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-    }, [action.id, selectedDate, moodFade]);
-
-    const THRESHOLD = 10;
-
-    const panHandlers = useMemo(() => ({
-        // ★ 关键：Capture 阶段就拦截水平手势，防止 ScrollView 抢走
-        onStartShouldSetResponder: () => true,
-        onStartShouldSetResponderCapture: () => false,
-        onMoveShouldSetResponder: () => true,
-        onMoveShouldSetResponderCapture: (evt, gestureState) => {
-            // 水平位移 > 垂直位移 → 我们要这个手势
-            const dx = Math.abs(evt.nativeEvent.pageX - startX.current);
-            return dx > THRESHOLD;
-        },
-        onResponderGrant: (evt) => {
-            startX.current = evt.nativeEvent.pageX;
-            wasDrag.current = false;
-            lastTickMin.current = 0;
-            currentMinutes.current = 0;
-            currentRatio.current = 0;
-        },
-        onResponderMove: (evt) => {
-            const dx = evt.nativeEvent.pageX - startX.current;
-            if (Math.abs(dx) > THRESHOLD && rowWidth.current > 0) {
-                if (!wasDrag.current) {
-                    wasDrag.current = true;
-                    setIsDragging(true);
-                    onScrollLock?.(true);
-                }
-                if (dx > 0) {
-                    // 向右拖→填充能量
-                    const ratio = Math.min(1, dx / rowWidth.current);
-                    const mins = Math.max(1, Math.round(ratio * maxMinutes));
-                    fillWidth.setValue(ratio * rowWidth.current);
-                    currentMinutes.current = mins;
-                    currentRatio.current = ratio;
-                    const tick5 = Math.floor(mins / 5);
-                    if (tick5 !== lastTickMin.current) {
-                        lastTickMin.current = tick5;
-                        setDisplayMinutes(mins);
-                        Haptics.selectionAsync();
-                    }
-                } else if (checked) {
-                    // 已打卡向左拖→缩回（取消预览）
-                    const ratio = Math.max(0, 1 + dx / rowWidth.current);
-                    fillWidth.setValue(ratio * rowWidth.current);
-                    currentRatio.current = ratio;
-                    currentMinutes.current = 0;
-                    if (ratio < 0.1 && lastTickMin.current !== -1) {
-                        lastTickMin.current = -1;
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    } else if (ratio >= 0.1 && lastTickMin.current === -1) {
-                        lastTickMin.current = 0;
-                    }
-                }
-            }
-        },
-        onResponderRelease: async () => {
-            onScrollLock?.(false);
-
-            if (wasDrag.current) {
-                // 已打卡，向左拖到底 → 取消打卡
-                if (checked && currentRatio.current < 0.1 && currentMinutes.current === 0) {
-                    fillWidth.setValue(0);
-                    setIsDragging(false);
-                    setDisplayMinutes(0);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                    if (onCancelCheckIn) await onCancelCheckIn(action, selectedDate);
-                    return;
-                }
-                if (currentMinutes.current > 0) {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    const mins = currentMinutes.current;
-                    setIsDragging(false);
-                    if (onEnergyFill) await onEnergyFill(action.id, mins);
-                    setShowMoodPicker(true);
-                    Animated.timing(moodFade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-                    moodTimer.current = setTimeout(() => {
-                        Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setShowMoodPicker(false));
-                    }, 4000);
-                    return;
-                }
-            }
-            fillWidth.setValue(checked ? rowWidth.current : 0);
-            setIsDragging(false);
-            setDisplayMinutes(0);
-            if (!wasDrag.current) onPress(action, 'habit');
-        },
-        onResponderTerminate: () => {
-            onScrollLock?.(false);
-            fillWidth.setValue(0);
-            setIsDragging(false);
-            setDisplayMinutes(0);
-        },
-    }), [action, maxMinutes, onPress, onEnergyFill, moodFade, fillWidth, onScrollLock, onCancelCheckIn, checked, selectedDate]);
-
     const duration = calcDuration(action.start_time, action.end_time);
 
-    // 已打卡 → 填满
-    useEffect(() => {
-        if (checked && rowWidth.current > 0) fillWidth.setValue(rowWidth.current);
-    }, [checked]);
+    const {
+        fillWidth, fillOpacity, isDragging, displayMinutes,
+        showMoodPicker, moodFade, handleMoodSelect,
+        panHandlers, onRowLayout,
+    } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
+
+    // ── 当前行动进度（用于定位"现在"标记线）──
+    const nowProgress = useMemo(() => {
+        if (!isCurrent || !nowStr || !action.start_time) return null;
+        const [sh, sm] = action.start_time.split(':').map(Number);
+        const [nh, nm] = nowStr.split(':').map(Number);
+        const startMins = sh * 60 + sm;
+        const nowMins = nh * 60 + nm;
+        const elapsed = nowMins - startMins;
+        let total = 0;
+        if (action.end_time) {
+            const [eh, em] = action.end_time.split(':').map(Number);
+            total = (eh * 60 + em) - startMins;
+        } else if (action.planned_minutes > 0) {
+            total = action.planned_minutes;
+        }
+        if (total <= 0) return 0.5;
+        return Math.min(Math.max(elapsed / total, 0.1), 0.95);
+    }, [isCurrent, nowStr, action.start_time, action.end_time, action.planned_minutes]);
 
     return (
-        <View style={{ opacity: isPast ? 0.45 : 1 }}>
+        <View style={(isPast && !isCurrent) ? styles.pastOpacity : undefined}>
             <View
-                style={[styles.actionRow, { position: 'relative', overflow: 'hidden' }]}
-                onLayout={(e) => {
-                    rowWidth.current = e.nativeEvent.layout.width;
-                    if (checked) fillWidth.setValue(e.nativeEvent.layout.width);
-                }}
+                style={[
+                    styles.actionRow,
+                    { position: 'relative', overflow: 'visible', borderRadius: 14 },
+                    // ┃ 投射层呼吸（§3.4 ❶）—— 当前行动微微发光，「这一刻你在这里」
+                    isCurrent && !checked && {
+                        backgroundColor: color + '08',
+                        shadowColor: color,
+                        shadowOffset: { width: 0, height: 0 },
+                        shadowOpacity: 0.12,
+                        shadowRadius: 12,
+                        elevation: 2,
+                    },
+                ]}
+                onLayout={onRowLayout}
                 {...panHandlers}
             >
                 {/* 时间轴线（左侧） */}
                 <View style={tidalStyles.timelineCol}>
-                    {showTimelineTop ? <View style={tidalStyles.timelineLineTop} /> : <View style={{ flex: 1 }} />}
-                    <View style={[tidalStyles.timelineDot, checked && { backgroundColor: '#34C759' }]} />
-                    {showTimelineBottom ? <View style={tidalStyles.timelineLineBottom} /> : <View style={{ flex: 1 }} />}
+                    {showTimelineTop ? <View style={tidalStyles.timelineLineTop} /> : <View style={styles.flexSpacer} />}
+                    {isCurrent && !checked ? (
+                        <View style={tidalStyles.nowDotGlowOuter}>
+                            <View style={tidalStyles.nowDotGlowInner} />
+                        </View>
+                    ) : (
+                        <View style={[tidalStyles.timelineDot, checked && {
+                            backgroundColor: '#34C759',
+                            shadowColor: '#34C759',
+                            shadowOffset: { width: 0, height: 0 },
+                            shadowOpacity: 0.5,
+                            shadowRadius: 6,
+                            elevation: 3,
+                        }]} />
+                    )}
+                    {showTimelineBottom ? <View style={tidalStyles.timelineLineBottom} /> : <View style={styles.flexSpacer} />}
                 </View>
 
                 {/* 时间文字 */}
@@ -457,36 +254,48 @@ const TidalEnergyRow = React.memo(({
                         {action.title}
                     </Text>
                     {action._contextText ? (
-                        <View style={[styles.tag, { borderColor: color + '60' }]}>
+                        <View style={[styles.tag, { borderColor: color + '30', backgroundColor: color + '12' }]}>
                             <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>{action._contextText}</Text>
                         </View>
                     ) : null}
                 </View>
 
-                {/* ★ 能量条填充层 — Animated.View 驱动，零重渲染 */}
-                <Animated.View style={{
-                    position: 'absolute', left: 0, top: 0, bottom: 0,
-                    width: fillWidth,
-                    backgroundColor: color + '30',
-                    borderRadius: 12, zIndex: 0,
-                }} />
+                {/* ★ 能量条填充层 — 打破边界的舞台光 */}
+                <Animated.View style={[
+                    styles.energyFillBase,
+                    { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
+                      shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 20, elevation: 8 },
+                ]} />
 
                 {/* 拖拽时显示分钟数 */}
-                {isDragging && (
-                    <View style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 3 }}>
-                        <Text style={{ fontSize: 16, fontWeight: '700', color, letterSpacing: -0.3 }}>{displayMinutes}m</Text>
+                {isDragging && displayMinutes > 0 && (
+                    <View style={styles.minutesOverlay}>
+                        <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
                     </View>
                 )}
 
-                {/* 已打卡 ✓ — 点击可取消 */}
-                {checked && !isDragging && (
-                    <TouchableOpacity
-                        onPress={() => onCancelCheckIn?.(action, selectedDate)}
-                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                        style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 10 }}
+
+                {/* ── 时钟指针：进度线 + 日记入口 ── */}
+                {isCurrent && !isDragging && nowProgress !== null && (
+                    <View
+                        style={[tidalStyles.nowOverlayRow, { top: `${Math.round(nowProgress * 100)}%`, zIndex: 10 }]}
+                        pointerEvents="box-none"
                     >
-                        <Ionicons name="checkmark-circle" size={20} color="#34C759" />
-                    </TouchableOpacity>
+                        <View style={tidalStyles.nowOverlayAnchor} />
+                        <View style={tidalStyles.nowOverlayLine} />
+                        <TouchableOpacity onPress={onDiaryPress} activeOpacity={0.7} style={tidalStyles.nowPill}>
+                            <Text style={tidalStyles.nowPillTime}>{nowStr}</Text>
+                            <View style={tidalStyles.nowPillDivider} />
+                            <Ionicons name="pencil-outline" size={10} color="#007AFF" />
+                            <Text
+                                style={diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint}
+                                numberOfLines={1}
+                            >
+                                {diaryPreview || diaryHintText}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={10} color="rgba(0,122,255,0.4)" />
+                        </TouchableOpacity>
+                    </View>
                 )}
             </View>
             {showMoodPicker && (
@@ -502,102 +311,6 @@ const TidalEnergyRow = React.memo(({
     );
 });
 
-const GoalCard = React.memo(({ goal, stats, color, onPress }) => {
-    const progress = stats.totalActions > 0 ? stats.checkedActions / stats.totalActions : 0;
-    const allDone = stats.totalActions > 0 && stats.checkedActions === stats.totalActions;
-    const pct = stats.totalActions > 0 ? Math.round(progress * 100) : null;
-
-    return (
-        <Bounceable
-            onPress={() => onPress(goal, 'goal')}
-            scaleTo={0.98}
-            contentStyle={styles.goalCard}
-        >
-            <View style={[styles.goalAccent, { backgroundColor: color }]} />
-            <View style={styles.goalRow}>
-                <View style={styles.progressWrap}>
-                    <ProgressRing
-                        size={44}
-                        strokeWidth={3.5}
-                        progress={progress}
-                        color={color}
-                    />
-                    <View style={styles.progressCenter}>
-                        {pct !== null ? (
-                            <Text style={[styles.progressNum, { color: allDone ? '#34C759' : color }]}>
-                                {pct}%
-                            </Text>
-                        ) : (
-                            <Ionicons name="compass" size={14} color={color} />
-                        )}
-                    </View>
-                </View>
-                <View style={styles.goalInfo}>
-                    <Text style={styles.goalTitle} numberOfLines={1}>{goal.title}</Text>
-                    <View style={styles.goalMetaRow}>
-                        {stats.projects > 0 && (
-                            <View style={styles.goalChip}>
-                                <Ionicons name="folder-outline" size={10} color="#8E8E93" />
-                                <Text style={styles.goalChipText}>{stats.projects} 项目</Text>
-                            </View>
-                        )}
-                        {stats.totalActions > 0 && (
-                            <View style={styles.goalChip}>
-                                <Ionicons name="checkbox-outline" size={10} color={allDone ? '#34C759' : '#8E8E93'} />
-                                <Text style={[styles.goalChipText, allDone && { color: '#34C759' }]}>
-                                    {stats.checkedActions}/{stats.totalActions}
-                                </Text>
-                            </View>
-                        )}
-                        {stats.projects === 0 && stats.totalActions === 0 && (
-                            <Text style={styles.goalMeta}>点击查看详情</Text>
-                        )}
-                    </View>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
-            </View>
-        </Bounceable>
-    );
-});
-
-const StandaloneRow = React.memo(({ habit, checked, streak, onPress }) => {
-    const soul = getSoulAttribute(habit.color_type);
-    const color = soul?.color || '#007AFF';
-
-    return (
-        <Bounceable
-            onPress={() => onPress(habit, 'habit')}
-            scaleTo={0.97}
-            contentStyle={styles.standaloneRow}
-        >
-            <View style={[styles.saIconWrap, { backgroundColor: color + '14' }]}>
-                {checked ? (
-                    <Ionicons name="checkmark-circle" size={16} color="#34C759" />
-                ) : (
-                    <Ionicons name="radio-button-off" size={16} color={color} />
-                )}
-            </View>
-            <View style={styles.saBodyWrap}>
-                <Text style={[styles.standaloneTitle, checked && styles.titleDone]} numberOfLines={1}>
-                    {habit.title}
-                </Text>
-                {(streak > 0 || habit.start_time) && (
-                    <View style={styles.saMetaRow}>
-                        {habit.start_time && (
-                            <Text style={styles.saSubtext}>
-                                {habit.start_time}{habit.end_time ? `-${habit.end_time}` : ''}
-                            </Text>
-                        )}
-                        {streak > 0 && (
-                            <Text style={styles.streakBadge}>🔥{streak}天</Text>
-                        )}
-                    </View>
-                )}
-            </View>
-            <Ionicons name="chevron-forward" size={14} color="#D1D1D6" />
-        </Bounceable>
-    );
-});
 
 // ── 规划全景卡片（React.memo 避免无用重渲染）──
 const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, nextAction, progress, progressPercent, boardCards, goalBoard, onPress, onBoardPress, panoramaEntryStyles, styles }) => (
@@ -672,7 +385,7 @@ const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, 
                 }}
             >
                 <Ionicons name="easel-outline" size={20} color="#C7C7CC" />
-                <Text style={{ fontSize: 11, color: '#C7C7CC', marginTop: 4 }}>点击开始规划</Text>
+                <Text style={styles.panoramaEmptyText}>点击开始规划</Text>
             </Bounceable>
         )}
     </Bounceable>
@@ -768,6 +481,19 @@ const DaseinView = ({
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
     const [scrollEnabled, setScrollEnabled] = useState(true);
 
+    // ── 每分钟更新的时间字符串（驱动时间指针移动）──
+    const [nowStr, setNowStr] = useState(() => {
+        const n = new Date();
+        return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`;
+    });
+    useEffect(() => {
+        const timer = setInterval(() => {
+            const n = new Date();
+            setNowStr(`${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`);
+        }, 60000);
+        return () => clearInterval(timer);
+    }, []);
+
     // ── 灵犀：数据到达时，3 秒雾气凝结 ──
     useEffect(() => {
         if (lingxiText) {
@@ -822,6 +548,97 @@ const DaseinView = ({
         [linkedThoughts]
     );
 
+    // ---- 晨曦语句：让首屏开口说话 ----
+    const dawnSentence = useMemo(() => {
+        const hour = new Date().getHours();
+
+        // 昨天的日期
+        const yesterdayD = new Date(todayStr + 'T00:00:00');
+        yesterdayD.setDate(yesterdayD.getDate() - 1);
+        const yesterdayStr = yesterdayD.toISOString().slice(0, 10);
+
+        // 从 streamDailyData 提取昨天/今天的数据
+        const yesterdayStream = streamDailyData.filter(r => r.date === yesterdayStr);
+        const yesterdaySorted = [...yesterdayStream].sort((a, b) => b.minutes - a.minutes);
+        const totalYesterday = yesterdaySorted.reduce((s, r) => s + r.minutes, 0);
+        const todayStream = streamDailyData.filter(r => r.date === todayStr);
+        const todayColorCount = new Set(todayStream.map(r => r.colorType)).size;
+
+        const colorLabel = (ct) => getSoulAttribute(ct)?.label || ct;
+        const fmtMin = (m) => {
+            if (m >= 60) {
+                const h = Math.floor(m / 60);
+                const r = Math.round(m % 60);
+                return r > 0 ? `${h}h${r}m` : `${h}h`;
+            }
+            return `${Math.round(m)}m`;
+        };
+
+        // 早晨（6-12）：聚焦昨天
+        if (hour >= 6 && hour < 12) {
+            // 周日早晨特别版：周回顾
+            const todayDate = new Date(todayStr + 'T00:00:00');
+            if (todayDate.getDay() === 0) {
+                // 计算本周数据（过去 7 天）
+                const weekStart = new Date(todayDate);
+                weekStart.setDate(weekStart.getDate() - 6);
+                const weekStartStr = weekStart.toISOString().slice(0, 10);
+                const weekStream = streamDailyData.filter(r => r.date >= weekStartStr && r.date <= todayStr);
+                const weekTotal = weekStream.reduce((s, r) => s + r.minutes, 0);
+                const weekColors = new Set(weekStream.map(r => r.colorType)).size;
+                if (weekTotal > 0) {
+                    return `这一周，河流流过了 ${weekColors} 种颜色，共 ${fmtMin(weekTotal)}。`;
+                }
+                return '这一周很安静。安静的周也是完整的周。';
+            }
+
+            if (yesterdaySorted.length >= 2 && totalYesterday > 0) {
+                const top2 = yesterdaySorted.slice(0, 2);
+                return `昨天，你在${top2.map(r => colorLabel(r.colorType)).join('和')}中度过了最浓的 ${fmtMin(totalYesterday)}。`;
+            }
+            if (yesterdaySorted.length === 1 && totalYesterday > 0) {
+                return `昨天，${colorLabel(yesterdaySorted[0].colorType)}陪了你 ${fmtMin(totalYesterday)}。`;
+            }
+            return '新的一天。空白也是一种形状。';
+        }
+
+        // 下午（12-18）：聚焦今天进度
+        if (hour >= 12 && hour < 18) {
+            const total = selectedActions.length;
+            if (total > 0 && checkedCount > 0) {
+                return `今天已经 ${checkedCount}/${total}。河流在流动。`;
+            }
+            if (total > 0) {
+                return `今天有 ${total} 件事。不急，它们在那里。`;
+            }
+            return '下午好。今天很安静。';
+        }
+
+        // 黄昏（20-24）：峰值回顾（§3.4 ❹ Kahneman 峰终定律）
+        if (hour >= 20) {
+            // 找今天 mood 最高的行动
+            const todayActions = selectedActions.filter(a => isCheckedToday(a.id));
+            if (todayActions.length > 0) {
+                const moods = ['', '😣', '😐', '😊', '🔥'];
+                // 优先找有 mood 记录的
+                const withMood = todayActions.filter(a => a._lastMood && a._lastMood > 0);
+                if (withMood.length > 0) {
+                    const peak = withMood.sort((a, b) => (b._lastMood || 0) - (a._lastMood || 0))[0];
+                    return `今天最浓的时刻：${peak.title} · ${moods[peak._lastMood] || ''}`;
+                }
+            }
+        }
+
+        // 晚上（18-24, 0-6）：聚焦河流
+        if (todayColorCount >= 2) {
+            return `今天的河流，流过了 ${todayColorCount} 种颜色。`;
+        }
+        if (checkedCount > 0) {
+            return `今天做了 ${checkedCount} 件事。今天的形状，正在慢慢长出来。`;
+        }
+        return '今天很安静。安静也是一种形状。';
+    }, [streamDailyData, selectedActions, checkedCount, todayStr, isCheckedToday]);
+
     // ---- 愿景连接：汇总今日行动通向哪些愿景 ----
     const visionSummary = useMemo(() => {
         const map = {};
@@ -871,7 +688,7 @@ const DaseinView = ({
         });
     }, [allTabsMemo, goalBoardsMap]);
 
-    // (heatmapData removed — using EnergyArc which calculates its own dates based on allCheckInLogs)
+
 
     // ---- Tab Bar 可见性控制 ----
     const tabBarVis = useTabBarVisibility();
@@ -964,15 +781,55 @@ const DaseinView = ({
     // ── 能量条：拖拽释放时直接保存 FocusSession + 打卡 ──
     const handleEnergyFill = useCallback(async (actionId, minutes) => {
         const dateStr = selectedDate || new Date().toISOString().split('T')[0];
-        // 1. 先确保打卡状态
-        const result = await onCheckIn(actionId, dateStr);
-        // 2. 保存专注时长
-        const planId = result?.planId || actionId;
-        await saveFocusSession(planId, minutes * 60, null, 'checkin', null, dateStr);
-        // 3. 刷新统计
+        // 如果尚未打卡 → 先打卡；已打卡则跳过 toggle（避免取消旧记录）
+        const isAlreadyChecked = habitLogs[actionId]?.has(dateStr);
+        if (!isAlreadyChecked) {
+            await onCheckIn(actionId, dateStr);
+        }
+        // 追加保存专注时长
+        await saveFocusSession(actionId, minutes * 60, null, 'checkin', null, dateStr);
         loadFocusStats();
         loadFocusHistory();
-    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory]);
+    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory, habitLogs]);
+
+    // ── 日记入口：统一导航回调 ──
+    const handleDiaryPress = useCallback(() => {
+        const bioItem = todayDiary ? {
+            id: todayDiary.id,
+            title: todayDiary.title || `${selectedDate} 日记`,
+            content: todayDiary.content || '',
+            date: todayDiary.date,
+            images: typeof todayDiary.images === 'string' ? JSON.parse(todayDiary.images || '[]') : (todayDiary.images || []),
+        } : {
+            title: `${dateHeader.month}${dateHeader.day}日 日记`,
+            content: '',
+            date: selectedDate,
+            images: [],
+        };
+        navigation?.navigate('BioDetail', {
+            bioItem,
+            onSave: async (savedItem) => {
+                await saveDiaryToThoughtsPile(savedItem);
+                loadSelectedDiary();
+                onRefresh?.();
+            },
+        });
+    }, [todayDiary, selectedDate, dateHeader, navigation, loadSelectedDiary, onRefresh]);
+
+    // ── 日记提示语（呼吸式，§3.4 ❸ 邀请层）──
+    const diaryHintText = useMemo(() => {
+        const hour = new Date().getHours();
+        // 沉默的一天（无打卡）→ 开放的邀请，没有预设
+        if (checkedCount === 0 && focusMinutes === 0) return '今天从什么开始';
+        // 深度沉浸后 → 不问做了什么，问下面还有什么
+        if (focusMinutes >= 180) return '沉浸之后，浮现了什么';
+        // 晚间 → 轻柔的回顾邀请
+        if (hour >= 20) return '今天，有什么想留下的';
+        // 做了很多 → 从行动中邀请涌现
+        if (checkedCount >= 3) return '做了这么多，有什么浮上来';
+        // 默认
+        return '记录此刻';
+    }, [checkedCount, focusMinutes]);
 
     const handleDurationClose = useCallback(() => {
         setDurationPickerVisible(false);
@@ -1001,36 +858,7 @@ const DaseinView = ({
         />
     ), [onOpenPlanDetail, handleCheckIn, handleEnergyFill, calcDuration, selectedDate, handleScrollLock, handleCancelCheckIn]);
 
-    // =============================================
-    // 渲染：想法行
-    // =============================================
-    // (renderThought removed — replaced by inline rendering in 涌现 section)
 
-    // =============================================
-    // 渲染：目标卡片（来自 HierarchyView，带进度环 + 详情）
-    // =============================================
-    const renderGoal = useCallback((goal) => (
-        <GoalCard
-            key={goal.id}
-            goal={goal}
-            stats={getGoalStats(goal.id)}
-            color={goalColorMap[goal.id] || '#007AFF'}
-            onPress={onOpenPlanDetail}
-        />
-    ), [getGoalStats, goalColorMap, onOpenPlanDetail]);
-
-    // =============================================
-    // 渲染：独立行动行（来自 HierarchyView）
-    // =============================================
-    const renderStandaloneAction = useCallback((habit) => (
-        <StandaloneRow
-            key={habit.id}
-            habit={habit}
-            checked={isCheckedToday(habit.id)}
-            streak={calculateStreak(habit.id, habitLogs)}
-            onPress={onOpenPlanDetail}
-        />
-    ), [isCheckedToday, habitLogs, onOpenPlanDetail]);
 
     // =============================================
     // 主渲染
@@ -1196,52 +1024,39 @@ const DaseinView = ({
                             {new Date(selectedDate).toLocaleString('en-US', { month: 'short' })}
                         </Text>
                     </View>
-                    <GlassAddButton onPress={onAdd} size={32} />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <GlassAddButton onPress={onSwitchToAction} size={32} icon="calendar-outline" />
+                        <GlassAddButton onPress={onAdd} size={32} />
+                    </View>
+                </View>
+
+                {/* ====== 晨曦区域（一日之形 + 语句） ====== */}
+                <View style={styles.dawnRow}>
+                    <DailyShape actions={selectedActions} size={40} />
+                    {dawnSentence ? (
+                        <Text style={styles.dawnSentence} numberOfLines={2}>{dawnSentence}</Text>
+                    ) : null}
                 </View>
 
                 {/* ====== 周历条 ====== */}
                 <WeekStrip selectedDate={selectedDate} onSelectDate={setSelectedDate} weekOffset={weekOffset} onWeekChange={setWeekOffset} onScrollLock={(locked) => setScrollEnabled(!locked)} />
 
-                {/* ====== 统计（镜子模式：有值才显示，零=沉默） ====== */}
-                {(focusMinutes > 0 || checkedCount > 0 || thoughtCount > 0) && (
-                    <GlassCard style={styles.statsCardWrap}>
-                        <View style={styles.statsCardInner}>
-                            {focusMinutes > 0 && (
-                                <Bounceable onPress={handleStartFocus} scaleTo={0.94} style={styles.statColItem}>
-                                    <View style={styles.statColIconRow}>
-                                        <Ionicons name="timer-outline" size={13} color="#007AFF" />
-                                        <Text style={styles.statColLabel}>专注</Text>
-                                    </View>
-                                    <Text style={styles.statColVal}>{focusDisplay}</Text>
-                                </Bounceable>
-                            )}
-
-                            {focusMinutes > 0 && checkedCount > 0 && <View style={styles.statColDivider} />}
-
-                            {checkedCount > 0 && (
-                                <Bounceable onPress={() => onSwitchToAction?.()} scaleTo={0.94} style={styles.statColItem}>
-                                    <View style={styles.statColIconRow}>
-                                        <Ionicons name="checkmark-done-outline" size={13} color="#22C55E" />
-                                        <Text style={styles.statColLabel}>行动</Text>
-                                    </View>
-                                    <Text style={styles.statColVal}>{checkedCount}</Text>
-                                </Bounceable>
-                            )}
-
-                            {(focusMinutes > 0 || checkedCount > 0) && thoughtCount > 0 && <View style={styles.statColDivider} />}
-
-                            {thoughtCount > 0 && (
-                                <Bounceable onPress={() => { }} scaleTo={0.94} style={styles.statColItem}>
-                                    <View style={styles.statColIconRow}>
-                                        <Ionicons name="bulb-outline" size={13} color="#F59E0B" />
-                                        <Text style={styles.statColLabel}>想法</Text>
-                                    </View>
-                                    <Text style={styles.statColVal}>{thoughtCount}</Text>
-                                </Bounceable>
-                            )}
-                        </View>
-                    </GlassCard>
-                )}
+                {/* ====== 时间河流（全宽） ====== */}
+                <TimeRiver
+                    streamData={streamDailyData}
+                    focusDailyData={focusDailyData}
+                    moodDailyData={moodDailyData}
+                    lifeTextureData={lifeTextureData}
+                    compact
+                    days={14}
+                    height={90}
+                    onDayPress={(dateStr) => setSelectedDate(dateStr)}
+                    onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
+                    onStatPress={(type) => {
+                        if (type === 'focus') handleStartFocus();
+                        else if (type === 'action') onSwitchToAction?.();
+                    }}
+                />
 
                 {/* ====== 灵犠 — 沉默的模式发现 ====== */}
                 {lingxiText && lingxiVisible && (
@@ -1249,7 +1064,7 @@ const DaseinView = ({
                         style={{
                             opacity: lingxiFade,
                             paddingHorizontal: 20,
-                            paddingVertical: 6,
+                            paddingVertical: 4,
                         }}
                     >
                         <TouchableOpacity
@@ -1261,41 +1076,38 @@ const DaseinView = ({
                                 }).start(() => setLingxiVisible(false));
                             }}
                         >
-                            <Text style={{
-                                fontSize: 13,
-                                color: '#8E8E93',
-                                fontStyle: 'italic',
-                                lineHeight: 20,
-                                textAlign: 'center',
-                            }}>
+                            <Text
+                                numberOfLines={2}
+                                style={{
+                                    fontSize: 11,
+                                    color: '#AEAEB2',
+                                    fontStyle: 'italic',
+                                    lineHeight: 16,
+                                    textAlign: 'center',
+                                }}
+                            >
                                 {lingxiText.text}
                             </Text>
                         </TouchableOpacity>
                     </Animated.View>
                 )}
 
-                {/* ====== 时间河流 — 无边框，直接流过屏幕 ====== */}
-                <View style={{ marginTop: 4, marginBottom: 8 }}>
-                    <TimeRiver
-                        streamData={streamDailyData}
-                        focusDailyData={focusDailyData}
-                        moodDailyData={moodDailyData}
-                        lifeTextureData={lifeTextureData}
-                        days={30}
-                        height={140}
-                        onDayPress={(dateStr) => setSelectedDate(dateStr)}
-                        onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
-                    />
-                </View>
-
-                {/* ====== 强化的 Section Header: 当下行动 ====== */}
+                {/* ====== 强化的 Section Header: 当下 ====== */}
                 <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionTitle}>当下行动</Text>
-                    <View style={styles.sectionActionRow}>
-                        <Bounceable onPress={onAdd} scaleTo={0.88} style={styles.sectionBtn}>
-                            <Ionicons name="add" size={18} color="#111111" />
-                        </Bounceable>
-                    </View>
+                    <Text style={styles.sectionTitle}>当下</Text>
+                    <TouchableOpacity
+                        onPress={handleStartFocus}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        activeOpacity={0.5}
+                        style={{
+                            width: 34, height: 34, borderRadius: 17,
+                            borderWidth: 1.5,
+                            borderColor: 'rgba(0,0,0,0.08)',
+                            justifyContent: 'center', alignItems: 'center',
+                        }}
+                    >
+                        <Ionicons name="hourglass-outline" size={17} color="#9CA3AF" />
+                    </TouchableOpacity>
                 </View>
 
                 {/* ====== 潮汐流 (Tidal Flow) ====== */}
@@ -1306,42 +1118,45 @@ const DaseinView = ({
                             const timed = timedActions;
                             const untimed = untimedActions;
 
-                            // Current time string "HH:mm"
-                            const now = new Date();
-                            const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                            // Current time string "HH:mm" — 使用 state 中每分钟更新的 nowStr
                             const isToday = selectedDate === todayStr;
 
-                            // Determine where the "now" marker goes
-                            let nowInsertIdx = -1;
+                            // Determine current action index (the action whose time range includes "now")
+                            let currentIdx = -1;
                             if (isToday && timed.length > 0) {
-                                nowInsertIdx = timed.findIndex(a => a.start_time > nowStr);
-                                if (nowInsertIdx === -1) nowInsertIdx = timed.length; // all past
+                                // Find the last action that started before or at now
+                                for (let i = timed.length - 1; i >= 0; i--) {
+                                    if (timed[i].start_time <= nowStr) {
+                                        currentIdx = i;
+                                        break;
+                                    }
+                                }
                             }
 
                             const timedElements = [];
 
                             timed.forEach((a, i) => {
-                                // Insert "now" marker before this action if needed
-                                if (isToday && nowInsertIdx === i) {
-                                    timedElements.push(
-                                        <View key="__now__" style={tidalStyles.nowRow}>
-                                            <View style={tidalStyles.nowDotOuter}>
-                                                <View style={tidalStyles.nowDotInner} />
-                                            </View>
-                                            <View style={tidalStyles.nowLine} />
-                                            <Text style={tidalStyles.nowLabel}>{nowStr} 现在</Text>
-                                        </View>
-                                    );
-                                }
-
-                                const isPast = isToday && a.start_time < nowStr;
-                                const showTop = i > 0 || (isToday && nowInsertIdx === 0);
-                                const showBottom = i < timed.length - 1 || (isToday && nowInsertIdx === timed.length);
+                                // isPast: 基于 end_time 判断（行动结束才算过去）
+                                const isPast = isToday && (() => {
+                                    if (a.end_time) return a.end_time <= nowStr;
+                                    if (a.planned_minutes > 0 && a.start_time) {
+                                        const [sh, sm] = a.start_time.split(':').map(Number);
+                                        const endMins = sh * 60 + sm + a.planned_minutes;
+                                        const [nh, nm] = nowStr.split(':').map(Number);
+                                        return endMins <= nh * 60 + nm;
+                                    }
+                                    return a.start_time < nowStr && i !== currentIdx;
+                                })();
+                                const isCurrent = isToday && i === currentIdx;
+                                const showTop = i > 0;
+                                const showBottom = i < timed.length - 1;
+                                const diaryPreview = isCurrent ? todayDiary?.content?.replace(/<[^>]*>/g, '').trim().substring(0, 30) : undefined;
                                 timedElements.push(
                                     <TidalEnergyRow
                                         key={a.id}
                                         action={a}
                                         isPast={isPast}
+                                        isCurrent={isCurrent}
                                         showTimelineTop={showTop}
                                         showTimelineBottom={showBottom}
                                         onPress={onOpenPlanDetail}
@@ -1350,27 +1165,56 @@ const DaseinView = ({
                                         selectedDate={selectedDate}
                                         onScrollLock={handleScrollLock}
                                         onCancelCheckIn={handleCancelCheckIn}
+                                        nowStr={isCurrent ? nowStr : undefined}
+                                        diaryHintText={isCurrent ? diaryHintText : undefined}
+                                        diaryPreview={diaryPreview}
+                                        onDiaryPress={isCurrent ? handleDiaryPress : undefined}
                                     />
                                 );
                             });
 
-                            // "Now" marker at the very end (all actions are past)
-                            if (isToday && nowInsertIdx === timed.length && timed.length > 0) {
-                                timedElements.push(
-                                    <View key="__now__" style={tidalStyles.nowRow}>
-                                        <View style={tidalStyles.nowDotOuter}>
-                                            <View style={tidalStyles.nowDotInner} />
-                                        </View>
-                                        <View style={tidalStyles.nowLine} />
-                                        <Text style={tidalStyles.nowLabel}>{nowStr} 现在</Text>
-                                    </View>
-                                );
-                            }
+                            // 今日无定时行动时，显示日记入口
+                            const showStandaloneDiary = isToday && currentIdx === -1;
 
                             return (
                                 <>
                                     {/* 有时间的行动（潮汐流） */}
                                     {timedElements}
+
+                                    {/* 今日无定时行动 or 全是未来行动时，独立显示日记入口 */}
+                                    {showStandaloneDiary && (() => {
+                                        const diaryPreview = todayDiary?.content?.replace(/<[^>]*>/g, '').trim().substring(0, 40);
+                                        return (
+                                            <View style={tidalStyles.diaryTimelineRow}>
+                                                <View style={tidalStyles.timelineCol}>
+                                                    <View style={{ flex: 1 }} />
+                                                    <View style={tidalStyles.nowDotGlowOuter}>
+                                                        <View style={tidalStyles.nowDotGlowInner} />
+                                                    </View>
+                                                    <View style={timed.length > 0 || untimed.length > 0 ? tidalStyles.timelineLineBottom : { flex: 1 }} />
+                                                </View>
+                                                
+                                                <View style={tidalStyles.diaryStandaloneRow}>
+                                                    <TouchableOpacity 
+                                                        onPress={handleDiaryPress} 
+                                                        activeOpacity={0.7}
+                                                        style={tidalStyles.nowPill}
+                                                    >
+                                                        <Text style={tidalStyles.nowPillTime}>{nowStr}</Text>
+                                                        <View style={tidalStyles.nowPillDivider} />
+                                                        <Ionicons name="pencil-outline" size={10} color="#007AFF" />
+                                                        <Text
+                                                            style={diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {diaryPreview || diaryHintText}
+                                                        </Text>
+                                                        <Ionicons name="chevron-forward" size={10} color="rgba(0,122,255,0.4)" />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            </View>
+                                        );
+                                    })()}
 
                                     {/* 无时间行动（随时可做） */}
                                     {untimed.length > 0 && (
@@ -1393,60 +1237,27 @@ const DaseinView = ({
                                     <Ionicons name="planet-outline" size={32} color="#A1A1AA" />
                                 </View>
                                 <Text style={styles.emptyTitle}>今日无事，好好休息</Text>
-                                <Text style={styles.emptySubtitle}>搭起第一个场域，把复杂的生活分门别类</Text>
+                                <Text style={styles.emptySubtitle}>从一件小事开始。一棵树也是从一颗种子长出来的。</Text>
                                 <Bounceable onPress={onAdd} scaleTo={0.95} style={styles.emptyCtaBtn}>
                                     <Text style={styles.emptyCtaText}>+ 安排行动</Text>
                                 </Bounceable>
+                                {/* 空状态也显示日记入口 */}
+                                {isSelectedToday && (
+                                    <TouchableOpacity
+                                        onPress={handleDiaryPress}
+                                        activeOpacity={0.6}
+                                        style={tidalStyles.emptyDiaryRow}
+                                    >
+                                        <Ionicons name="pencil-outline" size={13} color="#007AFF" />
+                                        <Text style={tidalStyles.nowDiaryHint}>{diaryHintText}</Text>
+                                        <Ionicons name="chevron-forward" size={12} color="#007AFF" />
+                                    </TouchableOpacity>
+                                )}
                             </View>
                         )}
                     </View>
                 </View>
 
-                {/* ====== 今日日记 ====== */}
-                <GlassCard style={styles.glassCardFlex}>
-                    <Bounceable
-                        onPress={() => {
-                            const bioItem = todayDiary ? {
-                                id: todayDiary.id,
-                                title: todayDiary.title || `${selectedDate} 日记`,
-                                content: todayDiary.content || '',
-                                date: todayDiary.date,
-                                images: typeof todayDiary.images === 'string' ? JSON.parse(todayDiary.images || '[]') : (todayDiary.images || []),
-                            } : {
-                                title: `${dateHeader.month}${dateHeader.day}日 日记`,
-                                content: '',
-                                date: selectedDate,
-                                images: [],
-                            };
-                            navigation?.navigate('BioDetail', {
-                                bioItem,
-                                onSave: async (savedItem) => {
-                                    await saveDiaryToThoughtsPile(savedItem);
-                                    loadSelectedDiary();
-                                    onRefresh?.();
-                                },
-                            });
-                        }}
-                        scaleTo={0.97}
-                        style={styles.cardBounceableFlex}
-                    >
-                        <View style={styles.cardHeaderRow}>
-                            <Ionicons name="book" size={13} color="#34C759" style={styles.cardIconMr4} />
-                            <Text style={styles.cardHeaderLabel}>{isSelectedToday ? '今日日记' : `${dateHeader.month}${dateHeader.day}日`}</Text>
-                        </View>
-                        <Text style={styles.diaryPreviewText} numberOfLines={3}>
-                            {todayDiary?.content
-                                ? todayDiary.content.replace(/<[^>]*>/g, '').substring(0, 60)
-                                : isSelectedToday
-                                    ? (checkedCount > 0
-                                        ? '是什么让今天有光？'
-                                        : new Date().getHours() < 14
-                                            ? '今天从什么开始？'
-                                            : '今天经历了什么')
-                                    : `记录${dateHeader.month}${dateHeader.day}日的想法…`}
-                        </Text>
-                    </Bounceable>
-                </GlassCard>
 
                 <LinkedThoughtsSection
                     linkedThoughts={linkedThoughts}
@@ -1463,53 +1274,22 @@ const DaseinView = ({
                     onTogglePilePin={handleTogglePilePin}
                 />
 
-                {/* ══════ 规划全景 · 战略级入口 ══════ */}
+                {/* ══════ 规划 · 紧凑入口 ══════ */}
                 {allTabsMemo && allTabsMemo.length > 0 && (
-                    <View style={panoramaEntryStyles.container}>
-                        {/* 分界线已移除 */}
-
-                        {/* ── 大标题 ── */}
-                        <View style={panoramaEntryStyles.heroHeader}>
-                            <View>
-                                <Text style={panoramaEntryStyles.heroTitle}>我的规划</Text>
-                                <Text style={panoramaEntryStyles.heroSubtitle}>
-                                    {allTabsMemo.length} 个长期目标
-                                </Text>
-                            </View>
-                            <Bounceable
-                                onPress={() => navigation.navigate('PlanPanorama')}
-                                scaleTo={0.95}
-                            >
-                                <View style={panoramaEntryStyles.viewAllBtn}>
-                                    <Text style={panoramaEntryStyles.viewAllText}>全景</Text>
-                                    <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+                    <Bounceable
+                        onPress={() => navigation.navigate('PlanPanorama')}
+                        scaleTo={0.97}
+                    >
+                        <View style={styles.planEntryRow}>
+                            <View style={styles.planEntryLeft}>
+                                <Text style={styles.sectionTitle}>规划</Text>
+                                <View style={styles.planEntryBadge}>
+                                    <Text style={styles.planEntryBadgeText}>{allTabsMemo.length}</Text>
                                 </View>
-                            </Bounceable>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                         </View>
-
-                        {/* ── 目标卡片列表（预计算 + React.memo 子组件）── */}
-                        {panoramaData.map(pd => (
-                            <PanoramaGoalCard
-                                key={pd.id}
-                                goal={pd.goal}
-                                color={pd.color}
-                                currentStage={pd.currentStage}
-                                projectCount={pd.projectCount}
-                                nextAction={pd.nextAction}
-                                progress={pd.progress}
-                                progressPercent={pd.progressPercent}
-                                boardCards={pd.boardCards}
-                                goalBoard={pd.goalBoard}
-                                onPress={onOpenPlanDetail}
-                                onBoardPress={async (goal) => {
-                                    const board = await getOrCreateGoalBoard(goal.id, goal.title);
-                                    if (board) navigation.navigate('Whiteboard', { board });
-                                }}
-                                panoramaEntryStyles={panoramaEntryStyles}
-                                styles={styles}
-                            />
-                        ))}
-                    </View>
+                    </Bounceable>
                 )}
 
                 <View style={styles.heightSpacer100} />

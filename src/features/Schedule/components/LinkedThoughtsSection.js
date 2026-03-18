@@ -9,13 +9,13 @@
 
 import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
-import { BlurView } from 'expo-blur';
+
 import { Ionicons } from '@expo/vector-icons';
 import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
-import { getRelativeTime } from '@shared/utils/dateHelpers';
-import { WallpaperContext } from '@shared/context/WallpaperContext';
+
+
 import styles from './DaseinView.styles';
 
 // ── 白板迷你缩略图 ──
@@ -237,38 +237,16 @@ const LinkedThoughtsSection = React.memo(({
                 </>
             )}
 
-            {/* ========== 涌现 · 最近沉思（多堆支持） ========== */}
-            <View style={[styles.sectionHeader, { marginTop: 16 }]}>
-                <Ionicons name="layers" size={13} color="#007AFF" style={styles.ltIconMr5} />
-                <Text style={styles.sectionLabel}>最近沉思</Text>
-                <View style={styles.flex1} />
-                <Bounceable
-                    onPress={() => {
-                        onLoadAllPilesForPicker();
-                        setShowPilePicker(true);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={styles.ltSettingsBtn}
-                >
-                    <Ionicons name="settings-outline" size={15} color="#8E8E93" />
-                </Bounceable>
-                <Bounceable
-                    onPress={() => navigation?.navigate('Thoughts')}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                    <Text style={styles.seeAll}>查看 →</Text>
-                </Bounceable>
-            </View>
-
+            {/* ========== Pile Tab 行（无标题） ========== */}
             {pinnedPiles.length > 0 ? (
-                <>
-                    {/* ---- 横向 Pile Tab 栏 ---- */}
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        style={styles.ltPileTabScroll}
-                        contentContainerStyle={styles.ltPileTabContent}
-                    >
+                <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+                    <View style={{ flex: 1, overflow: 'visible' }}>
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ alignItems: 'center', gap: 6, paddingRight: 8 }}
+                            style={{ overflow: 'visible' }}
+                        >
                         {pinnedPiles.map((pile, idx) => {
                             const isActive = idx === selectedPileIdx;
                             const typeIcon = pile.type === 'board' ? 'easel-outline'
@@ -293,7 +271,6 @@ const LinkedThoughtsSection = React.memo(({
                                     >
                                         {pile.title}
                                     </Text>
-                                    {/* 数量角标 */}
                                     <View style={[
                                         styles.pilePillCountBadge,
                                         isActive && styles.pilePillCountBadgeActive,
@@ -308,31 +285,43 @@ const LinkedThoughtsSection = React.memo(({
                                 </Bounceable>
                             );
                         })}
-                    </ScrollView>
-
-                    {/* ---- 选中堆内容：白板缩略图 ---- */}
-                    {selectedPile && (selectedPile.recentChildren || []).length > 0 && (
-                        <MiniWhiteboard
-                            children={selectedPile.recentChildren}
-                            onPress={() => handleOpenPile(selectedPile)}
-                        />
-                    )}
-                </>
-            ) : (
-                <GlassCard style={styles.ltGlassCardMh20}>
+                        </ScrollView>
+                    </View>
                     <Bounceable
                         onPress={() => {
                             onLoadAllPilesForPicker();
                             setShowPilePicker(true);
                         }}
-                        scaleTo={0.95}
-                        contentStyle={styles.emptyPilePrompt}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={styles.ltSettingsBtn}
                     >
-                        <Ionicons name="add-circle-outline" size={24} color="#007AFF" />
-                        <Text style={styles.emptyPileText}>选择想法堆</Text>
-                        <Text style={styles.emptyPileSub}>固定常关注的想法堆到这里</Text>
+                        <Ionicons name="settings-outline" size={15} color="#8E8E93" />
                     </Bounceable>
-                </GlassCard>
+                </View>
+            ) : (
+                <Bounceable
+                    onPress={() => {
+                        onLoadAllPilesForPicker();
+                        setShowPilePicker(true);
+                    }}
+                    scaleTo={0.97}
+                    contentStyle={{
+                        flexDirection: 'row', alignItems: 'center',
+                        paddingHorizontal: 20, paddingVertical: 14, marginTop: 12,
+                        gap: 8,
+                    }}
+                >
+                    <Ionicons name="add-circle-outline" size={16} color="#AEAEB2" />
+                    <Text style={{ fontSize: 13, color: '#AEAEB2' }}>添加最近沉思</Text>
+                </Bounceable>
+            )}
+
+            {/* ---- 选中堆内容：白板缩略图 ---- */}
+            {pinnedPiles.length > 0 && selectedPile && (selectedPile.recentChildren || []).length > 0 && (
+                <MiniWhiteboard
+                    children={selectedPile.recentChildren}
+                    onPress={() => handleOpenPile(selectedPile)}
+                />
             )}
 
             {/* ====== 堆选择器 Modal ====== */}

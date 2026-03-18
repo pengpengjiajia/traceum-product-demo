@@ -134,7 +134,7 @@ export default function MuseumScreen({ navigation }) {
           color={theme.colors.secondaryText}
         />
         <Text style={[styles.emptyText, { color: theme.colors.secondaryText }]}>
-          {isDustyZone ? "这里空空如也..." : "还没有告别的实体"}
+          {isDustyZone ? "这里空空如也..." : "一切仍在身边"}
         </Text>
         <Text
           style={[styles.emptySubText, { color: theme.colors.secondaryText }]}

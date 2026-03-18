@@ -2,22 +2,30 @@
  * TimeRiver — 时间河流（合并视图 + EMA 趋势线）
  *
  * 一个视图同时回答两个问题：
- *   1. 彩色堆叠柱 — 我的时间流向哪里？（灵魂色组成）
- *   2. EMA 趋势虚线 — 我在上升还是下降？（轨迹感知）
+ *   1. 彩色堆叠柱（河床纹理） — 我的时间流向哪里？
+ *   2. EMA 趋势实线 — 我在上升还是下降？
  *   3. 金色光点 — 「自己」沿趋势线攀爬
+ *
+ * 交互：
+ *   - 点击柱子/标签 → 选中该天（onDayPress）
+ *   - 点击整体 → 跳转详情（onPress）
+ *   - 捏合缩放 → 切换 14 / 30 / 90 天视图
  *
  * Props:
  *   streamData       - Array<{ date, colorType, minutes }>  按灵魂色的每日数据
  *   focusDailyData   - Array<{ date, minutes }>             每日总专注（用于 EMA 计算）
  *   moodDailyData    - Array<{ date, avgMood }>             每日情绪（调节柱子明度）
- *   days             - number (default 30)
- *   height           - number (default 100)
+ *   days             - number (default 30)  初始天数，可通过捏合缩放改变
+ *   height           - number (default 140)
  *   onDayPress       - func(dateStr)
  *   onPress          - func() 整体按压回调
  */
 
-import React, { useMemo, useEffect, useRef, useState } from 'react';
+import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import Svg, {
     Rect, Path, Defs, Line, Circle, G, Text as SvgText,
     LinearGradient as SvgLinearGradient,
@@ -78,19 +86,77 @@ const buildLinearPath = (pts) => {
     return d;
 };
 
+// ── 缩放档位 ──
+const ZOOM_LEVELS = [14, 30, 90];
+
 const TimeRiver = React.memo(({
     streamData = [],
     focusDailyData = [],
     moodDailyData = [],
     lifeTextureData = [],
-    days = 30,
-    height = 100,
+    todayStats,
+    compact = false,
+    days: initialDays = 30,
+    height = 110,
     onDayPress,
     onPress,
+    onStatPress,
 }) => {
+    // ── 缩放状态 ──
+    const [activeDays, setActiveDays] = useState(initialDays);
+    const days = activeDays;
+
+    // ── 柱子高度上限：趋势线是主角，柱子是底部点缀 ──
+    const RIVERBED_MAX_RATIO = 0.45;
     const [containerWidth, setContainerWidth] = useState(200);
     const revealAnim = useRef(new Animated.Value(0)).current;
     const dotGlowAnim = useRef(new Animated.Value(0)).current;
+
+    // ── RNGH Gesture.Pinch — 真实数据缩放 + 时间节流 ──
+    const MIN_DAYS = 5;
+    const MAX_DAYS = 90;
+    const pinchRef = useRef({ baseDays: days, lastHapticDays: days, lastUpdateTs: 0 });
+    const activeDaysRef = useRef(days);
+    activeDaysRef.current = days;
+
+    const pinchGesture = useMemo(() =>
+        Gesture.Pinch()
+            .onStart(() => {
+                pinchRef.current.baseDays = activeDaysRef.current;
+                pinchRef.current.lastHapticDays = activeDaysRef.current;
+                pinchRef.current.lastUpdateTs = 0;
+            })
+            .onUpdate((e) => {
+                const now = Date.now();
+                // 时间节流：每 150ms 最多一次 re-render（⁈6/秒）
+                if (now - pinchRef.current.lastUpdateTs < 150) return;
+                const newDays = Math.round(
+                    Math.min(MAX_DAYS, Math.max(MIN_DAYS, pinchRef.current.baseDays / e.scale))
+                );
+                if (newDays !== activeDaysRef.current) {
+                    pinchRef.current.lastUpdateTs = now;
+                    // haptic
+                    const crossed = ZOOM_LEVELS.find(z =>
+                        (z > Math.min(pinchRef.current.lastHapticDays, newDays)) &&
+                        (z <= Math.max(pinchRef.current.lastHapticDays, newDays))
+                    );
+                    if (crossed) {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        pinchRef.current.lastHapticDays = newDays;
+                    }
+                    setActiveDays(newDays);
+                }
+            })
+            .onEnd((e) => {
+                // 松手时确保最终值生效
+                const finalDays = Math.round(
+                    Math.min(MAX_DAYS, Math.max(MIN_DAYS, pinchRef.current.baseDays / e.scale))
+                );
+                if (finalDays !== activeDaysRef.current) {
+                    setActiveDays(finalDays);
+                }
+            }),
+    []);
 
     useEffect(() => {
         revealAnim.setValue(0);
@@ -129,12 +195,12 @@ const TimeRiver = React.memo(({
 
     // ── Layout constants ──
     const PAD_X = 14;
-    const PAD_TOP = 14;
-    const PAD_BTM = 24;
+    const PAD_TOP = 6;
+    const PAD_BTM = 18;
     const CHART_H = height - PAD_TOP - PAD_BTM;
     const BOTTOM_Y = PAD_TOP + CHART_H;
     const usableW = containerWidth - PAD_X * 2;
-    const barWidth = Math.max(usableW / days * 0.55, 2);
+    const barWidth = Math.max(usableW / days * 0.7, 3);
     const stepX = usableW / Math.max(days - 1, 1);
 
     // ── Aggregate stream + focus + mood data ──
@@ -164,14 +230,11 @@ const TimeRiver = React.memo(({
             emaByDate[date] = ema;
         });
 
-        // Find peaks for Y-scaling
-        let peak = 0;
+        // Build per-day bars
         const bars = dateWindow.map(({ date, isToday }) => {
             const entries = streamByDate[date] || [];
             const totalMin = entries.reduce((s, e) => s + e.minutes, 0);
             const emaVal = emaByDate[date] || 0;
-            const dayMax = Math.max(totalMin, emaVal);
-            if (dayMax > peak) peak = dayMax;
 
             // Mood → opacity multiplier (1=low mood/dim, 4=high mood/bright)
             const mood = moodMap[date];
@@ -180,25 +243,36 @@ const TimeRiver = React.memo(({
             return { date, isToday, totalMin, emaVal, entries, moodAlpha };
         });
 
-        const safeMax = Math.max(peak, 1);
+        // ── 分离 Y 轴缩放 ──
+        // EMA 用自己的峰值填满图表，柱子用柱子峰值 + 限高
+        let barPeak = 0;
+        let emaPeak = 0;
+        bars.forEach(b => {
+            if (b.totalMin > barPeak) barPeak = b.totalMin;
+            if (b.emaVal > emaPeak) emaPeak = b.emaVal;
+        });
+        const safeBarMax = Math.max(barPeak, 1);
+        const safeEmaMax = Math.max(emaPeak * 1.15, 1); // 15% headroom
 
-        // Map Y: value → pixel (higher value = taller bar = lower Y)
-        const mapY = (v) => BOTTOM_Y - (v / safeMax) * CHART_H * 0.9;
+        // EMA Y-mapping: 填满图表高度（保留 12% 顶部留白）
+        const mapEmaY = (v) => BOTTOM_Y - (v / safeEmaMax) * CHART_H * 0.88;
 
         // Build EMA curve points
         const sparseEma = bars.map((bar, i) => ({
             x: PAD_X + i * stepX,
-            y: mapY(bar.emaVal),
+            y: mapEmaY(bar.emaVal),
         }));
         const smoothEma = computeSmoothPoints(sparseEma, 10);
         const emaPathStr = buildLinearPath(smoothEma);
 
         // Attach Y mapping to bars
+        // 河床纹理：柱子用自己的峰值缩放，再限高
+        const riverbedMax = CHART_H * RIVERBED_MAX_RATIO;
         const enrichedBars = bars.map((bar, i) => ({
             ...bar,
             x: PAD_X + i * stepX - barWidth / 2,
             barH: bar.totalMin > 0
-                ? Math.max((bar.totalMin / safeMax) * CHART_H * 0.9, 3)
+                ? Math.min(Math.max((bar.totalMin / safeBarMax) * CHART_H * 0.5, 3), riverbedMax)
                 : 0,
         }));
 
@@ -208,10 +282,46 @@ const TimeRiver = React.memo(({
             dayBars: enrichedBars,
             emaPts: smoothEma,
             emaPath: emaPathStr,
-            maxVal: safeMax,
+            maxVal: safeBarMax,
             hasData: anyData,
         };
     }, [streamData, focusDailyData, moodDailyData, dateWindow, CHART_H, BOTTOM_Y, barWidth, stepX]);
+
+    // ── Trend micro-copy (趋势微文案) ──
+    const trendText = useMemo(() => {
+        if (!hasData || dayBars.length < 7) return null;
+
+        // 近 7 天均值
+        const recent = dayBars.slice(-7);
+        const weekAvg = Math.round(
+            recent.reduce((sum, b) => sum + b.totalMin, 0) / recent.length
+        );
+
+        // 连续上升/下降天数
+        let streak = 0;
+        let direction = null;
+        for (let i = dayBars.length - 1; i > 0; i--) {
+            const diff = dayBars[i].emaVal - dayBars[i - 1].emaVal;
+            if (diff > 0.5) {
+                if (direction === 'down') break;
+                direction = 'up';
+                streak++;
+            } else if (diff < -0.5) {
+                if (direction === 'up') break;
+                direction = 'down';
+                streak++;
+            } else break;
+        }
+
+        if (streak >= 3 && direction === 'up') {
+            return `连续 ${streak} 天上升 ↑`;
+        } else if (streak >= 3 && direction === 'down') {
+            return `近 ${streak} 天放缓`;
+        } else if (weekAvg > 0) {
+            return `近 7 天均值 ${weekAvg}m`;
+        }
+        return null;
+    }, [dayBars, hasData]);
 
     // ── Life texture markers ──
     const textureMap = useMemo(() => {
@@ -255,9 +365,81 @@ const TimeRiver = React.memo(({
         return set;
     }, [dateWindow]);
 
+    // ── 点击柱子区域选中日期 ──
+    const handleBarPress = useCallback((dateStr) => {
+        Haptics.selectionAsync();
+        onDayPress?.(dateStr);
+    }, [onDayPress]);
+
     return (
-        <TouchableOpacity activeOpacity={0.8} onPress={onPress} disabled={!onPress}>
-            <View onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
+        <GestureDetector gesture={pinchGesture}>
+        <View
+            onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
+            collapsable={false}
+        >
+                {/* ── Row 1: 今日统计数字（数字是主角） ── */}
+                {!compact && todayStats && (
+                    <View style={s.statsRow}>
+                        {todayStats.focusDisplay ? (
+                            <TouchableOpacity
+                                onPress={() => onStatPress?.('focus')}
+                                activeOpacity={0.7}
+                                style={s.statItem}
+                            >
+                                <Ionicons name="timer-outline" size={14} color="#007AFF" />
+                                <Text style={s.statVal}>{todayStats.focusDisplay}</Text>
+                                <Text style={s.statLabel}>专注</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {todayStats.checkedCount > 0 ? (
+                            <TouchableOpacity
+                                onPress={() => onStatPress?.('action')}
+                                activeOpacity={0.7}
+                                style={s.statItem}
+                            >
+                                <Ionicons name="checkmark-done" size={14} color="#22C55E" />
+                                <Text style={[s.statVal, { color: '#22C55E' }]}>{todayStats.checkedCount}</Text>
+                                <Text style={s.statLabel}>行动</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {todayStats.thoughtCount > 0 ? (
+                            <TouchableOpacity
+                                onPress={() => onStatPress?.('thought')}
+                                activeOpacity={0.7}
+                                style={s.statItem}
+                            >
+                                <Ionicons name="bulb-outline" size={14} color="#F59E0B" />
+                                <Text style={[s.statVal, { color: '#F59E0B' }]}>{todayStats.thoughtCount}</Text>
+                                <Text style={s.statLabel}>想法</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
+                )}
+
+                {/* ── Row 2: 趋势文案 + 缩放档位（compact 模式隐藏） ── */}
+                {!compact && (
+                    <View style={s.subHeaderRow}>
+                        <Text style={s.trendLabel}>
+                            {trendText || ' '}
+                        </Text>
+                        <View style={s.zoomRow}>
+                            {ZOOM_LEVELS.map(z => (
+                                <TouchableOpacity
+                                    key={z}
+                                    onPress={() => {
+                                        Haptics.selectionAsync();
+                                        setActiveDays(z);
+                                    }}
+                                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                                    style={[s.zoomPill, z === days && s.zoomPillActive]}
+                                >
+                                    <Text style={[s.zoomText, z === days && s.zoomTextActive]}>{z}天</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </View>
+                )}
+
                 <Svg
                     width={containerWidth}
                     height={height}
@@ -270,10 +452,10 @@ const TimeRiver = React.memo(({
                             <AnimatedRect x="0" y="0" width={clipWidth} height={height + 20} />
                         </ClipPath>
 
-                        {/* EMA area gradient fill */}
+                        {/* EMA area gradient fill — 增强可见度 */}
                         <SvgLinearGradient id="emaAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0%" stopColor="#FFD700" stopOpacity="0.12" />
-                            <Stop offset="100%" stopColor="#FFD700" stopOpacity="0.01" />
+                            <Stop offset="0%" stopColor="#FFD700" stopOpacity="0.18" />
+                            <Stop offset="100%" stopColor="#FFD700" stopOpacity="0.02" />
                         </SvgLinearGradient>
 
                         {/* Golden dot radial glow */}
@@ -325,7 +507,7 @@ const TimeRiver = React.memo(({
                         });
 
                         if (bar.entries.length <= 1) {
-                            // Single color bar
+                            // Single color bar — 河床纹理（无圆角）
                             const color = bar.entries.length === 1
                                 ? getSoulAttribute(bar.entries[0].colorType).color
                                 : '#C7C7CC';
@@ -336,8 +518,8 @@ const TimeRiver = React.memo(({
                                     y={barY}
                                     width={barWidth}
                                     height={bar.barH}
-                                    rx={barWidth / 2}
-                                    ry={barWidth / 2}
+                                    rx={1}
+                                    ry={1}
                                     fill={color}
                                     opacity={Animated.multiply(fadeIn, bar.moodAlpha)}
                                 />
@@ -360,8 +542,8 @@ const TimeRiver = React.memo(({
                                     y={segY}
                                     width={barWidth}
                                     height={segH}
-                                    rx={isTop ? barWidth / 2 : 0}
-                                    ry={isTop ? barWidth / 2 : 0}
+                                    rx={isTop ? 1 : 0}
+                                    ry={isTop ? 1 : 0}
                                     fill={segColor}
                                     opacity={Animated.multiply(fadeIn, bar.moodAlpha)}
                                 />
@@ -369,15 +551,14 @@ const TimeRiver = React.memo(({
                         });
                     })}
 
-                    {/* ── EMA trend line (elegant dots) ── */}
+                    {/* ── EMA trend line — 主角：实线、加粗、高对比 ── */}
                     {emaPath && hasData ? (
                         <Path
                             d={emaPath}
                             fill="none"
                             stroke="#FFD700"
-                            strokeWidth={1.5}
-                            strokeOpacity={0.5}
-                            strokeDasharray="2 4"
+                            strokeWidth={2}
+                            strokeOpacity={0.7}
                             strokeLinecap="round"
                             clipPath="url(#riverRevealClip)"
                         />
@@ -480,20 +661,37 @@ const TimeRiver = React.memo(({
                     </G>
                 </Svg>
 
-                {/* ── Day labels ── */}
+                {/* ── 柱子触控层 — 透明覆盖，点击选中日期 ── */}
+                <View style={[s.touchLayer, { height, top: trendText ? 19 : 0 }]} pointerEvents="box-none">
+                    {dateWindow.map((dl, i) => (
+                        <TouchableOpacity
+                            key={dl.date}
+                            onPress={() => handleBarPress(dl.date)}
+                            onLongPress={() => onPress?.()}
+                            delayLongPress={400}
+                            activeOpacity={0.7}
+                            style={{ width: stepX, height: '100%' }}
+                        />
+                    ))}
+                </View>
+
+                {/* ── Day labels（月初显示月份，消除跨月混乱） ── */}
                 <View style={s.labelsRow}>
                     {dateWindow.map((dl, i) => {
                         if (!visibleLabels.has(i)) return <View key={dl.date} style={{ width: stepX }} />;
                         const dayNum = parseInt(dl.date.split('-')[2], 10);
+                        const monthNum = parseInt(dl.date.split('-')[1], 10);
+                        const labelText = dayNum === 1 ? `${monthNum}月`
+                            : String(dayNum);
                         return (
                             <TouchableOpacity
                                 key={dl.date}
-                                onPress={() => onDayPress?.(dl.date)}
+                                onPress={() => handleBarPress(dl.date)}
                                 activeOpacity={0.6}
                                 style={[s.labelTouch, { width: stepX }]}
                             >
                                 <Text style={[s.labelTxt, dl.isToday && s.labelToday]}>
-                                    {dl.isToday ? '今' : dayNum}
+                                    {labelText}
                                 </Text>
                             </TouchableOpacity>
                         );
@@ -507,20 +705,59 @@ const TimeRiver = React.memo(({
                     </View>
                 )}
             </View>
-        </TouchableOpacity>
+        </GestureDetector>
     );
 });
 
 const s = StyleSheet.create({
+    // ── Row 1: 统计数字行 ──
+    statsRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        paddingHorizontal: 16,
+        gap: 16,
+        marginBottom: 2,
+    },
+    statItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+    },
+    statVal: {
+        fontSize: 18,
+        fontWeight: '800',
+        color: '#111111',
+        fontVariant: ['tabular-nums'],
+        letterSpacing: -0.5,
+    },
+    statLabel: {
+        fontSize: 10,
+        fontWeight: '500',
+        color: '#AEAEB2',
+        marginLeft: 1,
+    },
+    // ── Row 2: 趋势 + 缩放 ──
+    subHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        marginBottom: 2,
+    },
+    trendLabel: {
+        fontSize: 10,
+        fontWeight: '500',
+        color: '#AEAEB2',
+    },
     labelsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         paddingHorizontal: 14,
-        marginTop: -18,
+        marginTop: -14,
     },
     labelTouch: { alignItems: 'center' },
     labelTxt: {
-        fontSize: 9,
+        fontSize: 8,
         fontWeight: '500',
         color: '#AEAEB2',
         fontVariant: ['tabular-nums'],
@@ -539,6 +776,34 @@ const s = StyleSheet.create({
         color: '#C7C7CC',
         textAlign: 'center',
         lineHeight: 18,
+    },
+    touchLayer: {
+        position: 'absolute',
+        left: 14,
+        right: 14,
+        flexDirection: 'row',
+    },
+    zoomRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+    },
+    zoomPill: {
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 8,
+    },
+    zoomPillActive: {
+        backgroundColor: 'rgba(0,122,255,0.08)',
+    },
+    zoomText: {
+        fontSize: 9,
+        fontWeight: '500',
+        color: '#C7C7CC',
+    },
+    zoomTextActive: {
+        color: '#007AFF',
+        fontWeight: '600',
     },
 });
 

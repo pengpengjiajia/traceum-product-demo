@@ -6,78 +6,37 @@ import {
   TouchableOpacity,
   StatusBar,
   Image,
-  Platform,
-  ScrollView,
-  Modal,
   Alert,
   Dimensions,
   Animated,
-  Keyboard,
   InteractionManager,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+
 import {
   State,
 } from "react-native-gesture-handler";
 import useThoughtInput from '@shared/hooks/useThoughtInput';
-import useMentionPicker from '@shared/hooks/useMentionPicker';
-import { useSubmitHandler } from '@shared/hooks/useSubmitHandler';
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import {
   getDiaries,
-  insertDiary,
-  updateDiary,
   deleteDiary,
-  getThoughts,
   insertThought,
   updateThought,
-  deleteThought,
-  getThought,
-  getOrCreateNode,
-  createLink,
-  deleteLink,
-  deleteNode,
-  getGraphData,
-  getAllLinksFromSource,
-  getItem,
-  searchItems,
-  searchNodes,
-  getStageById,
-  getAllPlans,
-  getCategoriesWithItems,
   getAllNodes,
-  getPlans,
   insertPlan,
-  deletePlan,
-  updatePlanStatus,
-  updatePlanContent,
-  updatePlanDetails,
-  getPlanById,
   checkInHabit,
-  getAllHabitLogs,
   addItemLog,
   getEntityLinks,
-  updatePlanParent,
-  updatePlanStartDate,
   addProject,
-  linkHabitToItem,
   getHabitLinkedItems,
-  getBacklinks,
-  syncMentionLinks,
+  getGraphData,
   updatePlanSchedule,
 } from "@shared/database";
 import ActionDetailModal from "../components/ActionDetailModal";
 import ActionCalendarOverlay from "../components/ActionCalendarOverlay";
 import ScheduleModals from "../components/ScheduleModals";
-import DiaryItem from "@shared/components/shared/DiaryItem";
-import ContextPicker from "@shared/components/shared/ContextPicker";
-import {
-  SOUL_COLORS,
-  CUSTOM_PALETTE_OPTIONS,
-  getSoulAttribute,
-  STATUS_MAP,
-} from "@shared/theme/constants";
+
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
@@ -85,16 +44,9 @@ import { BlurView } from 'expo-blur';
 // New Module Imports
 import { useScheduleData } from "../hooks/useScheduleData";
 import ScheduleView from "../ScheduleView";
-import styles, { SHADOW } from './ScheduleScreen.styles';
-import { getProjectHabits } from "@shared/utils/planHelpers";
+
 import { usePlanActions } from "@shared/hooks/usePlanActions";
 import usePlanCreator from "../hooks/usePlanCreator";
-
-const { width, height } = Dimensions.get("window");
-
-// --- Minimalist Project Card ---
-
-// getProjectHabits → @shared/utils/planHelpers
 
 export default function ScheduleScreen({ navigation }) {
   const { theme } = useTheme();
@@ -112,18 +64,8 @@ export default function ScheduleScreen({ navigation }) {
   useEffect(() => () => pendingTimersRef.current.forEach(clearTimeout), []);
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
-  const [modalBacklinks, setModalBacklinks] = useState([]);
-
-  // Custom Attribute State
-  const [isCustomAttrMode, setIsCustomAttrMode] = useState(false);
-  const [customAttrTitle, setCustomAttrTitle] = useState("");
-  const [customAttrColor, setCustomAttrColor] = useState(
-    CUSTOM_PALETTE_OPTIONS[0],
-  );
 
   // Action overlay animation
-  const screenHeight = Dimensions.get('window').height;
-
   const openActionOverlay = useCallback(() => {
     overlayAnim.setValue(0);
     setShowActionOverlay(true);
@@ -149,16 +91,6 @@ export default function ScheduleScreen({ navigation }) {
   // The effective view mode passed to ScheduleView (always dasein now)
   const effectiveViewMode = 'dasein';
 
-  // Item Linking State
-  const [isItemPickerVisible, setIsItemPickerVisible] = useState(false);
-  const [linkedItem, setLinkedItem] = useState(null);
-
-  // Image Viewer State
-  const [viewingImageUri, setViewingImageUri] = useState(null);
-
-  // Thought Detail State
-  const [selectedThought, setSelectedThought] = useState(null);
-
   // --- Shared thought input hook (replaces ~350 lines of duplicated state + handlers) ---
   const thoughtInput = useThoughtInput({
     navigation,
@@ -170,35 +102,11 @@ export default function ScheduleScreen({ navigation }) {
     diaryTitle, setDiaryTitle,
     selectedImages, setSelectedImages,
     editingDiaryId, setEditingDiaryId,
-    editingItemType, setEditingItemType,
-    expandedCardId, setExpandedCardId,
     isAddModalVisible, setIsAddModalVisible,
-    pendingMentionIds, setPendingMentionIds,
-    currentLinkedNodes,
-    creationDate, setCreationDate,
-    handleInputChange, pickImage, removeImage, handleAction,
-    handleSaveFromDetail, handleDeleteFromDetail,
-    startEditing, cancelEditing, confirmDelete,
-    clearInput,
+    handleSaveFromDetail,
+    startEditing,
   } = thoughtInput;
 
-  // @提及选择器（独立 Hook）
-  const mentionPicker = useMentionPicker({
-    inputText, setInputText, setPendingMentionIds,
-  });
-  const {
-    isMentionModalVisible, setIsMentionModalVisible,
-    categoryTree, loadCategoryTree,
-    selectedMentionIds, setSelectedMentionIds,
-    expandedCategories, setExpandedCategories,
-    toggleCategory, toggleItemSelection, confirmMentions,
-  } = mentionPicker;
-
-
-  // Active Link State for Editor
-  const [activeLinkTitle, setActiveLinkTitle] = useState(null);
-
-  // Modal State
 
   // --- Plan Creator Hook (封装创建行动/习惯的全部状态) ---
   const planCreator = usePlanCreator({ loadPlans, pendingTimersRef });
@@ -237,37 +145,20 @@ export default function ScheduleScreen({ navigation }) {
   const baseFocalXRef = useRef(0);
   const baseScrollXRef = useRef(0); // Scroll position at start of pinch
   const targetScrollXRef = useRef(null); // Pending scroll target
-  const pendingDayWidthRef = useRef(50); // 拖拽中的宽度（避免状态更新导致抖动）
   const isPinchingRef = useRef(false); // 是否正在缩放
-
-  const [heatmapMode, setHeatmapMode] = useState("year"); // 'week', 'month', 'year'
-
-  const [isCalendarVisible, setIsCalendarVisible] = useState(false);
-  const [calendarMode, setCalendarMode] = useState("start"); // 'start' 或 'end'
-  const [calendarMonth, setCalendarMonth] = useState(new Date());
-  const [isParentContextPickerVisible, setIsParentContextPickerVisible] =
-    useState(false); // Link Project to Goal
 
 
   // Graph View State
-  const [thoughtViewMode, setThoughtViewMode] = useState("list"); // 'list' or 'graph'
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   // Plan & Project State
-  const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
+  const [selectedProject, setSelectedProject] = useState(null);
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [isPlanDetailVisible, setIsPlanDetailVisible] = useState(false);
 
   const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
   // Habit Detail State
   const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
-  const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的实体
-
-  // Milestone Add Modal State
-  const [isMilestoneModalVisible, setIsMilestoneModalVisible] = useState(false);
-  const [milestoneTargetPlanId, setMilestoneTargetPlanId] = useState(null);
-  const [editMilestoneData, setEditMilestoneData] = useState(null);
-
-  const [planContent, setPlanContent] = useState("");
+  const [selectedPlanItems, setSelectedPlanItems] = useState([]);
   // Timeline Zoom State
   const [dayWidth, setDayWidth] = useState(50); // pixels per day, adjustable for zoom
 
@@ -279,32 +170,9 @@ export default function ScheduleScreen({ navigation }) {
   });
   const {
     plans,
-    habitLogs,
     loadPlans,
     loadHabitLogs,
   } = scheduleData;
-
-  // Aggregate logs for Global Heatmap (Soul Palette Version)
-  const allHabitLogs = React.useMemo(() => {
-    const planMap = new Map(plans.map(p => [p.id, p]));
-    const dateColors = {};
-
-    Object.entries(habitLogs).forEach(([planId, dateSet]) => {
-      const colorType = planMap.get(planId)?.color_type || 'pure';
-
-      dateSet.forEach((date) => {
-        if (!dateColors[date]) {
-          dateColors[date] = [];
-        }
-        dateColors[date].push(colorType);
-      });
-    });
-    return dateColors;
-  }, [habitLogs, plans]);
-
-  // Legacy State
-  const [milestoneInput, setMilestoneInput] = useState("");
-  const inputRef = useRef(null);
 
   // Sync Zoom Scroll - 每次 dayWidth 变化时执行
   useEffect(() => {
@@ -383,7 +251,7 @@ export default function ScheduleScreen({ navigation }) {
     }
   }, []);
 
-  // ... existing loadDiaries ...
+
 
   const loadDiaries = useCallback(async () => {
     const data = await getDiaries();
@@ -535,74 +403,6 @@ export default function ScheduleScreen({ navigation }) {
     loadHabitLogs(); // Refresh
   };
 
-  const handleAddThought = () => {
-    // Use the unified BioDetail screen for creating new thoughts
-    navigation.navigate("BioDetail", {
-      bioItem: null, // New item
-      onSave: async (newItem) => {
-        // Determine images format (ensure array)
-        const finalImages = Array.isArray(newItem.images)
-          ? newItem.images
-          : newItem.image
-            ? [newItem.image]
-            : [];
-
-        // Add to DB
-        await addThought(
-          newItem.title,
-          newItem.content,
-          newItem.date,
-          finalImages,
-        );
-
-        // Handle @ mentions logic if needed (handled by BioDetail internally?
-        // Wait, BioDetail is just UI. Logic is in MemoryScreen usually or self-contained.
-        // Let's check startEditing logic.
-        // Actually startEditing calls handleSaveFromDetail.
-        // We should reuse handleSaveFromDetail if possible, or replicate it.
-        // Let's call handleSaveFromDetail directly if we can, but it expects an ID.
-        // Since this is NEW, we might not have ID yet.
-        // Let's rely on handleSaveFromDetail handling creation strictly?
-        // Actually handleSaveFromDetail calls updateThought or addThought.
-        // Let's check handleSaveFromDetail implementation first?
-        // To be safe, let's just use the direct DB call here for now,
-        // OR better: reuse startEditing logic with a blank object?
-        // But startEditing sets state.
-
-        // Simplest robust path:
-        await handleSaveFromDetail({ ...newItem, id: null }); // Pass null ID to trigger creation logic in handleSaveFromDetail
-      },
-      onDelete: null, // New item cannot be deleted immediately
-    });
-  };
-
-  // STATUS_MAP, handleInputChange, pickImage, removeImage, handleAction,
-  // handleSaveFromDetail, handleDeleteFromDetail, startEditing, cancelEditing,
-  // confirmDelete, toggleCategory, toggleItemSelection, confirmMentions
-  // → 已提取到 useThoughtInput hook
-
-  // handleSubmit → useSubmitHandler hook
-  const { handleSubmit } = useSubmitHandler({
-    thoughts,
-    inputText,
-    diaryTitle,
-    selectedImages,
-    pendingMentionIds,
-    currentLinkedNodes,
-    editingDiaryId,
-    currentTab: "thought",
-    creationDate,
-    parentId: null,
-    setThoughts,
-    setSelectedThought,
-    setDiaryTitle,
-    setInputText,
-    setSelectedImages,
-    setPendingMentionIds,
-    setEditingDiaryId,
-    setIsAddModalVisible,
-    loadThoughts,
-  });
 
 
   const handleAddVision = () => {
@@ -634,7 +434,6 @@ export default function ScheduleScreen({ navigation }) {
     }, 500);
   };
 
-  // handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail → usePlanNavigation hook
   const { handleMentionClick, handleOpenPlanDetail, handleOpenStageDetail } = usePlanNavigation({
     navigation,
     plans,
@@ -655,97 +454,11 @@ export default function ScheduleScreen({ navigation }) {
     setInputText,
     setSelectedImages,
     setEditingDiaryId,
-    setModalBacklinks,
   });
 
 
 
 
-  const renderTree = (nodes, level = 0) => {
-    if (!nodes) return null;
-    return nodes.map((node) => (
-      <View key={node.id}>
-        <TouchableOpacity
-          style={[styles.categoryHeader, { paddingLeft: 15 + level * 15 }]}
-          onPress={() => toggleCategory(node.id)}
-        >
-          <Text style={styles.categoryTitle}>{node.title}</Text>
-          <Ionicons
-            name={
-              expandedCategories.has(node.id)
-                ? "chevron-down"
-                : "chevron-forward"
-            }
-            size={16}
-            color={COLORS.secondaryText}
-          />
-        </TouchableOpacity>
-
-        {expandedCategories.has(node.id) && (
-          <View>
-            {node.items &&
-              node.items.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.itemRow,
-                    { paddingLeft: 30 + level * 15 },
-                    selectedMentionIds.has(item.id) && styles.itemRowSelected,
-                  ]}
-                  onPress={() => toggleItemSelection(item)}
-                >
-                  <View
-                    style={[
-                      styles.itemCheck,
-                      selectedMentionIds.has(item.id) &&
-                      styles.itemCheckSelected,
-                    ]}
-                  >
-                    {selectedMentionIds.has(item.id) && (
-                      <Ionicons name="checkmark" size={14} color="#FFF" />
-                    )}
-                  </View>
-                  {item.image && (
-                    <Image
-                      source={{ uri: item.image }}
-                      style={styles.itemThumb}
-                    />
-                  )}
-                  <Text style={styles.subCategoryTitle}>{item.title}</Text>
-                </TouchableOpacity>
-              ))}
-            {node.children && renderTree(node.children, level + 1)}
-          </View>
-        )}
-      </View>
-    ));
-  };
-
-  // Optimized Render Item
-  const renderDiaryItem = useCallback(
-    ({ item, index }) => {
-      return (
-        <DiaryItem
-          item={item}
-          index={index}
-          prevItem={diaries[index - 1]}
-          onEdit={startEditing}
-          onAction={handleAction}
-          onMentionClick={handleMentionClick}
-          onImagePress={setViewingImageUri}
-          expandedCardId={expandedCardId}
-          onExpand={(id) => setExpandedCardId(item.id)}
-          onCollapse={() => setExpandedCardId(null)}
-          onDelete={confirmDelete}
-          COLORS={COLORS}
-          SHADOW={SHADOW}
-        />
-      );
-    },
-    [diaries, expandedCardId, COLORS, SHADOW],
-  );
-
-  // handleCreateAction → usePlanCreator hook (line 247)
 
   return (
     <View style={{ flex: 1 }}>

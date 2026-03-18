@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect } from "react";
-import { Alert, ActionSheetIOS, Platform } from "react-native";
+import { useState, useCallback } from "react";
+import { Alert } from "react-native";
 import {
     updateCategoryTitle,
     insertCategory,
@@ -11,8 +11,6 @@ import {
     deleteCategory,
     moveItem,
     reorderCategories,
-    updateCategoryDetails,
-    syncMentionLinks,
 } from "@shared/database";
 
 /**
@@ -27,29 +25,8 @@ export function useCategoryOps({ categories, loadData, navigation }) {
     const [menuState, setMenuState] = useState({
         visible: false, categoryId: null, y: 0,
     });
-    const [collapsedCategories, setCollapsedCategories] = useState(new Set());
-    const [focusedCategoryId, setFocusedCategoryId] = useState(null);
-    const [managerCategory, setManagerCategory] = useState(null);
     const [isMoveModalVisible, setMoveModalVisible] = useState(false);
     const [itemToMove, setItemToMove] = useState(null);
-
-    // Keep managerCategory in sync with categories after data reloads
-    useEffect(() => {
-        if (managerCategory) {
-            const findCat = (cats) => {
-                for (const c of cats) {
-                    if (c.id === managerCategory.id) return c;
-                    if (c.children) {
-                        const found = findCat(c.children);
-                        if (found) return found;
-                    }
-                }
-                return null;
-            };
-            const updated = findCat(categories);
-            if (updated) setManagerCategory(updated);
-        }
-    }, [categories]);
 
     // Category CRUD
     const handleUpdateCategoryTitle = useCallback(
@@ -58,35 +35,6 @@ export function useCategoryOps({ categories, loadData, navigation }) {
             loadData();
         },
         [loadData],
-    );
-
-    const handleUpdateSubCategory = useCallback(
-        async (subId, title, subtitle) => {
-            let currentSub = null;
-            const findSub = (cats) => {
-                for (const cat of cats) {
-                    if (cat.id === subId) return cat;
-                    if (cat.children) {
-                        const found = findSub(cat.children);
-                        if (found) return found;
-                    }
-                }
-                return null;
-            };
-            for (const cat of categories) {
-                if (cat.children) {
-                    const found = findSub(cat.children);
-                    if (found) { currentSub = found; break; }
-                }
-            }
-            if (currentSub) {
-                const finalTitle = title !== null ? title : currentSub.title;
-                const finalSubtitle = subtitle !== null ? subtitle : currentSub.subtitle;
-                await updateCategoryTitle(subId, finalTitle, finalSubtitle);
-                loadData();
-            }
-        },
-        [categories, loadData],
     );
 
     const handleAddCategoryPress = () => {
@@ -98,13 +46,15 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         await loadData();
     };
 
-    const handleAddSubColumn = async (parentId) => {
-        await insertSubCategory(parentId, "新子栏", "描述");
+    const handleAddSubColumn = async (parentId, customTitle) => {
+        await insertSubCategory(parentId, customTitle || "新子栏", "描述");
         await loadData();
     };
 
     // Item CRUD
     const handleSaveItem = useCallback(async (categoryId, itemToSave) => {
+        // 防御：不允许创建无标题的实体
+        if (!itemToSave.title || !itemToSave.title.trim()) return;
         const itemWithId = { ...itemToSave };
         if (!itemWithId.id) {
             itemWithId.id = Date.now().toString();
@@ -179,25 +129,6 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         setStackModalVisible(true);
     }, []);
 
-    // Category interaction
-    const handleCategoryInteraction = useCallback((action, categoryId) => {
-        if (action === "open") {
-            const findCat = (cats) => {
-                for (const c of cats) {
-                    if (c.id === categoryId) return c;
-                    if (c.children) { const f = findCat(c.children); if (f) return f; }
-                }
-                return null;
-            };
-            const category = findCat(categories);
-            if (category) setManagerCategory(category);
-        }
-    }, [categories]);
-
-    const showSubCategoryManager = useCallback((category) => {
-        setManagerCategory(category);
-    }, []);
-
     const handleSubCategoryReorder = useCallback(async (orderedIds) => {
         await reorderCategories(orderedIds);
         await loadData();
@@ -213,114 +144,9 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         await loadData();
     }, [loadData]);
 
-    const handleSubCategoryAdd = useCallback(async (parentId) => {
-        await handleAddSubColumn(parentId);
+    const handleSubCategoryAdd = useCallback(async (parentId, customTitle) => {
+        await handleAddSubColumn(parentId, customTitle);
     }, []);
-
-    // Navigate to category detail
-    const navigateToCategoryDetail = useCallback((categoryId) => {
-        const findCat = (cats) => {
-            for (const c of cats) {
-                if (c.id === categoryId) return c;
-                if (c.children) { const f = findCat(c.children); if (f) return f; }
-            }
-            return null;
-        };
-        const category = findCat(categories);
-        if (category) {
-            navigation.navigate("BioDetail", {
-                bioItem: {
-                    id: category.id, title: category.title,
-                    content: category.content || "",
-                    date: category.date || new Date().toISOString().split("T")[0],
-                    images: category.images ? JSON.parse(category.images) : [],
-                    image: null,
-                },
-                defaultTitle: category.title,
-                onSave: async (updatedItem) => {
-                    await updateCategoryDetails(
-                        updatedItem.id, updatedItem.title, updatedItem.content,
-                        updatedItem.date, updatedItem.images,
-                    );
-                    await syncMentionLinks(updatedItem.id, "category", updatedItem.content || "");
-                    loadData();
-                },
-            });
-        }
-    }, [categories, navigation, loadData]);
-
-    const toggleCategoryCollapse = useCallback((categoryId) => {
-        setCollapsedCategories((prev) => {
-            const newSet = new Set(prev);
-            if (newSet.has(categoryId)) newSet.delete(categoryId);
-            else newSet.add(categoryId);
-            return newSet;
-        });
-    }, []);
-
-    // ── 聚焦模式：点标题 toggle ──
-    const handleCategoryFocus = useCallback((categoryId) => {
-        setFocusedCategoryId(prev => prev === categoryId ? null : categoryId);
-    }, []);
-
-    // ── 长按标题拖动排序 ──
-    const handleCategoryLongPressReorder = useCallback((categoryId) => {
-        const topLevel = categories.filter(c => !c.parent_id && c.title !== '未分类');
-        const idx = topLevel.findIndex(c => c.id === categoryId);
-        if (idx === -1) return;
-
-        const options = [];
-        const actions = [];
-        if (idx > 0) { options.push('上移一位'); actions.push('up'); }
-        if (idx < topLevel.length - 1) { options.push('下移一位'); actions.push('down'); }
-        if (idx > 1) { options.push('移到最前'); actions.push('first'); }
-        if (idx < topLevel.length - 2) { options.push('移到最后'); actions.push('last'); }
-        options.push('取消');
-
-        if (Platform.OS === 'ios') {
-            ActionSheetIOS.showActionSheetWithOptions(
-                { options, cancelButtonIndex: options.length - 1, title: '调整分类顺序' },
-                async (buttonIndex) => {
-                    if (buttonIndex === options.length - 1) return; // cancel
-                    const action = actions[buttonIndex];
-                    const ids = topLevel.map(c => c.id);
-
-                    if (action === 'up') {
-                        [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                    } else if (action === 'down') {
-                        [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                    } else if (action === 'first') {
-                        ids.splice(idx, 1);
-                        ids.unshift(categoryId);
-                    } else if (action === 'last') {
-                        ids.splice(idx, 1);
-                        ids.push(categoryId);
-                    }
-                    await reorderCategories(ids);
-                    await loadData();
-                },
-            );
-        } else {
-            Alert.alert('调整分类顺序', '', [
-                ...(idx > 0 ? [{ text: '上移一位', onPress: async () => {
-                    const ids = topLevel.map(c => c.id);
-                    [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                    await reorderCategories(ids); await loadData();
-                }}] : []),
-                ...(idx < topLevel.length - 1 ? [{ text: '下移一位', onPress: async () => {
-                    const ids = topLevel.map(c => c.id);
-                    [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                    await reorderCategories(ids); await loadData();
-                }}] : []),
-                { text: '取消', style: 'cancel' },
-            ]);
-        }
-    }, [categories, loadData]);
-
-    const checkCollapsed = useCallback(
-        (id) => collapsedCategories.has(id),
-        [collapsedCategories],
-    );
 
     // Menu actions
     const handleMenuAction = (action) => {
@@ -343,28 +169,21 @@ export function useCategoryOps({ categories, loadData, navigation }) {
     return {
         // Modal/Menu states
         isStackModalVisible, setStackModalVisible,
-        currentCategoryForStack, selectedItemsForStack,
+        selectedItemsForStack,
         menuState, setMenuState,
-        collapsedCategories,
-        managerCategory, setManagerCategory,
         isMoveModalVisible, setMoveModalVisible,
         itemToMove, setItemToMove,
         // CRUD handlers
-        handleUpdateCategoryTitle, handleUpdateSubCategory,
+        handleUpdateCategoryTitle,
         handleAddCategoryPress, handleAddSubColumn,
         handleSaveItem, handleSaveStack,
         handleDeleteItem, handleDeleteCategory,
         handleMoveItem,
         // Stack
-        getAllItems, toggleItemSelection, handleCreateStack, openStackModal,
-        // Category interaction
-        handleCategoryInteraction, showSubCategoryManager,
+        getAllItems, toggleItemSelection, handleCreateStack,
+        // Sub-category editing
         handleSubCategoryReorder, handleSubCategoryDelete,
         handleSubCategoryRename, handleSubCategoryAdd,
-        navigateToCategoryDetail,
-        toggleCategoryCollapse, checkCollapsed,
-        handleCategoryFocus, focusedCategoryId,
-        handleCategoryLongPressReorder,
         handleMenuAction,
     };
 }

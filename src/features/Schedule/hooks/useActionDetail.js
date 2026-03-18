@@ -17,7 +17,7 @@ import {
     updatePlanLocation, getCustomColorLabels, addColorLabel, deleteColorLabel,
 } from '@shared/database';
 import { calculateStreak as calculateStreakFn } from '../utils/actionHelpers';
-import { syncActionToCalendar, syncActionToReminder, checkPermissions } from '@shared/services/appleSync';
+import { syncActionToCalendar, syncActionToReminder } from '@shared/services/appleSync';
 
 export default function useActionDetail({
     visible,

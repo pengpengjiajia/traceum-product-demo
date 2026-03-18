@@ -50,58 +50,15 @@ export const saveFocusSession = async (
     }
 };
 
-/**
- * 获取某行动某天的专注记录
- */
-export const getFocusSessionsByDate = async (planId, date) => {
-    try {
-        return await db.getAllAsync(
-            "SELECT * FROM focus_sessions WHERE plan_id = ? AND date = ? ORDER BY created_at DESC",
-            planId,
-            date,
-        );
-    } catch (e) {
-        console.error("getFocusSessionsByDate failed:", e);
-        return [];
-    }
-};
 
-/**
- * 获取某行动的所有专注记录
- */
-export const getFocusSessionsByPlan = async (planId) => {
-    try {
-        return await db.getAllAsync(
-            "SELECT * FROM focus_sessions WHERE plan_id = ? ORDER BY created_at DESC",
-            planId,
-        );
-    } catch (e) {
-        console.error("getFocusSessionsByPlan failed:", e);
-        return [];
-    }
-};
 
-/**
- * 获取今日专注统计
- * @returns {{ count: number, totalMinutes: number }}
- */
-export const getTodayFocusStats = async (planId) => {
-    try {
-        const today = new Date().toISOString().split("T")[0];
-        const result = await db.getFirstAsync(
-            "SELECT COUNT(*) as count, COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions WHERE plan_id = ? AND date = ?",
-            planId,
-            today,
-        );
-        return {
-            count: result?.count || 0,
-            totalMinutes: Math.round((result?.totalSeconds || 0) / 60),
-        };
-    } catch (e) {
-        console.error("getTodayFocusStats failed:", e);
-        return { count: 0, totalMinutes: 0 };
-    }
-};
+
+
+
+
+
+
+
 
 /**
  * 获取今日全局专注统计（所有行动合计）
@@ -124,26 +81,8 @@ export const getTodayFocusStatsGlobal = async () => {
     }
 };
 
-/**
- * 获取总体专注统计
- * @returns {{ totalSessions: number, totalMinutes: number, avgMinutes: number }}
- */
-export const getFocusStats = async (planId) => {
-    try {
-        const result = await db.getFirstAsync(
-            "SELECT COUNT(*) as total, COALESCE(SUM(duration), 0) as totalSeconds, COALESCE(AVG(duration), 0) as avgSeconds FROM focus_sessions WHERE plan_id = ?",
-            planId,
-        );
-        return {
-            totalSessions: result?.total || 0,
-            totalMinutes: Math.round((result?.totalSeconds || 0) / 60),
-            avgMinutes: Math.round((result?.avgSeconds || 0) / 60),
-        };
-    } catch (e) {
-        console.error("getFocusStats failed:", e);
-        return { totalSessions: 0, totalMinutes: 0, avgMinutes: 0 };
-    }
-};
+
+
 
 /**
  * 获取今日所有专注记录（含行动名称）
@@ -167,18 +106,8 @@ export const getTodayFocusSessionsWithPlan = async () => {
     }
 };
 
-/**
- * 删除单条专注记录
- */
-export const deleteFocusSession = async (id) => {
-    try {
-        await db.runAsync("DELETE FROM focus_sessions WHERE id = ?", id);
-        return true;
-    } catch (e) {
-        console.error("deleteFocusSession failed:", e);
-        return false;
-    }
-};
+
+
 
 /**
  * 获取日期范围内每天的专注分钟数汇总

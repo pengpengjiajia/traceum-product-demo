@@ -34,19 +34,7 @@ export const updateStage = async (id, title, description, startDate, endDate) =>
     );
 };
 
-// 切换阶段状态 (active)
-export const setActiveStage = async (stageId, goalId) => {
-    await db.withTransactionAsync(async () => {
-        await db.runAsync(
-            'UPDATE stages SET status = "future" WHERE plan_id = ? AND status = "active"',
-            goalId,
-        );
-        await db.runAsync(
-            'UPDATE stages SET status = "active" WHERE id = ?',
-            stageId,
-        );
-    });
-};
+
 
 // 删除阶段（解除项目关联，不再阻止删除）
 export const deleteStage = async (stageId) => {

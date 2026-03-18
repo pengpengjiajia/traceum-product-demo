@@ -1,21 +1,24 @@
 /**
  * BoardGroupFrame — 白板分组框
  * 长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
- * 点击空白 → 删除分组
- *
- * 手势逻辑完全复用 WhiteboardCard 的 normalPan 模式
+ * 右下角手柄 → 调整大小
+ * 点击标题栏空白 → 删除分组
  */
 
 import React, { useRef, useState, useCallback } from 'react';
 import { View, Text, Alert, Animated, PanResponder, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 const LONG_PRESS_MS = 200;
 const MOVE_CANCEL = 5;
+const RESIZE_HIT = 36;
 
-const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, setScrollEnabled }) => {
+const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, setScrollEnabled, zoomScaleRef }) => {
     const posRef = useRef({ x: group.x, y: group.y });
     const [posState, setPosState] = useState({ x: group.x, y: group.y });
+    const [size, setSize] = useState({ w: group.width, h: group.height });
+    const sizeRef = useRef({ w: group.width, h: group.height });
     const [elevated, setElevated] = useState(false);
     const isDragging = useRef(false);
     const didMove = useRef(false);
@@ -23,15 +26,14 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, setScrollEnab
     const longPressTimer = useRef(null);
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
-    // 用 ref 保存 prop 回调，避免 PanResponder 闭包陷阱
-    const cbRef = useRef({ onDragEnd, onDelete, onDragMove });
-    cbRef.current = { onDragEnd, onDelete, onDragMove };
-
+    // Ref-Sync
+    const cbRef = useRef({ onDragEnd, onDelete, onDragMove, onResize });
+    cbRef.current = { onDragEnd, onDelete, onDragMove, onResize };
     const groupRef = useRef(group);
     groupRef.current = group;
+    const zoomRef = useRef(zoomScaleRef);
+    zoomRef.current = zoomScaleRef;
 
-    // *** 与 WhiteboardCard 完全相同的 activateDrag / deactivateDrag ***
-    // 注意：直接引用 setScrollEnabled（同 WhiteboardCard），不走 cbRef
     const activateDrag = useCallback(() => {
         isDragging.current = true;
         startPos.current = { ...posRef.current };
@@ -52,7 +54,7 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, setScrollEnab
         }).start();
     }, [scaleAnim, setScrollEnabled]);
 
-    // ===== PanResponder — 完全复用 WhiteboardCard 的 normalPan =====
+    // ===== 拖拽 PanResponder =====
     const framePan = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
@@ -71,19 +73,20 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, setScrollEnab
                     return;
                 }
                 didMove.current = true;
-                const nx = startPos.current.x + gs.dx;
-                const ny = startPos.current.y + gs.dy;
+                const z = zoomRef.current?.current || 1;
+                const nx = startPos.current.x + gs.dx / z;
+                const ny = startPos.current.y + gs.dy / z;
                 posRef.current = { x: nx, y: ny };
                 setPosState({ x: nx, y: ny });
-                // 实时通知父组件拖拽偏移，用于移动成员卡片
                 const g = groupRef.current;
                 cbRef.current.onDragMove?.(g.id, nx - g.x, ny - g.y);
             },
             onPanResponderRelease: (_, gs) => {
                 clearTimeout(longPressTimer.current);
                 if (isDragging.current) {
-                    const fx = startPos.current.x + gs.dx;
-                    const fy = startPos.current.y + gs.dy;
+                    const z = zoomRef.current?.current || 1;
+                    const fx = startPos.current.x + gs.dx / z;
+                    const fy = startPos.current.y + gs.dy / z;
                     const g = groupRef.current;
                     const dx = fx - g.x;
                     const dy = fy - g.y;
@@ -106,22 +109,68 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, setScrollEnab
         })
     ).current;
 
+    // ===== 调整大小 PanResponder =====
+    const startSize = useRef({ w: 0, h: 0 });
+    const resizePan = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+            onStartShouldSetPanResponderCapture: () => true,
+            onMoveShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponderCapture: () => true,
+            onPanResponderTerminationRequest: () => false,
+            onPanResponderGrant: () => {
+                startSize.current = { ...sizeRef.current };
+                setScrollEnabled?.(false);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            },
+            onPanResponderMove: (_, gs) => {
+                const z = zoomRef.current?.current || 1;
+                const nw = Math.max(200, startSize.current.w + gs.dx / z);
+                const nh = Math.max(150, startSize.current.h + gs.dy / z);
+                setSize({ w: nw, h: nh });
+                sizeRef.current = { w: nw, h: nh };
+            },
+            onPanResponderRelease: (_, gs) => {
+                setScrollEnabled?.(true);
+                const z = zoomRef.current?.current || 1;
+                const nw = Math.max(200, startSize.current.w + gs.dx / z);
+                const nh = Math.max(150, startSize.current.h + gs.dy / z);
+                setSize({ w: nw, h: nh });
+                sizeRef.current = { w: nw, h: nh };
+                const g = groupRef.current;
+                cbRef.current.onResize?.(g.id, nw, nh);
+            },
+            onPanResponderTerminate: () => {
+                setScrollEnabled?.(true);
+            },
+        })
+    ).current;
+
     return (
         <Animated.View
             {...framePan.panHandlers}
             style={[styles.frame, {
                 left: posState.x,
                 top: posState.y,
-                width: group.width,
-                height: group.height,
+                width: size.w,
+                height: size.h,
                 zIndex: elevated ? 998 : 0,
                 transform: [{ scale: scaleAnim }],
             }]}
         >
-            {/* 标题栏 — 纯展示 */}
+            {/* 标题栏 */}
             <View style={styles.titleBar}>
                 <Text style={styles.title}>{group.title || '未命名'}</Text>
                 <Text style={styles.dragHint}>⋮⋮ 长按拖动</Text>
+            </View>
+
+            {/* 右下角 resize 手柄 */}
+            <View
+                {...resizePan.panHandlers}
+                style={styles.resizeHandle}
+            >
+                <Ionicons name="resize-outline" size={14} color="rgba(99,102,241,0.4)"
+                    style={{ transform: [{ rotate: '90deg' }] }} />
             </View>
         </Animated.View>
     );
@@ -162,6 +211,19 @@ const styles = StyleSheet.create({
         fontSize: 10,
         color: 'rgba(99,102,241,0.4)',
         letterSpacing: -0.5,
+    },
+    resizeHandle: {
+        position: 'absolute',
+        bottom: -4,
+        right: -4,
+        width: RESIZE_HIT,
+        height: RESIZE_HIT,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(238,240,250,0.9)',
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: 'rgba(99,102,241,0.15)',
     },
 });
 

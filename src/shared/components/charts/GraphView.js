@@ -395,15 +395,25 @@ function draw() {
         ctx.globalAlpha = 1;
     }
 
-    // 放大到一定程度显示标签
-    if (camScale > 1.5) {
-        ctx.font = (10 / camScale) + 'px sans-serif';
+    // 标签渐入渐出（Obsidian 风格）
+    // camScale 1.0 → opacity 0（不可见）
+    // camScale 1.5 → opacity 0.5（半透明）
+    // camScale 2.0+ → opacity 1（完全可见）
+    const labelFadeStart = 1.0;
+    const labelFadeFull = 2.0;
+    const labelOpacity = Math.max(0, Math.min(1,
+        (camScale - labelFadeStart) / (labelFadeFull - labelFadeStart)
+    ));
+    if (labelOpacity > 0.01) {
+        ctx.font = (10 / camScale) + 'px -apple-system, sans-serif';
         ctx.fillStyle = labelColor;
         ctx.textAlign = 'center';
+        ctx.globalAlpha = labelOpacity;
         for (const n of nodes) {
             const r = getR(n);
             ctx.fillText(n.title, n.x, n.y + r + 10/camScale);
         }
+        ctx.globalAlpha = 1;
     }
 
     ctx.restore();
