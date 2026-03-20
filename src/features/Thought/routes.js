@@ -1,5 +1,4 @@
 import BioDetailScreen from './screens/BioDetailScreen';
-import ThoughtDetailScreen from './screens/ThoughtDetailScreen';
 import ThoughtsScreen from './screens/ThoughtsScreen';
 import WhiteboardScreen from './screens/WhiteboardScreen';
 
@@ -13,9 +12,15 @@ export const thoughtRoutes = [
         }),
     },
     {
-        name: "ThoughtDetail",
-        component: ThoughtDetailScreen,
-        options: { headerShown: false }
+        name: "ActionThoughtDetail",
+        component: BioDetailScreen,
+        options: {
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.7, 1.0],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 20,
+        },
     },
     {
         name: "ThoughtPile",

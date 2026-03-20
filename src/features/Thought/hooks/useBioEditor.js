@@ -225,7 +225,22 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再种植'); return; }
         try {
             const today = new Date().toISOString().split('T')[0];
-            const newPlan = await insertPlan(type, title || '未命名想法', content, today, null);
+            const newPlan = await insertPlan(
+                type,                       // type: habit | project | goal
+                title || '未命名想法',       // title
+                content,                    // content
+                today,                      // startDate
+                null,                       // endDate
+                null,                       // parentId
+                0,                          // targetValue
+                'pure',                     // colorType
+                null,                       // unitTemplate
+                'daily',                    // freqType
+                null,                       // freqValue
+                null,                       // startTime
+                null,                       // endTime
+                String(bioItem.id),         // rootThoughtId ← 种植根
+            );
             if (!newPlan) { Alert.alert('失败', '创建规划失败'); return; }
             await createLink(String(bioItem.id), 'thought', String(newPlan.id), 'plan');
             setPlantedPlans(prev => [...prev, newPlan]);
@@ -351,6 +366,33 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         setImages(prev => prev.filter((_, index) => index !== indexToRemove));
     }, []);
 
+    // ── Obsidian 风格：在光标处插入内联图片 ──
+    const pickInlineImage = useCallback(async (sel) => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: false,
+            quality: 0.8,
+            allowsMultipleSelection: false,
+        });
+        if (result.canceled || !result.assets?.length) return;
+        const uri = result.assets[0].uri;
+        const mdTag = `\n![](${uri})\n`;
+        const text = content || '';
+        const cursorPos = sel?.start ?? text.length;
+        const before = text.substring(0, cursorPos);
+        const after = text.substring(cursorPos);
+        const newText = before + mdTag + after;
+        const newCursorPos = cursorPos + mdTag.length;
+        handleTextChange(newText);
+        // 延迟更新光标
+        if (methodsRef.current?.setSelection) {
+            setTimeout(() => {
+                methodsRef.current.setSelection({ start: newCursorPos, end: newCursorPos });
+                methodsRef.current.focus?.();
+            }, 100);
+        }
+    }, [content, handleTextChange]);
+
     const handleDelete = useCallback(() => {
         Alert.alert('删除回忆', '确定要删除这条记录吗？', [
             { text: '取消', style: 'cancel' },
@@ -436,7 +478,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         undoStackRef, redoStackRef,
         handleIterate, plantAs, handleDeleteLog,
         handleGoBack, saveNowRef,
-        pickImages, removeImage, handleDelete,
+        pickImages, pickInlineImage, removeImage, handleDelete,
         handleChangeDate, handleJumpToEntity,
         handleCreateNewThought, handleCreateNewEntity,
         handleSelectSuggestion, handleOpenMiniGraph,

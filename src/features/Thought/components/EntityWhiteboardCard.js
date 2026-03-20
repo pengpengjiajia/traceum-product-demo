@@ -3,13 +3,15 @@
  *
  * 仓库分类白板专用。与 WhiteboardCard（想法卡片）共存。
  * 显示实体图片缩略图 + 标题 + 子分类标签 + 状态。
+ * 编辑模式下显示四向连接端口（与想法卡片一致）。
  *
  * 拖拽逻辑通过 useCardDrag Hook 统一处理。
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, Image, Animated, StyleSheet } from 'react-native';
 import useCardDrag from '../hooks/useCardDrag';
+import PortDot, { getPortPositions } from './PortDot';
 
 const CARD_W = 150;
 const CARD_H_MIN = 120;
@@ -25,51 +27,87 @@ const EntityWhiteboardCard = ({
     setScrollEnabled,
     editMode = false,
     selected = false,
+    onPortDragStart,
+    onPortDragMove,
+    onPortDragEnd,
+    onHeightChange,
     zoomScaleRef,
 }) => {
+    const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
+
     const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
         initialX, initialY, zoomScaleRef,
         onDragEnd, onDragMove,
         onPress: () => onPress?.(item),
         onSelect, setScrollEnabled, editMode,
-        itemId: item.id,
+        itemId: `entity_${item.id}`,
     });
 
     const hasImage = item.image && item.image.trim().length > 0;
     const statusLabel = item.status || '';
 
-    return (
-        <Animated.View
-            {...pan.panHandlers}
-            style={[
-                styles.card,
-                elevated && styles.cardUp,
-                selected && styles.cardSelected,
-                { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
-            ]}
-        >
-            <View style={styles.imageWrap}>
-                {hasImage ? (
-                    <Image source={{ uri: item.image }} style={styles.image} />
-                ) : (
-                    <View style={styles.placeholder}>
-                        <Text style={styles.placeholderText}>📦</Text>
-                    </View>
-                )}
-            </View>
+    const ports = getPortPositions(CARD_W, cardHeight);
 
-            <View style={styles.info}>
-                <Text style={styles.title} numberOfLines={2}>{item.title || '无名实体'}</Text>
-                {item.subtitle ? (
-                    <Text style={styles.subtitle} numberOfLines={1}>{item.subtitle}</Text>
-                ) : null}
-                {statusLabel ? (
-                    <View style={[styles.statusBadge, getStatusColor(statusLabel)]}>
-                        <Text style={[styles.statusText, getStatusTextColor(statusLabel)]}>{statusLabel}</Text>
-                    </View>
-                ) : null}
-            </View>
-        </Animated.View>
+    const handleLayout = useCallback((e) => {
+        const h = e.nativeEvent.layout.height;
+        if (h > 0) {
+            setCardHeight(h);
+            onHeightChange?.(`entity_${item.id}`, h);
+        }
+    }, [item.id, onHeightChange]);
+
+    return (
+        <>
+            <Animated.View
+                {...pan.panHandlers}
+                onLayout={handleLayout}
+                style={[
+                    styles.card,
+                    elevated && styles.cardUp,
+                    selected && styles.cardSelected,
+                    { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
+                ]}
+            >
+                <View style={styles.imageWrap}>
+                    {hasImage ? (
+                        <Image source={{ uri: item.image }} style={styles.image} />
+                    ) : (
+                        <View style={styles.placeholder}>
+                            <Text style={styles.placeholderText}>📦</Text>
+                        </View>
+                    )}
+                </View>
+
+                <View style={styles.info}>
+                    <Text style={styles.title} numberOfLines={2}>{item.title || '无名实体'}</Text>
+                    {item.subtitle ? (
+                        <Text style={styles.subtitle} numberOfLines={1}>{item.subtitle}</Text>
+                    ) : null}
+                    {statusLabel ? (
+                        <View style={[styles.statusBadge, getStatusColor(statusLabel)]}>
+                            <Text style={[styles.statusText, getStatusTextColor(statusLabel)]}>{statusLabel}</Text>
+                        </View>
+                    ) : null}
+                </View>
+            </Animated.View>
+
+            {/* 编辑模式下的四向端口 */}
+            {editMode && Object.entries(ports).map(([side, pos]) => (
+                <PortDot
+                    key={`entity_${item.id}-${side}`}
+                    cardId={`entity_${item.id}`}
+                    side={side}
+                    cardX={posState.x}
+                    cardY={posState.y}
+                    portX={pos.x}
+                    portY={pos.y}
+                    onPortDragStart={onPortDragStart}
+                    onPortDragMove={onPortDragMove}
+                    onPortDragEnd={onPortDragEnd}
+                    setScrollEnabled={setScrollEnabled}
+                />
+            ))}
+        </>
     );
 };
 

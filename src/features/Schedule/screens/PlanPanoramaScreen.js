@@ -1,23 +1,35 @@
 /**
- * PlanPanoramaScreen — 规划全景二级页面
- * 
- * 自包含：使用自己的 hooks 加载数据和导航，
- * 不依赖 route.params 传递函数（函数无法被序列化）。
+ * PlanPanoramaScreen — 规划全景
+ *
+ * 【操作流】
+ *   进入 → 展示长期目标层级树
+ *   目标卡片：左色条 + 标题 + 状态徽章
+ *   阶段：可折叠/展开，带 chevron
+ *   项目：显示完成百分比
+ *   行动：勾选圆圈 + 标题
+ *   点击任意节点 → 跳转对应详情
+ *
+ * 【视觉规范】
+ *   灰底 #F2F2F7 + 白卡片 + 圆角 16
+ *   目标左侧 4px 彩色竖条
+ *   阶段可展开/折叠
  */
 
-import React, { useCallback, useMemo, useEffect } from 'react';
-import { View, ScrollView, StyleSheet, Text } from 'react-native';
+import React, { useCallback, useMemo, useEffect, useState } from 'react';
+import {
+    View, ScrollView, StyleSheet, Text,
+    TouchableOpacity,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import GoalHierarchyTabs from '../components/GoalHierarchyTabs';
 import { useScheduleData } from '../hooks/useScheduleData';
 import useDaseinData from '../hooks/useDaseinData';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const PlanPanoramaScreen = ({ navigation }) => {
     const insets = useSafeAreaInsets();
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-    // ── Self-contained data hooks ──
     const scheduleData = useScheduleData(() => {});
     const { plans, habitLogs, loadPlans, loadHabitLogs } = scheduleData;
 
@@ -26,7 +38,6 @@ const PlanPanoramaScreen = ({ navigation }) => {
         [habitLogs, todayStr]
     );
 
-    // Load data on mount
     useEffect(() => {
         const unsub = navigation.addListener('focus', () => {
             loadPlans();
@@ -36,17 +47,18 @@ const PlanPanoramaScreen = ({ navigation }) => {
     }, [navigation, loadPlans, loadHabitLogs]);
 
     const daseinData = useDaseinData({
-        plans,
-        habitLogs,
-        selectedDate: todayStr,
-        todayStr,
-        isCheckedToday,
+        plans, habitLogs,
+        selectedDate: todayStr, todayStr, isCheckedToday,
         onRefresh: loadPlans,
     });
-
     const { allTabsMemo, getActiveActions } = daseinData;
 
-    // ── Local navigation handler (self-contained, not from params) ──
+    // ── 阶段折叠状态 ──
+    const [collapsedStages, setCollapsedStages] = useState({});
+    const toggleStage = useCallback((stageId) => {
+        setCollapsedStages(prev => ({ ...prev, [stageId]: !prev[stageId] }));
+    }, []);
+
     const onOpenPlanDetail = useCallback((plan, type) => {
         navigation.navigate('Main', {
             screen: 'Schedule',
@@ -54,60 +66,236 @@ const PlanPanoramaScreen = ({ navigation }) => {
         });
     }, [navigation]);
 
-    // ── Stats ──
-    const stats = useMemo(() => {
-        if (!allTabsMemo) return { goals: 0, projects: 0, actions: 0, todayDone: 0 };
-        let goals = allTabsMemo.length;
-        let projects = 0;
-        let actions = 0;
-        let todayDone = 0;
+    // ── 计算目标状态 ──
+    const getGoalStatus = useCallback((tab) => {
+        let hasActive = false;
+        tab.children.forEach(c => {
+            if (c.type === 'stage' && c.item.status === 'active') hasActive = true;
+        });
+        return hasActive ? '执行中' : '计划中';
+    }, []);
 
-        allTabsMemo.forEach(tab => {
+    // ── 计算项目进度 ──
+    const getProjectProgress = useCallback((projectId) => {
+        const actions = getActiveActions(projectId);
+        if (actions.length === 0) return 0;
+        const done = actions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
+        return Math.round((done / actions.length) * 100);
+    }, [getActiveActions, habitLogs, todayStr]);
+
+    // ── 按目标分组：目标 → 阶段 → 项目/行动 ──
+    const goalGroups = useMemo(() => {
+        if (!allTabsMemo) return [];
+        return allTabsMemo.map(tab => {
+            const goal = tab.goalData;
+            const color = tab.color || '#34C759';
+            const status = getGoalStatus(tab);
+
+            // 解析层级：阶段内含项目和行动
+            let currentStage = null;
+            const stages = [];
+            const looseChildren = []; // 非阶段内的直属子节点
+
             tab.children.forEach(child => {
-                if (child.type === 'project') {
-                    projects++;
-                    const pActions = getActiveActions(child.item.id);
-                    actions += pActions.length;
-                    todayDone += pActions.filter(a => habitLogs[a.id]?.has(todayStr)).length;
-                }
-                if (child.type === 'action') {
-                    actions++;
-                    if (isCheckedToday(child.item.id)) todayDone++;
+                if (child.type === 'stage') {
+                    currentStage = {
+                        ...child.item,
+                        color,
+                        projects: [],
+                        actions: [],
+                    };
+                    stages.push(currentStage);
+                } else if (child.type === 'project') {
+                    if (currentStage) {
+                        currentStage.projects.push(child.item);
+                    } else {
+                        looseChildren.push({ type: 'project', item: child.item });
+                    }
+                } else if (child.type === 'action') {
+                    if (currentStage) {
+                        currentStage.actions.push(child.item);
+                    } else {
+                        looseChildren.push({ type: 'action', item: child.item });
+                    }
                 }
             });
+
+            return { goal, color, status, stages, looseChildren, id: tab.id };
         });
-        return { goals, projects, actions, todayDone };
-    }, [allTabsMemo, getActiveActions, habitLogs, todayStr, isCheckedToday]);
+    }, [allTabsMemo, getGoalStatus]);
 
     return (
-        <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+        <View style={[s.container, { paddingBottom: insets.bottom }]}>
             <ScrollView
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[s.scrollContent, { paddingTop: insets.top + 12 }]}
                 showsVerticalScrollIndicator={false}
             >
-                {/* ── Stats Header ── */}
-                <View style={styles.statsRow}>
-                    <StatPill icon="flag" color="#007AFF" label="目标" value={stats.goals} />
-                    <StatPill icon="folder" color="#34C759" label="项目" value={stats.projects} />
-                    <StatPill icon="flash" color="#FF9500" label="行动" value={stats.actions} />
-                    <StatPill icon="checkmark-circle" color="#AF52DE" label="今日" value={stats.todayDone} />
-                </View>
+                {/* ── 大标题 ── */}
+                <Text style={s.pageTitle}>长期目标</Text>
 
-                {/* ── Goal Cards ── */}
-                {allTabsMemo && allTabsMemo.length > 0 ? (
-                    <GoalHierarchyTabs
-                        allTabs={allTabsMemo}
-                        onOpenPlanDetail={onOpenPlanDetail}
-                        habitLogs={habitLogs}
-                        todayStr={todayStr}
-                        isCheckedToday={isCheckedToday}
-                        getActiveActions={getActiveActions}
-                    />
+                {goalGroups.length > 0 ? (
+                    goalGroups.map(({ goal, color, status, stages, looseChildren, id }) => (
+                        <View key={id} style={s.goalCard}>
+                            {/* 左色条 */}
+                            <View style={[s.goalColorBar, { backgroundColor: color }]} />
+
+                            <View style={s.goalContent}>
+                                {/* 目标标题行 */}
+                                <Bounceable
+                                    onPress={() => onOpenPlanDetail(goal, 'goal')}
+                                    scaleTo={0.98}
+                                    contentStyle={s.goalHeader}
+                                >
+                                    <Text style={s.goalTitle}>{goal.title}</Text>
+                                    <View style={[s.statusBadge, {
+                                        backgroundColor: status === '执行中' ? color + '18' : '#F2F2F7',
+                                    }]}>
+                                        <Text style={[s.statusText, {
+                                            color: status === '执行中' ? color : '#8E8E93',
+                                        }]}>{status}</Text>
+                                    </View>
+                                </Bounceable>
+
+                                {/* 阶段列表 */}
+                                {stages.map((stage, si) => {
+                                    const isCollapsed = collapsedStages[stage.id];
+                                    const isLast = si === stages.length - 1 && looseChildren.length === 0;
+                                    return (
+                                        <View key={stage.id} style={[s.stageBlock, !isLast && s.stageBottomBorder]}>
+                                            <TouchableOpacity
+                                                style={s.stageHeader}
+                                                onPress={() => toggleStage(stage.id)}
+                                                activeOpacity={0.7}
+                                            >
+                                                <Text style={s.stageTitle}>
+                                                    阶段 {String(si + 1).padStart(2, '0')}: {stage.title}
+                                                </Text>
+                                                <Ionicons
+                                                    name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
+                                                    size={18}
+                                                    color="#C7C7CC"
+                                                />
+                                            </TouchableOpacity>
+
+                                            {!isCollapsed && (
+                                                <View style={s.stageContent}>
+                                                    {/* 项目 */}
+                                                    {stage.projects.map(proj => {
+                                                        const progress = getProjectProgress(proj.id);
+                                                        const isDone = proj.status === 'done' || proj.status === 'farewell';
+                                                        return (
+                                                            <Bounceable
+                                                                key={proj.id}
+                                                                onPress={() => onOpenPlanDetail(proj, 'project')}
+                                                                scaleTo={0.98}
+                                                                contentStyle={s.projectRow}
+                                                            >
+                                                                <Text style={[s.projectTitle, isDone && s.doneText]}>
+                                                                    项目: {proj.title}
+                                                                </Text>
+                                                                <Text style={s.projectProgress}>
+                                                                    {isDone ? '✓' : `${progress}%`}
+                                                                </Text>
+                                                            </Bounceable>
+                                                        );
+                                                    })}
+                                                    {/* 行动 */}
+                                                    {stage.actions.map(action => {
+                                                        const checked = isCheckedToday(action.id);
+                                                        return (
+                                                            <Bounceable
+                                                                key={action.id}
+                                                                onPress={() => onOpenPlanDetail(action, 'habit')}
+                                                                scaleTo={0.98}
+                                                                contentStyle={s.actionRow}
+                                                            >
+                                                                <Ionicons
+                                                                    name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+                                                                    size={20}
+                                                                    color={checked ? '#34C759' : '#D1D1D6'}
+                                                                    style={s.actionCheck}
+                                                                />
+                                                                <Text style={[s.actionTitle, checked && s.doneText]}>
+                                                                    行动: {action.title}
+                                                                </Text>
+                                                            </Bounceable>
+                                                        );
+                                                    })}
+                                                    {/* 阶段内的项目下的行动 */}
+                                                    {stage.projects.map(proj => {
+                                                        const projActions = getActiveActions(proj.id);
+                                                        return projActions.map(action => {
+                                                            const checked = isCheckedToday(action.id);
+                                                            return (
+                                                                <Bounceable
+                                                                    key={action.id}
+                                                                    onPress={() => onOpenPlanDetail(action, 'habit')}
+                                                                    scaleTo={0.98}
+                                                                    contentStyle={s.actionRow}
+                                                                >
+                                                                    <Ionicons
+                                                                        name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+                                                                        size={20}
+                                                                        color={checked ? '#34C759' : '#D1D1D6'}
+                                                                        style={s.actionCheck}
+                                                                    />
+                                                                    <Text style={[s.actionTitle, checked && s.doneText]}>
+                                                                        行动: {action.title}
+                                                                    </Text>
+                                                                </Bounceable>
+                                                            );
+                                                        });
+                                                    })}
+                                                </View>
+                                            )}
+                                        </View>
+                                    );
+                                })}
+
+                                {/* 直属子节点（无阶段） */}
+                                {looseChildren.map(child => {
+                                    if (child.type === 'project') {
+                                        const progress = getProjectProgress(child.item.id);
+                                        return (
+                                            <Bounceable
+                                                key={child.item.id}
+                                                onPress={() => onOpenPlanDetail(child.item, 'project')}
+                                                scaleTo={0.98}
+                                                contentStyle={s.projectRow}
+                                            >
+                                                <Text style={s.projectTitle}>项目: {child.item.title}</Text>
+                                                <Text style={s.projectProgress}>{progress}%</Text>
+                                            </Bounceable>
+                                        );
+                                    }
+                                    const checked = isCheckedToday(child.item.id);
+                                    return (
+                                        <Bounceable
+                                            key={child.item.id}
+                                            onPress={() => onOpenPlanDetail(child.item, 'habit')}
+                                            scaleTo={0.98}
+                                            contentStyle={s.actionRow}
+                                        >
+                                            <Ionicons
+                                                name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+                                                size={20}
+                                                color={checked ? '#34C759' : '#D1D1D6'}
+                                                style={s.actionCheck}
+                                            />
+                                            <Text style={[s.actionTitle, checked && s.doneText]}>
+                                                行动: {child.item.title}
+                                            </Text>
+                                        </Bounceable>
+                                    );
+                                })}
+                            </View>
+                        </View>
+                    ))
                 ) : (
-                    <View style={styles.emptyState}>
+                    <View style={s.emptyState}>
                         <Ionicons name="telescope-outline" size={48} color="#C7C7CC" />
-                        <Text style={styles.emptyText}>方向会自然浮现</Text>
-                        <Text style={styles.emptyHint}>点击右上角 + 创建你的第一个目标</Text>
+                        <Text style={s.emptyText}>方向会自然浮现</Text>
+                        <Text style={s.emptyHint}>点击右上角 + 创建你的第一个目标</Text>
                     </View>
                 )}
 
@@ -117,63 +305,147 @@ const PlanPanoramaScreen = ({ navigation }) => {
     );
 };
 
-// ── Stat Pill ──
-const StatPill = ({ icon, color, label, value }) => (
-    <View style={styles.statPill}>
-        <View style={[styles.statIcon, { backgroundColor: color + '14' }]}>
-            <Ionicons name={icon} size={14} color={color} />
-        </View>
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-    </View>
-);
-
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: '#F2F2F7',
     },
     scrollContent: {
-        paddingHorizontal: 16,
-        paddingTop: 12,
+        paddingHorizontal: 20,
     },
-    // ── Stats ──
-    statsRow: {
-        flexDirection: 'row',
-        gap: 8,
-        marginBottom: 16,
+
+    // ── 页面大标题 ──
+    pageTitle: {
+        fontSize: 34,
+        fontWeight: '800',
+        color: '#1C1C1E',
+        letterSpacing: -0.5,
+        marginBottom: 24,
+        marginTop: 8,
     },
-    statPill: {
-        flex: 1,
+
+    // ── 目标卡片 ──
+    goalCard: {
         backgroundColor: '#FFFFFF',
-        borderRadius: 14,
-        paddingVertical: 12,
-        alignItems: 'center',
+        borderRadius: 16,
+        marginBottom: 20,
+        flexDirection: 'row',
+        overflow: 'hidden',
+        // 阴影
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
+        shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
-        shadowRadius: 4,
+        shadowRadius: 8,
+        elevation: 2,
     },
-    statIcon: {
-        width: 28,
-        height: 28,
-        borderRadius: 8,
+    goalColorBar: {
+        width: 4,
+    },
+    goalContent: {
+        flex: 1,
+        paddingVertical: 16,
+        paddingHorizontal: 16,
+    },
+
+    // ── 目标标题行 ──
+    goalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 6,
+        marginBottom: 12,
     },
-    statValue: {
+    goalTitle: {
         fontSize: 20,
         fontWeight: '700',
         color: '#1C1C1E',
-        letterSpacing: -0.5,
+        letterSpacing: -0.3,
+        flex: 1,
     },
-    statLabel: {
-        fontSize: 10,
-        color: '#8E8E93',
+    statusBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        marginLeft: 10,
+    },
+    statusText: {
+        fontSize: 12,
         fontWeight: '600',
-        marginTop: 2,
     },
+
+    // ── 阶段 ──
+    stageBlock: {
+        paddingTop: 4,
+    },
+    stageBottomBorder: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0,0,0,0.06)',
+        paddingBottom: 12,
+        marginBottom: 8,
+    },
+    stageHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 4,
+        backgroundColor: '#F9F9FB',
+        borderRadius: 10,
+        paddingLeft: 12,
+        paddingRight: 12,
+    },
+    stageTitle: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#3C3C43',
+        flex: 1,
+    },
+    stageContent: {
+        paddingLeft: 12,
+        paddingTop: 8,
+    },
+
+    // ── 项目 ──
+    projectRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 8,
+        paddingHorizontal: 8,
+    },
+    projectTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1C1C1E',
+        flex: 1,
+    },
+    projectProgress: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#8E8E93',
+        marginLeft: 8,
+    },
+
+    // ── 行动 ──
+    actionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 6,
+        paddingHorizontal: 8,
+    },
+    actionCheck: {
+        marginRight: 10,
+    },
+    actionTitle: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#1C1C1E',
+        flex: 1,
+    },
+    doneText: {
+        textDecorationLine: 'line-through',
+        color: '#B0B0B0',
+    },
+
     // ── Empty ──
     emptyState: {
         alignItems: 'center',

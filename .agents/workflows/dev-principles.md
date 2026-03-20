@@ -275,6 +275,47 @@ description: 减熵 App 工程开发原则 — 修改代码前必须遵守的铁
 11. **循环中 Array.find() 查找**（应预构建 Map）
 12. **内联 style={{}} 传给 memo 子组件**（每帧新引用破坏 memo）
 13. 手势相关反模式 → 见 `gesture-principles.md`
+14. **使用 iOS-only / Android-only 原生 API 而未做跨平台兼容**
+
+## 🔴 跨平台兼容性铁律
+
+**本项目目标：iOS + Android 双平台发布。所有代码必须跨平台可用。**
+
+### 禁止使用的 iOS-only API
+
+| ❌ 禁止 | ✅ 替代方案 |
+|---------|-----------|
+| `presentation: 'formSheet'` | RN `Modal` + `Animated` 底部弹出 |
+| `sheetAllowedDetents` / `sheetGrabberVisible` | 自建抓取手柄 + 动画高度 |
+| `UIBlurEffect` 原生调用 | `expo-blur`（已跨平台，Android 部分降级） |
+| iOS-only `ActionSheetIOS` | RN `Alert` 或自建 ActionSheet 组件 |
+
+### 安全可用的跨平台技术
+
+| ✅ 安全 | 说明 |
+|---------|------|
+| `react-native-svg` | 纯 JS SVG 渲染 |
+| `d3-force` | 纯 JS 计算库 |
+| `expo-haptics` | Android 自动降级为系统振动 |
+| `react-native-gesture-handler` | 跨平台手势 |
+| RN `Modal` + `Animated` | 原生跨平台弹出层 |
+| `react-native-safe-area-context` | 跨平台安全区 |
+
+### 可条件使用的 API
+
+需用 `Platform.OS` 包裹，提供双平台实现：
+
+```javascript
+// ✅ 正确：条件使用
+if (Platform.OS === 'ios') {
+    // iOS 特有优化
+} else {
+    // Android 兼容方案
+}
+
+// ❌ 错误：无保护使用 iOS-only API
+options: { presentation: 'formSheet' }
+```
 
 ## 错误处理
 

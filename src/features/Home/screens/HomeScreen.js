@@ -66,7 +66,7 @@ import WarehouseHeader from "../components/WarehouseHeader";
 import DraggablePillRow from "../components/DraggablePillRow";
 import HomeModals from "../components/HomeModals";
 import { renderItemCardFactory } from "../components/ItemCard";
-import { moveItem, getOrCreateCategoryBoard } from "@shared/database";
+import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard } from "@shared/database";
 
 import { useDrawer } from "../hooks/useDrawer";
 import { useHomeData } from "../hooks/useHomeData";
@@ -149,7 +149,7 @@ const SUB_ADD_BTN = {
 // ── 静态组件 ──
 const EmptyList = React.memo(() => (
   <View style={EMPTY_LIST_STYLE}>
-    <Text style={{ color: "#999", fontSize: 14 }}>没有符合条件的物品</Text>
+    <Text style={{ color: "#999", fontSize: 14 }}>没有符合条件的实体</Text>
   </View>
 ));
 EmptyList.displayName = 'EmptyList';
@@ -312,14 +312,20 @@ export default function HomeScreen({ navigation }) {
 
   const handlePillPress = useCallback(async (id) => {
     // 再次点击已选中 pill
-    if (id === activePillId && id !== '__all__') {
+    if (id === activePillId) {
       if (isEditing) {
-        homeData.deselectAtLevel(0);
+        if (id !== '__all__') homeData.deselectAtLevel(0);
       } else {
-        const cat = homeData.categories.find(c => String(c.id) === String(id));
-        if (cat) {
-          const board = await getOrCreateCategoryBoard(cat.id, cat.title);
-          if (board) navigation.navigate('Whiteboard', { board, categoryId: cat.id });
+        // 双击打开白板
+        if (id === '__all__') {
+          const board = await getOrCreateUncategorizedBoard();
+          if (board) navigation.navigate({ name: 'Whiteboard', params: { board }, key: `wb_uncategorized` });
+        } else {
+          const cat = homeData.categories.find(c => String(c.id) === String(id));
+          if (cat) {
+            const board = await getOrCreateCategoryBoard(cat.id, cat.title);
+            if (board) navigation.navigate({ name: 'Whiteboard', params: { board, categoryId: cat.id }, key: `wb_${cat.id}` });
+          }
         }
       }
       return;
@@ -339,10 +345,8 @@ export default function HomeScreen({ navigation }) {
   // --- Stable edit callbacks using Ref-Sync ---
   const categoriesEditRef = useRef(homeData.categories);
   const opsRef = useRef(ops);
-  const selectionPathRef = useRef(homeData.selectionPath);
   useEffect(() => { categoriesEditRef.current = homeData.categories; }, [homeData.categories]);
   useEffect(() => { opsRef.current = ops; }, [ops]);
-  useEffect(() => { selectionPathRef.current = homeData.selectionPath; }, [homeData.selectionPath]);
 
   const handlePillDelete = useCallback((id) => {
     if (id === '__all__') return;
@@ -360,15 +364,21 @@ export default function HomeScreen({ navigation }) {
   }, []);
 
   // --- N 级子栏操作 ---
+  // 使用 setSelectionPath(prev => ...) 代替 selectionPathRef，
+  // prev 由 React 保证为最新值，消除快速双击时的 stale ref 竞态
   const handleSubPillPress = useCallback((level, pillId) => {
-    const path = selectionPathRef.current;
-    if (path.length > level && String(path[level]) === String(pillId)) {
-      // 再次点击已选中子栏 → 取消选中（子栏不进入白板，只有一级分类才进白板）
-      homeData.deselectAtLevel(level);
-    } else {
-      homeData.selectAtLevel(level, pillId);
-    }
-  }, [homeData.selectAtLevel, homeData.deselectAtLevel]);
+    homeData.setSelectionPath(prev => {
+      if (prev.length > level && String(prev[level]) === String(pillId)) {
+        // 再次点击已选中子栏 → 取消选中
+        return prev.slice(0, level);
+      } else {
+        // 选中子栏（截断到当前层级，再追加新选中 id）
+        const newPath = prev.slice(0, level);
+        newPath.push(String(pillId));
+        return newPath;
+      }
+    });
+  }, [homeData.setSelectionPath]);
 
   const handleSubPillDelete = useCallback((pillId, pillTitle) => {
     Alert.alert('确认删除', `删除子栏「${pillTitle}」及其所有内容？此操作不可恢复。`, [
@@ -453,118 +463,20 @@ export default function HomeScreen({ navigation }) {
         {/* N 级子栏行 */}
         {subPillRows.map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
           <View key={`sub_row_${level}`}>
-            {isEditing ? (
-              <View style={SUB_FILTER_WRAP}>
-                {pills.map((pill, idx) => {
-                  const key = `sub_edit_L${level}_${pill.id}_${idx}`;
-                  const scale = getSubPressScale(key);
-                  const isActive = String(selectedId) === String(pill.id);
-                  return (
-                    <View key={key} style={SUB_PILL_WRAPPER}>
-                      <Pressable
-                        onPress={() => handleSubPillPress(level, pill.id)}
-                        onPressIn={() => subPressIn(key)}
-                        onPressOut={() => subPressOut(key)}
-                      >
-                        <Animated.View style={[
-                          SUB_PILL_BASE,
-                          isActive && SUB_PILL_ACTIVE,
-                          { transform: [{ scale }] },
-                        ]}>
-                          <Text style={[
-                            SUB_PILL_TEXT_BASE,
-                            isActive && SUB_PILL_TEXT_ACTIVE,
-                          ]}>
-                            {pill.title}
-                          </Text>
-                        </Animated.View>
-                      </Pressable>
-                      <TouchableOpacity
-                        onPress={() => {
-                          Alert.alert(
-                            pill.title,
-                            null,
-                            [
-                              {
-                                text: '重命名',
-                                onPress: () => {
-                                  Alert.prompt(
-                                    '重命名分类',
-                                    null,
-                                    (newTitle) => {
-                                      if (newTitle && newTitle.trim()) {
-                                        handlePillRename(pill.id, newTitle.trim());
-                                      }
-                                    },
-                                    'plain-text',
-                                    pill.title,
-                                  );
-                                },
-                              },
-                              {
-                                text: '删除',
-                                style: 'destructive',
-                                onPress: () => handleSubPillDelete(pill.id, pill.title),
-                              },
-                              { text: '取消', style: 'cancel' },
-                            ],
-                          );
-                        }}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={SUB_DELETE_BADGE}
-                      >
-                        <Ionicons name="pencil" size={8} color="#FFF" />
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
-                {isAddLevel && (
-                  <TouchableOpacity
-                    onPress={() => handleSubPillAdd(parentIdForAdd)}
-                    activeOpacity={0.6}
-                    style={SUB_ADD_BTN}
-                  >
-                    <Ionicons name="add" size={16} color="#007AFF" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ) : (
-              pills.length > 0 && (
-                <ScrollView
-                  horizontal showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={SUB_FILTER_CONTENT}
-                  style={{ overflow: 'visible' }}
-                >
-                  {pills.map((pill, idx) => {
-                    const isActive = String(selectedId) === String(pill.id);
-                    const key = `sub_L${level}_${pill.id}_${idx}`;
-                    const scale = getSubPressScale(key);
-                    return (
-                      <View key={key} style={SUB_NORMAL_PILL_WRAPPER}>
-                        <Pressable
-                          onPress={() => handleSubPillPress(level, pill.id)}
-                          onPressIn={() => subPressIn(key)}
-                          onPressOut={() => subPressOut(key)}
-                        >
-                          <Animated.View style={[
-                            SUB_PILL_BASE,
-                            isActive && SUB_PILL_ACTIVE,
-                            { transform: [{ scale }] },
-                          ]}>
-                            <Text style={[
-                              SUB_PILL_TEXT_BASE,
-                              isActive && SUB_PILL_TEXT_ACTIVE,
-                            ]}>
-                              {pill.title}
-                            </Text>
-                          </Animated.View>
-                        </Pressable>
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-              )
-            )}
+            <DraggablePillRow
+              pills={pills.map(p => ({ id: p.id, label: p.title }))}
+              activeId={selectedId}
+              onPress={(id) => handleSubPillPress(level, id)}
+              onReorder={(orderedIds) => opsRef.current.handleSubCategoryReorder(orderedIds)}
+              isEditing={isEditing}
+              onDelete={(id) => {
+                const pill = pills.find(p => String(p.id) === String(id));
+                if (pill) handleSubPillDelete(id, pill.title);
+              }}
+              onAdd={isAddLevel ? () => handleSubPillAdd(parentIdForAdd) : undefined}
+              onRename={handlePillRename}
+              style={{ marginTop: 4 }}
+            />
           </View>
         ))}
       </View>
@@ -578,12 +490,14 @@ export default function HomeScreen({ navigation }) {
   // --- FAB handler ---
   const handleFabPress = useCallback(() => {
     const selected = homeData.selectedCategory;
-    let targetCatId = selected?.id || null;
-    let targetCatTitle = selected?.title || '';
+    // 未分类 → targetCatId = null
+    const targetCatId = selected?.id || null;
+    const targetCatTitle = selected?.title || '未分类';
 
-    if (!targetCatId && homeData.categories.length > 0) {
-      targetCatId = homeData.categories[0].id;
-      targetCatTitle = homeData.categories[0].title;
+    // 非叶子分类（有子栏）不允许直接添加实体
+    if (selected && selected.children && selected.children.length > 0) {
+      Alert.alert('提示', '请先选择一个子栏再添加实体');
+      return;
     }
 
     navigation.navigate('AddItem', {
@@ -591,7 +505,7 @@ export default function HomeScreen({ navigation }) {
       categoryTitle: targetCatTitle,
       onSave: (newItem) => ops.handleSaveItem(targetCatId, newItem),
     });
-  }, [homeData.selectedCategory, homeData.categories, ops.handleSaveItem, navigation]);
+  }, [homeData.selectedCategory, ops.handleSaveItem, navigation]);
 
   // --- Responder handlers (Ref-Sync) ---
   const handleResponderMove = useCallback((e) => {

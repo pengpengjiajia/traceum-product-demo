@@ -50,15 +50,16 @@ export const insertPlan = async (
     freqValue = null,
     startTime = null,
     endTime = null,
+    rootThoughtId = null,
 ) => {
     try {
         const id = Date.now().toString();
         const now = Date.now();
         await db.runAsync(
-            "INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, root_thought_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             id, type, title, content, "todo", startDate, endDate, parentId,
             targetValue, colorType, unitTemplate, freqType, freqValue,
-            startTime, endTime, now, now,
+            startTime, endTime, rootThoughtId, now, now,
         );
         return {
             id, type, title, content, status: "todo",
@@ -66,11 +67,43 @@ export const insertPlan = async (
             target_value: targetValue, color_type: colorType,
             unit_template: unitTemplate, frequency_type: freqType,
             frequency_value: freqValue, start_time: startTime,
-            end_time: endTime, created_at: now, updated_at: now,
+            end_time: endTime, root_thought_id: rootThoughtId,
+            created_at: now, updated_at: now,
         };
     } catch (e) {
         console.error("Error insertPlan:", e);
         return null;
+    }
+};
+
+// ── 种植机制：根的查询 ──
+
+/** 获取某个 plan 的根想法 */
+export const getRootThought = async (planId) => {
+    try {
+        const plan = await db.getFirstAsync(
+            "SELECT root_thought_id FROM plans WHERE id = ?", planId
+        );
+        if (!plan?.root_thought_id) return null;
+        return await db.getFirstAsync(
+            "SELECT * FROM thoughts WHERE id = ?", plan.root_thought_id
+        );
+    } catch (e) {
+        console.error("getRootThought failed:", e);
+        return null;
+    }
+};
+
+/** 获取从某条想法种植出的所有 plan */
+export const getPlansPlantedFromThought = async (thoughtId) => {
+    try {
+        return await db.getAllAsync(
+            "SELECT * FROM plans WHERE root_thought_id = ? ORDER BY created_at DESC",
+            thoughtId
+        );
+    } catch (e) {
+        console.error("getPlansPlantedFromThought failed:", e);
+        return [];
     }
 };
 
@@ -183,6 +216,8 @@ export const deletePlan = async (id) => {
 export const getPlanById = async (id) => {
     return await db.getFirstAsync("SELECT * FROM plans WHERE id = ?", id);
 };
+
+
 
 export const updatePlanSchedule = async (id, scheduleData) => {
     try {

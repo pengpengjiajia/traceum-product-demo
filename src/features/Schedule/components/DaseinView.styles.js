@@ -47,6 +47,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 14,
         marginBottom: 2,
+        overflow: 'visible',
     },
 
     // 时间列
@@ -82,7 +83,8 @@ const styles = StyleSheet.create({
         borderRadius: 2,
         marginRight: 10,
         marginVertical: 4,
-        opacity: 0.85,
+        overflow: 'visible',
+        zIndex: 1,
     },
 
     // 内容体
@@ -440,7 +442,7 @@ const styles = StyleSheet.create({
     ltGroupHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
     ltGroupLabel: { fontSize: 11, color: '#8E8E93', fontWeight: '500', marginLeft: 4 },
     ltBodyFlex: { flex: 1, marginLeft: 10 },
-    ltSettingsBtn: { marginRight: 10 },
+    ltSettingsBtn: { marginLeft: 'auto', paddingRight: 16, paddingLeft: 8 },
     ltPickerScroll: { maxHeight: 360 },
     ltPickerEmpty: { textAlign: 'center', color: '#8E8E93', paddingVertical: 30, fontSize: 14 },
     ltPickerBodyWrap: { flex: 1, marginLeft: 10 },
@@ -604,6 +606,23 @@ export const panoramaEntryStyles = StyleSheet.create({
     stageBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6 },
     stageBadgeText: { fontSize: 11, fontWeight: '600' },
     projectCount: { fontSize: 11, color: '#8E8E93', fontWeight: '500' },
+});
+
+// ── 内联想法样式（TidalEnergyRow 使用）──
+export const thoughtInlineStyles = StyleSheet.create({
+    thoughtsArea: { marginTop: 8 },
+    thoughtRow: {
+        flexDirection: 'row', alignItems: 'center', paddingVertical: 6,
+    },
+    thoughtIcon: { fontSize: 14, marginRight: 6 },
+    thoughtTime: { fontSize: 11, color: '#8E8E93', marginRight: 8, fontVariant: ['tabular-nums'] },
+    thoughtTitle: { fontSize: 14, fontWeight: '500', color: '#1C1C1E', flex: 1 },
+    promptRow: {
+        flexDirection: 'row', alignItems: 'center', paddingVertical: 10,
+        marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.06)',
+    },
+    promptIcon: { fontSize: 14, marginRight: 6 },
+    promptText: { fontSize: 13, color: '#8E8E93', fontWeight: '500' },
 });
 
 export default styles;

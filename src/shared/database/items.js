@@ -1,11 +1,15 @@
 import { db } from "./core";
 
 export const insertItem = async (categoryId, item) => {
-  // 1. Get Max Order in this category
-  const maxOrderResult = await db.getFirstAsync(
-    "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
-    categoryId,
-  );
+  // 1. Get Max Order in this category (handle null for uncategorized)
+  const maxOrderResult = categoryId
+    ? await db.getFirstAsync(
+        "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
+        categoryId,
+      )
+    : await db.getFirstAsync(
+        "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id IS NULL",
+      );
   const nextOrder = (maxOrderResult?.maxOrder || 0) + 1;
 
   const id = item.id || Date.now().toString();
@@ -107,7 +111,7 @@ export const cleanupUnnamedItems = async () => {
       `DELETE FROM items WHERE title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体'`
     );
     if (result.changes > 0) {
-      console.log(`[cleanup] Deleted ${result.changes} unnamed items`);
+      // silent cleanup
     }
   } catch (e) {
     console.error('cleanupUnnamedItems failed:', e);

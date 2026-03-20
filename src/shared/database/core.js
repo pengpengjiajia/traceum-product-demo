@@ -529,6 +529,7 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("items", "board_x", "REAL");        // 实体在白板上的 X 坐标
     await addColumnIfNotExists("items", "board_y", "REAL");        // 实体在白板上的 Y 坐标
     await addColumnIfNotExists("board_groups", "category_id", "TEXT");  // 分组框关联的子分类ID
+    await addColumnIfNotExists("board_groups", "stage_id", "TEXT");     // 分组框关联的阶段ID（规划白板）
 
     // 批次 B：扎根系统 (Action Root & Farewell)
     await addColumnIfNotExists("plans", "root_text", "TEXT");           // 根的文字描述（为什么做这件事）
@@ -541,6 +542,9 @@ export const initDatabase = async () => {
     await addColumnIfNotExists("plans", "apple_reminder_id", "TEXT");   // Apple 提醒事项 ID
     await addColumnIfNotExists("plans", "location", "TEXT");            // 行动地点
     await addColumnIfNotExists("plans", "board_id", "TEXT");             // 长期目标关联的白板ID
+    await addColumnIfNotExists("plans", "board_x", "REAL");              // 规划卡片在白板上的 X 坐标
+    await addColumnIfNotExists("plans", "board_y", "REAL");              // 规划卡片在白板上的 Y 坐标
+    await addColumnIfNotExists("plans", "board_parent_id", "TEXT");      // 规划卡片所在的白板ID
 
     // 清理自动生成的打卡实体小记（冗余数据）
     await db.runAsync(
@@ -597,6 +601,18 @@ export const initDatabase = async () => {
             );
         `);
 
+    // 此刻系统 (Moment Meta — 薄扩展表，核心身份在 thoughts 表)
+    await db.execAsync(`
+            CREATE TABLE IF NOT EXISTS moment_meta (
+                thought_id TEXT PRIMARY KEY NOT NULL,
+                action_id TEXT,
+                time_point TEXT NOT NULL,
+                mood INTEGER,
+                date TEXT NOT NULL,
+                FOREIGN KEY (thought_id) REFERENCES thoughts(id) ON DELETE CASCADE
+            );
+        `);
+
     // Performance Indexes
     await db.execAsync(`
             CREATE INDEX IF NOT EXISTS idx_plans_parent ON plans(parent_id);
@@ -607,6 +623,8 @@ export const initDatabase = async () => {
             CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id);
             CREATE INDEX IF NOT EXISTS idx_focus_plan ON focus_sessions(plan_id);
             CREATE INDEX IF NOT EXISTS idx_focus_date ON focus_sessions(plan_id, date);
+            CREATE INDEX IF NOT EXISTS idx_moment_date ON moment_meta(date);
+            CREATE INDEX IF NOT EXISTS idx_moment_action ON moment_meta(action_id);
         `);
 
     // 自定义颜色标签表

@@ -244,3 +244,39 @@ export const reorderCategories = async (orderedIds) => {
     }
   });
 };
+
+/**
+ * 清理"悬挂"在非叶子分类的实体
+ * 如果某分类有子栏，但还有实体直接挂在该分类 → 迁移到第一个子栏
+ */
+export const cleanupOrphanedItems = async () => {
+  try {
+    // 找到所有有子栏的分类
+    const parents = await db.getAllAsync(
+      `SELECT DISTINCT c.id FROM categories c
+       INNER JOIN categories child ON child.parent_id = c.id`
+    );
+    for (const parent of parents) {
+      // 该分类是否有直属实体？
+      const items = await db.getAllAsync(
+        "SELECT id FROM items WHERE category_id = ?", parent.id
+      );
+      if (items.length === 0) continue;
+
+      // 找第一个子栏（按 display_order）
+      const firstChild = await db.getFirstAsync(
+        "SELECT id FROM categories WHERE parent_id = ? ORDER BY display_order ASC LIMIT 1",
+        parent.id
+      );
+      if (!firstChild) continue;
+
+      // 迁移
+      await db.runAsync(
+        "UPDATE items SET category_id = ? WHERE category_id = ?",
+        firstChild.id, parent.id
+      );
+    }
+  } catch (e) {
+    console.error('cleanupOrphanedItems failed:', e);
+  }
+};

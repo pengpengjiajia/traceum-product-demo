@@ -129,15 +129,7 @@ export const updateThought = async (
   );
 };
 
-export const updateThoughtStatus = async (id, status) => {
-  const now = Date.now();
-  await db.runAsync(
-    "UPDATE thoughts SET status = ?, updated_at = ? WHERE id = ?",
-    status,
-    now,
-    id,
-  );
-};
+
 
 // 迭代归档：将当前版本的标题+内容存入 thought_logs（通用，支持 thoughts/plans/items/stages）
 export const addThoughtLog = async (
@@ -192,6 +184,20 @@ export const createThoughtPile = async (title) => {
     "pile",
     now,
     now,
+  );
+  return id;
+};
+
+/**
+ * 一步创建册（type='book'）— 带名称 + 封面图
+ */
+export const createThoughtBook = async (title, coverUri = null) => {
+  const id = Date.now().toString();
+  const now = Date.now();
+  const images = coverUri ? JSON.stringify([coverUri]) : '[]';
+  await db.runAsync(
+    "INSERT INTO thoughts (id, title, type, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    id, title, "book", images, now, now
   );
   return id;
 };
@@ -485,7 +491,7 @@ export const getAllNonDiaryPiles = async () => {
              COUNT(child.id) AS child_count
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE (pile.type = 'pile' OR pile.type = 'book' OR pile.type = 'board')
+      WHERE (pile.type = 'pile' OR pile.type = 'book')
         AND (pile.status IS NULL OR pile.status != '__diary_pile__')
       GROUP BY pile.id
       ORDER BY pile.is_pinned DESC, pile.updated_at DESC
@@ -545,6 +551,128 @@ export const getLifeTextureDailyData = async (startDate, endDate) => {
   }
 };
 
+/**
+ * 获取指定日期的想法和日记内容（用于悬浮预览卡片）
+ * 返回: { thoughts: [...], diaries: [...] }
+ */
+export const getThoughtsAndDiariesByDate = async (dateStr) => {
+  try {
+    // 想法（排除日记堆子项）
+    const thoughts = await db.getAllAsync(`
+      SELECT id, title, content, date, images, color, created_at
+      FROM thoughts
+      WHERE date = ?
+        AND type = 'thought'
+        AND (status IS NULL OR status != '__diary_pile__')
+        AND (parent_id IS NULL OR parent_id NOT IN (
+          SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'
+        ))
+      ORDER BY created_at DESC
+      LIMIT 5
+    `, dateStr);
+
+    // 日记（diaries 表 + 日记堆子项）
+    const diaries = await db.getAllAsync(`
+      SELECT id, title, content, date, images, 'diary_table' as source FROM diaries
+      WHERE date = ?
+      UNION ALL
+      SELECT t.id, t.title, t.content, t.date, t.images, 'diary_pile' as source FROM thoughts t
+      JOIN thoughts pile ON t.parent_id = pile.id
+      WHERE pile.type = 'pile' AND pile.status = '__diary_pile__'
+        AND t.date = ?
+      ORDER BY date DESC
+      LIMIT 5
+    `, dateStr, dateStr);
+
+    return {
+      thoughts: thoughts.map(t => ({ ...t, images: t.images ? JSON.parse(t.images) : [] })),
+      diaries: diaries.map(d => ({ ...d, images: d.images ? JSON.parse(d.images) : [] })),
+    };
+  } catch (e) {
+    console.error('getThoughtsAndDiariesByDate failed:', e);
+    return { thoughts: [], diaries: [] };
+  }
+};
+
+/**
+ * 获取指定日期所有行动关联的想法（用于行动行内联显示）
+ * 返回: Map<actionId, thought[]>
+ */
+export const getActionLinkedThoughts = async (dateStr) => {
+  try {
+    const rows = await db.getAllAsync(`
+      SELECT t.id, t.title, t.content, t.date, t.color, t.created_at,
+             l.source_id as action_id
+      FROM links l
+      JOIN thoughts t ON l.target_id = t.id
+      WHERE l.source_type = 'habit'
+        AND l.target_type = 'thought'
+        AND t.date = ?
+      ORDER BY t.created_at ASC
+    `, dateStr);
+
+    const map = {};
+    rows.forEach(r => {
+      if (!map[r.action_id]) map[r.action_id] = [];
+      map[r.action_id].push({
+        id: r.id,
+        title: r.title,
+        content: r.content,
+        date: r.date,
+        color: r.color,
+        created_at: r.created_at,
+      });
+    });
+    return map;
+  } catch (e) {
+    console.error('getActionLinkedThoughts failed:', e);
+    return {};
+  }
+};
+
+/**
+ * 创建行动关联的想法（事务：插入想法 + 创建链接）
+ * 返回: 新创建的想法对象 { id, title, content, date, ... }
+ */
+export const createActionThought = async (actionId, dateStr) => {
+  try {
+    const thoughtId = Date.now().toString();
+    const now = Date.now();
+    const linkId = 'lnk_' + now.toString(36) + Math.random().toString(36).substring(2, 6);
+
+    await db.withTransactionAsync(async () => {
+      // 创建想法
+      await db.runAsync(
+        `INSERT INTO thoughts (id, title, content, date, status, type, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        thoughtId, '', '', dateStr, 'seed', 'thought', now, now
+      );
+
+      // 创建链接: habit → thought
+      await db.runAsync(
+        `INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        linkId, actionId, 'habit', thoughtId, 'thought', now
+      );
+    });
+
+    return {
+      id: thoughtId,
+      title: '',
+      content: '',
+      date: dateStr,
+      status: 'seed',
+      type: 'thought',
+      created_at: now,
+      updated_at: now,
+      _linkedActionId: actionId,
+    };
+  } catch (e) {
+    console.error('createActionThought failed:', e);
+    return null;
+  }
+};
+
 // ==============================
 // 册/白板/规划白板功能 → 已提取到 boardOperations.js
 // ==============================
@@ -559,10 +687,13 @@ export {
   importCardToBoard,
   createBoardNote, getBoardNotes,
   updateBoardNote, deleteBoardNote,
-  getGoalBoard, getOrCreateGoalBoard,
-  getOrCreateCategoryBoard, getCategoryBoardItems,
+  getGoalBoard, getAllGoalBoardIds, getOrCreateGoalBoard,
+  getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, getCategoryBoardItems,
+  getCategoryIdByBoardId,
   updateItemBoardPosition, ensureItemBoardPositions,
   getAllCategoryBoards,
   ensureSubcategoryGroups, moveItemToCategory,
+  importPlanToBoard, getBoardPlans, updatePlanBoardPosition, removePlanFromBoard,
+  cleanupSubcategoryBoards,
 } from './boardOperations';
 

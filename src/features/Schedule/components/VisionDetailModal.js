@@ -7,7 +7,7 @@ import TimeRiver from '@shared/components/charts/TimeRiver';
 // GlassCard replaced by 一卡到底 unified card
 import { getSoulAttribute } from '@shared/theme/constants';
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
-import WhiteboardPreview from '@features/Thought/components/WhiteboardPreview';
+import WhiteboardPreview from '@shared/components/ui/WhiteboardPreview';
 // PlanDetailModal no longer needed — project creation uses Alert.prompt
 
 // GlassCard → @shared/components/ui/GlassCard
@@ -362,7 +362,7 @@ const VisionDetailModal = ({
                                     if (board) {
                                         onClose();
                                         setTimeout(() => {
-                                            navigation.navigate('Whiteboard', { board });
+                                            navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
                                         }, 350);
                                     }
                                 }}
@@ -386,7 +386,7 @@ const VisionDetailModal = ({
                                         if (board) {
                                             onClose();
                                             setTimeout(() => {
-                                                navigation.navigate('Whiteboard', { board });
+                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
                                             }, 350);
                                         }
                                     }}
@@ -414,7 +414,7 @@ const VisionDetailModal = ({
                                         if (board) {
                                             onClose();
                                             setTimeout(() => {
-                                                navigation.navigate('Whiteboard', { board });
+                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
                                             }, 350);
                                         }
                                     }}

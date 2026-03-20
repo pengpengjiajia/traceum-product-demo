@@ -149,6 +149,13 @@ const markdownStyles = StyleSheet.create({
   paragraph: {
     marginVertical: 6,
   },
+  // ── 内联图片 ──
+  image: {
+    width: width - 40,
+    height: 220,
+    borderRadius: 12,
+    marginVertical: 8,
+  },
 });
 
 const styles = StyleSheet.create({
@@ -158,8 +165,8 @@ const styles = StyleSheet.create({
   },
   editorContainer: {
     marginTop: 10,
-    minHeight: 80,
-    paddingBottom: 16,
+    minHeight: 40,
+    paddingBottom: 8,
     width: '100%',
   },
   editorInput: {
@@ -229,8 +236,6 @@ const styles = StyleSheet.create({
   },
   bottomContainer: {
     backgroundColor: "#FFF",
-    borderTopWidth: 1,
-    borderTopColor: "#F0F0F0",
   },
   // 建议列表样式
   suggestionsContainer: {
@@ -595,11 +600,54 @@ const styles = StyleSheet.create({
 
   // Layout
   flex1: { flex: 1 },
-  scrollPadBottom: { paddingBottom: 20 },
+  scrollPadBottom: { paddingBottom: 10, flexGrow: 1 },
+  scrollPadBottomBar: { paddingBottom: 64, flexGrow: 1 },
   heightSpacer40: { height: 40 },
   minHeight120: { minHeight: 120 },
   suggestionsScroll: { maxHeight: 180 },
   toolbarCreateRow: { flexDirection: 'row', flex: 1 },
+
+  // ── 浮动毛玻璃胶囊条（Safari 风格） ──
+  floatingBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 24,
+    borderRadius: 24,
+    overflow: 'hidden',
+    // 阴影
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  floatingBarContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+    gap: 4,
+  },
+  fbBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    gap: 5,
+  },
+  fbLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#8D9EA5',
+  },
+  fbDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
   toolBarSpacer: { flex: 1 },
   deleteBtn: { padding: 8 },
 

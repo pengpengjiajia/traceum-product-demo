@@ -5,6 +5,8 @@ import {
     seedDatabase,
     getUncategorizedItems,
     cleanupUnnamedItems,
+    cleanupOrphanedItems,
+    cleanupSubcategoryBoards,
 } from "@shared/database";
 import { loadSoulOverrides } from "@shared/theme/constants";
 
@@ -83,6 +85,8 @@ export function useHomeData(navigation) {
             await seedDatabase();
             await loadSoulOverrides();
             await cleanupUnnamedItems();
+            await cleanupOrphanedItems();
+            await cleanupSubcategoryBoards();
             await loadData();
         };
         init();

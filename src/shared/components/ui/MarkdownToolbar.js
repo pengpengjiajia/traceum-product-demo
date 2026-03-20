@@ -64,6 +64,7 @@ const MarkdownToolbar = ({
     value = '', selection = { start: 0, end: 0 },
     onChangeText, onSelectionUpdate,
     onUndo, onRedo, canUndo = false, canRedo = false,
+    onPickImage,
 }) => {
     const [showHeadingPicker, setShowHeadingPicker] = useState(false);
     const headingBtnRef = useRef(null);
@@ -393,9 +394,18 @@ const MarkdownToolbar = ({
                                 {GROUPS[1].items.map(renderButton)}
                             </View>
 
-                            {/* ── 其他 + 语音按钮 ── */}
+                            {/* ── 其他 + 图片 + 语音按钮 ── */}
                             <View style={s.group}>
                                 {GROUPS[2].items.map(renderButton)}
+                                {onPickImage && (
+                                    <TouchableOpacity
+                                        style={s.btn}
+                                        onPress={() => onPickImage(selection)}
+                                        activeOpacity={0.5}
+                                    >
+                                        <Ionicons name="image-outline" size={18} color="#34C759" />
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={s.btn}
                                     onPress={handleStartListening}

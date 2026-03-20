@@ -15,7 +15,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useTheme } from '@shared/context/ThemeContext';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabBarVisibilityProvider, useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 

@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions
 
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAllGoals, updateProjectStage } from '@shared/database';
+import { getAllGoals, updateProjectStage, getOrCreateGoalBoard, getRootThought } from '@shared/database';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import HabitItem from '@shared/components/shared/HabitItem';
@@ -65,6 +65,7 @@ const PlanDetailModal = ({
     const [isHistoryVisible, setIsHistoryVisible] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [localColorType, setLocalColorType] = useState(plan?.color_type || 'pure');
+    const [rootThought, setRootThought] = useState(null);
 
     useEffect(() => {
         if (plan) {
@@ -79,6 +80,12 @@ const PlanDetailModal = ({
 
             if (plan.type === 'project') {
                 loadGoals();
+            }
+            // 加载根想法
+            if (plan.root_thought_id) {
+                getRootThought(plan.id).then(t => setRootThought(t));
+            } else {
+                setRootThought(null);
             }
 
         }
@@ -243,6 +250,31 @@ const PlanDetailModal = ({
                         <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
                     </TouchableOpacity>
 
+                    {/* 🌱 根（来自哪条想法） */}
+                    {rootThought && (
+                        <TouchableOpacity
+                            onPress={() => {
+                                onClose && onClose();
+                                setTimeout(() => {
+                                    navigation.navigate('BioDetail', { bioItem: rootThought });
+                                }, 350);
+                            }}
+                            style={{
+                                flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
+                                marginBottom: 16, paddingHorizontal: 12, paddingVertical: 6,
+                                backgroundColor: '#F0FFF0', borderRadius: 12,
+                                borderWidth: 1, borderColor: 'rgba(76,175,80,0.15)',
+                            }}
+                        >
+                            <Text style={{ fontSize: 13, marginRight: 4 }}>🌱</Text>
+                            <Text style={{ fontSize: 13, color: '#4CAF50', fontWeight: '600' }}>根</Text>
+                            <Text style={{ fontSize: 13, color: '#666', marginLeft: 4 }} numberOfLines={1}>
+                                {rootThought.title || '未命名想法'}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 6 }} />
+                        </TouchableOpacity>
+                    )}
+
                     {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
                     <View style={styles.card}>
 
@@ -267,6 +299,36 @@ const PlanDetailModal = ({
                                 {'点击进入目标想法空间 →'}
                             </Text>
                         </TouchableOpacity>
+
+                        {/* ── 规划空间（进入父目标白板） ── */}
+                        {plan.parent_id && (
+                            <>
+                                <View style={styles.divider} />
+                                <TouchableOpacity
+                                    onPress={async () => {
+                                        const goalId = plan.parent_id;
+                                        const goalTitle = currentGoal?.title || plan.title;
+                                        const board = await getOrCreateGoalBoard(goalId, goalTitle);
+                                        if (board) {
+                                            onClose && onClose();
+                                            setTimeout(() => {
+                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId }, key: `wb_goal_${board.id}` });
+                                            }, 350);
+                                        }
+                                    }}
+                                    style={styles.thoughtsContainer}
+                                >
+                                    <View style={styles.thoughtsHeader}>
+                                        <Ionicons name="map-outline" size={14} color="#6366F1" style={{ marginRight: 6 }} />
+                                        <Text style={[styles.thoughtsTitle, { color: '#6366F1' }]}>规划空间</Text>
+                                        <Ionicons name="chevron-forward" size={14} color="rgba(99,102,241,0.4)" style={{ marginLeft: 'auto' }} />
+                                    </View>
+                                    <Text style={[styles.thoughtsContent, { color: '#6366F1', opacity: 0.6 }]} numberOfLines={1}>
+                                        查看目标全景：阶段·项目·行动 →
+                                    </Text>
+                                </TouchableOpacity>
+                            </>
+                        )}
 
                         <View style={styles.divider} />
 

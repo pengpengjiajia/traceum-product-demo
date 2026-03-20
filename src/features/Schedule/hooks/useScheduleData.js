@@ -119,13 +119,6 @@ export const useScheduleData = (onNeedQuantification) => {
                     text: "确定放弃",
                     style: "destructive",
                     onPress: async () => {
-                        // Logic: Just ignore it (UI shows overdue based on calculation).
-                        // To "skip", we might need to record a "skip" log or just update the start date/last run date?
-                        // MemoryScreen logic was: updatePlanStartDate(habit.id, today + 1) or something?
-                        // Let's check MemoryScreen logic later.
-                        // Assuming simplest: reset start date to today?
-                        // MemoryScreen logic: 
-                        // const newStart = new Date(); ... updatePlanStartDate(habit.id, newStartStr);
                         const newStartStr = new Date().toISOString().split('T')[0];
                         await updatePlanStartDate(habit.id, newStartStr);
                         loadPlans();
@@ -166,7 +159,6 @@ export const useScheduleData = (onNeedQuantification) => {
         );
     };
 
-    // Old milestone functions removed due to table drop
 
 
     return {

@@ -43,12 +43,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 // New Module Imports
 import { useScheduleData } from "../hooks/useScheduleData";
-import ScheduleView from "../ScheduleView";
+import ScheduleView from "../components/ScheduleView";
 
 import { usePlanActions } from "@shared/hooks/usePlanActions";
 import usePlanCreator from "../hooks/usePlanCreator";
 
-export default function ScheduleScreen({ navigation }) {
+export default function ScheduleScreen({ navigation, route }) {
   const { theme } = useTheme();
   const { wallpaper, scheduleWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
@@ -456,6 +456,17 @@ export default function ScheduleScreen({ navigation }) {
     setEditingDiaryId,
   });
 
+  // ── PlanPanorama 跳转参数处理：从 route.params 自动打开对应详情 ──
+  useEffect(() => {
+    if (route?.params?.openPlan && route?.params?.openType) {
+      const { openPlan, openType } = route.params;
+      navigation.setParams({ openPlan: undefined, openType: undefined });
+      const tid = setTimeout(() => {
+        handleOpenPlanDetail(openPlan, openType);
+      }, 300);
+      pendingTimersRef.current.push(tid);
+    }
+  }, [route?.params?.openPlan, route?.params?.openType]);
 
 
 
@@ -523,12 +534,11 @@ export default function ScheduleScreen({ navigation }) {
           graphData={graphData}
           onSearch={() => setSearchVisible(true)}
           onAdd={() => {
-            Alert.alert("新建", "选择要创建的类型", [
-              { text: "取消", style: "cancel" },
-              { text: "长期目标", onPress: () => handleOpenPlanDetail(null, "goal") },
-              { text: "独立项目", onPress: () => handleOpenPlanDetail(null, "project") },
-              { text: "独立行动", onPress: () => handleOpenHabitCreator(null) },
-            ]);
+            // 直接新增行动，默认当前整点
+            const now = new Date();
+            const hour = now.getHours().toString().padStart(2, '0');
+            const startTime = `${hour}:00`;
+            handleCreateAction(startTime);
           }}
         />
       </Animated.View>

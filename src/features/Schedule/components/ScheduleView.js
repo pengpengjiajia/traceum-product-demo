@@ -4,16 +4,16 @@ import { View, StyleSheet, Animated, Dimensions } from 'react-native';
 
 
 // 组件导入
-import ActionCalendarView from './components/ActionCalendarView';
-import ActionWeekView from './components/ActionWeekView';
-import ActionMonthView from './components/ActionMonthView';
-import DaseinView from './components/DaseinView';
+import ActionCalendarView from './ActionCalendarView';
+import ActionWeekView from './ActionWeekView';
+import ActionMonthView from './ActionMonthView';
+import DaseinView from './DaseinView';
 
 // 工具 & 主题
 import { useTheme } from '@shared/context/ThemeContext';
 
-import { shouldShowActionOnDate } from './utils/actionDateFilter';
-import { enrichActionForDisplay, sortActionsByTime } from './utils/actionHelpers';
+import { shouldShowActionOnDate } from '../utils/actionDateFilter';
+import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
 
 // Apple 日历/提醒事项同步
 import {
@@ -204,6 +204,8 @@ const ScheduleView = ({
                                     onActionPress={(action) => onOpenPlanDetail(action, 'habit')}
                                     onEventTimeUpdate={onEventTimeUpdate}
                                     currentDate={new Date()}
+                                    selectedDate={selectedDate}
+                                    onDateChange={onDateChange}
                                 />
                             )}
 

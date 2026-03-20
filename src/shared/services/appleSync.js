@@ -12,7 +12,7 @@
  */
 
 import * as Calendar from 'expo-calendar';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import { db } from '@shared/database';
 
 // App 专属日历名称

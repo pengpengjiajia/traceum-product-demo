@@ -342,12 +342,8 @@ const FocusTimer = ({
     // =============================================
     if (phase === 'setup') {
         return (
-            <Modal visible={visible} animationType="slide" transparent={true}>
-                <View style={s.setupOverlay}>
-                    <TouchableOpacity style={s.setupBackdrop} activeOpacity={1} onPress={resetAndClose} />
+            <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={resetAndClose}>
                     <View style={s.setupCard}>
-                        {/* 拖拽条 */}
-                        <View style={s.dragHandle} />
 
                         {/* Header */}
                         <View style={s.setupHeader}>
@@ -499,9 +495,7 @@ const FocusTimer = ({
                             </TouchableOpacity>
                         )}
 
-                        <View style={{ height: 16 }} />
                     </View>
-                </View>
             </Modal>
         );
     }

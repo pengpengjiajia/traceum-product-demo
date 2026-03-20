@@ -166,6 +166,7 @@ export default function AddItemScreen({ route, navigation }) {
   const customFieldsRef = useRef(customFields);
   const basicPropertiesRef = useRef(basicProperties);
   const selectedCategoryRef = useRef(selectedCategory);
+  const onSaveRef = useRef(onSave);
 
   useEffect(() => {
     nameRef.current = name;
@@ -176,6 +177,7 @@ export default function AddItemScreen({ route, navigation }) {
     imageRef.current = image;
     customFieldsRef.current = customFields;
     basicPropertiesRef.current = basicProperties;
+    onSaveRef.current = onSave;
   });
 
   const saveData = useCallback(() => {
@@ -199,8 +201,8 @@ export default function AddItemScreen({ route, navigation }) {
       cooling_off_date: isCoolingOffEnabled ? coolingOffDate : null,
       categoryId: selectedCategoryRef.current,
     };
-    if (onSave) onSave(newItem);
-  }, [item, onSave, isCoolingOffEnabled, coolingOffDate, subtitle]);
+    if (onSaveRef.current) onSaveRef.current(newItem);
+  }, [item, isCoolingOffEnabled, coolingOffDate]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", () => {

@@ -22,7 +22,7 @@
  */
 
 import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -30,12 +30,12 @@ import Svg, {
     Rect, Path, Defs, Line, Circle, G, Text as SvgText,
     LinearGradient as SvgLinearGradient,
     RadialGradient as SvgRadialGradient,
-    Stop, ClipPath,
+    Stop,
 } from 'react-native-svg';
 import { getSoulAttribute } from '@shared/theme/constants';
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // ── Helpers ──
 const pad = (n) => String(n).padStart(2, '0');
@@ -101,6 +101,7 @@ const TimeRiver = React.memo(({
     onDayPress,
     onPress,
     onStatPress,
+    onTexturePress,  // (date, type:'thought'|'diary') => void
 }) => {
     // ── 缩放状态 ──
     const [activeDays, setActiveDays] = useState(initialDays);
@@ -109,8 +110,29 @@ const TimeRiver = React.memo(({
     // ── 柱子高度上限：趋势线是主角，柱子是底部点缀 ──
     const RIVERBED_MAX_RATIO = 0.45;
     const [containerWidth, setContainerWidth] = useState(200);
-    const revealAnim = useRef(new Animated.Value(0)).current;
+
+    // ── 金色光点呼吸灯（useNativeDriver: true，不阻塞 JS 线程） ──
     const dotGlowAnim = useRef(new Animated.Value(0)).current;
+    const entryAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(dotGlowAnim, { toValue: 1, duration: 1500, useNativeDriver: true }),
+                Animated.timing(dotGlowAnim, { toValue: 0, duration: 1500, useNativeDriver: true }),
+            ])
+        );
+        loop.start();
+
+        Animated.timing(entryAnim, {
+            toValue: 1,
+            duration: 1400,
+            delay: 150,
+            useNativeDriver: true,
+        }).start();
+
+        return () => loop.stop();
+    }, []);
 
     // ── RNGH Gesture.Pinch — 真实数据缩放 + 时间节流 ──
     const MIN_DAYS = 5;
@@ -128,14 +150,12 @@ const TimeRiver = React.memo(({
             })
             .onUpdate((e) => {
                 const now = Date.now();
-                // 时间节流：每 150ms 最多一次 re-render（⁈6/秒）
                 if (now - pinchRef.current.lastUpdateTs < 150) return;
                 const newDays = Math.round(
                     Math.min(MAX_DAYS, Math.max(MIN_DAYS, pinchRef.current.baseDays / e.scale))
                 );
                 if (newDays !== activeDaysRef.current) {
                     pinchRef.current.lastUpdateTs = now;
-                    // haptic
                     const crossed = ZOOM_LEVELS.find(z =>
                         (z > Math.min(pinchRef.current.lastHapticDays, newDays)) &&
                         (z <= Math.max(pinchRef.current.lastHapticDays, newDays))
@@ -148,7 +168,6 @@ const TimeRiver = React.memo(({
                 }
             })
             .onEnd((e) => {
-                // 松手时确保最终值生效
                 const finalDays = Math.round(
                     Math.min(MAX_DAYS, Math.max(MIN_DAYS, pinchRef.current.baseDays / e.scale))
                 );
@@ -157,28 +176,6 @@ const TimeRiver = React.memo(({
                 }
             }),
     []);
-
-    useEffect(() => {
-        revealAnim.setValue(0);
-        dotGlowAnim.setValue(0);
-
-        Animated.timing(revealAnim, {
-            toValue: 1,
-            duration: 1800,
-            useNativeDriver: false,
-        }).start();
-
-        Animated.loop(
-            Animated.sequence([
-                Animated.timing(dotGlowAnim, {
-                    toValue: 1, duration: 1500, useNativeDriver: false,
-                }),
-                Animated.timing(dotGlowAnim, {
-                    toValue: 0, duration: 1500, useNativeDriver: false,
-                }),
-            ])
-        ).start();
-    }, [streamData, focusDailyData]);
 
     // ── Date window (past N days) ──
     const dateWindow = useMemo(() => {
@@ -204,7 +201,7 @@ const TimeRiver = React.memo(({
     const stepX = usableW / Math.max(days - 1, 1);
 
     // ── Aggregate stream + focus + mood data ──
-    const { dayBars, emaPts, emaPath, maxVal, hasData } = useMemo(() => {
+    const { dayBars, realPts, realPath, hasData } = useMemo(() => {
         // Stream data by date
         const streamByDate = {};
         streamData.forEach(({ date, colorType, minutes }) => {
@@ -212,62 +209,44 @@ const TimeRiver = React.memo(({
             streamByDate[date].push({ colorType, minutes });
         });
 
-        // Focus totals + EMA
-        const focusMap = {};
-        focusDailyData.forEach(r => { focusMap[r.date] = r.minutes || 0; });
-
         // Mood by date
         const moodMap = {};
         moodDailyData.forEach(r => { moodMap[r.date] = r.avgMood; });
-
-        // Compute EMA across date window
-        const ALPHA = 0.2;
-        let ema = null;
-        const emaByDate = {};
-        dateWindow.forEach(({ date }) => {
-            const v = focusMap[date] || 0;
-            if (ema === null) { ema = v; } else { ema = ALPHA * v + (1 - ALPHA) * ema; }
-            emaByDate[date] = ema;
-        });
 
         // Build per-day bars
         const bars = dateWindow.map(({ date, isToday }) => {
             const entries = streamByDate[date] || [];
             const totalMin = entries.reduce((s, e) => s + e.minutes, 0);
-            const emaVal = emaByDate[date] || 0;
-
-            // Mood → opacity multiplier (1=low mood/dim, 4=high mood/bright)
             const mood = moodMap[date];
-            const moodAlpha = mood != null ? 0.4 + (mood - 1) * 0.2 : 0.65;
-
-            return { date, isToday, totalMin, emaVal, entries, moodAlpha };
+            const t = mood != null ? (mood - 1) / 3 : 0;
+            const r = Math.round(174 + (255 - 174) * t);
+            const g = Math.round(174 + (215 - 174) * t);
+            const b = Math.round(178 + (0 - 178) * t);
+            const moodColor = `rgb(${r},${g},${b})`;
+            return { date, isToday, totalMin, entries, moodColor };
         });
 
-        // ── 分离 Y 轴缩放 ──
-        // EMA 用自己的峰值填满图表，柱子用柱子峰值 + 限高
-        let barPeak = 0;
-        let emaPeak = 0;
+        // ── Y 轴缩放 ──
+        let peak = 0;
         bars.forEach(b => {
-            if (b.totalMin > barPeak) barPeak = b.totalMin;
-            if (b.emaVal > emaPeak) emaPeak = b.emaVal;
+            if (b.totalMin > peak) peak = b.totalMin;
         });
-        const safeBarMax = Math.max(barPeak, 1);
-        const safeEmaMax = Math.max(emaPeak * 1.15, 1); // 15% headroom
+        const safePeak = Math.max(peak * 1.15, 1);
+        const mapY = (v) => BOTTOM_Y - (v / safePeak) * CHART_H * 0.88;
 
-        // EMA Y-mapping: 填满图表高度（保留 12% 顶部留白）
-        const mapEmaY = (v) => BOTTOM_Y - (v / safeEmaMax) * CHART_H * 0.88;
+        // 动态调整插值密度
+        const segments = days <= 14 ? 8 : days <= 30 ? 6 : 4;
 
-        // Build EMA curve points
-        const sparseEma = bars.map((bar, i) => ({
-            x: PAD_X + i * stepX,
-            y: mapEmaY(bar.emaVal),
+        // Build real-value curve
+        const sparseReal = bars.map((bar, i) => ({
+            x: PAD_X + i * stepX, y: mapY(bar.totalMin), v: bar.totalMin,
         }));
-        const smoothEma = computeSmoothPoints(sparseEma, 10);
-        const emaPathStr = buildLinearPath(smoothEma);
+        const smoothReal = computeSmoothPoints(sparseReal, segments);
+        const realPathStr = buildLinearPath(smoothReal);
 
-        // Attach Y mapping to bars
-        // 河床纹理：柱子用自己的峰值缩放，再限高
+        // 河床纹理柱子
         const riverbedMax = CHART_H * RIVERBED_MAX_RATIO;
+        const safeBarMax = Math.max(peak, 1);
         const enrichedBars = bars.map((bar, i) => ({
             ...bar,
             x: PAD_X + i * stepX - barWidth / 2,
@@ -280,12 +259,11 @@ const TimeRiver = React.memo(({
 
         return {
             dayBars: enrichedBars,
-            emaPts: smoothEma,
-            emaPath: emaPathStr,
-            maxVal: safeBarMax,
+            realPts: smoothReal,
+            realPath: realPathStr,
             hasData: anyData,
         };
-    }, [streamData, focusDailyData, moodDailyData, dateWindow, CHART_H, BOTTOM_Y, barWidth, stepX]);
+    }, [streamData, moodDailyData, dateWindow, CHART_H, BOTTOM_Y, barWidth, stepX, days]);
 
     // ── Trend micro-copy (趋势微文案) ──
     const trendText = useMemo(() => {
@@ -323,6 +301,25 @@ const TimeRiver = React.memo(({
         return null;
     }, [dayBars, hasData]);
 
+    // ── 情绪驱动的线段分割（每天一段，透明度反映情绪） ──
+    const dayArcSegments = useMemo(() => {
+        if (!realPts || realPts.length < 2) return [];
+        const segments = [];
+        const ptsPerDay = Math.round(realPts.length / Math.max(days, 1));
+        for (let dayIdx = 0; dayIdx < days; dayIdx++) {
+            const startPt = dayIdx * ptsPerDay;
+            const endPt = Math.min((dayIdx + 1) * ptsPerDay + 1, realPts.length);
+            const slice = realPts.slice(startPt, endPt);
+            if (slice.length >= 2) {
+                segments.push({
+                    path: buildLinearPath(slice),
+                    color: dayBars[dayIdx]?.moodColor ?? '#AEAEB2',
+                });
+            }
+        }
+        return segments;
+    }, [realPts, days, dayBars]);
+
     // ── Life texture markers ──
     const textureMap = useMemo(() => {
         const m = {};
@@ -330,30 +327,40 @@ const TimeRiver = React.memo(({
         return m;
     }, [lifeTextureData]);
 
-    // ── Animated clip for reveal ──
-    const clipWidth = revealAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, containerWidth],
-    });
+    // ── 纹理标记的触控坐标（用于叠加 TouchableOpacity） ──
+    const textureHitTargets = useMemo(() => {
+        const targets = [];
+        dateWindow.forEach((dl, i) => {
+            const tex = textureMap[dl.date];
+            if (!tex) return;
+            const cx = PAD_X + i * stepX;
+            const bar = dayBars[i];
 
-    // ── Golden dot tracking along EMA curve ──
-    const dotInputRange = useMemo(() => {
-        if (emaPts.length < 2) return [0, 1];
-        return emaPts.map(p => Math.min(Math.max(p.x / (containerWidth || 1), 0), 1));
-    }, [emaPts, containerWidth]);
+            if (tex.thoughts > 0) {
+                const barTop = bar && bar.barH > 0
+                    ? (BOTTOM_Y - bar.barH - 8)
+                    : (BOTTOM_Y - 10);
+                const dotY = Math.max(barTop, PAD_TOP + 4);
+                targets.push({ date: dl.date, type: 'thought', x: cx, y: dotY });
+            }
+            if (tex.diaries > 0) {
+                targets.push({ date: dl.date, type: 'diary', x: cx, y: BOTTOM_Y + 4 });
+            }
+        });
+        return targets;
+    }, [dateWindow, textureMap, dayBars, stepX, PAD_X, BOTTOM_Y, PAD_TOP]);
 
-    const dotCx = emaPts.length > 1
-        ? revealAnim.interpolate({ inputRange: dotInputRange, outputRange: emaPts.map(p => p.x), extrapolate: 'clamp' })
-        : 0;
-    const dotCy = emaPts.length > 1
-        ? revealAnim.interpolate({ inputRange: dotInputRange, outputRange: emaPts.map(p => p.y), extrapolate: 'clamp' })
-        : 0;
+    // ── 金色光点位置（固定在最后一个真实值点） ──
+    const lastDot = useMemo(() => {
+        if (realPts.length < 2) return null;
+        return realPts[realPts.length - 1];
+    }, [realPts]);
 
-    const dotGlowR = dotGlowAnim.interpolate({
-        inputRange: [0, 1], outputRange: [8, 14],
-    });
     const dotGlowOpacity = dotGlowAnim.interpolate({
-        inputRange: [0, 1], outputRange: [0.35, 0.12],
+        inputRange: [0, 1], outputRange: [1, 0.5],
+    });
+    const dotGlowScale = dotGlowAnim.interpolate({
+        inputRange: [0, 1], outputRange: [1, 1.8],
     });
 
     // ── Visible day labels ──
@@ -447,233 +454,131 @@ const TimeRiver = React.memo(({
                     style={{ overflow: 'visible' }}
                 >
                     <Defs>
-                        {/* Clip mask for left→right reveal */}
-                        <ClipPath id="riverRevealClip">
-                            <AnimatedRect x="0" y="0" width={clipWidth} height={height + 20} />
-                        </ClipPath>
-
-                        {/* EMA area gradient fill — 增强可见度 */}
-                        <SvgLinearGradient id="emaAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0%" stopColor="#FFD700" stopOpacity="0.18" />
-                            <Stop offset="100%" stopColor="#FFD700" stopOpacity="0.02" />
-                        </SvgLinearGradient>
-
-                        {/* Golden dot radial glow */}
-                        <SvgRadialGradient id="riverDotGlow" cx="50%" cy="50%" r="50%">
-                            <Stop offset="0%" stopColor="#FFD700" stopOpacity="0.9" />
-                            <Stop offset="40%" stopColor="#FFA500" stopOpacity="0.5" />
-                            <Stop offset="100%" stopColor="#FFD700" stopOpacity="0" />
-                        </SvgRadialGradient>
-
-                        {/* Water surface gradient — 柔和的水面过渡 */}
-                        <SvgLinearGradient id="waterSurfaceGrad" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0%" stopColor="#C7C7CC" stopOpacity="0.15" />
-                            <Stop offset="100%" stopColor="#C7C7CC" stopOpacity="0" />
+                        {/* Soft blue wash for active focus area */}
+                        <SvgLinearGradient id="focusWash" x1="0" y1="0" x2="0" y2="1">
+                            <Stop offset="0%" stopColor="#007AFF" stopOpacity="0.08" />
+                            <Stop offset="100%" stopColor="#007AFF" stopOpacity="0.0" />
                         </SvgLinearGradient>
                     </Defs>
 
-                    {/* ── Water surface — 柔和的水面过渡，不是硬线 ── */}
-                    <Rect
-                        x={PAD_X} y={BOTTOM_Y - 1}
-                        width={usableW} height={6}
-                        fill="url(#waterSurfaceGrad)"
-                        rx={1}
-                    />
-
-                    {/* ── EMA area fill (subtle golden wash) ── */}
-                    {emaPath && hasData ? (
-                        <Path
-                            d={`${emaPath} L${emaPts[emaPts.length - 1].x},${BOTTOM_Y} L${emaPts[0].x},${BOTTOM_Y} Z`}
-                            fill="url(#emaAreaGrad)"
-                            clipPath="url(#riverRevealClip)"
+                    {/* ── Real focus area (Fade in) ── */}
+                    {realPath && hasData && (
+                        <AnimatedPath
+                            d={`${realPath} L${realPts[realPts.length - 1].x},${BOTTOM_Y} L${realPts[0].x},${BOTTOM_Y} Z`}
+                            fill="url(#focusWash)"
+                            opacity={entryAnim.interpolate({ inputRange: [0.5, 1], outputRange: [0, 1] })}
                         />
-                    ) : null}
-
-                    {/* ── Colored bar columns (river streams) ── */}
-                    {hasData && dayBars.map((bar, i) => {
-                        if (bar.barH === 0) return null;
-
-                        const barX = bar.x;
-                        const barY = BOTTOM_Y - bar.barH;
-
-                        // Staggered opacity reveal
-                        const fadeIn = revealAnim.interpolate({
-                            inputRange: [
-                                Math.max((i - 1) / days, 0),
-                                Math.min((i + 2) / days, 1),
-                            ],
-                            outputRange: [0, 1],
-                            extrapolate: 'clamp',
-                        });
-
-                        if (bar.entries.length <= 1) {
-                            // Single color bar — 河床纹理（无圆角）
-                            const color = bar.entries.length === 1
-                                ? getSoulAttribute(bar.entries[0].colorType).color
-                                : '#C7C7CC';
-                            return (
-                                <AnimatedRect
-                                    key={bar.date}
-                                    x={barX}
-                                    y={barY}
-                                    width={barWidth}
-                                    height={bar.barH}
-                                    rx={1}
-                                    ry={1}
-                                    fill={color}
-                                    opacity={Animated.multiply(fadeIn, bar.moodAlpha)}
-                                />
-                            );
-                        }
-
-                        // Multi-color stacked bar
-                        let yOffset = 0;
-                        return bar.entries.map((entry, j) => {
-                            const segRatio = bar.totalMin > 0 ? entry.minutes / bar.totalMin : 0;
-                            const segH = Math.max(segRatio * bar.barH, 1);
-                            const segY = BOTTOM_Y - yOffset - segH;
-                            yOffset += segH;
-                            const segColor = getSoulAttribute(entry.colorType).color;
-                            const isTop = j === bar.entries.length - 1;
-                            return (
-                                <AnimatedRect
-                                    key={`${bar.date}-${entry.colorType}`}
-                                    x={barX}
-                                    y={segY}
-                                    width={barWidth}
-                                    height={segH}
-                                    rx={isTop ? 1 : 0}
-                                    ry={isTop ? 1 : 0}
-                                    fill={segColor}
-                                    opacity={Animated.multiply(fadeIn, bar.moodAlpha)}
-                                />
-                            );
-                        });
-                    })}
-
-                    {/* ── EMA trend line — 主角：实线、加粗、高对比 ── */}
-                    {emaPath && hasData ? (
-                        <Path
-                            d={emaPath}
-                            fill="none"
-                            stroke="#FFD700"
-                            strokeWidth={2}
-                            strokeOpacity={0.7}
-                            strokeLinecap="round"
-                            clipPath="url(#riverRevealClip)"
-                        />
-                    ) : null}
-
-                    {/* ── Golden dot — 「自己」沿趋势线攀爬 ── */}
-                    {emaPts.length > 1 && hasData && (
-                        <>
-                            {/* Outer glow (pulsing) */}
-                            <AnimatedCircle
-                                cx={dotCx}
-                                cy={dotCy}
-                                r={dotGlowR}
-                                fill="url(#riverDotGlow)"
-                                opacity={dotGlowOpacity}
-                            />
-                            {/* Golden ring */}
-                            <AnimatedCircle
-                                cx={dotCx}
-                                cy={dotCy}
-                                r={4}
-                                fill="#FFD700"
-                                opacity={0.85}
-                            />
-                            {/* Bright center */}
-                            <AnimatedCircle
-                                cx={dotCx}
-                                cy={dotCy}
-                                r={2}
-                                fill="#FFFDF0"
-                            />
-                        </>
                     )}
 
-                    {/* ── Today marker — subtle vertical hint ── */}
-                    {hasData && (() => {
-                        const todayX = PAD_X + (days - 1) * stepX;
+                    {/* ── Minimalist Full-Rounded Pills ── */}
+                    {hasData && dayBars.map((bar, i) => {
+                        if (bar.barH === 0) return null;
+                        // Find dominant color
+                        let maxEntry = null;
+                        let domMins = -1;
+                        bar.entries.forEach(e => {
+                            if (e.minutes > domMins) { domMins = e.minutes; maxEntry = e; }
+                        });
+                        const color = maxEntry ? getSoulAttribute(maxEntry.colorType).color : '#C7C7CC';
+                        const w = Math.max(usableW / days * 0.45, 3);
+                        const pillX = PAD_X + i * stepX - w / 2;
                         return (
-                            <Line
-                                x1={todayX} y1={PAD_TOP}
-                                x2={todayX} y2={BOTTOM_Y + 2}
-                                stroke="#FF3B30" strokeWidth={0.5}
-                                strokeDasharray="2 4" opacity={0.25}
+                            <AnimatedRect
+                                key={bar.date}
+                                x={pillX}
+                                y={BOTTOM_Y - bar.barH}
+                                width={w}
+                                height={bar.barH}
+                                rx={w / 2}
+                                ry={w / 2}
+                                fill={color}
+                                opacity={entryAnim.interpolate({ inputRange: [0.2, 0.8], outputRange: [0, 0.4] })}
+                                style={{ transform: [{ translateY: entryAnim.interpolate({ inputRange: [0, 1], outputRange: [bar.barH, 0] }) }] }}
                             />
                         );
-                    })()}
+                    })}
 
-                    {/* ── Life Texture — 想法如晨露，日记如水中倒影 ── */}
-                    <G clipPath="url(#riverRevealClip)">
+                    {/* ── Smooth Animated Path Line ── */}
+                    {realPath && hasData ? (
+                        <AnimatedPath
+                            d={realPath}
+                            fill="none"
+                            stroke="#007AFF"
+                            strokeWidth={2.5}
+                            strokeLinecap="round"
+                            strokeOpacity={entryAnim.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.8] })}
+                            strokeDasharray={2000}
+                            strokeDashoffset={entryAnim.interpolate({ inputRange: [0, 1], outputRange: [2000, 0] })}
+                        />
+                    ) : null}
+
+                    {/* ── Subdued Golden Dot ── */}
+                    {lastDot && hasData && (
+                        <G>
+                            <Circle cx={lastDot.x} cy={lastDot.y} r={5} fill="#007AFF" opacity={0.6} />
+                            <Circle cx={lastDot.x} cy={lastDot.y} r={2.5} fill="#FFFFFF" />
+                        </G>
+                    )}
+
+                    {/* ── Base Line ── */}
+                    <Line
+                        x1={PAD_X} y1={BOTTOM_Y}
+                        x2={usableW + PAD_X} y2={BOTTOM_Y}
+                        stroke="#000000" strokeWidth={0.5} opacity={0.03}
+                    />
+
+                    {/* ── Life Texture markers ── */}
+                    <G>
                     {dateWindow.map((dl, i) => {
                         const tex = textureMap[dl.date];
                         if (!tex) return null;
                         const cx = PAD_X + i * stepX;
                         const bar = dayBars[i];
                         const elements = [];
-                        const isRecent = i >= days - 7;
-
-                        // 想法：柱顶菱形光点 ✧
                         if (tex.thoughts > 0) {
-                            const barTop = bar && bar.barH > 0
-                                ? (BOTTOM_Y - bar.barH - 8)
-                                : (BOTTOM_Y - 10);
+                            const barTop = bar && bar.barH > 0 ? (BOTTOM_Y - bar.barH - 8) : (BOTTOM_Y - 10);
                             const dotY = Math.max(barTop, PAD_TOP + 4);
-                            const r = Math.min(2 + tex.thoughts * 0.4, 3);
-                            const d = `M${cx},${dotY-r} L${cx+r*0.45},${dotY} L${cx},${dotY+r} L${cx-r*0.45},${dotY} Z`;
-                            const baseOpacity = 0.5 + Math.min(tex.thoughts * 0.08, 0.25);
-                            elements.push(
-                                <Path
-                                    key={`t-${dl.date}`}
-                                    d={d}
-                                    fill="#5AC8FA"
-                                    fillOpacity={isRecent ? undefined : baseOpacity}
-                                    opacity={isRecent ? dotGlowAnim.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: [baseOpacity * 0.65, baseOpacity],
-                                    }) : undefined}
-                                />
-                            );
+                            const r = Math.min(2.5 + tex.thoughts * 0.4, 4);
+                            const d = `M${cx},${dotY-r} L${cx+r*0.5},${dotY} L${cx},${dotY+r} L${cx-r*0.5},${dotY} Z`;
+                            elements.push(<Path key={`t-${dl.date}`} d={d} fill="#5AC8FA" fillOpacity={0.6 + Math.min(tex.thoughts * 0.08, 0.25)} />);
                         }
-
-                        // 日记：基线下方暖色微光
                         if (tex.diaries > 0) {
-                            elements.push(
-                                <Circle
-                                    key={`d-${dl.date}`}
-                                    cx={cx} cy={BOTTOM_Y + 3}
-                                    r={1.8}
-                                    fill="#FF9F0A"
-                                    fillOpacity={isRecent ? undefined : 0.5}
-                                    opacity={isRecent ? dotGlowAnim.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: [0.35, 0.6],
-                                    }) : undefined}
-                                />
-                            );
+                            elements.push(<Circle key={`d-${dl.date}`} cx={cx} cy={BOTTOM_Y + 4} r={2.5} fill="#FF9F0A" fillOpacity={0.6} />);
                         }
-
                         return elements;
                     })}
                     </G>
                 </Svg>
 
-                {/* ── 柱子触控层 — 透明覆盖，点击选中日期 ── */}
-                <View style={[s.touchLayer, { height, top: trendText ? 19 : 0 }]} pointerEvents="box-none">
-                    {dateWindow.map((dl, i) => (
-                        <TouchableOpacity
-                            key={dl.date}
-                            onPress={() => handleBarPress(dl.date)}
-                            onLongPress={() => onPress?.()}
-                            delayLongPress={400}
-                            activeOpacity={0.7}
-                            style={{ width: stepX, height: '100%' }}
-                        />
-                    ))}
-                </View>
+                {/* ── 触控层：单个 Pressable 替代 N 个 TouchableOpacity，通过坐标计算命中日期 ── */}
+                <Pressable
+                    style={[s.touchLayer, { height, top: trendText ? 19 : 0 }]}
+                    onPress={(e) => {
+                        const idx = Math.floor((e.nativeEvent.locationX) / stepX);
+                        const clamped = Math.min(Math.max(idx, 0), dateWindow.length - 1);
+                        handleBarPress(dateWindow[clamped].date);
+                    }}
+                    onLongPress={() => onPress?.()}
+                    delayLongPress={400}
+                />
+
+                {/* ── 纹理标记触控热区 ── */}
+                {onTexturePress && textureHitTargets.map(t => (
+                    <TouchableOpacity
+                        key={`hit-${t.date}-${t.type}`}
+                        activeOpacity={0.6}
+                        onPress={() => onTexturePress(t.date, t.type)}
+                        style={{
+                            position: 'absolute',
+                            left: t.x - 12,
+                            top: (trendText ? 19 : 0) + t.y - 12,
+                            width: 24,
+                            height: 24,
+                            borderRadius: 12,
+                            zIndex: 10,
+                        }}
+                    />
+                ))}
 
                 {/* ── Day labels（月初显示月份，消除跨月混乱） ── */}
                 <View style={s.labelsRow}>
@@ -697,6 +602,23 @@ const TimeRiver = React.memo(({
                         );
                     })}
                 </View>
+
+                {/* ── 金色光点呼吸灯（Animated.View 覆盖层，useNativeDriver: true） ── */}
+                {lastDot && hasData && (
+                    <Animated.View
+                        pointerEvents="none"
+                        style={{
+                            position: 'absolute',
+                            left: lastDot.x - 10,
+                            top: lastDot.y - 10,
+                            width: 20, height: 20,
+                            borderRadius: 10,
+                            backgroundColor: 'rgba(255,215,0,0.3)',
+                            opacity: dotGlowOpacity,
+                            transform: [{ scale: dotGlowScale }],
+                        }}
+                    />
+                )}
 
                 {/* ── Empty state ── */}
                 {!hasData && (
@@ -790,20 +712,18 @@ const s = StyleSheet.create({
     },
     zoomPill: {
         paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 8,
+        paddingVertical: 4,
     },
-    zoomPillActive: {
-        backgroundColor: 'rgba(0,122,255,0.08)',
-    },
+    zoomPillActive: {},
     zoomText: {
-        fontSize: 9,
+        fontSize: 13,
         fontWeight: '500',
-        color: '#C7C7CC',
+        color: '#AEAEB2',
+        letterSpacing: 0.5,
     },
     zoomTextActive: {
-        color: '#007AFF',
-        fontWeight: '600',
+        color: '#111111',
+        fontWeight: '800',
     },
 });
 

@@ -583,67 +583,42 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
         [blankAreaLongPressGesture, pinchGesture]);
 
     // ===================== 水平滑动切换天 =====================
-    const isToday = selectedDate === new Date().toISOString().split('T')[0];
+    const _now = new Date();
+    const isToday = selectedDate === `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
 
-    // gridArea 的滑动动画（只移动事件区域，时间标签不动）
-    const gridSlideX = useRef(new Animated.Value(0)).current;
-    const SCREEN_W = Dimensions.get('window').width;
-    const GRID_W = SCREEN_W - 60; // gridArea 宽度 = 屏幕宽 - 时间标签宽度
+    // Ref-Sync: 始终持有最新的 selectedDate 和 onDateChange
+    const selectedDateRef = useRef(selectedDate);
+    selectedDateRef.current = selectedDate;
+    const onDateChangeRef = useRef(onDateChange);
+    onDateChangeRef.current = onDateChange;
 
-    const changeDateByDeltaRef = useRef(null);
-    changeDateByDeltaRef.current = (delta) => {
-        if (!selectedDate || !onDateChange) return;
-        const current = new Date(selectedDate + 'T00:00:00');
-        current.setDate(current.getDate() + delta);
-        const newDate = current.toISOString().split('T')[0];
-        onDateChange(newDate);
-    };
+    // 使用 RN PanResponder 代替 RNGH Gesture.Pan（避免与 ScrollView/gridGesture 冲突）
+    const daySwipePan = useRef(
+        PanResponder.create({
+            // 仅当水平位移 > 30px 且垂直位移 < 15px 时才声称响应
+            onMoveShouldSetPanResponder: (_, gs) =>
+                Math.abs(gs.dx) > 30 && Math.abs(gs.dy) < 15,
 
-    const swipeGesture = useMemo(() =>
-        Gesture.Pan()
-            .maxPointers(1)                  // ← 关键！只响应单指，双指 pinch 不触发
-            .activeOffsetX([-20, 20])
-            .failOffsetY([-15, 15])
-            .onUpdate((e) => {
-                // 手指拖动时，事件区域跟随移动（有阻尼感）
-                gridSlideX.setValue(e.translationX * 0.4);
-            })
-            .onEnd((e) => {
+            onPanResponderRelease: (_, gs) => {
                 const THRESHOLD = 60;
-                if (Math.abs(e.translationX) > THRESHOLD) {
-                    const direction = e.translationX > 0 ? 1 : -1; // 1=向右滑, -1=向左滑
-                    // ① 当前内容滑出去
-                    Animated.timing(gridSlideX, {
-                        toValue: direction * GRID_W,
-                        duration: 150,
-                        useNativeDriver: true,
-                    }).start(() => {
-                        // ② 切换日期
-                        changeDateByDeltaRef.current(direction > 0 ? -1 : 1);
-                        // ③ 新内容从反方向滑入
-                        gridSlideX.setValue(-direction * GRID_W);
-                        Animated.timing(gridSlideX, {
-                            toValue: 0,
-                            duration: 200,
-                            useNativeDriver: true,
-                        }).start();
-                    });
-                } else {
-                    // 没过阈值，回弹
-                    Animated.spring(gridSlideX, {
-                        toValue: 0,
-                        useNativeDriver: true,
-                        damping: 20,
-                        stiffness: 200,
-                    }).start();
-                }
-            }),
-        []);
+                if (Math.abs(gs.dx) < THRESHOLD) return;
 
-    // 水平滑动 和 网格手势(长按+缩放) 互斥
-    const composedGesture = useMemo(() =>
-        Gesture.Race(swipeGesture, gridGesture),
-        [swipeGesture, gridGesture]);
+                // 右滑 (dx > 0) = 前一天, 左滑 (dx < 0) = 后一天
+                const delta = gs.dx > 0 ? -1 : 1;
+                const cur = selectedDateRef.current;
+                const cb = onDateChangeRef.current;
+                if (cur && cb) {
+                    const d = new Date(cur + 'T00:00:00');
+                    d.setDate(d.getDate() + delta);
+                    // 用本地日期，不用 toISOString()（UTC 会差一天）
+                    const yyyy = d.getFullYear();
+                    const mm = String(d.getMonth() + 1).padStart(2, '0');
+                    const dd = String(d.getDate()).padStart(2, '0');
+                    cb(`${yyyy}-${mm}-${dd}`);
+                }
+            },
+        })
+    ).current;
 
     // 缩放按钮处理
     const handleZoomIn = useCallback(() => {
@@ -707,6 +682,7 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
 
     return (
         <View style={styles.container}>
+            <View {...daySwipePan.panHandlers} style={{ flex: 1 }}>
             {/* RN 原生 ScrollView + scrollEnabled 控制 */}
             <ScrollView
                 ref={scrollViewRef}
@@ -716,7 +692,7 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                 onScroll={handleScroll}
                 scrollEnabled={scrollEnabled}
             >
-                <GestureDetector gesture={composedGesture}>
+                <GestureDetector gesture={gridGesture}>
                     <View style={[styles.gridContainer, { height: 24 * hourHeight }]} collapsable={false}>
                         {/* 时间标签 */}
                         <View style={styles.timeLabels}>
@@ -729,8 +705,8 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                             ))}
                         </View>
 
-                        {/* 网格区域（滑动动画仅作用于此区域） */}
-                        <Animated.View style={[styles.gridArea, { transform: [{ translateX: gridSlideX }] }]}>
+                        {/* 网格区域 */}
+                        <View style={styles.gridArea}>
                             {/* 整点线 */}
                             {HOURS_ARRAY.map((hour) => (
                                 <View key={hour} style={[styles.gridRow, { top: hour * hourHeight }]} />
@@ -811,10 +787,11 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                                     hourHeight={hourHeight}
                                 />
                             )}
-                        </Animated.View>
+                        </View>
                     </View>
                 </GestureDetector>
             </ScrollView>
+            </View>
         </View>
     );
 };

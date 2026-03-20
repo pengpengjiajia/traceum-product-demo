@@ -11,3 +11,6 @@ export * from './backup';
 export * from './pomodoro';
 export * from './colorLabels';
 export * from './tagWeights';
+export * from './momentOperations';
+export * from './goalBoardQueries';
+export * from './boardOperations';

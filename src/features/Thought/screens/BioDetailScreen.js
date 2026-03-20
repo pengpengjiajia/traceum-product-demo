@@ -6,8 +6,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import Markdown from "react-native-markdown-display";
 import AutocompleteInput, { TYPE_CONFIG } from "@shared/components/ui/AutocompleteInput";
+import LiveMarkdownEditor from "@shared/components/ui/LiveMarkdownEditor";
 import MarkdownToolbar from "@shared/components/ui/MarkdownToolbar";
 import { SOUL_COLORS, CUSTOM_PALETTE_OPTIONS, getSoulAttribute } from "@shared/theme/constants";
 import { addColorLabel, deleteColorLabel } from "@shared/database";
@@ -51,7 +53,7 @@ export default function BioDetailScreen({ route, navigation }) {
     undoStackRef, redoStackRef,
     handleIterate, plantAs, handleDeleteLog,
     handleGoBack, saveNowRef,
-    pickImages, removeImage, handleDelete,
+    pickImages, pickInlineImage, removeImage, handleDelete,
     handleChangeDate, handleJumpToEntity,
     handleCreateNewThought, handleCreateNewEntity,
     handleSelectSuggestion, handleOpenMiniGraph,
@@ -89,13 +91,15 @@ export default function BioDetailScreen({ route, navigation }) {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={0}
       >
-        <ScrollView
-          style={styles.scrollContainer}
-          contentContainerStyle={styles.scrollPadBottom}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="none"
-        >
-          {/* Title Input */}
+        {/* ── 主体：ScrollView + 浮动毛玻璃条 ── */}
+        <View style={styles.flex1}>
+          <ScrollView
+            style={styles.scrollContainer}
+            contentContainerStyle={styles.scrollPadBottomBar}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
+          >
+            {/* Title Input */}
           <TextInput
             style={styles.titleInput}
             placeholder="标题"
@@ -128,20 +132,18 @@ export default function BioDetailScreen({ route, navigation }) {
           {/* ===== Unified Editor ===== */}
           <View style={styles.editorContainer}>
             {isEditMode ? (
-              <AutocompleteInput
+              /* Obsidian 风格：始终使用 LiveMarkdownEditor，![](uri) 实时渲染为图片 */
+              <LiveMarkdownEditor
                 style={styles.editorInput}
-                multiline
-                placeholder="点击此处开始编写..."
-                placeholderTextColor="#C7C7CC"
                 value={content}
                 onChangeText={handleTextChange}
-                textAlignVertical="top"
                 onMentionStateChange={setMentionState}
                 onSelectionStateChange={setContentSelection}
                 methodsRef={methodsRef}
-                scrollEnabled={false}
+                onPreviewImage={setPreviewImage}
+                placeholder="点击此处开始编写..."
+                placeholderTextColor="#C7C7CC"
                 autoFocus={true}
-                inputAccessoryViewID={undefined}
               />
             ) : (
               <TouchableOpacity
@@ -149,47 +151,38 @@ export default function BioDetailScreen({ route, navigation }) {
                 onPress={() => setIsEditMode(true)}
                 style={styles.minHeight120}
               >
-                <Markdown style={markdownStyles}>
+                <Markdown
+                  style={markdownStyles}
+                  rules={{
+                    image: (node, children, parent, mdStyles) => {
+                      const src = node.attributes?.src;
+                      if (!src) return null;
+                      return (
+                        <TouchableOpacity
+                          key={node.key}
+                          onPress={() => setPreviewImage(src)}
+                          activeOpacity={0.85}
+                        >
+                          <Image
+                            source={{ uri: src }}
+                            style={{
+                              width: width - 40,
+                              height: 220,
+                              borderRadius: 12,
+                              marginVertical: 8,
+                            }}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
+                      );
+                    },
+                  }}
+                >
                   {(content || '').replace(/@([^\s@]+)/g, '[@$1](#mention)')}
                 </Markdown>
               </TouchableOpacity>
             )}
           </View>
-
-          {/* Image Preview */}
-          {Array.isArray(images) && images.length > 0 && (
-            <ScrollView
-              horizontal
-              style={styles.imagePreview}
-              showsHorizontalScrollIndicator={false}
-            >
-              {images.map((uri, index) => (
-                <View key={index} style={styles.previewImageWrapper}>
-                  {/* 点击打开全屏预览，长按删除 */}
-                  <TouchableOpacity
-                    onPress={() => setPreviewImage(uri)}
-                    onLongPress={() => {
-                      Alert.alert("删除图片", "确定要删除这张图片吗？", [
-                        { text: "取消", style: "cancel" },
-                        {
-                          text: "删除",
-                          style: "destructive",
-                          onPress: () => removeImage(index),
-                        },
-                      ]);
-                    }}
-                    delayLongPress={500}
-                  >
-                    <Image
-                      source={{ uri: uri }}
-                      style={styles.previewImage}
-                      resizeMode="cover"
-                    />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </ScrollView>
-          )}
 
           {/* 迭代历史时间线 */}
           {iterationLogs.length > 0 && (
@@ -307,7 +300,8 @@ export default function BioDetailScreen({ route, navigation }) {
               ))}
             </View>
           )}
-        </ScrollView>
+          </ScrollView>
+        </View>
 
         {/* 底部工具栏 + 键盘上方工具栏 */}
         <View style={styles.bottomContainer}>
@@ -441,85 +435,59 @@ export default function BioDetailScreen({ route, navigation }) {
               onRedo={handleRedo}
               canUndo={canUndo}
               canRedo={canRedo}
+              onPickImage={pickInlineImage}
             />
           )}
-
-          {/* 底部普通工具栏 */}
-          <View style={styles.toolbar}>
-            <TouchableOpacity onPress={pickImages} style={styles.toolBtn}>
-              <Ionicons
-                name="image-outline"
-                size={24}
-                color={COLORS.primaryText}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleChangeDate}
-              style={styles.dateToolBtn}
-            >
-              <Ionicons
-                name="calendar-outline"
-                size={20}
-                color={COLORS.primaryText}
-              />
-              <Text style={styles.dateText}>
-                {date === new Date().toISOString().split("T")[0]
-                  ? "今天"
-                  : date}
-              </Text>
-            </TouchableOpacity>
-
-            {/* 迭代按钮 - 仅在编辑已有内容时显示 */}
-            {bioItem?.id && (
-              <TouchableOpacity onPress={handleIterate} style={styles.toolBtn}>
-                <Ionicons name="layers-outline" size={22} color="#FF9500" />
-              </TouchableOpacity>
-            )}
-
-            {/* 种植按钮 - 将想法种植为行动/项目/目标 */}
-            {bioItem?.id && (
-              <TouchableOpacity onPress={() => setShowPlantMenu(true)} style={styles.toolBtn}>
-                <Ionicons name="leaf-outline" size={22} color="#4CAF50" />
-              </TouchableOpacity>
-            )}
-
-            {/* 颜色标签按钮 */}
-            <TouchableOpacity
-              onPress={() => setShowColorPicker(true)}
-              style={styles.toolBtn}
-            >
-              {thoughtColor ? (
-                <View style={[styles.colorToolDot, { backgroundColor: getSoulAttribute(thoughtColor).color, shadowColor: getSoulAttribute(thoughtColor).color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 4 }]} />
-              ) : (
-                <Ionicons name="color-palette-outline" size={22} color={COLORS.primaryText} />
-              )}
-            </TouchableOpacity>
-
-            {/* 关系图谱按钮 */}
-            <TouchableOpacity
-              onPress={handleOpenMiniGraph}
-              style={styles.toolBtn}
-            >
-              <Ionicons
-                name="git-network-outline"
-                size={22}
-                color={COLORS.accent}
-              />
-            </TouchableOpacity>
-
-
-
-            <View style={styles.toolBarSpacer} />
-
-            {bioItem && (
-              <TouchableOpacity onPress={handleDelete} style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-              </TouchableOpacity>
-            )}
-          </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* ━━ 浮动毛玻璃胶囊条（固定底部，不受键盘影响） ━━ */}
+      <BlurView
+        intensity={60}
+        tint="systemChromeMaterialLight"
+        style={styles.floatingBar}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.floatingBarContent}
+          keyboardShouldPersistTaps="always"
+        >
+          <TouchableOpacity onPress={handleChangeDate} style={styles.fbBtn}>
+            <Ionicons name="calendar-outline" size={24} color="#1C1C1E" />
+          </TouchableOpacity>
+
+          {bioItem?.id && (
+            <TouchableOpacity onPress={handleIterate} style={styles.fbBtn}>
+              <Ionicons name="layers-outline" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          )}
+
+          {bioItem?.id && (
+            <TouchableOpacity onPress={() => setShowPlantMenu(true)} style={styles.fbBtn}>
+              <Ionicons name="leaf-outline" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity onPress={() => setShowColorPicker(true)} style={styles.fbBtn}>
+            {thoughtColor ? (
+              <View style={[styles.fbDot, { backgroundColor: getSoulAttribute(thoughtColor).color }]} />
+            ) : (
+              <Ionicons name="color-palette-outline" size={24} color="#1C1C1E" />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={handleOpenMiniGraph} style={styles.fbBtn}>
+            <Ionicons name="git-network-outline" size={24} color="#1C1C1E" />
+          </TouchableOpacity>
+
+          {bioItem && (
+            <TouchableOpacity onPress={handleDelete} style={styles.fbBtn}>
+              <Ionicons name="trash-outline" size={24} color="#1C1C1E" />
+            </TouchableOpacity>
+          )}
+        </ScrollView>
+      </BlurView>
 
 
 

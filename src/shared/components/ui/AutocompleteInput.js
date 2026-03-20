@@ -363,7 +363,7 @@ const AutocompleteInput = ({
         <TextInput
             ref={inputRef}
             style={style}
-            value={value}
+            {...(props.styledChildren ? {} : { value })}
             onChangeText={handleTextChange}
             onSelectionChange={(e) => {
                 const newSel = e.nativeEvent.selection;
@@ -381,7 +381,9 @@ const AutocompleteInput = ({
             placeholderTextColor={placeholderTextColor}
             autoFocus={autoFocus}
             {...props}
-        />
+        >
+            {props.styledChildren || undefined}
+        </TextInput>
     );
 };
 

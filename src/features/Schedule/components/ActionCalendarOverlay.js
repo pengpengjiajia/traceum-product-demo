@@ -15,7 +15,7 @@ import {
     Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScheduleView from '../ScheduleView';
+import ScheduleView from './ScheduleView';
 
 const screenHeight = Dimensions.get('window').height;
 
@@ -34,14 +34,32 @@ export default function ActionCalendarOverlay({
     COLORS,
 }) {
     // 日视图选中日期（默认=今天）
-    const todayStr = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const [selectedDate, setSelectedDate] = useState(todayStr);
     const handleDateChange = useCallback((newDate) => setSelectedDate(newDate), []);
 
-    const now = new Date();
-    const dayNum = now.getDate();
-    const monthText = `${now.getMonth() + 1}月`;
-    const weekdayText = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][now.getDay()];
+    // 左右箭头：按天切换
+    const goToPrevDay = useCallback(() => {
+        setSelectedDate(prev => {
+            const d = new Date(prev + 'T00:00:00');
+            d.setDate(d.getDate() - 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        });
+    }, []);
+    const goToNextDay = useCallback(() => {
+        setSelectedDate(prev => {
+            const d = new Date(prev + 'T00:00:00');
+            d.setDate(d.getDate() + 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        });
+    }, []);
+
+    // 根据 selectedDate 计算显示的日期信息
+    const displayDate = selectedDate ? new Date(selectedDate + 'T00:00:00') : new Date();
+    const dayNum = displayDate.getDate();
+    const monthText = `${displayDate.getMonth() + 1}月`;
+    const weekdayText = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][displayDate.getDay()];
 
     return (
         <Animated.View
@@ -82,8 +100,16 @@ export default function ActionCalendarOverlay({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                 }}>
-                    {/* Date display */}
+                    {/* Date display with day navigation arrows */}
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <TouchableOpacity
+                            onPress={goToPrevDay}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            style={{ padding: 4, marginRight: 2 }}
+                        >
+                            <Ionicons name="chevron-back" size={18} color="#A0AEC0" />
+                        </TouchableOpacity>
+
                         <Text style={{
                             fontSize: 42,
                             fontWeight: '200',
@@ -111,6 +137,14 @@ export default function ActionCalendarOverlay({
                                 {weekdayText}
                             </Text>
                         </View>
+
+                        <TouchableOpacity
+                            onPress={goToNextDay}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            style={{ padding: 4, marginLeft: 4 }}
+                        >
+                            <Ionicons name="chevron-forward" size={18} color="#A0AEC0" />
+                        </TouchableOpacity>
                     </View>
 
                     {/* Compact segmented control: 日 / 周 / 月 */}

@@ -68,7 +68,7 @@ const usePileMenuAction = ({
                         case 2:
                             // 打开白板视图 — 不需要提前 ensureBoardPositions
                             // WhiteboardScreen mount 时自动调用
-                            navigation.push('Whiteboard', { board: currentPile });
+                            navigation.navigate({ name: 'Whiteboard', params: { board: currentPile }, key: `wb_${currentPile.id}` });
                             break;
                         case 3:
                             if (isBoard) {

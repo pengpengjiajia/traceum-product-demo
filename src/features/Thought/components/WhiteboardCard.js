@@ -8,23 +8,13 @@
  * 拖拽逻辑通过 useCardDrag Hook 统一处理。
  */
 
-import React, { useRef, useState, useCallback } from 'react';
-import { View, Text, Animated, PanResponder, StyleSheet } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import React, { useState, useCallback } from 'react';
+import { View, Text, Animated, StyleSheet } from 'react-native';
 import useCardDrag from '../hooks/useCardDrag';
+import PortDot, { getPortPositions } from './PortDot';
 
 const CARD_W = 170;
 const CARD_H_MIN = 90;
-const PORT_VISUAL = 8;
-const PORT_HIT = 30;
-
-// 端口位置计算（相对于卡片左上角）
-const getPortPositions = (w = CARD_W, h = CARD_H_MIN) => ({
-    top: { x: w / 2, y: 0 },
-    bottom: { x: w / 2, y: h },
-    left: { x: 0, y: h / 2 },
-    right: { x: w, y: h / 2 },
-});
 
 const WhiteboardCard = ({
     item,
@@ -110,60 +100,6 @@ const WhiteboardCard = ({
     );
 };
 
-// ===== 端口圆点（独立 PanResponder） =====
-const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled }) => {
-    const absX = cardX + portX;
-    const absY = cardY + portY;
-
-    const posRef = useRef({ absX, absY });
-    posRef.current = { absX, absY };
-
-    const cbRef = useRef({ onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled });
-    cbRef.current = { onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled };
-
-    const pan = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onStartShouldSetPanResponderCapture: () => true,
-            onMoveShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponderCapture: () => true,
-            onPanResponderTerminationRequest: () => false,
-            onPanResponderGrant: () => {
-                const { absX: ax, absY: ay } = posRef.current;
-                cbRef.current.setScrollEnabled?.(false);
-                cbRef.current.onPortDragStart?.(cardId, side, ax, ay);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            },
-            onPanResponderMove: (_, gs) => {
-                const { absX: ax, absY: ay } = posRef.current;
-                cbRef.current.onPortDragMove?.(ax + gs.dx, ay + gs.dy);
-            },
-            onPanResponderRelease: (_, gs) => {
-                const { absX: ax, absY: ay } = posRef.current;
-                cbRef.current.setScrollEnabled?.(true);
-                cbRef.current.onPortDragEnd?.(ax + gs.dx, ay + gs.dy);
-            },
-            onPanResponderTerminate: () => {
-                const { absX: ax, absY: ay } = posRef.current;
-                cbRef.current.setScrollEnabled?.(true);
-                cbRef.current.onPortDragEnd?.(ax, ay);
-            },
-        })
-    ).current;
-
-    return (
-        <View
-            {...pan.panHandlers}
-            style={[styles.portHit, {
-                left: absX - PORT_HIT / 2,
-                top: absY - PORT_HIT / 2,
-            }]}
-        >
-            <View style={styles.portDot} />
-        </View>
-    );
-};
-
 const styles = StyleSheet.create({
     card: {
         position: 'absolute', width: CARD_W, minHeight: CARD_H_MIN,
@@ -188,17 +124,6 @@ const styles = StyleSheet.create({
     title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, color: '#1C1C1E', lineHeight: 22, marginBottom: 4 },
     preview: { fontSize: 12, color: '#6B7280', lineHeight: 17, marginBottom: 6 },
     date: { fontSize: 10, color: '#9CA3AF', marginTop: 4 },
-    portHit: {
-        position: 'absolute', width: PORT_HIT, height: PORT_HIT,
-        alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-    },
-    portDot: {
-        width: PORT_VISUAL, height: PORT_VISUAL, borderRadius: PORT_VISUAL / 2,
-        backgroundColor: '#818CF8',
-        borderWidth: 1.5, borderColor: '#FFF',
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.15, shadowRadius: 2,
-    },
 });
 
 export { getPortPositions, CARD_W };

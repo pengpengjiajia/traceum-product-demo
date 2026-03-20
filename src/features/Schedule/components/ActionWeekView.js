@@ -60,6 +60,10 @@ const minutesToTimeStr = (totalMinutes) => {
 
 const snapTo15 = (totalMinutes) => Math.round(totalMinutes / 15) * 15;
 
+// 本地日期格式化（避免 toISOString 的 UTC 时区偏移问题）
+const toLocalDateStr = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
  * 周视图事件块 - 使用 View + PanResponder
  * 
@@ -246,9 +250,13 @@ const CurrentTimeLine = React.memo(() => {
     );
 });
 
-const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate }) => {
+const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate, selectedDate, onDateChange }) => {
     const bodyScrollRef = useRef(null);
     const [weekStart, setWeekStart] = useState(addDays(currentDate || new Date(), -1)); // 从昨天开始，显示昨/今/明
+
+    // 周视图滑动时同步更新外层 selectedDate（header 联动）
+    const onDateChangeRef = useRef(onDateChange);
+    onDateChangeRef.current = onDateChange;
 
     // ===================== 拖动状态 =====================
     const [draggingEvent, setDraggingEvent] = useState(null);
@@ -295,7 +303,15 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                         useNativeDriver: true,
                     }).start(() => {
                         // 更新数据
-                        setWeekStart(prev => addDays(prev, direction * 1));
+                        setWeekStart(prev => {
+                            const newStart = addDays(prev, direction * 1);
+                            // 同步外层 header 日期（取中间天 = newStart + 1）
+                            const centerDay = addDays(newStart, 1);
+                            if (onDateChangeRef.current) {
+                                onDateChangeRef.current(toLocalDateStr(centerDay));
+                            }
+                            return newStart;
+                        });
                         // 从对面滑入：先跳到对面，再弹回原位
                         slideX.setValue(direction * SCREEN_WIDTH);
                         Animated.spring(slideX, {
@@ -368,7 +384,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
         if (!actions) return {};
         const map = {};
         weekDays.forEach(day => {
-            const dateStr = day.toISOString().split('T')[0];
+            const dateStr = toLocalDateStr(day);
             map[dateStr] = actions.filter(p => {
                 if (!p.start_time || !p.end_time) return false;
                 return shouldShowActionOnDate(p, dateStr);
@@ -503,7 +519,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                     {/* 日列网格 - 3列平铺无需横向滚动 */}
                     <View style={styles.daysGridRow}>
                         {weekDays.map((day, dayIdx) => {
-                            const dayActions = dayActionsMap[day.toISOString().split('T')[0]] || [];
+                            const dayActions = dayActionsMap[toLocalDateStr(day)] || [];
                             const isToday = isSameDay(day, new Date());
                             return (
                                 <View key={dayIdx} style={[styles.dayColumn, { width: COLUMN_WIDTH }]}>

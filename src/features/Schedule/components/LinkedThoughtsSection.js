@@ -170,7 +170,7 @@ const LinkedThoughtsSection = React.memo(({
     const handleOpenPile = (pile) => {
         if (!pile) return;
         // 所有类型都可以打开白板视图（双视图架构）
-        navigation?.navigate('Whiteboard', { board: pile });
+        navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
     };
 
     return (
@@ -239,8 +239,8 @@ const LinkedThoughtsSection = React.memo(({
 
             {/* ========== Pile Tab 行（无标题） ========== */}
             {pinnedPiles.length > 0 ? (
-                <View style={[styles.sectionHeader, { marginTop: 16 }]}>
-                    <View style={{ flex: 1, overflow: 'visible' }}>
+                <View style={[styles.sectionHeader, { marginTop: 16, paddingRight: 16 }]}>
+                    <View style={{ flexShrink: 1, overflow: 'visible' }}>
                         <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}

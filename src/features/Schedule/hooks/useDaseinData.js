@@ -31,7 +31,7 @@ import {
 import { getStagesByGoal } from '@shared/database/plans/stages';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
-import { discoverLingxi } from '@shared/database/lingxiEngine';
+import { discoverLingxi } from '@shared/services/lingxiEngine';
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 
 // ── 活跃条目过滤 ──

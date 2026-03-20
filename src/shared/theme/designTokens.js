@@ -9,7 +9,7 @@
  *   style={{ fontSize: DS.font.body, color: DS.color.textPrimary }}
  */
 
-import { StyleSheet, Platform } from 'react-native';
+
 
 // =============================================
 // 颜色

@@ -465,8 +465,6 @@ const ActionDetailModal = ({
                             </TouchableOpacity>
                         </View>
 
-                        {/* 分割线 */}
-                        <View style={styles.sectionDivider} />
 
                         {/* Apple 同步状态行 */}
                         {!isCreateMode && (
@@ -515,8 +513,6 @@ const ActionDetailModal = ({
                             </TouchableOpacity>
                         )}
 
-                        {/* 分割线 */}
-                        <View style={styles.sectionDivider} />
 
                         {/* Linked Items Section */}
                         <View style={styles.linkedSectionContainer}>

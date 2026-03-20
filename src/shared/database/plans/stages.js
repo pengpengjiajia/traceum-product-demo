@@ -44,13 +44,7 @@ export const deleteStage = async (stageId) => {
     await db.runAsync("DELETE FROM stages WHERE id = ?", stageId);
 };
 
-// 获取阶段下的项目
-export const getProjectsByStage = async (stageId) => {
-    return await db.getAllAsync(
-        'SELECT * FROM plans WHERE stage_id = ? AND type = "project" ORDER BY created_at DESC',
-        stageId,
-    );
-};
+
 
 // 获取项目下的所有习惯 (关联行动)
 export const getHabitsByProject = async (projectId) => {

@@ -133,14 +133,41 @@ export const updateBoardPosition = async (thoughtId, x, y) => {
 
 export const getBoardLinks = async (boardId) => {
   try {
-    const rows = await db.getAllAsync(
-      `SELECT l.source_id, l.target_id, l.label
-       FROM links l
-       JOIN thoughts t1 ON l.source_id = t1.id AND t1.parent_id = ?
-       JOIN thoughts t2 ON l.target_id = t2.id AND t2.parent_id = ?`,
-      boardId, boardId
+    // 收集该白板上的所有卡片 ID（各种类型）
+    // 1. 想法卡片
+    const thoughts = await db.getAllAsync(
+      "SELECT id FROM thoughts WHERE parent_id = ?", boardId
     );
-    return rows;
+    // 2. 实体卡片：通过 categories.board_id 找到 categoryId，再查 items
+    const catRow = await db.getFirstAsync(
+      "SELECT id FROM categories WHERE board_id = ?", boardId
+    );
+    let items = [];
+    if (catRow) {
+      items = await db.getAllAsync(
+        "SELECT id FROM items WHERE category_id = ? AND board_x IS NOT NULL", catRow.id
+      );
+    }
+    // 3. 规划卡片
+    const plans = await db.getAllAsync(
+      "SELECT id FROM plans WHERE board_parent_id = ?", boardId
+    );
+
+    // 构建卡片 ID 集合（带前缀，与 cardPosMap 一致）
+    const boardCardIds = [];
+    thoughts.forEach(t => boardCardIds.push(String(t.id)));
+    items.forEach(i => boardCardIds.push(`entity_${i.id}`));
+    plans.forEach(p => boardCardIds.push(`plan_${p.id}`));
+
+    if (boardCardIds.length === 0) return [];
+
+    // 使用 SQL IN 子句过滤，避免全表扫描
+    const placeholders = boardCardIds.map(() => '?').join(',');
+    return await db.getAllAsync(
+      `SELECT source_id, target_id, label FROM links
+       WHERE source_id IN (${placeholders}) AND target_id IN (${placeholders})`,
+      ...boardCardIds, ...boardCardIds
+    );
   } catch (e) {
     console.error("getBoardLinks failed:", e);
     return [];
@@ -221,9 +248,13 @@ export const getBoardGroups = async (boardId) => {
 
 export const assignCardsToGroup = async (cardIds, groupId) => {
   try {
-    for (const id of cardIds) {
-      await db.runAsync("UPDATE thoughts SET board_group_id = ? WHERE id = ?", groupId, id);
-    }
+    if (cardIds.length === 0) return true;
+    // 使用 IN 子句一次性更新，避免串行循环
+    const placeholders = cardIds.map(() => '?').join(',');
+    await db.runAsync(
+      `UPDATE thoughts SET board_group_id = ? WHERE id IN (${placeholders})`,
+      groupId, ...cardIds
+    );
     return true;
   } catch (e) {
     console.error("assignCardsToGroup failed:", e);
@@ -254,6 +285,67 @@ export const importCardToBoard = async (cardId, boardId, x, y) => {
     console.error("importCardToBoard failed:", e);
     return false;
   }
+};
+
+// ========== 规划卡片（目标/项目/行动）白板操作 ==========
+
+/**
+ * 将规划卡片导入白板
+ */
+export const importPlanToBoard = async (planId, boardId, x, y) => {
+    try {
+        await db.runAsync(
+            "UPDATE plans SET board_parent_id = ?, board_x = ?, board_y = ?, updated_at = ? WHERE id = ?",
+            boardId, x, y, Date.now(), planId
+        );
+        return true;
+    } catch (e) {
+        console.error("importPlanToBoard failed:", e);
+        return false;
+    }
+};
+
+/**
+ * 获取某白板上的所有规划卡片
+ */
+export const getBoardPlans = async (boardId) => {
+    try {
+        return await db.getAllAsync(
+            "SELECT * FROM plans WHERE board_parent_id = ? ORDER BY updated_at DESC",
+            boardId
+        );
+    } catch (e) {
+        console.error("getBoardPlans failed:", e);
+        return [];
+    }
+};
+
+/**
+ * 更新规划卡片在白板上的位置
+ */
+export const updatePlanBoardPosition = async (planId, x, y) => {
+    try {
+        await db.runAsync(
+            "UPDATE plans SET board_x = ?, board_y = ?, updated_at = ? WHERE id = ?",
+            x, y, Date.now(), planId
+        );
+    } catch (e) {
+        console.error("updatePlanBoardPosition failed:", e);
+    }
+};
+
+/**
+ * 从白板移除规划卡片（不删除规划本身）
+ */
+export const removePlanFromBoard = async (planId) => {
+    try {
+        await db.runAsync(
+            "UPDATE plans SET board_parent_id = NULL, board_x = NULL, board_y = NULL, updated_at = ? WHERE id = ?",
+            Date.now(), planId
+        );
+    } catch (e) {
+        console.error("removePlanFromBoard failed:", e);
+    }
 };
 
 // ========== 白板便签 ==========
@@ -328,6 +420,16 @@ export const getGoalBoard = async (goalId) => {
   }
 };
 
+export const getAllGoalBoardIds = async () => {
+  try {
+    const rows = await db.getAllAsync("SELECT board_id FROM plans WHERE type = 'goal' AND board_id IS NOT NULL");
+    return rows.map(r => r.board_id);
+  } catch (e) {
+    console.error("getAllGoalBoardIds failed:", e);
+    return [];
+  }
+};
+
 export const getOrCreateGoalBoard = async (goalId, goalTitle) => {
   try {
     const goal = await db.getFirstAsync(
@@ -341,9 +443,10 @@ export const getOrCreateGoalBoard = async (goalId, goalTitle) => {
       if (board) return board;
     }
 
-    const boardId = Date.now().toString();
+    // Re-use the existing board_id if the row was deleted, otherwise generate a unique new one
+    const boardId = goal?.board_id || `board_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const now = Date.now();
-    const boardTitle = (goalTitle || '规划') + ' · 规划空间';
+    const boardTitle = goalTitle || '规划空间';
     await db.runAsync(
       "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, 'board', ?, ?)",
       boardId, boardTitle, now, now
@@ -366,19 +469,65 @@ export const getOrCreateGoalBoard = async (goalId, goalTitle) => {
 // ==============================
 
 /**
+ * 通过 board_id 反查对应的 categoryId
+ * 用于 WhiteboardScreen 自动检测分类（当 categoryId 未从 params 传入时）
+ */
+export const getCategoryIdByBoardId = async (boardId) => {
+    try {
+        const row = await db.getFirstAsync(
+            "SELECT id FROM categories WHERE board_id = ?", boardId
+        );
+        return row?.id ?? null;
+    } catch (e) {
+        console.error("getCategoryIdByBoardId failed:", e);
+        return null;
+    }
+};
+
+/**
+ * 获取或创建「未分类」白板
+ * 使用固定 ID '__uncategorized_board__'，不依赖 categories 表
+ */
+export const getOrCreateUncategorizedBoard = async () => {
+    try {
+        const existing = await db.getFirstAsync(
+            "SELECT id, title, type FROM thoughts WHERE id = '__uncategorized_board__' AND type = 'board'"
+        );
+        if (existing) return existing;
+
+        const now = Date.now();
+        await db.runAsync(
+            "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES ('__uncategorized_board__', '未分类', 'board', ?, ?)",
+            now, now
+        );
+        return { id: '__uncategorized_board__', title: '未分类', type: 'board' };
+    } catch (e) {
+        console.error("getOrCreateUncategorizedBoard failed:", e);
+        return null;
+    }
+};
+
+/**
  * 获取或创建分类关联的白板
  * 若 categories.board_id 已有 → 返回对应 board
  * 否则 → 自动新建 thoughts 记录(type='board')，写回 board_id
  */
 export const getOrCreateCategoryBoard = async (categoryId, categoryTitle) => {
   try {
-    const cat = await db.getFirstAsync(
-      "SELECT board_id FROM categories WHERE id = ?", categoryId
+    // 只有一级标题（无 parent_id）才能产生白板
+    const catInfo = await db.getFirstAsync(
+      "SELECT board_id, parent_id FROM categories WHERE id = ?", categoryId
     );
-    if (cat?.board_id) {
+    if (!catInfo) return null;
+    if (catInfo.parent_id) {
+      console.warn('getOrCreateCategoryBoard: 拒绝为二级标题创建白板', categoryId);
+      return null;
+    }
+
+    if (catInfo.board_id) {
       const board = await db.getFirstAsync(
         "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
-        cat.board_id
+        catInfo.board_id
       );
       if (board) return board;
     }
@@ -400,6 +549,66 @@ export const getOrCreateCategoryBoard = async (categoryId, categoryTitle) => {
   } catch (e) {
     console.error("getOrCreateCategoryBoard failed:", e);
     return null;
+  }
+};
+
+/**
+ * 清理二级标题的白板 + 孤立白板记录
+ * Pass 1: 清空二级分类的 board_id
+ * Pass 2: 删除 thoughts 中没有被任何一级分类 / 长期目标引用的 board 记录
+ */
+export const cleanupSubcategoryBoards = async () => {
+  try {
+    let cleaned = 0;
+
+    // Pass 1: 二级分类的 board_id 清空 + 删对应 thoughts 记录
+    const subcats = await db.getAllAsync(
+      "SELECT id, board_id FROM categories WHERE parent_id IS NOT NULL AND board_id IS NOT NULL"
+    );
+    for (const sub of subcats) {
+      await db.runAsync("DELETE FROM thoughts WHERE id = ? AND type = 'board'", sub.board_id);
+      await db.runAsync("UPDATE categories SET board_id = NULL WHERE id = ?", sub.id);
+      cleaned++;
+    }
+
+    // Pass 2: 清除孤立的白板记录（type='board' 但没有任何一级分类 / 目标引用它）
+    // 收集所有被合法引用的 board ID
+    const topCats = await db.getAllAsync(
+      "SELECT board_id FROM categories WHERE parent_id IS NULL AND board_id IS NOT NULL"
+    );
+    const goalBoards = await db.getAllAsync(
+      "SELECT board_id FROM plans WHERE type = 'goal' AND board_id IS NOT NULL"
+    );
+    const validBoardIds = new Set([
+      ...topCats.map(c => c.board_id),
+      ...goalBoards.map(g => g.board_id),
+    ]);
+
+    // 找出所有 type='board' 且不在合法集合中的 thoughts
+    const allBoards = await db.getAllAsync(
+      "SELECT id FROM thoughts WHERE type = 'board'"
+    );
+    for (const b of allBoards) {
+      if (!validBoardIds.has(b.id)) {
+        await db.runAsync("DELETE FROM thoughts WHERE id = ?", b.id);
+        cleaned++;
+      }
+    }
+
+    if (cleaned > 0) {
+      console.log(`cleanupSubcategoryBoards: 清理了 ${cleaned} 条白板记录`);
+    }
+
+    // Pass 3: 修复已有的目标白板标题（去掉 ' · 规划空间' 后缀）
+    const boardsToFix = await db.getAllAsync(
+      "SELECT id, title FROM thoughts WHERE type = 'board' AND title LIKE '% · 规划空间'"
+    );
+    for (const b of boardsToFix) {
+      const newTitle = b.title.replace(' · 规划空间', '');
+      await db.runAsync("UPDATE thoughts SET title = ? WHERE id = ?", newTitle, b.id);
+    }
+  } catch (e) {
+    console.error("cleanupSubcategoryBoards failed:", e);
   }
 };
 
@@ -595,10 +804,17 @@ export const moveItemToCategory = async (itemId, newCategoryId) => {
  */
 export const getAllCategoryBoards = async () => {
   try {
+    // 先检查 board_id 列是否存在（migration 可能尚未执行）
+    const cols = await db.getAllAsync("PRAGMA table_info(categories)");
+    const hasBoardId = cols.some(c => c.name === 'board_id');
+    if (!hasBoardId) return [];
+
     const rows = await db.getAllAsync(`
       SELECT c.id AS categoryId, c.title AS categoryTitle,
              t.id AS boardId, t.title AS boardTitle,
-             (SELECT COUNT(*) FROM items WHERE category_id = c.id) AS itemCount
+             (SELECT COUNT(*) FROM items WHERE category_id = c.id
+              OR category_id IN (SELECT id FROM categories WHERE parent_id = c.id)
+             ) AS itemCount
       FROM categories c
       JOIN thoughts t ON c.board_id = t.id AND t.type = 'board'
       WHERE c.board_id IS NOT NULL AND c.parent_id IS NULL

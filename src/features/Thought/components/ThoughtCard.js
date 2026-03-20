@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getSoulAttribute } from '@shared/theme/constants';
+import Bounceable from '@shared/components/ui/Bounceable';
 import styles from './ThoughtCard.styles';
 
 // --- 图钉组件 ---
@@ -123,7 +124,14 @@ function ThoughtCard({
                         }
                         // board: 直接导航到白板
                         if (isBoard) {
-                            navigation.push('Whiteboard', { board: item });
+                            navigation.navigate({
+                                name: 'Whiteboard',
+                                params: {
+                                    board: item._raw || item,
+                                    categoryId: item._warehouseCategoryId || null,
+                                },
+                                key: `wb_${item.id}`,
+                            });
                             return;
                         }
                         // book: 测量位置 → 触发翻书动画
@@ -209,8 +217,8 @@ function ThoughtCard({
                             <View style={styles.pileTitleWrap}>
                                 <Text
                                     style={{
-                                        fontSize: 18, fontFamily: 'NotoSerifSC_700Bold',
-                                        color: COLORS.primaryText, lineHeight: 26,
+                                        fontSize: 16, fontFamily: 'NotoSerifSC_700Bold',
+                                    color: COLORS.primaryText, lineHeight: 23,
                                         paddingRight: item.is_pinned === 1 ? 16 : 0,
                                     }}
                                 >
@@ -250,8 +258,10 @@ function ThoughtCard({
 
     return (
         <Animated.View ref={cardRef} onLayout={handleLayout} style={animStyle}>
-            <TouchableOpacity
+            <Bounceable
                 key={item.id}
+                scaleTo={0.96}
+                haptic={false}
                 style={[styles.thoughtCard, { backgroundColor: bgColor }]}
                 onPress={() => {
                     if (isSelectionMode) {
@@ -324,9 +334,9 @@ function ThoughtCard({
                     {item.content ? (
                         <Text
                             style={[styles.thoughtContent, { color: textSecondaryColor }]}
-                            numberOfLines={6}
+                            numberOfLines={3}
                         >
-                            {item.content}
+                            {item.content.replace(/<[^>]*>/g, '').replace(/[#*_~`>]/g, '')}
                         </Text>
                     ) : null}
 
@@ -358,7 +368,7 @@ function ThoughtCard({
                         </View>
                     )}
                 </View>
-            </TouchableOpacity>
+            </Bounceable>
         </Animated.View>
     );
 }

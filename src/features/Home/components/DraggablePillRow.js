@@ -130,7 +130,9 @@ const DraggablePillRow = React.memo(({
     const panResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => false,
-            onMoveShouldSetPanResponder: (_, gs) => {
+            // capture 阶段拦截：longPress 后 Pressable 仍持有响应器，
+            // 只有 capture 才能在 Pressable 处理 move 之前抢到手势
+            onMoveShouldSetPanResponderCapture: (_, gs) => {
                 return !!draggingIdRef.current && (Math.abs(gs.dx) > 2);
             },
             onPanResponderMove: (_, gs) => {
@@ -321,7 +323,7 @@ const DraggablePillRow = React.memo(({
     return (
         <View
             style={[styles.container, style, { overflow: 'visible' }]}
-            {...(!isEditing ? panResponder.panHandlers : {})}
+            {...(isEditing ? panResponder.panHandlers : {})}
         >
             <ScrollView
                 ref={scrollRef}
