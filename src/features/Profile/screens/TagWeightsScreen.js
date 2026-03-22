@@ -101,7 +101,7 @@ const TagWeightsScreen = ({ navigation }) => {
             <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
                 {/* 说明 */}
                 <View style={styles.tip}>
-                    <Ionicons name="flash" size={14} color="#FF9500" />
+                    <Ionicons name="flash" size={14} color="#8E8E93" />
                     <Text style={[styles.tipText, { color: COLORS.secondaryText }]}>
                         权重越低，该类行动的专注时间在能量弧线中的贡献越小
                     </Text>

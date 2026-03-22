@@ -75,7 +75,7 @@ const ActionDetailModal = ({
         // Handlers
         handleSaveTime, openTimePicker, handleSaveTitle,
         handleCreateHabit, handleLocalCheckIn, executeCheckIn,
-        handleMoreOptions,
+        handleMoreOptions, handleAppleSync,
         getDetailedFreqText, calculateTotalTimes, calculateDuration,
         loadUserLabels,
     } = useActionDetail({
@@ -116,7 +116,11 @@ const ActionDetailModal = ({
                             <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
                         </TouchableOpacity>
                     )}
-                    {isCreateMode && <View style={styles.headerPlaceholder} />}
+                    {isCreateMode && (
+                        <TouchableOpacity onPress={handleCreateHabit} style={styles.createHeaderBtn}>
+                            <Text style={styles.createHeaderBtnText}>保存</Text>
+                        </TouchableOpacity>
+                    )}
                 </View>
 
                 <ScrollView
@@ -124,88 +128,62 @@ const ActionDetailModal = ({
                     contentContainerStyle={styles.scrollContent}
                 >
 
-                    {/* Title */}
-                    {isEditingTitle || isCreateMode ? (
-                        <TextInput
-                            style={styles.titleInput}
-                            value={titleInput}
-                            onChangeText={setTitleInput}
-                            autoFocus={isEditingTitle}
-                            onBlur={handleSaveTitle}
-                            onSubmitEditing={handleSaveTitle}
-                            returnKeyType="done"
-                            placeholder="输入行动名称..."
-                            placeholderTextColor="#C7C7CC"
-                        />
-                    ) : (
-                        <TouchableOpacity onPress={() => setIsEditingTitle(true)}>
-                            <Text style={styles.titleText}>
-                                {localHabit?.title || titleInput}
-                            </Text>
-                        </TouchableOpacity>
-                    )}
-
-                    {/* Breadcrumb (关联项目) */}
-                    <TouchableOpacity
-                        onPress={() => { setPickerMode('context'); setShowContextPicker(true); }}
-                        style={styles.breadcrumbRow}
-                    >
-                        <Ionicons name="flag-outline" size={13} color={displayParent ? "#999" : "#007AFF"} />
-                        <Text style={[styles.breadcrumbLabel, { color: displayParent ? '#999' : '#007AFF' }]} numberOfLines={1}>
-                            {displayParent ? displayParent.title : '关联个人项目'}
-                        </Text>
-                        <Ionicons name="chevron-forward" size={12} color="#CCC" style={styles.breadcrumbChevron} />
-                    </TouchableOpacity>
-
-                    {/* 根源路径：🎯 愿景 → 📂 项目 → 行动 */}
-                    {!isCreateMode && habit?._visionTitle && (
-                        <View style={styles.rootsPathRow}>
-                            <Text style={styles.rootsPathText} numberOfLines={1}>
-                                🎯 {habit._visionTitle}
-                                {displayParent ? ` → 📂 ${displayParent.title}` : ''}
-                                {` → ${localHabit?.title || habit?.title}`}
-                            </Text>
-                        </View>
-                    )}
-
-                    {/* ── Single Continuous Detail Card ── */}
+                    {/* ── 一卡到底 ── */}
                     <View style={[styles.card, { marginTop: 10 }]}>
 
-                        {/* Calendar & Stats — 镜子模式：有值才显示，无值沉默 */}
-                        {!isCreateMode && !!displayParent && (totalHours > 0 || streak > 0) && (
-                            <View style={{ paddingVertical: 12 }}>
-                                <View style={styles.statsRow}>
-                                    {totalHours > 0 && (
-                                        <View style={[styles.statBox, styles.statBoxFlex]}>
-                                            <Text style={styles.statBigValue}>{totalHours}<Text style={styles.statUnit}>h</Text></Text>
-                                            <Text style={styles.statLabel}>累计投入</Text>
-                                        </View>
-                                    )}
-                                    {totalHours > 0 && streak > 0 && <View style={styles.statDivider} />}
-                                    {streak > 0 && (
-                                        <View style={[styles.statBox, styles.statBoxFlex]}>
-                                            <Text style={styles.statBigValue}>{streak}</Text>
-                                            <Text style={styles.statLabel}>连续天数</Text>
-                                        </View>
-                                    )}
-                                </View>
+                        {/* Title */}
+                        {isEditingTitle || isCreateMode ? (
+                            <TextInput
+                                style={styles.titleInput}
+                                value={titleInput}
+                                onChangeText={setTitleInput}
+                                autoFocus={isEditingTitle}
+                                onBlur={handleSaveTitle}
+                                onSubmitEditing={handleSaveTitle}
+                                returnKeyType="done"
+                                placeholder="输入行动名称..."
+                                placeholderTextColor="#C7C7CC"
+                            />
+                        ) : (
+                            <TouchableOpacity onPress={() => setIsEditingTitle(true)}>
+                                <Text style={styles.titleText}>
+                                    {localHabit?.title || titleInput}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+
+                        {/* Breadcrumb (关联项目) */}
+                        <TouchableOpacity
+                            onPress={() => { setPickerMode('context'); setShowContextPicker(true); }}
+                            style={styles.breadcrumbRow}
+                        >
+                            <Ionicons name="flag-outline" size={13} color={displayParent ? "#999" : "#007AFF"} />
+                            <Text style={[styles.breadcrumbLabel, { color: displayParent ? '#999' : '#007AFF' }]} numberOfLines={1}>
+                                {displayParent ? displayParent.title : '关联个人项目'}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={styles.breadcrumbChevron} />
+                        </TouchableOpacity>
+
+                        {/* 根源路径：🎯 愿景 → 📂 项目 → 行动 */}
+                        {!isCreateMode && habit?._visionTitle && (
+                            <View style={styles.rootsPathRow}>
+                                <Text style={styles.rootsPathText} numberOfLines={1}>
+                                    🎯 {habit._visionTitle}
+                                    {displayParent ? ` → 📂 ${displayParent.title}` : ''}
+                                    {` → ${localHabit?.title || habit?.title}`}
+                                </Text>
                             </View>
                         )}
 
 
-
-                        {/* Plan Info Section */}
-                        {!isCreateMode && !!displayParent && <View style={styles.sectionDivider} />}
-                        <Text style={[styles.cardHeaderTitle, { marginTop: 8 }]}>详情信息</Text>
-
-                        {/* ── 时间安排（融合：日期 + 时间 + 频率） ── */}
+                        {/* ── 时间安排（融合：日期 + 时间 + 频率 + 地点） ── */}
                         <View style={styles.detailBlock}>
                             {/* 日期 */}
                             <TouchableOpacity
                                 style={styles.detailRow}
                                 onPress={() => setShowDateSection(!showDateSection)}
                             >
-                                <Ionicons name="calendar-outline" size={18} color="#007AFF" style={styles.detailIcon} />
+                                <Ionicons name="calendar-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>日期</Text>
                                 <Text style={styles.detailValue}>
                                     {(() => {
@@ -248,7 +226,7 @@ const ActionDetailModal = ({
                                 style={styles.detailRow}
                                 onPress={() => openTimePicker('start')}
                             >
-                                <Ionicons name="time-outline" size={18} color="#FF9500" style={styles.detailIcon} />
+                                <Ionicons name="time-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>时间</Text>
                                 <Text style={styles.detailValue}>
                                     {(isCreateMode ? tempStartHour : habit?.start_time) ? `${isCreateMode ? (tempStartHour + ':' + tempStartMinute) : habit?.start_time} - ${isCreateMode ? (tempEndHour + ':' + tempEndMinute) : habit?.end_time}` : '全天'}
@@ -258,13 +236,50 @@ const ActionDetailModal = ({
 
                             {/* 打卡频率 */}
                             <TouchableOpacity
-                                style={styles.detailRowNoBorder}
+                                style={styles.detailRow}
                                 onPress={() => setIsEditingFreq(!isEditingFreq)}
                             >
-                                <Ionicons name="repeat-outline" size={18} color="#AF52DE" style={styles.detailIcon} />
+                                <Ionicons name="repeat-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>频率</Text>
                                 <Text style={styles.detailValue}>{getDetailedFreqText()}</Text>
                                 {isEditingFreq ? <Ionicons name="chevron-up" size={14} color="#007AFF" style={styles.detailChevron} /> : <Ionicons name="chevron-down" size={14} color="#C7C7CC" style={styles.detailChevron} />}
+                            </TouchableOpacity>
+
+                            {/* 地点 */}
+                            <TouchableOpacity
+                                style={styles.detailRowNoBorder}
+                                onPress={() => {
+                                    if (Platform.OS === 'ios') {
+                                        Alert.prompt('设置地点', '请输入行动地点', [
+                                            {
+                                                text: '清除', style: 'destructive', onPress: async () => {
+                                                    setLocationText('');
+                                                    if (!isCreateMode && habit?.id) {
+                                                        await updatePlanLocation(habit.id, null);
+                                                        onUpdate && onUpdate();
+                                                    }
+                                                }
+                                            },
+                                            { text: '取消', style: 'cancel' },
+                                            {
+                                                text: '确定', onPress: async (text) => {
+                                                    if (text && text.trim()) {
+                                                        setLocationText(text.trim());
+                                                        if (!isCreateMode && habit?.id) {
+                                                            await updatePlanLocation(habit.id, text.trim());
+                                                            onUpdate && onUpdate();
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ], 'plain-text', locationText);
+                                    }
+                                }}
+                            >
+                                <Ionicons name="location-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                <Text style={styles.detailLabel}>地点</Text>
+                                <Text style={styles.detailValue}>{locationText || '未设置'}</Text>
+                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
                             </TouchableOpacity>
                         </View>
 
@@ -274,7 +289,7 @@ const ActionDetailModal = ({
                                 {/* 频率类型选择器 */}
                                 <View style={styles.freqTypeSegment}>
                                     {[
-                                        { label: '无', value: 'none' },
+                                        { label: '待办', value: 'none' },
                                         { label: '每日', value: 'daily' },
                                         { label: '每周', value: 'weekly' },
                                         { label: '间隔', value: 'interval' }
@@ -414,7 +429,7 @@ const ActionDetailModal = ({
                                     }
                                 }}
                             >
-                                <Ionicons name="speedometer-outline" size={18} color="#34C759" style={styles.detailIcon} />
+                                <Ionicons name="speedometer-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>单位</Text>
                                 <Text style={styles.detailValue}>{tempUnit || '无 (仅打卡)'}</Text>
                                 <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
@@ -422,103 +437,36 @@ const ActionDetailModal = ({
 
                             {/* 预计完成次数 */}
                             <View style={styles.detailRow}>
-                                <Ionicons name="flag" size={16} color="#8E8E93" style={styles.detailIcon} />
+                                <Ionicons name="flag" size={16} color="#3C3C43" style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>次数</Text>
                                 <Text style={styles.detailValueGreen}>{calculateTotalTimes()} 次</Text>
                             </View>
 
-                            {/* 地点 */}
-                            <TouchableOpacity
-                                style={styles.detailRowNoBorder}
-                                onPress={() => {
-                                    if (Platform.OS === 'ios') {
-                                        Alert.prompt('设置地点', '请输入行动地点', [
-                                            {
-                                                text: '清除', style: 'destructive', onPress: async () => {
-                                                    setLocationText('');
-                                                    if (!isCreateMode && habit?.id) {
-                                                        await updatePlanLocation(habit.id, null);
-                                                        onUpdate && onUpdate();
-                                                    }
-                                                }
-                                            },
-                                            { text: '取消', style: 'cancel' },
-                                            {
-                                                text: '确定', onPress: async (text) => {
-                                                    if (text && text.trim()) {
-                                                        setLocationText(text.trim());
-                                                        if (!isCreateMode && habit?.id) {
-                                                            await updatePlanLocation(habit.id, text.trim());
-                                                            onUpdate && onUpdate();
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        ], 'plain-text', locationText);
-                                    }
-                                }}
-                            >
-                                <Ionicons name="location-outline" size={18} color="#FF6B6B" style={styles.detailIcon} />
-                                <Text style={styles.detailLabel}>地点</Text>
-                                <Text style={styles.detailValue}>{locationText || '未设置'}</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
-                            </TouchableOpacity>
+                            {/* 累计投入（有值才显示） */}
+                            {!isCreateMode && totalHours > 0 && (
+                                <View style={styles.detailRow}>
+                                    <Ionicons name="time-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                    <Text style={styles.detailLabel}>累计投入</Text>
+                                    <Text style={styles.detailValueGreen}>{totalHours}h</Text>
+                                </View>
+                            )}
+
+                            {/* 连续天数（有值才显示） */}
+                            {!isCreateMode && streak > 0 && (
+                                <View style={styles.detailRow}>
+                                    <Ionicons name="flame-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                    <Text style={styles.detailLabel}>连续</Text>
+                                    <Text style={styles.detailValueGreen}>{streak} 天</Text>
+                                </View>
+                            )}
                         </View>
-
-
-                        {/* Apple 同步状态行 */}
-                        {!isCreateMode && (
-                            <TouchableOpacity
-                                onPress={() => {
-                                    try {
-                                        Promise.all([
-                                            AsyncStorage.getItem('apple_sync_calendar'),
-                                            AsyncStorage.getItem('apple_sync_reminders'),
-                                        ]).then(async ([calPref, remPref]) => {
-                                            if (calPref !== 'true' && remPref !== 'true') {
-                                                Alert.alert('未开启同步', '请在设置页开启 Apple 日历或提醒事项同步');
-                                                return;
-                                            }
-                                            const todayStr = new Date().toISOString().split('T')[0];
-                                            const action = localHabit || habit;
-                                            let synced = false;
-                                            if (calPref === 'true' && action.start_time && action.end_time) {
-                                                await syncActionToCalendar(action, todayStr);
-                                                synced = true;
-                                            }
-                                            if (remPref === 'true') {
-                                                await syncActionToReminder(action, todayStr);
-                                                synced = true;
-                                            }
-                                            if (synced) {
-                                                Alert.alert('✅ 已同步', '行动已同步到 Apple 日历/提醒事项');
-                                            }
-                                        });
-                                    } catch (e) {
-                                        Alert.alert('同步失败', e.message);
-                                    }
-                                }}
-                                style={styles.syncRow}
-                            >
-                                <Ionicons name="sync-outline" size={18} color="#007AFF" style={styles.detailIcon} />
-                                <Text style={styles.syncLabel}>同步到 Apple 日历</Text>
-                                <View style={styles.linkedItemBody} />
-                                {(localHabit?.apple_event_id || localHabit?.apple_reminder_id) && (
-                                    <View style={styles.syncStatusRow}>
-                                        <View style={styles.syncDot} />
-                                        <Text style={styles.syncStatusText}>已同步</Text>
-                                    </View>
-                                )}
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
-                            </TouchableOpacity>
-                        )}
 
 
                         {/* Linked Items Section */}
                         <View style={styles.linkedSectionContainer}>
                             <View style={styles.linkedSectionHeader}>
                                 <View style={styles.linkedSectionTitleRow}>
-                                    <Ionicons name="cube" size={18} color="#34C759" style={styles.badgeIcon} />
+                                    <Ionicons name="cube" size={18} color="#3C3C43" style={styles.badgeIcon} />
                                     <Text style={styles.cardHeaderTitle}>关联实体</Text>
                                 </View>
                                 <TouchableOpacity onPress={() => {
@@ -619,12 +567,7 @@ const ActionDetailModal = ({
 
 
 
-                    {/* Create Button (only create mode) */}
-                    {isCreateMode && (
-                        <TouchableOpacity style={[styles.actionBtn, styles.createBtn]} onPress={handleCreateHabit}>
-                            <Text style={styles.actionBtnText}>创建行动</Text>
-                        </TouchableOpacity>
-                    )}
+
                 </ScrollView>
 
                 {/* Suggestions List (MOVED TO EDIT MODAL) */}

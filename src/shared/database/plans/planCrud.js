@@ -1,4 +1,5 @@
 import { db } from "../core";
+import { generateId } from "@shared/utils/idGen";
 
 // ==============================
 // 通用 Plan CRUD 操作
@@ -53,7 +54,7 @@ export const insertPlan = async (
     rootThoughtId = null,
 ) => {
     try {
-        const id = Date.now().toString();
+        const id = generateId();
         const now = Date.now();
         await db.runAsync(
             "INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, root_thought_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -94,18 +95,6 @@ export const getRootThought = async (planId) => {
     }
 };
 
-/** 获取从某条想法种植出的所有 plan */
-export const getPlansPlantedFromThought = async (thoughtId) => {
-    try {
-        return await db.getAllAsync(
-            "SELECT * FROM plans WHERE root_thought_id = ? ORDER BY created_at DESC",
-            thoughtId
-        );
-    } catch (e) {
-        console.error("getPlansPlantedFromThought failed:", e);
-        return [];
-    }
-};
 
 export const updatePlanStatus = async (id, status) => {
     await db.runAsync(
@@ -124,13 +113,6 @@ export const updatePlanTitle = async (id, title) => {
     );
 };
 
-export const updatePlanThinking = async (id, content, images = []) => {
-    const imagesJson = JSON.stringify(images);
-    await db.runAsync(
-        "UPDATE plans SET content = ?, images = ?, updated_at = ? WHERE id = ?",
-        content, imagesJson, Date.now(), id,
-    );
-};
 
 export const updatePlanDetails = async (id, title, content, startDate, endDate) => {
     await db.runAsync(
@@ -202,12 +184,24 @@ export const deletePlan = async (id) => {
         for (const childId of childrenIds) {
             await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", childId);
             await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", childId);
+            await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", childId);
+            await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", childId);
+            await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", childId);
             await db.runAsync("DELETE FROM stages WHERE plan_id = ?", childId);
+            await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", childId);
+            await db.runAsync("DELETE FROM nodes WHERE id = ?", childId);
+            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", childId, childId);
             await db.runAsync("DELETE FROM plans WHERE id = ?", childId);
         }
         await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", id);
         await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", id);
+        await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", id);
+        await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", id);
+        await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", id);
         await db.runAsync("DELETE FROM stages WHERE plan_id = ?", id);
+        await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", id);
+        await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
         await db.runAsync("DELETE FROM plans WHERE id = ?", id);
     });
 };
@@ -262,13 +256,27 @@ export const getAllPlans = async () => {
 
 
 
+/**
+ * 通用实体删除 — 委托到各表的专用级联删除函数
+ * P0 铁律：绝不裸 DELETE，必须级联清理子表
+ */
 export const deleteEntity = async (table, id) => {
     try {
-        const validTables = [
-            "items", "thoughts", "plans", "stages", "habit_logs",
-            "thought_logs", "links", "categories", "diaries",
+        // 对有子表的核心表，委托到专用删除函数（确保级联清理）
+        if (table === "plans") {
+            await deletePlan(id);
+            return true;
+        }
+        // items 和 thoughts 的级联删除需从各自模块导入
+        // 此处仅处理无子表的简单表
+        const simpleTables = [
+            "stages", "habit_logs", "thought_logs",
+            "links", "diaries",
         ];
-        if (!validTables.includes(table)) throw new Error("Invalid table");
+        if (!simpleTables.includes(table)) {
+            console.warn(`deleteEntity: 表 '${table}' 需使用专用删除函数（deleteItem/deleteThought/deleteCategory），拒绝裸删除`);
+            return false;
+        }
         await db.runAsync(`DELETE FROM ${table} WHERE id = ?`, id);
         return true;
     } catch (e) {

@@ -36,10 +36,11 @@ export function shouldShowActionOnDate(action, dateStr) {
     // ── 2. 频率匹配 ──
     const freqType = action.frequency_type || 'daily';
 
-    // 一次性行动：只在 start_date 当天显示
-    if (freqType === 'one_time') {
-        if (!action.start_date) return false;
-        return action.start_date.split('T')[0] === dateStr;
+    // 一次性待办（UI 选择器存 'none'，代码中也兼容 'one_time'）：
+    // 在 [start_date, end_date] 范围内每天显示
+    // 打卡后 status='done' → 被上方 L22 过滤掉 → 自动消失
+    if (freqType === 'one_time' || freqType === 'none') {
+        return true; // 日期范围边界已在上方检查
     }
 
     // 每日：范围内每天都显示

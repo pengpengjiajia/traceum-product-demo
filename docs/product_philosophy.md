@@ -1,5 +1,7 @@
 # 减熵 — 产品哲学与功能叙事 v9.0
 
+> **相关文档**：[设计规则速查](./philosophy_quickref.md) · [功能说明书](./feature_spec.md) · [数据模型](./data_model.md) · [路线图](./roadmap.md) · [代码架构](../ARCHITECTURE.md)
+
 ## 目录
 
 **序章**

@@ -13,6 +13,7 @@ import {
 export const useScheduleData = (onNeedQuantification) => {
     const [plans, setPlans] = useState([]);
     const [habitLogs, setHabitLogs] = useState({});
+    const [habitMoods, setHabitMoods] = useState({});
 
 
     // Initial Load
@@ -29,13 +30,20 @@ export const useScheduleData = (onNeedQuantification) => {
         try {
             const logs = await getAllHabitLogs();
             const logsMap = {};
+            const moodsMap = {};
             logs.forEach(log => {
                 if (!logsMap[log.plan_id]) {
                     logsMap[log.plan_id] = new Set();
                 }
                 logsMap[log.plan_id].add(log.date);
+                // 保留情绪数据：{ planId: { dateStr: mood } }
+                if (log.mood != null) {
+                    if (!moodsMap[log.plan_id]) moodsMap[log.plan_id] = {};
+                    moodsMap[log.plan_id][log.date] = log.mood;
+                }
             });
             setHabitLogs(logsMap);
+            setHabitMoods(moodsMap);
         } catch (e) {
             console.error("Failed to load habit logs", e);
         }
@@ -164,6 +172,7 @@ export const useScheduleData = (onNeedQuantification) => {
     return {
         plans,
         habitLogs,
+        habitMoods,
         onRefresh,
         loadPlans,
         loadHabitLogs,

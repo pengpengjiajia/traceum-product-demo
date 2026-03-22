@@ -6,6 +6,7 @@ const SCHEDULE_WALLPAPER_KEY = 'schedule_wallpaper_uri';
 const WAREHOUSE_WALLPAPER_KEY = 'warehouse_wallpaper_uri';
 const THOUGHTS_WALLPAPER_KEY = 'thoughts_wallpaper_uri';
 const GRAPH_WALLPAPER_KEY = 'graph_wallpaper_uri';
+const CUSTOM_COLORS_KEY = 'custom_wallpaper_colors';
 
 // 预设壁纸列表（背景色）
 export const WALLPAPERS = [
@@ -49,6 +50,7 @@ const GLASS_INTENSITY_KEY = 'user_glass_intensity';
 export function WallpaperProvider({ children }) {
     const [wallpaperId, setWallpaperId] = useState('default_blue');
     const [glassIntensity, setGlassIntensityState] = useState(75); // 默认 75 毛玻璃强度
+    const [customColors, setCustomColorsState] = useState(null); // 自定义渐变色
     const schedule = usePageWallpaper(SCHEDULE_WALLPAPER_KEY);
     const warehouse = usePageWallpaper(WAREHOUSE_WALLPAPER_KEY);
     const thoughts = usePageWallpaper(THOUGHTS_WALLPAPER_KEY);
@@ -58,12 +60,16 @@ export function WallpaperProvider({ children }) {
         (async () => {
             try {
                 const saved = await AsyncStorage.getItem(STORAGE_KEY);
-                if (saved && WALLPAPERS.find(w => w.id === saved)) {
+                if (saved && (WALLPAPERS.find(w => w.id === saved) || saved === 'custom')) {
                     setWallpaperId(saved);
                 }
                 const savedIntensity = await AsyncStorage.getItem(GLASS_INTENSITY_KEY);
                 if (savedIntensity !== null) {
                     setGlassIntensityState(parseInt(savedIntensity, 10));
+                }
+                const savedCustom = await AsyncStorage.getItem(CUSTOM_COLORS_KEY);
+                if (savedCustom) {
+                    setCustomColorsState(JSON.parse(savedCustom));
                 }
             } catch (e) { /* ignore */ }
             schedule.load();
@@ -78,16 +84,28 @@ export function WallpaperProvider({ children }) {
         try { await AsyncStorage.setItem(STORAGE_KEY, id); } catch (e) { /* ignore */ }
     };
 
+    const setCustomWallpaperColors = async (colors) => {
+        setCustomColorsState(colors);
+        setWallpaperId('custom');
+        try {
+            await AsyncStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
+            await AsyncStorage.setItem(STORAGE_KEY, 'custom');
+        } catch (e) { /* ignore */ }
+    };
+
     const setGlassIntensity = async (intensity) => {
         setGlassIntensityState(intensity);
         try { await AsyncStorage.setItem(GLASS_INTENSITY_KEY, intensity.toString()); } catch (e) { /* ignore */ }
     };
 
-    const wallpaper = WALLPAPERS.find(w => w.id === wallpaperId) || WALLPAPERS[0];
+    const wallpaper = wallpaperId === 'custom' && customColors
+        ? { id: 'custom', name: '自定义', colors: customColors }
+        : (WALLPAPERS.find(w => w.id === wallpaperId) || WALLPAPERS[0]);
 
     return (
         <WallpaperContext.Provider value={{
             wallpaper, setWallpaper, WALLPAPERS,
+            customWallpaperColors: customColors, setCustomWallpaperColors,
             glassIntensity, setGlassIntensity,
             scheduleWallpaperUri: schedule.uri, setScheduleWallpaper: schedule.set, clearScheduleWallpaper: schedule.clear,
             warehouseWallpaperUri: warehouse.uri, setWarehouseWallpaper: warehouse.set, clearWarehouseWallpaper: warehouse.clear,

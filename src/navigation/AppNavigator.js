@@ -140,8 +140,8 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
             style={capsuleStyles.tabItem}
         >
             <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
-                {/* 弥散发光底座背景 (Neon Glow effect beneath the icon) */}
-                {isFocused && (
+                {/* 弥散发光底座背景 — 仅亮色 Tab 有光晕，深色跳过避免灰点 */}
+                {isFocused && color !== '#1C1C1E' && (
                     <View style={[
                         StyleSheet.absoluteFillObject,
                         {

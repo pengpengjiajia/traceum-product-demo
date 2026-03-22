@@ -1,0 +1,42 @@
+---
+name: sys-gesture-principles
+description: 减熵 App 手势交互原则 — 涉及拉动/滑动/捏合手势时必须自动遵守
+depends: [sys-dev-principles]
+---
+
+# 手势交互原则
+
+> 适用场景：**涉及任何拖拽、滑动、捏合、PanResponder 手势**。AI 必须自动加载此 Skill。
+
+## 铁律速查
+
+| # | 铁律 | 一句话 |
+|---|------|-------|
+| 1 | **跟手移动** | 面板位置实时跟随手指，`setValue()` 直接设值 |
+| 2 | **松手决策** | 只有松手时判断是否超过阈值，滑动过程中不自动触发 |
+| 3 | **阈值振动** | 越过阈值 `Haptics.impactAsync(Heavy)`，拉回则不触发 |
+| 4 | **动画锁** | 松手后用 `graphAnimating` ref 阻止 iOS ScrollView 弹回触发 onScroll |
+| 5 | **防误触** | `onScrollBeginDrag` 起始 offset ≤ 10 才允许触发面板 |
+| 6 | **轴锁定** | 水平 PanResponder 激活 → 锁父级 ScrollView 纵向滚动 |
+
+## 动画参数
+
+| 场景 | 方式 |
+|------|------|
+| 跟手 | `anim.setValue()` 直接设值 |
+| 打开 | `spring speed: 14, bounciness: 2` |
+| 弹回/关闭 | `spring speed: 16~20, bounciness: 0` |
+
+## Bounceable 缩放规范
+
+| `scaleTo` | 适用 |
+|-----------|------|
+| `0.97` | 大面积（行动条目、目标卡片） |
+| `0.94` | 中等卡片（Dashboard 指标方框） |
+| `0.88` | 小按钮（打卡圆圈） |
+
+## 深入资源（按需加载）
+
+| 关键词 | 资源文件 | 内容 |
+|--------|---------|------|
+| 具体参数、已保护交互、Pinch模板、轴锁定模板 | `resources/protected-interactions.md` | 4 个已保护交互的精确参数 + 代码模板 + 错误对照表 |

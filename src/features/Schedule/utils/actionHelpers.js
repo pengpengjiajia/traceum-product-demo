@@ -3,6 +3,16 @@
  * 
  * 共享的行动显示工具函数
  * 统一了 DaseinView 和 ScheduleView 中重复的映射/排序逻辑
+ *
+ * enrichActionForDisplay 为每个行动注入：
+ *   _soul      灵魂色（来自 color_type）
+ *   _isChecked 当日是否已打卡
+ *   _streak    连续打卡天数
+ *   _contextText 上下文文本（所属愿景/项目名）
+ *   _visionId  所属愿景 ID（用于「朝向」视角分组）
+ *   _visionTitle 所属愿景标题
+ *   _mood      当日打卡情绪值 1-4（用于灵魂色 opacity 呼吸）
+ *              数据来源：habitMoods[planId][dateStr]
  */
 
 import { getSoulAttribute } from '@shared/theme/constants';
@@ -52,10 +62,13 @@ function getPlanMap(plans) {
 const EMPTY_CTX = { contextText: null, visionId: null, visionTitle: null };
 
 /**
- * 追溯行动的上下文文本（所属目标/项目名）
+ * 追溯行动的上下文文本（所属项目名）
  * 行动 → 项目(parent) → 目标(parent的parent)
  * 行动 → 目标(parent)
  * 返回 { contextText, visionId, visionTitle }
+ * 
+ * contextText 显示直接所属的 **项目** 名（当下视角）
+ * visionId/visionTitle 保留最顶层目标（朝向视角分组）
  */
 function getContext(action, planMap) {
     if (!action.parent_id) return EMPTY_CTX;
@@ -63,12 +76,15 @@ function getContext(action, planMap) {
     if (!parent) return EMPTY_CTX;
 
     if (parent.type === 'goal') {
+        // 行动直接挂在目标下（无项目层），显示目标名
         return { contextText: `🎯${parent.title}`, visionId: parent.id, visionTitle: parent.title };
     }
     if (parent.type === 'project') {
         const grandParent = parent.parent_id ? planMap.get(parent.parent_id) : null;
+        // ★ 当下视角: contextText 显示项目名（直接父级）
+        //   朝向视角: visionId/visionTitle 仍指向顶层目标
         if (grandParent?.type === 'goal') {
-            return { contextText: `🎯${grandParent.title}`, visionId: grandParent.id, visionTitle: grandParent.title };
+            return { contextText: `📂${parent.title}`, visionId: grandParent.id, visionTitle: grandParent.title };
         }
         return { contextText: `📂${parent.title}`, visionId: null, visionTitle: null };
     }
@@ -84,7 +100,7 @@ function getContext(action, planMap) {
  * @param {string} dateStr - 'YYYY-MM-DD' 当前/选中日期
  * @returns {Object} 带有 _soul, _streak, _isChecked, _contextText, _visionId, _visionTitle, _subtitle, _class 的增强行动对象
  */
-export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
+export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitMoods) {
     const planMap = getPlanMap(plans);
     const streak = calculateStreak(action.id, habitLogs);
     const soul = getSoulAttribute(action.color_type);
@@ -94,16 +110,25 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
         daily: '每日',
         weekly: '每周',
         interval: action.frequency_value ? `每${action.frequency_value}天` : '间隔',
+        one_time: '待办',
+        none: '待办',
     };
     const freqText = freqMap[action.frequency_type] || '每日';
     const timeText = action.start_time && action.end_time
         ? `${action.start_time}-${action.end_time}`
         : '';
     const streakText = streak > 0 ? `连续 ${streak} 天 🔥` : '';
+    const isTodo = action.frequency_type === 'one_time' || action.frequency_type === 'none';
+    const deadlineText = isTodo && action.end_date
+        ? `截止 ${action.end_date.substring(5).replace('-', '/')}`
+        : '';
     const parts = [freqText, timeText].filter(Boolean).join(' ');
-    const subtitle = [parts, streakText].filter(Boolean).join(' · ') || '加油，开始新的坚持！';
+    const subtitle = [parts, deadlineText, streakText].filter(Boolean).join(' · ') || '加油，开始新的坚持！';
 
     const ctx = getContext(action, planMap);
+
+    // 情绪值：1(😣)→0.25, 2(😐)→0.5, 3(😊)→0.75, 4(🔥)→1.0, null→未记录
+    const mood = habitMoods?.[action.id]?.[dateStr] ?? null;
 
     return {
         ...action,
@@ -115,6 +140,7 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr) {
         _contextText: ctx.contextText,
         _visionId: ctx.visionId,
         _visionTitle: ctx.visionTitle,
+        _mood: mood,
     };
 }
 

@@ -42,8 +42,8 @@ const styles = StyleSheet.create({
     sectionHeading: { fontSize: 14, color: '#666', fontWeight: '600', marginBottom: 10 },
     statusButtonsRow: {
         flexDirection: 'row',
-        gap: 10,
-        marginBottom: 8,
+        gap: 6,
+        marginBottom: 4,
     },
     statusButtonBase: {
         flex: 1,

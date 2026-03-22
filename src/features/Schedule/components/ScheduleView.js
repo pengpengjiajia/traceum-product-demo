@@ -50,7 +50,7 @@ const ScheduleView = ({
     onDateChange,
 }) => {
     const {
-        plans, habitLogs, onRefresh,
+        plans, habitLogs, habitMoods, onRefresh,
         handleDeletePlan, handleCheckIn, handleSkipHabit, handleDelayHabit
     } = scheduleData;
 
@@ -85,9 +85,9 @@ const ScheduleView = ({
             return true;
         });
 
-        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, todayStr));
+        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, todayStr, habitMoods));
         return sortActionsByTime(mapped);
-    }, [plans, habitLogs, selectedDate]);
+    }, [plans, habitLogs, habitMoods, selectedDate]);
 
     // =============================================
     // Apple 日历/提醒事项同步
@@ -157,6 +157,7 @@ const ScheduleView = ({
                 <DaseinView
                     plans={plans}
                     habitLogs={habitLogs}
+                    habitMoods={habitMoods}
                     unifiedActions={unifiedActions}
                     onRefresh={onRefresh}
                     onOpenPlanDetail={onOpenPlanDetail}

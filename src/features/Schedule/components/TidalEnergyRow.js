@@ -2,8 +2,23 @@
  * TidalEnergyRow.js — 潮汐流行动行 + 通用行动行
  * 从 DaseinView.js 提取，减轻主文件体积
  *
- * v3: 指针已提升到 TidalFlowSection 层级，实现全天滑动
- *     本组件只负责行动卡片渲染 + 能量滑动手势
+ * ── 情绪呼吸（灵魂色竖条的明暗） ──
+ *   产品哲学连接三维度：行为 + 情绪 + 愿景。
+ *   用户打卡选择的情绪（😣😐😊🔥）不应消失——
+ *   它通过灵魂色竖条（styles.bar）的 opacity 静默回响：
+ *     🔥 超棒 → opacity 1.0  （饱满发光）
+ *     😊 顺畅 → opacity 0.8  （明亮）
+ *     😐 一般 → opacity 0.55 （减淡）
+ *     😣 吃力 → opacity 0.3  （冷却消隐）
+ *     未记录 → opacity 1.0  （默认满色）
+ *   用户不需要读数字。上午竖条饱满、下午暗淡——
+ *   就是产品哲学说的「弧线自己会呼吸」。
+ *   数据来源：action._mood（由 enrichActionForDisplay 注入）
+ *
+ * ── 能量滑动手势 ──
+ *   左滑行动行 → 能量条填充 → 松手触发打卡 + 情绪选择
+ *
+ * v4: 情绪呼吸灵魂色 + 指针提升到 TidalFlowSection
  */
 
 import React, { useCallback, useMemo } from 'react';
@@ -38,7 +53,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
     } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
 
     // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
-    const nativeGesture = useMemo(() => Gesture.Native().disallowInterruption(true), []);
+    const nativeGesture = useMemo(() => Gesture.Native(), []);
 
     return (
         <View style={styles.actionRow}>
@@ -80,6 +95,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
 
                 </View>
             </View>
+            </GestureDetector>
             {showMoodPicker && (
                 <Animated.View style={[styles.moodPickerRow, { opacity: moodFade }]}>
                     {MOOD_OPTIONS.map(m => (
@@ -118,7 +134,7 @@ const TidalEnergyRow = React.memo(({
     }, [onRowLayout, onPointerLayout, action.id]);
 
     // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
-    const nativeGesture = useMemo(() => Gesture.Native().disallowInterruption(true), []);
+    const nativeGesture = useMemo(() => Gesture.Native(), []);
 
     return (
         <View style={(isPast && !isCurrent) ? styles.pastOpacity : undefined}>
@@ -130,47 +146,29 @@ const TidalEnergyRow = React.memo(({
                     style={[
                         styles.actionRow,
                         { position: 'relative', overflow: 'visible', borderRadius: 14 },
-                        // ┃ 投射层呼吸（§3.4 ❶）—— 当前行动微微发光，「这一刻你在这里」
-                        isCurrent && !checked && {
-                            backgroundColor: color + '08',
-                            shadowColor: color,
-                            shadowOffset: { width: 0, height: 0 },
-                            shadowOpacity: 0.12,
-                            shadowRadius: 12,
-                            elevation: 2,
-                        },
+                        // 当前行动不再单独高亮 — 意识指针已指示当前时间
                     ]}
                     onLayout={onCardLayout}
                     {...panHandlers}
                 >
-                    {/* 时间轴线（左侧） */}
-                    <View style={tidalStyles.timelineCol}>
-                        {showTimelineTop ? <View style={tidalStyles.timelineLineTop} /> : <View style={styles.flexSpacer} />}
-                        {isCurrent && !checked ? (
-                            <View style={tidalStyles.nowDotGlowOuter}>
-                                <View style={tidalStyles.nowDotGlowInner} />
-                            </View>
-                        ) : (
-                            <View style={[tidalStyles.timelineDot, checked && {
-                                backgroundColor: '#34C759',
-                                shadowColor: '#34C759',
-                                shadowOffset: { width: 0, height: 0 },
-                                shadowOpacity: 0.5,
-                                shadowRadius: 6,
-                                elevation: 3,
-                            }]} />
-                        )}
-                        {showTimelineBottom ? <View style={tidalStyles.timelineLineBottom} /> : <View style={styles.flexSpacer} />}
-                    </View>
-
                     {/* 时间文字 */}
                     <View style={styles.timeCol}>
                         <Text style={styles.timeText}>{action.start_time}</Text>
                         {duration && <Text style={styles.durationText}>{duration}</Text>}
                     </View>
 
-                    {/* 灵魂线 */}
-                    <View style={[styles.bar, { backgroundColor: color, shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 8, elevation: 4 }]} />
+                    {/* 灵魂线 — 情绪呼吸：打卡后的情绪值调节色彩明暗 */}
+                    <View style={[styles.bar, {
+                        backgroundColor: color,
+                        opacity: action._mood != null
+                            ? [0, 0.3, 0.55, 0.8, 1.0][action._mood] || 1
+                            : 1,
+                        shadowColor: color,
+                        shadowOffset: { width: 0, height: 0 },
+                        shadowOpacity: 0.6,
+                        shadowRadius: 8,
+                        elevation: 4,
+                    }]} />
 
                     {/* 内容 */}
                     <View style={[styles.actionBody, { zIndex: 2 }]}>
@@ -198,6 +196,7 @@ const TidalEnergyRow = React.memo(({
                         </View>
                     )}
                 </View>
+                </GestureDetector>
             </View>
             {showMoodPicker && (
                 <Animated.View style={[styles.moodPickerRow, { opacity: moodFade }]}>

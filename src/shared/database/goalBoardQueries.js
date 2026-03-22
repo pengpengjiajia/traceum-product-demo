@@ -24,21 +24,8 @@ export const getGoalIdByBoardId = async (boardId) => {
     }
 };
 
-/**
- * 获取目标下所有阶段（映射为分组框数据）
- * 返回与 board_groups 格式兼容的结构
- */
-export const getGoalBoardStages = async (goalId) => {
-    try {
-        return await db.getAllAsync(
-            "SELECT * FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
-            goalId
-        );
-    } catch (e) {
-        console.error("getGoalBoardStages failed:", e);
-        return [];
-    }
-};
+
+
 
 /**
  * 获取目标下所有项目（含行动统计），用于白板卡片

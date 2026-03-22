@@ -8,9 +8,6 @@ import {
   Image,
   ScrollView,
   Alert,
-
-
-  Animated,
 } from "react-native";
 import s from './ThoughtsScreen.styles';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -142,39 +139,34 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadHabitLogs,
   } = scheduleData;
 
+  // 堆内页面判断（必须在 useThoughtBooklets 之前声明，TDZ 安全）
+  const isInsidePile = !!route.params?.pile;
+  const pileSourcePosition = route.params?.pilePosition || null;
+  let cardAnimCounter = 0;
+
   // ─── 3 本常驻册子（提取至 useThoughtBooklets hook） ───
   // 必须在 handleBookTransitionEnd 之前调用（handleBookTransitionEnd 使用 setActiveDrawerTab / loadTabContent）
+  const initialBookletTab = route.params?.bookletTab || null;
+  const isInsideBooklet = !!initialBookletTab;
   const {
     activeDrawerTab, setActiveDrawerTab,
-    swipeX, swipeBackPan,
     allContainers,
     displayItems,
     loadTabContent,
     handleBookletPress,
   } = useThoughtBooklets({
-    thoughts, plans, categoryBoards, isInsidePile, handleBookOpen,
+    thoughts, plans, categoryBoards, isInsidePile,
+    navigation, initialBookletTab,
   });
 
   const handleBookTransitionEnd = useCallback(() => {
     const data = bookDataRef.current;
-    
-    // Check if it's a top-drawer booklet vs a ThoughtPile
-    if (data?.book && data.book.isBooklet) {
-      setBookOverlay({ visible: false, book: null, layout: null, mode: 'expand' });
-      // Set active tab to switch the view
-      setActiveDrawerTab(prev => {
-        const newTab = prev === data.book.id ? '__default__' : data.book.id;
-        loadTabContent(newTab);
-        return newTab;
-      });
-    } else {
-      setBookOverlay({ visible: false, book: null, layout: null, mode: 'expand' });
-      if (data?.book) {
-        navigation.push('ThoughtPile', { pile: data.book, bookPosition: data.layout });
-      }
+    setBookOverlay({ visible: false, book: null, layout: null, mode: 'expand' });
+    if (data?.book) {
+      navigation.push('ThoughtPile', { pile: data.book, bookPosition: data.layout });
     }
     bookDataRef.current = null;
-  }, [navigation, loadTabContent]);
+  }, [navigation]);
 
   // Pile linked plans
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
@@ -422,12 +414,6 @@ export default function ThoughtsScreen({ navigation, route }) {
 
 
 
-  // 堆内页面的入场动画计数器
-  // 堆内页面：从 route.params 获取源堆位置
-  const isInsidePile = !!route.params?.pile;
-  const pileSourcePosition = route.params?.pilePosition || null;
-  let cardAnimCounter = 0;
-
 
 
   const renderThoughtOrPile = (item) => {
@@ -492,9 +478,6 @@ export default function ThoughtsScreen({ navigation, route }) {
         style={s.bookletCard}
       >
         <View style={[s.bookletContent, { backgroundColor: container.bgColor }]}>
-          {/* 左侧彩色书脊 */}
-          <View style={[s.bookletSpine, { backgroundColor: container.color }]} />
-          <View style={s.bookletInnerGloss} />
           <View style={s.bookletInner}>
             {/* 右上角图标 */}
             <View style={s.bookletIconWrap}>
@@ -519,7 +502,7 @@ export default function ThoughtsScreen({ navigation, route }) {
 
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]} {...swipeBackPan.panHandlers}>
+    <View style={[s.root, { paddingTop: insets.top }]}>
       {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
       {thoughtsWallpaperUri ? (
         <>
@@ -541,7 +524,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         </>
       )}
       <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-        <Animated.View style={[s.contentWrap, { transform: [{ translateX: swipeX }] }]}>
+        <View style={s.contentWrap}>
         <ScrollView
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -560,22 +543,22 @@ export default function ThoughtsScreen({ navigation, route }) {
                   >
                     <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
                   </TouchableOpacity>
-                ) : (!isInsidePile && activeDrawerTab !== '__default__') ? (
+                ) : (!isInsidePile && (activeDrawerTab !== '__default__' || isInsideBooklet)) ? (
                   <TouchableOpacity
-                    onPress={() => { setActiveDrawerTab('__default__'); setTabContentItems([]); }}
+                    onPress={() => navigation.goBack()}
                     style={s.backBtn}
                   >
                     <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
                   </TouchableOpacity>
                 ) : null}
                   <Text
-                    style={(currentPile || (!isInsidePile && activeDrawerTab !== '__default__')) ? s.headerTitlePile : s.headerTitleRoot}
+                    style={(currentPile || isInsideBooklet || (!isInsidePile && activeDrawerTab !== '__default__')) ? s.headerTitlePile : s.headerTitleRoot}
                     numberOfLines={1}
                   >
                     {currentPile
                       ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title
-                      : (!isInsidePile && activeDrawerTab !== '__default__')
-                        ? (allContainers.find(c => c.id === activeDrawerTab)?.title || '想法')
+                      : (isInsideBooklet || activeDrawerTab !== '__default__')
+                        ? (route.params?.bookletTitle || allContainers.find(c => c.id === activeDrawerTab)?.title || '想法')
                         : '想法'}
                   </Text>
                 </View>
@@ -700,7 +683,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                           { text: '取消', style: 'cancel' },
                           {
                             text: '确定', style: 'destructive', onPress: async () => {
-                              await deleteLink(currentPile.id, String(p.id), 'plan');
+                              await deleteLink(currentPile.id, String(p.id), p.type);
                               loadPileLinkedPlans();
                             }
                           },
@@ -779,7 +762,7 @@ export default function ThoughtsScreen({ navigation, route }) {
           })()}
         </ScrollView>
 
-      </Animated.View>
+      </View>
 
       <ThoughtsModals
         isHabitDetailVisible={isHabitDetailVisible}
@@ -824,7 +807,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         currentPileId={currentPile?.id}
         onLinkPlan={async (p) => {
           if (currentPile?.id) {
-            await createLink(currentPile.id, 'thought', String(p.id), 'plan');
+            await createLink(currentPile.id, 'thought', String(p.id), p.type, 'manual');
             await loadPileLinkedPlans();
             setShowPilePlanPicker(false);
           }

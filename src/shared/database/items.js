@@ -1,4 +1,5 @@
 import { db } from "./core";
+import { generateId } from "@shared/utils/idGen";
 
 export const insertItem = async (categoryId, item) => {
   // 1. Get Max Order in this category (handle null for uncategorized)
@@ -12,7 +13,7 @@ export const insertItem = async (categoryId, item) => {
       );
   const nextOrder = (maxOrderResult?.maxOrder || 0) + 1;
 
-  const id = item.id || Date.now().toString();
+  const id = item.id || generateId();
   const isStack = item.isStack ? 1 : 0;
 
   // Process Biography -> Thoughts + Links
@@ -78,7 +79,7 @@ export const updateItem = async (item) => {
   const bio = "[]";
 
   await db.runAsync(
-    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ?, category_id = COALESCE(?, category_id), updated_at = ? WHERE id = ?`,
     item.title,
     item.subtitle || "",
     item.image,
@@ -93,15 +94,30 @@ export const updateItem = async (item) => {
     JSON.stringify(item.expectedTags || []),
     JSON.stringify(item.customFields || []),
     JSON.stringify(item.basicProperties || []),
+    item.categoryId || null,
     Date.now(),
     item.id,
   );
 };
 
 export const deleteItem = async (id) => {
-  await db.runAsync("DELETE FROM items WHERE id = ?", id);
-  // Cascade delete for stack children
-  await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
+  await db.withTransactionAsync(async () => {
+    // 级联清理子表 — P0 铁律：必须清理所有关联数据
+    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+    await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", id);
+    await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", id);
+    await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+    // Cascade delete for stack children (先清理子实体的关联，再删子实体)
+    const children = await db.getAllAsync("SELECT id FROM items WHERE parent_id = ?", id);
+    for (const child of children) {
+      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
+      await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", child.id);
+      await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", child.id);
+    }
+    await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
+    // 最后删除自身
+    await db.runAsync("DELETE FROM items WHERE id = ?", id);
+  });
 };
 
 // 一次性清理：删除无名/空标题的实体
@@ -500,12 +516,13 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
     // 5. 创建链接：原实体 → 继任实体（用于图谱展示迭代链）
     const linkId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
     await db.runAsync(
-      "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       linkId,
       itemId,
       "item",
       newId,
       "item",
+      "system",
       now,
     );
 
@@ -559,8 +576,38 @@ export const getItemIterationLinks = async (itemId) => {
 
 
 // --- 未分类实体 (Uncategorized Items) ---
-export const getUncategorizedItems = async () => {
+// maxAgeDays: 超过此天数的未分类实体将被「沉淀」，不再显示。null/0 = 不过滤
+export const getUncategorizedItems = async (maxAgeDays = null) => {
   try {
+    const hasCutoff = maxAgeDays && maxAgeDays > 0;
+    const sql = `SELECT i.id, i.title, i.subtitle, i.image, i.status, i.category_id, i.date, i.price, i.created_at
+       FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE (
+         i.category_id IS NULL 
+         OR c.id IS NULL 
+         OR c.title = '未分类'
+       )
+         AND i.parent_id IS NULL
+         AND (i.status IS NULL OR i.status != '告别')
+         AND (i.status IS NULL OR i.status != '待购买')
+         ${hasCutoff ? 'AND i.created_at > ?' : ''}
+       ORDER BY i.created_at DESC`;
+    return hasCutoff
+      ? await db.getAllAsync(sql, Date.now() - maxAgeDays * 86400000)
+      : await db.getAllAsync(sql);
+  } catch (e) {
+    console.error("getUncategorizedItems failed:", e);
+    return [];
+  }
+};
+
+// --- 已沉淀实体 (Sedimented Items) ---
+// 返回超过 maxAgeDays 天的未分类实体（即被沉淀隐藏的实体）
+export const getSedimentedItems = async (maxAgeDays) => {
+  try {
+    if (!maxAgeDays || maxAgeDays <= 0) return [];
+    const cutoff = Date.now() - maxAgeDays * 86400000;
     return await db.getAllAsync(
       `SELECT i.id, i.title, i.subtitle, i.image, i.status, i.category_id, i.date, i.price, i.created_at
        FROM items i
@@ -573,12 +620,22 @@ export const getUncategorizedItems = async () => {
          AND i.parent_id IS NULL
          AND (i.status IS NULL OR i.status != '告别')
          AND (i.status IS NULL OR i.status != '待购买')
+         AND i.created_at <= ?
        ORDER BY i.created_at DESC`,
+      cutoff
     );
   } catch (e) {
-    console.error("getUncategorizedItems failed:", e);
+    console.error("getSedimentedItems failed:", e);
     return [];
   }
+};
+
+// 恢复沉淀实体 — 刷新 created_at 使其重新出现在未分类列表
+export const restoreSedimentedItem = async (itemId) => {
+  await db.runAsync(
+    'UPDATE items SET created_at = ?, board_x = NULL, board_y = NULL WHERE id = ?',
+    Date.now(), itemId
+  );
 };
 
 // --- 月度新增趋势 (Monthly Item Trend, last 12 months) ---

@@ -32,7 +32,7 @@ import {
     updateBoardGroupPosition, updateBoardGroupSize,
     ensureBoardPositions,
     updateThought, syncMentionLinks, deleteThought,
-    getCategoryBoardItems, updateItemBoardPosition, ensureItemBoardPositions, deleteItem,
+    getCategoryBoardItems, getUncategorizedBoardItems, updateItemBoardPosition, ensureItemBoardPositions, ensureUncategorizedItemPositions, deleteItem,
     ensureSubcategoryGroups, moveItemToCategory,
     getCategoryIdByBoardId,
     getBoardPlans, updatePlanBoardPosition, removePlanFromBoard,
@@ -135,6 +135,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     const cardPosMap = useRef({});
     const cardHeightMap = useRef({});
     const tempLineRef = useRef(null);
+    const lastScrollOffset = useRef({ x: 0, y: 0 });
 
     // ═══════════════════════════════════════
     // Data Loading (per board type)
@@ -173,7 +174,9 @@ export default function WhiteboardScreen({ navigation, route }) {
 
     const loadEntityCards = useCallback(async () => {
         if (!categoryId || boardType !== 'warehouse') return;
-        const items = await getCategoryBoardItems(categoryId);
+        const items = categoryId === '__uncategorized__'
+            ? await getUncategorizedBoardItems()
+            : await getCategoryBoardItems(categoryId);
         setEntityCards(items);
         items.forEach(it => {
             if (it.board_x != null && it.board_y != null) {
@@ -238,6 +241,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     const [canvasReady, setCanvasReady] = useState(false);
     const initialOffsetRef = useRef({ x: 0, y: 0 });
     const didInitScroll = useRef(false);
+    const scrollRetryCount = useRef(0);
 
     // Board change reset (handles navigation reuse)
     const prevBoardId = useRef(board?.id);
@@ -274,12 +278,16 @@ export default function WhiteboardScreen({ navigation, route }) {
             if (boardType === 'thought') {
                 await ensureBoardPositions(board.id);
             } else if (boardType === 'warehouse' && categoryId) {
-                // 前两步互不依赖，可并行；第三步依赖前两步的布局
-                await Promise.all([
-                    ensureBoardPositions(board.id),
-                    ensureItemBoardPositions(categoryId),
-                ]);
-                await ensureSubcategoryGroups(board.id, categoryId);
+                // 未分类白板跳过子分类分组
+                const isUncategorized = categoryId === '__uncategorized__';
+                await ensureBoardPositions(board.id);
+                if (!isUncategorized) {
+                    // 先创建分组框，再分配实体坐标到框内
+                    await ensureSubcategoryGroups(board.id, categoryId);
+                    await ensureItemBoardPositions(categoryId);
+                } else {
+                    await ensureUncategorizedItemPositions();
+                }
             } else if (boardType === 'goal' && goalId) {
                 await ensureStageGroups(board.id, goalId);
                 await ensureGoalBoardLayout(goalId);
@@ -315,14 +323,30 @@ export default function WhiteboardScreen({ navigation, route }) {
             }
 
             if (cancelled) return;
+            didInitScroll.current = false;
+            scrollRetryCount.current = 0;
             setCanvasReady(true);
 
-            // Fallback scroll — ensures viewport is correct even if onLayout timing is off
-            setTimeout(() => {
+            // 多次重试 scrollTo — iOS ScrollView 缩放模式下首次 scrollTo 容易被吞掉
+            const retryScroll = () => {
                 if (cancelled) return;
                 const off = initialOffsetRef.current;
                 scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false });
-            }, 100);
+            };
+            // 梯度重试: 50 / 150 / 300 / 500 / 800ms
+            [50, 150, 300, 500, 800].forEach(ms => setTimeout(retryScroll, ms));
+
+            // 视口健康检查 — 1200ms 后检测实际位置，偏差 >100px 则强制修复
+            setTimeout(() => {
+                if (cancelled) return;
+                const off = initialOffsetRef.current;
+                const cur = lastScrollOffset.current;
+                const drift = Math.abs(cur.x - off.x) + Math.abs(cur.y - off.y);
+                if (drift > 100) {
+                    console.warn(`[Whiteboard] viewport drift detected: target(${off.x},${off.y}) actual(${cur.x},${cur.y}) — force fixing`);
+                    scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: true });
+                }
+            }, 1200);
         })();
 
         return () => { cancelled = true; };
@@ -690,12 +714,11 @@ export default function WhiteboardScreen({ navigation, route }) {
     }, [loadNotes]);
 
     const handleCanvasLayout = useCallback(() => {
-        if (didInitScroll.current) return;
-        didInitScroll.current = true;
+        // 每次布局都尝试定位，前5次强制执行
+        if (scrollRetryCount.current > 5) return;
+        scrollRetryCount.current++;
         const off = initialOffsetRef.current;
         scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false });
-        setTimeout(() => { scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false }); }, 50);
-        setTimeout(() => { scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false }); }, 200);
     }, []);
 
     const toggleEditMode = useCallback(() => {
@@ -743,21 +766,15 @@ export default function WhiteboardScreen({ navigation, route }) {
                 </View>
             </View>
 
-            {/* Edit mode hint */}
-            {editMode && (
-                <View style={styles.editHint}>
-                    <Text style={styles.editHintTxt}>
-                        编辑模式 · 点击选中 · 拖端口连线{selectedCards.size > 0 ? ` · 已选 ${selectedCards.size}` : ''}
-                    </Text>
-                </View>
-            )}
-
+            {/* Canvas area wrapper — editHint floats above, no layout shift */}
+            <View style={styles.flex1}>
             {/* Canvas */}
             {canvasReady ? (
             <ScrollView
                 ref={scrollRef}
                 style={styles.flex1}
                 contentContainerStyle={styles.canvasContainer}
+                contentOffset={initialOffsetRef.current}
                 onLayout={handleCanvasLayout}
                 scrollEnabled={scrollEnabled}
                 maximumZoomScale={3}
@@ -766,7 +783,13 @@ export default function WhiteboardScreen({ navigation, route }) {
                 scrollEventThrottle={32}
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}
-                onScroll={(e) => { zoomScaleRef.current = e.nativeEvent.zoomScale || 1; }}
+                onScroll={(e) => {
+                    zoomScaleRef.current = e.nativeEvent.zoomScale || 1;
+                    lastScrollOffset.current = {
+                        x: e.nativeEvent.contentOffset.x,
+                        y: e.nativeEvent.contentOffset.y,
+                    };
+                }}
             >
                 <View {...canvasPan.panHandlers} style={styles.canvas}>
                     <GridLines />
@@ -885,6 +908,16 @@ export default function WhiteboardScreen({ navigation, route }) {
             </View>
             )}
 
+            {/* Edit mode hint — absolute overlay, no layout shift */}
+            {editMode && (
+                <View style={styles.editHint}>
+                    <Text style={styles.editHintTxt}>
+                        编辑模式 · 点击选中 · 拖端口连线{selectedCards.size > 0 ? ` · 已选 ${selectedCards.size}` : ''}
+                    </Text>
+                </View>
+            )}
+            </View>
+
             <View style={styles.footer}>
                 <Text style={styles.footerTxt}>
                     {totalCards} 卡片 · {links.length} 关联{notes.length > 0 ? ` · ${notes.length} 便签` : ''}{groups.length > 0 ? ` · ${groups.length} 分组` : ''}
@@ -922,7 +955,7 @@ const styles = StyleSheet.create({
     pill: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
     pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, color: '#1C1C1E', flexShrink: 1 },
     canvas: { width: CANVAS_SIZE, height: CANVAS_SIZE },
-    editHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, backgroundColor: 'rgba(99,102,241,0.08)' },
+    editHint: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, backgroundColor: 'rgba(99,102,241,0.08)' },
     editHintTxt: { fontSize: 12, color: '#4F46E5', fontWeight: '500' },
     footer: { position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' },
     footerTxt: {

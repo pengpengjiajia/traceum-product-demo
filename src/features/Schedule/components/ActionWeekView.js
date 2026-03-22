@@ -25,8 +25,9 @@ const HOUR_HEIGHT = 50;                    // 每小时高度（与日视图 DEF
 const TIME_LABEL_WIDTH = 44;               // 时间标签宽度（精简版）
 const HEADER_HEIGHT = 56;                  // 日期头部高度
 const COLUMN_GAP = 1;                      // 列间距（使用分隔线）
-const DAYS_TO_SHOW = 3;                    // 显示3天（昨/今/明）
-const COLUMN_WIDTH = (SCREEN_WIDTH - TIME_LABEL_WIDTH - 16) / 3; // 3列平铺，无需横滑
+const DAYS_TO_SHOW = 7;                    // 可视7天（完整一周）
+const RENDER_DAYS = DAYS_TO_SHOW + 2;      // 渲染9天（左右各1天缓冲 → Apple Calendar 单天滑入效果）
+const COLUMN_WIDTH = (SCREEN_WIDTH - TIME_LABEL_WIDTH - 16) / DAYS_TO_SHOW; // 每列宽度
 
 // 颜色常量 - 与日视图统一
 const COLORS = {
@@ -153,9 +154,9 @@ const WeekEventBlock = ({ action, onPress, onDragBegin, onDragMove, onDragEnd, i
     // 并排布局参数
     const col = action._col || 0;
     const totalCols = action._totalCols || 1;
-    const colWidth = COLUMN_WIDTH - 6; // 减去外边距
+    const colWidth = COLUMN_WIDTH - 2; // 窄列减少外边距
     const eventWidth = colWidth / totalCols;
-    const leftPos = 3 + col * eventWidth;
+    const leftPos = 1 + col * eventWidth;
 
     return (
         <View
@@ -252,7 +253,13 @@ const CurrentTimeLine = React.memo(() => {
 
 const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, currentDate, selectedDate, onDateChange }) => {
     const bodyScrollRef = useRef(null);
-    const [weekStart, setWeekStart] = useState(addDays(currentDate || new Date(), -1)); // 从昨天开始，显示昨/今/明
+    // 7天视图：以本周一为起点（getDay: 0=周日, 1=周一...）
+    const getMonday = (d) => {
+        const day = d.getDay();
+        const diff = day === 0 ? -6 : 1 - day; // 周日→退6天到上周一，其余→退到本周一
+        return addDays(d, diff);
+    };
+    const [weekStart, setWeekStart] = useState(getMonday(currentDate || new Date()));
 
     // 周视图滑动时同步更新外层 selectedDate（header 联动）
     const onDateChangeRef = useRef(onDateChange);
@@ -296,31 +303,29 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                 const direction = dx < 0 ? 1 : -1; // 1 = 向左滑看后面，-1 = 向右滑看前面
 
                 if (shouldSwipe) {
-                    // 滑出动画：内容滑出屏幕
+                    // Apple Calendar 风格：滑出一列宽度，新的一天从边缘推入
                     Animated.timing(slideX, {
-                        toValue: -direction * SCREEN_WIDTH,
-                        duration: 200,
+                        toValue: -direction * COLUMN_WIDTH,
+                        duration: 180,
                         useNativeDriver: true,
                     }).start(() => {
-                        // 更新数据
+                        // 更新数据（新的渲染天数已包含缓冲列）
+                        let newCenter;
                         setWeekStart(prev => {
-                            const newStart = addDays(prev, direction * 1);
-                            // 同步外层 header 日期（取中间天 = newStart + 1）
-                            const centerDay = addDays(newStart, 1);
-                            if (onDateChangeRef.current) {
-                                onDateChangeRef.current(toLocalDateStr(centerDay));
-                            }
+                            const newStart = addDays(prev, direction);
+                            // 7天视图：中心日 = newStart + 3
+                            newCenter = addDays(newStart, 3);
                             return newStart;
                         });
-                        // 从对面滑入：先跳到对面，再弹回原位
-                        slideX.setValue(direction * SCREEN_WIDTH);
-                        Animated.spring(slideX, {
-                            toValue: 0,
-                            damping: 24,
-                            stiffness: 220,
-                            mass: 0.8,
-                            useNativeDriver: true,
-                        }).start();
+                        // ⚠️ 修复：将 onDateChange 调用移到 setWeekStart 外部
+                        // 避免 "Cannot update a component while rendering a different component" 错误
+                        queueMicrotask(() => {
+                            if (newCenter && onDateChangeRef.current) {
+                                onDateChangeRef.current(toLocalDateStr(newCenter));
+                            }
+                        });
+                        // 重置位移
+                        slideX.setValue(0);
                     });
                 } else {
                     // 不够远，弹回原位
@@ -358,13 +363,25 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
     }, [weekStart]);
 
     const goToToday = useCallback(() => {
-        setWeekStart(addDays(new Date(), -1));
+        setWeekStart(getMonday(new Date()));
     }, []);
 
     // 生成3天日期
     const weekDays = useMemo(() =>
         Array.from({ length: DAYS_TO_SHOW }, (_, i) => addDays(weekStart, i)),
         [weekStart]
+    );
+
+    // 渲染5天（含左右缓冲），实现 Apple Calendar 单天滑入效果
+    const renderDays = useMemo(() =>
+        Array.from({ length: RENDER_DAYS }, (_, i) => addDays(weekStart, i - 1)),
+        [weekStart]
+    );
+
+    // 合并偏移：baseOffset = -COLUMN_WIDTH 隐藏左缓冲列
+    const combinedSlideX = useMemo(
+        () => Animated.add(slideX, new Animated.Value(-COLUMN_WIDTH)),
+        [] // slideX 是 ref，稳定不变
     );
 
     // 自动滚动到当前时间
@@ -383,7 +400,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
     const dayActionsMap = useMemo(() => {
         if (!actions) return {};
         const map = {};
-        weekDays.forEach(day => {
+        renderDays.forEach(day => {
             const dateStr = toLocalDateStr(day);
             map[dateStr] = actions.filter(p => {
                 if (!p.start_time || !p.end_time) return false;
@@ -391,7 +408,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
             });
         });
         return map;
-    }, [actions, weekDays]);
+    }, [actions, renderDays]);
 
     // 判断是否是今天
     const isSameDay = useCallback((d1, d2) => {
@@ -451,8 +468,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
 
     return (
         <View style={styles.container} {...horizontalPan.panHandlers}>
-          <Animated.View style={{ flex: 1, transform: [{ translateX: slideX }] }}>
-            {/* 日期头部（固定） */}
+            {/* 日期头部 */}
             <View style={styles.headerContainer}>
                 {/* 左侧占位 — 包含"今天"按钮 */}
                 <View style={styles.headerTimeSlot}>
@@ -465,32 +481,38 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                         </Text>
                     )}
                 </View>
-                {/* 日期列头 - 3列平铺无需滚动 */}
-                <View style={styles.headerDaysRow}>
-                    {weekDays.map((day, i) => {
-                        const isToday = isSameDay(day, new Date());
-                        return (
-                            <View key={i} style={[styles.headerCell, { width: COLUMN_WIDTH }]}>
-                                <Text style={[
-                                    styles.headerDayText,
-                                    isToday && { color: COLORS.todayBg }
-                                ]}>
-                                    {format(day, 'EEE', { locale: zhCN })}
-                                </Text>
-                                <View style={[
-                                    styles.headerDateCircle,
-                                    isToday && styles.headerDateCircleActive
-                                ]}>
+                {/* 日期列头 — 9天渲染 + overflow clip → 可视7天 */}
+                <View style={{ flex: 1, overflow: 'hidden' }}>
+                    <Animated.View style={{
+                        flexDirection: 'row',
+                        width: RENDER_DAYS * COLUMN_WIDTH,
+                        transform: [{ translateX: combinedSlideX }],
+                    }}>
+                        {renderDays.map((day, i) => {
+                            const isToday = isSameDay(day, new Date());
+                            return (
+                                <View key={i} style={[styles.headerCell, { width: COLUMN_WIDTH }]}>
                                     <Text style={[
-                                        styles.headerDateText,
-                                        isToday && styles.headerDateTextActive
+                                        styles.headerDayText,
+                                        isToday && { color: COLORS.todayBg }
                                     ]}>
-                                        {format(day, 'd')}
+                                        {format(day, 'EEE', { locale: zhCN })}
                                     </Text>
+                                    <View style={[
+                                        styles.headerDateCircle,
+                                        isToday && styles.headerDateCircleActive
+                                    ]}>
+                                        <Text style={[
+                                            styles.headerDateText,
+                                            isToday && styles.headerDateTextActive
+                                        ]}>
+                                            {format(day, 'd')}
+                                        </Text>
+                                    </View>
                                 </View>
-                            </View>
-                        );
-                    })}
+                            );
+                        })}
+                    </Animated.View>
                 </View>
             </View>
 
@@ -505,7 +527,7 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                 scrollEnabled={verticalScrollEnabled}
             >
                 <View style={styles.bodyContainer}>
-                    {/* 时间标签列 */}
+                    {/* 时间标签列（固定，不随横滑移动） */}
                     <View style={styles.timeLabelColumn}>
                         {HOURS.map(h => (
                             <View key={h} style={[styles.timeLabelCell, { height: HOUR_HEIGHT }]}>
@@ -516,86 +538,83 @@ const ActionWeekView = ({ actions, habitLogs, onActionPress, onEventTimeUpdate, 
                         ))}
                     </View>
 
-                    {/* 日列网格 - 3列平铺无需横向滚动 */}
-                    <View style={styles.daysGridRow}>
-                        {weekDays.map((day, dayIdx) => {
-                            const dayActions = dayActionsMap[toLocalDateStr(day)] || [];
-                            const isToday = isSameDay(day, new Date());
-                            return (
-                                <View key={dayIdx} style={[styles.dayColumn, { width: COLUMN_WIDTH }]}>
-                                    {/* 整点网格线 */}
-                                    {HOURS.map(h => (
-                                        <View
-                                            key={h}
-                                            style={[styles.gridLine, { top: h * HOUR_HEIGHT }]}
-                                        />
-                                    ))}
-                                    {/* 半点网格线 */}
-                                    {HOURS.map(h => (
-                                        <View
-                                            key={`half-${h}`}
-                                            style={[styles.gridLineHalf, { top: h * HOUR_HEIGHT + HOUR_HEIGHT / 2 }]}
-                                        />
-                                    ))}
+                    {/* 日列网格 — 9天渲染 + overflow clip → Apple Calendar 单天滑入 */}
+                    <View style={{ flex: 1, overflow: 'hidden' }}>
+                        <Animated.View style={{
+                            flexDirection: 'row',
+                            width: RENDER_DAYS * COLUMN_WIDTH,
+                            transform: [{ translateX: combinedSlideX }],
+                        }}>
+                            {renderDays.map((day, dayIdx) => {
+                                const dayActions = dayActionsMap[toLocalDateStr(day)] || [];
+                                const isToday = isSameDay(day, new Date());
+                                return (
+                                    <View key={dayIdx} style={[styles.dayColumn, { width: COLUMN_WIDTH }]}>
+                                        {/* 整点网格线 */}
+                                        {HOURS.map(h => (
+                                            <View key={h} style={[styles.gridLine, { top: h * HOUR_HEIGHT }]} />
+                                        ))}
+                                        {/* 半点网格线 */}
+                                        {HOURS.map(h => (
+                                            <View key={`half-${h}`} style={[styles.gridLineHalf, { top: h * HOUR_HEIGHT + HOUR_HEIGHT / 2 }]} />
+                                        ))}
 
-                                    {/* 今日列高亮背景 */}
-                                    {isToday && <View style={styles.todayColumnBg} />}
+                                        {/* 今日列高亮背景 */}
+                                        {isToday && <View style={styles.todayColumnBg} />}
 
-                                    {/* 事件块（支持重叠并排） */}
-                                    {resolveOverlaps(dayActions).map(action => (
-                                        <WeekEventBlock
-                                            key={action.id}
-                                            action={action}
-                                            onPress={onActionPress}
-                                            onDragBegin={handleEventDragBegin}
-                                            onDragMove={handleEventDragMove}
-                                            onDragEnd={handleEventDragEnd}
-                                            isDragging={draggingEvent && draggingEvent.action.id === action.id}
-                                        />
-                                    ))}
+                                        {/* 事件块（支持重叠并排） */}
+                                        {resolveOverlaps(dayActions).map(action => (
+                                            <WeekEventBlock
+                                                key={action.id}
+                                                action={action}
+                                                onPress={onActionPress}
+                                                onDragBegin={handleEventDragBegin}
+                                                onDragMove={handleEventDragMove}
+                                                onDragEnd={handleEventDragEnd}
+                                                isDragging={draggingEvent && draggingEvent.action.id === action.id}
+                                            />
+                                        ))}
 
-                                    {/* 正在拖动的事件投影（目标位置） */}
-                                    {draggingEvent && dayActions.some(a => a.id === draggingEvent.action.id) && (
-                                        <View
-                                            style={{
-                                                position: 'absolute',
-                                                top: (draggingEvent.startMinutes / 60) * HOUR_HEIGHT,
-                                                height: Math.max((draggingEvent.duration / 60) * HOUR_HEIGHT, 28),
-                                                left: 2,
-                                                right: 2,
-                                                backgroundColor: (draggingEvent.action.custom_color || COLORS.eventDefault) + '40',
-                                                borderLeftWidth: 3,
-                                                borderLeftColor: draggingEvent.action.custom_color || COLORS.eventDefault,
-                                                borderRadius: 6,
-                                                paddingHorizontal: 4,
-                                                paddingVertical: 2,
-                                                zIndex: 200,
-                                                shadowColor: '#000',
-                                                shadowOffset: { width: 0, height: 4 },
-                                                shadowOpacity: 0.15,
-                                                shadowRadius: 5,
-                                                elevation: 5,
-                                            }}
-                                            pointerEvents="none"
-                                        >
-                                            <Text style={{ fontSize: 10, fontWeight: '600', color: draggingEvent.action.custom_color || COLORS.eventDefault }}>
-                                                {draggingEvent.action.title}
-                                            </Text>
-                                            <Text style={{ fontSize: 8, color: draggingEvent.action.custom_color || COLORS.eventDefault, marginTop: 1 }}>
-                                                {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
-                                            </Text>
-                                        </View>
-                                    )}
+                                        {/* 正在拖动的事件投影 */}
+                                        {draggingEvent && dayActions.some(a => a.id === draggingEvent.action.id) && (
+                                            <View
+                                                style={{
+                                                    position: 'absolute',
+                                                    top: (draggingEvent.startMinutes / 60) * HOUR_HEIGHT,
+                                                    height: Math.max((draggingEvent.duration / 60) * HOUR_HEIGHT, 20),
+                                                    left: 1, right: 1,
+                                                    backgroundColor: (draggingEvent.action.custom_color || COLORS.eventDefault) + '40',
+                                                    borderLeftWidth: 2,
+                                                    borderLeftColor: draggingEvent.action.custom_color || COLORS.eventDefault,
+                                                    borderRadius: 4,
+                                                    paddingHorizontal: 2, paddingVertical: 1,
+                                                    zIndex: 200,
+                                                    shadowColor: '#000',
+                                                    shadowOffset: { width: 0, height: 2 },
+                                                    shadowOpacity: 0.1,
+                                                    shadowRadius: 3,
+                                                    elevation: 3,
+                                                }}
+                                                pointerEvents="none"
+                                            >
+                                                <Text style={{ fontSize: 7, fontWeight: '600', color: draggingEvent.action.custom_color || COLORS.eventDefault }}>
+                                                    {draggingEvent.action.title}
+                                                </Text>
+                                                <Text style={{ fontSize: 6, color: draggingEvent.action.custom_color || COLORS.eventDefault, marginTop: 1 }}>
+                                                    {minutesToTimeStr(draggingEvent.startMinutes)} - {minutesToTimeStr(draggingEvent.endMinutes)}
+                                                </Text>
+                                            </View>
+                                        )}
 
-                                    {/* 当前时间线（仅今天列） */}
-                                    {isToday && <CurrentTimeLine />}
-                                </View>
-                            );
-                        })}
+                                        {/* 当前时间线（仅今天列） */}
+                                        {isToday && <CurrentTimeLine />}
+                                    </View>
+                                );
+                            })}
+                        </Animated.View>
                     </View>
                 </View>
             </ScrollView>
-          </Animated.View>
         </View>
     );
 };
@@ -626,16 +645,16 @@ const styles = StyleSheet.create({
         paddingVertical: 4,
     },
     headerDayText: {
-        fontSize: 11,
+        fontSize: 10,
         fontWeight: '500',
         color: COLORS.textSecondary,
-        marginBottom: 4,
-        letterSpacing: 0.2,
+        marginBottom: 2,
+        letterSpacing: 0,
     },
     headerDateCircle: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: 22,
+        height: 22,
+        borderRadius: 11,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -643,10 +662,9 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.todayBg,
     },
     headerDateText: {
-        fontSize: 15,
+        fontSize: 12,
         fontWeight: '600',
         color: COLORS.text,
-        // system font
     },
     headerDateTextActive: {
         color: '#FFFFFF',
@@ -718,26 +736,26 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(0, 122, 255, 0.03)',
     },
 
-    // ---- 事件块（与日视图一致） ----
+    // ---- 事件块（7天窄列优化） ----
     eventBlock: {
         position: 'absolute',
-        left: 3,
-        right: 3,
-        borderRadius: 6,
-        borderLeftWidth: 3,
-        paddingHorizontal: 6,
-        paddingVertical: 4,
+        left: 1,
+        right: 1,
+        borderRadius: 4,
+        borderLeftWidth: 2,
+        paddingHorizontal: 2,
+        paddingVertical: 2,
         overflow: 'hidden',
         zIndex: 10,
     },
     eventTitle: {
-        fontSize: 11,
+        fontSize: 8,
         fontWeight: '700',
-        letterSpacing: -0.2,
+        letterSpacing: -0.3,
     },
     eventTime: {
-        fontSize: 9,
-        marginTop: 2,
+        fontSize: 7,
+        marginTop: 1,
         // system font
     },
 

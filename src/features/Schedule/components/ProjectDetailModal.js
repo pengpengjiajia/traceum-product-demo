@@ -170,35 +170,9 @@ const ProjectDetailModal = ({
     };
 
     // Action Handlers
-    const handleTaskAction = (task) => { /* ... existing logic ... */
-        if (Platform.OS === 'ios') {
-            ActionSheetIOS.showActionSheetWithOptions(
-                {
-                    options: ['取消', '标记完成', '🚀 超额完成', '📅 推迟到明天', '编辑', '删除'],
-                    destructiveButtonIndex: 5,
-                    cancelButtonIndex: 0,
-                    title: task.title
-                },
-                async (idx) => {
-                    if (idx === 1) await setTaskStatus(task.id, 'done');
-                    else if (idx === 2) await setTaskStatus(task.id, 'overachieved');
-                    else if (idx === 3) await postponeTask(task.id);
-                    else if (idx === 4) handleEditTask(task);
-                    else if (idx === 5) handleDeleteTask(task.id, task.title);
-                    if (idx !== 0 && idx !== 4 && idx !== 5) { loadDeepData(); onUpdate && onUpdate(); }
-                }
-            );
-        }
-    };
     const handleHabitCheckIn = async (habitId) => {
         await checkInHabit(habitId, new Date().toISOString().split('T')[0]);
         loadDeepData(); onUpdate && onUpdate();
-    };
-    const handleDeleteTask = (id, title) => {
-        Alert.alert('删除', `确定删除 ${title}？`, [{ text: '取消' }, { text: '删除', style: 'destructive', onPress: async () => { await deleteTask(id); loadDeepData(); onUpdate && onUpdate(); } }]);
-    };
-    const handleEditTask = (task) => {
-        Alert.prompt('编辑', null, async (text) => { if (text && text !== task.title) { await updateTask(task.id, text, task.due_date, task.priority); loadDeepData(); } }, 'plain-text', task.title);
     };
 
     const handleMoreOptions = () => {
@@ -416,9 +390,9 @@ const ProjectDetailModal = ({
                             style={styles.thoughtsContainer}
                         >
                             <View style={styles.thoughtsHeader}>
-                                <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
+                                <Ionicons name="sparkles" size={14} color="#3C3C43" style={{ marginRight: 6 }} />
                                 <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={{ marginLeft: 'auto' }} />
                             </View>
                             <Text style={styles.thoughtsContent} numberOfLines={2}>
                                 {'点击进入项目想法空间 →'}

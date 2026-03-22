@@ -30,17 +30,29 @@ import {
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import GlassSlider from '@shared/components/ui/GlassSlider';
+import ColorSpectrumPicker from '@shared/components/ui/ColorSpectrumPicker';
+
+const SEDIMENT_OPTIONS = [
+  { label: '永不', value: 0 },
+  { label: '7天', value: 7 },
+  { label: '30天', value: 30 },
+  { label: '90天', value: 90 },
+];
 
 export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
   const { isDarkMode, toggleTheme, theme } = useTheme();
   const {
     wallpaper, setWallpaper, WALLPAPERS,
+    setCustomWallpaperColors,
     scheduleWallpaperUri, setScheduleWallpaper, clearScheduleWallpaper,
     warehouseWallpaperUri, setWarehouseWallpaper, clearWarehouseWallpaper,
     thoughtsWallpaperUri, setThoughtsWallpaper, clearThoughtsWallpaper,
     graphWallpaperUri, setGraphWallpaper, clearGraphWallpaper,
     glassIntensity, setGlassIntensity,
   } = useWallpaper();
+
+  const [showSpectrumPicker, setShowSpectrumPicker] = useState(false);
+  const [scrollLocked, setScrollLocked] = useState(false);
 
   // 壁纸应用到指定页面的 ActionSheet
   const applyWallpaperToPage = (uri) => {
@@ -67,16 +79,20 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
   // ── Apple 同步状态 ──
   const [syncCalendar, setSyncCalendar] = useState(false);
   const [syncReminders, setSyncReminders] = useState(false);
+  // ── 未分类沉淀设置 ──
+  const [sedimentDays, setSedimentDays] = useState(0);
 
   // 初始化读取偏好
   React.useEffect(() => {
     (async () => {
-      const [cal, rem] = await Promise.all([
+      const [cal, rem, sed] = await Promise.all([
         AsyncStorage.getItem('apple_sync_calendar'),
         AsyncStorage.getItem('apple_sync_reminders'),
+        AsyncStorage.getItem('uncategorized_sediment_days'),
       ]);
       setSyncCalendar(cal === 'true');
       setSyncReminders(rem === 'true');
+      setSedimentDays(sed ? parseInt(sed, 10) || 0 : 0);
     })();
   }, []);
 
@@ -156,23 +172,19 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
     isLast = false,
     onPress,
   }) => (
-    <TouchableOpacity
-      style={[
-        styles.menuItem,
-        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }
-      ]}
-      onPress={onPress}
-      disabled={hasSwitch && !onPress}
-      activeOpacity={0.7}
-    >
-      <View style={styles.menuLeft}>
-        <View style={styles.iconContainer}>
-          <Ionicons name={icon} size={22} color={COLORS.primaryText} />
+    <View style={styles.menuItemWrapper}>
+      <TouchableOpacity
+        style={styles.menuItem}
+        onPress={onPress}
+        disabled={hasSwitch && !onPress}
+        activeOpacity={0.7}
+      >
+        <View style={styles.menuLeft}>
+          <Ionicons name={icon} size={20} color={isDarkMode ? '#EBEBF5' : '#3C3C43'} style={styles.menuIcon} />
+          <Text style={[styles.menuTitle, { color: COLORS.primaryText }]}>
+            {title}
+          </Text>
         </View>
-        <Text style={[styles.menuTitle, { color: COLORS.primaryText }]}>
-          {title}
-        </Text>
-      </View>
       <View style={styles.menuRight}>
         {value && (
           <Text style={[styles.menuValue, { color: COLORS.secondaryText }]}>
@@ -195,8 +207,9 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             color="#C7C7CC"
           />
         )}
-      </View>
-    </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    </View>
   );
 
   // --- Backup & Restore Logic ---
@@ -394,6 +407,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
         onScroll={onScroll}
         onScrollEndDrag={onScrollEndDrag}
         scrollEventThrottle={16}
+        scrollEnabled={!scrollLocked}
       >
 
         <View style={styles.sectionHeaderContainer}>
@@ -440,6 +454,41 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           />
         </View>
 
+        {/* 仓库 · 未分类沉淀 */}
+        <View style={styles.sectionHeaderContainer}>
+          <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>仓库 · 未分类沉淀</Text>
+        </View>
+        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
+          <MenuItem
+            icon="hourglass-outline"
+            title="沉淀周期"
+            value={SEDIMENT_OPTIONS.find(o => o.value === sedimentDays)?.label || '永不'}
+            hasArrow={true}
+            onPress={() => {
+              ActionSheetIOS.showActionSheetWithOptions(
+                {
+                  options: [...SEDIMENT_OPTIONS.map(o => o.label), '取消'],
+                  cancelButtonIndex: SEDIMENT_OPTIONS.length,
+                  title: '未分类实体沉淀周期',
+                  message: '超过设定天数的未分类实体将自动沉淀（隐藏），不会被删除',
+                },
+                async (idx) => {
+                  if (idx < SEDIMENT_OPTIONS.length) {
+                    const val = SEDIMENT_OPTIONS[idx].value;
+                    setSedimentDays(val);
+                    await AsyncStorage.setItem('uncategorized_sediment_days', String(val));
+                  }
+                }
+              );
+            }}
+          />
+          <MenuItem
+            icon="leaf-outline"
+            title="查看已沉淀实体"
+            onPress={() => navigation.navigate('SedimentedItems')}
+            isLast={true}
+          />
+        </View>
         {/* 外观（背景色 + 壁纸） */}
         <View style={styles.sectionHeaderContainer}>
           <Text style={[styles.sectionHeaderText, { color: COLORS.secondaryText }]}>外观</Text>
@@ -472,10 +521,10 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                   <View style={{
                     width: 56,
                     height: 56,
-                    borderRadius: 28,
+                    borderRadius: 18, // Squircle (方圆之境)
                     borderWidth: isActive ? 2.5 : 1,
                     borderColor: isActive ? wp.colors[1] : '#E0E0E0',
-                    padding: 2,
+                    padding: 3,
                     overflow: 'hidden',
                   }}>
                     <LinearGradient
@@ -485,7 +534,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                       style={{
                         width: '100%',
                         height: '100%',
-                        borderRadius: 26,
+                        borderRadius: 14,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -505,7 +554,57 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                 </TouchableOpacity>
               );
             })}
+
+              {/* 🎨 自定义色谱入口 */}
+              <TouchableOpacity
+                onPress={() => setShowSpectrumPicker(!showSpectrumPicker)}
+                style={{ alignItems: 'center', gap: 4 }}
+                activeOpacity={0.7}
+              >
+                <View style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 18,
+                  borderWidth: wallpaper.id === 'custom' ? 2.5 : 1,
+                  borderColor: wallpaper.id === 'custom' ? (wallpaper.colors?.[1] || '#007AFF') : '#E0E0E0',
+                  padding: 3,
+                  overflow: 'hidden',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}>
+                  {wallpaper.id === 'custom' ? (
+                    <LinearGradient
+                      colors={wallpaper.colors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{ width: '100%', height: '100%', borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Ionicons name="color-palette-outline" size={18} color="#FFF" />
+                    </LinearGradient>
+                  ) : (
+                    <Ionicons name="color-palette-outline" size={22} color="#3C3C43" />
+                  )}
+                </View>
+                <Text style={{
+                  fontSize: 10,
+                  color: wallpaper.id === 'custom' ? '#1C1C1E' : '#9CA3AF',
+                  fontWeight: wallpaper.id === 'custom' ? '600' : '400',
+                }}>
+                  自定义
+                </Text>
+              </TouchableOpacity>
           </ScrollView>
+
+          {/* 色谱选择器（展开态） */}
+          {showSpectrumPicker && (
+            <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+              <ColorSpectrumPicker
+                selectedColor={wallpaper.colors?.[1]}
+                onGradientChange={(colors) => setCustomWallpaperColors(colors)}
+                onScrollLock={setScrollLocked}
+              />
+            </View>
+          )}
           {/* ====== 统一壁纸选择（点击后选择应用到哪个页面） ====== */}
           <View style={{ flexDirection: 'column', alignItems: 'flex-start', paddingBottom: 20, gap: 16 }}>
             {/* 标题栏单独控制水平 padding对齐外部 */}
@@ -693,17 +792,22 @@ const styles = StyleSheet.create({
   },
   section: {
     backgroundColor: "#FFF",
-    borderRadius: 16,
+    borderRadius: 20, // 方圆之境：提升外轮廓圆润度
     marginBottom: 24,
     overflow: 'hidden',
   },
   sectionHeaderContainer: {
     marginLeft: 16,
     marginBottom: 8,
-    marginTop: 8,
+    marginTop: 12,
   },
   sectionHeaderText: {
     fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  menuItemWrapper: {
+    width: '100%',
   },
   menuItem: {
     flexDirection: "row",
@@ -716,12 +820,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  iconContainer: {
-    width: 24,
-    height: 24,
-    justifyContent: "center",
-    alignItems: "center",
+  menuIcon: {
     marginRight: 12,
+    width: 22,
+    textAlign: 'center',
   },
   shadow: {
     shadowColor: "#000",

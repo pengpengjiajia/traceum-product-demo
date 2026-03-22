@@ -11,7 +11,6 @@ import {
     updateItemLog,
     deleteItemLog,
     getItemLogs,
-    getBacklinks as getLinkedBacklinks,
 } from "@shared/database";
 
 /**

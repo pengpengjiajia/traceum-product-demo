@@ -291,9 +291,9 @@ const PlanDetailModal = ({
                             style={styles.thoughtsContainer}
                         >
                             <View style={styles.thoughtsHeader}>
-                                <Ionicons name="sparkles" size={14} color="#FF9500" style={{ marginRight: 6 }} />
+                                <Ionicons name="sparkles" size={14} color="#3C3C43" style={{ marginRight: 6 }} />
                                 <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#FFCC80" style={{ marginLeft: 'auto' }} />
+                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={{ marginLeft: 'auto' }} />
                             </View>
                             <Text style={styles.thoughtsContent} numberOfLines={2}>
                                 {'点击进入目标想法空间 →'}

@@ -5,18 +5,16 @@
  * 不展示零（零是沉默，沉默不需要被数字化）。
  * 当前行动聚焦放大，未来行动降级为淡灰。
  *
- * 布局顺序：
- * 1. 日期头 + 迷你周历条
- * 2. 统计（条件渲染：有值才显示）
- * 3. 当下列表（当前行动放大）
- * 4. 时间河流（EMA 趋势线 + 灵魂色柱）
- * 5. 今日日记（情境感知提示语）
+ * 布局顺序（存在优先）：
+ * 1. 日期头
+ * 2. 晨曦区域（一日之形 + 智能晨语）
+ * 3. 当下区块（行动列表·第一眼 = 你的存在）
+ * 4. 时间河流（向下滚动 = 从做走向看）
+ * 5. 灵犀提示
  * 6. 最近沉思
- * 7. 目标全景
+ * 7. 规划入口
  *
- * 视觉风格：浅色毛玻璃（Light Glassmorphism）
- *
- * v4: 组件拆分 + 手势提取
+ * v5: 布局重构 · 存在优先 — WeekStrip 删除，行动列表上移至首屏
  *   - ActionRow / TidalEnergyRow → TidalEnergyRow.js
  *   - 当下区块 → TidalFlowSection.js
  *   - 晨曦区域 → DawnHeader.js
@@ -26,11 +24,10 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
-    View, Text, StyleSheet,
+    View, Text, ScrollView, StyleSheet,
     Dimensions, Animated, Easing, TouchableOpacity,
-    Platform,
+    Platform, LayoutAnimation,
 } from 'react-native';
-import { ScrollView } from 'react-native-gesture-handler';
 import styles, { tidalStyles, panoramaEntryStyles } from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
@@ -43,7 +40,6 @@ import { getDiaryHint } from '../utils/diaryHintEngine';
 import TimeRiver from '@shared/components/charts/TimeRiver';
 import WhiteboardPreview from '@shared/components/ui/WhiteboardPreview';
 
-import WeekStrip from './WeekStrip';
 import GraphOverlay from './GraphOverlay';
 import SettingsOverlay from './SettingsOverlay';
 import DurationPickerModal from './DurationPickerModal';
@@ -169,7 +165,7 @@ const AnimatedSun = () => {
 
     return (
         <Animated.View style={{ transform: [{ rotate: spin }] }}>
-            <Ionicons name="sunny-outline" size={24} color="#F5A623" />
+            <Ionicons name="sunny-outline" size={24} color="#3C3C43" />
         </Animated.View>
     );
 };
@@ -180,6 +176,7 @@ const AnimatedSun = () => {
 const DaseinView = ({
     plans,
     habitLogs,
+    habitMoods,
     unifiedActions,
     onRefresh,
     onOpenPlanDetail,
@@ -197,9 +194,6 @@ const DaseinView = ({
     // --- 日记卡片展开动画 ---
     const diaryCardRef = useRef(null);
 
-    // --- 灵犀：沉默的模式发现 ---
-    const [lingxiVisible, setLingxiVisible] = useState(false);
-    const lingxiFade = useRef(new Animated.Value(0)).current;
 
     // =============================================
     // 数据（来自 useDaseinData Hook）
@@ -207,8 +201,11 @@ const DaseinView = ({
     const today = useMemo(() => new Date(), []);
     const todayStr = useMemo(() => today.toISOString().split('T')[0], [today]);
 
-    const [selectedDate, setSelectedDate] = useState(todayStr);
-    const [weekOffset, setWeekOffset] = useState(0);
+    const [selectedDate, setSelectedDateRaw] = useState(todayStr);
+    const setSelectedDate = useCallback((date) => {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        setSelectedDateRaw(date);
+    }, []);
     const isSelectedToday = selectedDate === todayStr;
 
     const isCheckedOnDate = useCallback((id, dateStr) => habitLogs[id]?.has(dateStr) || false, [habitLogs]);
@@ -225,7 +222,7 @@ const DaseinView = ({
         handleFullRefresh, loadFocusStats, loadFocusHistory, loadStreamData,
         loadAllPilesForPicker, handleTogglePilePin,
         loadLinkedThoughts, loadPinnedPiles, loadSelectedDiary,
-    } = useDaseinData({ plans, habitLogs, selectedDate, todayStr, isCheckedToday, onRefresh });
+    } = useDaseinData({ plans, habitLogs, habitMoods, selectedDate, todayStr, isCheckedToday, onRefresh });
 
     // ---- UI 状态 ----
     const [showFocusTimer, setShowFocusTimer] = useState(false);
@@ -279,16 +276,7 @@ const DaseinView = ({
         return () => clearInterval(timer);
     }, []);
 
-    // ── 灵犀：数据到达时，3 秒雾气凝结 ──
-    useEffect(() => {
-        if (lingxiText) {
-            setLingxiVisible(true);
-            lingxiFade.setValue(0);
-            Animated.timing(lingxiFade, {
-                toValue: 1, duration: 3000, useNativeDriver: true,
-            }).start();
-        }
-    }, [lingxiText]);
+
 
     // ── 能量条/指针拖拽时锁定滚动 ──
     const scrollViewRef = useRef(null);
@@ -359,6 +347,15 @@ const DaseinView = ({
         timedActions: selectedActions.filter(a => a.start_time),
         untimedActions: selectedActions.filter(a => !a.start_time),
     }), [selectedActions]);
+
+    const untimedTitlesMemo = useMemo(() =>
+        untimedActions.map(a => a.title).filter(Boolean),
+    [untimedActions]);
+
+    const handlePileSettings = useCallback(() => {
+        loadAllPilesForPicker();
+        setShowPilePicker(true);
+    }, [loadAllPilesForPicker]);
 
     // ---- 规划全景预计算（避免 JSX 内 N×4 次 .filter）----
     const panoramaData = useMemo(() => {
@@ -554,7 +551,6 @@ const DaseinView = ({
                     </View>
                 </View>
 
-                {/* ====== 晨曦区域（已提取到 DawnHeader.js） ====== */}
                 <DawnHeader
                     selectedActions={selectedActions}
                     checkedCount={checkedCount}
@@ -562,20 +558,18 @@ const DaseinView = ({
                     isCheckedToday={isCheckedToday}
                     streamDailyData={streamDailyData}
                     selectedDate={selectedDate}
+                    lingxiText={lingxiText}
                 />
 
-                {/* ====== 周历条 ====== */}
-                <WeekStrip selectedDate={selectedDate} onSelectDate={setSelectedDate} weekOffset={weekOffset} onWeekChange={setWeekOffset} onScrollLock={(locked) => setScrollEnabled(!locked)} />
-
-                {/* ====== 时间河流（全宽） ====== */}
+                {/* ====== 时间河流（合并周历 + 趋势 → 一体化 DateRiver） ====== */}
                 <TimeRiver
+                    weekNav
+                    selectedDate={selectedDate}
                     streamData={streamDailyData}
                     focusDailyData={focusDailyData}
                     moodDailyData={moodDailyData}
                     lifeTextureData={lifeTextureData}
-                    compact
-                    days={7}
-                    height={90}
+                    height={100}
                     onDayPress={(dateStr) => setSelectedDate(dateStr)}
                     onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
                     onStatPress={(type) => {
@@ -692,60 +686,7 @@ const DaseinView = ({
                     </TouchableOpacity>
                 )}
 
-                {/* ====== 灵犀 — 沉默的模式发现 ====== */}
-                {lingxiText && lingxiVisible && (
-                    <Animated.View
-                        style={{
-                            opacity: lingxiFade,
-                            paddingHorizontal: 16,
-                            paddingBottom: 20,
-                            marginTop: -4,
-                        }}
-                    >
-                        <TouchableOpacity
-                            activeOpacity={0.8}
-                            onPress={() => {
-                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                Animated.timing(lingxiFade, {
-                                    toValue: 0, duration: 400, useNativeDriver: true,
-                                }).start(() => setLingxiVisible(false));
-                            }}
-                            style={{
-                                flexDirection: 'row',
-                                backgroundColor: 'rgba(255,255,255,0.6)',
-                                paddingVertical: 12,
-                                paddingHorizontal: 16,
-                                borderRadius: 16,
-                                borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: 'rgba(0,0,0,0.04)',
-                                alignItems: 'center',
-                            }}
-                        >
-                            <View style={{
-                                width: 3, 
-                                height: 14,
-                                backgroundColor: '#FFD700', 
-                                borderRadius: 1.5,
-                                marginRight: 12,
-                                opacity: 0.8
-                            }} />
-                            <Text
-                                style={{
-                                    flex: 1,
-                                    fontSize: 12,
-                                    color: '#8E8E93',
-                                    fontFamily: 'NotoSerifSC_700Bold',
-                                    lineHeight: 18,
-                                    letterSpacing: 0.3,
-                                }}
-                            >
-                                {lingxiText.text}
-                            </Text>
-                        </TouchableOpacity>
-                    </Animated.View>
-                )}
-
-                {/* ====== 当下区块（已提取到 TidalFlowSection.js） ====== */}
+                {/* ====== 当下区块 · 手指活动区 ====== */}
                 <TidalFlowSection
                     selectedActions={selectedActions}
                     timedActions={timedActions}
@@ -767,6 +708,7 @@ const DaseinView = ({
                     onMomentRecord={handleMomentRecord}
                     onStartFocus={handleStartFocus}
                     onAdd={onAdd}
+                    onPileSettings={handlePileSettings}
                     renderAction={renderAction}
                 />
 
@@ -784,6 +726,7 @@ const DaseinView = ({
                     onLoadPinnedPiles={loadPinnedPiles}
                     onLoadAllPilesForPicker={loadAllPilesForPicker}
                     onTogglePilePin={handleTogglePilePin}
+                    untimedTitles={untimedTitlesMemo}
                 />
 
                 {/* ══════ 规划 · 紧凑入口 ══════ */}

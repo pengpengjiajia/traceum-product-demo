@@ -98,37 +98,21 @@ const styles = StyleSheet.create({
     height: 110,
     borderRadius: 16,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
   },
   bookletContent: {
     flex: 1,
-    flexDirection: 'row',
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.7)',
     overflow: 'hidden',
-  },
-  // ── P1 视觉核心：光泽内边框 (Glass Inner Border) ──
-  bookletInnerGloss: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.6)',
-    pointerEvents: 'none',
-    zIndex: 10,
-  },
-  bookletSpine: {
-    width: 5,
-    height: '100%',
   },
   bookletInner: {
     flex: 1,
     padding: 14,
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.3)', // 微底色
   },
   bookletIconWrap: {
     alignSelf: 'flex-end',

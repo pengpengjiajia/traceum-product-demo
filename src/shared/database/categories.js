@@ -1,4 +1,5 @@
 import { db } from "./core";
+import { generateId } from "@shared/utils/idGen";
 
 export const getCategoriesWithItems = async () => {
   try {
@@ -12,7 +13,7 @@ export const getCategoriesWithItems = async () => {
       `SELECT i.*, COUNT(l.id) as link_count
        FROM items i
        LEFT JOIN links l ON l.target_id = i.id AND l.target_type = 'item'
-       WHERE i.status != "待购买"
+       WHERE (i.status IS NULL OR i.status != "待购买")
        GROUP BY i.id
        ORDER BY i.display_order ASC`,
     );
@@ -76,7 +77,7 @@ export const getWishlistItems = async () => {
 };
 
 export const insertCategory = async (title, type = "single") => {
-  const id = Date.now().toString();
+  const id = generateId();
   await db.runAsync(
     "INSERT INTO categories (id, title, type) VALUES (?, ?, ?)",
     id,
@@ -87,7 +88,7 @@ export const insertCategory = async (title, type = "single") => {
 };
 
 export const insertSubCategory = async (parentId, title, subtitle) => {
-  const id = Date.now().toString();
+  const id = generateId();
   // Get next display_order
   const maxResult = await db.getFirstAsync(
     "SELECT MAX(display_order) as maxOrder FROM categories WHERE parent_id = ?",
@@ -118,22 +119,13 @@ export const insertSubCategory = async (parentId, title, subtitle) => {
 export const updateCategoryTitle = async (id, title, subtitle = null) => {
   if (subtitle !== null) {
     await db.runAsync(
-      "UPDATE categories SET title = ? WHERE id = ?",
-      title,
-      id,
-    );
-    // Also update subtitle if needed, but DB call above only does title.
-    // Fix for completeness:
-    await db.runAsync(
-      "UPDATE categories SET subtitle = ? WHERE id = ?",
-      subtitle,
-      id,
+      "UPDATE categories SET title = ?, subtitle = ? WHERE id = ?",
+      title, subtitle, id,
     );
   } else {
     await db.runAsync(
       "UPDATE categories SET title = ? WHERE id = ?",
-      title,
-      id,
+      title, id,
     );
   }
 };
@@ -159,8 +151,14 @@ export const deleteCategory = async (id) => {
     const descendantIds = await collectDescendantIds(id);
     const allCategoryIds = [id, ...descendantIds];
 
-    // 删除所有后代分类中的实体
+    // 删除所有后代分类中的实体（先清理关联数据）
     for (const cId of allCategoryIds) {
+      const items = await db.getAllAsync("SELECT id FROM items WHERE category_id = ?", cId);
+      for (const item of items) {
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", item.id, item.id);
+        await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", item.id);
+        await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", item.id);
+      }
       await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
     }
 

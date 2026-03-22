@@ -33,6 +33,15 @@ export const exportDataAsJSON = async () => {
     const habitItems = await db.getAllAsync("SELECT * FROM habit_items");
     const planResources = await db.getAllAsync("SELECT * FROM plan_resources");
     const planLogs = await db.getAllAsync("SELECT * FROM plan_logs");
+    const fieldTemplates = await db.getAllAsync("SELECT * FROM field_templates");
+    const detailTemplates = await db.getAllAsync("SELECT * FROM detail_templates");
+    const focusSessions = await db.getAllAsync("SELECT * FROM focus_sessions");
+    const momentMeta = await db.getAllAsync("SELECT * FROM moment_meta");
+    const colorLabels = await db.getAllAsync("SELECT * FROM color_labels");
+    const tagWeights = await db.getAllAsync("SELECT * FROM tag_weights");
+    const boardGroups = await db.getAllAsync("SELECT * FROM board_groups");
+    const boardNotes = await db.getAllAsync("SELECT * FROM board_notes");
+    const goalMilestones = await db.getAllAsync("SELECT * FROM goal_milestones");
 
     // Export Images (Base64) - Only small ones or critical ones?
     // Actually, for a full backup, we should try to export images.
@@ -154,6 +163,15 @@ export const exportDataAsJSON = async () => {
         habitItems,
         planResources,
         planLogs,
+        fieldTemplates,
+        detailTemplates,
+        focusSessions,
+        momentMeta,
+        colorLabels,
+        tagWeights,
+        boardGroups,
+        boardNotes,
+        goalMilestones,
         imagesBase64,
       },
     };
@@ -186,6 +204,15 @@ export const importDataFromJSON = async (jsonString) => {
       habitItems = [],
       planResources = [],
       planLogs = [],
+      fieldTemplates = [],
+      detailTemplates = [],
+      focusSessions = [],
+      momentMeta = [],
+      colorLabels = [],
+      tagWeights = [],
+      boardGroups = [],
+      boardNotes = [],
+      goalMilestones = [],
       imagesBase64 = {},
     } = parsed.data;
 
@@ -283,8 +310,15 @@ export const importDataFromJSON = async (jsonString) => {
         "habit_items",
         "plan_resources",
         "plan_logs",
+        "field_templates",
+        "detail_templates",
+        "focus_sessions",
+        "moment_meta",
+        "color_labels",
+        "tag_weights",
+        "board_groups",
+        "board_notes",
         "goal_milestones",
-        "tasks", // Clear old tables if they exist to be clean, though they might not
       ];
 
       for (const table of tables) {
@@ -325,6 +359,15 @@ export const importDataFromJSON = async (jsonString) => {
       await insertBatch("habit_items", habitItems);
       await insertBatch("plan_resources", planResources);
       await insertBatch("plan_logs", fixedPlanLogs);
+      await insertBatch("field_templates", fieldTemplates);
+      await insertBatch("detail_templates", detailTemplates);
+      await insertBatch("focus_sessions", focusSessions);
+      await insertBatch("moment_meta", momentMeta);
+      await insertBatch("color_labels", colorLabels);
+      await insertBatch("tag_weights", tagWeights);
+      await insertBatch("board_groups", boardGroups);
+      await insertBatch("board_notes", boardNotes);
+      await insertBatch("goal_milestones", goalMilestones);
     });
 
     return true;

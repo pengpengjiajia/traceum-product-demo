@@ -295,7 +295,7 @@ export default function AddItemScreen({ route, navigation }) {
   );
 
   const renderDetailsSection = () => (
-    <View style={{ paddingHorizontal: 20, paddingBottom: 6, paddingTop: 6 }}>
+    <View style={{ paddingHorizontal: 12, paddingBottom: 6, paddingTop: 0 }}>
       <View style={{
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "center", marginBottom: isBasicInfoExpanded ? 15 : 0,
@@ -516,12 +516,17 @@ export default function AddItemScreen({ route, navigation }) {
             </View>
 
             {/* 2. 图片 */}
-            <View style={{ marginHorizontal: 35, marginBottom: 24 }}>
+            <View style={{ marginHorizontal: 35, marginBottom: 32 }}>
               <TouchableOpacity
                 style={{
                   width: "100%", aspectRatio: 1, borderRadius: 24,
-                  backgroundColor: "#F5F6F8", overflow: "hidden",
+                  backgroundColor: image ? undefined : "#F5F6F8", overflow: "hidden",
                   justifyContent: "center", alignItems: "center",
+                  ...(image ? {} : {
+                    borderWidth: 1.5,
+                    borderColor: 'rgba(0,0,0,0.08)',
+                    borderStyle: 'dashed',
+                  }),
                 }}
                 onPress={() => handleAddImage()}
               >
@@ -539,7 +544,7 @@ export default function AddItemScreen({ route, navigation }) {
             {/* 3. 实体状态 */}
             {status !== null ? renderStatusSection() : (
               isBasicInfoEditing && (
-                <View style={{ paddingHorizontal: 20, marginBottom: 6 }}>
+                <View style={{ paddingHorizontal: 12, marginBottom: 6 }}>
                   <TouchableOpacity
                     onPress={() => setStatus('正在使用')}
                     style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
@@ -563,7 +568,7 @@ export default function AddItemScreen({ route, navigation }) {
 
             {/* 5. 实体小记 */}
             {status !== "待购买" && (
-              <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20 }}>
+              <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 20 }}>
                 <View style={{
                   flexDirection: "row", justifyContent: "space-between",
                   alignItems: "center", marginBottom: 15,

@@ -61,6 +61,8 @@ const GraphOverlay = ({
             ]}
             pointerEvents={visible ? 'auto' : 'none'}
         >
+            {/* 默认背景：确保下拉预览时可见 */}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F7F8FC' }]} />
             {/* 壁纸背景层 */}
             {graphWallpaperUri && (
                 <>

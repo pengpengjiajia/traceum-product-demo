@@ -19,7 +19,7 @@ export default function StatusSection({
     setStatus,
 }) {
     return (
-        <View style={[{ marginBottom: 6, paddingHorizontal: 20 }]}>
+        <View style={[{ marginBottom: 16, paddingHorizontal: 12 }]}>
             <View
                 style={{
                     flexDirection: "row",
@@ -139,12 +139,14 @@ export default function StatusSection({
                         </TouchableOpacity>
                     ))}
             </View>
-            <Text style={styles.statusHintText}>
-                {status === "正在使用" && "实体崭新光亮，发挥价值中"}
-                {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
-                {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
-                {status === "已购买" && "点击归入分类，正式启用"}
-            </Text>
+            {['正在使用', '冷落期', '告别', '已购买'].includes(status) && (
+                <Text style={styles.statusHintText}>
+                    {status === "正在使用" && "实体崭新光亮，发挥价值中"}
+                    {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
+                    {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
+                    {status === "已购买" && "点击归入分类，正式启用"}
+                </Text>
+            )}
         </View>
     );
 }

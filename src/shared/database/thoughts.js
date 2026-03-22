@@ -1,4 +1,5 @@
 import { db } from "./core";
+import { generateId } from "@shared/utils/idGen";
 
 export const getDiaries = async () => {
   try {
@@ -69,10 +70,12 @@ export const getDiaries = async () => {
 
 
 export const deleteDiary = async (id) => {
-  await db.runAsync("DELETE FROM diaries WHERE id = ?", [id]);
-  await db.runAsync("DELETE FROM diary_mentions WHERE diary_id = ?", [id]);
-  // 清理关联的链接
-  await db.runAsync("DELETE FROM links WHERE source_id = ? AND source_type = 'diary'", [id]);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM diaries WHERE id = ?", [id]);
+    await db.runAsync("DELETE FROM diary_mentions WHERE diary_id = ?", [id]);
+    // 清理关联的链接
+    await db.runAsync("DELETE FROM links WHERE source_id = ? AND source_type = 'diary'", [id]);
+  });
 };
 
 export const insertThought = async (
@@ -85,7 +88,7 @@ export const insertThought = async (
   parentId = null,
   color = null,
 ) => {
-  const id = Date.now().toString();
+  const id = generateId();
   const now = Date.now();
   const imagesJson = JSON.stringify(images);
   await db.runAsync(
@@ -175,7 +178,7 @@ export const addThoughtLog = async (
 
 
 export const createThoughtPile = async (title) => {
-  const id = Date.now().toString();
+  const id = generateId();
   const now = Date.now();
   await db.runAsync(
     "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -192,7 +195,7 @@ export const createThoughtPile = async (title) => {
  * 一步创建册（type='book'）— 带名称 + 封面图
  */
 export const createThoughtBook = async (title, coverUri = null) => {
-  const id = Date.now().toString();
+  const id = generateId();
   const now = Date.now();
   const images = coverUri ? JSON.stringify([coverUri]) : '[]';
   await db.runAsync(
@@ -215,7 +218,7 @@ export const getOrCreateDiaryPile = async () => {
     if (existing) return existing.id;
 
     // 不存在则创建
-    const id = Date.now().toString();
+    const id = generateId();
     const now = Date.now();
     await db.runAsync(
       "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -351,8 +354,25 @@ export const deleteThoughtLog = async (logId) => {
 
 export const deleteThought = async (id) => {
   await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
+    // 若是白板类型，清理白板子数据（分组、便签）
+    await db.runAsync("DELETE FROM board_groups WHERE board_id = ?", id);
+    await db.runAsync("DELETE FROM board_notes WHERE board_id = ?", id);
+    // 递归删除子想法（堆/册/白板的子项）及其关联数据
+    const children = await db.getAllAsync("SELECT id FROM thoughts WHERE parent_id = ?", id);
+    for (const child of children) {
+      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
+      await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
+      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
+      await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
+    }
+    await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", id);
+    // 清理自身关联数据
     await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
+    await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
+    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+    await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+    // 最后删除自身
+    await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
   });
 };
 
@@ -413,7 +433,7 @@ export const getThoughtsLinkedToPlans = async () => {
       FROM links l
       JOIN thoughts t ON l.source_id = t.id
       JOIN plans p ON l.target_id = p.id
-      WHERE l.source_type = 'thought' AND l.target_type = 'plan'
+      WHERE l.source_type = 'thought' AND l.target_type IN ('goal','project','habit')
         AND p.status != 'done' AND p.status != 'farewell'
       ORDER BY t.updated_at DESC
       LIMIT 15
@@ -636,7 +656,7 @@ export const getActionLinkedThoughts = async (dateStr) => {
  */
 export const createActionThought = async (actionId, dateStr) => {
   try {
-    const thoughtId = Date.now().toString();
+    const thoughtId = generateId();
     const now = Date.now();
     const linkId = 'lnk_' + now.toString(36) + Math.random().toString(36).substring(2, 6);
 
@@ -650,9 +670,9 @@ export const createActionThought = async (actionId, dateStr) => {
 
       // 创建链接: habit → thought
       await db.runAsync(
-        `INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        linkId, actionId, 'habit', thoughtId, 'thought', now
+        `INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        linkId, actionId, 'habit', thoughtId, 'thought', 'system', now
       );
     });
 

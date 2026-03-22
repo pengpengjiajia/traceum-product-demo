@@ -12,7 +12,7 @@
  */
 
 import { useState, useCallback, useMemo, useRef } from 'react';
-import { Animated, PanResponder, Dimensions } from 'react-native';
+import { Animated, PanResponder, Dimensions, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 const GRAPH_THRESHOLD = 120;     // ⚠️ 勿改
@@ -66,7 +66,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         graphTrackAnim.setValue(0);
         graphTrackValue.current = 0;
         Animated.spring(graphSpringAnim, {
-            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+            toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
         }).start(() => { lastDirection.current = 'none'; });
     }, [graphSpringAnim, graphTrackAnim, tabBarVis]);
 
@@ -77,7 +77,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         graphTrackAnim.setValue(0);
         graphTrackValue.current = 0;
         Animated.spring(graphSpringAnim, {
-            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+            toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
         }).start(() => { lastDirection.current = 'none'; });
         if (node.type === 'habit' || node.type === 'goal' || node.type === 'project') {
             const plan = plans.find(p => String(p.id) === String(node.id));
@@ -92,7 +92,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         settingsTrackAnim.setValue(0);
         settingsTrackValue.current = 0;
         Animated.spring(settingsSpringAnim, {
-            toValue: 0, useNativeDriver: true, speed: 12, bounciness: 0,
+            toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
         }).start(() => { lastDirection.current = 'none'; });
     }, [settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
@@ -100,6 +100,9 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
     const pullDownPan = useMemo(() => PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponderCapture: (_, gs) => {
+            // ★ iOS 使用 ScrollView 原生 bounce 驱动图谱跟手（与设置页面一致）
+            //   PanResponder 捕获会杀掉 bounce，导致跟手失效
+            if (Platform.OS === 'ios') return false;
             if (graphOpenRef.current || settingsOpenRef.current) return false;
             if (graphAnimating.current || settingsAnimating.current) return false;
             if (scrollOffsetY.current > 1) return false;
@@ -137,7 +140,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 graphSpringAnim.setValue(currentVal);
                 Animated.spring(graphSpringAnim, {
                     toValue: SCREEN_HEIGHT,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 10, bounciness: 4,
                 }).start(() => { graphAnimating.current = false; });
             } else {
@@ -148,7 +151,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 graphSpringAnim.setValue(bounceVal);
                 Animated.spring(graphSpringAnim, {
                     toValue: 0,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 20, bounciness: 0,
                 }).start(() => { graphAnimating.current = false; lastDirection.current = 'none'; });
             }
@@ -237,7 +240,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 graphSpringAnim.setValue(currentVal);
                 Animated.spring(graphSpringAnim, {
                     toValue: SCREEN_HEIGHT,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 10, bounciness: 4,
                 }).start(() => { graphAnimating.current = false; });
             } else {
@@ -248,7 +251,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 graphSpringAnim.setValue(bounceVal);
                 Animated.spring(graphSpringAnim, {
                     toValue: 0,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 20, bounciness: 0,
                 }).start(() => { graphAnimating.current = false; lastDirection.current = 'none'; });
             }
@@ -269,7 +272,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 settingsSpringAnim.setValue(currentVal);
                 Animated.spring(settingsSpringAnim, {
                     toValue: SCREEN_HEIGHT,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 10, bounciness: 4,
                 }).start(() => { settingsAnimating.current = false; });
             } else if (bottomOverScroll > 0) {
@@ -280,7 +283,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 settingsSpringAnim.setValue(bounceVal);
                 Animated.spring(settingsSpringAnim, {
                     toValue: 0,
-                    useNativeDriver: true,
+                    useNativeDriver: false,
                     speed: 20, bounciness: 0,
                 }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
             }

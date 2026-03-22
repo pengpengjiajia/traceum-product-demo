@@ -21,6 +21,9 @@ import {
   getAllStages,
   getAllCategories,
   deleteEntity,
+  deleteThought,
+  deleteItem,
+  deleteCategory,
   getStatisticsData,
 } from "@shared/database";
 
@@ -125,17 +128,29 @@ export default function DataManagementScreen({ navigation }) {
           text: "Force Delete",
           style: "destructive",
           onPress: async () => {
-            let table = "";
-            if (activeTab === "thought") table = "thoughts";
-            if (activeTab === "item") table = "items";
-            if (activeTab === "plan")
-              table = item.type === "stage" ? "stages" : "plans";
-            if (activeTab === "category") table = "categories";
-
-            const success = await deleteEntity(table, item.id);
-            if (success) {
-              loadData(); // Refresh
-            } else {
+            try {
+              let success = false;
+              if (activeTab === "thought") {
+                await deleteThought(item.id);
+                success = true;
+              } else if (activeTab === "item") {
+                await deleteItem(item.id);
+                success = true;
+              } else if (activeTab === "plan") {
+                // plans 和 stages 都通过 deleteEntity 处理（plans 会委托到 deletePlan）
+                const table = item.type === "stage" ? "stages" : "plans";
+                success = await deleteEntity(table, item.id);
+              } else if (activeTab === "category") {
+                await deleteCategory(item.id);
+                success = true;
+              }
+              if (success) {
+                loadData();
+              } else {
+                Alert.alert("Error", "Failed to delete item.");
+              }
+            } catch (e) {
+              console.error("Delete failed:", e);
               Alert.alert("Error", "Failed to delete item.");
             }
           },
@@ -188,7 +203,7 @@ export default function DataManagementScreen({ navigation }) {
           <Ionicons
             name="folder-open"
             size={16}
-            color="#FF9500"
+            color="#3C3C43"
             style={{ marginRight: 6 }}
           />
         )}

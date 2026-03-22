@@ -30,6 +30,7 @@ const DawnHeader = React.memo(({
     isCheckedToday,
     streamDailyData,
     selectedDate,
+    lingxiText,
 }) => {
     const dawnSentence = useMemo(() => {
         const hour = new Date().getHours();
@@ -108,11 +109,14 @@ const DawnHeader = React.memo(({
         return '今天很安静。安静也是一种形状。';
     }, [streamDailyData, selectedActions, checkedCount, todayStr, isCheckedToday]);
 
+    // ★ 灵犀优先：有深度洞察时替代时段问候语
+    const displaySentence = lingxiText?.text || dawnSentence;
+
     return (
         <View style={styles.dawnRow}>
             <DailyShape actions={selectedActions} size={40} />
-            {dawnSentence ? (
-                <Text style={styles.dawnSentence} numberOfLines={2}>{dawnSentence}</Text>
+            {displaySentence ? (
+                <Text style={styles.dawnSentence} numberOfLines={2}>{displaySentence}</Text>
             ) : null}
         </View>
     );

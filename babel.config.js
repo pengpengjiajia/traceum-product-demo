@@ -11,6 +11,7 @@ module.exports = function (api) {
                 alias: {
                     '@shared': './src/shared',
                     '@features': './src/features',
+                    '@engines': './src/engines',
                 },
             }],
             // P0: 生产构建时移除所有 console 调用（App Store 标准）

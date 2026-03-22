@@ -644,39 +644,49 @@ export const getCategoryBoardItems = async (categoryId) => {
 };
 
 /**
- * 更新实体在白板上的坐标
+ * 查询未分类实体（含白板坐标）
+ * 未分类 = category_id IS NULL 或所属分类已被删除 或分类名为'未分类'
  */
-export const updateItemBoardPosition = async (itemId, x, y) => {
+export const getUncategorizedBoardItems = async (maxAgeDays = null) => {
   try {
-    await db.runAsync(
-      "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
-      x, y, itemId
-    );
-    return true;
+    const hasCutoff = maxAgeDays && maxAgeDays > 0;
+    const sql = `SELECT i.* FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
+         AND i.parent_id IS NULL
+         AND (i.status IS NULL OR i.status != '告别')
+         ${hasCutoff ? 'AND i.created_at > ?' : ''}
+       ORDER BY i.created_at ASC`;
+    return hasCutoff
+      ? await db.getAllAsync(sql, Date.now() - maxAgeDays * 86400000)
+      : await db.getAllAsync(sql);
   } catch (e) {
-    console.error("updateItemBoardPosition failed:", e);
-    return false;
+    console.error("getUncategorizedBoardItems failed:", e);
+    return [];
   }
 };
 
 /**
- * 为没有坐标的实体自动分配网格位置（递归包含后代子分类）
+ * 为未分类实体自动分配白板坐标
  */
-export const ensureItemBoardPositions = async (categoryId) => {
+export const ensureUncategorizedItemPositions = async () => {
   try {
-    const descendantIds = await collectDescendantCategoryIds(categoryId);
-    const allCatIds = [categoryId, ...descendantIds];
-    const placeholders = allCatIds.map(() => '?').join(',');
-
     const items = await db.getAllAsync(
-      `SELECT id FROM items WHERE category_id IN (${placeholders}) AND (board_x IS NULL OR board_y IS NULL) ORDER BY created_at ASC`,
-      ...allCatIds
+      `SELECT i.id FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
+         AND i.parent_id IS NULL
+         AND (i.status IS NULL OR i.status != '告别')
+         AND (i.board_x IS NULL OR i.board_y IS NULL)
+       ORDER BY i.created_at ASC`
     );
     if (items.length === 0) return true;
 
     const existing = await db.getFirstAsync(
-      `SELECT MAX(board_y) as maxY FROM items WHERE category_id IN (${placeholders}) AND board_x IS NOT NULL`,
-      ...allCatIds
+      `SELECT MAX(i.board_y) as maxY FROM items i
+       LEFT JOIN categories c ON i.category_id = c.id
+       WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
+         AND i.board_x IS NOT NULL`
     );
     const cols = 3;
     const spacingX = 200;
@@ -693,6 +703,113 @@ export const ensureItemBoardPositions = async (categoryId) => {
         startY + row * spacingY,
         items[i].id
       );
+    }
+    return true;
+  } catch (e) {
+    console.error("ensureUncategorizedItemPositions failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 更新实体在白板上的坐标
+ */
+export const updateItemBoardPosition = async (itemId, x, y) => {
+  try {
+    await db.runAsync(
+      "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
+      x, y, itemId
+    );
+    return true;
+  } catch (e) {
+    console.error("updateItemBoardPosition failed:", e);
+    return false;
+  }
+};
+
+/**
+ * 为没有坐标的实体自动分配网格位置 — 放入对应子分类的分组框内
+ */
+export const ensureItemBoardPositions = async (categoryId) => {
+  try {
+    const descendantIds = await collectDescendantCategoryIds(categoryId);
+    const allCatIds = [categoryId, ...descendantIds];
+    const placeholders = allCatIds.map(() => '?').join(',');
+
+    const items = await db.getAllAsync(
+      `SELECT id, category_id FROM items WHERE category_id IN (${placeholders}) AND (board_x IS NULL OR board_y IS NULL) ORDER BY created_at ASC`,
+      ...allCatIds
+    );
+    if (items.length === 0) return true;
+
+    // 卡片布局参数（与 ensureSubcategoryGroups 一致）
+    const CARD_COLS = 3;
+    const CARD_GAP_X = 170;
+    const CARD_GAP_Y = 200;
+    const CARD_PADDING_X = 30;
+    const CARD_PADDING_Y = 50;
+
+    // 按 category_id 分组
+    const byCat = {};
+    items.forEach(it => {
+      const cid = String(it.category_id);
+      if (!byCat[cid]) byCat[cid] = [];
+      byCat[cid].push(it);
+    });
+
+    for (const [catId, catItems] of Object.entries(byCat)) {
+      // 查找对应的 board_group
+      const group = await db.getFirstAsync(
+        "SELECT id, x, y, width, height FROM board_groups WHERE category_id = ?",
+        catId
+      );
+
+      if (group) {
+        // 统计已有坐标的实体数量（已在组内的）
+        const existingCount = await db.getFirstAsync(
+          "SELECT COUNT(*) as cnt FROM items WHERE category_id = ? AND board_x IS NOT NULL AND board_y IS NOT NULL",
+          catId
+        );
+        let offset = existingCount?.cnt || 0;
+
+        for (const item of catItems) {
+          const cx = group.x + CARD_PADDING_X + (offset % CARD_COLS) * CARD_GAP_X;
+          const cy = group.y + CARD_PADDING_Y + Math.floor(offset / CARD_COLS) * CARD_GAP_Y;
+          await db.runAsync(
+            "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
+            cx, cy, item.id
+          );
+          offset++;
+        }
+
+        // 动态扩展分组框高度
+        const totalItems = (existingCount?.cnt || 0) + catItems.length;
+        const rowsNeeded = Math.ceil(totalItems / CARD_COLS);
+        const neededH = CARD_PADDING_Y + rowsNeeded * CARD_GAP_Y + 30;
+        if (neededH > group.height) {
+          await db.runAsync(
+            "UPDATE board_groups SET height = ? WHERE id = ?",
+            neededH, group.id
+          );
+        }
+      } else {
+        // 无分组框 — 使用默认位置
+        const existing = await db.getFirstAsync(
+          `SELECT MAX(board_y) as maxY FROM items WHERE category_id = ? AND board_x IS NOT NULL`,
+          catId
+        );
+        const startX = 1000;
+        const startY = existing?.maxY ? existing.maxY + CARD_GAP_Y : 1400;
+
+        for (let i = 0; i < catItems.length; i++) {
+          await db.runAsync(
+            "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
+            startX + (i % CARD_COLS) * CARD_GAP_X,
+            startY + Math.floor(i / CARD_COLS) * CARD_GAP_Y,
+            catItems[i].id
+          );
+        }
+      }
     }
     return true;
   } catch (e) {

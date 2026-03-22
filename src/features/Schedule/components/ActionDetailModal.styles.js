@@ -145,8 +145,9 @@ const styles = StyleSheet.create({
     timePickerTab: { padding: 10 },
     timePickerTabText: { color: '#007AFF', fontWeight: '600' },
 
-    // Create button override
-    createBtn: { backgroundColor: '#34C759', marginTop: 20 },
+    // Create button in header
+    createHeaderBtn: { paddingHorizontal: 4, paddingVertical: 4 },
+    createHeaderBtnText: { fontSize: 16, fontWeight: '600', color: '#007AFF' },
 });
 
 export default styles;

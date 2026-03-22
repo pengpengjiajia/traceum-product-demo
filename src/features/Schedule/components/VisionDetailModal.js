@@ -436,7 +436,7 @@ const VisionDetailModal = ({
 
                             {/* ── 章节 2: 投入轨迹 ── */}
                             <View style={styles.inCardSectionHeader}>
-                                <Ionicons name="flame" size={13} color="#FF9500" style={{ marginRight: 5 }} />
+                                <Ionicons name="flame" size={13} color="#3C3C43" style={{ marginRight: 5 }} />
                                 <Text style={styles.sectionLabel}>投入轨迹</Text>
                             </View>
                             {goalStreamData.length > 0 || goalFocusDaily.length > 0 ? (

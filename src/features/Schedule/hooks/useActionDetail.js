@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSoulAttribute } from '@shared/theme/constants';
 import {
     getHabitLogs, updatePlanTitle, updatePlanFrequency, updatePlanUnit,
-    getPlanLogs, addPlanLog, updatePlanThinking, syncMentionLinks,
+    getPlanLogs, addPlanLog, syncMentionLinks,
     getPlanById, updateHabitItemUnit, getHabitLinkedItems,
     updatePlanSchedule, updatePlanParent, updatePlanColorType,
     updatePlanLocation, getCustomColorLabels, addColorLabel, deleteColorLabel,
@@ -332,6 +332,35 @@ export default function useActionDetail({
         );
     }, [habit, onDelete, onClose]);
 
+    const handleAppleSync = useCallback(async () => {
+        try {
+            const [calPref, remPref] = await Promise.all([
+                AsyncStorage.getItem('apple_sync_calendar'),
+                AsyncStorage.getItem('apple_sync_reminders'),
+            ]);
+            if (calPref !== 'true' && remPref !== 'true') {
+                Alert.alert('未开启同步', '请在设置页开启 Apple 日历或提醒事项同步');
+                return;
+            }
+            const todayStr = new Date().toISOString().split('T')[0];
+            const action = localHabit || habit;
+            let synced = false;
+            if (calPref === 'true' && action.start_time && action.end_time) {
+                await syncActionToCalendar(action, todayStr);
+                synced = true;
+            }
+            if (remPref === 'true') {
+                await syncActionToReminder(action, todayStr);
+                synced = true;
+            }
+            if (synced) {
+                Alert.alert('✅ 已同步', '行动已同步到 Apple 日历/提醒事项');
+            }
+        } catch (e) {
+            Alert.alert('同步失败', e.message);
+        }
+    }, [localHabit, habit]);
+
     return {
         // State
         currentMonth, setCurrentMonth,
@@ -378,7 +407,7 @@ export default function useActionDetail({
         // Handlers
         handleSaveTime, openTimePicker, handleSaveTitle,
         handleCreateHabit, handleLocalCheckIn, executeCheckIn,
-        handleMoreOptions,
+        handleMoreOptions, handleAppleSync,
         getDetailedFreqText, calculateTotalTimes, calculateDuration,
         loadUserLabels,
     };

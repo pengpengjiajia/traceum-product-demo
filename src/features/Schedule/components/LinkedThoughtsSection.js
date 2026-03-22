@@ -24,7 +24,7 @@ const THUMB_W = SCREEN_W - 40; // 恢复 20px 边距，无外层卡片约束
 const THUMB_H = 160;
 const MINI_CARD_W = 170;
 
-const MiniWhiteboard = React.memo(({ children, onPress }) => {
+const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) => {
     const allCards = children || [];
     if (allCards.length === 0) return null;
 
@@ -63,19 +63,25 @@ const MiniWhiteboard = React.memo(({ children, onPress }) => {
     const offsetY = (THUMB_H - contentH * scale) / 2;
 
     return (
-        <Bounceable onPress={onPress} scaleTo={0.97}>
+        <TouchableOpacity activeOpacity={0.9} onPress={onPress}>
+            {/* 外层：承载阴影（不裁切） */}
             <View style={{
                 width: THUMB_W, height: THUMB_H, borderRadius: 20,
-                overflow: 'hidden', alignSelf: 'center',
-                backgroundColor: '#F7F7F9', // 更柔和的白板底色
-                borderWidth: 1,
-                borderColor: 'rgba(0,0,0,0.04)', // 极其轻微的边界
-                // 更现代的弥散阴影
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.05,
+                alignSelf: 'center',
+                backgroundColor: '#F7F7F9',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: 'rgba(0,0,0,0.06)',
+                shadowColor: '#002B5B',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.08,
                 shadowRadius: 24,
                 elevation: 4,
+            }}>
+            {/* 内层：裁切内容 */}
+            <View style={{
+                flex: 1, borderRadius: 20,
+                overflow: 'hidden',
+                backgroundColor: '#F7F7F9', // 确保内层也有底色
             }}>
                 {/* 伪装网格背景 */}
                 <View style={[StyleSheet.absoluteFill, { opacity: 0.4 }]} pointerEvents="none">
@@ -87,27 +93,32 @@ const MiniWhiteboard = React.memo(({ children, onPress }) => {
                     ))}
                 </View>
 
-                {/* 预计算屏幕坐标 */}
+                {/* 卡片：点击进入卡片详情 */}
                 {cards.map(c => {
                     const screenX = (c._x - minX + pad) * scale + offsetX;
                     const screenY = (c._y - minY + pad) * scale + offsetY;
                     const w = MINI_CARD_W * scale;
                     const h = c._h * scale;
                     return (
-                        <View key={c.id} style={{
-                            position: 'absolute', left: screenX, top: screenY,
-                            width: w, height: h,
-                            backgroundColor: '#FFFFFF',
-                            borderRadius: 8 * scale, // 更圆润的卡片
-                            borderWidth: 1,
-                            borderColor: 'rgba(0,0,0,0.03)',
-                            overflow: 'hidden',
-                            // 更具质感的卡片阴影
-                            shadowColor: '#000',
-                            shadowOffset: { width: 0, height: 2 },
-                            shadowOpacity: 0.08,
-                            shadowRadius: 6,
-                        }}>
+                        <TouchableOpacity
+                            key={c.id}
+                            activeOpacity={0.7}
+                            onPress={() => onCardPress?.(c)}
+                            style={{
+                                position: 'absolute', left: screenX, top: screenY,
+                                width: w, height: h,
+                                backgroundColor: '#FFFFFF',
+                                borderRadius: 8 * scale,
+                                borderWidth: StyleSheet.hairlineWidth,
+                                borderColor: 'rgba(0,0,0,0.02)',
+                                overflow: 'hidden',
+                                shadowColor: '#000',
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: 0.05,
+                                shadowRadius: 6,
+                                elevation: 2,
+                            }}
+                        >
                             <View style={{ padding: 6 * scale }}>
                                 <Text style={{
                                     fontSize: 10 * scale, fontWeight: '700',
@@ -116,26 +127,46 @@ const MiniWhiteboard = React.memo(({ children, onPress }) => {
                                 }} numberOfLines={2}>{c.title || '无标题想法'}</Text>
                                 {c._preview ? (
                                     <Text style={{
-                                        fontSize: 8.5 * scale, color: '#636366', // 稍微加深避免太虚
+                                        fontSize: 8.5 * scale, color: '#636366',
                                         lineHeight: 12 * scale, marginTop: 2 * scale,
                                     }} numberOfLines={2}>{c._preview}</Text>
                                 ) : null}
                             </View>
-                        </View>
+                        </TouchableOpacity>
                     );
                 })}
-                {/* 底部计数胶囊 — 更精致的设计 */}
+                {/* 左上角标题 — 悬浮胶囊 */}
+                {title ? (
+                    <View style={{
+                        position: 'absolute', top: 10, left: 12, zIndex: 10,
+                        backgroundColor: 'rgba(255,255,255,0.95)',
+                        borderRadius: 999,
+                        paddingHorizontal: 12, paddingVertical: 5,
+                        borderWidth: StyleSheet.hairlineWidth,
+                        borderColor: 'rgba(255,255,255,0.8)',
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.06,
+                        shadowRadius: 10,
+                        elevation: 3,
+                    }}>
+                        <Text style={{
+                            fontSize: 11, fontWeight: '600',
+                            color: '#2C2C2E', letterSpacing: 0.1,
+                        }} numberOfLines={1}>{title}</Text>
+                    </View>
+                ) : null}
+                {/* 底部计数胶囊 */}
                 <View style={{
                     position: 'absolute', bottom: 10, right: 12,
-                    backgroundColor: 'rgba(255,255,255,0.9)',
-                    borderRadius: 14,
+                    backgroundColor: 'rgba(255,255,255,0.92)',
+                    borderRadius: 999,
                     paddingHorizontal: 10, paddingVertical: 4,
-                    borderWidth: 1,
-                    borderColor: 'rgba(0,0,0,0.04)',
                     shadowColor: '#000',
                     shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.08,
-                    shadowRadius: 8,
+                    shadowOpacity: 0.06,
+                    shadowRadius: 6,
+                    elevation: 2,
                 }}>
                     <Text style={{
                         fontSize: 10, color: '#3A3A3C', fontWeight: '600',
@@ -145,7 +176,8 @@ const MiniWhiteboard = React.memo(({ children, onPress }) => {
                     </Text>
                 </View>
             </View>
-        </Bounceable>
+            </View>
+        </TouchableOpacity>
     );
 });
 MiniWhiteboard.displayName = 'MiniWhiteboard';
@@ -163,14 +195,30 @@ const LinkedThoughtsSection = React.memo(({
     onLoadPinnedPiles,
     onLoadAllPilesForPicker,
     onTogglePilePin,
+    untimedTitles = [],
 }) => {
     const selectedPile = pinnedPiles[selectedPileIdx] || null;
 
     // 打开白板/堆/册
     const handleOpenPile = (pile) => {
         if (!pile) return;
-        // 所有类型都可以打开白板视图（双视图架构）
         navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
+    };
+
+    // 点击白板内单张卡片 → 进入卡片详情
+    const handleOpenCard = (card) => {
+        if (!card) return;
+        navigation?.navigate('BioDetail', {
+            bioItem: card,
+            onSave: async (savedItem) => {
+                await updateThought(
+                    savedItem.id, savedItem.title, savedItem.content,
+                    savedItem.date, savedItem.images, undefined, savedItem.color || null,
+                );
+                await syncMentionLinks(savedItem.id, 'thought', savedItem.content || '');
+                onLoadPinnedPiles?.();
+            },
+        });
     };
 
     return (
@@ -179,7 +227,7 @@ const LinkedThoughtsSection = React.memo(({
             {linkedThoughts.length > 0 && (
                 <>
                     <View style={styles.sectionHeader}>
-                        <Ionicons name="link" size={13} color="#007AFF" style={styles.ltIconMr5} />
+                        <Ionicons name="link" size={13} color="#3C3C43" style={styles.ltIconMr5} />
                         <Text style={styles.sectionLabel}>关联想法</Text>
                         <Bounceable
                             onPress={() => navigation?.navigate('Thoughts')}
@@ -219,7 +267,7 @@ const LinkedThoughtsSection = React.memo(({
                                         contentStyle={[styles.thoughtRow, idx < Math.min(group.thoughts.length, 2) - 1 && styles.rowBorder]}
                                     >
                                         <View style={styles.thoughtDot}>
-                                            <Ionicons name="bulb" size={12} color="#007AFF" />
+                                            <Ionicons name="bulb" size={12} color="#3C3C43" />
                                         </View>
                                         <View style={styles.ltBodyFlex}>
                                             <Text style={styles.thoughtTitle} numberOfLines={1}>{t.title}</Text>
@@ -237,92 +285,40 @@ const LinkedThoughtsSection = React.memo(({
                 </>
             )}
 
-            {/* ========== Pile Tab 行（无标题） ========== */}
-            {pinnedPiles.length > 0 ? (
-                <View style={[styles.sectionHeader, { marginTop: 16, paddingRight: 16 }]}>
-                    <View style={{ flexShrink: 1, overflow: 'visible' }}>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={{ alignItems: 'center', gap: 6, paddingRight: 8 }}
-                            style={{ overflow: 'visible' }}
-                        >
-                        {pinnedPiles.map((pile, idx) => {
-                            const isActive = idx === selectedPileIdx;
-                            const typeIcon = pile.type === 'board' ? 'easel-outline'
-                                : pile.type === 'book' ? 'book-outline' : 'layers';
-                            return (
-                                <Bounceable
-                                    key={pile.id}
-                                    onPress={() => setSelectedPileIdx(idx)}
-                                    scaleTo={0.94}
-                                    contentStyle={[
-                                        styles.pilePill,
-                                        isActive && styles.pilePillActive,
-                                    ]}
-                                >
-                                    <Ionicons name={typeIcon} size={12} color={isActive ? '#007AFF' : '#B0B0B5'} style={styles.ltIconMr5} />
-                                    <Text
-                                        style={[
-                                            styles.pilePillText,
-                                            isActive && styles.pilePillTextActive,
-                                        ]}
-                                        numberOfLines={1}
-                                    >
-                                        {pile.title}
-                                    </Text>
-                                    <View style={[
-                                        styles.pilePillCountBadge,
-                                        isActive && styles.pilePillCountBadgeActive,
-                                    ]}>
-                                        <Text style={[
-                                            styles.pilePillCount,
-                                            isActive && { color: '#007AFF' },
-                                        ]}>
-                                            {pile.child_count}
-                                        </Text>
-                                    </View>
-                                </Bounceable>
-                            );
-                        })}
-                        </ScrollView>
+            {/* ========== 白板缩略图横向轮播 ========== */}
+            {pinnedPiles.length > 0 && (() => {
+                const validPiles = pinnedPiles.filter(p => (p.recentChildren || []).length > 0);
+                if (validPiles.length === 0) return null;
+                const pageW = THUMB_W + 40; // = SCREEN_W
+                return validPiles.length === 1 ? (
+                    <View style={{ marginTop: 8, alignItems: 'center', position: 'relative' }}>
+                        <MiniWhiteboard
+                            children={validPiles[0].recentChildren}
+                            onPress={() => handleOpenPile(validPiles[0])}
+                            onCardPress={handleOpenCard}
+                            title={validPiles[0].title}
+                        />
                     </View>
-                    <Bounceable
-                        onPress={() => {
-                            onLoadAllPilesForPicker();
-                            setShowPilePicker(true);
-                        }}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={styles.ltSettingsBtn}
+                ) : (
+                    <ScrollView
+                        horizontal
+                        pagingEnabled
+                        showsHorizontalScrollIndicator={false}
+                        style={{ marginTop: 8, marginHorizontal: -20 }}
                     >
-                        <Ionicons name="settings-outline" size={15} color="#8E8E93" />
-                    </Bounceable>
-                </View>
-            ) : (
-                <Bounceable
-                    onPress={() => {
-                        onLoadAllPilesForPicker();
-                        setShowPilePicker(true);
-                    }}
-                    scaleTo={0.97}
-                    contentStyle={{
-                        flexDirection: 'row', alignItems: 'center',
-                        paddingHorizontal: 20, paddingVertical: 14, marginTop: 12,
-                        gap: 8,
-                    }}
-                >
-                    <Ionicons name="add-circle-outline" size={16} color="#AEAEB2" />
-                    <Text style={{ fontSize: 13, color: '#AEAEB2' }}>添加最近沉思</Text>
-                </Bounceable>
-            )}
-
-            {/* ---- 选中堆内容：白板缩略图 ---- */}
-            {pinnedPiles.length > 0 && selectedPile && (selectedPile.recentChildren || []).length > 0 && (
-                <MiniWhiteboard
-                    children={selectedPile.recentChildren}
-                    onPress={() => handleOpenPile(selectedPile)}
-                />
-            )}
+                        {validPiles.map((pile) => (
+                            <View key={pile.id} style={{ width: pageW, alignItems: 'center', position: 'relative' }}>
+                                <MiniWhiteboard
+                                    children={pile.recentChildren}
+                                    onPress={() => handleOpenPile(pile)}
+                                    onCardPress={handleOpenCard}
+                                    title={pile.title}
+                                />
+                            </View>
+                        ))}
+                    </ScrollView>
+                );
+            })()}
 
             {/* ====== 堆选择器 Modal ====== */}
             <Modal

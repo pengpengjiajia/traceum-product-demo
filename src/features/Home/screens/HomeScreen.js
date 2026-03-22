@@ -66,7 +66,7 @@ import WarehouseHeader from "../components/WarehouseHeader";
 import DraggablePillRow from "../components/DraggablePillRow";
 import HomeModals from "../components/HomeModals";
 import { renderItemCardFactory } from "../components/ItemCard";
-import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard } from "@shared/database";
+import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, createStack } from "@shared/database";
 
 import { useDrawer } from "../hooks/useDrawer";
 import { useHomeData } from "../hooks/useHomeData";
@@ -107,6 +107,17 @@ const DRAG_GHOST_BASE = {
   shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
   shadowOpacity: 0.35, shadowRadius: 20, elevation: 25,
 };
+const EDIT_BAR_STYLE = {
+  position: 'absolute', bottom: 80, left: 16, right: 16,
+  flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around',
+  backgroundColor: '#FFF', paddingVertical: 14,
+  borderRadius: 20,
+  shadowColor: '#000', shadowOffset: { width: 0, height: -4 },
+  shadowOpacity: 0.08, shadowRadius: 16, elevation: 8,
+};
+const EDIT_BAR_BTN = { alignItems: 'center', paddingHorizontal: 20 };
+const EDIT_BAR_DIVIDER = { width: 1, height: 28, backgroundColor: '#E5E5EA' };
+const EDIT_BAR_TEXT = { fontSize: 12, fontWeight: '600', marginTop: 2 };
 const GHOST_INNER = {
   width: '100%', height: '100%',
   backgroundColor: '#F0EDE8',
@@ -123,9 +134,14 @@ const SUB_NORMAL_PILL_WRAPPER = { flexDirection: 'row', alignItems: 'center', ma
 const SUB_PILL_BASE = {
   paddingHorizontal: 14, paddingVertical: 6,
   borderRadius: 16,
-  backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  backgroundColor: 'rgba(255, 255, 255, 0.55)',
   borderWidth: StyleSheet.hairlineWidth,
-  borderColor: 'rgba(255, 255, 255, 0.6)',
+  borderColor: 'rgba(0, 0, 0, 0.08)',
+  shadowColor: '#002B5B',
+  shadowOffset: { width: 0, height: 1 },
+  shadowOpacity: 0.06,
+  shadowRadius: 4,
+  elevation: 1,
 };
 const SUB_PILL_ACTIVE = {
   backgroundColor: '#6C5CE7', borderColor: 'rgba(108, 92, 231, 0.3)',
@@ -319,7 +335,7 @@ export default function HomeScreen({ navigation }) {
         // 双击打开白板
         if (id === '__all__') {
           const board = await getOrCreateUncategorizedBoard();
-          if (board) navigation.navigate({ name: 'Whiteboard', params: { board }, key: `wb_uncategorized` });
+          if (board) navigation.navigate({ name: 'Whiteboard', params: { board, categoryId: '__uncategorized__' }, key: `wb_uncategorized` });
         } else {
           const cat = homeData.categories.find(c => String(c.id) === String(id));
           if (cat) {
@@ -599,29 +615,22 @@ export default function HomeScreen({ navigation }) {
 
           {/* 编辑模式底部操作栏 */}
           {isEditing && selectedItemIds.size > 0 && (
-            <View style={{
-              position: 'absolute', bottom: 0, left: 0, right: 0,
-              flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around',
-              backgroundColor: '#FFF', paddingVertical: 14, paddingBottom: 34,
-              borderTopWidth: 1, borderTopColor: '#F0F0F0',
-              shadowColor: '#000', shadowOffset: { width: 0, height: -4 },
-              shadowOpacity: 0.06, shadowRadius: 12,
-            }}>
+            <View style={EDIT_BAR_STYLE}>
               <TouchableOpacity
                 onPress={() => {
-                  // 收集所有叶子分类，排除当前选中的分类
                   const allCats = homeData.categories;
                   const leaves = allCats.filter(c => !allCats.some(ch => ch.parent_id === c.id));
                   const currentCatId = homeData.selectionPath.length > 0 ? homeData.selectionPath[homeData.selectionPath.length - 1] : null;
                   const filteredLeaves = leaves.filter(c => String(c.id) !== String(currentCatId));
+                  const currentIds = selectedItemIds;
                   Alert.alert(
                     '移动到…',
-                    `已选 ${selectedItemIds.size} 个实体`,
+                    `已选 ${currentIds.size} 个实体`,
                     [
                       ...filteredLeaves.map(cat => ({
                         text: cat.title,
                         onPress: async () => {
-                          const ids = [...selectedItemIds];
+                          const ids = [...currentIds];
                           for (const id of ids) {
                             await moveItem(id, cat.id);
                           }
@@ -633,25 +642,83 @@ export default function HomeScreen({ navigation }) {
                     ],
                   );
                 }}
-                style={{ alignItems: 'center', paddingHorizontal: 20 }}
+                style={EDIT_BAR_BTN}
               >
                 <Ionicons name="folder-open-outline" size={22} color="#4F46E5" />
-                <Text style={{ fontSize: 12, color: '#4F46E5', fontWeight: '600', marginTop: 2 }}>移动到…</Text>
+                <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>移动到…</Text>
               </TouchableOpacity>
 
-              <View style={{ width: 1, height: 28, backgroundColor: '#E5E5EA' }} />
+              <View style={EDIT_BAR_DIVIDER} />
+
+              {/* 组合按钮：需要 ≥2 个选中项 */}
+              <TouchableOpacity
+                onPress={() => {
+                  const currentIds = selectedItemIds;
+                  if (currentIds.size < 2) {
+                    Alert.alert('提示', '请至少选择 2 个实体进行组合');
+                    return;
+                  }
+                  // 过滤掉已经是堆叠的实体（堆叠不能嵌套堆叠）
+                  const allIds = [...currentIds];
+                  const flatItems = homeData.getFlatItems;
+                  const nonStackIds = allIds.filter(id => {
+                    const item = flatItems.find(i => String(i.id) === String(id));
+                    return item && !item.isStack;
+                  });
+                  if (nonStackIds.length < 2) {
+                    Alert.alert('提示', '需要至少 2 个非堆叠实体才能组合');
+                    return;
+                  }
+                  Alert.prompt(
+                    '组合为堆叠',
+                    `将 ${nonStackIds.length} 个实体组合为一个堆叠` +
+                      (nonStackIds.length < allIds.length ? `（已排除 ${allIds.length - nonStackIds.length} 个堆叠）` : ''),
+                    [
+                      { text: '取消', style: 'cancel' },
+                      {
+                        text: '组合',
+                        onPress: async (title) => {
+                          const stackTitle = (title && title.trim()) || '新堆叠';
+                          const catId = homeData.selectionPath.length > 0
+                            ? homeData.selectionPath[homeData.selectionPath.length - 1]
+                            : null;
+                          const stackItem = {
+                            id: `stack_${Date.now()}`,
+                            title: stackTitle,
+                            isStack: true,
+                            biography: [],
+                          };
+                          await createStack(catId, stackItem, nonStackIds);
+                          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                          setSelectedItemIds(new Set());
+                          homeData.loadData();
+                        },
+                      },
+                    ],
+                    'plain-text',
+                    '新堆叠'
+                  );
+                }}
+                style={EDIT_BAR_BTN}
+              >
+                <Ionicons name="layers-outline" size={22} color="#4F46E5" />
+                <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>组合</Text>
+              </TouchableOpacity>
+
+              <View style={EDIT_BAR_DIVIDER} />
 
               <TouchableOpacity
                 onPress={() => {
+                  const currentIds = selectedItemIds;
                   Alert.alert(
                     '删除确认',
-                    `确定删除选中的 ${selectedItemIds.size} 个实体？此操作不可恢复。`,
+                    `确定删除选中的 ${currentIds.size} 个实体？此操作不可恢复。`,
                     [
                       { text: '取消', style: 'cancel' },
                       {
                         text: '删除', style: 'destructive',
                         onPress: async () => {
-                          const ids = [...selectedItemIds];
+                          const ids = [...currentIds];
                           for (const id of ids) {
                             await ops.handleDeleteItem(null, id);
                           }
@@ -661,10 +728,10 @@ export default function HomeScreen({ navigation }) {
                     ],
                   );
                 }}
-                style={{ alignItems: 'center', paddingHorizontal: 20 }}
+                style={EDIT_BAR_BTN}
               >
                 <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                <Text style={{ fontSize: 12, color: '#FF3B30', fontWeight: '600', marginTop: 2 }}>删除</Text>
+                <Text style={[EDIT_BAR_TEXT, { color: '#FF3B30' }]}>删除</Text>
               </TouchableOpacity>
             </View>
           )}

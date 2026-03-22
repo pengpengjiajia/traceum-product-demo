@@ -96,7 +96,7 @@ export default function PropertyGrid({
     };
 
     return (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingLeft: 8 }}>
             {basicProperties.map((prop, index) => (
                 <View key={prop.id} style={styles.propertyGridItem}>
                     {/* 标签行：名称 + 删除按钮 */}

@@ -118,7 +118,19 @@ export const initDatabase = async () => {
                 UNIQUE(plan_id, date)
             );
 
-            DROP TABLE IF EXISTS goal_milestones;
+            CREATE TABLE IF NOT EXISTS goal_milestones (
+                id TEXT PRIMARY KEY NOT NULL,
+                plan_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                is_completed INTEGER DEFAULT 0,
+                target_date TEXT,
+                start_date TEXT,
+                end_date TEXT,
+                type TEXT DEFAULT 'milestone',
+                root_vision_id TEXT,
+                created_at INTEGER
+            );
+
             DROP TABLE IF EXISTS milestone_habits;
             DROP TABLE IF EXISTS tasks;
             CREATE TABLE IF NOT EXISTS item_logs (
@@ -647,6 +659,40 @@ export const initDatabase = async () => {
         custom_label TEXT
       );
     `);
+
+    // ===== 链接系统优化：link_origin + target_type 细化 =====
+    await addColumnIfNotExists("links", "link_origin", 'TEXT DEFAULT "mention"');
+
+    // 迁移：target_type = 'plan' → 实际类型 (goal/project/habit)
+    try {
+      const planLinks = await db.getFirstAsync(
+        "SELECT COUNT(*) as count FROM links WHERE target_type = 'plan'"
+      );
+      if (planLinks && planLinks.count > 0) {
+        await db.runAsync(`
+          UPDATE links SET target_type = (
+            SELECT p.type FROM plans p WHERE p.id = links.target_id
+          ) WHERE target_type = 'plan' AND EXISTS (
+            SELECT 1 FROM plans p WHERE p.id = links.target_id
+          )
+        `);
+      }
+      // 同理迁移 source_type
+      const planSourceLinks = await db.getFirstAsync(
+        "SELECT COUNT(*) as count FROM links WHERE source_type = 'plan'"
+      );
+      if (planSourceLinks && planSourceLinks.count > 0) {
+        await db.runAsync(`
+          UPDATE links SET source_type = (
+            SELECT p.type FROM plans p WHERE p.id = links.source_id
+          ) WHERE source_type = 'plan' AND EXISTS (
+            SELECT 1 FROM plans p WHERE p.id = links.source_id
+          )
+        `);
+      }
+    } catch (e) {
+      console.warn("Link type migration:", e);
+    }
 
   } catch (e) {
     console.error("Database initialization failed:", e);

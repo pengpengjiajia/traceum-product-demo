@@ -134,7 +134,8 @@ export default DiarySheetContent;
 
 const s = StyleSheet.create({
     container: {
-        flex: 1,
+        width: '100%',
+        minHeight: 250,
         paddingHorizontal: 20,
     },
     header: {

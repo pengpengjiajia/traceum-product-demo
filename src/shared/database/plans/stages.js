@@ -41,6 +41,7 @@ export const deleteStage = async (stageId) => {
     await db.runAsync(
         'UPDATE plans SET stage_id = NULL WHERE stage_id = ?', stageId,
     );
+    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", stageId, stageId);
     await db.runAsync("DELETE FROM stages WHERE id = ?", stageId);
 };
 

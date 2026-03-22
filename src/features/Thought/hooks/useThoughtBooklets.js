@@ -5,20 +5,23 @@
  *   - 抽屉 Tab 状态管理（全部想法、日记本、规划空间、仓库）
  *   - 各册子的容器配置（颜色、图标、计数）
  *   - Tab 内容加载 + displayItems 计算
- *   - 左侧边缘右滑返回书架手势
+ *   - 册子点击 → navigation.push（享用原生 iOS 侧滑返回）
  *
  * 从 ThoughtsScreen.js 提取，遵循 dev-principles.md 文件大小红线。
  */
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Dimensions, Animated, PanResponder } from 'react-native';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import * as Haptics from 'expo-haptics';
 import { getAllNodes, getAllGoalBoardIds } from '@shared/database';
 
 export default function useThoughtBooklets({
-    thoughts, plans = [], categoryBoards = [], isInsidePile, handleBookOpen,
+    thoughts, plans = [], categoryBoards = [], isInsidePile,
+    navigation, initialBookletTab,
 }) {
-    const [activeDrawerTab, setActiveDrawerTab] = useState('__default__');
+    // 如果是从书架 push 进来的，初始为对应 Tab；否则为书架默认
+    const [activeDrawerTab, setActiveDrawerTab] = useState(
+        initialBookletTab || '__default__'
+    );
     const [tabContentItems, setTabContentItems] = useState([]);
     const [allGoalBoardIds, setAllGoalBoardIds] = useState(new Set());
 
@@ -30,55 +33,12 @@ export default function useThoughtBooklets({
         return () => { mounted = false; };
     }, [thoughts]);
 
-    // ── 左侧边缘右滑返回书架手势（跟手动画） ──
-    const activeTabRef = useRef(activeDrawerTab);
-    useEffect(() => { activeTabRef.current = activeDrawerTab; }, [activeDrawerTab]);
-
-    const swipeX = useRef(new Animated.Value(0)).current;
-    const screenW = Dimensions.get('window').width;
-    const SWIPE_THRESHOLD = screenW * 0.4;
-
-    const swipeBackPan = useMemo(() => PanResponder.create({
-        onMoveShouldSetPanResponder: (evt, gs) => {
-            return activeTabRef.current !== '__default__'
-                && evt.nativeEvent.pageX < 35
-                && gs.dx > 8
-                && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.5;
-        },
-        onPanResponderGrant: () => {
-            swipeX.setValue(0);
-        },
-        onPanResponderMove: (_evt, gs) => {
-            if (gs.dx > 0) swipeX.setValue(gs.dx);
-        },
-        onPanResponderRelease: (_evt, gs) => {
-            if (gs.dx > SWIPE_THRESHOLD || gs.vx > 0.5) {
-                Animated.timing(swipeX, {
-                    toValue: screenW,
-                    duration: 200,
-                    useNativeDriver: true,
-                }).start(() => {
-                    Haptics.selectionAsync();
-                    setActiveDrawerTab('__default__');
-                    setTabContentItems([]);
-                    swipeX.setValue(0);
-                });
-            } else {
-                Animated.spring(swipeX, {
-                    toValue: 0,
-                    useNativeDriver: true,
-                    tension: 120,
-                    friction: 14,
-                }).start();
-            }
-        },
-        onPanResponderTerminate: () => {
-            Animated.spring(swipeX, {
-                toValue: 0,
-                useNativeDriver: true,
-            }).start();
-        },
-    }), []);
+    // 初始 Tab 内容加载（push 进来时）
+    useEffect(() => {
+        if (initialBookletTab && initialBookletTab !== '__default__') {
+            loadTabContent(initialBookletTab);
+        }
+    }, []);
 
     // ── 册子配置 ──
     const diaryPile = useMemo(() => thoughts.find(t => t.status === '__diary_pile__'), [thoughts]);
@@ -102,7 +62,7 @@ export default function useThoughtBooklets({
             {
                 id: '__all__', title: '全部想法', subtitle: '散装与碎片',
                 tabType: '__all__', icon: 'layers-outline',
-                color: '#8E8E93', bgColor: 'rgba(255,255,255,0.7)', textColor: '#1C1C1E', subColor: '#AEAEB2',
+                color: '#8E8E93', bgColor: 'rgba(245,245,247,0.8)', textColor: '#1C1C1E', subColor: '#8E8E93',
                 count: looseThoughtCount,
             },
         ];
@@ -150,16 +110,14 @@ export default function useThoughtBooklets({
         setTabContentItems(children);
     }, []);
 
-    // 册子点击回调
-    const handleBookletPress = useCallback((container, layout) => {
-        const bookObj = {
-            id: container.id,
-            title: container.title,
-            type: 'pile',
-            isBooklet: true,
-        };
-        handleBookOpen(bookObj, layout);
-    }, [handleBookOpen]);
+    // 册子点击回调 → navigation.push（原生 iOS 侧滑返回）
+    const handleBookletPress = useCallback((container, _layout) => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        navigation.push('ThoughtPile', {
+            bookletTab: container.id,
+            bookletTitle: container.title,
+        });
+    }, [navigation]);
 
     // ── 最终显示的内容 ──
     const displayItems = useMemo(() => {
@@ -196,7 +154,6 @@ export default function useThoughtBooklets({
 
     return {
         activeDrawerTab, setActiveDrawerTab,
-        swipeX, swipeBackPan,
         allContainers,
         displayItems,
         loadTabContent,

@@ -150,8 +150,8 @@ export const iterateAction = async (actionId, newTitle) => {
 
         const linkId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
         await db.runAsync(
-            "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            linkId, actionId, "plan", newId, "plan", now,
+            "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            linkId, actionId, original.type, newId, original.type, "system", now,
         );
 
         return newId;

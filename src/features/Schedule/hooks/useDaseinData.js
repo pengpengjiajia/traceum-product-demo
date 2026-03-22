@@ -37,7 +37,7 @@ import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 // ── 活跃条目过滤 ──
 const activeFilter = (p) => p.status !== 'done' && p.status !== 'farewell';
 
-const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToday, onRefresh }) => {
+const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, isCheckedToday, onRefresh }) => {
     // =============================================
     // 异步状态
     // =============================================
@@ -369,9 +369,9 @@ const useDaseinData = ({ plans, habitLogs, selectedDate, todayStr, isCheckedToda
 
     const selectedActions = useMemo(() => {
         const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate));
-        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, selectedDate));
+        const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, selectedDate, habitMoods));
         return sortActionsByTime(mapped);
-    }, [plans, habitLogs, selectedDate]);
+    }, [plans, habitLogs, habitMoods, selectedDate]);
 
     const allCheckInLogs = useMemo(() => {
         const logs = [];

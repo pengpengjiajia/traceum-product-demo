@@ -45,7 +45,7 @@ const TreeNode = memo(({
     };
 
     const getIconColor = () => {
-        if (isPile) return '#FF9500';
+        if (isPile) return '#8E8E93';
         if (node.type === 'diary') return '#B0BEC5';
         const statusInfo = STATUS_MAP[node.status];
         if (statusInfo) return statusInfo.color;
@@ -118,7 +118,7 @@ const TreeNode = memo(({
                 {/* 迭代次数 / 日志数 */}
                 {!isPile && node.log_count > 0 && (
                     <View style={styles.logBadge}>
-                        <Ionicons name="layers-outline" size={10} color="#FF9500" />
+                        <Ionicons name="layers-outline" size={10} color="#8E8E93" />
                         <Text style={styles.logCount}>{node.log_count}</Text>
                     </View>
                 )}
@@ -245,12 +245,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 6,
         paddingVertical: 2,
         borderRadius: 8,
-        backgroundColor: 'rgba(255, 149, 0, 0.08)',
+        backgroundColor: 'rgba(142, 142, 147, 0.08)',
     },
     logCount: {
         fontSize: 10,
         fontWeight: '600',
-        color: '#FF9500',
+        color: '#8E8E93',
     },
     childrenContainer: {
         position: 'relative',

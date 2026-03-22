@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import {
     initDatabase,
     getCategoriesWithItems,
@@ -9,6 +9,7 @@ import {
     cleanupSubcategoryBoards,
 } from "@shared/database";
 import { loadSoulOverrides } from "@shared/theme/constants";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
  * useHomeData — 仓库主页数据 + N 级层级选择模型
@@ -24,6 +25,9 @@ import { loadSoulOverrides } from "@shared/theme/constants";
  *   - selectionPath = []              → 显示未分类实体 (getUncategorizedItems)
  *   - 选中分类有子栏 (children.length > 0) → 不显示实体，需继续选择子栏
  *   - 选中分类无子栏 (叶子节点)           → 显示该分类直属实体
+ *
+ * 【未分类沉淀】
+ *   AsyncStorage('uncategorized_sediment_days') → null/'0' 永不沉淀, '7'/'30'/'90' 天后自动隐藏
  *
  * 【pill 行渲染】
  *   pillRows[0] = 一级分类
@@ -44,6 +48,9 @@ export function useHomeData(navigation) {
 
     // N 级选择路径：从一级到最深选中层级的 category id 数组
     const [selectionPath, setSelectionPath] = useState([]);
+
+    // 沉淀天数 ref（避免每次 loadData 回调都重建）
+    const sedimentDaysRef = useRef(null);
 
     // Load Data
     const loadData = useCallback(async () => {
@@ -72,7 +79,7 @@ export function useHomeData(navigation) {
 
             setCategories(filterOutFarewell(data));
 
-            const uncategorized = await getUncategorizedItems();
+            const uncategorized = await getUncategorizedItems(sedimentDaysRef.current);
             setUncategorizedItems(uncategorized);
         } catch (e) {
             console.error("Failed to load data", e);
@@ -87,11 +94,17 @@ export function useHomeData(navigation) {
             await cleanupUnnamedItems();
             await cleanupOrphanedItems();
             await cleanupSubcategoryBoards();
+            // 读取沉淀设置
+            const days = await AsyncStorage.getItem('uncategorized_sediment_days');
+            sedimentDaysRef.current = days ? parseInt(days, 10) || null : null;
             await loadData();
         };
         init();
 
-        const unsubscribe = navigation.addListener("focus", () => {
+        const unsubscribe = navigation.addListener("focus", async () => {
+            // 每次聚焦重新读取设置（用户可能在设置页修改了）
+            const days = await AsyncStorage.getItem('uncategorized_sediment_days');
+            sedimentDaysRef.current = days ? parseInt(days, 10) || null : null;
             loadData();
         });
         return unsubscribe;

@@ -221,9 +221,10 @@ const PlanPanoramaScreen = ({ navigation }) => {
                                                             </Bounceable>
                                                         );
                                                     })}
-                                                    {/* 阶段内的项目下的行动 */}
+                                                    {/* 阶段内的项目下的行动（排除已在 stage.actions 中显示的） */}
                                                     {stage.projects.map(proj => {
-                                                        const projActions = getActiveActions(proj.id);
+                                                        const stageActionIds = new Set(stage.actions.map(a => a.id));
+                                                        const projActions = getActiveActions(proj.id).filter(a => !stageActionIds.has(a.id));
                                                         return projActions.map(action => {
                                                             const checked = isCheckedToday(action.id);
                                                             return (

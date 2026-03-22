@@ -89,59 +89,25 @@ export const updateProjectStatus = async (id, status) => {
 // 删除项目（含任务）
 export const deleteProject = async (id) => {
     await db.withTransactionAsync(async () => {
-        // 删除项目下的所有子行动（habits）
+        // 删除项目下的所有子行动（habits）及其关联数据
+        const children = await db.getAllAsync("SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'", id);
+        for (const child of children) {
+            await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", child.id);
+            await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", child.id);
+            await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", child.id);
+            await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", child.id);
+            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
+        }
         await db.runAsync("DELETE FROM plans WHERE parent_id = ? AND type = 'habit'", id);
+        // 删除项目自身的关联数据
+        await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", id);
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
         // 删除项目本身
         await db.runAsync("DELETE FROM plans WHERE id = ?", id);
     });
 };
 
 
-
-
-
-
-
-// 更新任务
-export const updateTask = async (id, title, dueDate, priority) => {
-    await db.runAsync(
-        "UPDATE tasks SET title = ?, due_date = ?, priority = ?, updated_at = ? WHERE id = ?",
-        title, dueDate, priority, Date.now(), id,
-    );
-};
-
-
-
-
-// 设置任务状态 (todo, done, overachieved)
-export const setTaskStatus = async (taskId, status) => {
-    const isCompleted = status === "todo" ? 0 : 1;
-    await db.runAsync(
-        "UPDATE tasks SET status = ?, is_completed = ?, updated_at = ? WHERE id = ?",
-        status, isCompleted, Date.now(), taskId,
-    );
-};
-
-// 推迟任务
-export const postponeTask = async (taskId) => {
-    const task = await db.getFirstAsync(
-        "SELECT due_date, postponed_count FROM tasks WHERE id = ?", taskId,
-    );
-    if (!task) return;
-    const currentDue = task.due_date ? new Date(task.due_date) : new Date();
-    const nextDate = new Date(currentDue);
-    nextDate.setDate(nextDate.getDate() + 1);
-    const nextDateStr = nextDate.toISOString().split("T")[0];
-    await db.runAsync(
-        "UPDATE tasks SET due_date = ?, postponed_count = ?, updated_at = ? WHERE id = ?",
-        nextDateStr, (task.postponed_count || 0) + 1, Date.now(), taskId,
-    );
-};
-
-// 删除任务
-export const deleteTask = async (taskId) => {
-    await db.runAsync("DELETE FROM tasks WHERE id = ?", taskId);
-};
 
 
 

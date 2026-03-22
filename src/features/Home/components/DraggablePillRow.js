@@ -36,6 +36,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 
 if (Platform.OS === 'android') {
     UIManager.setLayoutAnimationEnabledExperimental?.(true);
@@ -67,6 +68,39 @@ const DraggablePillRow = React.memo(({
         }
         return pressScales.current[id];
     }, []);
+
+    // ─── ★ 聚光灯光晕动画（淡入淡出） ───
+    const glowAnims = useRef({});
+    const getGlowAnim = useCallback((id) => {
+        if (!glowAnims.current[id]) {
+            glowAnims.current[id] = new Animated.Value(id === activeId ? 1 : 0);
+        }
+        return glowAnims.current[id];
+    }, [activeId]);
+
+    // ★ activeId 变化时驱动聚光灯淡入/淡出
+    const prevActiveIdRef = useRef(activeId);
+    useEffect(() => {
+        const prevId = prevActiveIdRef.current;
+        prevActiveIdRef.current = activeId;
+        if (prevId === activeId) return;
+
+        // 旧 tab 光晕淡出（稍快）
+        if (prevId && glowAnims.current[prevId]) {
+            Animated.timing(glowAnims.current[prevId], {
+                toValue: 0,
+                duration: 150,
+                useNativeDriver: false,
+            }).start();
+        }
+        // 新 tab 光晕淡入
+        const newAnim = getGlowAnim(activeId);
+        Animated.timing(newAnim, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: false,
+        }).start();
+    }, [activeId, getGlowAnim]);
 
     // ─── Drag state (Ref-Sync) ───
     const [draggingId, setDraggingId] = useState(null);
@@ -236,6 +270,31 @@ const DraggablePillRow = React.memo(({
         const canDelete = isEditing && pill.id !== '__all__';
         const pillPressScale = getPressScale(pill.id);
 
+        // ★ 聚光灯动画插值
+        const glowAnim = getGlowAnim(pill.id);
+        const animatedShadowOpacity = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0.10, 0.50],
+        });
+        const animatedShadowRadius = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [6, 18],
+        });
+        const animatedBgColor = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['rgba(255, 255, 255, 0.15)', 'rgba(108, 92, 231, 1)'],
+        });
+        const animatedTextColor = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['#7B8A92', '#FFFFFF'],
+        });
+
+        // ★ 毛玻璃模糊度：非选中态有磨砂，选中态完全不透
+        const animatedBlurIntensity = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [25, 0],
+        });
+
         return (
             <Animated.View
                 key={pill.id}
@@ -252,27 +311,61 @@ const DraggablePillRow = React.memo(({
                     isDragging && { zIndex: 100 },
                 ]}
             >
-                <Pressable
-                    onPress={() => handlePillPress(pill)}
-                    onLongPress={() => isEditing && handleLongPress(pill.id)}
-                    onPressIn={() => handlePressIn(pill.id)}
-                    onPressOut={() => handlePressOut(pill.id)}
-                    delayLongPress={400}
+              {/* 阴影层 (useNativeDriver: false, 来自 glowAnim) */}
+              <Animated.View
+                  style={[
+                      styles.pillOuter,
+                      {
+                          shadowColor: '#6C5CE7',
+                          shadowOffset: { width: 0, height: 0 },
+                          shadowOpacity: animatedShadowOpacity,
+                          shadowRadius: animatedShadowRadius,
+                      },
+                      isDragging && {
+                          shadowOpacity: 0.15,
+                          shadowRadius: 12,
+                          shadowOffset: { width: 0, height: 6 },
+                          elevation: 8,
+                      },
+                  ]}
+              >
+                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
+                <Animated.View
                     style={[
                         styles.pill,
-                        isActive && styles.pillActive,
-                        isDragging && styles.pillDragging,
                         isEditing && pill.id !== '__all__' && styles.pillEditing,
                     ]}
                 >
-                    <Text style={[
-                        styles.pillText,
-                        isActive && styles.pillTextActive,
-                    ]}>
-                        {pill.label}
-                    </Text>
-
-                </Pressable>
+                    {/* 毛玻璃底层 */}
+                    <BlurView
+                        intensity={isActive ? 0 : 25}
+                        tint="light"
+                        style={StyleSheet.absoluteFill}
+                    />
+                    {/* 颜色叠加层（动画渐变：透明玻璃 → 紫色实心） */}
+                    <Animated.View
+                        style={[
+                            StyleSheet.absoluteFill,
+                            { backgroundColor: animatedBgColor },
+                        ]}
+                    />
+                    <Pressable
+                        onPress={() => handlePillPress(pill)}
+                        onLongPress={() => isEditing && handleLongPress(pill.id)}
+                        onPressIn={() => handlePressIn(pill.id)}
+                        onPressOut={() => handlePressOut(pill.id)}
+                        delayLongPress={400}
+                        style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
+                    >
+                        <Animated.Text style={[
+                            styles.pillText,
+                            { color: animatedTextColor, fontWeight: isActive ? '700' : '600' },
+                        ]}>
+                            {pill.label}
+                        </Animated.Text>
+                    </Pressable>
+                </Animated.View>
+              </Animated.View>
 
                 {/* 编辑模式操作按钮（改名 + 删除） */}
                 {canDelete && (
@@ -353,8 +446,8 @@ DraggablePillRow.displayName = 'DraggablePillRow';
 const styles = StyleSheet.create({
     container: {
         paddingHorizontal: 20,
-        paddingBottom: 12,
-        paddingTop: 4,
+        paddingBottom: 6,
+        paddingTop: 2,
     },
     row: {
         flexDirection: 'row',
@@ -366,21 +459,22 @@ const styles = StyleSheet.create({
         flexWrap: 'wrap',
         gap: PILL_GAP,
     },
+    pillOuter: {
+        // 阴影载体：overflow 默认 visible，shadow 不被裁切
+        // 实际 shadow 属性由 render 内的 inline 动画驱动
+        borderRadius: 24,
+    },
     pill: {
         height: PILL_H,
         paddingHorizontal: 20,
         justifyContent: 'center',
         alignItems: 'center',
         borderRadius: 24,
-        // 极简玻璃态，替代原本死板的纯白
-        backgroundColor: 'rgba(255, 255, 255, 0.5)', 
+        overflow: 'hidden',
+        // 毛玻璃容器：bg 由 BlurView + 颜色叠加层控制
+        backgroundColor: 'transparent', 
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255, 255, 255, 0.7)',
-        shadowColor: '#002B5B', // 冷调阴影
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 6,
-        elevation: 1,
+        borderColor: 'rgba(0, 0, 0, 0.08)',
     },
     pillActive: {
         backgroundColor: '#6C5CE7',

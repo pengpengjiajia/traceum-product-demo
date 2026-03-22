@@ -25,13 +25,14 @@ export const thoughtRoutes = [
     {
         name: "ThoughtPile",
         component: ThoughtsScreen,
-        options: ({ route }) => ({
-            title: "想法堆",
-            headerShown: false,
-            // pile 有 pilePosition → 禁用默认动画（使用自定义展开）
-            // book 有 bookPosition → 禁用默认动画（使用翻书动画）
-            animation: (route.params?.pilePosition || route.params?.bookPosition) ? 'none' : 'default',
-        })
+        options: ({ route }) => {
+            // 书架卡片（bookletTab）→ fade 渐入（分类入口，非跳转）
+            if (route.params?.bookletTab) return { headerShown: false, animation: 'fade' };
+            // pile/book 有自定义展开动画 → 禁用默认
+            if (route.params?.pilePosition || route.params?.bookPosition) return { headerShown: false, animation: 'none' };
+            // 普通 pile push → 标准 iOS 侧滑
+            return { headerShown: false, animation: 'default' };
+        },
     },
     {
         name: "Whiteboard",

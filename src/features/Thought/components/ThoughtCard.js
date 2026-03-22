@@ -1,18 +1,17 @@
 /**
  * ThoughtCard — 想法/日记/堆卡片渲染组件
- * 
- * 支持入场动画（仅 pile 类型，book 不使用）：
- * 卡片从堆位置纯平移到最终网格位。
- * 先 opacity 0 → 测量位置 → 设到堆中心 → opacity 1 → spring 到原位。
+ *
+ * 入场动画：stagger fade-up（堆内页面卡片依次淡入上移）
  */
 
-import React, { useRef } from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
     View,
     Text,
     Image,
     TouchableOpacity,
     Animated,
+    Easing,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getSoulAttribute } from '@shared/theme/constants';
@@ -37,61 +36,38 @@ function ThoughtCard({
     setIsSelectionMode,
     startEditing,
     navigation,
-    pileSourcePosition,  // { x, y, width, height } — 只有 pile 子卡片才有
-    enterAnimIndex,      // number | undefined
+    pileSourcePosition,  // legacy — 保留 prop 避免调用方报错
+    enterAnimIndex,      // number | undefined — 入场交错索引
     onBookOpen,          // (book, layout) => void — 册点击回调
 
 }) {
-    // 只有 pile（非 book）的子卡片才做展开动画
-    const shouldAnimate = !!pileSourcePosition && enterAnimIndex != null;
-
-    const translateX = useRef(new Animated.Value(0)).current;
-    const translateY = useRef(new Animated.Value(0)).current;
-    // 关键：先隐藏，测量后再显示，避免跳帧
-    const opacity = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+    // 堆内子卡片 stagger fade-up 入场
+    const shouldAnimate = enterAnimIndex != null;
+    const enterAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
     const cardRef = useRef(null);
-    const measured = useRef(false);
 
-    const handleLayout = () => {
-        if (!shouldAnimate || measured.current || !cardRef.current) return;
-        measured.current = true;
-
-        cardRef.current.measureInWindow((cx, cy, cw, ch) => {
-            if (cx == null || cy == null) return;
-
-            const pileCX = pileSourcePosition.x + pileSourcePosition.width / 2;
-            const pileCY = pileSourcePosition.y + pileSourcePosition.height / 2;
-            const cardCX = cx + cw / 2;
-            const cardCY = cy + ch / 2;
-            const dx = pileCX - cardCX;
-            const dy = pileCY - cardCY;
-
-            // 1) 先设到堆位置（还不可见）
-            translateX.setValue(dx);
-            translateY.setValue(dy);
-            // 2) 立即显示（此时已在堆位置，不会跳帧）
-            opacity.setValue(1);
-
-            // 3) stagger 后 spring 到原位
-            const delay = (enterAnimIndex || 0) * 40;
-            setTimeout(() => {
-                Animated.parallel([
-                    Animated.spring(translateX, {
-                        toValue: 0, tension: 50, friction: 10,
-                        useNativeDriver: true,
-                    }),
-                    Animated.spring(translateY, {
-                        toValue: 0, tension: 50, friction: 10,
-                        useNativeDriver: true,
-                    }),
-                ]).start();
-            }, delay);
-        });
-    };
+    useEffect(() => {
+        if (!shouldAnimate) return;
+        const delay = (enterAnimIndex || 0) * 50;
+        const timer = setTimeout(() => {
+            Animated.timing(enterAnim, {
+                toValue: 1,
+                duration: 280,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }).start();
+        }, delay);
+        return () => clearTimeout(timer);
+    }, []);
 
     const animStyle = shouldAnimate ? {
-        opacity,
-        transform: [{ translateX }, { translateY }],
+        opacity: enterAnim,
+        transform: [{
+            translateY: enterAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [18, 0],
+            }),
+        }],
     } : {};
 
     // --- 堆点击时测量自身坐标 ---
@@ -108,7 +84,7 @@ function ThoughtCard({
             .reduce((acc, char) => acc + char.charCodeAt(0), 0);
 
         return (
-            <Animated.View ref={cardRef} onLayout={handleLayout} style={animStyle}>
+            <Animated.View ref={cardRef} style={animStyle}>
                 <TouchableOpacity
                     ref={pileCardRef}
                     key={item.id}
@@ -145,17 +121,8 @@ function ThoughtCard({
                             }
                             return;
                         }
-                        // pile: 测量自身位置 → 传给堆内页
-                        if (pileCardRef.current) {
-                            pileCardRef.current.measureInWindow((x, y, width, height) => {
-                                navigation.push('ThoughtPile', {
-                                    pile: item,
-                                    pilePosition: { x, y, width, height },
-                                });
-                            });
-                        } else {
-                            navigation.push('ThoughtPile', { pile: item });
-                        }
+                        // pile: 标准 iOS push + 内容交错淡入
+                        navigation.push('ThoughtPile', { pile: item });
                     }}
                     onLongPress={() => {
                         if (isSelectionMode) return;
@@ -201,18 +168,7 @@ function ThoughtCard({
                             borderColor: isBoard ? 'rgba(99,102,241,0.12)' : 'rgba(0,0,0,0.03)',
                         }]}
                     >
-                        {(() => {
-                            const imgs = item.images
-                                ? (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images); } catch { return []; } })() : item.images)
-                                : [];
-                            return imgs.length > 0 ? (
-                                <Image
-                                    source={{ uri: imgs[0] }}
-                                    style={styles.pileImage}
-                                    resizeMode="cover"
-                                />
-                            ) : null;
-                        })()}
+
                         <View style={styles.cardPad16}>
                             <View style={styles.pileTitleWrap}>
                                 <Text
@@ -257,7 +213,7 @@ function ThoughtCard({
     const metaTextColor = COLORS.secondaryText;
 
     return (
-        <Animated.View ref={cardRef} onLayout={handleLayout} style={animStyle}>
+        <Animated.View ref={cardRef} style={animStyle}>
             <Bounceable
                 key={item.id}
                 scaleTo={0.96}

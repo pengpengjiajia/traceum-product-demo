@@ -1,0 +1,160 @@
+---
+name: eng-thought-template
+description: 涉及 Markdown 编辑器内部渲染、@提及补全、工具栏、或编辑器状态机修改时必须参照
+---
+
+# 想法模板引擎 (Thought Template Engine)
+
+> **定位**：Obsidian 风格 Live Preview 编辑器 — 实时 Markdown 渲染 + @提及 + 键盘工具栏 + 编辑器状态机。
+>
+> **哲学锚点**：`product_philosophy.md` §2.5 第一层 — 「最细粒度的觉知单元。可迭代、可@关联、可转化（**种植**）」
+>
+> 源码位于 `engines/thought-template/`。上层页面（ThoughtsScreen/BioDetail）见 `mod-thought-editor`。
+
+## 子模块结构
+
+```text
+engines/thought-template/
+├── LiveMarkdownEditor.js   (413行) — Obsidian live preview 主组件
+├── AutocompleteInput.js    (406行) — @提及补全 TextInput
+├── MarkdownToolbar.js      (506行) — 键盘工具栏 + STT
+├── useBioEditor.js         (487行) — 编辑器状态机 hook
+└── index.js                — barrel export
+```
+
+## 组件 API
+
+### LiveMarkdownEditor
+
+```js
+const LiveMarkdownEditor = ({
+    value,                  // string — 当前文本（含 Markdown 语法）
+    onChangeText,           // (text) => void
+    onMentionStateChange,   // (mentionState) => void — @状态回调
+    onSelectionStateChange, // ({start,end}) => void — 光标位置
+    methodsRef,             // ref — 暴露 { selectNode, createNode, setSelection, focus }
+    onPreviewImage,         // (uri) => void — 点击内联图片
+    style, placeholder, placeholderTextColor, autoFocus,
+})
+```
+
+**双模渲染架构**：
+- **无图片** → 单个 `AutocompleteInput` + `styledChildren`（Obsidian 风格实时着色）
+- **有图片** → `splitContent()` 拆为 text/image 分段 → 多个 `AutocompleteInput` + `Image`
+
+**Markdown 实时着色**（`markdownToStyledChildren`）：
+- `# H1` → fontSize: 26, fontWeight: 800
+- `## H2` → fontSize: 22, fontWeight: 700
+- `### H3` → fontSize: 19, fontWeight: 600
+- `**bold**` → fontWeight: 700
+- `*italic*` → fontStyle: italic
+- `~~strike~~` → textDecorationLine: line-through
+- `@mention` → color: #007AFF
+- `> quote` → color: #6B7280, fontStyle: italic
+
+### AutocompleteInput
+
+```js
+const AutocompleteInput = ({
+    value, onChangeText,
+    onLinkCreated,          // (node) => void — 链接创建回调
+    onMentionStateChange,   // (mentionState) => void
+    onSelectionStateChange, // ({start,end}) => void
+    methodsRef,             // ref → { selectNode, createNode, setSelection, focus }
+    ignoreTitle,            // string — 避免链接自己
+    styledChildren,         // JSX — Obsidian 模式带样式子组件
+})
+```
+
+**TYPE_CONFIG — 7 种实体类型**：
+
+| key | icon | label | color |
+|-----|------|-------|-------|
+| thought | bulb-outline | 想法 | #FF9500 |
+| item | cube-outline | 实体 | #bdbdc1 |
+| goal | flag-outline | 长期目标 | #FF3B30 |
+| project | folder-outline | 项目 | #007AFF |
+| habit | flash-outline | 行动 | #34C759 |
+| stage | git-branch-outline | 阶段 | #8E8E93 |
+| category | albums-outline | 分类 | #AF52DE |
+
+**mentionState 协议**：
+```js
+{
+    showSuggestions: bool,    // 是否显示建议列表
+    query: string,            // 当前@后的搜索词
+    suggestions: [],          // 搜索结果
+    groupedSuggestions: {},   // 按 TYPE_CONFIG key 分组
+    activeLink: string|null,  // 光标在已有 @链接 内时的标题
+}
+```
+
+**Smart Backspace**：删除 `@链接` 时整体删除（检测到删除字符在 @...范围内 → 整段移除）。
+
+### MarkdownToolbar
+
+```js
+const MarkdownToolbar = ({
+    value, selection,       // 当前文本和光标
+    onChangeText,           // (text) => void
+    onSelectionUpdate,      // ({start,end}) => void
+    onUndo, onRedo,         // 撤销/重做回调
+    canUndo, canRedo,       // bool
+    onPickImage,            // (selection) => void — 插入图片
+})
+```
+
+**按钮分组**：
+```
+[撤销|重做] | [H B I S] | [• 1. ☐] | [❝ </> @ ─ 🖼️ 🎙]
+```
+
+**H 按钮**：点击 = `##`，长按 300ms = 弹出 H1/H2/H3 选择。
+
+**格式化三种模式**：
+- `wrap` — 用 syntax 包裹选区（`**text**`）或在光标处插入空对（`****`+光标居中）
+- `prefix` — 在行首插入/切换前缀（`## `, `- `, `1. `, `> `）
+- `insert` — 在光标处直接插入（`@`, `\n---\n`）
+
+**语音转文字（STT）**：
+- `expo-speech-recognition` 安全导入（未构建时降级）
+- 语言 `zh-CN`，实时识别 + 脉冲动画
+- 确认/取消按钮，确认后在快照光标位置插入
+
+### useBioEditor
+
+```js
+const editor = useBioEditor({
+    bioItem,       // 编辑的想法对象
+    onSave,        // 自定义保存回调（为空则默认 insert/update thought）
+    onDelete,      // 删除回调
+    linkedEntity,  // 关联实体（阶段想法用）
+    defaultTitle,  // 默认标题
+    defaultContent,// 默认内容
+    navigation,    // React Navigation
+})
+```
+
+**核心能力**：
+- **Auto-Save** — debounce 1.5s 自动保存（`saveNowRef` + Ref-Sync 模式）
+- **Undo/Redo** — 200 步栈，`isUndoRedoActionRef` 防止 undo 操作本身入栈
+- **列表自动续号** — 检测 `\n` 插入 → 匹配前行前缀 → 自动追加（包含 IME 中文输入保护）
+- **种植** — `plantAs(type)` 将想法种植为行动/项目/目标
+- **迭代** — 将当前版本归档到 `thought_logs`，编辑区清空
+- **MiniGraph** — `handleOpenMiniGraph()` → `getNodeWithConnections` → 子图谱
+
+## 约束
+
+1. **引擎层依赖** — 只 import `@shared/`，不 import `@features/`
+2. **Ref-Sync 铁律** — `saveNowRef`/`contentRef` 确保 cleanup/timer 中使用最新值
+3. **IME 保护** — 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发
+4. **mentionState 不可破** — 父组件通过 `onMentionStateChange` 获知状态，不能自行修改
+5. **methodsRef 暴露** — `{ selectNode, createNode, setSelection, focus }` 是唯一跨组件通信协议
+
+## 交叉引用
+
+| 场景 | 参照 Skill |
+|------|-----------|
+| 修改 BioDetail 页面 UI 布局 | `mod-thought-editor` |
+| 修改 @提及后的链接同步 | `eng-relationship-graph` |
+| 涉及 UI 颜色/字体 | `sys-ui-design` |
