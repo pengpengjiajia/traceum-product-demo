@@ -3,14 +3,13 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   StatusBar,
-  Image,
   Alert,
   Dimensions,
   Animated,
   InteractionManager,
 } from "react-native";
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -20,9 +19,6 @@ import useThoughtInput from '@shared/hooks/useThoughtInput';
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import {
   getDiaries,
-  deleteDiary,
-  insertThought,
-  updateThought,
   getAllNodes,
   insertPlan,
   checkInHabit,
@@ -47,11 +43,13 @@ import ScheduleView from "../components/ScheduleView";
 
 import { usePlanActions } from "@shared/hooks/usePlanActions";
 import usePlanCreator from "../hooks/usePlanCreator";
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 export default function ScheduleScreen({ navigation, route }) {
   const { theme } = useTheme();
   const { wallpaper, scheduleWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
+  const ac = useAdaptiveColors('schedule');
   const insets = useSafeAreaInsets();
 
   const [mainView, setMainView] = useState("dasein"); // kept for compatibility
@@ -472,36 +470,37 @@ export default function ScheduleScreen({ navigation, route }) {
 
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: ac.isDark ? '#1C1C1E' : (scheduleWallpaperUri ? '#F2F2F7' : wallpaper.colors[0]) }}>
       {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
       {scheduleWallpaperUri ? (
         <>
           <Image
-            source={{ uri: scheduleWallpaperUri }}
-            style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
+            source={scheduleWallpaperUri}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
           />
           <BlurView
             intensity={glassIntensity}
-            tint="light"
+            tint={ac.tint}
             style={StyleSheet.absoluteFill}
           />
         </>
       ) : (
         <>
           <LinearGradient
-            colors={wallpaper.colors}
+            colors={ac.isDark ? ['#1C1C1E', '#2C2C2E', '#1C1C1E'] : wallpaper.colors}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
           <BlurView
             intensity={glassIntensity}
-            tint="light"
+            tint={ac.tint}
             style={StyleSheet.absoluteFill}
           />
         </>
       )}
-      <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
+      <StatusBar barStyle={ac.bar} />
 
       {/* Background scale-down effect (iOS style) */}
       <Animated.View style={{
@@ -531,6 +530,7 @@ export default function ScheduleScreen({ navigation, route }) {
           onSwitchToAction={openActionOverlay}
           navigation={navigation}
           COLORS={COLORS}
+          isDarkBg={ac.isDark}
           graphData={graphData}
           onSearch={() => setSearchVisible(true)}
           onAdd={() => {

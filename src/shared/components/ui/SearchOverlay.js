@@ -21,7 +21,6 @@ import {
     TextInput,
     FlatList,
     Modal,
-    TouchableOpacity,
     StyleSheet,
     Keyboard,
     TouchableWithoutFeedback,
@@ -30,6 +29,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Bounceable from './Bounceable';
 
 const SearchOverlay = ({
     visible,
@@ -119,9 +119,9 @@ const SearchOverlay = ({
                             clearButtonMode="while-editing"
                         />
                     </View>
-                    <TouchableOpacity onPress={handleClose} style={styles.cancelBtn}>
+                    <Bounceable onPress={handleClose} style={styles.cancelBtn}>
                         <Text style={styles.cancelText}>取消</Text>
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
 
                 {/* 过滤标签条 */}
@@ -133,7 +133,7 @@ const SearchOverlay = ({
                         contentContainerStyle={{ gap: 8 }}
                     >
                         {filters.map((f) => (
-                            <TouchableOpacity
+                            <Bounceable
                                 key={f.value}
                                 onPress={() => handleFilterPress(f.value)}
                                 style={{
@@ -150,7 +150,7 @@ const SearchOverlay = ({
                                 }}>
                                     {f.label}
                                 </Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         ))}
                     </ScrollView>
                 )}

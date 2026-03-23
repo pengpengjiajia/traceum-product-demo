@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, Modal,  ScrollView, Dimensions, Alert, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
+import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 
 
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAllGoals, updateProjectStage, getOrCreateGoalBoard, getRootThought } from '@shared/database';
+import { getAllGoals, updateProjectStage, getOrCreateGoalBoard, getOrCreateProjectBoard, getRootThought, syncMentionLinks } from '@shared/database';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import HabitItem from '@shared/components/shared/HabitItem';
 import { getSoulAttribute } from '@shared/theme/constants';
-// CollapsibleTextEditor 已被统一想法模板替代
-// CalendarHeatmap removed — heatmap replaced by goal-scoped energy arc
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { width } = Dimensions.get('window');
 
@@ -38,6 +39,8 @@ const PlanDetailModal = ({
 }) => {
     // 导航 — 用于跳转到 BioDetailScreen
     const navigation = useNavigation();
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
 
     // Basic Plan State
     const [title, setTitle] = useState('');
@@ -107,6 +110,8 @@ const PlanDetailModal = ({
     const handleQuickSave = () => {
         if (isCreateMode || !onUpdate) return;
         onUpdate(plan.id, title, content, startDate, endDate, colorType);
+        // BUG #4 fix: 同步内容中的 @提及链接
+        syncMentionLinks(plan.id, plan.type || 'project', content || '');
     };
 
     const handleGoalSelect = () => {
@@ -144,6 +149,8 @@ const PlanDetailModal = ({
             onCreate && onCreate(title, content, startDate, endDate, colorType);
         } else {
             onUpdate(plan.id, title, content, startDate, endDate, colorType);
+            // BUG #4 fix: 同步内容中的 @提及链接
+            syncMentionLinks(plan.id, plan.type || 'project', content || '');
             setIsEditing(false);
         }
     };
@@ -159,6 +166,27 @@ const PlanDetailModal = ({
         setIsCalendarVisible(false);
     };
 
+
+    const handleOpenWhiteboard = useCallback(async () => {
+        let board, goalId;
+        if (plan.parent_id) {
+            goalId = plan.parent_id;
+            const goalTitle = currentGoal?.title || plan.title;
+            board = await getOrCreateGoalBoard(goalId, goalTitle);
+        } else {
+            board = await getOrCreateProjectBoard(plan.id, title);
+        }
+        if (board) {
+            onClose && onClose();
+            setTimeout(() => {
+                navigation.navigate({
+                    name: 'Whiteboard',
+                    params: { board, ...(goalId ? { goalId } : {}) },
+                    key: goalId ? `wb_goal_${board.id}` : `wb_proj_${board.id}`,
+                });
+            }, 350);
+        }
+    }, [plan, currentGoal, title, navigation, onClose]);
 
     if (!plan) return null;
     const isProject = plan.type === 'project';
@@ -181,32 +209,36 @@ const PlanDetailModal = ({
 
     return (
         <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
-            <View style={styles.container}>
+          <View style={{ flex: 1, backgroundColor: '#000' }}>
+            <View style={[styles.container, { backgroundColor: ac.pageBg }]}>
                 {/* Header */}
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                        <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        onPress={() => setShowColorPicker(true)}
-                        style={{
-                            flexDirection: 'row', alignItems: 'center',
-                            backgroundColor: getSoulAttribute(localColorType).color + '15',
-                            paddingHorizontal: 12, paddingVertical: 5,
-                            borderRadius: 20,
-                            borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
-                        }}
-                    >
-                        <Ionicons name="folder-open" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
-                            {getSoulAttribute(localColorType).label} · 项目
-                        </Text>
-                        <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={handleMoreOptions} style={styles.moreBtn}>
-                        <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
-                    </TouchableOpacity>
-                </View>
+                <PageSheetHeader
+                    onClose={onClose}
+                    backgroundColor={ac.pageBg}
+                    center={
+                        <Bounceable
+                            onPress={() => setShowColorPicker(true)}
+                            contentStyle={{
+                                flexDirection: 'row', alignItems: 'center',
+                                backgroundColor: getSoulAttribute(localColorType).color + '15',
+                                paddingHorizontal: 12, paddingVertical: 5,
+                                borderRadius: 20,
+                                borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
+                            }}
+                        >
+                            <Ionicons name="folder-open" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
+                                {getSoulAttribute(localColorType).label} · 项目
+                            </Text>
+                            <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
+                        </Bounceable>
+                    }
+                    right={
+                        <Bounceable onPress={handleMoreOptions} contentStyle={styles.moreBtn}>
+                            <Ionicons name="ellipsis-horizontal" size={24} color={ac.text2} />
+                        </Bounceable>
+                    }
+                />
 
                 <ScrollView
                     style={styles.content}
@@ -218,7 +250,7 @@ const PlanDetailModal = ({
                     {isEditing ? (
                         <TextInput
                             style={{
-                                fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                                fontSize: 24, fontWeight: '800', color: ac.text1,
                                 textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
                                 marginBottom: 12, padding: 0,
                             }}
@@ -227,7 +259,7 @@ const PlanDetailModal = ({
                         />
                     ) : (
                         <Text style={{
-                            fontSize: 24, fontWeight: '800', color: '#1C1C1E',
+                            fontSize: 24, fontWeight: '800', color: ac.text1,
                             textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
                             marginBottom: 12,
                         }}>
@@ -236,23 +268,23 @@ const PlanDetailModal = ({
                     )}
 
                     {/* Breadcrumb (关联目标) */}
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={handleGoalSelect}
                         style={{
                             flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
                             marginBottom: 16,
                         }}
                     >
-                        <Ionicons name="flag-outline" size={13} color={currentGoal ? "#999" : "#007AFF"} />
-                        <Text style={{ fontSize: 13, color: currentGoal ? '#999' : '#007AFF', marginLeft: 4 }} numberOfLines={1}>
+                        <Ionicons name="flag-outline" size={13} color={currentGoal ? ac.text3 : ac.tint} />
+                        <Text style={{ fontSize: 13, color: currentGoal ? ac.text3 : ac.tint, marginLeft: 4 }} numberOfLines={1}>
                             {currentGoal ? currentGoal.title : '关联长期目标 (独立项目)'}
                         </Text>
-                        <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 2 }} />
-                    </TouchableOpacity>
+                        <Ionicons name="chevron-forward" size={12} color={ac.text3} style={{ marginLeft: 2 }} />
+                    </Bounceable>
 
                     {/* 🌱 根（来自哪条想法） */}
                     {rootThought && (
-                        <TouchableOpacity
+                        <Bounceable
                             onPress={() => {
                                 onClose && onClose();
                                 setTimeout(() => {
@@ -262,90 +294,55 @@ const PlanDetailModal = ({
                             style={{
                                 flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
                                 marginBottom: 16, paddingHorizontal: 12, paddingVertical: 6,
-                                backgroundColor: '#F0FFF0', borderRadius: 12,
+                                backgroundColor: 'rgba(76,175,80,0.1)', borderRadius: 12,
                                 borderWidth: 1, borderColor: 'rgba(76,175,80,0.15)',
                             }}
                         >
                             <Text style={{ fontSize: 13, marginRight: 4 }}>🌱</Text>
                             <Text style={{ fontSize: 13, color: '#4CAF50', fontWeight: '600' }}>根</Text>
-                            <Text style={{ fontSize: 13, color: '#666', marginLeft: 4 }} numberOfLines={1}>
+                            <Text style={{ fontSize: 13, color: ac.text2, marginLeft: 4 }} numberOfLines={1}>
                                 {rootThought.title || '未命名想法'}
                             </Text>
-                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={{ marginLeft: 6 }} />
-                        </TouchableOpacity>
+                            <Ionicons name="chevron-forward" size={12} color={ac.text3} style={{ marginLeft: 6 }} />
+                        </Bounceable>
                     )}
 
                     {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
-                    <View style={styles.card}>
+                    <View style={[styles.card, { borderColor: ac.cardBorder }]}>
 
                         {/* ── 章节 1: 思考与规划 ── */}
-                        <TouchableOpacity
-                            onPress={() => {
-                                onClose && onClose();
-                                setTimeout(() => {
-                                    navigation.navigate('ThoughtPile', {
-                                        pile: { id: plan.id, title: title, type: 'pile' },
-                                    });
-                                }, 350);
-                            }}
+                        <Bounceable
+                            onPress={handleOpenWhiteboard}
                             style={styles.thoughtsContainer}
                         >
                             <View style={styles.thoughtsHeader}>
-                                <Ionicons name="sparkles" size={14} color="#3C3C43" style={{ marginRight: 6 }} />
-                                <Text style={styles.thoughtsTitle}>思考与规划</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={{ marginLeft: 'auto' }} />
+                                <Ionicons name={plan.parent_id ? "map-outline" : "sparkles"} size={14} color={plan.parent_id ? "#6366F1" : "#D97706"} style={{ marginRight: 6 }} />
+                                <Text style={[styles.thoughtsTitle, plan.parent_id && { color: '#6366F1' }]}>思考与规划</Text>
+                                <Ionicons name="chevron-forward" size={14} color={ac.text3} style={{ marginLeft: 'auto' }} />
                             </View>
-                            <Text style={styles.thoughtsContent} numberOfLines={2}>
-                                {'点击进入目标想法空间 →'}
+                            <Text style={[styles.thoughtsContent, plan.parent_id && { color: '#6366F1', opacity: 0.6 }]} numberOfLines={1}>
+                                {plan.parent_id
+                                    ? `进入「${currentGoal?.title || '目标'}」规划白板 →`
+                                    : '进入项目白板 →'}
                             </Text>
-                        </TouchableOpacity>
-
-                        {/* ── 规划空间（进入父目标白板） ── */}
-                        {plan.parent_id && (
-                            <>
-                                <View style={styles.divider} />
-                                <TouchableOpacity
-                                    onPress={async () => {
-                                        const goalId = plan.parent_id;
-                                        const goalTitle = currentGoal?.title || plan.title;
-                                        const board = await getOrCreateGoalBoard(goalId, goalTitle);
-                                        if (board) {
-                                            onClose && onClose();
-                                            setTimeout(() => {
-                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId }, key: `wb_goal_${board.id}` });
-                                            }, 350);
-                                        }
-                                    }}
-                                    style={styles.thoughtsContainer}
-                                >
-                                    <View style={styles.thoughtsHeader}>
-                                        <Ionicons name="map-outline" size={14} color="#6366F1" style={{ marginRight: 6 }} />
-                                        <Text style={[styles.thoughtsTitle, { color: '#6366F1' }]}>规划空间</Text>
-                                        <Ionicons name="chevron-forward" size={14} color="rgba(99,102,241,0.4)" style={{ marginLeft: 'auto' }} />
-                                    </View>
-                                    <Text style={[styles.thoughtsContent, { color: '#6366F1', opacity: 0.6 }]} numberOfLines={1}>
-                                        查看目标全景：阶段·项目·行动 →
-                                    </Text>
-                                </TouchableOpacity>
-                            </>
-                        )}
+                        </Bounceable>
 
                         <View style={styles.divider} />
 
                         {/* ── 章节 2: 计划周期 ── */}
                         <View style={styles.dateSection}>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <TouchableOpacity style={styles.iconBox} onPress={() => isEditing && openCalendar('start')}>
-                                    <Ionicons name="calendar-clear-outline" size={18} color="#555" />
-                                </TouchableOpacity>
+                                <Bounceable style={styles.iconBox} onPress={() => isEditing && openCalendar('start')}>
+                                    <Ionicons name="calendar-clear-outline" size={18} color={ac.text2} />
+                                </Bounceable>
                                 <View style={{ marginLeft: 10 }}>
-                                    <Text style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>计划周期</Text>
-                                    <Text style={styles.dateTextMain}>{dateRange}</Text>
+                                    <Text style={{ fontSize: 11, color: ac.text3, marginBottom: 2 }}>计划周期</Text>
+                                    <Text style={[styles.dateTextMain, { color: ac.text1 }]}>{dateRange}</Text>
                                 </View>
                             </View>
-                            <TouchableOpacity onPress={() => isEditing && openCalendar('end')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                <Ionicons name="chevron-forward" size={16} color="#CCC" />
-                            </TouchableOpacity>
+                            <Bounceable onPress={() => isEditing && openCalendar('end')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <Ionicons name="chevron-forward" size={16} color={ac.text3} />
+                            </Bounceable>
                         </View>
 
                         <View style={styles.divider} />
@@ -353,13 +350,13 @@ const PlanDetailModal = ({
                         {/* ── 章节 3: 当前进度 ── */}
                         <View style={styles.progressSection}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                                <Text style={{ fontSize: 13, color: '#999' }}>当前进度</Text>
-                                <Text style={{ fontSize: 18, fontWeight: '700', color: '#333' }}>{progressPercent}%</Text>
+                                <Text style={{ fontSize: 13, color: ac.text3 }}>当前进度</Text>
+                                <Text style={{ fontSize: 18, fontWeight: '700', color: ac.text1 }}>{progressPercent}%</Text>
                             </View>
                             <View style={styles.progressBarBg}>
                                 <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
                             </View>
-                            <Text style={{ fontSize: 11, color: '#CCC', marginTop: 8, textAlign: 'right' }}>
+                            <Text style={{ fontSize: 11, color: ac.text3, marginTop: 8, textAlign: 'right' }}>
                                 {checkedHabits}/{activeHabits} 个行动已完成
                             </Text>
                         </View>
@@ -368,11 +365,11 @@ const PlanDetailModal = ({
 
                         {/* ── 章节 4: 关联行动 ── */}
                         <View style={styles.planSectionHeader}>
-                            <Ionicons name="bicycle-outline" size={20} color="#333" />
+                            <Ionicons name="bicycle-outline" size={20} color={ac.text1} />
                             <Text style={styles.planSectionTitle}>关联行动 ({checkedHabits}/{activeHabits})</Text>
-                            <TouchableOpacity onPress={() => onAddHabit(plan.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                <Ionicons name="add" size={20} color="#B0B0B0" />
-                            </TouchableOpacity>
+                            <Bounceable onPress={() => onAddHabit(plan.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <Ionicons name="add" size={20} color={ac.text3} />
+                            </Bounceable>
                         </View>
 
                         {visibleHabits.length === 0 && archivedHabits.length === 0 ? (
@@ -394,27 +391,27 @@ const PlanDetailModal = ({
 
                         {/* History */}
                         {archivedHabits.length > 0 && (
-                            <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F2F2F7' }}>
-                                <TouchableOpacity
+                            <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: ac.cardBorder }}>
+                                <Bounceable
                                     style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}
                                     onPress={() => setIsHistoryVisible(!isHistoryVisible)}
                                 >
-                                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#8E8E93' }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '600', color: ac.text2 }}>
                                         已完结 ({archivedHabits.length})
                                     </Text>
-                                    <Ionicons name={isHistoryVisible ? "chevron-up" : "chevron-down"} size={16} color="#C7C7CC" />
-                                </TouchableOpacity>
+                                    <Ionicons name={isHistoryVisible ? "chevron-up" : "chevron-down"} size={16} color={ac.text3} />
+                                </Bounceable>
                                 {isHistoryVisible && archivedHabits.map(h => (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         key={h.id}
-                                        style={[styles.habitCard, { backgroundColor: '#F2F2F7', opacity: 0.8 }]}
+                                        style={[styles.habitCard, { backgroundColor: ac.divider, opacity: 0.8 }]}
                                         onPress={() => onHabitPress && onHabitPress(h)}
                                     >
-                                        <Ionicons name="checkmark-circle" size={24} color="#8E8E93" style={{ marginRight: 12 }} />
-                                        <Text style={[styles.habitTitle, { color: '#666', textDecorationLine: 'line-through' }]}>
+                                        <Ionicons name="checkmark-circle" size={24} color={ac.text2} style={{ marginRight: 12 }} />
+                                        <Text style={[styles.habitTitle, { color: ac.text2, textDecorationLine: 'line-through' }]}>
                                             {h.title}
                                         </Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 ))}
                             </View>
                         )}
@@ -476,56 +473,57 @@ const PlanDetailModal = ({
                     }}
                 />
             </View>
+          </View>
         </Modal>
     );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (ac) => StyleSheet.create({
     overlay: { flex: 1, justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+    container: { backgroundColor: ac.pageBg, borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
     content: { flex: 1, paddingHorizontal: 20 },
 
     // Premium Card
-    card: { backgroundColor: '#FFF', borderRadius: 16, padding: 20, marginBottom: 20, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    card: { backgroundColor: ac.cardBg, borderRadius: 16, padding: 20, marginBottom: 20, shadowColor: ac.shadow, shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
 
     breadcrumbRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, opacity: 0.8 },
-    breadcrumbText: { fontSize: 13, color: '#666', marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
+    breadcrumbText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
 
     titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-    projectTitle: { fontSize: 24, fontWeight: '700', color: '#1C1C1E', flex: 1, marginRight: 10, letterSpacing: -0.5 },
-    inputTitle: { fontSize: 24, fontWeight: '700', color: '#1C1C1E', flex: 1, borderBottomWidth: 1, borderBottomColor: '#CCC' },
+    projectTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.5 },
+    inputTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, borderBottomWidth: 1, borderBottomColor: ac.cardBorder },
 
     // Thoughts Section (inside card)
-    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 12, padding: 14 },
+    thoughtsContainer: { backgroundColor: ac.glassBg, borderRadius: 12, padding: 14 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     thoughtsTitle: { fontSize: 13, fontWeight: '700', color: '#D97706' },
-    thoughtsContent: { fontSize: 15, color: '#5D4037', lineHeight: 24, fontWeight: '400' },
+    thoughtsContent: { fontSize: 15, color: ac.text2, lineHeight: 24, fontWeight: '400' },
 
     // Date Section
     dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    iconBox: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#F5F5F7', alignItems: 'center', justifyContent: 'center' },
-    dateTextMain: { fontSize: 16, fontWeight: '600', color: '#1C1C1E', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: -0.5 },
+    iconBox: { width: 36, height: 36, borderRadius: 12, backgroundColor: ac.divider, alignItems: 'center', justifyContent: 'center' },
+    dateTextMain: { fontSize: 16, fontWeight: '600', color: ac.text1, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: -0.5 },
 
-    divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
+    divider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 16 },
 
     // Progress Section
     progressSection: {},
-    progressBarBg: { height: 8, backgroundColor: '#F2F2F7', borderRadius: 4, overflow: 'hidden' },
-    progressBarFill: { height: '100%', backgroundColor: '#333', borderRadius: 4 },
+    progressBarBg: { height: 8, backgroundColor: ac.divider, borderRadius: 4, overflow: 'hidden' },
+    progressBarFill: { height: '100%', backgroundColor: ac.text1, borderRadius: 4 },
 
-    sectionLabel: { fontSize: 13, color: '#999', fontWeight: '600', marginBottom: 8 },
+    sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: '600', marginBottom: 8 },
     planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: '#1C1C1E', marginLeft: 8 },
+    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: ac.text1, marginLeft: 8 },
 
-    habitCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9F9F9', borderRadius: 16, padding: 12, marginBottom: 10 },
-    habitTitle: { fontSize: 16, fontWeight: '600', color: '#1C1C1E' },
+    habitCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 16, padding: 12, marginBottom: 10 },
+    habitTitle: { fontSize: 16, fontWeight: '600', color: ac.text1 },
 
     emptyState: { alignItems: 'center', padding: 20 },
-    emptyText: { fontSize: 15, fontWeight: '600', color: '#999', marginBottom: 4 },
-    emptySubText: { fontSize: 13, color: '#C7C7CC' },
+    emptyText: { fontSize: 15, fontWeight: '600', color: ac.text3, marginBottom: 4 },
+    emptySubText: { fontSize: 13, color: ac.text3 },
 });
 
 export default React.memo(PlanDetailModal);

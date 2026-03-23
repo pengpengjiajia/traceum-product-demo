@@ -15,9 +15,10 @@ import React, {
     useState, useEffect, useRef, useCallback, useMemo,
     forwardRef, useImperativeHandle,
 } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { saveDiaryToThoughtsPile } from '@shared/database';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const DiarySheetContent = forwardRef(({
     todayDiary, selectedDate, dateHeader, onSaved, onClose,
@@ -104,12 +105,12 @@ const DiarySheetContent = forwardRef(({
             {/* Header */}
             <View style={s.header}>
                 <Text style={s.headerTitle}>{diaryTitle}</Text>
-                <TouchableOpacity
+                <Bounceable
                     onPress={handleDone}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <Ionicons name="checkmark-circle" size={28} color="#007AFF" />
-                </TouchableOpacity>
+                </Bounceable>
             </View>
 
             {/* 编辑器 */}
@@ -130,7 +131,7 @@ const DiarySheetContent = forwardRef(({
 });
 
 DiarySheetContent.displayName = 'DiarySheetContent';
-export default DiarySheetContent;
+export default React.memo(DiarySheetContent);
 
 const s = StyleSheet.create({
     container: {

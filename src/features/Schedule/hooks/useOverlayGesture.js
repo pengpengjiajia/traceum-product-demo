@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 const GRAPH_THRESHOLD = 120;     // ⚠️ 勿改
 const SETTINGS_THRESHOLD = 120;  // ⚠️ 勿改
 
-export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, onScrollLock }) {
+export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, onScrollLock, navigation }) {
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
     // ★ 包装 onScrollLock：同时同步 ref 供 pullDownPan 捕获检查
@@ -70,8 +70,9 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         }).start(() => { lastDirection.current = 'none'; });
     }, [graphSpringAnim, graphTrackAnim, tabBarVis]);
 
-    // ── 图谱节点点击 ──
+    // ── 图谱节点点击 → 跳转对应详情页 ──
     const handleGraphNodePress = useCallback((node) => {
+        // 先关闭图谱
         setGraphOpen(false);
         tabBarVis?.show();
         graphTrackAnim.setValue(0);
@@ -79,11 +80,31 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         Animated.spring(graphSpringAnim, {
             toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
         }).start(() => { lastDirection.current = 'none'; });
-        if (node.type === 'habit' || node.type === 'goal' || node.type === 'project') {
-            const plan = plans.find(p => String(p.id) === String(node.id));
+
+        const nodeType = node.type;
+        const nodeId = String(node.id);
+
+        if (nodeType === 'thought' || nodeType === 'diary') {
+            // 想法/日记 → BioDetail
+            navigation?.navigate('BioDetail', {
+                bioItem: { id: nodeId, title: node.title, type: nodeType },
+                onSave: null,
+                onDelete: null,
+            });
+        } else if (nodeType === 'item') {
+            // 实体 → AddItem
+            navigation?.navigate('AddItem', { itemId: Number(nodeId) });
+        } else if (nodeType === 'habit' || nodeType === 'goal' || nodeType === 'project') {
+            // 规划 → PlanDetail
+            const plan = plans.find(p => String(p.id) === nodeId);
             if (plan) onOpenPlanDetail?.(plan, plan.type);
+        } else if (nodeType === 'stage') {
+            // 阶段 → 找到父级目标，打开对应 PlanDetail
+            const parentPlan = plans.find(p => String(p.id) === String(node.parent_id));
+            if (parentPlan) onOpenPlanDetail?.(parentPlan, parentPlan.type);
         }
-    }, [graphSpringAnim, graphTrackAnim, plans, onOpenPlanDetail, tabBarVis]);
+        // category 暂不跳转
+    }, [graphSpringAnim, graphTrackAnim, plans, onOpenPlanDetail, tabBarVis, navigation]);
 
     // ── 关闭设置 ──
     const handleCloseSettings = useCallback(() => {

@@ -2,9 +2,10 @@
 
 > ⚠️ 以下交互行为已经过反复调试和用户验证。修改前必须完整阅读。
 
-## 1. 关系图谱下拉（DaseinView.js）
+## 1. 关系图谱下拉（useOverlayGesture.js）
 - 阈值 120px，跟手 1:1，spring 14/2 打开，spring 20/0 弹回
 - 关键：`handleScroll` / `handleScrollEndDrag` / `graphPeekAnim` / `graphAnimating`
+- 节点点击导航：`handleGraphNodePress` → type-based 路由（thought→BioDetail, item→AddItem, plan→PlanDetail）
 
 ## 2. 最近实体面板下拉（HomeScreen.js）
 - 阈值 100px，速度阈值 1.5，防误触 `scrollDragStartY ≤ 10`

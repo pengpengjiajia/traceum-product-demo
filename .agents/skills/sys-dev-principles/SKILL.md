@@ -27,16 +27,6 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 
 > 文件红线（>1000行拆分）、命名规范 → 查 `resources/performance.md`
 
-## 深入资源（按需加载）
-
-| 关键词 | 资源文件 |
-|--------|---------|
-| 修改范围、非回归、操作逻辑、shared层 | `resources/scope-guard.md` |
-| 性能、useCallback、文件行数、命名 | `resources/performance.md` |
-| Ref-Sync、Ref-Bridge、委托保存 | `resources/patterns.md` |
-| 数据库、DELETE、级联、迁移 | `resources/database.md` |
-| 跨平台、iOS-only、Android | `resources/cross-platform.md` |
-
 ## 反模式（绝对禁止）
 
 | 等级 | 反模式 |
@@ -49,7 +39,17 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | 🟢 | God File > 1000 行 |
 | 🟢 | 内联 style/闭包传给 memo 子组件 |
 
-## 修改后验证
+## 深入资源（按需加载）
+
+| 关键词 | 资源文件 |
+|--------|---------|
+| 修改范围、非回归、操作逻辑、shared层 | `resources/scope-guard.md` |
+| 性能、useCallback、文件行数、命名 | `resources/performance.md` |
+| Ref-Sync、Ref-Bridge、委托保存 | `resources/patterns.md` |
+| 数据库、DELETE、级联、迁移 | `resources/database.md` |
+| 跨平台、iOS-only、Android | `resources/cross-platform.md` |
+
+## 核查清单
 
 - [ ] 🔴 编译通过
 - [ ] 🟡 相关功能手动测试

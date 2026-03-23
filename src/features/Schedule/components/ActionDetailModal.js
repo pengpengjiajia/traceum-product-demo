@@ -1,5 +1,8 @@
-import React from 'react';
-import { View, Text, Modal, TouchableOpacity, ScrollView, Alert, Image, TextInput, Platform, ActionSheetIOS } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, Modal,  ScrollView, Alert, TextInput, Platform, ActionSheetIOS, Switch, LayoutAnimation, UIManager } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
+import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
+import { Image } from 'expo-image';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
@@ -9,8 +12,9 @@ import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
 import { getSoulAttribute } from '@shared/theme/constants';
 import ContextPicker from '@shared/components/shared/ContextPicker';
 import { updatePlanFrequency, updatePlanUnit, updateHabitItemUnit, updatePlanSchedule, updatePlanParent, updatePlanLocation } from '@shared/database';
-import styles from './ActionDetailModal.styles';
+import { getStyles } from './ActionDetailModal.styles';
 import useActionDetail from '../hooks/useActionDetail';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const ActionDetailModal = ({
     visible,
@@ -69,6 +73,8 @@ const ActionDetailModal = ({
         farewellText, setFarewellText,
         localHabit, setLocalHabit,
         localParent, setLocalParent,
+        timeEnabled, setTimeEnabled,
+        freqEnabled, setFreqEnabled,
         // Computed
         logs, displayParent, soul, themeColor, streak, isCheckedToday,
         dailyDuration, totalCount, completionRate, totalHours,
@@ -84,44 +90,48 @@ const ActionDetailModal = ({
         isCreateMode, onCreate, initialTime,
     });
 
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
+
     if (!visible) return null;
     if (!isCreateMode && !habit) return null;
 
     return (
         <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
-            <View style={styles.container}>
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                        <Ionicons name="chevron-down" size={28} color="#C7C7CC" />
-                    </TouchableOpacity>
-                    {/* Badge in Header */}
-                    {(() => {
-                        const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
-                        const attr = getSoulAttribute(currentColor);
-                        return (
-                            <TouchableOpacity
-                                onPress={() => setShowColorPicker(true)}
-                                style={[styles.badgeBtn, { backgroundColor: attr.color + '15', borderColor: attr.color + '30' }]}
-                            >
-                                <Ionicons name="flash" size={10} color={attr.color} style={styles.badgeIcon} />
-                                <Text style={[styles.badgeText, { color: attr.color }]}>
-                                    {attr.label} · 行动
-                                </Text>
-                                <Ionicons name="chevron-down" size={12} color={attr.color} style={styles.badgeChevron} />
-                            </TouchableOpacity>
-                        );
-                    })()}
-                    {!isCreateMode && (
-                        <TouchableOpacity onPress={handleMoreOptions} style={styles.moreBtn}>
-                            <Ionicons name="ellipsis-horizontal" size={24} color="#333" />
-                        </TouchableOpacity>
-                    )}
-                    {isCreateMode && (
-                        <TouchableOpacity onPress={handleCreateHabit} style={styles.createHeaderBtn}>
-                            <Text style={styles.createHeaderBtnText}>保存</Text>
-                        </TouchableOpacity>
-                    )}
-                </View>
+            <View style={[styles.container, { backgroundColor: ac.modalBg }]}>
+                <PageSheetHeader
+                    onClose={onClose}
+                    backgroundColor={ac.modalBg}
+                    center={
+                        (() => {
+                            const currentColor = localHabit?.color_type || habit?.color_type || 'pure';
+                            const attr = getSoulAttribute(currentColor);
+                            return (
+                                <Bounceable
+                                    onPress={() => setShowColorPicker(true)}
+                                    contentStyle={[styles.badgeBtn, { backgroundColor: attr.color + '15', borderColor: attr.color + '30' }]}
+                                >
+                                    <Ionicons name="flash" size={10} color={attr.color} style={styles.badgeIcon} />
+                                    <Text style={[styles.badgeText, { color: attr.color }]}>
+                                        {attr.label} · 行动
+                                    </Text>
+                                    <Ionicons name="chevron-down" size={12} color={attr.color} style={styles.badgeChevron} />
+                                </Bounceable>
+                            );
+                        })()
+                    }
+                    right={
+                        !isCreateMode ? (
+                            <Bounceable onPress={handleMoreOptions} contentStyle={styles.moreBtn}>
+                                <Ionicons name="ellipsis-horizontal" size={24} color={ac.text2} />
+                            </Bounceable>
+                        ) : (
+                            <Bounceable onPress={handleCreateHabit} contentStyle={styles.createHeaderBtn}>
+                                <Text style={styles.createHeaderBtnText}>保存</Text>
+                            </Bounceable>
+                        )
+                    }
+                />
 
                 <ScrollView
                     style={styles.content}
@@ -129,7 +139,7 @@ const ActionDetailModal = ({
                 >
 
                     {/* ── 一卡到底 ── */}
-                    <View style={[styles.card, { marginTop: 10 }]}>
+                    <View style={[styles.card, { marginTop: 10, backgroundColor: ac.modalBg, borderColor: ac.isDark ? ac.cardBorder : 'rgba(0,0,0,0.04)' }]}>
 
                         {/* Title */}
                         {isEditingTitle || isCreateMode ? (
@@ -145,24 +155,24 @@ const ActionDetailModal = ({
                                 placeholderTextColor="#C7C7CC"
                             />
                         ) : (
-                            <TouchableOpacity onPress={() => setIsEditingTitle(true)}>
+                            <Bounceable onPress={() => setIsEditingTitle(true)}>
                                 <Text style={styles.titleText}>
                                     {localHabit?.title || titleInput}
                                 </Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         )}
 
                         {/* Breadcrumb (关联项目) */}
-                        <TouchableOpacity
+                        <Bounceable
                             onPress={() => { setPickerMode('context'); setShowContextPicker(true); }}
                             style={styles.breadcrumbRow}
                         >
-                            <Ionicons name="flag-outline" size={13} color={displayParent ? "#999" : "#007AFF"} />
-                            <Text style={[styles.breadcrumbLabel, { color: displayParent ? '#999' : '#007AFF' }]} numberOfLines={1}>
+                            <Ionicons name="flag-outline" size={13} color={displayParent ? ac.text3 : ac.tint} />
+                            <Text style={[styles.breadcrumbLabel, { color: displayParent ? ac.text3 : ac.tint }]} numberOfLines={1}>
                                 {displayParent ? displayParent.title : '关联个人项目'}
                             </Text>
-                            <Ionicons name="chevron-forward" size={12} color="#CCC" style={styles.breadcrumbChevron} />
-                        </TouchableOpacity>
+                            <Ionicons name="chevron-forward" size={12} color={ac.text3} style={styles.breadcrumbChevron} />
+                        </Bounceable>
 
                         {/* 根源路径：🎯 愿景 → 📂 项目 → 行动 */}
                         {!isCreateMode && habit?._visionTitle && (
@@ -179,11 +189,11 @@ const ActionDetailModal = ({
                         {/* ── 时间安排（融合：日期 + 时间 + 频率 + 地点） ── */}
                         <View style={styles.detailBlock}>
                             {/* 日期 */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={styles.detailRow}
                                 onPress={() => setShowDateSection(!showDateSection)}
                             >
-                                <Ionicons name="calendar-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                <Ionicons name="calendar-outline" size={18} color={ac.text3} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>日期</Text>
                                 <Text style={styles.detailValue}>
                                     {(() => {
@@ -194,13 +204,13 @@ const ActionDetailModal = ({
                                         return `${startD} - ${endD}`;
                                     })()}
                                 </Text>
-                                <Ionicons name={showDateSection ? "chevron-up" : "chevron-forward"} size={14} color={showDateSection ? '#007AFF' : '#C7C7CC'} style={styles.detailChevron} />
-                            </TouchableOpacity>
+                                <Ionicons name={showDateSection ? "chevron-up" : "chevron-forward"} size={14} color={showDateSection ? ac.tint : ac.text3} style={styles.detailChevron} />
+                            </Bounceable>
 
                             {/* 展开的日期设置 */}
                             {showDateSection && (
                                 <View style={styles.dateSubSection}>
-                                    <TouchableOpacity
+                                    <Bounceable
                                         style={styles.dateSubRow}
                                         onPress={() => setShowStartDatePicker(true)}
                                     >
@@ -208,8 +218,8 @@ const ActionDetailModal = ({
                                         <Text style={styles.dateSubValue}>
                                             {isCreateMode ? createStartDate : (localHabit?.start_date || habit?.start_date || '未设置')}
                                         </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
+                                    </Bounceable>
+                                    <Bounceable
                                         style={styles.dateSubRow}
                                         onPress={() => setShowEndDatePicker(true)}
                                     >
@@ -217,36 +227,84 @@ const ActionDetailModal = ({
                                         <Text style={styles.dateSubValue}>
                                             {(isCreateMode ? createEndDate : (localHabit?.end_date || habit?.end_date)) || '长期'}
                                         </Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 </View>
                             )}
 
-                            {/* 每日时间 */}
-                            <TouchableOpacity
-                                style={styles.detailRow}
-                                onPress={() => openTimePicker('start')}
-                            >
-                                <Ionicons name="time-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                        {/* 每日时间——带开关 */}
+                            <View style={styles.detailRow}>
+                                <Ionicons name="time-outline" size={18} color={ac.text2} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>时间</Text>
-                                <Text style={styles.detailValue}>
-                                    {(isCreateMode ? tempStartHour : habit?.start_time) ? `${isCreateMode ? (tempStartHour + ':' + tempStartMinute) : habit?.start_time} - ${isCreateMode ? (tempEndHour + ':' + tempEndMinute) : habit?.end_time}` : '全天'}
-                                </Text>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
-                            </TouchableOpacity>
+                                <View style={{ flex: 1 }} />
+                                {timeEnabled && (
+                                    <Bounceable onPress={() => openTimePicker('start')} style={{ marginRight: 8 }}>
+                                        <Text style={[styles.detailValue, { color: ac.tint }]}>
+                                            {(isCreateMode ? tempStartHour : habit?.start_time) ? `${isCreateMode ? (tempStartHour + ':' + tempStartMinute) : habit?.start_time} - ${isCreateMode ? (tempEndHour + ':' + tempEndMinute) : habit?.end_time}` : '设定时间'}
+                                        </Text>
+                                    </Bounceable>
+                                )}
+                                {!timeEnabled && (
+                                    <Text style={[styles.detailValue, { color: ac.text3, marginRight: 8 }]}>未设定</Text>
+                                )}
+                                <Switch
+                                    value={timeEnabled}
+                                    onValueChange={async (val) => {
+                                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                        setTimeEnabled(val);
+                                        if (!val && !isCreateMode && habit?.id) {
+                                            await updatePlanSchedule(habit.id, { start_time: null, end_time: null });
+                                            setLocalHabit(prev => ({ ...prev, start_time: null, end_time: null }));
+                                            onUpdate && onUpdate();
+                                        }
+                                    }}
+                                    trackColor={{ false: ac.divider, true: '#34C759' }}
+                                    thumbColor="#FFF"
+                                    style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
+                                />
+                            </View>
 
-                            {/* 打卡频率 */}
-                            <TouchableOpacity
-                                style={styles.detailRow}
-                                onPress={() => setIsEditingFreq(!isEditingFreq)}
-                            >
-                                <Ionicons name="repeat-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                            {/* 打卡频率——带开关 */}
+                            <View style={styles.detailRow}>
+                                <Ionicons name="repeat-outline" size={18} color={ac.text2} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>频率</Text>
-                                <Text style={styles.detailValue}>{getDetailedFreqText()}</Text>
-                                {isEditingFreq ? <Ionicons name="chevron-up" size={14} color="#007AFF" style={styles.detailChevron} /> : <Ionicons name="chevron-down" size={14} color="#C7C7CC" style={styles.detailChevron} />}
-                            </TouchableOpacity>
+                                <View style={{ flex: 1 }} />
+                                {freqEnabled && (
+                                    <Bounceable onPress={() => setIsEditingFreq(!isEditingFreq)} style={{ marginRight: 8 }}>
+                                        <Text style={[styles.detailValue, { color: ac.tint }]}>{getDetailedFreqText()}</Text>
+                                    </Bounceable>
+                                )}
+                                {!freqEnabled && (
+                                    <Text style={[styles.detailValue, { color: ac.text3, marginRight: 8 }]}>未设定</Text>
+                                )}
+                                <Switch
+                                    value={freqEnabled}
+                                    onValueChange={async (val) => {
+                                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                        setFreqEnabled(val);
+                                        if (val) {
+                                            setTempFreqType('daily');
+                                            setIsEditingFreq(true);
+                                            if (!isCreateMode && habit?.id) {
+                                                await updatePlanFrequency(habit.id, 'daily', '');
+                                            }
+                                        } else {
+                                            setTempFreqType('none');
+                                            setTempFreqValue('');
+                                            setIsEditingFreq(false);
+                                            if (!isCreateMode && habit?.id) {
+                                                await updatePlanFrequency(habit.id, 'none', '');
+                                                onUpdate && onUpdate();
+                                            }
+                                        }
+                                    }}
+                                    trackColor={{ false: ac.divider, true: '#34C759' }}
+                                    thumbColor="#FFF"
+                                    style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
+                                />
+                            </View>
 
                             {/* 地点 */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={styles.detailRowNoBorder}
                                 onPress={() => {
                                     if (Platform.OS === 'ios') {
@@ -276,15 +334,15 @@ const ActionDetailModal = ({
                                     }
                                 }}
                             >
-                                <Ionicons name="location-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                <Ionicons name="location-outline" size={18} color={ac.text3} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>地点</Text>
                                 <Text style={styles.detailValue}>{locationText || '未设置'}</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
-                            </TouchableOpacity>
+                                <Ionicons name="chevron-forward" size={14} color={ac.text3} style={styles.detailChevron} />
+                            </Bounceable>
                         </View>
 
-                        {/* Freq Edit UI (Conditional) */}
-                        {isEditingFreq && (
+                        {/* Freq Edit UI (Conditional — 只在开关开启时显示) */}
+                        {freqEnabled && isEditingFreq && (
                             <View style={styles.freqEditContainer}>
                                 {/* 频率类型选择器 */}
                                 <View style={styles.freqTypeSegment}>
@@ -294,7 +352,7 @@ const ActionDetailModal = ({
                                         { label: '每周', value: 'weekly' },
                                         { label: '间隔', value: 'interval' }
                                     ].map((opt) => (
-                                        <TouchableOpacity
+                                        <Bounceable
                                             key={opt.value}
                                             style={[styles.freqTypeBtn, tempFreqType === opt.value && styles.freqTypeBtnActive]}
                                             onPress={() => {
@@ -308,7 +366,7 @@ const ActionDetailModal = ({
                                             }}
                                         >
                                             <Text style={[styles.freqTypeText, tempFreqType === opt.value && styles.freqTypeTextActive]}>{opt.label}</Text>
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     ))}
                                 </View>
 
@@ -328,7 +386,7 @@ const ActionDetailModal = ({
                                             ].map((day) => {
                                                 const selected = tempFreqValue.split(',').filter(Boolean).includes(day.value);
                                                 return (
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         key={day.value}
                                                         style={[styles.weekBtn, selected && styles.weekBtnActive]}
                                                         onPress={() => {
@@ -349,7 +407,7 @@ const ActionDetailModal = ({
                                                         }}
                                                     >
                                                         <Text style={[styles.weekBtnText, selected && styles.weekBtnTextActive]}>{day.label}</Text>
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 );
                                             })}
                                         </View>
@@ -359,7 +417,7 @@ const ActionDetailModal = ({
                                 {/* 间隔：天数输入 */}
                                 {tempFreqType === 'interval' && (
                                     <View style={styles.intervalRow}>
-                                        <Text style={styles.intervalText}>每</Text>
+                                        <Text style={[styles.intervalText, { color: ac.text1, fontWeight: '600' }]}>每</Text>
                                         <TextInput
                                             style={styles.intervalInput}
                                             value={tempFreqValue}
@@ -376,10 +434,10 @@ const ActionDetailModal = ({
                                             }}
                                             keyboardType="number-pad"
                                             placeholder="2"
-                                            placeholderTextColor="#CCC"
+                                            placeholderTextColor={ac.text3}
                                             maxLength={3}
                                         />
-                                        <Text style={styles.intervalText}>天一次</Text>
+                                        <Text style={[styles.intervalText, { color: ac.text1, fontWeight: '600' }]}>天一次</Text>
                                     </View>
                                 )}
                             </View>
@@ -389,7 +447,7 @@ const ActionDetailModal = ({
                         {/* ── 行动属性（融合：单位 + 次数 + 地点） ── */}
                         <View style={styles.detailBlock}>
                             {/* 打卡单位 */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={styles.detailRow}
                                 onPress={() => {
                                     if (Platform.OS === 'ios') {
@@ -429,15 +487,15 @@ const ActionDetailModal = ({
                                     }
                                 }}
                             >
-                                <Ionicons name="speedometer-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                <Ionicons name="speedometer-outline" size={18} color={ac.text3} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>单位</Text>
                                 <Text style={styles.detailValue}>{tempUnit || '无 (仅打卡)'}</Text>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" style={styles.detailChevron} />
-                            </TouchableOpacity>
+                                <Ionicons name="chevron-forward" size={14} color={ac.text3} style={styles.detailChevron} />
+                            </Bounceable>
 
                             {/* 预计完成次数 */}
                             <View style={styles.detailRow}>
-                                <Ionicons name="flag" size={16} color="#3C3C43" style={styles.detailIcon} />
+                                <Ionicons name="flag" size={16} color={ac.text2} style={styles.detailIcon} />
                                 <Text style={styles.detailLabel}>次数</Text>
                                 <Text style={styles.detailValueGreen}>{calculateTotalTimes()} 次</Text>
                             </View>
@@ -445,7 +503,7 @@ const ActionDetailModal = ({
                             {/* 累计投入（有值才显示） */}
                             {!isCreateMode && totalHours > 0 && (
                                 <View style={styles.detailRow}>
-                                    <Ionicons name="time-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                    <Ionicons name="time-outline" size={18} color={ac.text3} style={styles.detailIcon} />
                                     <Text style={styles.detailLabel}>累计投入</Text>
                                     <Text style={styles.detailValueGreen}>{totalHours}h</Text>
                                 </View>
@@ -454,7 +512,7 @@ const ActionDetailModal = ({
                             {/* 连续天数（有值才显示） */}
                             {!isCreateMode && streak > 0 && (
                                 <View style={styles.detailRow}>
-                                    <Ionicons name="flame-outline" size={18} color="#3C3C43" style={styles.detailIcon} />
+                                    <Ionicons name="flame-outline" size={18} color={ac.text2} style={styles.detailIcon} />
                                     <Text style={styles.detailLabel}>连续</Text>
                                     <Text style={styles.detailValueGreen}>{streak} 天</Text>
                                 </View>
@@ -466,15 +524,15 @@ const ActionDetailModal = ({
                         <View style={styles.linkedSectionContainer}>
                             <View style={styles.linkedSectionHeader}>
                                 <View style={styles.linkedSectionTitleRow}>
-                                    <Ionicons name="cube" size={18} color="#3C3C43" style={styles.badgeIcon} />
+                                    <Ionicons name="cube" size={18} color={ac.text3} style={styles.badgeIcon} />
                                     <Text style={styles.cardHeaderTitle}>关联实体</Text>
                                 </View>
-                                <TouchableOpacity onPress={() => {
+                                <Bounceable onPress={() => {
                                     setPickerMode('item');
                                     setShowContextPicker(true);
                                 }}>
-                                    <Ionicons name="add-circle" size={24} color="#E0E0E0" />
-                                </TouchableOpacity>
+                                    <Ionicons name="add-circle" size={24} color={ac.text3} />
+                                </Bounceable>
                             </View>
 
                             <View>
@@ -486,15 +544,15 @@ const ActionDetailModal = ({
                                             <View style={styles.linkedItemRow}>
                                                 <View style={styles.linkedItemIcon}>
                                                     {item.image ? (
-                                                        <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
+                                                        <Image source={item.image} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                                                     ) : (
-                                                        <Ionicons name="image-outline" size={20} color="#CCC" />
+                                                        <Ionicons name="image-outline" size={20} color={ac.text3} />
                                                     )}
                                                 </View>
                                                 <View style={styles.linkedItemBody}>
                                                     <Text style={styles.linkedItemTitle}>{item.title}</Text>
                                                     {/* 显示当前单位 */}
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         onPress={() => {
                                                             if (isCreateMode) return;
                                                             setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
@@ -503,20 +561,20 @@ const ActionDetailModal = ({
                                                         <Text style={styles.linkedItemSubtitle}>
                                                             📏 单位: {item.link_unit || '次'}
                                                         </Text>
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 </View>
-                                                <TouchableOpacity onPress={() => {
+                                                <Bounceable onPress={() => {
                                                     // Remove logic
                                                 }}>
-                                                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                                                </TouchableOpacity>
+                                                    <Ionicons name="chevron-forward" size={16} color={ac.text3} />
+                                                </Bounceable>
                                             </View>
 
                                             {/* 单位选择器 */}
                                             {showUnitPicker === item.id && !isCreateMode && (
                                                 <View style={styles.unitPickerRow}>
                                                     {['次', 'km', 'h', 'min', '页', '千米'].map(u => (
-                                                        <TouchableOpacity
+                                                        <Bounceable
                                                             key={u}
                                                             style={[
                                                                 styles.unitBtn,
@@ -533,10 +591,10 @@ const ActionDetailModal = ({
                                                                 styles.unitBtnText,
                                                                 item.link_unit === u && styles.unitBtnTextActive
                                                             ]}>{u}</Text>
-                                                        </TouchableOpacity>
+                                                        </Bounceable>
                                                     ))}
                                                     {/* 自定义单位 */}
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         style={styles.unitBtnCustom}
                                                         onPress={() => {
                                                             Alert.prompt('自定义单位', '请输入单位名称', [
@@ -554,7 +612,7 @@ const ActionDetailModal = ({
                                                         }}
                                                     >
                                                         <Text style={styles.unitBtnCustomText}>+ 自定义</Text>
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 </View>
                                             )}
                                         </View>
@@ -619,15 +677,15 @@ const ActionDetailModal = ({
                 {/* Time Picker Modal */}
                 < Modal visible={showTimePicker} transparent animationType="fade" >
                     <View style={styles.pickerOverlay}>
-                        <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowTimePicker(false)} />
+                        <Bounceable style={{ flex: 1 }} onPress={() => setShowTimePicker(false)} />
                         <View style={styles.pickerContainer}>
                             <View style={styles.pickerHeader}>
                                 <Text style={styles.pickerTitle}>
                                     {timeTarget === 'start' ? '开始时间' : '结束时间'}
                                 </Text>
-                                <TouchableOpacity onPress={handleSaveTime}>
+                                <Bounceable onPress={handleSaveTime}>
                                     <Text style={styles.pickerDone}>完成</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                             <View style={styles.wheelRow}>
                                 <WheelPicker
@@ -645,12 +703,12 @@ const ActionDetailModal = ({
                                 />
                             </View>
                             <View style={styles.timePickerTabs}>
-                                <TouchableOpacity onPress={() => setTimeTarget('start')} style={[styles.timePickerTab, { opacity: timeTarget === 'start' ? 1 : 0.5 }]}>
+                                <Bounceable onPress={() => setTimeTarget('start')} style={[styles.timePickerTab, { opacity: timeTarget === 'start' ? 1 : 0.5 }]}>
                                     <Text style={styles.timePickerTabText}>设置开始</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity onPress={() => setTimeTarget('end')} style={[styles.timePickerTab, { opacity: timeTarget === 'end' ? 1 : 0.5 }]}>
+                                </Bounceable>
+                                <Bounceable onPress={() => setTimeTarget('end')} style={[styles.timePickerTab, { opacity: timeTarget === 'end' ? 1 : 0.5 }]}>
                                     <Text style={styles.timePickerTabText}>设置结束</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                         </View>
                     </View>

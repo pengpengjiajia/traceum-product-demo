@@ -11,6 +11,7 @@ import DaseinView from './DaseinView';
 
 // 工具 & 主题
 import { useTheme } from '@shared/context/ThemeContext';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
@@ -43,6 +44,7 @@ const ScheduleView = ({
     onSwitchToAction,
     navigation,
     COLORS,
+    isDarkBg,
     onSearch,
     onAdd,
     graphData,
@@ -55,6 +57,8 @@ const ScheduleView = ({
     } = scheduleData;
 
     const { theme } = useTheme();
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
 
     // Sub-tab animation (3 segments: calendar=0, week=1, month=2)
     const subTabAnim = useRef(new Animated.Value(0)).current;
@@ -168,6 +172,7 @@ const ScheduleView = ({
                     onEventTimeUpdate={onEventTimeUpdate}
                     navigation={navigation}
                     COLORS={COLORS}
+                    isDarkBg={isDarkBg}
                     onSearch={onSearch}
                     onAdd={onAdd}
                     graphData={graphData}
@@ -228,14 +233,14 @@ const ScheduleView = ({
     );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (ac) => StyleSheet.create({
     // --- 视图容器（共用） ---
     viewContainer: {
         flex: 1,
-        backgroundColor: '#FFF',
+        backgroundColor: ac.cardBg,
         borderRadius: 36,
         overflow: 'hidden',
-        shadowColor: '#000',
+        shadowColor: ac.shadow,
         shadowOffset: { width: 0, height: -4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
@@ -252,12 +257,12 @@ const styles = StyleSheet.create({
     viewTitle: {
         fontSize: 26,
         fontWeight: '800',
-        color: '#1C1C1E',
+        color: ac.text1,
         letterSpacing: -0.5,
     },
     subTabContainer: {
         flexDirection: 'row',
-        backgroundColor: '#F2F2F7',
+        backgroundColor: ac.divider,
         borderRadius: 16,
         padding: 3,
         position: 'relative',
@@ -265,8 +270,8 @@ const styles = StyleSheet.create({
     viewAddBtn: {
         width: 36,
         height: 36,
-        borderRadius: 18,
-        backgroundColor: '#FFF',
+        borderRadius: 20,
+        backgroundColor: ac.cardBg,
         justifyContent: 'center',
         alignItems: 'center',
         shadowColor: '#000',
@@ -277,4 +282,4 @@ const styles = StyleSheet.create({
     },
 });
 
-export default ScheduleView;
+export default React.memo(ScheduleView);

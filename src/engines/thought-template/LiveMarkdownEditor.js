@@ -11,8 +11,10 @@
  */
 
 import React, { useMemo, useRef, useCallback, useEffect, useState } from 'react';
-import { View, Image, Text, TouchableOpacity, StyleSheet, Dimensions, Alert } from 'react-native';
+import { View, Text, StyleSheet, Dimensions, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import AutocompleteInput from './AutocompleteInput';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const IMAGE_WIDTH = SCREEN_WIDTH - 40;
@@ -287,19 +289,19 @@ const LiveMarkdownEditor = ({
             {segments.map((seg, idx) => {
                 if (seg.type === 'image') {
                     return (
-                        <TouchableOpacity
+                        <Bounceable
                             key={`img_${idx}`}
                             onPress={() => onPreviewImage?.(seg.uri)}
                             onLongPress={() => handleDeleteImage(idx)}
-                            activeOpacity={0.85}
+                           
                             style={s.imageWrap}
                         >
                             <Image
-                                source={{ uri: seg.uri }}
+                                source={seg.uri}
                                 style={s.image}
-                                resizeMode="cover"
+                                contentFit="cover"
                             />
-                        </TouchableOpacity>
+                        </Bounceable>
                     );
                 }
 

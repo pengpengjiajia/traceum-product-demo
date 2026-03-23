@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, Image, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Bounceable from "@shared/components/ui/Bounceable";
@@ -17,7 +18,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
  */
 export const renderItemCardFactory = ({
     navigation, handleSaveItem, handleDeleteItem, handleSaveStack,
-    cardDimensions, isEditing, selectedIdsRef, onToggleSelectRef,
+    cardDimensions, isEditing, selectedIdsRef, onToggleSelectRef, isDarkBg,
 }) => (item, categoryId) => {
     const isFarewell = item.status === "告别";
     const isNeglected = item.status === "冷落期";
@@ -60,30 +61,36 @@ export const renderItemCardFactory = ({
             <View
                 style={{
                     width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
-                    backgroundColor: "#FFFFFF",
+                    backgroundColor: isDarkBg ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
                     borderRadius: cardDimensions.imageRadius || 18,
                     borderCurve: "continuous",
                     overflow: "hidden", justifyContent: "center", alignItems: "center",
                     position: "relative",
-                    shadowColor: "#002B5B", shadowOffset: { width: 0, height: 8 },
-                    shadowOpacity: 0.08, shadowRadius: 16, elevation: 3,
+                    // 暗色壁纸：更深沉的阴影 → 悬浮感
+                    shadowColor: isDarkBg ? '#000000' : '#002B5B',
+                    shadowOffset: { width: 0, height: isDarkBg ? 12 : 8 },
+                    shadowOpacity: isDarkBg ? 0.35 : 0.08,
+                    shadowRadius: isDarkBg ? 20 : 16,
+                    elevation: isDarkBg ? 6 : 3,
+                    // 暗色壁纸：极细高光边框（rim-light 效果）
                     borderWidth: isSelected ? 2.5 : StyleSheet.hairlineWidth,
-                    borderColor: isSelected ? "#4F46E5" : "rgba(255,255,255,0.7)", 
+                    borderColor: isSelected ? '#4F46E5'
+                        : isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.7)',
                 }}
             >
                 {item.image ? (
                     <Image
-                        source={{ uri: item.image }}
-                        style={{ width: "100%", height: "100%", backgroundColor: '#F0F0F0' }}
-                        resizeMode="cover"
+                        source={item.image}
+                        style={{ width: "100%", height: "100%", backgroundColor: isDarkBg ? '#2C2C2E' : '#F0F0F0' }}
+                        contentFit="cover"
                     />
                 ) : (
                     <LinearGradient
-                        colors={['#FDFBFB', '#EBEDEE']}
+                        colors={isDarkBg ? ['#2C2C2E', '#3A3A3C'] : ['#FDFBFB', '#EBEDEE']}
                         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                         style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
                     >
-                        <Ionicons name="cube-outline" size={32} color="#C4C8CC" />
+                        <Ionicons name="cube-outline" size={32} color={isDarkBg ? '#6E6E73' : '#C4C8CC'} />
                     </LinearGradient>
                 )}
                 {/* 关联想法徽章（编辑模式隐藏） */}
@@ -122,7 +129,7 @@ export const renderItemCardFactory = ({
                     numberOfLines={1}
                     style={{ 
                         fontSize: 13, 
-                        color: "#1C1C1E", 
+                        color: isDarkBg ? '#F5F5F7' : '#1C1C1E', 
                         fontFamily: 'NotoSerifSC_700Bold',
                         letterSpacing: 0.3, 
                         textAlign: "center", 
@@ -134,7 +141,7 @@ export const renderItemCardFactory = ({
                 {!!item.subtitle && (
                     <Text
                         numberOfLines={1}
-                        style={{ fontSize: 10, color: "#8E8E93", textAlign: "center", letterSpacing: 0.2 }}
+                        style={{ fontSize: 10, color: isDarkBg ? '#AEAEB2' : '#8E8E93', textAlign: "center", letterSpacing: 0.2 }}
                     >
                         {item.subtitle}
                     </Text>

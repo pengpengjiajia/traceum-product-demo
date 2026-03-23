@@ -22,12 +22,13 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { View, Text, TouchableOpacity, Animated } from 'react-native';
+import { View, Text, Animated } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import useEnergySwipe from '../hooks/useEnergySwipe';
 import Bounceable from '@shared/components/ui/Bounceable';
 import styles, { tidalStyles, thoughtInlineStyles } from './DaseinView.styles';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const MOOD_OPTIONS = [
     { value: 1, emoji: '😣', label: '吃力' },
@@ -45,6 +46,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
     const hasTime = action.start_time;
     const duration = calcDuration(action.start_time, action.end_time);
     const tagLabel = action._contextText || '';
+    const ac = useAdaptiveColors('schedule');
 
     const {
         fillWidth, fillOpacity, isDragging, displayMinutes,
@@ -63,7 +65,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                     <View style={styles.timeCol}>
                         {hasTime ? (
                             <>
-                                <Text style={styles.timeText}>{action.start_time}</Text>
+                        <Text style={styles.timeText}>{action.start_time}</Text>
                                 {duration && <Text style={styles.durationText}>{duration}</Text>}
                             </>
                         ) : (
@@ -72,11 +74,11 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                     </View>
                     <View style={[styles.bar, { backgroundColor: color, shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 8, elevation: 4 }]} />
                     <View style={[styles.actionBody, { zIndex: 2 }]}>
-                        <Text style={[styles.actionTitle, checked && styles.actionTitleDone]} numberOfLines={1}>
+                        <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
                             {action.title}
                         </Text>
                         {tagLabel ? (
-                            <View style={[styles.tag, { borderColor: color + '60' }]}>
+                            <View style={[styles.tag, { borderColor: color + '30', backgroundColor: color + '12' }]}>
                                 <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>{tagLabel}</Text>
                             </View>
                         ) : null}
@@ -85,7 +87,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                     <Animated.View style={[
                         styles.energyFillBase,
                         { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
-                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 20, elevation: 8 },
+                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
                     ]} />
                     {isDragging && displayMinutes > 0 && (
                         <View style={styles.minutesOverlay}>
@@ -120,6 +122,7 @@ const TidalEnergyRow = React.memo(({
     const color = action._soul?.color || '#007AFF';
     const checked = action._isChecked;
     const duration = calcDuration(action.start_time, action.end_time);
+    const ac = useAdaptiveColors('schedule');
 
     const {
         fillWidth, fillOpacity, isDragging, displayMinutes,
@@ -137,7 +140,7 @@ const TidalEnergyRow = React.memo(({
     const nativeGesture = useMemo(() => Gesture.Native(), []);
 
     return (
-        <View style={(isPast && !isCurrent) ? styles.pastOpacity : undefined}>
+        <View style={(isPast && !isCurrent) ? styles.pastOpacity : undefined} onLayout={onCardLayout}>
             {/* 外层包裹：position relative 让指针可以 absolute 定位 */}
             <View style={{ position: 'relative', overflow: 'visible' }}>
                 {/* 行动卡片主体（承载 energy swipe 手势） */}
@@ -145,10 +148,9 @@ const TidalEnergyRow = React.memo(({
                 <View
                     style={[
                         styles.actionRow,
-                        { position: 'relative', overflow: 'visible', borderRadius: 14 },
+                        { position: 'relative', overflow: 'visible' },
                         // 当前行动不再单独高亮 — 意识指针已指示当前时间
                     ]}
-                    onLayout={onCardLayout}
                     {...panHandlers}
                 >
                     {/* 时间文字 */}
@@ -172,7 +174,7 @@ const TidalEnergyRow = React.memo(({
 
                     {/* 内容 */}
                     <View style={[styles.actionBody, { zIndex: 2 }]}>
-                        <Text style={[styles.actionTitle, checked && styles.actionTitleDone]} numberOfLines={1}>
+                        <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
                             {action.title}
                         </Text>
                         {action._contextText ? (
@@ -186,7 +188,7 @@ const TidalEnergyRow = React.memo(({
                     <Animated.View style={[
                         styles.energyFillBase,
                         { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
-                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 20, elevation: 8 },
+                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
                     ]} />
 
                     {/* 拖拽时显示分钟数 */}
@@ -216,9 +218,9 @@ const TidalEnergyRow = React.memo(({
                             ? new Date(t.created_at).toTimeString().substring(0, 5)
                             : '';
                         return (
-                            <TouchableOpacity
+                            <Bounceable
                                 key={t.id}
-                                activeOpacity={0.7}
+                               
                                 onPress={() => onThoughtPress?.(t, 'view')}
                                 style={thoughtInlineStyles.thoughtRow}
                             >
@@ -230,8 +232,8 @@ const TidalEnergyRow = React.memo(({
                                 >
                                     {t.title || t.content?.replace(/<[^>]*>/g, '').substring(0, 30) || '无题想法'}
                                 </Text>
-                                <Ionicons name="chevron-forward" size={12} color="#C7C7CC" />
-                            </TouchableOpacity>
+                                <Ionicons name="chevron-forward" size={12} color={ac.text3} />
+                            </Bounceable>
                         );
                     })}
                 </View>

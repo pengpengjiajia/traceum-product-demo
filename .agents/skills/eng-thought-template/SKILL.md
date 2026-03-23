@@ -143,13 +143,15 @@ const editor = useBioEditor({
 - **迭代** — 将当前版本归档到 `thought_logs`，编辑区清空
 - **MiniGraph** — `handleOpenMiniGraph()` → `getNodeWithConnections` → 子图谱
 
-## 约束
+## 铁律
 
-1. **引擎层依赖** — 只 import `@shared/`，不 import `@features/`
-2. **Ref-Sync 铁律** — `saveNowRef`/`contentRef` 确保 cleanup/timer 中使用最新值
-3. **IME 保护** — 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发
-4. **mentionState 不可破** — 父组件通过 `onMentionStateChange` 获知状态，不能自行修改
-5. **methodsRef 暴露** — `{ selectNode, createNode, setSelection, focus }` 是唯一跨组件通信协议
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **引擎层依赖** | 只 import `@shared/`，不 import `@features/` | ← 引擎是基础设施 |
+| 🔴 P0 | **Ref-Sync** | `saveNowRef`/`contentRef` 确保 cleanup/timer 中使用最新值 | ← 旧闭包丢数据 |
+| 🟡 P1 | **IME 保护** | 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发 | ← 中文输入误触发 |
+| 🟡 P1 | **mentionState 不可破** | 父组件通过 `onMentionStateChange` 获知状态，不能自行修改 | ← 状态被外部覆盖 |
+| 🟡 P1 | **methodsRef 暴露** | `{ selectNode, createNode, setSelection, focus }` 是唯一通信协议 | ← 绕过协议直接操作 |
 
 ## 交叉引用
 

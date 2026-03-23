@@ -33,6 +33,7 @@ import {
     StyleSheet, Dimensions, Keyboard, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const DISMISS_THRESHOLD = 120;
@@ -46,6 +47,7 @@ export default function BottomSheet({
     children,
 }) {
     const insets = useSafeAreaInsets();
+    const ac = useAdaptiveColors('schedule');
     const sheetHeight = SCREEN_HEIGHT * height;
     const slideAnim = useRef(new Animated.Value(sheetHeight)).current;
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -197,6 +199,7 @@ export default function BottomSheet({
                     style={[
                         st.card,
                         {
+                            backgroundColor: ac.isDark ? '#2C2C2E' : '#FFFFFF',
                             maxHeight: SCREEN_HEIGHT - (insets.top || 20) - 20,
                             paddingBottom: keyboardHeight > 0 ? 8 : (insets.bottom || 16),
                             transform: [{ translateY: slideAnim }],
@@ -207,7 +210,7 @@ export default function BottomSheet({
                     {/* 抓取手柄 */}
                     {showGrabber && (
                         <View style={st.grabberWrap}>
-                            <View style={st.grabber} />
+                            <View style={[st.grabber, { backgroundColor: ac.isDark ? '#48484A' : '#D1D1D6' }]} />
                         </View>
                     )}
 

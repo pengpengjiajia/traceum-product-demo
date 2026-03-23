@@ -35,8 +35,15 @@
 | Screen（简单） | 400 | 500 | 拆组件 + Hook |
 | Screen（复杂） | 600 | 800 | styles/modals/hooks 已分离 |
 | Component | 250 | 350 | 拆子组件 |
-| Hook | 150 | 200 | 按职责拆 |
+| Hook（简单） | 150 | 200 | 按职责拆 |
+| Hook（聚合状态机） | 300 | 500 | 已是最终拆分形态 |
 | **任何文件 > 1000 行 → 必须立即拆分** |||
+
+> **已知大 Hook**（聚合状态机，目前不需要拆分）：
+> - `useActionDetail.js` (~500行) — 行动详情全状态
+> - `useDaseinData.js` (~500行) — 当下页全数据加载
+> - `useOverlayGesture.js` (~400行) — 图谱/设置下拉手势
+> - `useEnergySwipe.js` (~330行) — 能量弧滑动
 
 ## 拆分信号
 

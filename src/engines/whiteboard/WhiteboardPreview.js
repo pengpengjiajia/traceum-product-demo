@@ -11,9 +11,11 @@
  */
 
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Pattern, Rect, Circle as SvgCircle } from 'react-native-svg';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const PREVIEW_H = 180;
@@ -36,7 +38,7 @@ function extractPreview(content) {
     return content.replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
 }
 
-const MiniCard = React.memo(({ card }) => (
+const MiniCard = React.memo(({ card, styles }) => (
     <View style={[styles.card, { left: card.board_x, top: card.board_y }]}>
         {card.color && <View style={[styles.colorBar, { backgroundColor: card.color }]} />}
         <View style={styles.cardBody}>
@@ -48,7 +50,7 @@ const MiniCard = React.memo(({ card }) => (
 ));
 MiniCard.displayName = 'MiniCard';
 
-const MiniGroup = React.memo(({ group }) => (
+const MiniGroup = React.memo(({ group, styles }) => (
     <View style={[styles.groupFrame, { left: group.x, top: group.y, width: group.width, height: group.height }]}>
         <Text style={styles.groupTitle} numberOfLines={1}>{group.title}</Text>
     </View>
@@ -56,14 +58,13 @@ const MiniGroup = React.memo(({ group }) => (
 MiniGroup.displayName = 'MiniGroup';
 
 // ====== 无垠点阵背景 ======
-const DotGrid = React.memo(() => {
-    // 渲染覆盖全区域的点阵
+const DotGrid = React.memo(({ isDark }) => {
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <Svg width="100%" height="100%">
                 <Defs>
                     <Pattern id="dots" x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse">
-                        <SvgCircle cx="1" cy="1" r="1" fill="rgba(0,0,0,0.06)" />
+                        <SvgCircle cx="1" cy="1" r="1" fill={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'} />
                     </Pattern>
                 </Defs>
                 <Rect x="0" y="0" width="100%" height="100%" fill="url(#dots)" />
@@ -75,6 +76,9 @@ DotGrid.displayName = 'DotGrid';
 
 
 const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress }) => {
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
+
     const layout = useMemo(() => {
         if (cards.length === 0) return null;
 
@@ -132,9 +136,9 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress }) => {
     const { s, tx, ty, vc, vg } = layout;
 
     return (
-        <TouchableOpacity onPress={onPress} activeOpacity={0.88} style={styles.shadowOuter}>
+        <Bounceable onPress={onPress} style={styles.shadowOuter} contentStyle={{ flex: 1 }}>
             <View style={styles.clipInner}>
-                <DotGrid />
+                <DotGrid isDark={ac.isDark} />
                 <View
                     removeClippedSubviews
                     style={[styles.canvas, {
@@ -145,44 +149,42 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress }) => {
                         ],
                     }]}
                 >
-                    {vg.map(g => <MiniGroup key={g.id} group={g} />)}
-                    {vc.map(c => <MiniCard key={c.id} card={c} />)}
+                    {vg.map(g => <MiniGroup key={g.id} group={g} styles={styles} />)}
+                    {vc.map(c => <MiniCard key={c.id} card={c} styles={styles} />)}
                 </View>
             </View>
 
             <View style={styles.badge}>
-                <Ionicons name="easel-outline" size={11} color="#8E8E93" />
+                <Ionicons name="easel-outline" size={11} color={ac.isDark ? '#AEAEB2' : '#8E8E93'} />
                 <Text style={styles.badgeText}>{cards.length} 张卡片</Text>
             </View>
-        </TouchableOpacity>
+        </Bounceable>
     );
 });
 WhiteboardPreview.displayName = 'WhiteboardPreview';
 
-const styles = StyleSheet.create({
+const getStyles = (ac) => StyleSheet.create({
     // ★ 阴影外层（overflow: visible 防止阴影被裁）
     shadowOuter: {
         height: PREVIEW_H,
-        marginVertical: 24, // ★ 给上下留足真实的物理间距，防止阴影被相邻组件「生硬切割」
+        marginVertical: 24,
         borderRadius: 24,
         zIndex: 100,
-        // 打破边框约束的深刻全方位弥散阴影
-        shadowColor: '#002B5B', 
-        shadowOffset: { width: 0, height: 0 }, // 0偏移，让阴影向四周均匀发散
-        shadowOpacity: 0.15, // 稍微加深透明度，弥补半径减小的损失
-        shadowRadius: 24, // ★ 半径必须与 margin 匹配，否则会被兄弟组件遮挡导致上下平齐
+        shadowColor: ac.isDark ? '#000' : '#002B5B',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: ac.isDark ? 0.4 : 0.15,
+        shadowRadius: 24,
         elevation: 8,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: ac.isDark ? '#2C2C2E' : '#FFFFFF',
     },
     // ★ 裁剪内层（承载内容）
     clipInner: {
         flex: 1,
         borderRadius: 24,
         overflow: 'hidden',
-        backgroundColor: '#F8F9FA', // 最淡的冷白灰
-        // 极淡的内边框，模拟玻璃边缘切割反光，而非实体线
+        backgroundColor: ac.isDark ? '#2C2C2E' : '#F8F9FA',
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,0.8)',
+        borderColor: ac.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.8)',
     },
     canvas: {
         position: 'absolute',
@@ -191,16 +193,16 @@ const styles = StyleSheet.create({
     groupFrame: {
         position: 'absolute',
         borderWidth: 1.5,
-        borderColor: 'rgba(0,0,0,0.06)',
+        borderColor: ac.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
         borderStyle: 'dashed',
-        borderRadius: 14,
+        borderRadius: 12,
         paddingTop: 8,
         paddingLeft: 10,
-        backgroundColor: 'rgba(0,0,0,0.02)', // 微微下沉
+        backgroundColor: ac.isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
     },
     groupTitle: {
         fontSize: 12,
-        color: 'rgba(0,0,0,0.3)',
+        color: ac.isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)',
         fontWeight: '700',
         letterSpacing: 0.5,
     },
@@ -208,15 +210,14 @@ const styles = StyleSheet.create({
         position: 'absolute',
         width: CARD_W,
         minHeight: 90,
-        backgroundColor: '#FFFFFF',
-        borderRadius: 18,
+        backgroundColor: ac.isDark ? '#3A3A3C' : '#FFFFFF',
+        borderRadius: 20,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(0,0,0,0.04)',
+        borderColor: ac.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
         overflow: 'hidden',
-        // 卡片微悬浮
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
+        shadowOpacity: ac.isDark ? 0.2 : 0.05,
         shadowRadius: 10,
         elevation: 2,
     },
@@ -225,19 +226,19 @@ const styles = StyleSheet.create({
     cardTitle: {
         fontFamily: 'NotoSerifSC_700Bold',
         fontSize: 15,
-        color: '#1C1C1E',
+        color: ac.isDark ? '#E5E5EA' : '#1C1C1E',
         lineHeight: 22,
         marginBottom: 4,
     },
     cardPreview: {
         fontSize: 13,
-        color: '#8E8E93',
+        color: ac.isDark ? '#8E8E93' : '#8E8E93',
         lineHeight: 18,
         marginBottom: 6,
     },
     cardDate: {
         fontSize: 10,
-        color: '#AEAEB2',
+        color: ac.isDark ? '#636366' : '#AEAEB2',
         marginTop: 4,
     },
     badge: {
@@ -246,12 +247,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        backgroundColor: 'rgba(255,255,255,0.92)',
+        backgroundColor: ac.isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
         paddingHorizontal: 12, paddingVertical: 6,
         borderRadius: 16,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,1)',
-        // 光泽阴影
+        borderColor: ac.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,1)',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.08,
@@ -260,10 +260,11 @@ const styles = StyleSheet.create({
     },
     badgeText: {
         fontSize: 10,
-        color: '#636366',
+        color: ac.isDark ? '#AEAEB2' : '#636366',
         fontWeight: '600',
         letterSpacing: 0.2,
     },
 });
 
 export default WhiteboardPreview;
+

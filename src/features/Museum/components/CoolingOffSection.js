@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, Switch, TouchableOpacity } from "react-native";
+import { View, Text, Switch } from "react-native";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const COLORS = {
     secondaryText: '#8E8E93',
@@ -48,7 +49,7 @@ export default function CoolingOffSection({
                             new Date(coolingOffDate).getDate() ===
                             new Date(new Date().setDate(new Date().getDate() + days)).getDate();
                         return (
-                            <TouchableOpacity
+                            <Bounceable
                                 key={days}
                                 style={{
                                     paddingHorizontal: 16,
@@ -65,7 +66,7 @@ export default function CoolingOffSection({
                                 }}>
                                     {days}天
                                 </Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         );
                     })}
                     <View style={{ width: "100%", marginTop: 5 }}>

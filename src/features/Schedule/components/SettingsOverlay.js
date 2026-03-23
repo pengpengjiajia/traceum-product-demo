@@ -10,13 +10,14 @@
 
 import React, { useRef, useCallback } from 'react';
 import {
-    View, TouchableOpacity, StyleSheet,
+    View, StyleSheet,
     Animated, Dimensions,
 } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import ProfileScreen from '@features/Profile/screens/ProfileScreen';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const DISMISS_THRESHOLD = 120;
@@ -29,6 +30,7 @@ const SettingsOverlay = ({
 }) => {
     const insets = useSafeAreaInsets();
     const hinted = useRef(false);
+    const ac = useAdaptiveColors('schedule');
 
     const handleClose = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -79,9 +81,9 @@ const SettingsOverlay = ({
             {/* 设置页面内容 — 仅 visible 时渲染（与 GraphOverlay 对称） */}
             <View style={{ flex: 1 }}>
                 {visible && (
-                    <View style={{ flex: 1, backgroundColor: '#F4F5F9' }}>
+                    <View style={{ flex: 1, backgroundColor: ac.pageBg }}>
                         {/* 安全区占位 */}
-                        <View style={{ height: insets.top, backgroundColor: '#F4F5F9' }} />
+                        <View style={{ height: insets.top, backgroundColor: ac.pageBg }} />
                         <ProfileScreen
                             navigation={navigation}
                             onScroll={handleScroll}
@@ -106,7 +108,7 @@ const s = StyleSheet.create({
         position: 'absolute',
         width: 36,
         height: 36,
-        borderRadius: 18,
+        borderRadius: 20,
         backgroundColor: 'rgba(237, 237, 239, 0.9)',
         alignItems: 'center',
         justifyContent: 'center',
@@ -118,4 +120,4 @@ const s = StyleSheet.create({
     },
 });
 
-export default SettingsOverlay;
+export default React.memo(SettingsOverlay);

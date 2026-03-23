@@ -24,6 +24,24 @@ export const getGoalIdByBoardId = async (boardId) => {
     }
 };
 
+/**
+ * 获取目标本身的计划数据，用于白板上展示目标卡片
+ */
+export const getGoalBoardGoal = async (goalId) => {
+    try {
+        return await db.getFirstAsync(
+            `SELECT p.*,
+                (SELECT COUNT(*) FROM plans sub WHERE sub.parent_id = p.id AND sub.type = 'project') as project_count
+             FROM plans p
+             WHERE p.id = ? AND p.type = 'goal'`,
+            goalId
+        );
+    } catch (e) {
+        console.error("getGoalBoardGoal failed:", e);
+        return null;
+    }
+};
+
 
 
 

@@ -1,7 +1,8 @@
 import React from "react";
-import { View, Text, TouchableOpacity } from "react-native";
+import { View, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import styles, { COLORS, STATUS_OPTIONS_WISHLIST, STATUS_OPTIONS_STANDARD } from "../screens/AddItemScreen.styles";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * StatusSection - 实体状态选择区域
@@ -32,19 +33,19 @@ export default function StatusSection({
                     实体状态
                 </Text>
                 {isBasicInfoEditing && (
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={() => setStatus(null)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
                         <Ionicons name="close-circle-outline" size={20} color="#8E8E93" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 )}
             </View>
             <View style={styles.statusButtonsRow}>
                 {initialStatus === "待购买" || status === "待购买"
                     ? // Wishlist Mode
                     STATUS_OPTIONS_WISHLIST.map((option) => (
-                        <TouchableOpacity
+                        <Bounceable
                             key={option.key}
                             style={[
                                 styles.statusButtonBase,
@@ -98,11 +99,11 @@ export default function StatusSection({
                             >
                                 {option.label}
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     ))
                     : // Standard Mode
                     STATUS_OPTIONS_STANDARD.map((option) => (
-                        <TouchableOpacity
+                        <Bounceable
                             key={option.key}
                             style={[
                                 styles.statusButtonBase,
@@ -136,7 +137,7 @@ export default function StatusSection({
                             >
                                 {option.label}
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     ))}
             </View>
             {['正在使用', '冷落期', '告别', '已购买'].includes(status) && (

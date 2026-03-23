@@ -23,7 +23,7 @@ import React, { useRef, useCallback } from 'react';
 import { Animated, Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
-const Bounceable = React.memo(({
+const Bounceable = React.memo(React.forwardRef(({
     children,
     onPress,
     onLongPress,
@@ -33,7 +33,7 @@ const Bounceable = React.memo(({
     disabled = false,
     hitSlop,
     haptic = false,
-}) => {
+}, ref) => {
     const scale = useRef(new Animated.Value(1)).current;
 
     const animatePressIn = useCallback(() => {
@@ -57,6 +57,7 @@ const Bounceable = React.memo(({
 
     return (
         <Pressable
+            ref={ref}
             onPress={onPress}
             onLongPress={onLongPress}
             onPressIn={animatePressIn}
@@ -70,6 +71,9 @@ const Bounceable = React.memo(({
             </Animated.View>
         </Pressable>
     );
-});
+}));
+
+Bounceable.displayName = 'Bounceable';
 
 export default Bounceable;
+

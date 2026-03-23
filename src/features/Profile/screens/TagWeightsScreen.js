@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-    View, Text, ScrollView, TouchableOpacity, TextInput,
+    View, Text, ScrollView, TextInput,
     StyleSheet, SafeAreaView, LayoutAnimation, Platform, UIManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import Slider from '@react-native-community/slider';
 import { useTheme } from '@shared/context/ThemeContext';
 import { SOUL_COLORS, CUSTOM_PALETTE_OPTIONS, loadSoulOverrides } from '@shared/theme/constants';
 import { getAllTagWeights, setTagWeight } from '@shared/database';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -91,9 +92,9 @@ const TagWeightsScreen = ({ navigation }) => {
         <SafeAreaView style={[styles.safe, { backgroundColor: COLORS.background }]}>
             {/* Header */}
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                <Bounceable onPress={() => navigation.goBack()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                     <Ionicons name="chevron-back" size={28} color={COLORS.primaryText} />
-                </TouchableOpacity>
+                </Bounceable>
                 <Text style={[styles.headerTitle, { color: COLORS.primaryText }]}>能量权重</Text>
                 <View style={{ width: 28 }} />
             </View>
@@ -115,10 +116,10 @@ const TagWeightsScreen = ({ navigation }) => {
                         return (
                             <View key={tag.key}>
                                 {/* ── 紧凑行 ── */}
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[styles.row, !isLast && !isExpanded && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line }]}
                                     onPress={() => toggleExpand(tag.key)}
-                                    activeOpacity={0.6}
+                                   
                                 >
                                     {/* 色点 */}
                                     <View style={[styles.dot, { backgroundColor: tag.color }]} />
@@ -141,7 +142,7 @@ const TagWeightsScreen = ({ navigation }) => {
                                         color={COLORS.secondaryText}
                                         style={{ marginLeft: 4 }}
                                     />
-                                </TouchableOpacity>
+                                </Bounceable>
 
                                 {/* ── 展开编辑区 ── */}
                                 {isExpanded && (
@@ -198,7 +199,7 @@ const TagWeightsScreen = ({ navigation }) => {
                                             <Text style={[styles.editLabel, { color: COLORS.secondaryText }]}>颜色</Text>
                                             <View style={styles.palette}>
                                                 {CUSTOM_PALETTE_OPTIONS.map((c) => (
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         key={c}
                                                         onPress={() => handleColorSelect(tag.key, c)}
                                                         style={[
@@ -210,16 +211,16 @@ const TagWeightsScreen = ({ navigation }) => {
                                                         {tag.color === c && (
                                                             <Ionicons name="checkmark" size={12} color="#FFF" />
                                                         )}
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 ))}
                                                 {/* 恢复默认色按钮 */}
                                                 {tag.color !== tag.originalColor && (
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         onPress={() => handleColorSelect(tag.key, null)}
                                                         style={[styles.colorCircle, { backgroundColor: tag.originalColor, borderWidth: 1.5, borderColor: '#FF3B30' }]}
                                                     >
                                                         <Ionicons name="refresh" size={10} color="#FFF" />
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 )}
                                             </View>
                                         </View>
@@ -254,7 +255,7 @@ const styles = StyleSheet.create({
         marginBottom: 12, paddingHorizontal: 4,
     },
     tipText: { fontSize: 12, lineHeight: 17, flex: 1 },
-    card: { borderRadius: 14, overflow: 'hidden' },
+    card: { borderRadius: 12, overflow: 'hidden' },
 
     // ── 紧凑行 ──
     row: {
@@ -287,7 +288,7 @@ const styles = StyleSheet.create({
     sliderVal: { fontSize: 13, fontWeight: '700', width: 42, textAlign: 'right', fontVariant: ['tabular-nums'] },
     palette: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, flex: 1 },
     colorCircle: {
-        width: 26, height: 26, borderRadius: 13,
+        width: 26, height: 26, borderRadius: 12,
         alignItems: 'center', justifyContent: 'center',
     },
     colorCircleActive: {
@@ -295,7 +296,7 @@ const styles = StyleSheet.create({
         shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.25, shadowRadius: 3,
     },
     formula: {
-        borderRadius: 14, padding: 14, marginTop: 16, alignItems: 'center',
+        borderRadius: 12, padding: 14, marginTop: 16, alignItems: 'center',
     },
     formulaText: { fontSize: 12, fontFamily: 'Menlo', fontWeight: '500' },
 });

@@ -5,9 +5,10 @@
  */
 
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Alert, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { COLORS } from '../screens/AddItemScreen.styles';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const CustomFieldBlock = React.memo(
     ({ field, fieldIndex, presetTags, onUpdate, onDelete, onDeleteTag, isEditing }) => {
@@ -56,9 +57,9 @@ const CustomFieldBlock = React.memo(
                     <Text style={fieldBlockStyles.title}>{field.title}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {isEditing && (
-                            <TouchableOpacity onPress={handleDelete} style={fieldBlockStyles.deleteBtn}>
+                            <Bounceable onPress={handleDelete} style={fieldBlockStyles.deleteBtn}>
                                 <Ionicons name="close-circle" size={18} color="#C7C7CC" />
-                            </TouchableOpacity>
+                            </Bounceable>
                         )}
                     </View>
                 </View>
@@ -67,7 +68,7 @@ const CustomFieldBlock = React.memo(
                     {visibleTags.map((tag) => {
                         const isSelected = field.tags.includes(tag);
                         return (
-                            <TouchableOpacity
+                            <Bounceable
                                 key={tag}
                                 style={[fieldBlockStyles.tag, isSelected && fieldBlockStyles.tagSelected]}
                                 onPress={() => handleToggleTag(tag)}
@@ -83,18 +84,18 @@ const CustomFieldBlock = React.memo(
                                 <Text style={[fieldBlockStyles.tagText, isSelected && fieldBlockStyles.tagTextSelected]}>
                                     {tag}
                                 </Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         );
                     })}
                     {isEditing && (
-                        <TouchableOpacity
+                        <Bounceable
                             style={[fieldBlockStyles.tag, { borderStyle: 'dashed', borderColor: '#D69F3A', backgroundColor: '#FFF' }]}
                             onPress={handleAddCustomTag}
                         >
                             <Text style={[fieldBlockStyles.tagText, { color: '#D69F3A', fontWeight: '500' }]}>
                                 + 添加
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     )}
                 </View>
 
@@ -118,11 +119,11 @@ const fieldBlockStyles = StyleSheet.create({
     title: { fontSize: 12, color: '#A0A0A0', marginBottom: 8, fontWeight: '500' },
     deleteBtn: { padding: 4 },
     tagContainer: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10, gap: 8 },
-    tag: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#EFEFEF' },
+    tag: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, backgroundColor: '#FFF', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
     tagSelected: { borderColor: '#D69F3A', backgroundColor: '#FFFDF5' },
     tagText: { fontSize: 12, color: '#A0A0A0' },
     tagTextSelected: { color: '#D69F3A', fontWeight: '600' },
-    input: { fontSize: 15, color: COLORS.primaryText, padding: 10, backgroundColor: '#FAFAFA', borderRadius: 10, textAlignVertical: 'top', minHeight: 60 },
+    input: { fontSize: 15, color: COLORS.primaryText, padding: 10, backgroundColor: '#FAFAFA', borderRadius: 12, textAlignVertical: 'top', minHeight: 60 },
 });
 
 export default CustomFieldBlock;

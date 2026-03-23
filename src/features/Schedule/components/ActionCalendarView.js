@@ -17,7 +17,6 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import {
     View,
     Text,
-    TouchableOpacity,
 
     ScrollView,
     PanResponder,
@@ -41,6 +40,7 @@ const TIME_LABEL_WIDTH = 60;
 // 颜色常量与样式从独立文件导入
 import styles, { COLORS } from './ActionCalendarView.styles';
 import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 // WheelPicker, HOURS, MINUTES → @shared/components/ui/WheelPicker
 
@@ -299,7 +299,7 @@ const CreatingBlockCard = React.memo(({ creatingBlock, hourHeight }) => {
                     backgroundColor: 'rgba(0, 122, 255, 0.12)',
                     borderLeftWidth: 4,
                     borderLeftColor: '#007AFF',
-                    borderRadius: 10,
+                    borderRadius: 12,
                     paddingHorizontal: 10,
                     paddingVertical: 8,
                     shadowColor: '#007AFF',
@@ -328,13 +328,13 @@ const CreatingBlockCard = React.memo(({ creatingBlock, hourHeight }) => {
 const ZoomControl = ({ hourHeight, onZoomIn, onZoomOut }) => {
     return (
         <View style={styles.zoomControl}>
-            <TouchableOpacity style={styles.zoomBtn} onPress={onZoomOut} disabled={hourHeight <= MIN_HOUR_HEIGHT}>
+            <Bounceable style={styles.zoomBtn} onPress={onZoomOut} disabled={hourHeight <= MIN_HOUR_HEIGHT}>
                 <Ionicons name="remove" size={20} color={hourHeight <= MIN_HOUR_HEIGHT ? '#CCC' : '#333'} />
-            </TouchableOpacity>
+            </Bounceable>
             <Text style={styles.zoomText}>{Math.round((hourHeight / DEFAULT_HOUR_HEIGHT) * 100)}%</Text>
-            <TouchableOpacity style={styles.zoomBtn} onPress={onZoomIn} disabled={hourHeight >= MAX_HOUR_HEIGHT}>
+            <Bounceable style={styles.zoomBtn} onPress={onZoomIn} disabled={hourHeight >= MAX_HOUR_HEIGHT}>
                 <Ionicons name="add" size={20} color={hourHeight >= MAX_HOUR_HEIGHT ? '#CCC' : '#333'} />
-            </TouchableOpacity>
+            </Bounceable>
         </View>
     );
 };
@@ -656,7 +656,7 @@ const ActionCalendarView = ({ actions, appleEvents = [], onActionPress, onRefres
                     backgroundColor: dragColor + '40',
                     borderLeftWidth: 3,
                     borderLeftColor: dragColor,
-                    borderRadius: 6,
+                    borderRadius: 8,
                     paddingHorizontal: 8,
                     paddingVertical: 4,
                     zIndex: 200,

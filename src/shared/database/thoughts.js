@@ -353,27 +353,33 @@ export const deleteThoughtLog = async (logId) => {
 };
 
 export const deleteThought = async (id) => {
-  await db.withTransactionAsync(async () => {
-    // 若是白板类型，清理白板子数据（分组、便签）
-    await db.runAsync("DELETE FROM board_groups WHERE board_id = ?", id);
-    await db.runAsync("DELETE FROM board_notes WHERE board_id = ?", id);
-    // 递归删除子想法（堆/册/白板的子项）及其关联数据
-    const children = await db.getAllAsync("SELECT id FROM thoughts WHERE parent_id = ?", id);
-    for (const child of children) {
-      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
-      await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
-      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
-      await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
-    }
-    await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", id);
-    // 清理自身关联数据
-    await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
-    await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
-    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-    await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-    // 最后删除自身
-    await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
-  });
+  try {
+    await db.withTransactionAsync(async () => {
+      // 若是白板类型，清理白板子数据（分组、便签）
+      await db.runAsync("DELETE FROM board_groups WHERE board_id = ?", id);
+      await db.runAsync("DELETE FROM board_notes WHERE board_id = ?", id);
+      // 递归删除子想法（堆/册/白板的子项）及其关联数据
+      const children = await db.getAllAsync("SELECT id FROM thoughts WHERE parent_id = ?", id);
+      for (const child of children) {
+        await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
+        await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
+        await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
+      }
+      await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", id);
+      // 清理自身关联数据
+      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
+      await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
+      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+      await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+      // 最后删除自身
+      await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
+    });
+    return true;
+  } catch (e) {
+    console.error("deleteThought failed:", e);
+    return false;
+  }
 };
 
 export const getThought = async (id) => {
@@ -707,7 +713,7 @@ export {
   importCardToBoard,
   createBoardNote, getBoardNotes,
   updateBoardNote, deleteBoardNote,
-  getGoalBoard, getAllGoalBoardIds, getOrCreateGoalBoard,
+  getGoalBoard, getAllGoalBoardIds, getOrCreateGoalBoard, getOrCreateProjectBoard,
   getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, getCategoryBoardItems,
   getCategoryIdByBoardId,
   updateItemBoardPosition, ensureItemBoardPositions,

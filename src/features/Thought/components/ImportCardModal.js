@@ -7,8 +7,8 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-    View, Text, TextInput, FlatList, TouchableOpacity,
-    Modal, StyleSheet, KeyboardAvoidingView, Platform,
+    View, Text, TextInput, FlatList,
+    StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -25,6 +25,9 @@ import {
 import {
     getAllPlans,
 } from '@shared/database/plans/planCrud';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import BottomSheet from '@shared/components/ui/BottomSheet';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const TABS = [
     { key: 'thought', label: '想法', icon: 'bulb-outline', color: '#6366F1' },
@@ -39,6 +42,7 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const inputRef = useRef(null);
+    const ac = useAdaptiveColors('schedule');
 
     // 搜索/加载数据
     const loadData = useCallback(async (tab, text) => {
@@ -55,7 +59,6 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
                     break;
                 }
                 case 'entity': {
-                    // 从 items 表搜索实体
                     const items = text
                         ? await db.getAllAsync(
                             "SELECT * FROM items WHERE title LIKE ? AND status != '待购买' ORDER BY created_at DESC",
@@ -101,7 +104,6 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
         }
     }, [existingCardIds]);
 
-    // Tab 切换 / 搜索文本变化
     useEffect(() => {
         if (visible) {
             loadData(activeTab, query);
@@ -116,7 +118,6 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
         }
     }, [visible]);
 
-    // 选中导入
     const handleSelect = useCallback(async (item) => {
         const x = 900 + Math.random() * 200;
         const y = 900 + Math.random() * 200;
@@ -126,7 +127,6 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
                 await importCardToBoard(item.id, boardId, x, y);
                 break;
             case 'entity': {
-                // 实体：更新 board_x, board_y
                 await db.runAsync(
                     "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
                     x, y, item.id
@@ -144,7 +144,6 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
         onClose();
     }, [activeTab, boardId, onImported, onClose]);
 
-    // 获取显示信息
     const getItemInfo = useCallback((item) => {
         switch (activeTab) {
             case 'thought': {
@@ -169,136 +168,120 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
     const currentTab = TABS.find(t => t.key === activeTab);
 
     return (
-        <Modal visible={visible} animationType="slide" transparent>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                style={styles.overlay}
-            >
-                <View style={styles.sheet}>
-                    {/* 标题栏 */}
-                    <View style={styles.header}>
-                        <Text style={styles.headerTitle}>导入卡片</Text>
-                        <TouchableOpacity onPress={onClose}>
-                            <Ionicons name="close-circle" size={28} color="#C7C7CC" />
-                        </TouchableOpacity>
-                    </View>
+        <BottomSheet visible={visible} onClose={onClose} height={0.7} showGrabber={true}>
+            {/* 标题栏 */}
+            <View style={styles.header}>
+                <Text style={[styles.headerTitle, { color: ac.text1 }]}>导入卡片</Text>
+                <Bounceable onPress={onClose}>
+                    <Ionicons name="close-circle" size={28} color={ac.text3} />
+                </Bounceable>
+            </View>
 
-                    {/* Tab 栏 */}
-                    <View style={styles.tabBar}>
-                        {TABS.map(tab => (
-                            <TouchableOpacity
-                                key={tab.key}
-                                style={[
-                                    styles.tab,
-                                    activeTab === tab.key && [styles.tabActive, { backgroundColor: tab.color + '15' }],
-                                ]}
-                                onPress={() => setActiveTab(tab.key)}
-                            >
-                                <Ionicons
-                                    name={tab.icon}
-                                    size={16}
-                                    color={activeTab === tab.key ? tab.color : '#9CA3AF'}
-                                />
-                                <Text style={[
-                                    styles.tabLabel,
-                                    activeTab === tab.key && { color: tab.color, fontWeight: '600' },
-                                ]}>
-                                    {tab.label}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-
-                    {/* 搜索框 */}
-                    <View style={styles.searchBar}>
-                        <Ionicons name="search" size={18} color="#9CA3AF" style={{ marginRight: 8 }} />
-                        <TextInput
-                            ref={inputRef}
-                            style={styles.searchInput}
-                            placeholder={`搜索${currentTab?.label || ''}...`}
-                            placeholderTextColor="#9CA3AF"
-                            value={query}
-                            onChangeText={setQuery}
-                            returnKeyType="search"
+            {/* Tab 栏 */}
+            <View style={styles.tabBar}>
+                {TABS.map(tab => (
+                    <Bounceable
+                        key={tab.key}
+                        onPress={() => setActiveTab(tab.key)}
+                        contentStyle={[
+                            styles.tab,
+                            activeTab === tab.key && { backgroundColor: tab.color + '15' },
+                        ]}
+                    >
+                        <Ionicons
+                            name={tab.icon}
+                            size={16}
+                            color={activeTab === tab.key ? tab.color : '#9CA3AF'}
                         />
-                        {query.length > 0 && (
-                            <TouchableOpacity onPress={() => setQuery('')}>
-                                <Ionicons name="close-circle" size={18} color="#C7C7CC" />
-                            </TouchableOpacity>
-                        )}
-                    </View>
+                        <Text style={[
+                            styles.tabLabel,
+                            activeTab === tab.key && { color: tab.color, fontWeight: '600' },
+                        ]}>
+                            {tab.label}
+                        </Text>
+                    </Bounceable>
+                ))}
+            </View>
 
-                    {/* 结果列表 */}
-                    <FlatList
-                        data={results}
-                        keyExtractor={item => item.id}
-                        style={styles.listContainer}
-                        contentContainerStyle={styles.listContent}
-                        initialNumToRender={10}
-                        maxToRenderPerBatch={5}
-                        ListEmptyComponent={
-                            <Text style={styles.empty}>{query ? '无匹配结果' : '暂无可导入的卡片'}</Text>
-                        }
-                        renderItem={({ item }) => {
-                            const info = getItemInfo(item);
-                            return (
-                                <TouchableOpacity style={styles.resultItem} onPress={() => handleSelect(item)}>
-                                    <View style={[styles.typeDot, { backgroundColor: currentTab?.color || '#6366F1' }]} />
-                                    <View style={styles.flex1}>
-                                        <Text style={styles.resultTitle} numberOfLines={1}>{info.title}</Text>
-                                        {info.preview ? <Text style={styles.resultPreview} numberOfLines={1}>{info.preview}</Text> : null}
-                                    </View>
-                                    <Ionicons name="add-circle-outline" size={22} color={currentTab?.color || '#6366F1'} />
-                                </TouchableOpacity>
-                            );
-                        }}
-                    />
-                </View>
-            </KeyboardAvoidingView>
-        </Modal>
+            {/* 搜索框 */}
+            <View style={[styles.searchBar, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F2F2F7' }]}>
+                <Ionicons name="search" size={18} color="#9CA3AF" style={{ marginRight: 8 }} />
+                <TextInput
+                    ref={inputRef}
+                    style={[styles.searchInput, { color: ac.text1 }]}
+                    placeholder={`搜索${currentTab?.label || ''}...`}
+                    placeholderTextColor="#9CA3AF"
+                    value={query}
+                    onChangeText={setQuery}
+                    returnKeyType="search"
+                />
+                {query.length > 0 && (
+                    <Bounceable onPress={() => setQuery('')}>
+                        <Ionicons name="close-circle" size={18} color="#C7C7CC" />
+                    </Bounceable>
+                )}
+            </View>
+
+            {/* 结果列表 */}
+            <FlatList
+                data={results}
+                keyExtractor={item => item.id}
+                style={styles.listContainer}
+                contentContainerStyle={styles.listContent}
+                initialNumToRender={10}
+                maxToRenderPerBatch={5}
+                ListEmptyComponent={
+                    <Text style={styles.empty}>{query ? '无匹配结果' : '暂无可导入的卡片'}</Text>
+                }
+                renderItem={({ item }) => {
+                    const info = getItemInfo(item);
+                    return (
+                        <Bounceable
+                            onPress={() => handleSelect(item)}
+                            contentStyle={[styles.resultItem, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F2F2F7' }]}
+                        >
+                            <View style={[styles.typeDot, { backgroundColor: currentTab?.color || '#6366F1' }]} />
+                            <View style={styles.flex1}>
+                                <Text style={[styles.resultTitle, { color: ac.text1 }]} numberOfLines={1}>{info.title}</Text>
+                                {info.preview ? <Text style={[styles.resultPreview, { color: ac.text3 }]} numberOfLines={1}>{info.preview}</Text> : null}
+                            </View>
+                            <Ionicons name="add-circle-outline" size={22} color={currentTab?.color || '#6366F1'} />
+                        </Bounceable>
+                    );
+                }}
+            />
+        </BottomSheet>
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1, justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0,0,0,0.3)',
-    },
-    sheet: {
-        height: '70%', backgroundColor: '#FFF',
-        borderTopLeftRadius: 20, borderTopRightRadius: 20,
-        paddingTop: 8,
-    },
     header: {
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
         paddingHorizontal: 20, paddingVertical: 10,
     },
-    headerTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E' },
+    headerTitle: { fontSize: 17, fontWeight: '700' },
     tabBar: {
         flexDirection: 'row', paddingHorizontal: 12, marginBottom: 8, gap: 4,
     },
     tab: {
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-        paddingVertical: 8, borderRadius: 10, gap: 4,
-    },
-    tabActive: {
-        borderRadius: 10,
+        paddingVertical: 8, borderRadius: 8, gap: 4,
     },
     tabLabel: { fontSize: 12, color: '#9CA3AF' },
     searchBar: {
         flexDirection: 'row', alignItems: 'center',
         marginHorizontal: 16, marginBottom: 10,
-        backgroundColor: '#F2F2F7', borderRadius: 12, paddingHorizontal: 12, height: 42,
+        borderRadius: 16, paddingHorizontal: 12, height: 42,
     },
-    searchInput: { flex: 1, fontSize: 15, color: '#1C1C1E' },
+    searchInput: { flex: 1, fontSize: 15 },
     resultItem: {
         flexDirection: 'row', alignItems: 'center',
         paddingVertical: 12, paddingHorizontal: 20, gap: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F2F2F7',
+        borderBottomWidth: StyleSheet.hairlineWidth,
     },
     typeDot: { width: 6, height: 6, borderRadius: 3 },
-    resultTitle: { fontSize: 15, fontWeight: '600', color: '#1C1C1E', marginBottom: 2 },
-    resultPreview: { fontSize: 13, color: '#6B7280' },
+    resultTitle: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
+    resultPreview: { fontSize: 13 },
     empty: { textAlign: 'center', color: '#9CA3AF', marginTop: 40, fontSize: 14 },
     flex1: { flex: 1 },
     listContainer: { flex: 1 },

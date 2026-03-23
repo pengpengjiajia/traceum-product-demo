@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 10,
-        borderRadius: 14,
+        borderRadius: 12,
         borderWidth: 1.5,
         borderColor: 'transparent',
     },

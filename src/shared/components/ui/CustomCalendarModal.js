@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, PanResponder, Animated, Dimensions, ScrollView } from 'react-native';
+import { View, Text, Modal, StyleSheet, PanResponder, Animated, Dimensions, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from './Bounceable';
 
 const CALENDAR_WIDTH = 288; // 日历网格宽度
 const { height: SCREEN_H } = Dimensions.get('window');
@@ -10,6 +12,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     const [showYearMonthPicker, setShowYearMonthPicker] = useState(false);
     const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
     const [pickerMonth, setPickerMonth] = useState(new Date().getMonth());
+    const ac = useAdaptiveColors('schedule');
 
     // 动画值 - 用于滑动位移
     const slideAnim = useRef(new Animated.Value(0)).current;
@@ -256,7 +259,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
             const isSelected = dateStr === selectedDate;
 
             days.push(
-                <TouchableOpacity
+                <Bounceable
                     key={day}
                     onPress={() => onDateSelect(dateStr)}
                     style={{
@@ -265,17 +268,17 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                         justifyContent: 'center',
                         alignItems: 'center',
                         backgroundColor: isSelected ? '#FF6B6B' : isToday ? 'rgba(255,107,107,0.12)' : 'transparent',
-                        borderRadius: 18,
+                        borderRadius: 20,
                     }}
                 >
                     <Text style={{
                         fontSize: 15,
                         fontWeight: isToday || isSelected ? 'bold' : 'normal',
-                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : '#1C1C1E',
+                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : ac.text1,
                     }}>
                         {day}
                     </Text>
-                </TouchableOpacity>
+                </Bounceable>
             );
 
             if ((firstDay + day) % 7 === 0 || day === daysInMonth) {
@@ -313,26 +316,27 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
             onRequestClose={handleClose}
         >
             <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-                <TouchableOpacity
+                <Bounceable
                     style={StyleSheet.absoluteFill}
-                    activeOpacity={1}
+                   
                     onPress={handleClose}
                 />
                 <Animated.View style={[styles.container, {
+                    backgroundColor: ac.cardBg,
                     transform: [
                         { scale: modalScale },
                         { translateY: modalTranslateY },
                     ],
                     opacity: modalOpacity,
                 }]}>
-                    {title && <Text style={styles.title}>{title}</Text>}
+                    {title && <Text style={[styles.title, { color: ac.text1 }]}>{title}</Text>}
 
                     {/* Month Navigation */}
                     <View style={styles.navHeader}>
-                        <TouchableOpacity onPress={goToPreviousMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Bounceable onPress={goToPreviousMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                             <Ionicons name="chevron-back" size={24} color="#FF6B6B" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
+                        </Bounceable>
+                        <Bounceable
                             onPress={() => {
                                 setPickerYear(calendarMonth.getFullYear());
                                 setPickerMonth(calendarMonth.getMonth());
@@ -343,10 +347,10 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                             <Animated.Text style={[styles.monthTitle, { opacity: fadeAnim }]}>
                                 {calendarMonth.getFullYear()}年{calendarMonth.getMonth() + 1}月
                             </Animated.Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={goToNextMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        </Bounceable>
+                        <Bounceable onPress={goToNextMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                             <Ionicons name="chevron-forward" size={24} color="#FF6B6B" />
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
 
                     {showYearMonthPicker ? (
@@ -360,7 +364,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                     contentContainerStyle={{ paddingVertical: 80 }}
                                 >
                                     {Array.from({ length: 41 }, (_, i) => 2000 + i).map(year => (
-                                        <TouchableOpacity
+                                        <Bounceable
                                             key={year}
                                             onPress={() => setPickerYear(year)}
                                             style={{
@@ -372,9 +376,9 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                             <Text style={{
                                                 fontSize: 17,
                                                 fontWeight: pickerYear === year ? '700' : '400',
-                                                color: pickerYear === year ? '#FF6B6B' : '#1C1C1E',
+                                                color: pickerYear === year ? '#FF6B6B' : ac.text1,
                                             }}>{year}年</Text>
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     ))}
                                 </ScrollView>
                                 {/* 月列 */}
@@ -384,7 +388,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                     contentContainerStyle={{ paddingVertical: 80 }}
                                 >
                                     {Array.from({ length: 12 }, (_, i) => i).map(month => (
-                                        <TouchableOpacity
+                                        <Bounceable
                                             key={month}
                                             onPress={() => setPickerMonth(month)}
                                             style={{
@@ -396,24 +400,24 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                             <Text style={{
                                                 fontSize: 17,
                                                 fontWeight: pickerMonth === month ? '700' : '400',
-                                                color: pickerMonth === month ? '#FF6B6B' : '#1C1C1E',
+                                                color: pickerMonth === month ? '#FF6B6B' : ac.text1,
                                             }}>{month + 1}月</Text>
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     ))}
                                 </ScrollView>
                             </View>
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => {
                                     setCalendarMonth(new Date(pickerYear, pickerMonth, 1));
                                     setShowYearMonthPicker(false);
                                 }}
                                 style={{
                                     alignSelf: 'center', paddingHorizontal: 32, paddingVertical: 8,
-                                    backgroundColor: '#FF6B6B', borderRadius: 20, marginTop: 6,
+                                    backgroundColor: '#FF6B6B', borderRadius: 16, marginTop: 6,
                                 }}
                             >
                                 <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         </View>
                     ) : (
                         <>
@@ -468,7 +472,7 @@ const styles = StyleSheet.create({
     container: {
         width: 320,
         backgroundColor: '#FFF',
-        borderRadius: 20,
+        borderRadius: 24,
         padding: 20,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 8 },

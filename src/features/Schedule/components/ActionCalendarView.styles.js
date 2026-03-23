@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
     zoomBtn: {
         width: 36,
         height: 36,
-        borderRadius: 18,
+        borderRadius: 20,
         backgroundColor: '#FFF',
         justifyContent: 'center',
         alignItems: 'center',
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
     currentTimeCircle: {
         width: 12,
         height: 12,
-        borderRadius: 6,
+        borderRadius: 8,
         backgroundColor: COLORS.currentTimeLine,
         shadowColor: COLORS.currentTimeLine,
         shadowOffset: { width: 0, height: 0 },
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     // 事件块 - 增强版
     eventBlock: {
         position: 'absolute',
-        borderRadius: 10,
+        borderRadius: 12,
         borderLeftWidth: 4,
         overflow: 'hidden',
         shadowColor: COLORS.shadow,

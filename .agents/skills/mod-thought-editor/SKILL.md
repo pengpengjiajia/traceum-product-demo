@@ -20,40 +20,85 @@ description: 涉及想法编辑器、BioDetail、或沉思页面修改时必须�
 - ✅ 批量操作 — 选择、移动、删除、置顶
 - ✅ @mention 双向链接
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-【沉思主页骨架 (ThoughtsScreen)】
-┌────────────────────────────────────────────────────────┐
-│ 沉思                       [🔍]  [📖]  [+]   │
-├────────────────────────────────────────────────────────┤
-│ [📓日记本]  [✍️速记]  [⭐收藏]  (常驻册子×3)         │
-├────────────────────────────────────────────────────────┤
-│                                                        │
-│ ┌───────┐ ┌───────┐   (瀑布流/Masonry 双列)          │
-│ │ 想法A  │ │ 堆/册  │                                │
-│ │ 预览.. │ │ [📚翻书] │                                │
-│ ├───────┤ └───────┘                                │
-│ │ 想法B  │ ┌───────┐                                │
-│ │ 预览.. │ │ 想法C  │                                │
-│ └───────┘ │ 预览.. │                                │
-│             └───────┘                                │
-└────────────────────────────────────────────────────────┘
+### 沉思主页 (ThoughtsScreen)
 
-【BioDetail 编辑器骨架】
-┌────────────────────────────────────────────────────────┐
-│ [←]                                         [⋯]  │
-├────────────────────────────────────────────────────────┤
-│                                                        │
-│  Markdown 富文本编辑区域                                 │
-│  # 标题                                                 │
-│  正文内容... @[提及](type:id)                           │
-│  - 列表项（智能续行）                                     │
-│  [🖼️ 图片]                                               │
-│                                                        │
-├────────────────────────────────────────────────────────┤
-│ 工具栏: [B] [- list] [# 标题] [🖼️ 图片] [@提及]        │
-└────────────────────────────────────────────────────────┘
+```
+<View style={container}>
+
+  <View row>                                                   ← Header
+    沉思                       [🔍]  [📖]  [+]
+  </View>
+
+  <View row>                                                   ← 常驻册子×3
+    [📓日记本] [✍️速记] [⭐收藏]
+    状态: selectedBook === null → 书架视图
+          selectedBook === id  → 册子内容视图
+    点击 → measureInWindow → BookOpenOverlay 翻书动画
+  </View>
+
+  <ScrollView>
+    <View style={masonry} flexDirection=row>                   ← 瀑布流/Masonry
+      <View col flex=1>                                        ← 左列 (index 偶数)
+        {leftItems}.map → <ThoughtCard
+          预览文字 + 时间 + @标记
+          点击 → push BioDetail
+          长按 → 选择模式
+        /> 或 <PileCard
+          堆/册样式 + [📚翻书]
+          点击 → measureInWindow → BookOpenOverlay → push ThoughtPile
+        />
+      </View>
+      <View col flex=1>                                        ← 右列 (index 奇数)
+        {rightItems}.map → ...
+      </View>
+    </View>
+  </ScrollView>
+
+  === 浮动层 ===
+  <BookOpenOverlay />                                          ← 翻书动画
+  <ThoughtsModals />                                           ← 批量操作、创建册子等
+</View>
+```
+
+### BioDetail 编辑器 (BioDetailScreen)
+
+```
+<View style={container}>
+
+  <View row>                                                   ← Header
+    [←]                                             [⋯]
+    ⋯ → ActionSheet: 种植 / 迭代 / 图谱 / 删除
+  </View>
+
+  <ScrollView keyboardDismissMode="interactive">
+    <LiveMarkdownEditor                                        ← Obsidian 风格
+      value={content}
+      onChangeText → debounce(1500ms) → autoSave
+      onMentionStateChange → 控制建议列表
+      methodsRef → { selectNode, createNode, setSelection, focus }
+      实时着色: # H1(26px) ## H2(22px) **bold** *italic* @mention(#007AFF)
+    />
+
+    {mentionState.showSuggestions && <View>                    ← @建议面板(键盘上方)
+      {groupedSuggestions}.map → 分组列表
+        TYPE_CONFIG: thought(#FF9500) item(#bdbdc1) goal(#FF3B30) ...
+      无匹配 → [新建想法] [新建实体] 快捷入口
+    </View>}
+
+    {backlinks.length > 0 && <View>                            ← 反向链接
+      被以下想法提及: {backlinks}.map → 点击跳转
+    </View>}
+  </ScrollView>
+
+  <MarkdownToolbar                                             ← 键盘工具栏(固定底部)
+    [撤销|重做] | [H B I S] | [• 1. ☐] | [❝ </> @ ─ 🖼️ 🎙]
+    H: 点击=## / 长按300ms弹出H1/H2/H3
+    @: 插入@字符 → 触发 mentionState
+    🎙: expo-speech-recognition(zh-CN) + 脉冲动画
+  />
+</View>
 ```
 
 ## 操作映射 (Interaction Map)
@@ -96,14 +141,6 @@ ThoughtsScreen (根)
   └── 散落想法（无 parent_id）
 ```
 
-## 约束
-
-1. **想法即 node** — `nodes` 表，`type: 'thought' | 'pile' | 'book' | 'board'`
-2. **@mention 同步** — 每次保存内容后必须调用 `syncMentionLinks(id, type, content)`（源码位于 `engines/graph/mentionSync.js`）
-3. **翻书动画** — `measureInWindow` 获取布局 → BookOpenOverlay 展开 → 导航
-4. **壁纸独立** — 沉思页有独立壁纸 (`thoughtsWallpaperUri`)
-5. **Masonry 布局** — 双列等宽，按 index 奇偶分配左右列
-
 ## 关键文件
 
 | 文件 | 职责 |
@@ -114,6 +151,20 @@ ThoughtsScreen (根)
 | `Thought/components/ThoughtCard.js` | 单张想法卡片 |
 | `Thought/components/BookOpenOverlay.js` | 翻书动画 |
 | `Thought/components/BatchOpsMenu.js` | 批量操作菜单 |
+| `engines/thought-template/LiveMarkdownEditor.js` | 实时 Markdown 渲染 + @ 检测 |
+| `engines/thought-template/AutocompleteInput.js` | @ 搜索补全 + TYPE_CONFIG 分组 |
+| `engines/thought-template/MarkdownToolbar.js` | 键盘工具栏 |
+| `engines/thought-template/useBioEditor.js` | 编辑器状态机 hook |
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **@mention 同步** | 每次保存内容后必须调用 `syncMentionLinks(id, type, content)` | ← 链接不同步 |
+| 🟡 P1 | **想法即 node** | `nodes` 表，`type: 'thought' \| 'pile' \| 'book' \| 'board'` | ← 类型混用 |
+| 🟡 P1 | **翻书动画** | `measureInWindow` 获取布局 → BookOpenOverlay 展开 → 导航 | ← 入口动画协议 |
+| 🟡 P1 | **壁纸独立** | 沉思页有独立壁纸 (`thoughtsWallpaperUri`)，不共享 Schedule 壁纸 | ← 壁纸串页 |
+| 🟢 P2 | **Masonry 布局** | 双列等宽，按 index 奇偶分配左右列 | ← 布局规则 |
 
 ## 交叉引用
 
@@ -123,11 +174,9 @@ ThoughtsScreen (根)
 | 修改 @提及链接同步算法 | `eng-relationship-graph` |
 | 涉及 UI 颜色/字体/动画 | `sys-ui-design` |
 
-### 引擎层（源码真实位置 `engines/thought-template/`）
+## 核查清单
 
-| 文件 | 职责 |
-|------|------|
-| `engines/thought-template/LiveMarkdownEditor.js` | 实时 Markdown 渲染 + @ 检测 |
-| `engines/thought-template/AutocompleteInput.js` | @ 搜索补全 + TYPE_CONFIG 分组 |
-| `engines/thought-template/MarkdownToolbar.js` | 键盘工具栏 |
-| `engines/thought-template/useBioEditor.js` | 编辑器状态机 hook |
+- [ ] 🔴 保存后调用了 `syncMentionLinks`？
+- [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
+- [ ] 🟡 翻书动画用了 `measureInWindow`？
+- [ ] 🟡 壁纸使用 `thoughtsWallpaperUri` 而非共享壁纸？

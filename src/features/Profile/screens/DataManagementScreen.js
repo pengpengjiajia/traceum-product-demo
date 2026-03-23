@@ -1,19 +1,19 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
   Alert,
   SafeAreaView,
   ActivityIndicator,
   ScrollView,
   TextInput,
-  Image,
 } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
+import Bounceable from '@shared/components/ui/Bounceable';
 import {
   getAllThoughts,
   getAllItemsRaw,
@@ -253,8 +253,9 @@ export default function DataManagementScreen({ navigation }) {
         {item.image ? (
           // Placeholder for real image since loading generic uris can be complex here
           <Image
-            source={{ uri: item.image }}
+            source={item.image}
             style={{ width: 48, height: 48, borderRadius: 12 }}
+            contentFit="cover"
           />
         ) : (
           <Ionicons name="cube-outline" size={24} color="#8D9EA5" />
@@ -360,10 +361,10 @@ export default function DataManagementScreen({ navigation }) {
   };
 
   const renderItem = ({ item }) => (
-    <TouchableOpacity
+    <Bounceable
       style={styles.card}
       onPress={() => handleEdit(item)}
-      activeOpacity={0.7}
+     
     >
       {activeTab !== "item" && (
         <View style={{ marginRight: 0 }} /> /* Spacer removed */
@@ -371,13 +372,13 @@ export default function DataManagementScreen({ navigation }) {
 
       {activeTab === "item" ? renderItemItem(item) : renderCardContent(item)}
 
-      <TouchableOpacity
+      <Bounceable
         style={styles.deleteBtn}
         onPress={() => handleDelete(item)}
       >
         <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-      </TouchableOpacity>
-    </TouchableOpacity>
+      </Bounceable>
+    </Bounceable>
   );
 
   const renderOverview = () => {
@@ -462,12 +463,12 @@ export default function DataManagementScreen({ navigation }) {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <Bounceable
           onPress={() => navigation.goBack()}
           style={styles.backBtn}
         >
           <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
+        </Bounceable>
         <Text style={styles.headerTitle}>Data Center</Text>
         <Ionicons name="server-outline" size={20} color="#333" />
       </View>
@@ -485,9 +486,9 @@ export default function DataManagementScreen({ navigation }) {
             autoCapitalize="none"
           />
           {searchText ? (
-            <TouchableOpacity onPress={() => setSearchText("")}>
+            <Bounceable onPress={() => setSearchText("")}>
               <Ionicons name="close-circle" size={16} color="#CCC" />
-            </TouchableOpacity>
+            </Bounceable>
           ) : null}
         </View>
       </View>
@@ -500,7 +501,7 @@ export default function DataManagementScreen({ navigation }) {
           contentContainerStyle={styles.tabsContent}
         >
           {TABS.map((tab) => (
-            <TouchableOpacity
+            <Bounceable
               key={tab.id}
               style={[
                 styles.tabPill,
@@ -516,7 +517,7 @@ export default function DataManagementScreen({ navigation }) {
               >
                 {tab.label}
               </Text>
-            </TouchableOpacity>
+            </Bounceable>
           ))}
         </ScrollView>
       </View>
@@ -538,6 +539,7 @@ export default function DataManagementScreen({ navigation }) {
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.listContent}
             initialNumToRender={8}
+            maxToRenderPerBatch={6}
             windowSize={5}
             ListEmptyComponent={
               <View style={{ alignItems: "center", marginTop: 50 }}>
@@ -712,7 +714,7 @@ const styles = StyleSheet.create({
   deleteBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 20,
     backgroundColor: "#FFF0F0",
     alignItems: "center",
     justifyContent: "center",

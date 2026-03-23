@@ -8,12 +8,13 @@
  */
 
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
 import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 
 import styles from './DaseinView.styles';
@@ -24,7 +25,7 @@ const THUMB_W = SCREEN_W - 40; // 恢复 20px 边距，无外层卡片约束
 const THUMB_H = 160;
 const MINI_CARD_W = 170;
 
-const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) => {
+const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title, ac }) => {
     const allCards = children || [];
     if (allCards.length === 0) return null;
 
@@ -62,36 +63,29 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
     const offsetX = (THUMB_W - contentW * scale) / 2;
     const offsetY = (THUMB_H - contentH * scale) / 2;
 
+    const isDark = ac.isDark;
+
     return (
-        <TouchableOpacity activeOpacity={0.9} onPress={onPress}>
+        <Bounceable onPress={onPress}>
             {/* 外层：承载阴影（不裁切） */}
             <View style={{
                 width: THUMB_W, height: THUMB_H, borderRadius: 20,
                 alignSelf: 'center',
-                backgroundColor: '#F7F7F9',
+                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
                 borderWidth: StyleSheet.hairlineWidth,
-                borderColor: 'rgba(0,0,0,0.06)',
-                shadowColor: '#002B5B',
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.08,
-                shadowRadius: 24,
-                elevation: 4,
+                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                shadowColor: isDark ? '#000' : '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: isDark ? 0.3 : 0.04,
+                shadowRadius: 12,
+                elevation: 2,
             }}>
             {/* 内层：裁切内容 */}
             <View style={{
                 flex: 1, borderRadius: 20,
                 overflow: 'hidden',
-                backgroundColor: '#F7F7F9', // 确保内层也有底色
+                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
             }}>
-                {/* 伪装网格背景 */}
-                <View style={[StyleSheet.absoluteFill, { opacity: 0.4 }]} pointerEvents="none">
-                    {Array.from({ length: 15 }).map((_, i) => (
-                        <View key={`h-${i}`} style={{ position: 'absolute', top: i * 20, left: 0, right: 0, height: 1, backgroundColor: 'rgba(0,0,0,0.03)' }} />
-                    ))}
-                    {Array.from({ length: 30 }).map((_, i) => (
-                        <View key={`v-${i}`} style={{ position: 'absolute', left: i * 20, top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(0,0,0,0.03)' }} />
-                    ))}
-                </View>
 
                 {/* 卡片：点击进入卡片详情 */}
                 {cards.map(c => {
@@ -100,21 +94,21 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
                     const w = MINI_CARD_W * scale;
                     const h = c._h * scale;
                     return (
-                        <TouchableOpacity
+                        <Bounceable
                             key={c.id}
-                            activeOpacity={0.7}
+                           
                             onPress={() => onCardPress?.(c)}
                             style={{
                                 position: 'absolute', left: screenX, top: screenY,
                                 width: w, height: h,
-                                backgroundColor: '#FFFFFF',
+                                backgroundColor: isDark ? '#3A3A3C' : '#FFFFFF',
                                 borderRadius: 8 * scale,
                                 borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: 'rgba(0,0,0,0.02)',
+                                borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.02)',
                                 overflow: 'hidden',
                                 shadowColor: '#000',
                                 shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: 0.05,
+                                shadowOpacity: isDark ? 0.2 : 0.05,
                                 shadowRadius: 6,
                                 elevation: 2,
                             }}
@@ -122,28 +116,28 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
                             <View style={{ padding: 6 * scale }}>
                                 <Text style={{
                                     fontSize: 10 * scale, fontWeight: '700',
-                                    color: '#1C1C1E', lineHeight: 14 * scale,
+                                    color: isDark ? '#E5E5EA' : '#1C1C1E', lineHeight: 14 * scale,
                                     letterSpacing: -0.2,
                                 }} numberOfLines={2}>{c.title || '无标题想法'}</Text>
                                 {c._preview ? (
                                     <Text style={{
-                                        fontSize: 8.5 * scale, color: '#636366',
+                                        fontSize: 8.5 * scale, color: isDark ? '#8E8E93' : '#636366',
                                         lineHeight: 12 * scale, marginTop: 2 * scale,
                                     }} numberOfLines={2}>{c._preview}</Text>
                                 ) : null}
                             </View>
-                        </TouchableOpacity>
+                        </Bounceable>
                     );
                 })}
                 {/* 左上角标题 — 悬浮胶囊 */}
                 {title ? (
                     <View style={{
                         position: 'absolute', top: 10, left: 12, zIndex: 10,
-                        backgroundColor: 'rgba(255,255,255,0.95)',
+                        backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.95)',
                         borderRadius: 999,
                         paddingHorizontal: 12, paddingVertical: 5,
                         borderWidth: StyleSheet.hairlineWidth,
-                        borderColor: 'rgba(255,255,255,0.8)',
+                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.8)',
                         shadowColor: '#000',
                         shadowOffset: { width: 0, height: 4 },
                         shadowOpacity: 0.06,
@@ -152,14 +146,14 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
                     }}>
                         <Text style={{
                             fontSize: 11, fontWeight: '600',
-                            color: '#2C2C2E', letterSpacing: 0.1,
+                            color: isDark ? '#E5E5EA' : '#2C2C2E', letterSpacing: 0.1,
                         }} numberOfLines={1}>{title}</Text>
                     </View>
                 ) : null}
                 {/* 底部计数胶囊 */}
                 <View style={{
                     position: 'absolute', bottom: 10, right: 12,
-                    backgroundColor: 'rgba(255,255,255,0.92)',
+                    backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
                     borderRadius: 999,
                     paddingHorizontal: 10, paddingVertical: 4,
                     shadowColor: '#000',
@@ -169,7 +163,7 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
                     elevation: 2,
                 }}>
                     <Text style={{
-                        fontSize: 10, color: '#3A3A3C', fontWeight: '600',
+                        fontSize: 10, color: isDark ? '#AEAEB2' : '#3A3A3C', fontWeight: '600',
                         letterSpacing: 0.2,
                     }}>
                         {allCards.length} 卡片
@@ -177,7 +171,7 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title }) =>
                 </View>
             </View>
             </View>
-        </TouchableOpacity>
+        </Bounceable>
     );
 });
 MiniWhiteboard.displayName = 'MiniWhiteboard';
@@ -197,6 +191,7 @@ const LinkedThoughtsSection = React.memo(({
     onTogglePilePin,
     untimedTitles = [],
 }) => {
+    const ac = useAdaptiveColors('schedule');
     const selectedPile = pinnedPiles[selectedPileIdx] || null;
 
     // 打开白板/堆/册
@@ -297,6 +292,7 @@ const LinkedThoughtsSection = React.memo(({
                             onPress={() => handleOpenPile(validPiles[0])}
                             onCardPress={handleOpenCard}
                             title={validPiles[0].title}
+                            ac={ac}
                         />
                     </View>
                 ) : (
@@ -313,6 +309,7 @@ const LinkedThoughtsSection = React.memo(({
                                     onPress={() => handleOpenPile(pile)}
                                     onCardPress={handleOpenCard}
                                     title={pile.title}
+                                    ac={ac}
                                 />
                             </View>
                         ))}
@@ -327,9 +324,9 @@ const LinkedThoughtsSection = React.memo(({
                 animationType="slide"
                 onRequestClose={() => setShowPilePicker(false)}
             >
-                <TouchableOpacity
+                <Bounceable
                     style={styles.pickerOverlay}
-                    activeOpacity={1}
+                   
                     onPress={() => setShowPilePicker(false)}
                 >
                     <View style={styles.pickerSheet}>
@@ -373,7 +370,7 @@ const LinkedThoughtsSection = React.memo(({
                             <Text style={styles.pickerDoneText}>完成</Text>
                         </Bounceable>
                     </View>
-                </TouchableOpacity>
+                </Bounceable>
             </Modal>
         </>
     );

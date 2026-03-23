@@ -9,11 +9,12 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-    View, Text, Modal, TouchableOpacity, ScrollView,
+    View, Text, Modal,  ScrollView,
     Alert, TextInput, Dimensions, SafeAreaView,
     Animated, PanResponder, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Bounceable from '@shared/components/ui/Bounceable';
 import * as Haptics from 'expo-haptics';
 import { saveFocusSession } from '@shared/database';
 import { getSoulAttribute } from '@shared/theme/constants';
@@ -347,9 +348,9 @@ const FocusTimer = ({
 
                         {/* Header */}
                         <View style={s.setupHeader}>
-                            <TouchableOpacity onPress={resetAndClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                            <Bounceable onPress={resetAndClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                                 <Ionicons name="close" size={22} color="rgba(0,0,0,0.4)" />
-                            </TouchableOpacity>
+                            </Bounceable>
                             <Text style={s.setupTitle}>专注</Text>
                             <View style={{ width: 22 }} />
                         </View>
@@ -362,7 +363,7 @@ const FocusTimer = ({
                                 { key: 'pomodoro', label: '番茄钟' },
                                 { key: 'retroactive', label: '补录' },
                             ].map(tab => (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={tab.key}
                                     style={s.modeTab}
                                     onPress={() => setMode(tab.key)}
@@ -372,7 +373,7 @@ const FocusTimer = ({
                                         mode === tab.key && s.modeTabTextActive,
                                     ]}>{tab.label}</Text>
                                     {mode === tab.key && <View style={[s.modeTabBar, { backgroundColor: themeColor }]} />}
-                                </TouchableOpacity>
+                                </Bounceable>
                             ))}
                         </View>
 
@@ -396,7 +397,7 @@ const FocusTimer = ({
                                         const isActive = pomodoroPreset === i;
                                         const totalMin = preset.work * preset.sets + preset.rest * (preset.sets - 1);
                                         return (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 key={i}
                                                 style={[
                                                     s.pomodoroCard,
@@ -414,7 +415,7 @@ const FocusTimer = ({
                                                 <Text style={[s.pomodoroCardTotal, isActive && { color: themeColor + 'AA' }]}>
                                                     总计 ≈ {totalMin} 分钟
                                                 </Text>
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         );
                                     })}
                                 </ScrollView>
@@ -441,7 +442,7 @@ const FocusTimer = ({
                                         const isSelected = selectedAction?.id === action.id;
                                         const color = getSoulAttribute(action.color_type)?.color || '#6366F1';
                                         return (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 key={action.id}
                                                 style={[
                                                     s.actionChip,
@@ -449,7 +450,7 @@ const FocusTimer = ({
                                                     action._isChecked && { opacity: 0.4 },
                                                 ]}
                                                 onPress={() => setSelectedAction(action)}
-                                                activeOpacity={0.7}
+                                               
                                             >
                                                 <View style={[s.actionChipDot, { backgroundColor: color }]} />
                                                 <Text style={[
@@ -459,7 +460,7 @@ const FocusTimer = ({
                                                 {action._isChecked && (
                                                     <Ionicons name="checkmark-circle" size={14} color="#34C759" style={{ marginLeft: 4 }} />
                                                 )}
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         );
                                     })}
                                 </ScrollView>
@@ -470,29 +471,29 @@ const FocusTimer = ({
 
                         {/* 开始/保存按钮 */}
                         {mode === 'retroactive' ? (
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.startBtn, { backgroundColor: themeColor }]}
                                 onPress={() => {
                                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                                     saveRetroactive();
                                 }}
-                                activeOpacity={0.8}
+                               
                             >
                                 <Ionicons name="checkmark" size={18} color="#FFF" />
                                 <Text style={s.startBtnText}>保存补录</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         ) : (
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.startBtn, { backgroundColor: themeColor }]}
                                 onPress={() => {
                                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                                     startTimer();
                                 }}
-                                activeOpacity={0.8}
+                               
                             >
                                 <Ionicons name="play" size={18} color="#FFF" />
                                 <Text style={s.startBtnText}>开始专注</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         )}
 
                     </View>
@@ -508,7 +509,7 @@ const FocusTimer = ({
             <SafeAreaView style={s.runRoot}>
                 {/* Header */}
                 <View style={s.runHeader}>
-                    <TouchableOpacity onPress={() => {
+                    <Bounceable onPress={() => {
                         if (isRunning || elapsed > 0) {
                             Alert.alert('退出专注？', '当前专注将不会被保存。', [
                                 { text: '继续专注', style: 'cancel' },
@@ -519,7 +520,7 @@ const FocusTimer = ({
                         }
                     }}>
                         <Ionicons name="close" size={28} color="#999" />
-                    </TouchableOpacity>
+                    </Bounceable>
                     <Text style={s.runHeaderTitle} numberOfLines={1}>
                         {selectedAction?.title || habit?.title || '专注'}
                     </Text>
@@ -559,14 +560,14 @@ const FocusTimer = ({
                             maxLength={200}
                             autoFocus
                         />
-                        <TouchableOpacity
+                        <Bounceable
                             style={[s.saveBtn, { backgroundColor: themeColor }]}
                             onPress={saveAndClose}
                         >
                             <Text style={s.saveBtnText}>
                                 {note.trim() ? '保存感悟并结束' : '跳过，直接结束'}
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
                 )}
 
@@ -575,64 +576,64 @@ const FocusTimer = ({
                     <View style={s.controls}>
                         {isRunning && (
                             <View style={s.runControls}>
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[s.ctrlBtn, { backgroundColor: '#FF9500' }]}
                                     onPress={pauseTimer}
                                 >
                                     <Ionicons name="pause" size={24} color="#FFF" />
                                     <Text style={s.ctrlBtnText}>暂停</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                                 {mode === 'stopwatch' && (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         style={[s.ctrlBtn, { backgroundColor: '#34C759' }]}
                                         onPress={finishSession}
                                     >
                                         <Ionicons name="checkmark" size={24} color="#FFF" />
                                         <Text style={s.ctrlBtnText}>完成</Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 )}
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[s.ctrlBtn, { backgroundColor: '#FF3B30' }]}
                                     onPress={stopTimer}
                                 >
                                     <Ionicons name="stop" size={24} color="#FFF" />
                                     <Text style={s.ctrlBtnText}>放弃</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                         )}
 
                         {!isRunning && elapsed === 0 && (
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.bigStartBtn, { backgroundColor: themeColor }]}
                                 onPress={startTimer}
                             >
                                 <Ionicons name="play" size={28} color="#FFF" />
-                            </TouchableOpacity>
+                            </Bounceable>
                         )}
 
                         {!isRunning && elapsed > 0 && !isFinished && (
                             <View style={s.runControls}>
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[s.ctrlBtn, { backgroundColor: themeColor }]}
                                     onPress={startTimer}
                                 >
                                     <Ionicons name="play" size={24} color="#FFF" />
                                     <Text style={s.ctrlBtnText}>继续</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
+                                </Bounceable>
+                                <Bounceable
                                     style={[s.ctrlBtn, { backgroundColor: '#34C759' }]}
                                     onPress={finishSession}
                                 >
                                     <Ionicons name="checkmark" size={24} color="#FFF" />
                                     <Text style={s.ctrlBtnText}>完成</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
+                                </Bounceable>
+                                <Bounceable
                                     style={[s.ctrlBtn, { backgroundColor: '#FF3B30' }]}
                                     onPress={stopTimer}
                                 >
                                     <Ionicons name="stop" size={24} color="#FFF" />
                                     <Text style={s.ctrlBtnText}>放弃</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                         )}
                     </View>

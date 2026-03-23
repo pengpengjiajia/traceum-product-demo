@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal,  ScrollView, Dimensions } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 
@@ -147,14 +148,14 @@ const ContextPicker = ({
             <View style={styles.container}>
                 <View style={styles.header}>
                     <Text style={styles.title}>{mode === 'item' ? '关联实体' : '选择关联目标/项目'}</Text>
-                    <TouchableOpacity onPress={onClose}>
+                    <Bounceable onPress={onClose}>
                         <Ionicons name="close" size={24} color="#666" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
 
                 <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
                     {/* 1. Global / None Option */}
-                    <TouchableOpacity
+                    <Bounceable
                         style={styles.itemRow}
                         onPress={() => onSelect(null) || onClose()}
                     >
@@ -163,7 +164,7 @@ const ContextPicker = ({
                         </View>
                         <Text style={styles.itemTitle}>无关联 (Inbox)</Text>
                         {selectedId === null && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                    </TouchableOpacity>
+                    </Bounceable>
 
                     <View style={styles.divider} />
 
@@ -178,7 +179,7 @@ const ContextPicker = ({
 
                                 return (
                                     <View key={vision.id} style={styles.visionGroup}>
-                                        <TouchableOpacity
+                                        <Bounceable
                                             style={[styles.itemRow, styles.visionRow, { opacity: targetType === 'project' ? 1 : 0.6 }]}
                                             onPress={() => handleSelect(vision, 'vision')}
                                             disabled={targetType === 'action'}
@@ -188,7 +189,7 @@ const ContextPicker = ({
                                             </View>
                                             <Text style={styles.visionTitle}>{vision.title}</Text>
                                             {isVisionSelected && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                                        </TouchableOpacity>
+                                        </Bounceable>
 
                                         {visionStages.map(stage => {
                                             const stageProjects = getProjectsForStage(stage.id);
@@ -210,9 +211,9 @@ const ContextPicker = ({
                                             return (
                                                 <View key={stage.id} style={{ paddingLeft: 10 }}>
                                                     {targetType === 'project' ? (
-                                                        <TouchableOpacity onPress={() => handleSelect(stage, 'stage')}>
+                                                        <Bounceable onPress={() => handleSelect(stage, 'stage')}>
                                                             {StageRowContent}
-                                                        </TouchableOpacity>
+                                                        </Bounceable>
                                                     ) : (
                                                         StageRowContent
                                                     )}
@@ -221,7 +222,7 @@ const ContextPicker = ({
                                                         const isProjectSelected = selectedId === project.id;
 
                                                         const ProjectRow = (
-                                                            <TouchableOpacity
+                                                            <Bounceable
                                                                 key={project.id}
                                                                 style={[styles.itemRow, styles.projectRow]}
                                                                 onPress={() => targetType === 'action' && handleSelect(project, 'project')}
@@ -233,13 +234,13 @@ const ContextPicker = ({
                                                                 </View>
                                                                 <Text style={styles.projectTitle}>{project.title}</Text>
                                                                 {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                                            </TouchableOpacity>
+                                                            </Bounceable>
                                                         );
 
                                                         const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
                                                             const isActionSelected = selectedId === action.id;
                                                             return (
-                                                                <TouchableOpacity
+                                                                <Bounceable
                                                                     key={action.id}
                                                                     style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
                                                                     onPress={() => handleSelect(action, 'action')}
@@ -250,7 +251,7 @@ const ContextPicker = ({
                                                                     </View>
                                                                     <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
                                                                     {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                                                </TouchableOpacity>
+                                                                </Bounceable>
                                                             );
                                                         });
 
@@ -270,7 +271,7 @@ const ContextPicker = ({
                                             const isProjectSelected = selectedId === project.id;
 
                                             const ProjectRow = (
-                                                <TouchableOpacity
+                                                <Bounceable
                                                     key={project.id}
                                                     style={[styles.itemRow, styles.projectRow]}
                                                     onPress={() => targetType === 'action' && handleSelect(project, 'project')}
@@ -282,13 +283,13 @@ const ContextPicker = ({
                                                     </View>
                                                     <Text style={styles.projectTitle}>{project.title}</Text>
                                                     {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                                </TouchableOpacity>
+                                                </Bounceable>
                                             );
 
                                             const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
                                                 const isActionSelected = selectedId === action.id;
                                                 return (
-                                                    <TouchableOpacity
+                                                    <Bounceable
                                                         key={action.id}
                                                         style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
                                                         onPress={() => handleSelect(action, 'action')}
@@ -299,7 +300,7 @@ const ContextPicker = ({
                                                         </View>
                                                         <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
                                                         {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                                    </TouchableOpacity>
+                                                    </Bounceable>
                                                 );
                                             });
 
@@ -327,7 +328,7 @@ const ContextPicker = ({
                                         const isProjectSelected = selectedId === project.id;
 
                                         const ProjectRow = (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 key={project.id}
                                                 style={[styles.itemRow, styles.projectRow]}
                                                 onPress={() => targetType === 'action' && handleSelect(project, 'project')}
@@ -339,13 +340,13 @@ const ContextPicker = ({
                                                 </View>
                                                 <Text style={styles.projectTitle}>{project.title}</Text>
                                                 {isProjectSelected && targetType === 'action' && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         );
 
                                         const ProjectChildren = targetType === 'link_action' && actions.filter(a => a.project_id === project.id).map(action => {
                                             const isActionSelected = selectedId === action.id;
                                             return (
-                                                <TouchableOpacity
+                                                <Bounceable
                                                     key={action.id}
                                                     style={[styles.itemRow, { paddingLeft: 40, paddingVertical: 10 }]}
                                                     onPress={() => handleSelect(action, 'action')}
@@ -356,7 +357,7 @@ const ContextPicker = ({
                                                     </View>
                                                     <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
                                                     {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                                </TouchableOpacity>
+                                                </Bounceable>
                                             );
                                         });
 
@@ -382,7 +383,7 @@ const ContextPicker = ({
                                     {actions.filter(a => !a.project_id).map(action => {
                                         const isActionSelected = selectedId === action.id;
                                         return (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 key={action.id}
                                                 style={[styles.itemRow, styles.projectRow]}
                                                 onPress={() => handleSelect(action, 'action')}
@@ -393,7 +394,7 @@ const ContextPicker = ({
                                                 </View>
                                                 <Text style={{ fontSize: 14, color: '#333' }}>{action.title}</Text>
                                                 {isActionSelected && <Ionicons name="checkmark" size={16} color="#007AFF" />}
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         );
                                     })}
                                 </View>
@@ -412,7 +413,7 @@ const ContextPicker = ({
                                         <Text style={styles.visionTitle}>收件箱 (未分类)</Text>
                                     </View>
                                     {inboxItems.map(item => (
-                                        <TouchableOpacity
+                                        <Bounceable
                                             key={item.id}
                                             style={[styles.itemRow, styles.projectRow]}
                                             onPress={() => handleSelect(item)}
@@ -423,7 +424,7 @@ const ContextPicker = ({
                                             </View>
                                             <Text style={styles.itemTitle}>{item.title}</Text>
                                             {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     ))}
                                 </View>
                             )}
@@ -442,7 +443,7 @@ const ContextPicker = ({
 
                                     return (
                                         <View key={cat.id}>
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 style={[styles.itemRow, styles.visionRow, { paddingLeft }]}
                                                 onPress={() => toggleCategory(cat.id)}
                                             >
@@ -452,7 +453,7 @@ const ContextPicker = ({
                                                 </View>
                                                 <Text style={[styles.visionTitle, depth > 0 && { fontSize: 15, fontWeight: '500' }]}>{cat.title}</Text>
                                                 {hasChildren && <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={18} color="#999" />}
-                                            </TouchableOpacity>
+                                            </Bounceable>
 
                                             {isExpanded && (
                                                 <View>
@@ -461,7 +462,7 @@ const ContextPicker = ({
 
                                                     {/* Render Items for this category */}
                                                     {catItems.map(item => (
-                                                        <TouchableOpacity
+                                                        <Bounceable
                                                             key={item.id}
                                                             style={[styles.itemRow, styles.projectRow, { paddingLeft: paddingLeft + 20 }]}
                                                             onPress={() => handleSelect(item)}
@@ -472,7 +473,7 @@ const ContextPicker = ({
                                                             </View>
                                                             <Text style={styles.itemTitle}>{item.title}</Text>
                                                             {selectedId === item.id && <Ionicons name="checkmark" size={18} color="#007AFF" />}
-                                                        </TouchableOpacity>
+                                                        </Bounceable>
                                                     ))}
                                                 </View>
                                             )}

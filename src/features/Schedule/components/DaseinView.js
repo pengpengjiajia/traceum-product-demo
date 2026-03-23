@@ -25,7 +25,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
     View, Text, ScrollView, StyleSheet,
-    Dimensions, Animated, Easing, TouchableOpacity,
+    Dimensions, Animated, Easing,
     Platform, LayoutAnimation,
 } from 'react-native';
 import styles, { tidalStyles, panoramaEntryStyles } from './DaseinView.styles';
@@ -53,6 +53,7 @@ import Bounceable from '@shared/components/ui/Bounceable';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 import GlassAddButton from '@shared/components/ui/GlassAddButton';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 import { ActionRow } from './TidalEnergyRow';
 import DawnHeader from './DawnHeader';
@@ -122,7 +123,7 @@ const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, 
                 scaleTo={0.95}
                 contentStyle={{
                     height: 100,
-                    borderRadius: 14,
+                    borderRadius: 12,
                     backgroundColor: 'rgba(240,241,245,0.7)',
                     marginTop: 10,
                     justifyContent: 'center',
@@ -187,10 +188,12 @@ const DaseinView = ({
     onEventTimeUpdate,
     navigation,
     COLORS,
+    isDarkBg: _isDarkBgProp, // kept for backward compat but unused
     onSearch,
     onAdd,
     graphData,
 }) => {
+    const ac = useAdaptiveColors('schedule');
     // --- 日记卡片展开动画 ---
     const diaryCardRef = useRef(null);
 
@@ -298,6 +301,7 @@ const DaseinView = ({
         onOpenPlanDetail,
         tabBarVis,
         onScrollLock: handleScrollLock,
+        navigation,
     });
 
     const handleCloseFocusTimer = useCallback(() => {
@@ -533,61 +537,69 @@ const DaseinView = ({
                 removeClippedSubviews={true}
             >
 
-                {/* ====== 超简极致高级顶部栏 ====== */}
-                <View style={styles.headerBar}>
-                    <View style={styles.headerBaselineRow}>
-                        <Text style={styles.headerMonth}>
-                            {parseInt(dateHeader.month, 10)}
-                        </Text>
-                        <Text style={styles.headerMonthUnit}>
-                            月
-                        </Text>
-                        <Text style={styles.headerMonthEng}>
-                            {new Date(selectedDate).toLocaleString('en-US', { month: 'short' })}
-                        </Text>
+                {/* ====== 综合概览卡片 ====== */}
+                <View style={[styles.overviewCard, ac.isDark && {
+                    backgroundColor: ac.cardBg,
+                    borderColor: ac.cardBorder,
+                    shadowColor: ac.shadow, shadowOpacity: ac.shadowOpacity,
+                }]}>
+                    {/* ====== 超简极致高级顶部栏 ====== */}
+                    <View style={styles.headerBar}>
+                        <View style={styles.headerBaselineRow}>
+                            <Text style={[styles.headerMonth, { color: ac.text1 }]}>
+                                {parseInt(dateHeader.month, 10)}
+                            </Text>
+                            <Text style={[styles.headerMonthUnit, { color: ac.text1 }]}>
+                                月
+                            </Text>
+                            <Text style={[styles.headerMonthEng, { color: ac.text2 }]}>
+                                {new Date(selectedDate).toLocaleString('en-US', { month: 'short' })}
+                            </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                            <GlassAddButton onPress={onSwitchToAction} size={32} icon="calendar-outline" />
+                        </View>
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <GlassAddButton onPress={onSwitchToAction} size={32} icon="calendar-outline" />
-                    </View>
+
+                    <DawnHeader
+                        selectedActions={selectedActions}
+                        checkedCount={checkedCount}
+                        todayStr={todayStr}
+                        isCheckedToday={isCheckedToday}
+                        streamDailyData={streamDailyData}
+                        selectedDate={selectedDate}
+                        lingxiText={lingxiText}
+                        ac={ac}
+                    />
+
+                    {/* ====== 时间河流（合并周历 + 趋势 → 一体化 DateRiver） ====== */}
+                    <TimeRiver
+                        weekNav
+                        selectedDate={selectedDate}
+                        streamData={streamDailyData}
+                        focusDailyData={focusDailyData}
+                        moodDailyData={moodDailyData}
+                        lifeTextureData={lifeTextureData}
+                        height={100}
+                        onDayPress={(dateStr) => setSelectedDate(dateStr)}
+                        onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
+                        onStatPress={(type) => {
+                            if (type === 'focus') handleStartFocus();
+                            else if (type === 'action') onSwitchToAction?.();
+                        }}
+                        onTexturePress={async (date, type) => {
+                            const data = await getThoughtsAndDiariesByDate(date);
+                            if (data.thoughts.length > 0 || data.diaries.length > 0) {
+                                setTexturePreview({ date, ...data });
+                            }
+                        }}
+                    />
                 </View>
-
-                <DawnHeader
-                    selectedActions={selectedActions}
-                    checkedCount={checkedCount}
-                    todayStr={todayStr}
-                    isCheckedToday={isCheckedToday}
-                    streamDailyData={streamDailyData}
-                    selectedDate={selectedDate}
-                    lingxiText={lingxiText}
-                />
-
-                {/* ====== 时间河流（合并周历 + 趋势 → 一体化 DateRiver） ====== */}
-                <TimeRiver
-                    weekNav
-                    selectedDate={selectedDate}
-                    streamData={streamDailyData}
-                    focusDailyData={focusDailyData}
-                    moodDailyData={moodDailyData}
-                    lifeTextureData={lifeTextureData}
-                    height={100}
-                    onDayPress={(dateStr) => setSelectedDate(dateStr)}
-                    onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
-                    onStatPress={(type) => {
-                        if (type === 'focus') handleStartFocus();
-                        else if (type === 'action') onSwitchToAction?.();
-                    }}
-                    onTexturePress={async (date, type) => {
-                        const data = await getThoughtsAndDiariesByDate(date);
-                        if (data.thoughts.length > 0 || data.diaries.length > 0) {
-                            setTexturePreview({ date, ...data });
-                        }
-                    }}
-                />
 
                 {/* ── 纹理标记 · 悬浮预览卡片 ── */}
                 {texturePreview && (
-                    <TouchableOpacity
-                        activeOpacity={1}
+                    <Bounceable
+                       
                         onPress={() => setTexturePreview(null)}
                         style={{
                             backgroundColor: '#FEFEFE',
@@ -615,9 +627,9 @@ const DaseinView = ({
                         {texturePreview.thoughts.length > 0 && (
                             <View style={{ marginBottom: texturePreview.diaries.length > 0 ? 8 : 0 }}>
                                 {texturePreview.thoughts.map(t => (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         key={t.id}
-                                        activeOpacity={0.7}
+                                       
                                         onPress={() => {
                                             setTexturePreview(null);
                                             navigation?.navigate('BioDetail', {
@@ -643,7 +655,7 @@ const DaseinView = ({
                                         >
                                             {t.title || '无题'}
                                         </Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 ))}
                             </View>
                         )}
@@ -651,9 +663,9 @@ const DaseinView = ({
                         {texturePreview.diaries.length > 0 && (
                             <View>
                                 {texturePreview.diaries.map(d => (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         key={d.id}
-                                        activeOpacity={0.7}
+                                       
                                         onPress={() => {
                                             setTexturePreview(null);
                                             navigation?.navigate('BioDetail', {
@@ -679,11 +691,11 @@ const DaseinView = ({
                                         >
                                             {d.title || '无题日记'}
                                         </Text>
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 ))}
                             </View>
                         )}
-                    </TouchableOpacity>
+                    </Bounceable>
                 )}
 
                 {/* ====== 当下区块 · 手指活动区 ====== */}
@@ -710,6 +722,7 @@ const DaseinView = ({
                     onAdd={onAdd}
                     onPileSettings={handlePileSettings}
                     renderAction={renderAction}
+                    ac={ac}
                 />
 
 
@@ -735,14 +748,14 @@ const DaseinView = ({
                         onPress={() => navigation.navigate('PlanPanorama')}
                         scaleTo={0.97}
                     >
-                        <View style={styles.planEntryRow}>
+                        <View style={[styles.planEntryRow, ac.isDark && { borderTopColor: ac.divider }]}>
                             <View style={styles.planEntryLeft}>
-                                <Text style={styles.sectionTitle}>规划</Text>
-                                <View style={styles.planEntryBadge}>
-                                    <Text style={styles.planEntryBadgeText}>{allTabsMemo.length}</Text>
+                                <Text style={[styles.sectionTitle, { color: ac.text1 }]}>规划</Text>
+                                <View style={[styles.planEntryBadge, ac.isDark && { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
+                                    <Text style={[styles.planEntryBadgeText, { color: ac.text2 }]}>{allTabsMemo.length}</Text>
                                 </View>
                             </View>
-                            <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+                            <Ionicons name="chevron-forward" size={16} color={ac.text3} />
                         </View>
                     </Bounceable>
                 )}

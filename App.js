@@ -20,6 +20,7 @@ LogBox.ignoreLogs([
 
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import { WallpaperProvider } from '@shared/context/WallpaperContext';
+import ErrorBoundary from '@shared/components/ui/ErrorBoundary';
 import AppNavigator from './src/navigation/AppNavigator';
 
 // --- 全局字体设置 ---
@@ -38,10 +39,12 @@ export default function App() {
   if (!fontsLoaded) return null;
 
   return (
-    <ThemeProvider>
-      <WallpaperProvider>
-        <AppNavigator />
-      </WallpaperProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <WallpaperProvider>
+          <AppNavigator />
+        </WallpaperProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

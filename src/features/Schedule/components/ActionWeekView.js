@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
     headerDateCircle: {
         width: 22,
         height: 22,
-        borderRadius: 11,
+        borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
     },

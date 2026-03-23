@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     },
     barWrap: {
         height: 36,
-        borderRadius: 18,
+        borderRadius: 20,
         overflow: 'visible',
         justifyContent: 'center',
         position: 'relative',
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
         position: 'absolute',
         width: 28,
         height: 28,
-        borderRadius: 14,
+        borderRadius: 12,
         marginLeft: -14,
         borderWidth: 3,
         borderColor: '#FFFFFF',

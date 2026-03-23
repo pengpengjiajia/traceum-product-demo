@@ -9,12 +9,16 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
-    View, Text, TextInput, TouchableOpacity,
-    Modal, StyleSheet, Image, Dimensions, Alert,
+    View, Text, TextInput,
+    Modal, StyleSheet, Dimensions, Alert,
     KeyboardAvoidingView, Platform,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
+import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const COVER_WIDTH = SCREEN_WIDTH - 80;
@@ -24,6 +28,7 @@ const CreateBookModal = ({ visible, onClose, onCreate }) => {
     const [title, setTitle] = useState('');
     const [coverUri, setCoverUri] = useState(null);
     const inputRef = useRef(null);
+    const ac = useAdaptiveColors('schedule');
 
     // 打开时自动聚焦
     useEffect(() => {
@@ -92,38 +97,30 @@ const CreateBookModal = ({ visible, onClose, onCreate }) => {
             onRequestClose={onClose}
         >
             <KeyboardAvoidingView
-                style={s.root}
+                style={[s.root, { backgroundColor: ac.isDark ? '#1C1C1E' : '#F9F9F9' }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
-                {/* ── 顶部导航 ── */}
-                <View style={s.header}>
-                    <TouchableOpacity onPress={onClose} style={s.headerBtn}>
-                        <Text style={s.cancelText}>取消</Text>
-                    </TouchableOpacity>
-                    <Text style={s.headerTitle}>新建册</Text>
-                    <TouchableOpacity
-                        onPress={handleCreate}
-                        style={[s.headerBtn, s.createBtn]}
-                        disabled={!title.trim()}
-                    >
-                        <Text style={[s.createText, !title.trim() && s.createTextDisabled]}>
-                            创建
-                        </Text>
-                    </TouchableOpacity>
-                </View>
+                <PageSheetHeader
+                    onClose={onClose}
+                    closeLabel="取消"
+                    title="新建册"
+                    rightLabel="创建"
+                    rightOnPress={handleCreate}
+                    rightDisabled={!title.trim()}
+                    backgroundColor={ac.isDark ? '#1C1C1E' : '#F9F9F9'}
+                />
 
                 {/* ── 封面选择区 ── */}
-                <TouchableOpacity
-                    style={s.coverWrap}
+                <Bounceable
+                    contentStyle={[s.coverWrap, { backgroundColor: ac.isDark ? '#2C2C2E' : '#EBEBF0' }]}
                     onPress={handlePickCover}
-                    activeOpacity={0.8}
                 >
                     {coverUri ? (
-                        <Image source={{ uri: coverUri }} style={s.coverImage} />
+                        <Image source={coverUri} style={s.coverImage} contentFit="cover" />
                     ) : (
                         <View style={s.coverPlaceholder}>
-                            <Ionicons name="image-outline" size={40} color="#C7C7CC" />
-                            <Text style={s.coverHint}>点击选择封面图片</Text>
+                            <Ionicons name="image-outline" size={40} color={ac.text3} />
+                            <Text style={[s.coverHint, { color: ac.text3 }]}>点击选择封面图片</Text>
                         </View>
                     )}
                     {/* 覆盖的编辑图标 */}
@@ -132,18 +129,18 @@ const CreateBookModal = ({ visible, onClose, onCreate }) => {
                             <Ionicons name="camera-outline" size={18} color="#FFF" />
                         </View>
                     )}
-                </TouchableOpacity>
+                </Bounceable>
 
                 {/* ── 名称输入 ── */}
                 <View style={s.nameSection}>
-                    <Text style={s.nameLabel}>册名称</Text>
+                    <Text style={[s.nameLabel, { color: ac.text3 }]}>册名称</Text>
                     <TextInput
                         ref={inputRef}
-                        style={s.nameInput}
+                        style={[s.nameInput, { color: ac.text1, borderBottomColor: ac.isDark ? '#48484A' : '#1C1C1E' }]}
                         value={title}
                         onChangeText={setTitle}
                         placeholder="输入册的名称..."
-                        placeholderTextColor="#C7C7CC"
+                        placeholderTextColor={ac.isDark ? '#636366' : '#C7C7CC'}
                         maxLength={40}
                         returnKeyType="done"
                         onSubmitEditing={handleCreate}
@@ -151,7 +148,7 @@ const CreateBookModal = ({ visible, onClose, onCreate }) => {
                 </View>
 
                 {/* ── 提示 ── */}
-                <Text style={s.tipText}>
+                <Text style={[s.tipText, { color: ac.text3 }]}>
                     册可以将多个想法按主题整理在一起，方便查阅和管理
                 </Text>
             </KeyboardAvoidingView>
@@ -162,7 +159,6 @@ const CreateBookModal = ({ visible, onClose, onCreate }) => {
 const s = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#F9F9F9',
     },
     // ── Header ──
     header: {
@@ -173,7 +169,6 @@ const s = StyleSheet.create({
         paddingTop: 16,
         paddingBottom: 12,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: '#E5E5EA',
     },
     headerBtn: {
         paddingVertical: 4,
@@ -182,22 +177,18 @@ const s = StyleSheet.create({
     headerTitle: {
         fontSize: 17,
         fontWeight: '600',
-        color: '#1C1C1E',
     },
     cancelText: {
         fontSize: 16,
-        color: '#8E8E93',
     },
     createBtn: {
-        backgroundColor: '#1C1C1E',
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 18,
+        borderRadius: 16,
     },
     createText: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#FFF',
     },
     createTextDisabled: {
         opacity: 0.4,
@@ -208,7 +199,6 @@ const s = StyleSheet.create({
         marginTop: 28,
         borderRadius: 16,
         overflow: 'hidden',
-        backgroundColor: '#EBEBF0',
     },
     coverImage: {
         width: COVER_WIDTH,
@@ -224,7 +214,6 @@ const s = StyleSheet.create({
     },
     coverHint: {
         fontSize: 14,
-        color: '#8E8E93',
     },
     coverEditBadge: {
         position: 'absolute',
@@ -245,22 +234,18 @@ const s = StyleSheet.create({
     nameLabel: {
         fontSize: 13,
         fontWeight: '600',
-        color: '#8E8E93',
         marginBottom: 8,
         letterSpacing: 0.3,
     },
     nameInput: {
         fontSize: 22,
         fontWeight: '600',
-        color: '#1C1C1E',
         paddingVertical: 12,
         borderBottomWidth: 2,
-        borderBottomColor: '#1C1C1E',
     },
     // ── 提示 ──
     tipText: {
         fontSize: 13,
-        color: '#AEAEB2',
         textAlign: 'center',
         marginTop: 24,
         marginHorizontal: 40,

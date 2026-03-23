@@ -12,6 +12,7 @@ import React, { useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import { CARD_W } from './cards/WhiteboardCard';
 
 const CANVAS_SIZE = 3000;
@@ -45,6 +46,7 @@ const gStyles = StyleSheet.create({
 
 // ===== 连线端点可拖拽组件 =====
 export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEnabled, setTempLine, tempLineRef, onReconnect, onDelete }) => {
+    const ac = useAdaptiveColors('thoughts');
     const posRef = useRef({ x, y });
     posRef.current = { x, y };
 
@@ -109,7 +111,7 @@ export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setSc
 
     return (
         <View {...pan.panHandlers} style={[epStyles.hit, { left: x - 18, top: y - 18 }]}>
-            <View style={epStyles.dot} />
+            <View style={[epStyles.dot, { borderColor: ac.cardBg, shadowColor: ac.shadow }]} />
         </View>
     );
 };
@@ -122,8 +124,8 @@ const epStyles = StyleSheet.create({
     dot: {
         width: 12, height: 12, borderRadius: 6,
         backgroundColor: '#6366F1',
-        borderWidth: 2, borderColor: '#FFF',
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+        borderWidth: 2,
+        shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.2, shadowRadius: 3,
     },
 });
@@ -140,6 +142,7 @@ const RADIAL_RADIUS = 72;
 const ITEM_SIZE = 52;
 
 export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
+    const ac = useAdaptiveColors('thoughts');
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <Animated.View
@@ -173,19 +176,19 @@ export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
                         <View style={{
                             width: ITEM_SIZE, height: ITEM_SIZE,
                             borderRadius: ITEM_SIZE / 2,
-                            backgroundColor: isHi ? '#6366F1' : '#FFF',
+                            backgroundColor: isHi ? '#6366F1' : ac.cardBg,
                             alignItems: 'center', justifyContent: 'center',
-                            shadowColor: '#6366F1',
+                            shadowColor: ac.shadow,
                             shadowOffset: { width: 0, height: 4 },
                             shadowOpacity: isHi ? 0.4 : 0.2,
                             shadowRadius: isHi ? 16 : 12,
                             elevation: 8,
                             transform: [{ scale: isHi ? 1.15 : 1 }],
                         }}>
-                            <Ionicons name={item.icon} size={22} color={isHi ? '#FFF' : '#6366F1'} />
+                            <Ionicons name={item.icon} size={22} color={isHi ? ac.cardBg : '#6366F1'} />
                             <Text style={{
                                 fontSize: 9, fontWeight: '600',
-                                color: isHi ? '#FFF' : '#6366F1',
+                                color: isHi ? ac.cardBg : '#6366F1',
                                 marginTop: 2, letterSpacing: 0.2,
                             }}>{item.label}</Text>
                         </View>

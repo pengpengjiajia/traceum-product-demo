@@ -59,7 +59,7 @@
  */
 
 import React, { useMemo, useCallback, useRef, useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Animated, PanResponder, LayoutAnimation } from 'react-native';
+import { View, Text, Animated, PanResponder, LayoutAnimation } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -95,7 +95,7 @@ const getEndMins = (a) => {
 };
 
 // ================================================================
-// ★ 指针滑动边界扩展量（px）—— 仅用于拖拽边界，不用于自动定位
+// ★ 指针滑动边界扩展量（px）—— 拖拽时额外缓冲，防止卡边
 // ================================================================
 const POINTER_PADDING = 24;
 
@@ -118,9 +118,9 @@ const maSpacing = (gapMins) => {
 
 // ================================================================
 // ★ 纯函数：Y坐标 → 分钟数（timeToY 的精确逆映射）
-//   无闭包依赖，PanResponder 内可安全调用
+//   使用与 timeToY 相同的 Ma 间距计算前后区域，确保正逆映射一致
 // ================================================================
-const yToTimeMins = (absY, anchorsData, layoutsData) => {
+const yToTimeMins = (absY, anchorsData, layoutsData, containerH) => {
     const anchors = anchorsData.map(a => {
         const layout = layoutsData[a.id];
         return layout ? { ...a, y: layout.y, h: layout.height } : null;
@@ -132,19 +132,23 @@ const yToTimeMins = (absY, anchorsData, layoutsData) => {
     const last = anchors[anchors.length - 1];
     const lastBottom = last.y + last.h;
 
-    // ★ 在第一个行动之前（padding 区域）→ 从 0:00 到第一个行动起始的线性外推
+    // ★ 前后区域直接使用实际容器空间（不再依赖 maSpacing + BAR_INSET 计算）
+    //   前区域 = [0, first.y) → [00:00, firstStart)
+    //   后区域 = (lastBottom, containerH] → (lastEnd, 23:59]
+    const preZoneH = first.y;                      // 容器顶部到第一个色条的距离
+    const postZoneH = Math.max(containerH - lastBottom, 1); // 最后色条到容器底部
+
+    // ★ 在第一个行动之前 → [00:00, firstStart)
     if (absY <= first.y) {
-        const paddingTop = first.y - POINTER_PADDING;
-        if (absY <= paddingTop) return 0; // 超出 padding 范围 → 0:00
-        const progress = (first.y - absY) / POINTER_PADDING;
-        return Math.round(first.startMins - progress * first.startMins);
+        if (absY <= 0) return 0;
+        const progress = (first.y - absY) / Math.max(preZoneH, 1);
+        return Math.round(first.startMins * (1 - progress));
     }
 
-    // ★ 在最后一个行动之后（padding 区域）→ 从最后行动结束到 24:00 的线性外推
+    // ★ 在最后一个行动之后 → (lastEnd, 23:59]
     if (absY >= lastBottom) {
-        const paddingBottom = lastBottom + POINTER_PADDING;
-        if (absY >= paddingBottom) return 1439; // 超出 padding 范围 → 23:59
-        const progress = (absY - lastBottom) / POINTER_PADDING;
+        if (absY >= containerH) return 1439;
+        const progress = (absY - lastBottom) / postZoneH;
         return Math.round(last.endMins + progress * (1439 - last.endMins));
     }
 
@@ -170,25 +174,12 @@ const yToTimeMins = (absY, anchorsData, layoutsData) => {
     return null;
 };
 
-// 根据分钟数判断所在区域 ID（用于边界穿越触觉反馈）
-const findZoneForMins = (mins, anchorsData) => {
-    for (let i = 0; i < anchorsData.length; i++) {
-        if (mins < anchorsData[i].startMins) return `gap_before_${i}`;
-        if (mins < anchorsData[i].endMins) return `action_${anchorsData[i].id}`;
-    }
-    return 'after_last';
-};
 
-// ★ 获取指针可滑动的 Y 边界（含 padding，让指针不卡在行动边缘）
-const getPointerBounds = (anchorsData, layoutsData) => {
-    if (anchorsData.length === 0) return null;
-    const firstLayout = layoutsData[anchorsData[0].id];
-    const lastLayout = layoutsData[anchorsData[anchorsData.length - 1].id];
-    if (!firstLayout || !lastLayout) return null;
-    return {
-        minY: firstLayout.y - POINTER_PADDING,
-        maxY: lastLayout.y + lastLayout.height + POINTER_PADDING,
-    };
+
+// ★ 指针可滑动 Y 边界 = 容器顶部(00:00) 到 容器底部(23:59)
+const getPointerBounds = (containerH) => {
+    if (!containerH || containerH <= 0) return null;
+    return { minY: 0, maxY: containerH };
 };
 
 const TidalFlowSection = React.memo(({
@@ -215,6 +206,7 @@ const TidalFlowSection = React.memo(({
     onAdd,
     onPileSettings,
     renderAction,
+    ac,
 }) => {
     // 当前行动索引
     const currentIdx = useMemo(() => {
@@ -275,12 +267,39 @@ const TidalFlowSection = React.memo(({
     // ================================================================
 
     const actionLayoutsRef = useRef({});
+    const containerHeightRef = useRef(0); // ★ 容器实际高度，用于 00:00-23:59 边界
     const [layoutVersion, setLayoutVersion] = useState(0); // ★ 触发 pointerY 重算
+
+    // ★ 测量容器高度
+    const handleContainerLayout = useCallback((e) => {
+        containerHeightRef.current = e.nativeEvent.layout.height;
+        if (!isDraggingPointer.current) {
+            setLayoutVersion(v => v + 1);
+        }
+    }, []);
+
+    // ★ 清理旧的布局数据，只保留当前 timedActions 里的 ID
+    //   警告：绝对不能直接 = {} 清空！因为已挂载且未移动的组件不会再次触发 onLayout，
+    //   如果全清空会导致它们的布局数据永久丢失，从而使 allLayoutsMeasured 永久为 false。
+    const prevTimedIdsRef = useRef('');
+    useEffect(() => {
+        const ids = timedActions.map(a => a.id).join(',');
+        if (ids !== prevTimedIdsRef.current) {
+            prevTimedIdsRef.current = ids;
+            // 过滤掉当前不在列表中的 ID
+            const currentIds = new Set(timedActions.map(a => a.id));
+            Object.keys(actionLayoutsRef.current).forEach(key => {
+                if (!currentIds.has(key)) {
+                    delete actionLayoutsRef.current[key];
+                }
+            });
+            // 触发一次重算，以防有卡片被删除导致数量变化，需要重新 eval allLayoutsMeasured
+            setLayoutVersion(v => v + 1);
+        }
+    }, [timedActions]);
 
     const handlePointerLayout = useCallback((actionId, layout) => {
         // ★ 将布局调整为色条范围（内缩 BAR_INSET）
-        //   确保指针顶部 = 色条顶部 = 开始时间
-        //   指针底部 = 色条底部 = 结束时间
         actionLayoutsRef.current[actionId] = {
             y: layout.y + BAR_INSET,
             height: Math.max(layout.height - BAR_INSET * 2, 1),
@@ -321,22 +340,22 @@ const TidalFlowSection = React.memo(({
         const first = anchors[0];
         const last = anchors[anchors.length - 1];
 
-        // ★ 在第一个行动之前 → 线性插值到上方 Ma 压缩间隙区
+        // ★ 在第一个行动之前 → 线性插值 [容器顶部, 第一个色条)
         if (mins <= first.startMins) {
-            const gapMins = first.startMins; // 00:00 到第一个行动
-            const spacerH = maSpacing(gapMins);
-            if (gapMins <= 0) return first.y;
-            const progress = (first.startMins - mins) / gapMins; // 1.0=00:00, 0.0=行动开始
-            return first.y - progress * spacerH;
+            const preZoneH = first.y; // 容器顶部到第一个色条的实际距离
+            if (first.startMins <= 0) return first.y;
+            const progress = (first.startMins - mins) / first.startMins;
+            return first.y - progress * preZoneH;
         }
 
-        // ★ 在最后一个行动之后 → 线性插值到下方 Ma 压缩间隙区
+        // ★ 在最后一个行动之后 → 线性插值 (最后色条, 容器底部]
         if (mins >= last.endMins) {
-            const gapMins = 1439 - last.endMins; // 最后行动到23:59
-            const spacerH = maSpacing(gapMins);
+            const containerH = containerHeightRef.current || (last.y + last.h + 50);
+            const postZoneH = Math.max(containerH - (last.y + last.h), 1);
+            const gapMins = 1439 - last.endMins;
             if (gapMins <= 0) return last.y + last.h;
-            const progress = Math.min(1, (mins - last.endMins) / gapMins); // 0.0=行动结束, 1.0=23:59
-            return last.y + last.h + progress * spacerH;
+            const progress = Math.min(1, (mins - last.endMins) / gapMins);
+            return last.y + last.h + progress * postZoneH;
         }
 
         // 在某个行动的时间范围内（正常流动）
@@ -371,7 +390,7 @@ const TidalFlowSection = React.memo(({
     const [dragTimeStr, setDragTimeStr] = useState(null);
     const isDraggingPointer = useRef(false);
     const dragTimeRef = useRef(null);
-    const dragZoneRef = useRef(null); // 边界穿越触觉追踪
+    const dragPrevYRef = useRef(null); // ★ 精确追踪由于拖拽而越过色条的像素级 Y 坐标
     const dragRafId = useRef(null);   // rAF 节流 ID（gesture-principles.md 模式）
 
     // P3: 发现性引导 · 微弹跳暗示可拖拽
@@ -426,7 +445,7 @@ const TidalFlowSection = React.memo(({
                 pointerDragY.setValue(0);
                 isDraggingPointer.current = false;
                 dragTimeRef.current = null;
-                dragZoneRef.current = null;
+                dragPrevYRef.current = null;
             },
             onPanResponderMove: (_, gs) => {
                 if (!isDraggingPointer.current) {
@@ -440,23 +459,41 @@ const TidalFlowSection = React.memo(({
                 // ★ 边界钳位
                 const baseY = pointerYRef.current ?? 0;
                 let absY = baseY + gs.dy;
-                const bounds = getPointerBounds(timeAnchorsRef.current, actionLayoutsRef.current);
+                const bounds = getPointerBounds(containerHeightRef.current);
                 if (bounds) {
                     absY = Math.max(bounds.minY, Math.min(bounds.maxY, absY));
                 }
                 const clampedDy = absY - baseY;
                 pointerDragY.setValue(clampedDy);
                 // ★ 精确时间计算
-                const mins = yToTimeMins(absY, timeAnchorsRef.current, actionLayoutsRef.current);
+                const mins = yToTimeMins(absY, timeAnchorsRef.current, actionLayoutsRef.current, containerHeightRef.current);
                 const timeStr = mins !== null ? toTimeStr(mins) : nowStrRef.current;
-                // ★ 边界穿越触觉
-                if (mins !== null) {
-                    const zone = findZoneForMins(mins, timeAnchorsRef.current);
-                    if (dragZoneRef.current !== null && dragZoneRef.current !== zone) {
-                        Haptics.selectionAsync();
+                // ★ 边界精确碰撞检测 (像素级)
+                if (dragPrevYRef.current !== null) {
+                    const prevY = dragPrevYRef.current;
+                    const currY = absY;
+                    let crossed = false;
+                    for (const anchor of timeAnchorsRef.current) {
+                        const layout = actionLayoutsRef.current[anchor.id];
+                        if (!layout) continue;
+                        const topY = layout.y;
+                        const botY = layout.y + layout.height;
+                        // 检查是否跨越 topY (卡片开始)
+                        if ((prevY < topY && currY >= topY) || (prevY > topY && currY <= topY)) {
+                            crossed = true;
+                            break;
+                        }
+                        // 检查是否跨越 botY (卡片结束)
+                        if ((prevY < botY && currY >= botY) || (prevY > botY && currY <= botY)) {
+                            crossed = true;
+                            break;
+                        }
                     }
-                    dragZoneRef.current = zone;
+                    if (crossed) {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }
                 }
+                dragPrevYRef.current = absY;
                 dragTimeRef.current = timeStr;
                 // ★ rAF 节流
                 if (dragRafId.current) cancelAnimationFrame(dragRafId.current);
@@ -476,10 +513,7 @@ const TidalFlowSection = React.memo(({
                         toValue: 0, useNativeDriver: true,
                         damping: 14, stiffness: 200,
                     }).start();
-                    // ★ 只有今天才弹出 MomentBubble（其他天仅时间探索）
-                    if (isTodayRef.current) {
-                        setShowMomentBubble(true);
-                    }
+                    // 松手后不自动弹出 MomentBubble，用户自行点击
                 } else if (Math.abs(gs.dx) < 10 && Math.abs(gs.dy) < 10) {
                     // ★ 只有今天才打开日记（其他天点击无操作）
                     if (isTodayRef.current) {
@@ -487,8 +521,10 @@ const TidalFlowSection = React.memo(({
                     }
                 }
                 isDraggingPointer.current = false;
-                dragZoneRef.current = null;
+                dragPrevYRef.current = null;
+                // ★ 双保险清除：同步 + rAF 确保 dragTimeStr 不残留
                 setDragTimeStr(null);
+                requestAnimationFrame(() => setDragTimeStr(null));
             },
             onPanResponderTerminate: () => {
                 if (dragRafId.current) {
@@ -497,8 +533,10 @@ const TidalFlowSection = React.memo(({
                 }
                 onScrollLockRef.current?.(false);
                 isDraggingPointer.current = false;
-                dragZoneRef.current = null;
+                dragPrevYRef.current = null;
+                // ★ 双保险清除
                 setDragTimeStr(null);
+                requestAnimationFrame(() => setDragTimeStr(null));
                 Animated.spring(pointerDragY, {
                     toValue: 0, useNativeDriver: true,
                     damping: 14, stiffness: 200,
@@ -507,9 +545,10 @@ const TidalFlowSection = React.memo(({
         })
     ).current;
 
-    // ★ displayTime: 今天显示当前时间，非今天显示第一个行动开始时间
+    // ★ displayTime: 拖拽中显示拖拽时间，否则今天显示当前时间，非今天显示首行动时间
     const fallbackTime = timedActions.length > 0 ? timedActions[0].start_time : '00:00';
-    const displayTime = dragTimeStr || (isToday ? nowStr : fallbackTime);
+    // ★ 只有正在拖拽时才使用 dragTimeStr，防止松手后 23:59 残留
+    const displayTime = (isDraggingPointer.current && dragTimeStr) || (isToday ? nowStr : fallbackTime);
 
     const handleMomentSubmit = useCallback((data) => {
         setShowMomentBubble(false);
@@ -527,20 +566,44 @@ const TidalFlowSection = React.memo(({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layoutVersion 驱动 ref 数据更新后重算
     const pointerY = useMemo(() => {
         if (timedActions.length === 0) return null;
+        // ★ 等待所有行动卡片完成布局测量后才显示指针
+        const allLayoutsMeasured = timedActions.every(
+            a => actionLayoutsRef.current[a.id]
+        );
+        if (!allLayoutsMeasured) return null;
+
+        const firstLayout = actionLayoutsRef.current[timedActions[0]?.id];
+        const lastAction = timedActions[timedActions.length - 1];
+        const lastLayout = actionLayoutsRef.current[lastAction?.id];
+
+        let y;
         if (isToday) {
-            // 今天：指针跟随当前时间
             const nowMins = toMins(nowStr);
-            return timeToY(nowMins);
+            y = timeToY(nowMins);
         } else {
-            // 非今天：指针定位到第一个行动顶部
             const firstAnchor = timeAnchors[0];
             if (!firstAnchor) return null;
-            return timeToY(firstAnchor.startMins);
+            y = timeToY(firstAnchor.startMins);
         }
+
+        // ★ 不再钳位到色条边界！
+        //   timeToY 函数内部已经保证了 [00:00, 23:59] 严格映射到 [0, containerHeight] 范围内。
+        //   保留自然位置，让指针可以停留在行动前后的间隙区域（如 15:07 应该悬浮在 18:00 行动上方）
+        return y;
     }, [isToday, nowStr, timedActions, timeAnchors, timeToY, layoutVersion]);
 
     // ★ Ref-Sync: pointerY 供 PanResponder 读取
     useEffect(() => { pointerYRef.current = pointerY ?? 0; }, [pointerY]);
+
+    // ★ 切换日期时重置拖拽偏移，防止上次拖拽的 translateY 残留
+    const prevDateRef = useRef(selectedDate);
+    useEffect(() => {
+        if (selectedDate !== prevDateRef.current) {
+            prevDateRef.current = selectedDate;
+            pointerDragY.setValue(0);
+            setDragTimeStr(null);
+        }
+    }, [selectedDate]);
 
     // 預計算 timed 元素（含「間」動態間距）
     const timedElements = useMemo(() => {
@@ -549,7 +612,7 @@ const TidalFlowSection = React.memo(({
         // ★ 行动前间隙：00:00 → 第一个行动开始（Ma 压缩）
         if (timedActions.length > 0) {
             const firstStart = toMins(timedActions[0].start_time);
-            const preSpacerH = maSpacing(firstStart);
+            const preSpacerH = Math.min(12, maSpacing(firstStart));
             elements.push(
                 <View key="pre-spacer" style={{ height: preSpacerH }} />
             );
@@ -576,18 +639,19 @@ const TidalFlowSection = React.memo(({
                         key={`ma-${prevAction.id}-${a.id}`}
                         style={{
                             height: Math.max(spacing, showLabel ? 20 : spacing),
-                            flexDirection: 'row',
-                            alignItems: 'center',
+                            justifyContent: 'center',
                         }}
                     >
-                        {/* 间隙时间在左列 timeCol */}
-                        <View style={styles.timeCol}>
-                            {showLabel && (
+                        {/* 分割线 */}
+                        <View style={styles.actionDivider} />
+                        {/* 间隙时间标注 */}
+                        {showLabel && (
+                            <View style={[styles.timeCol, { position: 'absolute', left: 0 }]}>
                                 <Text style={tidalStyles.maGapText}>
                                     {labelText}
                                 </Text>
-                            )}
-                        </View>
+                            </View>
+                        )}
                     </View>
                 );
             }
@@ -630,7 +694,7 @@ const TidalFlowSection = React.memo(({
         // ★ 行动后间隙：最后一个行动结束 → 23:59（Ma 压缩）
         if (timedActions.length > 0) {
             const lastEnd = getEndMins(timedActions[timedActions.length - 1]);
-            const postSpacerH = maSpacing(1439 - lastEnd);
+            const postSpacerH = Math.min(12, maSpacing(1439 - lastEnd));
             elements.push(
                 <View key="post-spacer" style={{ height: postSpacerH }} />
             );
@@ -649,22 +713,22 @@ const TidalFlowSection = React.memo(({
     return (
         <>
             <View style={styles.sectionHeaderRow}>
-                <TouchableOpacity onPress={toggleDaseinView} activeOpacity={0.7}>
+                <Bounceable onPress={toggleDaseinView}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={styles.sectionTitle}>{isDaseinView ? '朝向' : '当下'}</Text>
+                        <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>{isDaseinView ? '朝向' : '当下'}</Text>
                         <Ionicons
                             name={isDaseinView ? 'eye-outline' : 'time-outline'}
                             size={14}
                             color="#AEAEB2"
                         />
                     </View>
-                </TouchableOpacity>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                </Bounceable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <GlassAddButton onPress={onStartFocus} size={32} icon="hourglass-outline" iconSize={16} />
                     <GlassAddButton onPress={onDiaryPress} size={32} icon="book-outline" iconSize={15} />
                     <GlassAddButton onPress={onAdd} size={32} />
                     {onPileSettings && (
-                        <GlassAddButton onPress={onPileSettings} size={32} icon="settings-outline" iconSize={15} />
+                        <GlassAddButton onPress={onPileSettings} size={28} icon="settings-outline" iconSize={14} />
                     )}
                 </View>
             </View>
@@ -717,7 +781,7 @@ const TidalFlowSection = React.memo(({
                                             <Text style={{
                                                 fontSize: 13,
                                                 fontWeight: '600',
-                                                color: group.id !== '__none__' ? '#1C1C1E' : '#AEAEB2',
+                                                color: group.id !== '__none__' ? (ac?.text1 || '#1C1C1E') : (ac?.text3 || '#AEAEB2'),
                                                 letterSpacing: -0.2,
                                                 flex: 1,
                                             }}>
@@ -728,7 +792,7 @@ const TidalFlowSection = React.memo(({
                                             <View style={{
                                                 backgroundColor: group.id !== '__none__'
                                                     ? `${group.soul?.color || '#007AFF'}15`
-                                                    : 'rgba(0,0,0,0.04)',
+                                                    : (ac?.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'),
                                                 borderRadius: 8,
                                                 paddingHorizontal: 6,
                                                 paddingVertical: 1,
@@ -736,9 +800,9 @@ const TidalFlowSection = React.memo(({
                                                 <Text style={{
                                                     fontSize: 10,
                                                     fontWeight: '700',
-                                                    color: group.id !== '__none__'
+                                                     color: group.id !== '__none__'
                                                         ? (group.soul?.color || '#007AFF')
-                                                        : '#AEAEB2',
+                                                        : (ac?.text3 || '#AEAEB2'),
                                                     fontVariant: ['tabular-nums'],
                                                 }}>
                                                     {group.actions.length}
@@ -749,7 +813,7 @@ const TidalFlowSection = React.memo(({
                                         {timeStr !== '' && (
                                             <Text style={{
                                                 fontSize: 10,
-                                                color: '#C7C7CC',
+                                                color: ac?.text3 || '#C7C7CC',
                                                 letterSpacing: 0.3,
                                                 paddingLeft: 13,
                                                 marginBottom: 6,
@@ -766,32 +830,19 @@ const TidalFlowSection = React.memo(({
                                 })()}
                             </View>
 
-                            {/* ── 黄昏终章（朝向视角） ── */}
-                            {isDusk && (
-                                <TouchableOpacity
-                                    onPress={onDiaryPress}
-                                    activeOpacity={0.7}
-                                    style={{
-                                        paddingVertical: 32,
-                                        alignItems: 'center',
-                                    }}
-                                >
-                                    <Text style={{
-                                        fontSize: 13,
-                                        color: '#D1D1D6',
-                                        letterSpacing: 1,
-                                        fontWeight: '300',
-                                    }}>
-                                        今天，什么留下了？
-                                    </Text>
-                                </TouchableOpacity>
-                            )}
+
                             </>
                         ) : (
                         /* ★ 当下视角：时间轴（原有逻辑） */
                         <>
-                            {/* ★ 底层：行动卡片（全宽）+ 浮动指针 */}
-                            <View style={{ position: 'relative', overflow: 'visible' }}>
+                            {/* ★ 整体容器卡片：包裹所有行动 + 指针 */}
+                            <View style={[styles.actionsContainer, ac?.isDark && {
+                                backgroundColor: ac.glassBg,
+                                borderColor: ac.cardBorder,
+                                shadowColor: ac.shadow,
+                                shadowOpacity: ac.shadowOpacity,
+                            }]}>
+                            <View style={{ position: 'relative', overflow: 'visible' }} onLayout={handleContainerLayout}>
                                 {timedElements}
 
                                 {/* ★ 意识指针横线 — 所有日期都显示，绝对定位 */}
@@ -802,6 +853,7 @@ const TidalFlowSection = React.memo(({
                                             {
                                                 position: 'absolute',
                                                 top: pointerY,
+                                                marginTop: -18, // ★ 抵消 height: 36 的一半，让横线严格居中于 pointerY
                                                 left: 0,
                                                 right: 0,
                                                 zIndex: 20,
@@ -820,9 +872,9 @@ const TidalFlowSection = React.memo(({
                                         {/* ★ 金色横向实线 + 聚光灯光晕（中间延伸） */}
                                         <View style={[tidalStyles.nowOverlayLine, { marginLeft: 0, marginRight: 6 }]} />
                                         {/* 右侧药丸：时间 + 日记预览 — 毛玻璃 + 聚光灯（最右侧） */}
-                                        <TouchableOpacity
+                                        <Bounceable
                                             onPress={onDiaryPress}
-                                            activeOpacity={0.7}
+                                           
                                             style={tidalStyles.nowPill}
                                         >
                                             <Text style={tidalStyles.nowPillTime}>{displayTime}</Text>
@@ -833,55 +885,40 @@ const TidalFlowSection = React.memo(({
                                                 {diaryPreview || diaryHintText}
                                             </Text>
                                             <Ionicons name="chevron-forward" size={10} color="rgba(200,164,78,0.5)" />
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     </Animated.View>
                                 )}
                             </View>
+                            </View>
 
 
 
-                            {/* ── 黄昏终章：「今天，什么留下了？」── */}
-                            {isDusk && (
-                                <TouchableOpacity
-                                    onPress={onDiaryPress}
-                                    activeOpacity={0.7}
-                                    style={{
-                                        paddingVertical: 32,
-                                        alignItems: 'center',
-                                    }}
-                                >
-                                    <Text style={{
-                                        fontSize: 13,
-                                        color: '#D1D1D6',
-                                        letterSpacing: 1,
-                                        fontWeight: '300',
-                                    }}>
-                                        今天，什么留下了？
-                                    </Text>
-                                </TouchableOpacity>
-                            )}
+
                         </>
                         )
                     ) : (
-                        <View style={styles.emptyCard}>
-                            <View style={styles.emptyIconWrap}>
-                                <Ionicons name="planet-outline" size={32} color="#A1A1AA" />
+                        <View style={[styles.emptyCard, ac?.isDark && {
+                            backgroundColor: ac.glassBg,
+                            borderColor: ac.cardBorder,
+                        }]}>
+                            <View style={[styles.emptyIconWrap, ac?.isDark && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
+                                <Ionicons name="planet-outline" size={32} color={ac?.isDark ? '#636366' : '#A1A1AA'} />
                             </View>
-                            <Text style={styles.emptyTitle}>今日无事，好好休息</Text>
-                            <Text style={styles.emptySubtitle}>从一件小事开始。一棵树也是从一颗种子长出来的。</Text>
-                            <Bounceable onPress={onAdd} scaleTo={0.95} style={styles.emptyCtaBtn}>
+                            <Text style={[styles.emptyTitle, { color: ac?.text1 || '#111111' }]}>今日无事，好好休息</Text>
+                            <Text style={[styles.emptySubtitle, { color: ac?.text2 || '#8E8E93' }]}>从一件小事开始。一棵树也是从一颗种子长出来的。</Text>
+                            <Bounceable onPress={onAdd} scaleTo={0.95} style={[styles.emptyCtaBtn, ac?.isDark && { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
                                 <Text style={styles.emptyCtaText}>+ 安排行动</Text>
                             </Bounceable>
                             {isSelectedToday && (
-                                <TouchableOpacity
+                                <Bounceable
                                     onPress={onDiaryPress}
-                                    activeOpacity={0.6}
+                                   
                                     style={tidalStyles.emptyDiaryRow}
                                 >
-                                    <Ionicons name="pencil-outline" size={13} color="#3C3C43" />
+                                    <Ionicons name="pencil-outline" size={13} color={ac?.text2 || '#3C3C43'} />
                                     <Text style={tidalStyles.nowDiaryHint}>{diaryHintText}</Text>
-                                    <Ionicons name="chevron-forward" size={12} color="#3C3C43" />
-                                </TouchableOpacity>
+                                    <Ionicons name="chevron-forward" size={12} color={ac?.text2 || '#3C3C43'} />
+                                </Bounceable>
                             )}
                         </View>
                     )}

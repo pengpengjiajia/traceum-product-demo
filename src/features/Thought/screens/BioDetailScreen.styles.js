@@ -70,7 +70,7 @@ const markdownStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginVertical: 12,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#EDE8E0",
   },
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iterationDetailImageWrap: {
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: "hidden",
   },
   iterationDetailImage: {
@@ -653,11 +653,11 @@ const styles = StyleSheet.create({
 
   // Color label
   colorLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingVertical: 6 },
-  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
+  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, borderWidth: 1 },
   colorLabelDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
   colorLabelText: { fontSize: 13, fontWeight: '500' },
   colorLabelChevron: { marginLeft: 4 },
-  colorToolDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#FFF' },
+  colorToolDot: { width: 20, height: 20, borderRadius: 12, borderWidth: 2, borderColor: '#FFF' },
 
   // Backlink icon
   backlinkIcon: { marginRight: 8 },
@@ -668,29 +668,9 @@ const styles = StyleSheet.create({
   plantedItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   plantedText: { fontSize: 13, color: '#4A4A4A' },
 
-  // Color picker modal
+  // Bottom sheet modal (shared by color picker / plant menu)
   cpOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   cpSheet: { backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 },
-  cpTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E', marginBottom: 16, textAlign: 'center' },
-  cpSectionLabel: { fontSize: 13, color: '#999', marginBottom: 10 },
-  cpTagGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  cpTag: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
-  cpTagInactive: { backgroundColor: '#F5F5F5' },
-  cpTagDot: { width: 14, height: 14, borderRadius: 7, marginRight: 6 },
-  cpTagText: { fontSize: 13, color: '#4A4A4A' },
-  cpAddBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' },
-  cpAddText: { fontSize: 13, color: '#999', marginLeft: 2 },
-  cpPaletteGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  cpPaletteSwatch: { width: 32, height: 32, borderRadius: 16 },
-  cpCustomRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  cpCustomDot: { width: 24, height: 24, borderRadius: 12, marginRight: 10 },
-  cpCustomInput: { flex: 1, height: 40, borderRadius: 10, backgroundColor: '#F5F5F5', paddingHorizontal: 12, fontSize: 14, color: '#1C1C1E' },
-  cpCustomSaveBtn: { marginLeft: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
-  cpCustomSaveText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-  cpClearBtn: { paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10, marginBottom: 8 },
-  cpClearText: { fontSize: 15, color: '#FF3B30' },
-  cpCancelBtn: { paddingVertical: 12, alignItems: 'center' },
-  cpCancelText: { fontSize: 15, color: '#999' },
 
   // Plant menu modal
   pmTitle: { fontSize: 17, fontWeight: '700', color: '#2E7D32', marginBottom: 16, textAlign: 'center' },

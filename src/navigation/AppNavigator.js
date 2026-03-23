@@ -8,7 +8,7 @@
  * 「我的」: 从仓库页面右上角 ⚙️ 进入（Stack 页面）
  */
 import React from 'react';
-import { View, Animated, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Animated, StyleSheet, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabBarVisibilityProvider, useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 // Tab 页面（3 个主 Tab）
 import HomeScreen from '@features/Home/screens/HomeScreen';
@@ -31,6 +32,7 @@ import EnergyArcDetailScreen from '@features/Schedule/screens/EnergyArcDetailScr
 import { museumRoutes } from '@features/Museum/routes';
 import { thoughtRoutes } from '@features/Thought/routes';
 import { profileRoutes } from '@features/Profile/routes';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 // 合并所有 Feature 路由
 const featureRoutes = [...museumRoutes, ...thoughtRoutes, ...profileRoutes];
@@ -62,6 +64,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
     const insets = useSafeAreaInsets();
     const bottomOffset = insets.bottom > 0 ? insets.bottom - 16 : 6;
     const tabBarVis = useTabBarVisibility();
+    const ac = useAdaptiveColors();
     const translateY = tabBarVis?.hideAnim?.interpolate({
         inputRange: [0, 1],
         outputRange: [0, 100],
@@ -71,11 +74,17 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
     return (
         <Animated.View style={{ height: 0, overflow: 'visible', transform: [{ translateY }] }}>
             <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
-                <View style={capsuleStyles.capsule}>
+                <View style={[capsuleStyles.capsule, ac.isDark && {
+                    borderColor: 'rgba(255,255,255,0.12)',
+                }]}>
                     <BlurView
-                        tint="light"
+                        tint={ac.isDark ? 'dark' : 'light'}
                         intensity={95}
-                        style={capsuleStyles.blur}
+                        style={[capsuleStyles.blur, ac.isDark && {
+                            backgroundColor: Platform.OS === 'ios'
+                                ? 'rgba(30,30,30,0.65)'
+                                : 'rgba(30,30,30,0.88)',
+                        }]}
                     />
                     <View style={capsuleStyles.content}>
                         {state.routes.map((route, index) => {
@@ -101,11 +110,16 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                                 });
                             };
 
+                            const activeColor = ac.isDark
+                                ? (config.color === '#1C1C1E' ? '#F5F5F7' : config.color)
+                                : config.color;
+                            const inactiveColor = ac.isDark ? '#636366' : '#9CA3AF';
+
                             return (
                                 <CapsuleTabItem
                                     key={route.key}
                                     iconName={isFocused ? config.icon : config.iconOutline}
-                                    color={isFocused ? config.color : '#9CA3AF'}
+                                    color={isFocused ? activeColor : inactiveColor}
                                     isFocused={isFocused}
                                     onPress={onPress}
                                     onLongPress={onLongPress}
@@ -133,10 +147,10 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
     }, [isFocused]);
 
     return (
-        <TouchableOpacity
+        <Bounceable
             onPress={onPress}
             onLongPress={onLongPress}
-            activeOpacity={0.7}
+           
             style={capsuleStyles.tabItem}
         >
             <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
@@ -179,7 +193,7 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
                     { opacity: isFocused ? 1 : 0, backgroundColor: color },
                 ]}
             />
-        </TouchableOpacity>
+        </Bounceable>
     );
 };
 
@@ -192,7 +206,7 @@ const capsuleStyles = StyleSheet.create({
         zIndex: 999,
     },
     capsule: {
-        borderRadius: 28,
+        borderRadius: 24,
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.6)',
@@ -269,6 +283,7 @@ function MainTabs() {
 
 // --- 主导航器 (Stack + Tab 嵌套) ---
 export default function AppNavigator() {
+    const ac = useAdaptiveColors();
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             {/*
@@ -291,7 +306,7 @@ export default function AppNavigator() {
                     <Stack.Navigator
                         initialRouteName="Main"
                         screenOptions={{
-                            headerTintColor: '#4A4A4A',
+                            headerTintColor: ac.text1,
                             headerBackTitleVisible: false,
                         }}
                     >
@@ -310,7 +325,7 @@ export default function AppNavigator() {
                                 title: '设置',
                                 headerShown: true,
                                 headerShadowVisible: false,
-                                headerStyle: { backgroundColor: '#F2F2F7' },
+                                headerStyle: { backgroundColor: ac.pageBg },
                             }}
                         />
 
@@ -322,7 +337,7 @@ export default function AppNavigator() {
                                 title: '规划全景',
                                 headerShown: true,
                                 headerShadowVisible: false,
-                                headerStyle: { backgroundColor: '#F2F2F7' },
+                                headerStyle: { backgroundColor: ac.pageBg },
                                 headerBackTitle: '返回',
                             }}
                         />
@@ -335,7 +350,7 @@ export default function AppNavigator() {
                                 title: '能量弧线',
                                 headerShown: true,
                                 headerShadowVisible: false,
-                                headerStyle: { backgroundColor: '#F2F2F7' },
+                                headerStyle: { backgroundColor: ac.pageBg },
                                 headerBackTitle: '返回',
                             }}
                         />

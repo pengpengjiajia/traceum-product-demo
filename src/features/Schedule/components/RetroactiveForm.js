@@ -5,9 +5,10 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pad2 } from './FocusWheelPicker';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, themeColor }) => {
 
@@ -50,24 +51,24 @@ const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, the
             <View style={retroStyles.timeRow}>
                 {/* 小时 */}
                 <View style={retroStyles.timeUnit}>
-                    <TouchableOpacity onPress={() => adjustTime(target, 'hour', 1)} style={retroStyles.arrowBtn}>
+                    <Bounceable onPress={() => adjustTime(target, 'hour', 1)} style={retroStyles.arrowBtn}>
                         <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.4)" />
-                    </TouchableOpacity>
+                    </Bounceable>
                     <Text style={retroStyles.timeDigit}>{pad2(date.getHours())}</Text>
-                    <TouchableOpacity onPress={() => adjustTime(target, 'hour', -1)} style={retroStyles.arrowBtn}>
+                    <Bounceable onPress={() => adjustTime(target, 'hour', -1)} style={retroStyles.arrowBtn}>
                         <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.4)" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
                 <Text style={retroStyles.colon}>:</Text>
                 {/* 分钟 */}
                 <View style={retroStyles.timeUnit}>
-                    <TouchableOpacity onPress={() => adjustTime(target, 'minute', 1)} style={retroStyles.arrowBtn}>
+                    <Bounceable onPress={() => adjustTime(target, 'minute', 1)} style={retroStyles.arrowBtn}>
                         <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.4)" />
-                    </TouchableOpacity>
+                    </Bounceable>
                     <Text style={retroStyles.timeDigit}>{pad2(Math.round(date.getMinutes() / 5) * 5)}</Text>
-                    <TouchableOpacity onPress={() => adjustTime(target, 'minute', -1)} style={retroStyles.arrowBtn}>
+                    <Bounceable onPress={() => adjustTime(target, 'minute', -1)} style={retroStyles.arrowBtn}>
                         <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.4)" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
             </View>
         </View>
@@ -77,13 +78,13 @@ const RetroactiveForm = ({ retroStart, retroEnd, onChangeStart, onChangeEnd, the
         <View style={retroStyles.container}>
             {/* 日期切换 */}
             <View style={retroStyles.dateRow}>
-                <TouchableOpacity style={retroStyles.dateArrow} onPress={() => adjustDay(-1)}>
+                <Bounceable style={retroStyles.dateArrow} onPress={() => adjustDay(-1)}>
                     <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.5)" />
-                </TouchableOpacity>
+                </Bounceable>
                 <Text style={retroStyles.dateLabel}>{formatDateLabel(retroStart)}</Text>
-                <TouchableOpacity style={retroStyles.dateArrow} onPress={() => adjustDay(1)}>
+                <Bounceable style={retroStyles.dateArrow} onPress={() => adjustDay(1)}>
                     <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
-                </TouchableOpacity>
+                </Bounceable>
             </View>
 
             {/* 双卡片时间选择 */}

@@ -6,11 +6,11 @@ import {
   ScrollView,
   Dimensions,
 
-  TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { getStatisticsData, getMonthlyItemTrend, getSpendingByCategory } from "@shared/database";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 // Premium Palette
 const COLORS = {
@@ -121,12 +121,12 @@ export default function StatisticsScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity
+        <Bounceable
           onPress={() => navigation.goBack()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={COLORS.primaryText} />
-        </TouchableOpacity>
+        </Bounceable>
         <Text style={styles.headerTitle}>数据统计中心</Text>
       </View>
 
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
   iconContainer: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 10,

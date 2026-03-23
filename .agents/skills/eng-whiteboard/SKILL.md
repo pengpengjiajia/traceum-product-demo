@@ -82,7 +82,8 @@ const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
     zoomScaleRef,          // 画布缩放 ref
     onDragEnd,             // (id, x, y) => void
     onDragMove,            // (id, x, y) => void
-    onPress,               // () => void — 普通模式短按
+    onPress,               // () => void — 普通模式短按（<200ms）
+    onLongPress,           // () => void — 长按250ms不移动（详情弹窗）
     onSelect,              // () => void — 编辑模式短按
     setScrollEnabled,      // (bool) => void
     editMode,              // bool
@@ -95,8 +96,10 @@ const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
 //   scaleAnim — Animated.Value 拖拽缩放动画
 ```
 
-**关键逻辑**：
-- 长按 200ms 触发拖拽，移动 >5px 取消点击
+**交互模型**：
+- 短按 (<200ms, 无移动) → `onPress`（想法模板 / BioDetail）
+- 长按 250ms 不移动 → `onLongPress`（详情弹窗）+ Heavy 震动
+- 长按 200ms + 移动 >5px → 拖拽
 - 拖拽时 `setScrollEnabled(false)` 锁定画布
 - 坐标修正：`dx / zoomScaleRef.current` 适配缩放
 
@@ -114,12 +117,14 @@ const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
 - `hitTestRadialItem` — 手指位置 → 命中哪个选项
 - 返回 `{ radialMenu, highlightedKey, radialAnim, radialRef, longPressTimer, ... }`
 
-## 约束
+## 铁律
 
-1. **引擎层依赖** — `engines/whiteboard/` 只 import `@shared/`，不 import `@features/`
-2. **useCardDrag 缩放修正** — 拖拽距离必须除以 `zoomScaleRef.current`
-3. **PortDot 坐标一致** — `getPortPositions` 返回的坐标 + 卡片 `posState` = 绝对端口位置
-4. **连线贝塞尔** — 偏移量基于方向（水平主导 vs 垂直主导）自适应
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **引擎层依赖** | `engines/whiteboard/` 只 import `@shared/`，不 import `@features/` | ← 引擎是基础设施 |
+| 🔴 P0 | **缩放修正** | 拖拽距离必须除以 `zoomScaleRef.current` | ← 缩放后拖拽位移不准 |
+| 🟡 P1 | **端口坐标一致** | `getPortPositions` 返回坐标 + 卡片 `posState` = 绝对端口位置 | ← 端口位置偏移 |
+| 🟡 P1 | **连线贝塞尔** | 偏移量基于方向（水平 vs 垂直）自适应 | ← 连线不自然 |
 
 ## 交叉引用
 

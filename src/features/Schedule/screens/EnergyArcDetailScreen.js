@@ -13,12 +13,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import EnergyArc from '@shared/components/charts/EnergyArc';
 import GlassCard from '@shared/components/ui/GlassCard';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export default function EnergyArcDetailScreen({ route }) {
     const { focusDailyData = [], focusEmaDailyData = [], moodDailyData = [] } = route.params || {};
     const insets = useSafeAreaInsets();
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
 
     // ── 统计计算 ──
     const stats = useMemo(() => {
@@ -104,6 +107,7 @@ export default function EnergyArcDetailScreen({ route }) {
                         iconColor="#007AFF"
                         label="日均专注"
                         value={formatMinutes(stats.avg)}
+                        styles={styles}
                     />
                     <StatCard
                         icon="trending-up-outline"
@@ -111,12 +115,14 @@ export default function EnergyArcDetailScreen({ route }) {
                         label="最高记录"
                         value={formatMinutes(stats.max)}
                         sub={formatDate(stats.maxDate)}
+                        styles={styles}
                     />
                     <StatCard
                         icon="flame-outline"
                         iconColor="#FF3B30"
                         label="连续天数"
                         value={`${stats.streak}天`}
+                        styles={styles}
                     />
                 </View>
 
@@ -172,7 +178,7 @@ export default function EnergyArcDetailScreen({ route }) {
 }
 
 // ── 统计卡片组件 ──
-const StatCard = ({ icon, iconColor, label, value, sub }) => (
+const StatCard = ({ icon, iconColor, label, value, sub, styles }) => (
     <GlassCard style={styles.statCard}>
         <Ionicons name={icon} size={18} color={iconColor} style={{ marginBottom: 6 }} />
         <Text style={styles.statValue}>{value}</Text>
@@ -181,32 +187,28 @@ const StatCard = ({ icon, iconColor, label, value, sub }) => (
     </GlassCard>
 );
 
-const styles = StyleSheet.create({
+const getStyles = (ac) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F2F2F7',
+        backgroundColor: ac.pageBg,
     },
     scrollContent: {
         paddingHorizontal: 16,
         paddingTop: 12,
     },
-
-    // ── Chart ──
     chartCard: {
         marginBottom: 12,
     },
     chartTitle: {
         fontSize: 15,
         fontWeight: '700',
-        color: '#1C1C1E',
+        color: ac.text1,
     },
     chartSubtitle: {
         fontSize: 11,
-        color: '#8E8E93',
+        color: ac.text3,
         marginBottom: 12,
     },
-
-    // ── Stats Row ──
     statsRow: {
         flexDirection: 'row',
         gap: 8,
@@ -221,22 +223,20 @@ const styles = StyleSheet.create({
     statValue: {
         fontSize: 20,
         fontWeight: '800',
-        color: '#1C1C1E',
+        color: ac.text1,
         letterSpacing: -0.5,
     },
     statLabel: {
         fontSize: 10,
-        color: '#8E8E93',
+        color: ac.text3,
         fontWeight: '600',
         marginTop: 2,
     },
     statSub: {
         fontSize: 9,
-        color: '#AEAEB2',
+        color: ac.text3,
         marginTop: 2,
     },
-
-    // ── Summary ──
     summaryCard: {
         marginBottom: 16,
     },
@@ -252,29 +252,27 @@ const styles = StyleSheet.create({
     summaryValue: {
         fontSize: 22,
         fontWeight: '800',
-        color: '#1C1C1E',
+        color: ac.text1,
         letterSpacing: -0.5,
     },
     summaryLabel: {
         fontSize: 11,
-        color: '#8E8E93',
+        color: ac.text3,
         fontWeight: '500',
         marginTop: 2,
     },
     summaryDivider: {
         width: StyleSheet.hairlineWidth,
         height: 28,
-        backgroundColor: '#D1D1D6',
+        backgroundColor: ac.isDark ? '#48484A' : '#D1D1D6',
     },
-
-    // ── Day List ──
     listSection: {
         marginTop: 4,
     },
     listTitle: {
         fontSize: 13,
         fontWeight: '700',
-        color: '#8E8E93',
+        color: ac.text3,
         letterSpacing: 0.5,
         marginBottom: 10,
         paddingHorizontal: 4,
@@ -284,19 +282,19 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(0,0,0,0.04)',
+        borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
     },
     dayDate: {
         width: 60,
         fontSize: 13,
-        color: '#666',
+        color: ac.text2,
         fontWeight: '500',
     },
     dayBarBg: {
         flex: 1,
         height: 4,
         borderRadius: 2,
-        backgroundColor: 'rgba(0,0,0,0.03)',
+        backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
         marginHorizontal: 10,
     },
     dayBarFill: {
@@ -308,7 +306,7 @@ const styles = StyleSheet.create({
         textAlign: 'right',
         fontSize: 13,
         fontWeight: '600',
-        color: '#1C1C1E',
+        color: ac.text1,
         fontVariant: ['tabular-nums'],
     },
 });

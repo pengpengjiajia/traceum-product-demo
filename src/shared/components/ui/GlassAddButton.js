@@ -19,37 +19,52 @@ import { View, StyleSheet, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { useWallpaper } from '@shared/context/WallpaperContext';
 
 const GlassIconButton = React.memo(({
     onPress,
     icon = 'add',
     size = 36,
     iconSize = 20,
-    iconColor = '#3C3C43',
+    iconColor,
     style,
     active = false,
     activeColor = '#6366F1',
 }) => {
+    const { isWallpaperDark } = useWallpaper();
     const radius = size / 2;
+    const defaultIconColor = isWallpaperDark ? '#E5E5EA' : '#3C3C43';
+    const finalIconColor = iconColor || defaultIconColor;
 
     return (
         <Bounceable onPress={onPress} scaleTo={0.88} style={style}>
             <View style={[
                 styles.container,
                 { width: size, height: size, borderRadius: radius },
+                isWallpaperDark && !active && {
+                    borderColor: 'rgba(255,255,255,0.15)',
+                    shadowColor: '#000',
+                    shadowOpacity: 0.2,
+                },
                 active && { backgroundColor: activeColor, borderColor: activeColor },
             ]}>
                 {!active && (
                     <>
                         <BlurView
-                            tint="light"
+                            tint={isWallpaperDark ? 'dark' : 'light'}
                             intensity={50}
                             style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
                         />
-                        <View style={[StyleSheet.absoluteFill, styles.tint, { borderRadius: radius }]} />
+                        <View style={[
+                            StyleSheet.absoluteFill,
+                            { borderRadius: radius },
+                            isWallpaperDark
+                                ? { backgroundColor: 'rgba(255,255,255,0.08)' }
+                                : styles.tint,
+                        ]} />
                     </>
                 )}
-                <Ionicons name={icon} size={iconSize} color={active ? '#FFF' : iconColor} />
+                <Ionicons name={icon} size={iconSize} color={active ? '#FFF' : finalIconColor} />
             </View>
         </Bounceable>
     );

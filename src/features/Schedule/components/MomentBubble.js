@@ -8,13 +8,16 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
-    View, Text, TextInput, TouchableOpacity,
+    View, Text, TextInput,
     StyleSheet, Keyboard, KeyboardAvoidingView, Platform,
     Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
+import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 
 const MOOD_OPTIONS = [
     { value: 1, emoji: '😣' },
@@ -28,6 +31,7 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
     const [mood, setMood] = useState(null);
     const [images, setImages] = useState([]);
     const inputRef = useRef(null);
+    const ac = useAdaptiveColors('schedule');
 
     // 打开时重置 + 聚焦
     useEffect(() => {
@@ -80,49 +84,48 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
         >
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                style={s.root}
+                style={[s.root, { backgroundColor: ac.isDark ? '#1C1C1E' : '#F9F9F9' }]}
             >
-                {/* ── 顶部导航 ── */}
-                <View style={s.header}>
-                    <TouchableOpacity onPress={handleDismiss} style={s.headerBtn}>
-                        <Text style={s.cancelText}>取消</Text>
-                    </TouchableOpacity>
-                    <View style={s.timeBadge}>
-                        <Text style={s.timeLabel}>📍 {timePoint}</Text>
-                    </View>
-                    <TouchableOpacity onPress={handleSubmit} style={s.headerBtn}>
-                        <View style={s.sendBtn}>
-                            <Text style={s.sendText}>记录</Text>
+                <PageSheetHeader
+                    onClose={handleDismiss}
+                    closeLabel="取消"
+                    center={
+                        <View style={s.timeBadge}>
+                            <Text style={s.timeLabel}>📍 {timePoint}</Text>
                         </View>
-                    </TouchableOpacity>
-                </View>
+                    }
+                    rightLabel="记录"
+                    rightOnPress={handleSubmit}
+                    backgroundColor={ac.isDark ? '#1C1C1E' : '#F9F9F9'}
+                />
 
                 {/* ── 情绪选择 ── */}
                 <View style={s.moodRow}>
                     {MOOD_OPTIONS.map(m => (
-                        <TouchableOpacity
+                        <Bounceable
                             key={m.value}
                             onPress={() => {
                                 setMood(prev => prev === m.value ? null : m.value);
                                 Haptics.selectionAsync();
                             }}
-                            style={[
+                            contentStyle={[
                                 s.moodBtn,
+                                { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
                                 mood === m.value && s.moodBtnActive,
                             ]}
                         >
                             <Text style={s.moodEmoji}>{m.emoji}</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     ))}
                 </View>
 
                 {/* ── 文字输入 ── */}
-                <View style={s.inputWrap}>
+                <View style={[s.inputWrap, { backgroundColor: ac.isDark ? '#2C2C2E' : '#FFF' }]}>
                     <TextInput
                         ref={inputRef}
-                        style={s.textInput}
+                        style={[s.textInput, { color: ac.text1 }]}
                         placeholder="此刻有什么浮现了…"
-                        placeholderTextColor="rgba(0,0,0,0.25)"
+                        placeholderTextColor={ac.isDark ? '#636366' : 'rgba(0,0,0,0.25)'}
                         value={text}
                         onChangeText={setText}
                         onSubmitEditing={handleSubmit}
@@ -134,22 +137,22 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
 
                 {/* ── 底部工具条 ── */}
                 <View style={s.toolbar}>
-                    <TouchableOpacity onPress={handlePickImage} style={s.toolBtn}>
-                        <Ionicons name="camera-outline" size={22} color="#007AFF" />
-                    </TouchableOpacity>
+                    <Bounceable onPress={handlePickImage} contentStyle={s.toolBtn}>
+                        <Ionicons name="camera-outline" size={22} color={ac.isDark ? '#EBEBF5' : '#3C3C43'} />
+                    </Bounceable>
                 </View>
 
                 {/* 已选图片预览 */}
                 {images.length > 0 && (
                     <View style={s.imagePreviewRow}>
                         {images.map((uri, idx) => (
-                            <View key={idx} style={s.imageThumb}>
-                                <TouchableOpacity
+                            <View key={idx} style={[s.imageThumb, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,122,255,0.08)' }]}>
+                                <Bounceable
                                     style={s.imageRemove}
                                     onPress={() => setImages(prev => prev.filter((_, i) => i !== idx))}
                                 >
                                     <Ionicons name="close-circle" size={16} color="#FF3B30" />
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                         ))}
                     </View>
@@ -162,7 +165,6 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
 const s = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#F9F9F9',
     },
     // ── Header ──
     header: {
@@ -173,7 +175,6 @@ const s = StyleSheet.create({
         paddingTop: 16,
         paddingBottom: 12,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: '#E5E5EA',
     },
     headerBtn: {
         paddingVertical: 4,
@@ -181,13 +182,12 @@ const s = StyleSheet.create({
     },
     cancelText: {
         fontSize: 16,
-        color: '#8E8E93',
     },
     timeBadge: {
         backgroundColor: 'rgba(0,122,255,0.08)',
         paddingHorizontal: 12,
         paddingVertical: 5,
-        borderRadius: 10,
+        borderRadius: 8,
     },
     timeLabel: {
         fontSize: 14,
@@ -196,15 +196,13 @@ const s = StyleSheet.create({
         fontVariant: ['tabular-nums'],
     },
     sendBtn: {
-        backgroundColor: '#1C1C1E',
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 18,
+        borderRadius: 16,
     },
     sendText: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#FFF',
     },
     // ── 情绪 ──
     moodRow: {
@@ -217,8 +215,7 @@ const s = StyleSheet.create({
     moodBtn: {
         width: 44,
         height: 44,
-        borderRadius: 22,
-        backgroundColor: 'rgba(0,0,0,0.04)',
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -231,7 +228,6 @@ const s = StyleSheet.create({
     // ── 输入 ──
     inputWrap: {
         marginHorizontal: 20,
-        backgroundColor: '#FFF',
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 12,
@@ -243,7 +239,6 @@ const s = StyleSheet.create({
     },
     textInput: {
         fontSize: 17,
-        color: '#1C1C1E',
         lineHeight: 24,
     },
     // ── 工具条 ──
@@ -256,7 +251,7 @@ const s = StyleSheet.create({
     toolBtn: {
         width: 40,
         height: 40,
-        borderRadius: 20,
+        borderRadius: 16,
         backgroundColor: 'rgba(0,122,255,0.08)',
         alignItems: 'center',
         justifyContent: 'center',
@@ -271,11 +266,10 @@ const s = StyleSheet.create({
     imageThumb: {
         width: 48,
         height: 48,
-        borderRadius: 10,
-        backgroundColor: 'rgba(0,122,255,0.08)',
+        borderRadius: 8,
         position: 'relative',
     },
     imageRemove: { position: 'absolute', top: -6, right: -6 },
 });
 
-export default MomentBubble;
+export default React.memo(MomentBubble);

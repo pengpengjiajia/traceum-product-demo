@@ -10,12 +10,13 @@ import {
     View,
     Text,
     StyleSheet,
-    TouchableOpacity,
     Animated,
     Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScheduleView from './ScheduleView';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const screenHeight = Dimensions.get('window').height;
 
@@ -38,6 +39,7 @@ export default function ActionCalendarOverlay({
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const [selectedDate, setSelectedDate] = useState(todayStr);
     const handleDateChange = useCallback((newDate) => setSelectedDate(newDate), []);
+    const ac = useAdaptiveColors('schedule');
 
     // 左右箭头：按天切换
     const goToPrevDay = useCallback(() => {
@@ -86,7 +88,7 @@ export default function ActionCalendarOverlay({
             }}
         >
             {/* Background */}
-            <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#FFF' }} />
+            <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: ac.pageBg }} />
 
             {/* Header Area */}
             <View style={{
@@ -102,18 +104,18 @@ export default function ActionCalendarOverlay({
                 }}>
                     {/* Date display with day navigation arrows */}
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <TouchableOpacity
+                        <Bounceable
                             onPress={goToPrevDay}
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             style={{ padding: 4, marginRight: 2 }}
                         >
-                            <Ionicons name="chevron-back" size={18} color="#A0AEC0" />
-                        </TouchableOpacity>
+                            <Ionicons name="chevron-back" size={18} color={ac.text3} />
+                        </Bounceable>
 
                         <Text style={{
                             fontSize: 42,
                             fontWeight: '200',
-                            color: '#2D3748',
+                            color: ac.text1,
                             lineHeight: 46,
                             letterSpacing: -2,
                         }}>
@@ -123,7 +125,7 @@ export default function ActionCalendarOverlay({
                             <Text style={{
                                 fontSize: 13,
                                 fontWeight: '600',
-                                color: '#4A5568',
+                                color: ac.text2,
                                 letterSpacing: -0.2,
                             }}>
                                 {monthText}
@@ -131,26 +133,26 @@ export default function ActionCalendarOverlay({
                             <Text style={{
                                 fontSize: 12,
                                 fontWeight: '400',
-                                color: '#A0AEC0',
+                                color: ac.text3,
                                 marginTop: 1,
                             }}>
                                 {weekdayText}
                             </Text>
                         </View>
 
-                        <TouchableOpacity
+                        <Bounceable
                             onPress={goToNextDay}
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             style={{ padding: 4, marginLeft: 4 }}
                         >
-                            <Ionicons name="chevron-forward" size={18} color="#A0AEC0" />
-                        </TouchableOpacity>
+                            <Ionicons name="chevron-forward" size={18} color={ac.text3} />
+                        </Bounceable>
                     </View>
 
                     {/* Compact segmented control: 日 / 周 / 月 */}
                     <View style={{
                         flexDirection: 'row',
-                        backgroundColor: '#EDF2F7',
+                        backgroundColor: ac.divider,
                         borderRadius: 8,
                         padding: 2,
                     }}>
@@ -161,16 +163,16 @@ export default function ActionCalendarOverlay({
                         ].map((tab) => {
                             const isActive = actionSubView === tab.key;
                             return (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={tab.key}
                                     onPress={() => onChangeSubView(tab.key)}
                                     style={{
                                         paddingHorizontal: 14,
                                         paddingVertical: 6,
-                                        borderRadius: 6,
+                                        borderRadius: 8,
                                         alignItems: 'center',
                                         justifyContent: 'center',
-                                        backgroundColor: isActive ? '#FFF' : 'transparent',
+                                        backgroundColor: isActive ? ac.cardBg : 'transparent',
                                         shadowColor: isActive ? '#000' : 'transparent',
                                         shadowOffset: { width: 0, height: 1 },
                                         shadowOpacity: isActive ? 0.08 : 0,
@@ -181,36 +183,36 @@ export default function ActionCalendarOverlay({
                                     <Text style={{
                                         fontSize: 13,
                                         fontWeight: isActive ? '600' : '400',
-                                        color: isActive ? '#2D3748' : '#A0AEC0',
+                                        color: isActive ? ac.text1 : ac.text3,
                                     }}>
                                         {tab.label}
                                     </Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             );
                         })}
                     </View>
 
                     {/* Close button */}
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={onClose}
                         style={{
                             width: 30,
                             height: 30,
-                            borderRadius: 15,
-                            backgroundColor: '#EDF2F7',
+                            borderRadius: 16,
+                            backgroundColor: ac.divider,
                             alignItems: 'center',
                             justifyContent: 'center',
                         }}
                     >
-                        <Ionicons name="close" size={18} color="#718096" />
-                    </TouchableOpacity>
+                        <Ionicons name="close" size={18} color={ac.text2} />
+                    </Bounceable>
                 </View>
             </View>
 
 
 
             {/* Content */}
-            <View style={{ flex: 1, backgroundColor: '#FFF' }}>
+            <View style={{ flex: 1, backgroundColor: ac.pageBg }}>
                 <ScheduleView
                     viewMode={actionSubView}
                     actionSubView={actionSubView}

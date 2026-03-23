@@ -1,16 +1,16 @@
-import React, { useState, useLayoutEffect } from "react";
+import React, { useState, useLayoutEffect, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
-  Image,
   FlatList,
   TextInput,
   SafeAreaView,
   Dimensions,
 } from "react-native";
+import { Image } from 'expo-image';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width } = Dimensions.get("window");
 
@@ -90,13 +90,13 @@ export default function StackDetailScreen({ route, navigation }) {
         />
       ),
       headerRight: () => (
-        <TouchableOpacity onPress={handleSave} style={{ marginRight: 10 }}>
+        <Bounceable onPress={handleSave} style={{ marginRight: 10 }}>
           <Text
             style={{ color: COLORS.accent, fontSize: 16, fontWeight: "600" }}
           >
             保存
           </Text>
-        </TouchableOpacity>
+        </Bounceable>
       ),
     });
     // Dependencies must NOT include 'name' to prevent re-rendering header input
@@ -155,7 +155,7 @@ export default function StackDetailScreen({ route, navigation }) {
   };
 
   const renderChildItem = ({ item }) => (
-    <TouchableOpacity
+    <Bounceable
       style={styles.childCard}
       onPress={() =>
         navigation.navigate("AddItem", {
@@ -168,7 +168,7 @@ export default function StackDetailScreen({ route, navigation }) {
     >
       <View style={styles.childImageContainer}>
         {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.childImage} />
+          <Image source={item.image} style={styles.childImage} contentFit="cover" />
         ) : (
           <View style={styles.childImagePlaceholder} />
         )}
@@ -176,7 +176,7 @@ export default function StackDetailScreen({ route, navigation }) {
       <Text style={styles.childTitle} numberOfLines={1}>
         {item.title}
       </Text>
-    </TouchableOpacity>
+    </Bounceable>
   );
 
   return (
@@ -191,9 +191,9 @@ export default function StackDetailScreen({ route, navigation }) {
         <View style={[styles.card, styles.bioCard]}>
           <View style={styles.bioHeaderContainer}>
             <Text style={styles.sectionHeader}>堆叠传记</Text>
-            <TouchableOpacity onPress={goToAddBio}>
+            <Bounceable onPress={goToAddBio}>
               <Text style={styles.addBioText}>+ 写回忆</Text>
-            </TouchableOpacity>
+            </Bounceable>
           </View>
 
           <View style={styles.timeline}>
@@ -201,7 +201,7 @@ export default function StackDetailScreen({ route, navigation }) {
               <Text style={styles.emptyBioText}>记录这个系列的独特故事...</Text>
             ) : (
               biography.map((bio) => (
-                <TouchableOpacity
+                <Bounceable
                   key={bio.id}
                   style={styles.timelineItem}
                   onPress={() => goToEditBio(bio)}
@@ -212,15 +212,16 @@ export default function StackDetailScreen({ route, navigation }) {
                     <Text style={styles.bioDate}>{bio.date}</Text>
                     {bio.image && (
                       <Image
-                        source={{ uri: bio.image }}
+                        source={bio.image}
                         style={styles.bioThumbnail}
+                        contentFit="cover"
                       />
                     )}
                     <Text style={styles.bioText} numberOfLines={2}>
                       {bio.content || "无文字内容..."}
                     </Text>
                   </View>
-                </TouchableOpacity>
+                </Bounceable>
               ))
             )}
           </View>
@@ -239,6 +240,7 @@ export default function StackDetailScreen({ route, navigation }) {
           contentContainerStyle={{ paddingHorizontal: 20 }}
           ItemSeparatorComponent={() => <View style={{ width: 15 }} />}
           initialNumToRender={5}
+          maxToRenderPerBatch={4}
         />
       </View>
     </SafeAreaView>

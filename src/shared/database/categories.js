@@ -133,43 +133,46 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
 
 
 export const deleteCategory = async (id) => {
-  await db.withTransactionAsync(async () => {
-    // 递归收集所有后代分类 ID（无限层级）
-    const collectDescendantIds = async (parentId) => {
-      const children = await db.getAllAsync(
-        "SELECT id FROM categories WHERE parent_id = ?",
-        parentId,
-      );
-      let ids = children.map((c) => c.id);
-      for (const childId of [...ids]) {
-        const grandchildren = await collectDescendantIds(childId);
-        ids = ids.concat(grandchildren);
+  try {
+    await db.withTransactionAsync(async () => {
+      const collectDescendantIds = async (parentId) => {
+        const children = await db.getAllAsync(
+          "SELECT id FROM categories WHERE parent_id = ?",
+          parentId,
+        );
+        let ids = children.map((c) => c.id);
+        for (const childId of [...ids]) {
+          const grandchildren = await collectDescendantIds(childId);
+          ids = ids.concat(grandchildren);
+        }
+        return ids;
+      };
+
+      const descendantIds = await collectDescendantIds(id);
+      const allCategoryIds = [id, ...descendantIds];
+
+      for (const cId of allCategoryIds) {
+        const items = await db.getAllAsync("SELECT id FROM items WHERE category_id = ?", cId);
+        for (const item of items) {
+          await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", item.id, item.id);
+          await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", item.id);
+          await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", item.id);
+          await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", item.id);
+        }
+        await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
       }
-      return ids;
-    };
 
-    const descendantIds = await collectDescendantIds(id);
-    const allCategoryIds = [id, ...descendantIds];
-
-    // 删除所有后代分类中的实体（先清理关联数据）
-    for (const cId of allCategoryIds) {
-      const items = await db.getAllAsync("SELECT id FROM items WHERE category_id = ?", cId);
-      for (const item of items) {
-        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", item.id, item.id);
-        await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", item.id);
-        await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", item.id);
+      for (const cId of descendantIds) {
+        await db.runAsync("DELETE FROM categories WHERE id = ?", cId);
       }
-      await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
-    }
 
-    // 删除所有后代分类
-    for (const cId of descendantIds) {
-      await db.runAsync("DELETE FROM categories WHERE id = ?", cId);
-    }
-
-    // 删除自身
-    await db.runAsync("DELETE FROM categories WHERE id = ?", id);
-  });
+      await db.runAsync("DELETE FROM categories WHERE id = ?", id);
+    });
+    return true;
+  } catch (e) {
+    console.error("deleteCategory failed:", e);
+    return false;
+  }
 };
 
 export const createStack = async (categoryId, stackItem, childrenIds) => {

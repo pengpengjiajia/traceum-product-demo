@@ -20,26 +20,103 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 - ✅ 迷你预览 (MiniWhiteboard) — 当下页堆缩略图
 - ✅ Radial Menu — 长按空白处弹出径向菜单（新建卡片/便签/导入）
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-┌────────────────────────────────────────────────────────┐
-│ [←]               (白板标题 / ▾分类)              [⋯]  │
-├────────────────────────────────────────────────────────┤
-│                                                        │
-│                                                        │
-│   ┌────────────────────┐          ┌───────────────┐    │
-│   │ 📁 分组框 (拖拽标题栏)│ ───────▶ │ 💡 想法卡片 B   │    │
-│   │ ┌───────────────┐  │ (连线点)  └───────────────┘    │
-│   │ │ 💡 想法卡片 A   │  │                              │
-│   │ └───────────────┘  │  (双指缩放画布 0.3x~3x)        │
-│   │                    │  (长按空白处弹出 RadialMenu)   │
-│   └────────────────────┘                               │
-│                                                        │
-├────────────────────────────────────────────────────────┤
-│ (底部工具栏，仅编辑模式或多选时显示)                         │
-│ [创建分组]                                      [删除] │
-└────────────────────────────────────────────────────────┘
+### 白板画布 (WhiteboardScreen)
+
+```
+常量:
+  MIN_SCALE = 0.3    MAX_SCALE = 3.0    GRID_SNAP = 20px
+  CARD_SIZE = { w: 180, h: 120 }
+  GROUP_FRAME_PADDING = 20px
+
+<GestureHandlerRootView flex=1>
+  <View style={container} bg='#FAFAFA'>
+
+    <View row>                                                 Header
+      [back] {boardTitle}                       [pin] [reset] [more]
+      pin=锁定画布平移  reset=重置缩放  more=ActionSheet
+    </View>
+
+    <GestureDetector gesture={Simultaneous(Pan, Pinch)}>       画布手势层
+      <Animated.View                                           画布变换容器
+        transform = [
+          { translateX: panX },
+          { translateY: panY },
+          { scale: pinchScale }
+        ]
+      >
+        === 网格背景 ===
+        <SVG repeat pattern dots>                              点阵网格
+
+        === 连线层(底层) ===
+        <SVG>
+          {connections}.map -> <Path                            贝塞尔曲线连线
+            d = cubic bezier(fromPort -> toPort)
+            stroke = sourceCard.soulColor || '#CCC'
+            strokeWidth = 2
+          />
+        </SVG>
+
+        === 分组框层 ===
+        {groupFrames}.map -> <GroupFrame                       可拖拽分组框
+          position = absolute
+          x, y, w, h
+          bg = groupColor + '08'
+          border = groupColor + '30', borderRadius=16
+          拖拽标题栏 -> 整组移动(frame + 内部卡片)
+          边缘拖拽 -> 调整大小
+          <Text>{groupTitle}</Text>
+        />
+
+        === 卡片层(顶层) ===
+        {cards}.map -> <WhiteboardCard                         可拖拽卡片
+          position = absolute
+          x, y (snap to GRID_SNAP)
+          w = CARD_SIZE.w, h = auto
+          bg = white, borderRadius = 12
+          shadow = elevation 3
+          灵魂色左边条 = borderLeftWidth:3, borderLeftColor:soulColor
+
+          <Text bold>{card.title}</Text>
+          <Text gray numberOfLines=3>{card.preview}</Text>
+
+          === 端口 ===
+          <Port position=top|right|bottom|left                 连线端口 x4
+            size = 12, borderRadius = 6
+            拖拽 -> 创建临时连线 -> 松手检测目标端口
+          />
+
+          手势: tap=打开详情 / longPress=开始拖拽 / doubleTap=编辑标题
+        />
+
+      </Animated.View>
+    </GestureDetector>
+
+    === 底部工具栏 ===
+    <View style={bottomBar} row>
+      [+ 卡片]  [+ 分组]  [+ 连线模式]  [zoom 滑块]
+    </View>
+
+  </View>
+</GestureHandlerRootView>
+```
+
+### 白板预览缩略图 (WhiteboardPreview)
+
+```
+<View overflow=visible>                                        阴影需要 overflow:visible
+  <View style={previewCard} borderRadius=16>                   阴影卡片
+    shadow = { color:#000, offset:{0,2}, opacity:0.08, radius:8 }
+    <View transform={[{scale: fitScale}]}>                     缩放适配
+      fitScale = min(previewW / canvasW, previewH / canvasH)
+      {cards}.map -> <MiniCard                                 微缩卡片
+        position=absolute, x, y (按 fitScale 缩放)
+        bg=soulColor+'15'
+      />
+    </View>
+  </View>
+</View>
 ```
 
 ## 操作映射 (Interaction Map)
@@ -81,13 +158,31 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 | goal | `getGoalBoardProjects/Habits()` | 阶段 → 自动分组 | PlanWhiteboardCard |
 | warehouse | `getCategoryBoardItems()` | 子分类 → 自动分组 | EntityWhiteboardCard |
 
-## 约束
+## 关键文件
 
-1. **Ref-Tracking 性能** — 缩放/平移/拖拽位置用 ref 追踪，只在手势结束时 setState
-2. **State 快照** — 分组框拖拽开始时 snapshot 所有成员卡片原始位置
-3. **保存时机** — 手势结束时批量写入 DB
-4. **导航去重** — 用 `key: wb_${pile.id}` 避免重复打开同一白板
-5. **类型检测** — `useBoardType()` 先异步检测 boardType 再初始化数据
+| 文件 | 职责 |
+|------|------|
+| `Thought/screens/WhiteboardScreen.js` | 全屏白板主体（~968 行） |
+| `Thought/components/BoardGroupFrame.js` | 分组框组件 |
+| `Schedule/components/LinkedThoughtsSection.js` | MiniWhiteboard 缩略图 |
+| `engines/whiteboard/cards/WhiteboardCard.js` | 想法卡片组件 |
+| `engines/whiteboard/cards/EntityWhiteboardCard.js` | 实体卡片组件 |
+| `engines/whiteboard/cards/PlanWhiteboardCard.js` | 规划卡片组件 |
+| `engines/whiteboard/hooks/useCardDrag.js` | 卡片拖拽 hook |
+| `engines/whiteboard/hooks/useWhiteboardLinks.js` | 连线计算 hook |
+| `engines/whiteboard/WhiteboardPreview.js` | 缩略图预览 |
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **Ref-Tracking** | 缩放/平移/拖拽位置用 ref 追踪，只在手势结束时 setState | ← setState 导致拖拽卡顿 |
+| 🔴 P0 | **视口修复四层防御** | contentOffset + onLayout + 梯度setTimeout + 1200ms健康检查 | ← iOS ScrollView mount 时 scrollTo 被吞 |
+| 🟡 P1 | **State 快照** | 分组框拖拽开始时 snapshot 所有成员卡片原始位置 | ← 分组拖拽子卡片位置散落 |
+| 🟡 P1 | **保存时机** | 手势结束时批量写入 DB，不在拖拽过程中写 | ← 拖拽中写 DB 卡顿 |
+| 🟡 P1 | **仓库白板初始化顺序** | ensureBoardPositions → ensureSubcategoryGroups → ensureItemBoardPositions → loadAll | ← 顺序错导致实体浮在框外 |
+| 🟡 P1 | **导航去重** | 用 `key: wb_${pile.id}` 避免重复打开同一白板 | ← 重复 push |
+| 🟢 P2 | **类型检测** | `useBoardType()` 先异步检测 boardType 再初始化数据 | ← 类型未准备好就加载 |
 
 ## ⚠️ 视口滚动修复（iOS ScrollView 缩放铁律）
 

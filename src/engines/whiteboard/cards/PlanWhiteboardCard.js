@@ -12,6 +12,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useCardDrag from '../hooks/useCardDrag';
 import PortDot, { getPortPositions } from './PortDot';
 
@@ -32,6 +33,7 @@ const PlanWhiteboardCard = ({
     onDragEnd,
     onDragMove,
     onPress,
+    onLongPress,
     onSelect,
     setScrollEnabled,
     editMode = false,
@@ -42,6 +44,7 @@ const PlanWhiteboardCard = ({
     onHeightChange,
     zoomScaleRef,
 }) => {
+    const ac = useAdaptiveColors('thoughts');
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
     const config = TYPE_CONFIG[planType] || TYPE_CONFIG.goal;
     const cardId = `plan_${item.id}`;
@@ -50,6 +53,7 @@ const PlanWhiteboardCard = ({
         initialX, initialY, zoomScaleRef,
         onDragEnd, onDragMove,
         onPress: () => onPress?.(item, planType),
+        onLongPress: () => onLongPress?.(item, planType),
         onSelect, setScrollEnabled, editMode,
         itemId: cardId,
     });
@@ -71,12 +75,15 @@ const PlanWhiteboardCard = ({
                 onLayout={handleLayout}
                 style={[
                     styles.card,
-                    { backgroundColor: config.bgColor },
+                    { backgroundColor: ac.cardBg, shadowColor: ac.shadow, borderColor: ac.cardBorder },
                     elevated && styles.cardUp,
-                    selected && [styles.cardSelected, { borderColor: config.color + '99' }],
+                    selected && [styles.cardSelected, { borderColor: config.color + '99', shadowColor: config.color }],
                     { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
                 ]}
             >
+                {/* Surface tint */}
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: config.bgColor }]} />
+
                 {/* 顶部色带 */}
                 <View style={[styles.bar, { backgroundColor: config.color }]} />
 
@@ -85,7 +92,7 @@ const PlanWhiteboardCard = ({
                         <Ionicons name={config.icon} size={12} color={config.color} />
                         <Text style={[styles.typeLabel, { color: config.color }]}>{config.label}</Text>
                     </View>
-                    <Text style={styles.title} numberOfLines={2}>{item.title || '未命名'}</Text>
+                    <Text style={[styles.title, { color: ac.text1 }]} numberOfLines={2}>{item.title || '未命名'}</Text>
                     {item.status && item.status !== 'todo' && (
                         <View style={[styles.statusBadge, { backgroundColor: config.color + '18' }]}>
                             <Text style={[styles.statusText, { color: config.color }]}>
@@ -120,9 +127,9 @@ const styles = StyleSheet.create({
     card: {
         position: 'absolute', width: CARD_W, minHeight: CARD_H_MIN,
         borderRadius: 16,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.04, shadowRadius: 12, elevation: 4,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.06)', overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
     },
     cardUp: {
         shadowOpacity: 0.12, shadowRadius: 24,
@@ -132,11 +139,11 @@ const styles = StyleSheet.create({
         borderWidth: 1.5,
         shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
     },
-    bar: { height: 4, width: '100%' },
-    body: { padding: 12 },
+    bar: { height: 4, width: '100%', zIndex: 1 },
+    body: { padding: 12, zIndex: 1 },
     typeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 4 },
     typeLabel: { fontSize: 10, fontWeight: '600' },
-    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 14, color: '#1C1C1E', lineHeight: 20, marginBottom: 4 },
+    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 14, lineHeight: 20, marginBottom: 4 },
     statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 2 },
     statusText: { fontSize: 9, fontWeight: '600' },
 });

@@ -627,6 +627,7 @@ export const initDatabase = async () => {
 
     // Performance Indexes
     await db.execAsync(`
+            -- Plans / Stages / Items (existing)
             CREATE INDEX IF NOT EXISTS idx_plans_parent ON plans(parent_id);
             CREATE INDEX IF NOT EXISTS idx_plans_stage ON plans(stage_id);
             CREATE INDEX IF NOT EXISTS idx_plans_type ON plans(type);
@@ -637,6 +638,46 @@ export const initDatabase = async () => {
             CREATE INDEX IF NOT EXISTS idx_focus_date ON focus_sessions(plan_id, date);
             CREATE INDEX IF NOT EXISTS idx_moment_date ON moment_meta(date);
             CREATE INDEX IF NOT EXISTS idx_moment_action ON moment_meta(action_id);
+
+            -- Links (图谱查询 + 级联删除热路径)
+            CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_id);
+            CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_id);
+            CREATE INDEX IF NOT EXISTS idx_links_source_type ON links(source_id, source_type);
+            CREATE INDEX IF NOT EXISTS idx_links_target_type ON links(target_id, target_type);
+
+            -- Habit Logs (每日打卡查询)
+            CREATE INDEX IF NOT EXISTS idx_habit_logs_plan_date ON habit_logs(plan_id, date);
+
+            -- Diary Mentions (实体详情页加载日记引用)
+            CREATE INDEX IF NOT EXISTS idx_diary_mentions_item ON diary_mentions(item_id);
+
+            -- Item Logs (实体时间线)
+            CREATE INDEX IF NOT EXISTS idx_item_logs_item ON item_logs(item_id);
+
+            -- Thoughts (想法层级树构建 + 白板加载)
+            CREATE INDEX IF NOT EXISTS idx_thoughts_parent ON thoughts(parent_id);
+            CREATE INDEX IF NOT EXISTS idx_thoughts_type ON thoughts(type);
+
+            -- Board Data (白板加载子数据)
+            CREATE INDEX IF NOT EXISTS idx_board_groups_board ON board_groups(board_id);
+            CREATE INDEX IF NOT EXISTS idx_board_notes_board ON board_notes(board_id);
+
+            -- Thought Logs (想法日志查询)
+            CREATE INDEX IF NOT EXISTS idx_thought_logs_thought ON thought_logs(thought_id);
+
+            -- Habit Items (习惯关联实体查询)
+            CREATE INDEX IF NOT EXISTS idx_habit_items_habit ON habit_items(habit_id);
+            CREATE INDEX IF NOT EXISTS idx_habit_items_item ON habit_items(item_id);
+
+            -- Plan Resources (项目资源关联查询)
+            CREATE INDEX IF NOT EXISTS idx_plan_resources_plan ON plan_resources(plan_id);
+            CREATE INDEX IF NOT EXISTS idx_plan_resources_resource ON plan_resources(resource_id);
+
+            -- Plan Logs (项目日志)
+            CREATE INDEX IF NOT EXISTS idx_plan_logs_plan ON plan_logs(plan_id);
+
+            -- Categories (分类树层级)
+            CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id);
         `);
 
     // 自定义颜色标签表
@@ -692,6 +733,37 @@ export const initDatabase = async () => {
       }
     } catch (e) {
       console.warn("Link type migration:", e);
+    }
+
+    // ===== BUG #2 fix: UNIQUE 约束从 (source_id, target_id) 改为 (source_id, target_id, link_origin) =====
+    // 允许同一对实体有不同来源的链接（mention/system/whiteboard）
+    try {
+      // 检查当前 UNIQUE 约束是否需要更新
+      const tableInfo = await db.getFirstAsync(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='links'"
+      );
+      if (tableInfo && tableInfo.sql && !tableInfo.sql.includes('link_origin')) {
+        // 旧约束不含 link_origin → 需要迁移
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS links_new (
+            id TEXT PRIMARY KEY NOT NULL,
+            source_id TEXT,
+            source_type TEXT,
+            target_id TEXT,
+            target_type TEXT,
+            link_origin TEXT DEFAULT "mention",
+            label TEXT,
+            created_at INTEGER,
+            UNIQUE(source_id, target_id, link_origin)
+          );
+          INSERT OR IGNORE INTO links_new SELECT id, source_id, source_type, target_id, target_type, link_origin, label, created_at FROM links;
+          DROP TABLE links;
+          ALTER TABLE links_new RENAME TO links;
+        `);
+        // Migration 完成，静默处理
+      }
+    } catch (e) {
+      console.warn("Links UNIQUE migration:", e);
     }
 
   } catch (e) {

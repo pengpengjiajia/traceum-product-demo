@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     checkBtn: {
         width: 28,
         height: 28,
-        borderRadius: 14,
+        borderRadius: 12,
         borderWidth: 2,
         justifyContent: 'center',
         alignItems: 'center',

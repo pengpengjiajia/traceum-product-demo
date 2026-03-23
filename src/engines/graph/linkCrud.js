@@ -80,15 +80,26 @@ export const getAllLinksFromSource = async (sourceId) => {
   }
 };
 
-export const deleteLink = async (sourceId, targetId, targetType) => {
+export const deleteLink = async (sourceId, targetId, targetType, linkOrigin = null) => {
   try {
-    await db.runAsync(
-      "DELETE FROM links WHERE source_id = ? AND target_id = ? AND target_type = ?",
-      sourceId,
-      targetId,
-      targetType,
-    );
-
+    if (linkOrigin) {
+      // 精确删除：只删指定来源的链接（保护其他来源）
+      await db.runAsync(
+        "DELETE FROM links WHERE source_id = ? AND target_id = ? AND target_type = ? AND link_origin = ?",
+        sourceId,
+        targetId,
+        targetType,
+        linkOrigin,
+      );
+    } else {
+      // 兜底：未指定来源时删除所有匹配的链接（向后兼容）
+      await db.runAsync(
+        "DELETE FROM links WHERE source_id = ? AND target_id = ? AND target_type = ?",
+        sourceId,
+        targetId,
+        targetType,
+      );
+    }
   } catch (e) {
     console.error("Error deleteLink:", e);
   }

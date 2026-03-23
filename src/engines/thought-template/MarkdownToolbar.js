@@ -8,10 +8,11 @@
  * 🎙 按钮：语音转文字 — 实时识别并插入光标处
  */
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Animated, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 // 安全导入 expo-speech-recognition（原生模块未构建时不会崩溃）
 let ExpoSpeechRecognitionModule = null;
@@ -260,11 +261,11 @@ const MarkdownToolbar = ({
 
     // ── 渲染按钮 ──
     const renderButton = (item) => (
-        <TouchableOpacity
+        <Bounceable
             key={item.id}
             style={s.btn}
             onPress={() => handleFormat(item)}
-            activeOpacity={0.5}
+           
         >
             {item.icon ? (
                 <Ionicons name={item.icon} size={18} color={item.color} />
@@ -280,7 +281,7 @@ const MarkdownToolbar = ({
                     {item.label}
                 </Text>
             )}
-        </TouchableOpacity>
+        </Bounceable>
     );
 
     // ── 语音面板内容（显示在工具栏中间的预览文字） ──
@@ -312,80 +313,80 @@ const MarkdownToolbar = ({
                                 </Text>
                             </ScrollView>
                             {/* 确认 ✓ */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.sttActionBtn, { backgroundColor: 'rgba(52,199,89,0.12)' }]}
                                 onPress={handleConfirmStt}
-                                activeOpacity={0.6}
+                               
                             >
                                 <Ionicons name="checkmark" size={18} color="#34C759" />
-                            </TouchableOpacity>
+                            </Bounceable>
                             {/* 取消 ✕ */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.sttActionBtn, { backgroundColor: 'rgba(255,59,48,0.10)' }]}
                                 onPress={handleCancelStt}
-                                activeOpacity={0.6}
+                               
                             >
                                 <Ionicons name="close" size={16} color="#FF3B30" />
-                            </TouchableOpacity>
+                            </Bounceable>
                         </View>
                     ) : showHeadingPicker ? (
                         /* ── 标题级别内联选择 ── */
                         <View style={s.group}>
                             {HEADING_LEVELS.map((level) => (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={level.id}
                                     style={s.inlinePickerBtn}
                                     onPress={() => handleSelectHeading(level)}
-                                    activeOpacity={0.5}
+                                   
                                 >
                                     <Text style={[s.btnText, { fontSize: level.size, fontWeight: level.weight, color: '#1C1C1E' }]}>
                                         {level.label}
                                     </Text>
                                     <Text style={{ fontSize: 10, color: '#8E8E93', marginTop: 1 }}>{level.sublabel}</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             ))}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={[s.btn, { marginLeft: 4 }]}
                                 onPress={() => setShowHeadingPicker(false)}
-                                activeOpacity={0.5}
+                               
                             >
                                 <Ionicons name="close" size={16} color="#8E8E93" />
-                            </TouchableOpacity>
+                            </Bounceable>
                         </View>
                     ) : (
                         <>
                             {/* ── 撤销 / 重做 ── */}
                             <View style={s.group}>
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[s.btn, !canUndo && s.btnDisabled]}
                                     onPress={onUndo}
                                     disabled={!canUndo}
-                                    activeOpacity={0.5}
+                                   
                                 >
                                     <Ionicons name="arrow-undo" size={17} color={canUndo ? '#333' : '#C7C7CC'} />
-                                </TouchableOpacity>
-                                <TouchableOpacity
+                                </Bounceable>
+                                <Bounceable
                                     style={[s.btn, !canRedo && s.btnDisabled]}
                                     onPress={onRedo}
                                     disabled={!canRedo}
-                                    activeOpacity={0.5}
+                                   
                                 >
                                     <Ionicons name="arrow-redo" size={17} color={canRedo ? '#333' : '#C7C7CC'} />
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
 
                             {/* ── 标题 + 行内样式 ── */}
                             <View style={s.group}>
-                                <TouchableOpacity
+                                <Bounceable
                                     ref={headingBtnRef}
                                     style={s.btn}
                                     onPress={handleHeadingPress}
                                     onLongPress={handleHeadingLongPress}
                                     delayLongPress={300}
-                                    activeOpacity={0.5}
+                                   
                                 >
                                     <Text style={[s.btnText, { color: '#1C1C1E', fontWeight: '800', fontSize: 15 }]}>H</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                                 {GROUPS[0].items.map(renderButton)}
                             </View>
 
@@ -398,21 +399,21 @@ const MarkdownToolbar = ({
                             <View style={s.group}>
                                 {GROUPS[2].items.map(renderButton)}
                                 {onPickImage && (
-                                    <TouchableOpacity
+                                    <Bounceable
                                         style={s.btn}
                                         onPress={() => onPickImage(selection)}
-                                        activeOpacity={0.5}
+                                       
                                     >
                                         <Ionicons name="image-outline" size={18} color="#34C759" />
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                 )}
-                                <TouchableOpacity
+                                <Bounceable
                                     style={s.btn}
                                     onPress={handleStartListening}
-                                    activeOpacity={0.5}
+                                   
                                 >
                                     <Ionicons name="mic-outline" size={18} color="#FF2D55" />
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
                         </>
                     )}

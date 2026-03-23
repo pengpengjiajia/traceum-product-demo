@@ -10,8 +10,9 @@
 
 import React, { useEffect, useRef, useMemo } from 'react';
 import {
-    View, Text, Image, Animated, Dimensions, StyleSheet, Modal, Easing,
+    View, Text, Animated, Dimensions, StyleSheet, Modal, Easing,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -225,9 +226,9 @@ const BookOpenOverlay = ({
                 }}>
                     {hasImage && (
                         <Image
-                            source={{ uri: bookImages[0] }}
+                            source={bookImages[0]}
                             style={{ width: '100%', height: 100, backgroundColor: '#F0F0F0' }}
-                            resizeMode="cover"
+                            contentFit="cover"
                         />
                     )}
                     <View style={{ padding: 16, flex: 1, justifyContent: 'space-between' }}>

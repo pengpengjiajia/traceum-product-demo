@@ -464,6 +464,43 @@ export const getOrCreateGoalBoard = async (goalId, goalTitle) => {
   }
 };
 
+/**
+ * 独立项目白板 — 与 getOrCreateGoalBoard 同模式
+ * 关联长期目标的项目使用父目标白板，独立项目使用自己的白板
+ */
+export const getOrCreateProjectBoard = async (projectId, projectTitle) => {
+  try {
+    const project = await db.getFirstAsync(
+      "SELECT board_id FROM plans WHERE id = ?", projectId
+    );
+    if (project?.board_id) {
+      const board = await db.getFirstAsync(
+        "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
+        project.board_id
+      );
+      if (board) return board;
+    }
+
+    const boardId = project?.board_id || `board_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const now = Date.now();
+    const boardTitle = projectTitle || '项目白板';
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, 'board', ?, ?)",
+      boardId, boardTitle, now, now
+    );
+
+    await db.runAsync(
+      "UPDATE plans SET board_id = ? WHERE id = ?",
+      boardId, projectId
+    );
+
+    return { id: boardId, title: boardTitle, type: 'board' };
+  } catch (e) {
+    console.error("getOrCreateProjectBoard failed:", e);
+    return null;
+  }
+};
+
 // ==============================
 // 分类白板（Category Whiteboard）
 // ==============================
@@ -596,7 +633,7 @@ export const cleanupSubcategoryBoards = async () => {
     }
 
     if (cleaned > 0) {
-      console.log(`cleanupSubcategoryBoards: 清理了 ${cleaned} 条白板记录`);
+      // 清理完成，静默处理
     }
 
     // Pass 3: 修复已有的目标白板标题（去掉 ' · 规划空间' 后缀）

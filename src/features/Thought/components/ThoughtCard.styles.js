@@ -95,14 +95,14 @@ const styles = StyleSheet.create({
     badgeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 4 },
     backlinkBadge: {
         flexDirection: 'row', alignItems: 'center',
-        backgroundColor: 'rgba(46,125,50,0.08)', borderRadius: 6,
+        backgroundColor: 'rgba(46,125,50,0.08)', borderRadius: 8,
         paddingHorizontal: 6, paddingVertical: 2,
     },
     badgeEmoji: { fontSize: 9 },
     backlinkText: { fontSize: 9, color: '#2E7D32', marginLeft: 2, fontWeight: '500' },
     iterBadge: {
         flexDirection: 'row', alignItems: 'center',
-        backgroundColor: 'rgba(99,102,241,0.08)', borderRadius: 6,
+        backgroundColor: 'rgba(99,102,241,0.08)', borderRadius: 8,
         paddingHorizontal: 6, paddingVertical: 2,
     },
     iterText: { fontSize: 9, color: '#6366F1', marginLeft: 2, fontWeight: '500' },

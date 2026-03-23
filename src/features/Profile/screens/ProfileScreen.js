@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -6,38 +6,21 @@ import {
   TouchableOpacity,
   ScrollView,
   Switch,
-  Image,
-  Alert,
   ActionSheetIOS,
+  Image as RNImage,
 } from "react-native";
+import { Image } from 'expo-image';
 
 import { Ionicons } from "@expo/vector-icons";
-import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
-import { exportDataAsJSON, importDataFromJSON } from "@shared/database";
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  requestCalendarPermission,
-  requestRemindersPermission,
-  checkPermissions,
-  importAllAppleEvents,
-  exportAllActionsToCalendar,
-} from '@shared/services/appleSync';
 
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import GlassSlider from '@shared/components/ui/GlassSlider';
 import ColorSpectrumPicker from '@shared/components/ui/ColorSpectrumPicker';
+import useProfileSettings, { SEDIMENT_OPTIONS } from '../hooks/useProfileSettings';
 
-const SEDIMENT_OPTIONS = [
-  { label: '永不', value: 0 },
-  { label: '7天', value: 7 },
-  { label: '30天', value: 30 },
-  { label: '90天', value: 90 },
-];
+
 
 export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
   const { isDarkMode, toggleTheme, theme } = useTheme();
@@ -76,225 +59,16 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
   };
   const COLORS = theme.colors;
 
-  // ── Apple 同步状态 ──
-  const [syncCalendar, setSyncCalendar] = useState(false);
-  const [syncReminders, setSyncReminders] = useState(false);
-  // ── 未分类沉淀设置 ──
-  const [sedimentDays, setSedimentDays] = useState(0);
+  // ── Settings Hook ──
+  const {
+    syncCalendar, syncReminders, sedimentDays,
+    handleToggleCalendar, handleToggleReminders,
+    handleImportFromCalendar, handleExportToCalendar,
+    handleSedimentChange,
+    handleExport, handleImport,
+    handlePickImage, handlePickCustomWallpaper,
+  } = useProfileSettings({ applyWallpaperToPage });
 
-  // 初始化读取偏好
-  React.useEffect(() => {
-    (async () => {
-      const [cal, rem, sed] = await Promise.all([
-        AsyncStorage.getItem('apple_sync_calendar'),
-        AsyncStorage.getItem('apple_sync_reminders'),
-        AsyncStorage.getItem('uncategorized_sediment_days'),
-      ]);
-      setSyncCalendar(cal === 'true');
-      setSyncReminders(rem === 'true');
-      setSedimentDays(sed ? parseInt(sed, 10) || 0 : 0);
-    })();
-  }, []);
-
-  const handleToggleCalendar = async (val) => {
-    if (val) {
-      // 开启 → 请求权限
-      const granted = await requestCalendarPermission();
-      if (!granted) {
-        Alert.alert('权限未授予', '请在「设置 → 减熵 → 日历」中开启日历权限');
-        return;
-      }
-    }
-    setSyncCalendar(val);
-    await AsyncStorage.setItem('apple_sync_calendar', val ? 'true' : 'false');
-  };
-
-  const handleToggleReminders = async (val) => {
-    if (val) {
-      const granted = await requestRemindersPermission();
-      if (!granted) {
-        Alert.alert('权限未授予', '请在「设置 → 减熵 → 提醒事项」中开启提醒权限');
-        return;
-      }
-    }
-    setSyncReminders(val);
-    await AsyncStorage.setItem('apple_sync_reminders', val ? 'true' : 'false');
-  };
-
-  const handleImportFromCalendar = async () => {
-    const granted = await requestCalendarPermission();
-    if (!granted) { Alert.alert('权限未授予', '请开启日历权限后重试'); return; }
-    Alert.alert(
-      '导入 Apple 日历',
-      '将读取近 30 天 + 未来 60 天的日历事件，导入为行动。已导入的不会重复。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '开始导入', onPress: async () => {
-            try {
-              const r = await importAllAppleEvents();
-              Alert.alert('导入完成', `✅ 导入 ${r.imported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`);
-            } catch (e) { Alert.alert('导入失败', e.message); }
-          }
-        },
-      ]
-    );
-  };
-
-  const handleExportToCalendar = async () => {
-    const granted = await requestCalendarPermission();
-    if (!granted) { Alert.alert('权限未授予', '请开启日历权限后重试'); return; }
-    Alert.alert(
-      '导出到 Apple 日历',
-      '将所有有时间的行动写入「减熵 · 行动」日历。已导出的不会重复。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '开始导出', onPress: async () => {
-            try {
-              const r = await exportAllActionsToCalendar();
-              Alert.alert('导出完成', `✅ 导出 ${r.exported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`);
-            } catch (e) { Alert.alert('导出失败', e.message); }
-          }
-        },
-      ]
-    );
-  };
-
-  const MenuItem = ({
-    icon,
-    color,
-    title,
-    value,
-    hasSwitch,
-    onSwitch,
-    hasArrow = true,
-    isLast = false,
-    onPress,
-  }) => (
-    <View style={styles.menuItemWrapper}>
-      <TouchableOpacity
-        style={styles.menuItem}
-        onPress={onPress}
-        disabled={hasSwitch && !onPress}
-        activeOpacity={0.7}
-      >
-        <View style={styles.menuLeft}>
-          <Ionicons name={icon} size={20} color={isDarkMode ? '#EBEBF5' : '#3C3C43'} style={styles.menuIcon} />
-          <Text style={[styles.menuTitle, { color: COLORS.primaryText }]}>
-            {title}
-          </Text>
-        </View>
-      <View style={styles.menuRight}>
-        {value && (
-          <Text style={[styles.menuValue, { color: COLORS.secondaryText }]}>
-            {value}
-          </Text>
-        )}
-        {hasSwitch && (
-          <Switch
-            value={value}
-            onValueChange={onSwitch}
-            trackColor={{ false: COLORS.line, true: COLORS.accent }}
-            thumbColor="#FFF"
-            style={{ transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }] }}
-          />
-        )}
-        {!hasSwitch && hasArrow && (
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color="#C7C7CC"
-          />
-        )}
-        </View>
-      </TouchableOpacity>
-    </View>
-  );
-
-  // --- Backup & Restore Logic ---
-  const handleExport = async () => {
-    try {
-      const jsonString = await exportDataAsJSON();
-      if (!jsonString) {
-        Alert.alert("导出失败", "无法生成备份数据");
-        return;
-      }
-
-      const fileName = `backup_item_tracker_${Date.now()}.json`;
-      const filePath = FileSystem.documentDirectory + fileName;
-
-      await FileSystem.writeAsStringAsync(filePath, jsonString, {
-        encoding: "utf8",
-      });
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(filePath);
-      } else {
-        Alert.alert("导出成功", `文件已保存至: ${filePath}`);
-      }
-    } catch (error) {
-      Alert.alert("导出错误", error.message);
-    }
-  };
-
-  const handleImport = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: "application/json",
-        copyToCacheDirectory: true,
-      });
-
-      if (result.canceled) return;
-
-      const fileUri = result.assets[0].uri;
-      const fileContent = await FileSystem.readAsStringAsync(fileUri);
-
-      Alert.alert(
-        "确认恢复",
-        "恢复备份将覆盖当前的所有数据，且无法撤销。建议先进行备份。确定要继续吗？",
-        [
-          { text: "取消", style: "cancel" },
-          {
-            text: "确定恢复",
-            style: "destructive",
-            onPress: async () => {
-              const success = await importDataFromJSON(fileContent);
-              if (success) {
-                Alert.alert(
-                  "恢复成功",
-                  "数据已成功恢复，请重启应用以刷新显示。",
-                );
-              } else {
-                Alert.alert("恢复失败", "数据格式错误或文件损坏");
-              }
-            },
-          },
-        ],
-      );
-    } catch (error) {
-      Alert.alert("导入错误", error.message);
-    }
-  };
-
-  // --- 壁纸选择通用函数 ---
-  const handlePickImage = async (setFn, prefix) => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets?.[0]) {
-      const src = result.assets[0].uri;
-      const filename = `${prefix}_${Date.now()}.jpg`;
-      const dest = FileSystem.documentDirectory + filename;
-      try {
-        await FileSystem.copyAsync({ from: src, to: dest });
-        setFn(dest);
-      } catch (e) {
-        setFn(src);
-      }
-    }
-  };
 
   // 官方壁纸配置 (诗意命名)
   const OFFICIAL_WALLPAPERS = [
@@ -313,7 +87,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
       // 在生产环境中通常直接存 require ID，但为了和现有从相册选择的逻辑 (存本地绝对路径) 兼容，
       // 我们这里使用 Image.resolveAssetSource 获取本地 URI 或把资源存到 document。
       // Expo 的 require 资源可以直接作为 URI 保存并使用。
-      const resolvedUri = Image.resolveAssetSource(wpSrc).uri;
+      const resolvedUri = RNImage.resolveAssetSource(wpSrc).uri;
       setFn(resolvedUri);
     };
 
@@ -354,7 +128,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                   <Image
                     source={wp.src}
                     style={{ width: '100%', height: '100%', borderRadius: 9 }}
-                    resizeMode="cover"
+                    contentFit="cover"
                   />
                   {isActive && (
                     <View style={{
@@ -394,6 +168,39 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             <Text style={{ fontSize: 10, color: COLORS.secondaryText }}>从相册</Text>
           </TouchableOpacity>
         </ScrollView>
+      </View>
+    );
+  };
+
+  const MenuItem = ({ icon, title, value, onPress, hasArrow = true, hasSwitch = false, onSwitch, isLast = false }) => {
+    return (
+      <View style={[styles.menuItemWrapper, { borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderBottomColor: COLORS.line }]}>
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={onPress}
+          activeOpacity={0.7}
+          disabled={!onPress}
+        >
+          <View style={styles.menuLeft}>
+            <Ionicons name={icon} size={22} color={COLORS.primaryText} style={styles.menuIcon} />
+            <Text style={[styles.menuTitle, { color: COLORS.primaryText }]}>{title}</Text>
+          </View>
+          <View style={styles.menuRight}>
+            {value !== undefined && !hasSwitch && (
+              <Text style={styles.menuValue}>{value}</Text>
+            )}
+            {hasSwitch && (
+              <Switch
+                value={value}
+                onValueChange={onSwitch}
+                trackColor={{ false: "#D1D1D6", true: COLORS.accent }}
+              />
+            )}
+            {hasArrow && !hasSwitch && (
+              <Ionicons name="chevron-forward" size={20} color={COLORS.secondaryText} />
+            )}
+          </View>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -474,9 +281,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                 },
                 async (idx) => {
                   if (idx < SEDIMENT_OPTIONS.length) {
-                    const val = SEDIMENT_OPTIONS[idx].value;
-                    setSedimentDays(val);
-                    await AsyncStorage.setItem('uncategorized_sediment_days', String(val));
+                    handleSedimentChange(SEDIMENT_OPTIONS[idx].value);
                   }
                 }
               );
@@ -642,7 +447,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
               contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}
             >
               {OFFICIAL_WALLPAPERS.map((wp) => {
-                const resolvedUri = Image.resolveAssetSource(wp.src).uri;
+                const resolvedUri = RNImage.resolveAssetSource(wp.src).uri;
                 // 判断是否为任一页面所使用的壁纸
                 const usedIn = [
                   warehouseWallpaperUri?.includes(wp.id) && '仓',
@@ -668,7 +473,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                       <Image
                         source={wp.src}
                         style={{ width: '100%', height: '100%', borderRadius: 9 }}
-                        resizeMode="cover"
+                        contentFit="cover"
                       />
                       {isActive && (
                         <View style={{
@@ -692,17 +497,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
 
               {/* 相册自定义按钮 */}
               <TouchableOpacity
-                onPress={async () => {
-                  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                  if (status !== 'granted') { Alert.alert('提示', '需要相册权限才能选择壁纸'); return; }
-                  const result = await ImagePicker.launchImageLibraryAsync({
-                    mediaTypes: ['images'],
-                    quality: 0.9,
-                  });
-                  if (!result.canceled && result.assets?.length > 0) {
-                    applyWallpaperToPage(result.assets[0].uri);
-                  }
-                }}
+                onPress={handlePickCustomWallpaper}
                 activeOpacity={0.8}
                 style={{ alignItems: 'center', gap: 6 }}
               >

@@ -102,3 +102,9 @@ items ──┬── item_logs
 - ❌ `frequency_type` 使用不在枚举中的值
 - ❌ 同一概念用多个不同字符串（如 `none` 和 `one_time` — 统一用 `none`）
 
+## 核查清单
+
+- [ ] 🔴 变量名对齐核心概念表？
+- [ ] 🔴 新增表有 backup + delete 级联？
+- [ ] 🟡 `frequency_type` 值在枚举内？
+- [ ] 🟡 没有自创变量名？

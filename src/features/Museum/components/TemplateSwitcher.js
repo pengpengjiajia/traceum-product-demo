@@ -1,6 +1,7 @@
 import React from "react";
-import { Text, ScrollView, TouchableOpacity, Alert } from "react-native";
+import { Text, ScrollView, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -160,7 +161,7 @@ export default function TemplateSwitcher({
             {detailTemplates.map((tpl) => {
                 const isActive = activeTemplateName === tpl.name;
                 return (
-                    <TouchableOpacity
+                    <Bounceable
                         key={tpl.id}
                         style={{
                             paddingHorizontal: 18,
@@ -181,12 +182,12 @@ export default function TemplateSwitcher({
                         }}>
                             {tpl.name}
                         </Text>
-                    </TouchableOpacity>
+                    </Bounceable>
                 );
             })}
 
             {/* 新增模板按钮 */}
-            <TouchableOpacity
+            <Bounceable
                 style={{
                     paddingHorizontal: 14,
                     paddingVertical: 8,
@@ -204,7 +205,7 @@ export default function TemplateSwitcher({
                 <Text style={{ fontSize: 12, color: COLORS.secondaryText, marginLeft: 4 }}>
                     新增模板
                 </Text>
-            </TouchableOpacity>
+            </Bounceable>
         </ScrollView>
     );
 }

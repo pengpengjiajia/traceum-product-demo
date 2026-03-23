@@ -31,12 +31,13 @@ import {
     Platform,
     ScrollView,
     Pressable,
-    TouchableOpacity,
     Alert,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 if (Platform.OS === 'android') {
     UIManager.setLayoutAnimationEnabledExperimental?.(true);
@@ -54,8 +55,11 @@ const DraggablePillRow = React.memo(({
     onDelete,
     onAdd,
     onRename,
+    page,
     style,
 }) => {
+    const ac = useAdaptiveColors(page || undefined);
+    const isDark = ac.isDark;
     // ─── Layout tracking ───
     const pillLayouts = useRef({});
     const scrollRef = useRef(null);
@@ -282,11 +286,11 @@ const DraggablePillRow = React.memo(({
         });
         const animatedBgColor = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: ['rgba(255, 255, 255, 0.15)', 'rgba(108, 92, 231, 1)'],
+            outputRange: [isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.15)', 'rgba(108, 92, 231, 1)'],
         });
         const animatedTextColor = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: ['#7B8A92', '#FFFFFF'],
+            outputRange: [isDark ? '#AEAEB2' : '#7B8A92', '#FFFFFF'],
         });
 
         // ★ 毛玻璃模糊度：非选中态有磨砂，选中态完全不透
@@ -339,7 +343,7 @@ const DraggablePillRow = React.memo(({
                     {/* 毛玻璃底层 */}
                     <BlurView
                         intensity={isActive ? 0 : 25}
-                        tint="light"
+                        tint={isDark ? 'dark' : 'light'}
                         style={StyleSheet.absoluteFill}
                     />
                     {/* 颜色叠加层（动画渐变：透明玻璃 → 紫色实心） */}
@@ -369,7 +373,7 @@ const DraggablePillRow = React.memo(({
 
                 {/* 编辑模式操作按钮（改名 + 删除） */}
                 {canDelete && (
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={() => {
                             Alert.alert(
                                 pill.label,
@@ -404,7 +408,7 @@ const DraggablePillRow = React.memo(({
                         style={styles.deleteBadge}
                     >
                         <Ionicons name="pencil" size={10} color="#FFF" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 )}
             </Animated.View>
         );
@@ -428,13 +432,13 @@ const DraggablePillRow = React.memo(({
             >
                 {renderPills()}
                 {isEditing && onAdd && (
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={onAdd}
-                        activeOpacity={0.6}
+                       
                         style={styles.addPill}
                     >
                         <Ionicons name="add" size={18} color="#007AFF" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 )}
             </ScrollView>
         </View>
@@ -474,7 +478,7 @@ const styles = StyleSheet.create({
         // 毛玻璃容器：bg 由 BlurView + 颜色叠加层控制
         backgroundColor: 'transparent', 
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(0, 0, 0, 0.08)',
+        borderColor: 'rgba(150, 150, 150, 0.12)',
     },
     pillActive: {
         backgroundColor: '#6C5CE7',
@@ -511,7 +515,7 @@ const styles = StyleSheet.create({
         right: -6,
         zIndex: 10,
         backgroundColor: '#4F46E5',
-        borderRadius: 10,
+        borderRadius: 12,
         width: 20,
         height: 20,
         alignItems: 'center',

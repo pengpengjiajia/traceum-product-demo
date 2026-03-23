@@ -1,6 +1,7 @@
 import React from "react";
-import { View, Text, TouchableOpacity } from "react-native";
+import { View, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * HabitLogsSection
@@ -19,7 +20,7 @@ export default function HabitLogsSection({
         <View
             style={{
                 backgroundColor: "#F8F9FA",
-                borderRadius: 14,
+                borderRadius: 12,
                 marginBottom: 14,
                 overflow: "hidden",
                 borderWidth: 1,
@@ -27,7 +28,7 @@ export default function HabitLogsSection({
             }}
         >
             {/* 文件夹头部 */}
-            <TouchableOpacity
+            <Bounceable
                 onPress={() => setShowActionLogs(!showActionLogs)}
                 style={{ flexDirection: "row", alignItems: "center", padding: 14 }}
             >
@@ -58,7 +59,7 @@ export default function HabitLogsSection({
                     size={18}
                     color="#999"
                 />
-            </TouchableOpacity>
+            </Bounceable>
 
             {/* 展开的行动列表 - 按习惯分组 */}
             {showActionLogs && (
@@ -66,15 +67,15 @@ export default function HabitLogsSection({
                     {habitDetails.map((habit) => (
                         <View key={habit.habitId} style={{ marginBottom: 8 }}>
                             {/* 习惯汇总卡片 */}
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() =>
                                     setExpandedHabit(expandedHabit === habit.habitId ? null : habit.habitId)
                                 }
                                 style={{
                                     flexDirection: "row", alignItems: "center",
-                                    backgroundColor: "#FFF", borderRadius: 10, padding: 12,
+                                    backgroundColor: "#FFF", borderRadius: 12, padding: 12,
                                     borderWidth: 1,
-                                    borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : '#F0F0F0',
+                                    borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : 'rgba(0,0,0,0.04)',
                                 }}
                             >
                                 <View style={{
@@ -95,7 +96,7 @@ export default function HabitLogsSection({
                                     size={16}
                                     color="#CCC"
                                 />
-                            </TouchableOpacity>
+                            </Bounceable>
 
                             {/* 展开的每日明细 */}
                             {expandedHabit === habit.habitId && habit.logs.length > 0 && (

@@ -9,12 +9,14 @@ import React, { useRef, useState, useCallback } from 'react';
 import { View, Text, Alert, Animated, PanResponder, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const LONG_PRESS_MS = 200;
 const MOVE_CANCEL = 5;
 const RESIZE_HIT = 36;
 
 const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, setScrollEnabled, zoomScaleRef }) => {
+    const ac = useAdaptiveColors('thoughts');
     const posRef = useRef({ x: group.x, y: group.y });
     const [posState, setPosState] = useState({ x: group.x, y: group.y });
     const [size, setSize] = useState({ w: group.width, h: group.height });
@@ -159,7 +161,7 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, set
             }]}
         >
             {/* 标题栏 */}
-            <View style={styles.titleBar}>
+            <View style={[styles.titleBar, { backgroundColor: ac.cardBg, shadowColor: ac.shadow }]}>
                 <Text style={styles.title}>{group.title || '未命名'}</Text>
                 <Text style={styles.dragHint}>⋮⋮ 长按拖动</Text>
             </View>
@@ -167,7 +169,7 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, set
             {/* 右下角 resize 手柄 */}
             <View
                 {...resizePan.panHandlers}
-                style={styles.resizeHandle}
+                style={[styles.resizeHandle, { backgroundColor: ac.cardBg }]}
             >
                 <Ionicons name="resize-outline" size={14} color="rgba(99,102,241,0.4)"
                     style={{ transform: [{ rotate: '90deg' }] }} />
@@ -192,12 +194,10 @@ const styles = StyleSheet.create({
         left: 12,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#EEF0FA',
         paddingHorizontal: 12,
         paddingVertical: 5,
         borderRadius: 16,
         gap: 6,
-        shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.05,
         shadowRadius: 4,
@@ -220,8 +220,7 @@ const styles = StyleSheet.create({
         height: RESIZE_HIT,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(238,240,250,0.9)',
-        borderRadius: 10,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: 'rgba(99,102,241,0.15)',
     },

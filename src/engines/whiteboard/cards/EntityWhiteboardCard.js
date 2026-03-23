@@ -9,7 +9,9 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { View, Text, Image, Animated, StyleSheet } from 'react-native';
+import { View, Text, Animated, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useCardDrag from '../hooks/useCardDrag';
 import PortDot, { getPortPositions } from './PortDot';
 
@@ -33,6 +35,7 @@ const EntityWhiteboardCard = ({
     onHeightChange,
     zoomScaleRef,
 }) => {
+    const ac = useAdaptiveColors('thoughts');
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
 
     const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
@@ -63,25 +66,26 @@ const EntityWhiteboardCard = ({
                 onLayout={handleLayout}
                 style={[
                     styles.card,
+                    { backgroundColor: ac.cardBg, shadowColor: ac.shadow, borderColor: ac.cardBorder },
                     elevated && styles.cardUp,
                     selected && styles.cardSelected,
                     { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
                 ]}
             >
-                <View style={styles.imageWrap}>
+                <View style={[styles.imageWrap, { backgroundColor: ac.pageBg }]}>
                     {hasImage ? (
-                        <Image source={{ uri: item.image }} style={styles.image} />
+                        <Image source={item.image} style={styles.image} contentFit="contain" />
                     ) : (
-                        <View style={styles.placeholder}>
+                        <View style={[styles.placeholder, { backgroundColor: ac.pageBg }]}>
                             <Text style={styles.placeholderText}>📦</Text>
                         </View>
                     )}
                 </View>
 
                 <View style={styles.info}>
-                    <Text style={styles.title} numberOfLines={2}>{item.title || '无名实体'}</Text>
+                    <Text style={[styles.title, { color: ac.text1 }]} numberOfLines={2}>{item.title || '无名实体'}</Text>
                     {item.subtitle ? (
-                        <Text style={styles.subtitle} numberOfLines={1}>{item.subtitle}</Text>
+                        <Text style={[styles.subtitle, { color: ac.text2 }]} numberOfLines={1}>{item.subtitle}</Text>
                     ) : null}
                     {statusLabel ? (
                         <View style={[styles.statusBadge, getStatusColor(statusLabel)]}>
@@ -132,10 +136,10 @@ const getStatusTextColor = (status) => {
 const styles = StyleSheet.create({
     card: {
         position: 'absolute', width: CARD_W, minHeight: CARD_H_MIN,
-        backgroundColor: '#FFF', borderRadius: 16,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+        borderRadius: 16,
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.06, shadowRadius: 12, elevation: 4,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.06)', overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
     },
     cardUp: {
         shadowOpacity: 0.14, shadowRadius: 24,
@@ -146,13 +150,13 @@ const styles = StyleSheet.create({
         shadowColor: '#F59E0B', shadowOpacity: 0.12, shadowRadius: 12,
         shadowOffset: { width: 0, height: 4 },
     },
-    imageWrap: { width: CARD_W, height: CARD_W, backgroundColor: '#F5F5F5' },
-    image: { width: '100%', height: '100%', resizeMode: 'contain' },
-    placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB' },
+    imageWrap: { width: CARD_W, height: CARD_W },
+    image: { width: '100%', height: '100%' },
+    placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     placeholderText: { fontSize: 28 },
     info: { padding: 10 },
-    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 13, color: '#1C1C1E', lineHeight: 18, marginBottom: 3 },
-    subtitle: { fontSize: 10, color: '#9CA3AF', marginBottom: 4 },
+    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 13, lineHeight: 18, marginBottom: 3 },
+    subtitle: { fontSize: 10, marginBottom: 4 },
     statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 2 },
     statusText: { fontSize: 9, fontWeight: '600' },
 });

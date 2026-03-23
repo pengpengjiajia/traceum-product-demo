@@ -9,7 +9,6 @@ import {
     View,
     Text,
     Image,
-    TouchableOpacity,
     Animated,
     Easing,
 } from 'react-native';
@@ -85,10 +84,9 @@ function ThoughtCard({
 
         return (
             <Animated.View ref={cardRef} style={animStyle}>
-                <TouchableOpacity
+                <Bounceable
                     ref={pileCardRef}
                     key={item.id}
-                    activeOpacity={0.9}
                     style={styles.pileCardOuter}
                     onPress={() => {
                         if (isSelectionMode) {
@@ -201,7 +199,7 @@ function ThoughtCard({
                             </View>
                         </View>
                     </View>
-                </TouchableOpacity>
+                </Bounceable>
             </Animated.View>
         );
     }

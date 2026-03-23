@@ -1,20 +1,20 @@
-import React, { useRef } from "react";
+import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  Image,
   ScrollView,
   Dimensions,
   SafeAreaView,
-  TouchableOpacity,
   Animated,
   Alert,
 } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { updateItem, getMentionsByItemId, getItemLogs } from "@shared/database";
 import { calculateItemMetrics } from "@shared/utils/itemHelper";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width } = Dimensions.get("window");
 
@@ -115,16 +115,16 @@ export default function MuseumDetailScreen({ route, navigation }) {
 
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.header}>
-          <TouchableOpacity
+          <Bounceable
             onPress={() => navigation.goBack()}
             style={styles.backButton}
           >
             <Ionicons name="close" size={28} color="#5D4037" />
-          </TouchableOpacity>
+          </Bounceable>
           <Text style={styles.headerTitle}>档案记录</Text>
-          <TouchableOpacity onPress={handleRestore} style={styles.menuButton}>
+          <Bounceable onPress={handleRestore} style={styles.menuButton}>
             <Ionicons name="ellipsis-horizontal" size={24} color="#5D4037" />
-          </TouchableOpacity>
+          </Bounceable>
         </View>
 
         <ScrollView
@@ -136,9 +136,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
             <View style={styles.imageInner}>
               {item.image ? (
                 <Image
-                  source={{ uri: item.image }}
+                  source={item.image}
                   style={styles.vintageImage}
-                  resizeMode="cover"
+                  contentFit="cover"
                 />
               ) : (
                 <View style={[styles.vintageImage, styles.placeholderImage]}>
@@ -276,8 +276,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
                   <Text style={styles.diaryContent}>{bio.content}</Text>
                   {bio.image && (
                     <Image
-                      source={{ uri: bio.image }}
+                      source={bio.image}
                       style={styles.diaryImage}
+                      contentFit="cover"
                     />
                   )}
                 </View>
@@ -447,7 +448,7 @@ const styles = StyleSheet.create({
   diaryDot: {
     width: 12,
     height: 12,
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: "#8D6E63",
     borderWidth: 2,
     borderColor: "#F3E5AB",

@@ -1,6 +1,7 @@
 import React from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert } from "react-native";
+import { View, Text, TextInput, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -101,7 +102,7 @@ export default function PropertyGrid({
                 <View key={prop.id} style={styles.propertyGridItem}>
                     {/* 标签行：名称 + 删除按钮 */}
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
-                        <TouchableOpacity
+                        <Bounceable
                             disabled={!isBasicInfoEditing}
                             onPress={() => {
                                 Alert.prompt(
@@ -126,23 +127,23 @@ export default function PropertyGrid({
                             }}
                         >
                             <Text style={{ fontSize: 12, color: "#666" }}>{prop.label}</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
 
                         {isBasicInfoEditing && (
-                            <TouchableOpacity
+                            <Bounceable
                                 style={{ marginLeft: 6 }}
                                 onPress={() => {
                                     setBasicProperties(basicProperties.filter((_, i) => i !== index));
                                 }}
                             >
                                 <Ionicons name="close-circle" size={14} color="#FF6B6B" />
-                            </TouchableOpacity>
+                            </Bounceable>
                         )}
                     </View>
 
                     {/* 值渲染：根据 type 显示不同的交互组件 */}
                     {prop.type === "date" ? (
-                        <TouchableOpacity
+                        <Bounceable
                             onPress={() => {
                                 setEditingDatePropIndex(index);
                                 setIsCalendarVisible(true);
@@ -159,7 +160,7 @@ export default function PropertyGrid({
                             >
                                 {prop.value ? prop.value.replace(/-/g, ".") : "选择日期"}
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     ) : prop.type === "number" || prop.type === "price" ? (
                         <View style={{ flexDirection: "row", alignItems: "center" }}>
                             {prop.type === "price" && (
@@ -214,7 +215,7 @@ export default function PropertyGrid({
 
             {/* 添加数据项按钮（仅编辑模式） */}
             {isBasicInfoEditing && (
-                <TouchableOpacity
+                <Bounceable
                     style={{ width: "48%", marginBottom: 20, justifyContent: "center" }}
                     onPress={handleAddProperty}
                 >
@@ -227,7 +228,7 @@ export default function PropertyGrid({
                         />
                         <Text style={{ fontSize: 13, color: COLORS.primary }}>添加数据项</Text>
                     </View>
-                </TouchableOpacity>
+                </Bounceable>
             )}
         </View>
     );

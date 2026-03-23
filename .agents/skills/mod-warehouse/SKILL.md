@@ -22,51 +22,100 @@ description: 涉及仓库/实体系统修改时必须参照
 - ✅ 迭代链接 (IterationLinksSection) — 新旧版本链
 - ✅ 告别档案 (MuseumDetailScreen) — 复古档案风格展示
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-【仓库首页骨架 (HomeScreen)】
-┌────────────────────────────────────────────────────────┐
-│ [头像]  仓库                              [⚙️]  │
-├────────────────────────────────────────────────────────┤
-│ [全部] [数码] [书籍] [工具] [自定义..] (胶囊分类行)  │
-├────────────────────────────────────────────────────────┤
-│ ┌─────────┐ ┌─────────┐ ┌─────────┐             │
-│ │ 📷封面图  │ │ 📷封面图  │ │ 📚×3堆叠  │             │
-│ │ xxx实体    │ │ yyy实体    │ │ zzz堆叠    │             │
-│ └─────────┘ └─────────┘ └─────────┘             │
-│                                          [+ FAB]  │
-└────────────────────────────────────────────────────────┘
+### 仓库首页 (HomeScreen)
 
-【实体编辑骨架 (AddItemScreen)】
-┌────────────────────────────────────────────────────────┐
-│ [←]              编辑实体                      [✎]  │
-├────────────────────────────────────────────────────────┤
-│ ┌── 白卡 ──────────────────────────────────────────┐ │
-│ │            【 徒步鞋 】 (居中加粗大标题)            │ │
-│ │              远方 等我  (副标题/描述)               │ │
-│ │          [   📷 大尺寸封面图区域   ]                │ │
-│ └──────────────────────────────────────────────────┘ │
-│                                                        │
-│ 实体状态                                                 │
-│ [✨使用中]    [🍂落灰期]    [👋告别]  (三态横排)        │
-│                                                        │
-│ 详细信息                                        [∨]  │
-│ ┌── 属性网格 2列 (PropertyGrid) ───────────────────┐ │
-│ │ 品牌  xxx   │ 价格  yyy                            │ │
-│ │ 型号  aaa   │ 购入日 bbb                           │ │
-│ └────────────────────────────────────────────────────┘ │
-│                                                        │
-│ 实体小记 / 关联行动 / 迭代链接 / 自定义字段              │
-└────────────────────────────────────────────────────────┘
+```
+<View style={container}>
 
-【告别档案骨架 (MuseumDetailScreen)】
-┌────────────────────────────────────────────────────────┐
-│ 旧纸背景 #F3E5AB + 打字机字体 (Courier)                │
-│  [🌅 宝丽来照片框 (sepia 滤镜)]                        │
-│  档案信息 / 使用履历 / 记忆碎片                         │
-│  [取出] → 恢复为使用中 or 冷落期                       │
-└────────────────────────────────────────────────────────┘
+  <View row>                                                   ← Header
+    [头像]  仓库                              [⚙️]
+  </View>
+
+  <DraggablePillRow                                            ← 分类胶囊行（可拖拽排序）
+    [全部] [数码] [书籍] [工具] [自定义..]
+    选中态: 毛玻璃 + 紫色聚光灯背景
+    点击 → 切换筛选 selectedCategory
+  />
+
+  <FlatList numColumns=3>                                      ← 实体卡片网格
+    {filteredItems}.map →
+      <ItemCard                                                ← 普通实体
+        封面图 (Image / 占位图标)
+        标题 (1行截断)
+        点击 → navigate('AddItem', { itemId })
+      /> 或
+      <StackCard                                               ← 堆叠卡片(同类×N)
+        左上角 📚×{count} 标记
+        点击 → navigate('StackDetail')
+      />
+  </FlatList>
+
+  <FAB position=absolute bottom-right>                         ← 浮动添加按钮
+    [+] → navigate('AddItem', { categoryId })
+  </FAB>
+
+</View>
+```
+
+### 实体编辑 (AddItemScreen)
+
+```
+<ScrollView>
+  <View style={card}>                                          ← 白卡
+
+    === 标题区 ===
+    <TextInput center bold large>{title}</TextInput>
+    <TextInput center>{subtitle/描述}</TextInput>
+
+    === 封面图 ===
+    <TouchableOpacity style={coverArea}>                       ← 大尺寸封面
+      <Image source={imageUri} />
+      点击 → ImagePicker → ImageCropModal → 裁剪保存
+    </TouchableOpacity>
+
+  </View>
+
+  === 状态切换 ===
+  <View row>                                                   ← 三态横排
+    [✨使用中]  [🍂落灰期(倒计时)]  [👋告别(FarewellModal)]
+    选中态: bg=themeColor+'15', border=themeColor
+  </View>
+
+  === 详细信息 ===
+  <PropertyGrid numColumns=2>                                  ← 属性网格
+    {templateFields}.map → <Cell>
+      标签 + 值(text/number/date/enum)
+    </Cell>
+  </PropertyGrid>
+
+  === 附加区块 ===
+  <NotesList />                                                ← 实体小记
+  <HabitLogsSection />                                         ← 被哪些行动引用
+  <IterationLinksSection />                                    ← 前代→后代版本链
+  <CustomFieldBlock />                                         ← 自定义字段
+
+  === 模板切换 ===
+  <TemplateSwitcher                                            ← 切换时保留 title/image/notes
+    templateTypes → 重置模板专属字段
+  />
+
+</ScrollView>
+```
+
+### 告别档案 (MuseumDetailScreen)
+
+```
+<ScrollView style={bg: '#F3E5AB'}>                             ← 旧纸背景
+  <View style={polaroidFrame} sepia>                           ← 宝丽来照片框
+    <Image filter=sepia />
+  </View>
+  <Text fontFamily='Courier'>                                  ← 打字机字体
+    档案信息 / 使用履历 / 记忆碎片
+  </Text>
+  <TouchableOpacity>[取出]</TouchableOpacity>                   ← 恢复为使用中/冷落期
+</ScrollView>
 ```
 
 ## 操作映射 (Interaction Map)
@@ -118,24 +167,6 @@ habit_items 表（关联行动）:
 
 > **铁律**：沉淀 ≠ 删除。实体永远不会被自动删除。
 
-## 约束
-
-1. **`category_id`必须指向叶子分类** — 非叶子分类禁止直接添加实体
-2. **SQL NULL 处理** — `WHERE (status IS NULL OR status != '待购买')` 不能省略 NULL
-3. **白板坐标** — 先 `ensureSubcategoryGroups()` → 再 `ensureItemBoardPositions()`
-4. **编辑模式** — 底栏直接读 `selectedItemIds` state，禁止用 ref
-5. **模板切换保留核心** — 切换时保留 title/image/notes，重置模板专属字段
-6. **告别不可逆** — farewell 后只能通过档案页「取出」恢复
-7. **沉淀默认关闭** — `uncategorized_sediment_days` 默认 `0`
-
-## 交叉引用
-
-| 场景 | 参照 Skill |
-|------|-----------|
-| 实体白板（分类画布） | `mod-whiteboard` / `eng-whiteboard` |
-| 实体关联链接 | `eng-relationship-graph` |
-| 涉及 UI 样式 | `sys-ui-design` |
-
 ## 关键文件
 
 | 文件 | 职责 |
@@ -151,3 +182,32 @@ habit_items 表（关联行动）:
 | `Museum/components/FarewellModal.js` | 告别仪式 |
 | `Museum/components/StatusSection.js` | 状态切换区 |
 | `Profile/screens/SedimentedItemsScreen.js` | 已沉淀实体 |
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **叶子分类** | `category_id` 必须指向叶子分类，非叶子禁止添加实体 | ← 添加到父分类导致列表混乱 |
+| 🔴 P0 | **SQL NULL 处理** | `WHERE (status IS NULL OR status != '待购买')` 不能省略 NULL | ← 过滤遗漏无状态实体 |
+| 🟡 P1 | **白板坐标** | 先 `ensureSubcategoryGroups()` → 再 `ensureItemBoardPositions()` | ← 顺序反导致坐标错位 |
+| 🟡 P1 | **模板切换保留核心** | 切换时保留 title/image/notes，重置模板专属字段 | ← 切模板丢数据 |
+| 🟡 P1 | **告别不可逆** | farewell 后只能通过档案页「取出」恢复 | ← 误告别无法回退 |
+| 🟡 P1 | **沉淀 ≠ 删除** | 实体永远不会被自动删除，沉淀默认关闭(0) | ← 自动清理误删 |
+| 🟢 P2 | **编辑模式** | 底栏直接读 `selectedItemIds` state，禁止用 ref | ← ref 不触发重渲染 |
+
+## 交叉引用
+
+| 场景 | 参照 Skill |
+|------|-----------|
+| 实体白板（分类画布） | `mod-whiteboard` / `eng-whiteboard` |
+| 实体关联链接 | `eng-relationship-graph` |
+| 涉及 UI 样式 | `sys-ui-design` |
+| 行动关联实体 | `mod-action-detail` |
+
+## 核查清单
+
+- [ ] 🔴 category_id 指向叶子分类？
+- [ ] 🔴 SQL 查询正确处理 NULL？
+- [ ] 🟡 白板初始化顺序正确（groups → positions）？
+- [ ] 🟡 模板切换保留核心字段？
+- [ ] 🟡 沉淀实体未被自动删除？

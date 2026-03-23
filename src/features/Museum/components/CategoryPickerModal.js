@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Modal, FlatList } from "react-native";
+import { View, Text, Modal, FlatList } from "react-native";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * CategoryPickerModal
@@ -36,7 +37,7 @@ export default function CategoryPickerModal({ visible, categories, onSelect, onC
                     style={{ flex: 1 }}
                     initialNumToRender={10}
                     renderItem={({ item }) => (
-                        <TouchableOpacity
+                        <Bounceable
                             style={{ padding: 15, borderBottomWidth: 1, borderBottomColor: "#EEE" }}
                             onPress={() => onSelect(item.id)}
                         >
@@ -44,7 +45,7 @@ export default function CategoryPickerModal({ visible, categories, onSelect, onC
                                 <Text style={{ fontSize: 24, marginRight: 10 }}>{item.icon}</Text>
                                 <Text style={{ fontSize: 16 }}>{item.title}</Text>
                             </View>
-                        </TouchableOpacity>
+                        </Bounceable>
                     )}
                 />
             </View>

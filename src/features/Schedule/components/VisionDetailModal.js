@@ -1,279 +1,188 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert, ActionSheetIOS, Platform } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, Modal, ScrollView, Dimensions } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
+import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { getGoalFocusDailyByRange, getGoalStreamDailyByRange, getStagesByGoal, addStage, updateStage, deleteStage, getProjectsByGoal, addProject, deleteProject, updatePlanTitle, syncMentionLinks, updatePlanPhase, getBacklinks, getGoalBoard, getOrCreateGoalBoard, getBoardChildren } from '@shared/database';
 import TimeRiver from '@shared/components/charts/TimeRiver';
-// GlassCard replaced by 一卡到底 unified card
 import { getSoulAttribute } from '@shared/theme/constants';
 import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
-import WhiteboardPreview from '@shared/components/ui/WhiteboardPreview';
-// PlanDetailModal no longer needed — project creation uses Alert.prompt
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import useVisionDetail from '../hooks/useVisionDetail';
 
-// GlassCard → @shared/components/ui/GlassCard
+// ── 白板迷你缩略图（与 LinkedThoughtsSection 的 MiniWhiteboard 一致）──
+const { width: SCREEN_W } = Dimensions.get('window');
+const THUMB_H = 160;
+const MINI_CARD_W = 170;
+
+const GoalMiniWhiteboard = React.memo(({ cards = [], groups = [], onPress, isDark }) => {
+    if (cards.length === 0 && groups.length === 0) return null;
+
+    const THUMB_W = SCREEN_W - 80; // 卡片内嵌，需要留出内边距
+
+    // 为每张卡片分配坐标 + 预估高度
+    const positioned = cards.map((c, idx) => {
+        const preview = (c.content || '').replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
+        let rawX, rawY;
+        if (c.board_x != null && c.board_y != null) {
+            rawX = c.board_x; rawY = c.board_y;
+        } else {
+            const col = idx % 3;
+            const row = Math.floor(idx / 3);
+            rawX = col * 200; rawY = row * 180;
+        }
+        let h = 70;
+        if (preview.length > 30) h += 18;
+        if (preview.length > 60) h += 14;
+        if (c.date) h += 14;
+        return { ...c, _x: rawX, _y: rawY, _h: h, _preview: preview };
+    });
+
+    // bounding box（含分组框）
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const c of positioned) {
+        if (c._x < minX) minX = c._x;
+        if (c._y < minY) minY = c._y;
+        if (c._x + MINI_CARD_W > maxX) maxX = c._x + MINI_CARD_W;
+        if (c._y + c._h > maxY) maxY = c._y + c._h;
+    }
+    for (const g of groups) {
+        if (g.x < minX) minX = g.x;
+        if (g.y < minY) minY = g.y;
+        if (g.x + g.width > maxX) maxX = g.x + g.width;
+        if (g.y + g.height > maxY) maxY = g.y + g.height;
+    }
+    if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 400; maxY = 300; }
+    const pad = 20;
+    const contentW = (maxX - minX) + pad * 2;
+    const contentH = (maxY - minY) + pad * 2;
+    const scale = Math.min(THUMB_W / contentW, THUMB_H / contentH, 0.6);
+    const offsetX = (THUMB_W - contentW * scale) / 2;
+    const offsetY = (THUMB_H - contentH * scale) / 2;
+
+    return (
+        <Bounceable onPress={onPress}>
+            <View style={{
+                width: THUMB_W, height: THUMB_H, borderRadius: 20,
+                alignSelf: 'center',
+                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: isDark ? 0.3 : 0.04,
+                shadowRadius: 12,
+                elevation: 2,
+            }}>
+                <View style={{ flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9' }}>
+                    {/* 分组框 */}
+                    {groups.map(g => {
+                        const sx = (g.x - minX + pad) * scale + offsetX;
+                        const sy = (g.y - minY + pad) * scale + offsetY;
+                        return (
+                            <View key={g.id} style={{
+                                position: 'absolute', left: sx, top: sy,
+                                width: g.width * scale, height: g.height * scale,
+                                borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+                                borderStyle: 'dashed', borderRadius: 10 * scale,
+                                backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.015)',
+                            }}>
+                                <Text style={{ fontSize: 8 * scale, color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)', fontWeight: '700', padding: 4 * scale }} numberOfLines={1}>{g.title}</Text>
+                            </View>
+                        );
+                    })}
+                    {/* 卡片 */}
+                    {positioned.map(c => {
+                        const sx = (c._x - minX + pad) * scale + offsetX;
+                        const sy = (c._y - minY + pad) * scale + offsetY;
+                        const w = MINI_CARD_W * scale;
+                        const h = c._h * scale;
+                        return (
+                            <View key={c.id} style={{
+                                position: 'absolute', left: sx, top: sy,
+                                width: w, height: h,
+                                backgroundColor: isDark ? '#3A3A3C' : '#FFFFFF',
+                                borderRadius: 8 * scale,
+                                borderWidth: StyleSheet.hairlineWidth,
+                                borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.02)',
+                                overflow: 'hidden',
+                                shadowColor: '#000',
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: isDark ? 0.2 : 0.05,
+                                shadowRadius: 6,
+                                elevation: 2,
+                            }}>
+                                <View style={{ padding: 6 * scale }}>
+                                    <Text style={{
+                                        fontSize: 10 * scale, fontWeight: '700',
+                                        color: isDark ? '#E5E5EA' : '#1C1C1E', lineHeight: 14 * scale,
+                                    }} numberOfLines={2}>{c.title || '无题'}</Text>
+                                    {c._preview ? (
+                                        <Text style={{
+                                            fontSize: 8.5 * scale, color: isDark ? '#8E8E93' : '#636366',
+                                            lineHeight: 12 * scale, marginTop: 2 * scale,
+                                        }} numberOfLines={2}>{c._preview}</Text>
+                                    ) : null}
+                                </View>
+                            </View>
+                        );
+                    })}
+                    {/* 底部计数 */}
+                    <View style={{
+                        position: 'absolute', bottom: 8, right: 10,
+                        backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
+                        borderRadius: 999,
+                        paddingHorizontal: 10, paddingVertical: 4,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.06,
+                        shadowRadius: 6,
+                    }}>
+                        <Text style={{ fontSize: 10, color: isDark ? '#AEAEB2' : '#3A3A3C', fontWeight: '600' }}>
+                            {cards.length} 卡片
+                        </Text>
+                    </View>
+                </View>
+            </View>
+        </Bounceable>
+    );
+});
+GoalMiniWhiteboard.displayName = 'GoalMiniWhiteboard';
 
 const VisionDetailModal = ({
     visible,
     onClose,
-    plan,
+    goal: goalProp,
+    plan,                   // ScheduleModals 用 plan=
+    themeColor = '#007AFF',
     onUpdate,
+    onOpenPlan,
+    onProjectPress,         // ScheduleModals 用 onProjectPress=
+    onOpenHabit,
+    onAddProject,
     onDelete,
-    onProjectPress,
 }) => {
-    const navigation = useNavigation();
-    const [title, setTitle] = useState('');
-    const [stages, setStages] = useState([]);
-    const [stageProjects, setStageProjects] = useState({});
-    const [orphanProjects, setOrphanProjects] = useState([]);
-    const [expandedStages, setExpandedStages] = useState({});
-    const [showColorPicker, setShowColorPicker] = useState(false);
-    const [localColorType, setLocalColorType] = useState(plan?.color_type || 'pure');
-    const [stageThoughts, setStageThoughts] = useState([]);
-    const [goalBoard, setGoalBoard] = useState(null);
-    const [boardCards, setBoardCards] = useState([]);
-    const [goalFocusDaily, setGoalFocusDaily] = useState([]);
-    const [goalStreamData, setGoalStreamData] = useState([]);
+    // 兼容两种调用方式: goal= 或 plan=
+    const goal = goalProp || plan;
+    const openPlan = onOpenPlan || onProjectPress;
 
-    // EMA 基线现在由 TimeRiver 组件内部从 focusDailyData 自动计算
+    const ac = useAdaptiveColors('schedule');
+    const styles = useMemo(() => getStyles(ac), [ac]);
 
-    // 新建项目现在使用 Alert.prompt，不再需要额外的 Modal 状态
+    const {
+        title, stages, stageProjects, orphanProjects,
+        expandedStages, showColorPicker, setShowColorPicker,
+        localColorType, setLocalColorType,
+        stageThoughts, boardCards, boardGroups,
+        goalFocusDaily, goalStreamData,
+        toggleStage,
+        handleAddStage, handleStagePress, handleStageLongPress,
+        handleOpenWhiteboard, handleProjectPress,
+        handleAddProjectToStage, handleAddOrphanProject,
+        handleDeleteProject, handleMoreOptions,
+        fmtDate,
+    } = useVisionDetail({ goal, visible, onClose, onUpdate, onOpenPlan: openPlan, onDelete });
 
-    useEffect(() => {
-        if (plan && visible) {
-            setTitle(plan.title);
-            setLocalColorType(plan.color_type || 'pure');
-            loadData();
-        }
-    }, [plan, visible]);
-
-    const loadData = async () => {
-        if (!plan) return;
-        // Load goal-scoped focus data for energy arc
-        const today = new Date();
-        const end = today.toISOString().split('T')[0];
-        const startD = new Date(today);
-        startD.setDate(startD.getDate() - 27);
-        const start = startD.toISOString().split('T')[0];
-
-        const [stageData, allProjects, focusRows, streamRows] = await Promise.all([
-            getStagesByGoal(plan.id),
-            getProjectsByGoal(plan.id),
-            getGoalFocusDailyByRange(plan.id, start, end),
-            getGoalStreamDailyByRange(plan.id, start, end),
-        ]);
-        setStages(stageData);
-        setGoalFocusDaily(focusRows);
-        setGoalStreamData(streamRows);
-
-        const grouped = {};
-        const orphans = [];
-        for (const proj of allProjects) {
-            if (proj.stage_id && stageData.some(s => s.id === proj.stage_id)) {
-                if (!grouped[proj.stage_id]) grouped[proj.stage_id] = [];
-                grouped[proj.stage_id].push(proj);
-            } else {
-                orphans.push(proj);
-            }
-        }
-        setStageProjects(grouped);
-        setOrphanProjects(orphans);
-
-        if (Object.keys(expandedStages).length === 0 && stageData.length > 0) {
-            const expanded = {};
-            stageData.forEach(s => { expanded[s.id] = true; });
-            setExpandedStages(expanded);
-        }
-
-        // ── 加载每个项目关联的想法（按阶段分组）──
-        const stageThoughtsArr = [];
-        for (const stage of stageData) {
-            const projects = grouped[stage.id] || [];
-            const projectThoughts = [];
-            for (const proj of projects) {
-                const thoughts = await getBacklinks(String(proj.id));
-                if (thoughts.length > 0) {
-                    projectThoughts.push({ project: proj, thoughts });
-                }
-            }
-            stageThoughtsArr.push({ stage, projectThoughts });
-        }
-        // 未分配项目的想法
-        const orphanThoughts = [];
-        for (const proj of orphans) {
-            const thoughts = await getBacklinks(String(proj.id));
-            if (thoughts.length > 0) {
-                orphanThoughts.push({ project: proj, thoughts });
-            }
-        }
-        if (orphanThoughts.length > 0) {
-            stageThoughtsArr.push({ stage: { id: '__orphan__', title: '未分配项目' }, projectThoughts: orphanThoughts });
-        }
-        setStageThoughts(stageThoughtsArr);
-
-        // ── 加载目标专属白板（只读取，不自动创建）──
-        try {
-            const board = await getGoalBoard(plan.id);
-            setGoalBoard(board);
-            if (board) {
-                const children = await getBoardChildren(board.id);
-                setBoardCards(children);
-            } else {
-                setBoardCards([]);
-            }
-        } catch (e) {
-            console.warn('loadGoalBoard failed:', e);
-        }
-    };
-
-    const toggleStage = (stageId) => {
-        setExpandedStages(prev => ({ ...prev, [stageId]: !prev[stageId] }));
-    };
-
-    // ---- Stage Handlers ----
-    const handleAddStage = () => {
-        Alert.prompt('新建阶段', '输入阶段名称（如"系统学习期"）', async (text) => {
-            if (text && text.trim()) {
-                const today = new Date().toISOString().split('T')[0];
-                await addStage(plan.id, text.trim(), '', today, null);
-                loadData();
-            }
-        });
-    };
-
-    const handleStagePress = (stage) => {
-        onClose && onClose();
-        setTimeout(() => {
-            navigation.navigate('BioDetail', {
-                bioItem: {
-                    id: `stage_${stage.id}`,
-                    title: stage.title || '',
-                    content: stage.description || '',
-                    date: stage.start_date || new Date().toISOString().split('T')[0],
-                    images: [],
-                },
-                onSave: async (newItem) => {
-                    await updateStage(stage.id, newItem.title, newItem.content, stage.start_date, stage.end_date);
-                    await syncMentionLinks(stage.id, 'stage', newItem.content || '');
-                    onUpdate && onUpdate();
-                },
-                onDelete: null,
-            });
-        }, 350);
-    };
-
-    const handleStageLongPress = (stage) => {
-        if (Platform.OS !== 'ios') return;
-        ActionSheetIOS.showActionSheetWithOptions(
-            {
-                options: ['取消', '设置开始日期', '设置结束日期', '编辑策略', '删除阶段'],
-                destructiveButtonIndex: 4,
-                cancelButtonIndex: 0,
-            },
-            async (idx) => {
-                if (idx === 1) {
-                    Alert.prompt('开始日期', '格式: YYYY-MM-DD', async (dateStr) => {
-                        if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
-                            await updateStage(stage.id, stage.title, stage.description, dateStr.trim(), stage.end_date);
-                            loadData();
-                        }
-                    }, 'plain-text', stage.start_date || '');
-                } else if (idx === 2) {
-                    Alert.prompt('结束日期', '格式: YYYY-MM-DD（留空表示进行中）', async (dateStr) => {
-                        const endDate = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()) ? dateStr.trim() : null;
-                        await updateStage(stage.id, stage.title, stage.description, stage.start_date, endDate);
-                        loadData();
-                    }, 'plain-text', stage.end_date || '');
-                } else if (idx === 3) {
-                    handleStagePress(stage);
-                } else if (idx === 4) {
-                    Alert.alert('删除阶段', `确定要删除「${stage.title}」吗？`, [
-                        { text: '取消', style: 'cancel' },
-                        { text: '删除', style: 'destructive', onPress: async () => { await deleteStage(stage.id); loadData(); } }
-                    ]);
-                }
-            }
-        );
-    };
-
-    const handleProjectPress = (proj) => {
-        onClose();
-        if (onProjectPress) onProjectPress(proj);
-    };
-
-    const handleAddProjectToStage = (stageId) => {
-        // Use Alert.prompt directly — works inside Modal on iOS, no need to close/reopen
-        Alert.prompt('新建项目', '输入项目名称', async (text) => {
-            if (text && text.trim() && plan?.id) {
-                await addProject(plan.id, text.trim(), stageId, '', null, null);
-                loadData();
-                onUpdate && onUpdate();
-            }
-        });
-    };
-
-    const handleAddOrphanProject = () => {
-        Alert.prompt('新建独立项目', '输入项目名称', async (text) => {
-            if (text && text.trim() && plan?.id) {
-                await addProject(plan.id, text.trim(), null, '', null, null);
-                loadData();
-                onUpdate && onUpdate();
-            }
-        });
-    };
-
-    const handleDeleteProject = (projId, projTitle) => {
-        Alert.alert('删除项目', `确定删除「${projTitle}」及其所有任务吗？`, [
-            { text: '取消', style: 'cancel' },
-            { text: '删除', style: 'destructive', onPress: async () => { await deleteProject(projId); loadData(); } }
-        ]);
-    };
-
-    const handleMoreOptions = () => {
-        if (Platform.OS !== 'ios') return;
-        ActionSheetIOS.showActionSheetWithOptions(
-            {
-                options: ['取消', '编辑标题', '标记完成', '归档', '删除目标'],
-                destructiveButtonIndex: 4,
-                cancelButtonIndex: 0,
-            },
-            async (idx) => {
-                if (idx === 1) {
-                    Alert.prompt('编辑标题', null, async (txt) => {
-                        if (txt && txt.trim()) {
-                            setTitle(txt.trim());
-                            await updatePlanTitle(plan.id, txt.trim());
-                            onUpdate && onUpdate();
-                        }
-                    }, 'plain-text', title);
-                } else if (idx === 2) {
-                    await updatePlanPhase(plan.id, 'star');
-                    onUpdate && onUpdate();
-                    Alert.alert('🌟 已达成', '恭喜你实现了这个目标！');
-                } else if (idx === 3) {
-                    await updatePlanPhase(plan.id, 'archived');
-                    onUpdate && onUpdate();
-                    onClose();
-                } else if (idx === 4) {
-                    Alert.alert('删除', '确定删除该目标及其所有数据吗？', [
-                        { text: '取消' },
-                        { text: '删除', style: 'destructive', onPress: () => { onDelete && onDelete(plan.id); onClose(); } }
-                    ]);
-                }
-            }
-        );
-    };
-
-    const fmtDate = (d) => {
-        if (!d) return '';
-        const parts = d.split('-');
-        if (parts.length === 3) return `${parseInt(parts[1])}月${parseInt(parts[2])}日`;
-        return d;
-    };
-
-
-
-
-    if (!visible || !plan) return null;
+    if (!visible || !goal) return null;
 
     const renderProjectRow = (proj, isLast) => {
         const total = proj.total_tasks || 0;
@@ -281,15 +190,15 @@ const VisionDetailModal = ({
         const progress = total > 0 ? completed / total : 0;
 
         return (
-            <TouchableOpacity
+            <Bounceable
                 key={proj.id}
                 style={[styles.projectRow, isLast && { borderBottomWidth: 0 }]}
                 onPress={() => handleProjectPress(proj)}
                 onLongPress={() => handleDeleteProject(proj.id, proj.title)}
-                activeOpacity={0.6}
+               
             >
                 <View style={styles.projectIconWrap}>
-                    <Ionicons name="rocket-outline" size={14} color="#6366F1" />
+                    <Ionicons name="rocket-outline" size={14} color="#8E8E93" />
                 </View>
                 <View style={styles.projectInfo}>
                     <Text style={styles.projectTitle} numberOfLines={1}>{proj.title}</Text>
@@ -303,7 +212,7 @@ const VisionDetailModal = ({
                     )}
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="#D1D1D6" />
-            </TouchableOpacity>
+            </Bounceable>
         );
     };
 
@@ -312,31 +221,32 @@ const VisionDetailModal = ({
             <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
                 <View style={styles.container}>
 
-                    {/* Header */}
-                    <View style={styles.header}>
-                        <TouchableOpacity onPress={onClose} style={styles.headerBtn}>
-                            <Ionicons name="chevron-down" size={28} color="#8E8E93" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            onPress={() => setShowColorPicker(true)}
-                            style={{
-                                flexDirection: 'row', alignItems: 'center',
-                                backgroundColor: getSoulAttribute(localColorType).color + '15',
-                                paddingHorizontal: 12, paddingVertical: 5,
-                                borderRadius: 20,
-                                borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
-                            }}
-                        >
-                            <Ionicons name="star" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
-                                {getSoulAttribute(localColorType).label} · 长期目标
-                            </Text>
-                            <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={handleMoreOptions} style={styles.headerBtn}>
-                            <Ionicons name="ellipsis-horizontal" size={22} color="#1C1C1E" />
-                        </TouchableOpacity>
-                    </View>
+                    <PageSheetHeader
+                        onClose={onClose}
+                        center={
+                            <Bounceable
+                                onPress={() => setShowColorPicker(true)}
+                                contentStyle={{
+                                    flexDirection: 'row', alignItems: 'center',
+                                    backgroundColor: getSoulAttribute(localColorType).color + '15',
+                                    paddingHorizontal: 12, paddingVertical: 5,
+                                    borderRadius: 20,
+                                    borderWidth: 1, borderColor: getSoulAttribute(localColorType).color + '30',
+                                }}
+                            >
+                                <Ionicons name="star" size={10} color={getSoulAttribute(localColorType).color} style={{ marginRight: 4 }} />
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: getSoulAttribute(localColorType).color, letterSpacing: 1.2 }}>
+                                    {getSoulAttribute(localColorType).label} · 长期目标
+                                </Text>
+                                <Ionicons name="chevron-down" size={12} color={getSoulAttribute(localColorType).color} style={{ marginLeft: 4 }} />
+                            </Bounceable>
+                        }
+                        right={
+                            <Bounceable onPress={handleMoreOptions} contentStyle={styles.moreBtn}>
+                                <Ionicons name="ellipsis-horizontal" size={24} color={ac.text2} />
+                            </Bounceable>
+                        }
+                    />
 
                     <ScrollView
                         style={{ flex: 1 }}
@@ -350,74 +260,29 @@ const VisionDetailModal = ({
                         <View style={styles.card}>
 
                             {/* ── 章节 1: 规划空间（白板） ── */}
-                            <TouchableOpacity
+                            <Bounceable
                                 style={styles.inCardSectionHeader}
-                                activeOpacity={0.7}
-                                onPress={async () => {
-                                    let board = goalBoard;
-                                    if (!board) {
-                                        board = await getOrCreateGoalBoard(plan.id, plan.title);
-                                        setGoalBoard(board);
-                                    }
-                                    if (board) {
-                                        onClose();
-                                        setTimeout(() => {
-                                            navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
-                                        }, 350);
-                                    }
-                                }}
+                               
+                                onPress={handleOpenWhiteboard}
                             >
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <Ionicons name="map-outline" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                                    <Ionicons name="map-outline" size={13} color="#3C3C43" style={{ marginRight: 5 }} />
                                     <Text style={styles.sectionLabel}>规划空间</Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={14} color="#C7C7CC" />
-                            </TouchableOpacity>
+                                    <Ionicons name="chevron-forward" size={16} color={ac.text3} />
+                            </Bounceable>
 
                             {boardCards.length > 0 ? (
-                                <TouchableOpacity
-                                    activeOpacity={0.8}
-                                    onPress={async () => {
-                                        let board = goalBoard;
-                                        if (!board) {
-                                            board = await getOrCreateGoalBoard(plan.id, plan.title);
-                                            setGoalBoard(board);
-                                        }
-                                        if (board) {
-                                            onClose();
-                                            setTimeout(() => {
-                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
-                                            }, 350);
-                                        }
-                                    }}
-                                >
-                                    <WhiteboardPreview
-                                        cards={boardCards.map(c => ({
-                                            id: c.id,
-                                            title: c.title || '无题',
-                                            content: c.content,
-                                            board_x: c.board_x ?? 0,
-                                            board_y: c.board_y ?? 0,
-                                        }))}
-                                        groups={[]}
-                                    />
-                                </TouchableOpacity>
+                                <GoalMiniWhiteboard
+                                    cards={boardCards}
+                                    groups={boardGroups}
+                                    onPress={handleOpenWhiteboard}
+                                    isDark={ac.isDark}
+                                />
                             ) : (
-                                <TouchableOpacity
-                                    activeOpacity={0.8}
-                                    onPress={async () => {
-                                        let board = goalBoard;
-                                        if (!board) {
-                                            board = await getOrCreateGoalBoard(plan.id, plan.title);
-                                            setGoalBoard(board);
-                                        }
-                                        if (board) {
-                                            onClose();
-                                            setTimeout(() => {
-                                                navigation.navigate({ name: 'Whiteboard', params: { board, goalId: plan.id }, key: `wb_goal_${board.id}` });
-                                            }, 350);
-                                        }
-                                    }}
+                                <Bounceable
+                                   
+                                    onPress={handleOpenWhiteboard}
                                     style={styles.emptyBoardPreview}
                                 >
                                     <View style={styles.emptyBoardGrid}>
@@ -429,7 +294,7 @@ const VisionDetailModal = ({
                                     <Text style={{ fontSize: 12, color: '#AEAEB2', letterSpacing: 0.3 }}>
                                         点击打开规划白板
                                     </Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             )}
 
                             <View style={styles.divider} />
@@ -456,22 +321,22 @@ const VisionDetailModal = ({
 
                             {/* ── 章节 3: 阶段与项目 ── */}
                             <View style={styles.inCardSectionHeader}>
-                                <Ionicons name="layers" size={13} color="#6366F1" style={{ marginRight: 5 }} />
+                                <Ionicons name="layers" size={13} color="#3C3C43" style={{ marginRight: 5 }} />
                                 <Text style={styles.sectionLabel}>阶段与项目</Text>
-                                <TouchableOpacity
+                                <Bounceable
                                     onPress={handleAddStage}
                                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                     style={{ marginLeft: 'auto' }}
                                 >
                                     <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
-                                </TouchableOpacity>
+                                </Bounceable>
                             </View>
 
                             {stages.length === 0 && (
-                                <TouchableOpacity style={styles.emptyStageBtn} onPress={handleAddStage}>
+                                <Bounceable style={styles.emptyStageBtn} onPress={handleAddStage}>
                                     <Ionicons name="add" size={16} color="#8E8E93" />
                                     <Text style={styles.emptyStageText}>添加第一个阶段</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             )}
 
                             {stages.map((stage) => {
@@ -486,37 +351,37 @@ const VisionDetailModal = ({
                                         statusColor = '#34C759';
                                         statusIcon = 'checkmark-circle';
                                     } else {
-                                        statusColor = '#6366F1';
+                                        statusColor = '#3C3C43';
                                         statusIcon = 'radio-button-on';
                                     }
                                 }
 
                                 return (
                                     <View key={stage.id} style={{ marginBottom: 6 }}>
-                                        <TouchableOpacity
+                                        <Bounceable
                                             style={styles.stageHeader}
                                             onPress={() => toggleStage(stage.id)}
                                             onLongPress={() => handleStageLongPress(stage)}
-                                            activeOpacity={0.7}
+                                           
                                         >
                                             <Ionicons name={statusIcon} size={16} color={statusColor} style={{ marginRight: 10 }} />
                                             <View style={{ flex: 1 }}>
-                                                <Text style={styles.stageTitle}>{stage.title}</Text>
+                                                <Text style={[styles.goalTitle, {color: ac.text1}]}>{goal.title}</Text>
                                                 {(stage.start_date || stage.end_date) && (
                                                     <Text style={styles.stageDate}>
                                                         {fmtDate(stage.start_date) || '未设定'} — {fmtDate(stage.end_date) || '进行中'}
                                                     </Text>
                                                 )}
                                             </View>
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 onPress={() => handleStagePress(stage)}
                                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                                 style={{ paddingHorizontal: 6 }}
                                             >
                                                 <Ionicons name="create-outline" size={15} color="#C7C7CC" />
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                             <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={16} color="#C7C7CC" />
-                                        </TouchableOpacity>
+                                        </Bounceable>
 
                                         {isExpanded && projects.length > 0 && (
                                             <View style={styles.stageContent}>
@@ -527,14 +392,14 @@ const VisionDetailModal = ({
                                             <Text style={styles.emptyHint}>暂无关联项目</Text>
                                         )}
                                         {isExpanded && (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 style={styles.addProjectBtn}
                                                 onPress={() => handleAddProjectToStage(stage.id)}
-                                                activeOpacity={0.6}
+                                               
                                             >
-                                                <Ionicons name="add" size={14} color="#6366F1" />
+                                                <Ionicons name="add" size={14} color="#8E8E93" />
                                                 <Text style={styles.addProjectText}>添加项目</Text>
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         )}
                                     </View>
                                 );
@@ -547,13 +412,13 @@ const VisionDetailModal = ({
                                     <View style={styles.inCardSectionHeader}>
                                         <Ionicons name="albums" size={13} color="#8E8E93" style={{ marginRight: 5 }} />
                                         <Text style={[styles.sectionLabel, { color: '#8E8E93' }]}>未分配项目</Text>
-                                        <TouchableOpacity
+                                        <Bounceable
                                             onPress={handleAddOrphanProject}
                                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                             style={{ marginLeft: 'auto' }}
                                         >
                                             <Ionicons name="add-circle-outline" size={18} color="#C7C7CC" />
-                                        </TouchableOpacity>
+                                        </Bounceable>
                                     </View>
                                     {orphanProjects.map((p, i) => renderProjectRow(p, i === orphanProjects.length - 1))}
                                 </>
@@ -567,7 +432,7 @@ const VisionDetailModal = ({
                         visible={showColorPicker}
                         onClose={() => setShowColorPicker(false)}
                         currentColorType={localColorType}
-                        planId={plan.id}
+                        planId={goal.id}
                         onSelect={(newType) => {
                             setLocalColorType(newType);
                             onUpdate && onUpdate();
@@ -581,28 +446,31 @@ const VisionDetailModal = ({
     );
 };
 
-const styles = StyleSheet.create({
-    overlay: { flex: 1, justifyContent: 'flex-end' },
-    container: { backgroundColor: '#F4F5F9', borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
+const getStyles = (ac) => StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
+    container: { backgroundColor: ac.pageBg, borderTopLeftRadius: 32, borderTopRightRadius: 32, height: '94%', overflow: 'hidden' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
-    headerBtn: { padding: 4 },
+    closeBtn: { padding: 4 },
+    moreBtn: { padding: 4 },
+    headerTitle: { fontSize: 17, fontWeight: '600' },
+    content: { flex: 1, paddingHorizontal: 20 },
     scrollContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 20 },
 
-    // ── 一卡到底 ──
+    // Premium Card - 统一样式
     card: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: ac.cardBg,
         borderRadius: 24,
         padding: 16,
         marginBottom: 16,
-        shadowColor: '#000',
+        shadowColor: ac.shadow,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.06,
         shadowRadius: 8,
         elevation: 3,
         borderWidth: 1,
-        borderColor: '#F0F0F0',
+        borderColor: ac.cardBorder
     },
-    divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
+    divider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 16 },
     inCardSectionHeader: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -630,72 +498,95 @@ const styles = StyleSheet.create({
     },
 
     // ── Title ──
-    goalTitle: {
-        fontSize: 24,
-        fontWeight: '800',
-        color: '#1C1C1E',
-        textAlign: 'center',
-        letterSpacing: -0.3,
-        lineHeight: 32,
-        marginBottom: 16,
-    },
+    titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+    goalTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.5 },
+
+    statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
+    statusText: { fontSize: 12, fontWeight: '700' },
+
+    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 12, padding: 14 },
+    thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+    thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
+    thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
+
+    // Date Section
+    dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+    iconBox: { width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+    dateTextMain: { fontSize: 15, fontWeight: '600' },
+    timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+    timeBadgeText: { fontSize: 12, fontWeight: '700' },
+
+    sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: '600' },
+    percentText: { fontSize: 18, color: ac.text1, fontWeight: '700' },
+    progressBarBg: { height: 10, backgroundColor: ac.divider, borderRadius: 5, overflow: 'hidden', marginTop: 4, marginBottom: 8 },
+    progressBarFill: { height: '100%', borderRadius: 5 },
+    progressDetailText: { fontSize: 12, color: ac.text3, textAlign: 'right' },
+
+    sectionHeader: { fontSize: 20, fontWeight: '700', color: ac.text1 },
+    countBadge: { marginLeft: 8, backgroundColor: ac.divider, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
+    countText: { fontSize: 12, fontWeight: '700', color: ac.text3 },
+    planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', marginLeft: 8 },
+
+    emptyContainer: { alignItems: 'center', paddingVertical: 40 },
+    emptyText: { fontSize: 15, fontWeight: '500' },
 
     // ── GlassCard styles now in @shared/components/ui/GlassCard ──
 
     // ── Section Header（与首页一致）──
-    sectionHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 4,
-        marginBottom: 8,
-        marginTop: 4,
-    },
-    sectionLabel: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: '#6B7280',
-    },
+    // sectionHeader: {
+    //     flexDirection: 'row',
+    //     alignItems: 'center',
+    //     paddingHorizontal: 4,
+    //     marginBottom: 8,
+    //     marginTop: 4,
+    // },
+    // sectionLabel: {
+    //     fontSize: 13,
+    //     fontWeight: '600',
+    //     color: '#6B7280',
+    // },
 
     // ── Thoughts ──
     thoughtsTouchable: { paddingVertical: 10 },
-    thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+    // thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
     thoughtsIcon: { width: 24, height: 24, borderRadius: 8, backgroundColor: '#FFB84D', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-    thoughtsLabel: { fontSize: 15, color: '#1C1C1E', fontWeight: '600' },
-    thoughtsBody: { fontSize: 14, color: '#6B7280', lineHeight: 22 },
-    thumbImg: { width: 52, height: 52, borderRadius: 10, marginRight: 8, backgroundColor: '#EEE' },
+    thoughtsLabel: { fontSize: 15, color: ac.text1, fontWeight: '600' },
+    thoughtsBody: { fontSize: 14, color: ac.text2, lineHeight: 22 },
+    thumbImg: { width: 52, height: 52, borderRadius: 12, marginRight: 8, backgroundColor: ac.divider },
 
     // ── Stage ──
     stageHeader: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-    stageTitle: { fontSize: 15, fontWeight: '600', color: '#1C1C1E' },
-    stageDate: { fontSize: 11, color: '#9CA3AF', marginTop: 3 },
-    stageContent: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.06)', paddingTop: 4 },
+    stageTitle: { fontSize: 15, fontWeight: '600', color: ac.text1 },
+    stageDate: { fontSize: 11, color: ac.text3, marginTop: 3 },
+    stageContent: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ac.cardBorder, paddingTop: 4 },
 
     // ── Project Row ──
-    projectRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(0,0,0,0.05)' },
-    projectIconWrap: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(99, 102, 241, 0.09)' },
+    projectRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ac.cardBorder },
+    projectIconWrap: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: ac.divider },
     projectInfo: { flex: 1, marginHorizontal: 12 },
-    projectTitle: { fontSize: 14, fontWeight: '600', color: '#1C1C1E' },
+    projectTitle: { fontSize: 14, fontWeight: '600', color: ac.text1 },
     progressRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-    progressBg: { flex: 1, height: 3, backgroundColor: 'rgba(0,0,0,0.06)', borderRadius: 2, overflow: 'hidden', marginRight: 8 },
-    progressFill: { height: '100%', borderRadius: 2, backgroundColor: '#6366F1' },
-    projectStats: { fontSize: 11, color: '#9CA3AF', fontWeight: '600', fontVariant: ['tabular-nums'] },
+    progressBg: { flex: 1, height: 3, backgroundColor: ac.cardBorder, borderRadius: 2, overflow: 'hidden', marginRight: 8 },
+    progressFill: { height: '100%', borderRadius: 2, backgroundColor: ac.text1 },
+    projectStats: { fontSize: 11, color: ac.text3, fontWeight: '600', fontVariant: ['tabular-nums'] },
 
     // ── Add Project ──
-    addProjectBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.05)' },
-    addProjectText: { fontSize: 13, color: '#6366F1', fontWeight: '600', marginLeft: 4 },
+    addProjectBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ac.cardBorder },
+    addProjectText: { fontSize: 13, color: ac.text2, fontWeight: '600', marginLeft: 4 },
 
     // ── Empty ──
-    emptyHint: { fontSize: 13, color: '#C7C7CC', textAlign: 'center', paddingVertical: 14 },
-    emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.08)', borderStyle: 'dashed', marginBottom: 16 },
-    emptyStageText: { fontSize: 13, color: '#8E8E93', marginLeft: 6, fontWeight: '500' },
+    emptyHint: { fontSize: 13, color: ac.text3, textAlign: 'center', paddingVertical: 14 },
+    emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 16, borderWidth: 1.5, borderColor: ac.cardBorder, borderStyle: 'dashed', marginBottom: 16 },
+    emptyStageText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500' },
 
     // ── Board Preview Empty ──
     emptyBoardPreview: {
         height: 120,
-        borderRadius: 18,
-        backgroundColor: 'rgba(240,241,245,0.9)',
+        borderRadius: 20,
+        backgroundColor: ac.divider,
         borderWidth: 1,
-        borderColor: 'rgba(99,102,241,0.06)',
+        borderColor: ac.cardBorder,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
@@ -716,7 +607,7 @@ const styles = StyleSheet.create({
         width: 3,
         height: 3,
         borderRadius: 1.5,
-        backgroundColor: '#6366F1',
+        backgroundColor: ac.text3,
     },
 });
 

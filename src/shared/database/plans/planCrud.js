@@ -176,34 +176,42 @@ export const updatePlanLocation = async (id, location) => {
 
 
 export const deletePlan = async (id) => {
-    await db.withTransactionAsync(async () => {
-        const childrenResult = await db.getAllAsync(
-            "SELECT id FROM plans WHERE parent_id = ?", id,
-        );
-        const childrenIds = childrenResult.map((c) => c.id);
-        for (const childId of childrenIds) {
-            await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", childId);
-            await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM stages WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", childId);
-            await db.runAsync("DELETE FROM nodes WHERE id = ?", childId);
-            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", childId, childId);
-            await db.runAsync("DELETE FROM plans WHERE id = ?", childId);
-        }
-        await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", id);
-        await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM stages WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", id);
-        await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-        await db.runAsync("DELETE FROM plans WHERE id = ?", id);
-    });
+    try {
+        await db.withTransactionAsync(async () => {
+            const childrenResult = await db.getAllAsync(
+                "SELECT id FROM plans WHERE parent_id = ?", id,
+            );
+            const childrenIds = childrenResult.map((c) => c.id);
+            for (const childId of childrenIds) {
+                await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", childId);
+                await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM stages WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", childId);
+                await db.runAsync("DELETE FROM item_logs WHERE related_id = ?", childId);
+                await db.runAsync("DELETE FROM nodes WHERE id = ?", childId);
+                await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", childId, childId);
+                await db.runAsync("DELETE FROM plans WHERE id = ?", childId);
+            }
+            await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", id);
+            await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM stages WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", id);
+            await db.runAsync("DELETE FROM item_logs WHERE related_id = ?", id);
+            await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+            await db.runAsync("DELETE FROM plans WHERE id = ?", id);
+        });
+        return true;
+    } catch (e) {
+        console.error("deletePlan failed:", e);
+        return false;
+    }
 };
 
 // Generic Getters for Deep Linking

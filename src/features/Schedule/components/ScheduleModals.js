@@ -10,7 +10,6 @@ import React from 'react';
 import {
     View,
     Text,
-    TouchableOpacity,
 } from 'react-native';
 import ActionDetailModal from './ActionDetailModal';
 import VisionDetailModal from './VisionDetailModal';
@@ -22,7 +21,10 @@ import {
     getHabitLinkedItems,
     updatePlanDetails,
     updatePlanStartDate,
+    syncMentionLinks,
 } from '@shared/database';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 export default function ScheduleModals({
     // ActionDetailModal (查看)
@@ -60,6 +62,8 @@ export default function ScheduleModals({
     searchVisible,
     setSearchVisible,
 }) {
+    const ac = useAdaptiveColors('schedule');
+
     return (
         <>
             {/* --- Modals for Plans --- */}
@@ -174,6 +178,8 @@ export default function ScheduleModals({
                                 updatedItem.images,
                             );
                             await updatePlanStartDate(project.id, updatedItem.date);
+                            // BUG #4 fix: 同步项目内容中的 @提及链接
+                            await syncMentionLinks(project.id, project.type || 'project', updatedItem.content || '');
                             loadPlans();
                             setSelectedProject((prev) => ({
                                 ...prev,
@@ -213,19 +219,21 @@ export default function ScheduleModals({
                     );
                 }}
                 renderItem={({ item }) => (
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={() => handleOpenPlanDetail(item, item.type)}
                         style={{
-                            backgroundColor: '#FFF',
+                            backgroundColor: ac.cardBg,
                             borderRadius: 16,
                             padding: 16,
                             marginBottom: 10,
                             marginHorizontal: 4,
-                            shadowColor: '#000',
+                            shadowColor: ac.shadow,
                             shadowOffset: { width: 0, height: 2 },
                             shadowOpacity: 0.05,
                             shadowRadius: 6,
                             elevation: 2,
+                            borderWidth: 1,
+                            borderColor: ac.cardBorder,
                         }}
                     >
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
@@ -237,11 +245,11 @@ export default function ScheduleModals({
                                     backgroundColor:
                                         item.type === 'goal' ? '#FF9500' :
                                             item.type === 'project' ? '#007AFF' :
-                                                item.type === 'habit' ? '#34C759' : '#8E8E93',
+                                                item.type === 'habit' ? '#34C759' : ac.text3,
                                     marginRight: 8,
                                 }}
                             />
-                            <Text style={{ fontSize: 12, color: '#8E8E93' }}>
+                            <Text style={{ fontSize: 12, color: ac.text3 }}>
                                 {item.type === 'goal' ? '目标' : item.type === 'project' ? '项目' : item.type === 'habit' ? '行动' : item.type}
                             </Text>
                         </View>
@@ -249,7 +257,7 @@ export default function ScheduleModals({
                             style={{
                                 fontSize: 16,
                                 fontWeight: '600',
-                                color: '#1C1C1E',
+                                color: ac.text1,
                                 marginBottom: 4,
                             }}
                             numberOfLines={2}
@@ -258,13 +266,13 @@ export default function ScheduleModals({
                         </Text>
                         {item.content ? (
                             <Text
-                                style={{ fontSize: 13, color: '#8E8E93', lineHeight: 18 }}
+                                style={{ fontSize: 13, color: ac.text2, lineHeight: 18 }}
                                 numberOfLines={2}
                             >
                                 {item.content}
                             </Text>
                         ) : null}
-                    </TouchableOpacity>
+                    </Bounceable>
                 )}
                 placeholder="搜索目标/项目/行动..."
                 keyExtractor={(item) => item.id}

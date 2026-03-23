@@ -6,63 +6,63 @@
 
 import { StyleSheet, Platform } from 'react-native';
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#FFFFFF' },
+export const getStyles = (ac) => StyleSheet.create({
+    container: { flex: 1, backgroundColor: ac.pageBg },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
     content: { flex: 1, paddingHorizontal: 20 },
 
     card: {
-        backgroundColor: '#FFFFFF', borderRadius: 24, padding: 16, marginBottom: 16,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
-        borderWidth: 1, borderColor: '#F0F0F0',
+        backgroundColor: ac.cardBg, borderRadius: 24, padding: 16, marginBottom: 16,
+        shadowColor: ac.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
+        borderWidth: 1, borderColor: ac.cardBorder,
     },
 
-    statLabel: { fontSize: 12, color: '#999' },
+    statLabel: { fontSize: 12, color: ac.text3 },
 
     actionBtn: { marginHorizontal: 20, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 10 },
     actionBtnText: { fontSize: 16, fontWeight: '700' },
 
-    freqTypeSegment: { flexDirection: 'row', backgroundColor: '#F2F2F7', borderRadius: 10, padding: 3, marginBottom: 16 },
+    freqTypeSegment: { flexDirection: 'row', backgroundColor: ac.divider, borderRadius: 12, padding: 3, marginBottom: 16 },
     freqTypeBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-    freqTypeBtnActive: { backgroundColor: '#FFF', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
-    freqTypeText: { fontSize: 13, color: '#666', fontWeight: '500' },
-    freqTypeTextActive: { color: '#000', fontWeight: '600' },
+    freqTypeBtnActive: { backgroundColor: ac.cardBg, shadowColor: ac.shadow, shadowOpacity: 0.1, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+    freqTypeText: { fontSize: 13, color: ac.text2, fontWeight: '500' },
+    freqTypeTextActive: { color: ac.text1, fontWeight: '600' },
 
     weekContainer: { marginVertical: 8 },
-    subLabel: { fontSize: 12, color: '#666', marginBottom: 8 },
+    subLabel: { fontSize: 12, color: ac.text2, marginBottom: 8 },
     weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
-    weekBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F2F2F7', justifyContent: 'center', alignItems: 'center' },
-    weekBtnActive: { backgroundColor: '#007AFF' },
-    weekBtnText: { fontSize: 14, color: '#666' },
+    weekBtn: { width: 36, height: 36, borderRadius: 20, backgroundColor: ac.divider, justifyContent: 'center', alignItems: 'center' },
+    weekBtnActive: { backgroundColor: '#007AFF', shadowColor: '#007AFF', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.40, shadowRadius: 8, elevation: 3 },
+    weekBtnText: { fontSize: 14, color: ac.text2 },
     weekBtnTextActive: { color: '#FFF', fontWeight: '600' },
     intervalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-    intervalInput: { backgroundColor: '#F2F2F7', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, width: 60, textAlign: 'center', marginHorizontal: 10, fontSize: 16 },
+    intervalInput: { backgroundColor: ac.divider, borderRadius: 8, color: ac.text1, paddingHorizontal: 12, paddingVertical: 8, width: 60, textAlign: 'center', marginHorizontal: 10, fontSize: 16 },
 
     pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
-    pickerContainer: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 40 },
-    pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
-    pickerTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
+    pickerContainer: { backgroundColor: ac.cardBg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 40 },
+    pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, borderBottomColor: ac.cardBorder },
+    pickerTitle: { fontSize: 16, fontWeight: '600', color: ac.text1 },
     pickerDone: { fontSize: 16, color: '#007AFF', fontWeight: '600' },
     wheelRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 20 },
-    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: 'bold', color: '#333' },
+    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: 'bold', color: ac.text1 },
 
     statBox: { alignItems: 'center' },
-    statBigValue: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto' },
-    statUnit: { fontSize: 12, fontWeight: '600', color: '#999', marginLeft: 2 },
-    statDivider: { width: 1, height: 32, backgroundColor: '#E5E5EA' },
+    statBigValue: { fontSize: 20, fontWeight: '800', color: ac.text1, fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto' },
+    statUnit: { fontSize: 12, fontWeight: '600', color: ac.text3, marginLeft: 2 },
+    statDivider: { width: 1, height: 32, backgroundColor: ac.divider },
 
-    cardHeaderTitle: { fontSize: 16, fontWeight: '700', color: '#1C1C1E' },
+    cardHeaderTitle: { fontSize: 16, fontWeight: '700', color: ac.text1 },
 
-    emptyLogText: { textAlign: 'center', color: '#999', fontSize: 13, marginTop: 24, fontStyle: 'italic', marginBottom: 12 },
+    emptyLogText: { textAlign: 'center', color: ac.text3, fontSize: 13, marginTop: 24, fontStyle: 'italic', marginBottom: 12 },
 
-    freqEditContainer: { backgroundColor: '#F9F9F9', borderRadius: 12, padding: 12, marginBottom: 12 },
+    freqEditContainer: { backgroundColor: ac.glassBg, borderRadius: 12, padding: 12, marginBottom: 12 },
 
-    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FAFAFA', borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#F5F5F5' },
-    linkedItemIcon: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#EEE', marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-    linkedItemTitle: { fontSize: 15, fontWeight: '600', color: '#333' },
-    linkedItemSubtitle: { fontSize: 12, color: '#999', marginTop: 2 },
+    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: ac.cardBorder },
+    linkedItemIcon: { width: 44, height: 44, borderRadius: 8, backgroundColor: ac.divider, marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+    linkedItemTitle: { fontSize: 15, fontWeight: '600', color: ac.text1 },
+    linkedItemSubtitle: { fontSize: 12, color: ac.text3, marginTop: 2 },
 
     // Badge in header
     badgeBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
@@ -72,8 +72,8 @@ const styles = StyleSheet.create({
     headerPlaceholder: { width: 32 },
 
     // Title
-    titleText: { fontSize: 24, fontWeight: '800', color: '#1C1C1E', textAlign: 'center', letterSpacing: -0.3, lineHeight: 32, marginBottom: 12 },
-    titleInput: { fontSize: 24, fontWeight: '800', color: '#1C1C1E', textAlign: 'center', letterSpacing: -0.3, lineHeight: 32, marginBottom: 12, padding: 0 },
+    titleText: { fontSize: 24, fontWeight: '800', color: ac.text1, textAlign: 'center', letterSpacing: -0.3, lineHeight: 32, marginBottom: 12 },
+    titleInput: { fontSize: 24, fontWeight: '800', color: ac.text1, textAlign: 'center', letterSpacing: -0.3, lineHeight: 32, marginBottom: 12, padding: 0 },
 
     // Breadcrumb
     breadcrumbRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', marginBottom: 16 },
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
         alignSelf: 'center',
         marginBottom: 12,
         backgroundColor: '#F9F5FF',
-        borderRadius: 10,
+        borderRadius: 12,
         paddingHorizontal: 12,
         paddingVertical: 5,
     },
@@ -95,28 +95,28 @@ const styles = StyleSheet.create({
     scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 4 },
 
     // Stats row
-    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, backgroundColor: '#F9F9F9', borderRadius: 12, paddingVertical: 12 },
+    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, backgroundColor: ac.glassBg, borderRadius: 12, paddingVertical: 12 },
     statBoxFlex: { flex: 1 },
 
     // Detail card sections
-    sectionDivider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 8 },
-    detailBlock: { backgroundColor: '#F9FAFB', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 4 },
-    detailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+    sectionDivider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 8 },
+    detailBlock: { backgroundColor: ac.glassBg, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 4 },
+    detailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: ac.cardBorder },
     detailRowNoBorder: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
     detailIcon: { marginRight: 10 },
-    detailLabel: { fontSize: 14, color: '#666', width: 65 },
-    detailValue: { fontSize: 14, color: '#333', flex: 1, textAlign: 'right', fontWeight: '500' },
+    detailLabel: { fontSize: 14, color: ac.text2, width: 65 },
+    detailValue: { fontSize: 14, color: ac.text1, flex: 1, textAlign: 'right', fontWeight: '500' },
     detailValueGreen: { fontSize: 14, color: '#34C759', flex: 1, textAlign: 'right', fontWeight: '700' },
     detailChevron: { marginLeft: 6 },
 
     // Date sub-section
     dateSubSection: { paddingLeft: 28, paddingRight: 4, paddingBottom: 4 },
     dateSubRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-    dateSubLabel: { fontSize: 14, color: '#666', flex: 1 },
+    dateSubLabel: { fontSize: 14, color: ac.text2, flex: 1 },
     dateSubValue: { fontSize: 14, color: '#007AFF', fontWeight: '500' },
 
     // Interval text
-    intervalText: { fontSize: 14, color: '#666' },
+    intervalText: { fontSize: 14, color: ac.text2 },
 
     // Linked items section
     linkedSectionContainer: { marginTop: 8 },
@@ -126,18 +126,18 @@ const styles = StyleSheet.create({
 
     // Unit picker
     unitPickerRow: { flexDirection: 'row', flexWrap: 'wrap', paddingLeft: 50, paddingBottom: 10, gap: 8 },
-    unitBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#F5F5F5' },
-    unitBtnActive: { backgroundColor: '#007AFF' },
-    unitBtnText: { fontSize: 12, color: '#666' },
+    unitBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: ac.divider },
+    unitBtnActive: { backgroundColor: '#007AFF', shadowColor: '#007AFF', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.40, shadowRadius: 8, elevation: 3 },
+    unitBtnText: { fontSize: 12, color: ac.text2 },
     unitBtnTextActive: { color: '#FFF', fontWeight: '600' },
-    unitBtnCustom: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E0E0E0', borderStyle: 'dashed' },
-    unitBtnCustomText: { fontSize: 12, color: '#999' },
+    unitBtnCustom: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: ac.cardBg, borderWidth: 1, borderColor: ac.cardBorder, borderStyle: 'dashed' },
+    unitBtnCustomText: { fontSize: 12, color: ac.text3 },
 
     // Apple sync row
     syncRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
     syncLabel: { fontSize: 14, color: '#007AFF', fontWeight: '500' },
     syncStatusRow: { flexDirection: 'row', alignItems: 'center' },
-    syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#34C759', marginRight: 6 },
+    syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#34C759', marginRight: 6, shadowColor: '#34C759', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.50, shadowRadius: 4, elevation: 2 },
     syncStatusText: { fontSize: 12, color: '#34C759' },
 
     // Time picker tabs
@@ -149,5 +149,3 @@ const styles = StyleSheet.create({
     createHeaderBtn: { paddingHorizontal: 4, paddingVertical: 4 },
     createHeaderBtnText: { fontSize: 16, fontWeight: '600', color: '#007AFF' },
 });
-
-export default styles;

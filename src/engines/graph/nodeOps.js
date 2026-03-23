@@ -179,16 +179,11 @@ export const searchNodes = async (query) => {
 
 export const deleteNode = async (id) => {
   try {
-    // 1. Get Node/Thought Title (Check both tables)
+    // 1. Get Thought Title
     let title = null;
-    let node = await db.getFirstAsync("SELECT title FROM nodes WHERE id = ?", [
+    const node = await db.getFirstAsync("SELECT title FROM thoughts WHERE id = ?", [
       id,
     ]);
-    if (!node) {
-      node = await db.getFirstAsync("SELECT title FROM thoughts WHERE id = ?", [
-        id,
-      ]);
-    }
     if (node) title = node.title;
 
     if (title) {
@@ -205,8 +200,7 @@ export const deleteNode = async (id) => {
       }
     }
 
-    // 3. Delete from BOTH tables to be safe
-    await db.runAsync("DELETE FROM nodes WHERE id = ?", [id]);
+    // 3. Delete from thoughts table
     await db.runAsync("DELETE FROM thoughts WHERE id = ?", [id]);
     await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", [id]);
 

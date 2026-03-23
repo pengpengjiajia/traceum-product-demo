@@ -4,14 +4,14 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
-  Image,
   Dimensions,
 } from "react-native";
+import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@shared/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import * as db from "@shared/database";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width } = Dimensions.get("window");
 const COLUMN_COUNT = 3;
@@ -72,17 +72,18 @@ export default function MuseumScreen({ navigation }) {
     const isFarewell = item.status === "告别";
 
     return (
-      <TouchableOpacity
+      <Bounceable
         style={[styles.itemGrid, { borderColor: theme.colors.line }]}
         onPress={() => navigation.navigate("MuseumDetail", { item })}
       >
         {item.image ? (
           <Image
-            source={{ uri: item.image }}
+            source={item.image}
             style={[
               styles.itemImage,
               isFarewell && styles.farewellImage,
             ]}
+            contentFit="cover"
           />
         ) : (
           <View
@@ -120,7 +121,7 @@ export default function MuseumScreen({ navigation }) {
             {item.title}
           </Text>
         </View>
-      </TouchableOpacity>
+      </Bounceable>
     );
   };
 
@@ -152,7 +153,7 @@ export default function MuseumScreen({ navigation }) {
     <View>
       {/* Inline Header — 跟随内容一起推出 */}
       <View style={[styles.header, { borderBottomColor: theme.colors.line }]}>
-        <TouchableOpacity
+        <Bounceable
           onPress={() => navigation.goBack()}
           style={styles.backBtn}
         >
@@ -161,7 +162,7 @@ export default function MuseumScreen({ navigation }) {
             size={24}
             color={theme.colors.primaryText}
           />
-        </TouchableOpacity>
+        </Bounceable>
         <Text
           style={[styles.headerTitle, { color: theme.colors.primaryText }]}
         >
@@ -172,7 +173,7 @@ export default function MuseumScreen({ navigation }) {
 
       {/* Segmented Control */}
       <View style={styles.segmentedContainer}>
-        <TouchableOpacity
+        <Bounceable
           style={[
             styles.segmentBtn,
             activeZone === ZONES.DUSTY && styles.segmentBtnActive,
@@ -189,9 +190,9 @@ export default function MuseumScreen({ navigation }) {
             落灰阁
           </Text>
           <Text style={styles.segmentCount}>({dustyItems.length})</Text>
-        </TouchableOpacity>
+        </Bounceable>
 
-        <TouchableOpacity
+        <Bounceable
           style={[
             styles.segmentBtn,
             activeZone === ZONES.FAREWELL && styles.segmentBtnActive,
@@ -208,7 +209,7 @@ export default function MuseumScreen({ navigation }) {
             告别馆
           </Text>
           <Text style={styles.segmentCount}>({farewellItems.length})</Text>
-        </TouchableOpacity>
+        </Bounceable>
       </View>
 
       {/* 分区描述 */}
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   segmentBtnActive: {
     backgroundColor: "#FFF",
@@ -347,7 +348,7 @@ const styles = StyleSheet.create({
     top: 8,
     right: 8,
     backgroundColor: "rgba(255,255,255,0.9)",
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 2,
   },
   dustyIcon: {
@@ -358,7 +359,7 @@ const styles = StyleSheet.create({
     top: 8,
     right: 8,
     backgroundColor: "rgba(255,255,255,0.9)",
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 2,
   },
   farewellIcon: {

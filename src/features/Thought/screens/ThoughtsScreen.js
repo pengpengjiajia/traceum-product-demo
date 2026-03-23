@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   StatusBar,
   Image,
   ScrollView,
@@ -62,6 +61,7 @@ import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 
 export default function ThoughtsScreen({ navigation, route }) {
@@ -462,20 +462,11 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   // --- Local Component For Booklet ---
   const BookletItem = ({ container, onPress }) => {
-    const cardRef = useRef(null);
-    const handlePress = () => {
-      if (cardRef.current) {
-        cardRef.current.measureInWindow((x, y, w, h) => {
-          onPress(container, { x, y, width: w, height: h });
-        });
-      }
-    };
     return (
-      <TouchableOpacity
-        ref={cardRef}
-        onPress={handlePress}
-        activeOpacity={0.8}
+      <Bounceable
+        onPress={() => onPress(container)}
         style={s.bookletCard}
+        contentStyle={{ flex: 1 }}
       >
         <View style={[s.bookletContent, { backgroundColor: container.bgColor }]}>
           <View style={s.bookletInner}>
@@ -496,7 +487,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             )}
           </View>
         </View>
-      </TouchableOpacity>
+      </Bounceable>
     );
   };
 
@@ -528,28 +519,27 @@ export default function ThoughtsScreen({ navigation, route }) {
         <ScrollView
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={true}
           scrollEventThrottle={16}
         >
-          <>
+          <View>
             {/* ====== Header（随内容滚动） ====== */}
               <View style={s.headerRow}>
               {/* Header Title */}
                 <View style={s.headerTitleWrap}>
                 {currentPile ? (
-                  <TouchableOpacity
+                  <Bounceable
                     onPress={() => navigation.goBack()}
                     style={s.backBtn}
                   >
                     <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-                  </TouchableOpacity>
+                  </Bounceable>
                 ) : (!isInsidePile && (activeDrawerTab !== '__default__' || isInsideBooklet)) ? (
-                  <TouchableOpacity
+                  <Bounceable
                     onPress={() => navigation.goBack()}
                     style={s.backBtn}
                   >
                     <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-                  </TouchableOpacity>
+                  </Bounceable>
                 ) : null}
                   <Text
                     style={(currentPile || isInsideBooklet || (!isInsidePile && activeDrawerTab !== '__default__')) ? s.headerTitlePile : s.headerTitleRoot}
@@ -566,16 +556,16 @@ export default function ThoughtsScreen({ navigation, route }) {
               {/* Right Buttons */}
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {isSelectionMode && (
-                  <TouchableOpacity
+                  <Bounceable
                     onPress={() => { setIsSelectionMode(false); setSelectedThoughtIds(new Set()); setBatchMenuVisible(false); }}
                       style={s.cancelSelectBtn}
                   >
                     <Text style={[s.cancelSelectText, { color: COLORS.primaryText }]}>取消</Text>
-                  </TouchableOpacity>
+                  </Bounceable>
                 )}
                 {isSelectionMode ? (
                     <View style={s.batchMenuWrap}>
-                    <TouchableOpacity
+                    <Bounceable
                       onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
                       style={{
                         padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card,
@@ -585,7 +575,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                       }}
                     >
                       <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
-                    </TouchableOpacity>
+                    </Bounceable>
                     <BatchOpsMenu
                       isBatchMenuVisible={isBatchMenuVisible}
                       setBatchMenuVisible={setBatchMenuVisible}
@@ -676,7 +666,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                 {pileLinkedPlans.map(p => {
                   const icon = p.type === 'goal' ? '🎯' : '📋';
                   return (
-                    <TouchableOpacity
+                    <Bounceable
                       key={p.id}
                       onLongPress={() => {
                         Alert.alert('取消关联', `取消与「${p.title}」的关联？`, [
@@ -692,7 +682,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                         style={s.planTag}
                     >
                                           <Text style={s.planTagText}>{icon} {p.title}</Text>
-                    </TouchableOpacity>
+                    </Bounceable>
                   );
                 })}
               </View>
@@ -734,32 +724,32 @@ export default function ThoughtsScreen({ navigation, route }) {
                 }}
               />
             )}
-          </>
 
-          {/* ── Masonry two-column layout ── */}
-          {viewMode === 'card' && (() => {
-            const items = displayItems;
-            const leftCol = [];
-            const rightCol = [];
-            items.forEach((item, i) => {
-              if (i % 2 === 0) leftCol.push(item);
-              else rightCol.push(item);
-            });
-            return (
-              <View style={s.masonryRow}>
-                <View style={s.masonryCol}>
-                  {leftCol.map(item => (
-                    <View key={item.id}>{renderThoughtOrPile(item)}</View>
-                  ))}
+            {/* ── Masonry two-column layout ── */}
+            {viewMode === 'card' && (() => {
+              const items = displayItems;
+              const leftCol = [];
+              const rightCol = [];
+              items.forEach((item, i) => {
+                if (i % 2 === 0) leftCol.push(item);
+                else rightCol.push(item);
+              });
+              return (
+                <View style={s.masonryRow}>
+                  <View style={s.masonryCol}>
+                    {leftCol.map(item => (
+                      <View key={item.id}>{renderThoughtOrPile(item)}</View>
+                    ))}
+                  </View>
+                  <View style={s.masonryCol}>
+                    {rightCol.map(item => (
+                      <View key={item.id}>{renderThoughtOrPile(item)}</View>
+                    ))}
+                  </View>
                 </View>
-                <View style={s.masonryCol}>
-                  {rightCol.map(item => (
-                    <View key={item.id}>{renderThoughtOrPile(item)}</View>
-                  ))}
-                </View>
-              </View>
-            );
-          })()}
+              );
+            })()}
+          </View>
         </ScrollView>
 
       </View>
@@ -827,13 +817,12 @@ export default function ThoughtsScreen({ navigation, route }) {
 
       {/* ╢╢ 浮动添加按钮 (FAB) — 仓库页面同款 ╢╢ */}
       {activeDrawerTab !== '__default__' && (
-        <TouchableOpacity
+        <Bounceable
           onPress={handleAddThought}
-          activeOpacity={0.8}
           style={s.fab}
         >
           <Ionicons name="add" size={28} color="#1C1C1E" />
-        </TouchableOpacity>
+        </Bounceable>
       )}
 
       {/* ── 创建册 Modal ── */}

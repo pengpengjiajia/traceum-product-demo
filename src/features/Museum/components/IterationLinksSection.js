@@ -1,6 +1,8 @@
 import React from "react";
-import { View, Text, Image, TouchableOpacity } from "react-native";
+import { View, Text } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * IterationLinksSection
@@ -13,7 +15,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
         <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
             {/* 前任 */}
             {iterationLinks.predecessor && (
-                <TouchableOpacity
+                <Bounceable
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.predecessor,
@@ -24,14 +26,15 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                     }}
                     style={{
                         flexDirection: 'row', alignItems: 'center',
-                        backgroundColor: '#F8F8FA', borderRadius: 14,
+                        backgroundColor: '#F8F8FA', borderRadius: 12,
                         padding: 12, marginBottom: 8,
                     }}
                 >
                     {iterationLinks.predecessor.image ? (
                         <Image
-                            source={{ uri: iterationLinks.predecessor.image }}
+                            source={iterationLinks.predecessor.image}
                             style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                            contentFit="cover"
                         />
                     ) : (
                         <View style={{
@@ -48,12 +51,12 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                         </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                </TouchableOpacity>
+                </Bounceable>
             )}
 
             {/* 继任 */}
             {iterationLinks.successor && (
-                <TouchableOpacity
+                <Bounceable
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.successor,
@@ -64,14 +67,15 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                     }}
                     style={{
                         flexDirection: 'row', alignItems: 'center',
-                        backgroundColor: '#F8F8FA', borderRadius: 14,
+                        backgroundColor: '#F8F8FA', borderRadius: 12,
                         padding: 12,
                     }}
                 >
                     {iterationLinks.successor.image ? (
                         <Image
-                            source={{ uri: iterationLinks.successor.image }}
+                            source={iterationLinks.successor.image}
                             style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                            contentFit="cover"
                         />
                     ) : (
                         <View style={{
@@ -88,7 +92,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                         </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
-                </TouchableOpacity>
+                </Bounceable>
             )}
         </View>
     );

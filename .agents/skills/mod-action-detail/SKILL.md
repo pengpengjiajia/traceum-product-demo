@@ -19,35 +19,82 @@ description: 涉及行动详情弹窗或行动编辑功能修改时必须参照
 - ✅ 关联实体管理（habit_items 表连接 Museum 实体）
 - ✅ 创建模式 vs 编辑模式
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-┌────────────────────────────────────────────────────────┐
-│  ∨ (下拉关闭)   [✦ 默认·行动 ∨]            [⋯ / 保存]  │
-├────────────────────────────────────────────────────────┤
-│                                                        │
-│              【 哑铃塑型 】 (居中加粗大标题)                │
-│                  P hi  >   (项目子标题)                  │
-│   🎯 拥有健康的身体 → 📁 hi → 哑铃塑型  (面包屑路径)       │
-│                                                        │
-│ ┌── 属性列表 (竖向逐行) ──────────────────────────────┐ │
-│ │ 📅 日期      2026-03-17 - 2026-04-30  >            │ │
-│ │ ⏱  时间      18:00 - 19:00            >            │ │
-│ │ 🔄 频率      每 2 天                  ∨            │ │
-│ │ 📍 地点      未设置                    >            │ │
-│ │─────────────────────────────────────────────────── │ │
-│ │ 😊 单位      无 (仅打卡)              >            │ │
-│ │ 🏁 次数                         23 次  (绿)        │ │
-│ │ ⏱  累计投入                      1h    (绿)        │ │
-│ └────────────────────────────────────────────────────┘ │
-│                                                        │
-│ 🔗 关联实体                                      [⊕]  │
-│ ┌────────────────────────────────────────────────────┐ │
-│ │ 暂无关联实体  /  实体卡片列表                         │ │
-│ └────────────────────────────────────────────────────┘ │
-│                                                        │
-│ (滚动可见更多: 打卡日历 / 统计面板 / 删除按钮)               │
-└────────────────────────────────────────────────────────┘
+```
+<Modal presentationStyle="pageSheet" animationType="slide">
+  <View style={container}>
+
+    <View style={header} row>                                  ← 顶部导航
+      <TouchableOpacity>[∨ chevron-down]</TouchableOpacity>    ← 下拉关闭
+      <TouchableOpacity style={badgeBtn}                       ← 灵魂色胶囊
+        bg = soulColor+'15', border = soulColor+'30'
+        内容: ✦ {soulLabel} · 行动 ∨
+        点击 → setShowColorPicker(true)
+      />
+      !isCreateMode → <TouchableOpacity>[⋯]</TouchableOpacity>  ← 更多(ActionSheet)
+       isCreateMode → <TouchableOpacity>[保存]</TouchableOpacity> ← 创建模式
+    </View>
+
+    <ScrollView>
+      <View style={card} borderRadius=16>                      ← ⛔ 一卡到底
+
+        === 标题区 ===
+        isEditing → <TextInput autoFocus onBlur=save />
+        !isEditing → <Text onPress=编辑>{title}</Text>
+
+        === 面包屑（关联项目） ===
+        <TouchableOpacity row>
+          🏁 {parentProject.title || "关联个人项目"} >
+          点击 → ContextPicker(mode='context')
+        </TouchableOpacity>
+
+        {habit._visionTitle && <Text>                          ← 根源路径
+          🎯 {vision} → 📂 {project} → {action}
+        </Text>}
+
+        === 时间安排 Block ===
+        <View style={detailBlock}>
+          [📅 日期] → 展开: 开始/截止日期选择
+          [⏱ 时间] → WheelPicker: HH:MM start/end
+          [🔄 频率] → 展开: [待办|每日|每周|间隔] segment
+            weekly → 星期选择器 [日|一|二|三|四|五|六]
+            interval → TextInput "每 N 天一次"
+          [📍 地点] → Alert.prompt 输入
+        </View>
+
+        === 行动属性 Block ===
+        <View style={detailBlock}>
+          [😊 单位] → ActionSheet: [次|km|h|min|页|自定义]
+          [🏁 次数] → 只读, 绿色 (calculateTotalTimes)
+          {totalHours>0 && [⏱ 累计投入] → 只读, 绿色}        ← 沉默哲学
+          {streak>0 && [🔥 连续] → 只读, 绿色}               ← 沉默哲学
+        </View>
+
+        === 关联实体 Section ===
+        <View>
+          <Text>关联实体</Text> + <Ionicons add-circle/>        ← 点击→ContextPicker(mode='item')
+          {linkedItems}.map → <View row>
+            封面缩略图 + 实体名 + 📏单位 + >
+            展开→ 单位选择器 [次|km|h|min|页|自定义]
+          </View>
+        </View>
+
+      </View>  ← 一卡到底结束
+    </ScrollView>
+
+    === 浮动 Modal 层 ===
+    <CustomCalendarModal start_date />                         ← 日期选择器
+    <CustomCalendarModal end_date />
+    <Modal transparent>                                        ← 时间选择器
+      <WheelPicker HH /> : <WheelPicker MM />
+      [设置开始] [设置结束] tabs
+    </Modal>
+    <ContextPicker mode={pickerMode} />                        ← 上下文/实体选择器
+    <ColorLabelPicker />                                       ← 灵魂色选择器
+
+  </View>
+</Modal>
 ```
 
 ## 操作映射 (Interaction Map)
@@ -80,29 +127,6 @@ description: 涉及行动详情弹窗或行动编辑功能修改时必须参照
 - **[打卡按钮]**：非量化直接 `executeCheckIn()`；量化则打开输入弹窗
 - **[🗑️ 删除该行动]**：仅编辑模式，触发 `onDelete(id)` 并处理级联删除
 
-## 数据流
-
-```
-输入：
-  habit → 行动对象（含 frequency_type, target_days, unit 等）
-  parentPlan → 父项目/目标
-  habitLogs → Map<id, Set<date>> 打卡记录
-  linkedItems → 关联的 Museum 实体列表
-
-输出回调：
-  onCheckIn(id, date, value, unit) → 打卡
-  onUpdate(id, title, content, ...) → 更新行动属性
-  onDelete(id) → 删除
-```
-
-## 约束
-
-1. **pageSheet Modal** — `presentationStyle="pageSheet"`，圆角顶部
-2. **一卡到底** — 所有章节在同一张白卡内，用 `divider` 分割
-3. **频率-单位联动** — 修改频率时自动同步 `updatePlanFrequency` + `updatePlanUnit`
-4. **灵魂色一致性** — header 胶囊和左色条使用同一 `getSoulAttribute(colorType)`
-5. **创建模式** — `isCreateMode=true` 时 header 显示「保存」按钮替代「⋯」
-
 ## 关键文件
 
 | 文件 | 职责 |
@@ -112,3 +136,51 @@ description: 涉及行动详情弹窗或行动编辑功能修改时必须参照
 | `Schedule/hooks/useActionDetail.js` | 状态逻辑 hook（所有 handler 抽取在此） |
 | `shared/components/shared/ColorLabelPicker.js` | 灵魂色选择器 |
 | `shared/components/shared/ContextPicker.js` | 上下文选择器（项目/实体） |
+
+## 四象限行动类型模型
+
+> 时间和频率是**正交**的两个维度，由独立 Switch 控制。
+
+| 时间开关 | 频率开关 | 行动性质 | 示例 |
+|----------|----------|----------|------|
+| ✅ 开 | ✅ 开 | **定时习惯** — 出现在潮汐流时间线 + 需要打卡 | 每天 7:00 跑步 |
+| ✅ 开 | ❌ 关 | **定时待办** — 出现在时间线，一次性任务 | 下午 3 点开会 |
+| ❌ 关 | ✅ 开 | **不定时习惯** — 不出现在时间线，但需要打卡 | 每天读书（时间不固定）|
+| ❌ 关 | ❌ 关 | **纯待办** — 不出现在时间线，不重复 | 买牛奶 |
+
+**UI 规则**：
+- Switch 关闭 → 行内显示 `未设定`（`#C7C7CC`），不可点击
+- Switch 开启 → 展开选择器，值显示为蓝色可点击
+- 创建模式默认：**两个开关都关闭**（最轻量的纯待办）
+- 编辑模式：根据 `start_time` 和 `frequency_type` 自动判断开关初始状态
+- 关闭开关时同步清空数据库对应字段（`start_time=null` / `frequency_type='none'`）
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **灵魂色一致性** | header 胶囊和左色条使用同一 `getSoulAttribute(colorType)`，不硬编码 | ← 多次用错纯色 |
+| 🟡 P1 | **一卡到底** | 所有章节在同一张白卡内，用 `divider` 分割，不拆多卡 | ← borderRadius:24 设计规范 |
+| 🟡 P1 | **pageSheet Modal** | `presentationStyle="pageSheet"`，圆角顶部 | ← iOS 标准 |
+| 🟡 P1 | **创建/编辑双态** | `isCreateMode=true` 时 header 显示「保存」替代「⋯」 | ← 创建模式缺保存按钮 |
+| 🟡 P1 | **频率-单位联动** | 修改频率时同步 `updatePlanFrequency` + `updatePlanUnit` | ← 切频率后单位残留 |
+| 🟡 P1 | **沉默哲学** | 累计投入/连续天数/完成率 **有值才显示**，零不展示 | ← product_philosophy 零展示 |
+| 🟡 P1 | **四象限开关** | 时间和频率由独立 Switch 控制，互不耦合；创建默认双关 | ← 开关设计规范 |
+
+## 交叉引用
+
+| 场景 | 参照 Skill |
+|------|-----------|
+| 修改规划首页弹窗编排 | `mod-schedule-homepage` |
+| 修改行动打卡/频率逻辑 | `mod-tidal-flow` |
+| 涉及灵魂色/UI 样式 | `sys-ui-design` |
+| 涉及关联实体 | `mod-warehouse` |
+
+## 核查清单
+
+- [ ] 🔴 灵魂色用了 `getSoulAttribute` 而非硬编码？
+- [ ] 🟡 所有内容在同一张卡内（一卡到底）？
+- [ ] 🟡 零值字段（累计投入/连续天数）隐藏而非显示 0？
+- [ ] 🟡 创建模式 header 显示「保存」？
+- [ ] 🟡 时间/频率 Switch 独立控制，互不耦合？
+- [ ] 🟡 创建模式两个开关默认关？编辑模式自动检测？

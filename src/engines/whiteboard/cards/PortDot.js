@@ -8,6 +8,7 @@
 import React, { useRef } from 'react';
 import { View, PanResponder, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const PORT_VISUAL = 8;
 const PORT_HIT = 30;
@@ -22,6 +23,7 @@ export const getPortPositions = (w, h = CARD_H_DEFAULT) => ({
 });
 
 const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled }) => {
+    const ac = useAdaptiveColors('thoughts');
     const absX = cardX + portX;
     const absY = cardY + portY;
 
@@ -69,7 +71,7 @@ const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, on
                 top: absY - PORT_HIT / 2,
             }]}
         >
-            <View style={styles.portDot} />
+            <View style={[styles.portDot, { borderColor: ac.cardBg, shadowColor: ac.shadow }]} />
         </View>
     );
 };
@@ -82,8 +84,8 @@ const styles = StyleSheet.create({
     portDot: {
         width: PORT_VISUAL, height: PORT_VISUAL, borderRadius: PORT_VISUAL / 2,
         backgroundColor: '#818CF8',
-        borderWidth: 1.5, borderColor: '#FFF',
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+        borderWidth: 1.5,
+        shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.15, shadowRadius: 2,
     },
 });

@@ -97,7 +97,7 @@ const menuStyles = StyleSheet.create({
         top: 44,
         right: 0,
         backgroundColor: '#FFF',
-        borderRadius: 14,
+        borderRadius: 12,
         width: 140,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 6 },

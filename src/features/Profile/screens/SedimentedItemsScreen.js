@@ -12,7 +12,7 @@
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
+  View, Text, StyleSheet, FlatList,
   Alert, ActionSheetIOS,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSedimentedItems, deleteItem, restoreSedimentedItem } from '@shared/database';
 import { useTheme } from '@shared/context/ThemeContext';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const SEDIMENT_OPTIONS = [
   { label: '永不沉淀', value: 0 },
@@ -96,9 +97,9 @@ export default function SedimentedItemsScreen({ navigation }) {
   };
 
   const renderItem = useCallback(({ item }) => (
-    <TouchableOpacity
+    <Bounceable
       style={[s.itemRow, { backgroundColor: COLORS.card }]}
-      activeOpacity={0.7}
+     
       onPress={() => navigation.navigate('AddItem', { itemId: item.id })}
       onLongPress={() => handleLongPress(item)}
       delayLongPress={400}
@@ -113,16 +114,16 @@ export default function SedimentedItemsScreen({ navigation }) {
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={16} color={COLORS.secondaryText} />
-    </TouchableOpacity>
+    </Bounceable>
   ), [handleLongPress, navigation, COLORS]);
 
   return (
     <SafeAreaView edges={['top']} style={[s.container, { backgroundColor: COLORS.background }]}>
       {/* Header */}
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <Bounceable onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-        </TouchableOpacity>
+        </Bounceable>
         <Text style={[s.headerTitle, { color: COLORS.primaryText }]}>已沉淀实体</Text>
         <View style={{ width: 24 }} />
       </View>
@@ -144,6 +145,9 @@ export default function SedimentedItemsScreen({ navigation }) {
         renderItem={renderItem}
         style={{ flex: 1 }}
         contentContainerStyle={items.length === 0 ? s.emptyContainer : { paddingBottom: 40 }}
+        initialNumToRender={10}
+        maxToRenderPerBatch={6}
+        windowSize={5}
         ListEmptyComponent={
           <View style={s.emptyState}>
             <Ionicons name="leaf-outline" size={40} color={COLORS.secondaryText} />
@@ -181,7 +185,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 14, borderRadius: 12,
   },
   itemIcon: {
-    width: 36, height: 36, borderRadius: 10,
+    width: 36, height: 36, borderRadius: 12,
     justifyContent: 'center', alignItems: 'center',
     marginRight: 12,
   },

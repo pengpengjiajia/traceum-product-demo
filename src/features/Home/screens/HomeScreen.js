@@ -44,14 +44,13 @@ import {
   Text,
   FlatList,
   StyleSheet,
-  TouchableOpacity,
   Pressable,
   Dimensions,
   ScrollView,
   Animated,
-  Image,
   Alert,
 } from "react-native";
+import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -61,6 +60,7 @@ import * as Haptics from "expo-haptics";
 import SearchOverlay from "@shared/components/ui/SearchOverlay";
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import styles from "./HomeScreen.styles";
 import WarehouseHeader from "../components/WarehouseHeader";
 import DraggablePillRow from "../components/DraggablePillRow";
@@ -71,6 +71,7 @@ import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, crea
 import { useDrawer } from "../hooks/useDrawer";
 import { useHomeData } from "../hooks/useHomeData";
 import { useCategoryOps } from "../hooks/useCategoryOps";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -152,7 +153,7 @@ const SUB_PILL_TEXT_BASE = { fontSize: 13, fontWeight: '600', color: '#7B8A92' }
 const SUB_PILL_TEXT_ACTIVE = { color: '#FFFFFF', fontWeight: '700' };
 const SUB_DELETE_BADGE = {
   position: 'absolute', top: -5, right: -4, zIndex: 10,
-  backgroundColor: '#4F46E5', borderRadius: 9,
+  backgroundColor: '#4F46E5', borderRadius: 8,
   width: 18, height: 18, alignItems: 'center', justifyContent: 'center',
   shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
   shadowOpacity: 0.15, shadowRadius: 3, elevation: 2,
@@ -165,7 +166,7 @@ const SUB_ADD_BTN = {
 // ── 静态组件 ──
 const EmptyList = React.memo(() => (
   <View style={EMPTY_LIST_STYLE}>
-    <Text style={{ color: "#999", fontSize: 14 }}>没有符合条件的实体</Text>
+    <Text style={{ color: '#999', fontSize: 14 }}>没有符合条件的实体</Text>
   </View>
 ));
 EmptyList.displayName = 'EmptyList';
@@ -174,6 +175,8 @@ export default function HomeScreen({ navigation }) {
   const { theme } = useTheme();
   const { wallpaper, warehouseWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
+  const ac = useAdaptiveColors('warehouse');
+  const isDarkBg = ac.isDark; // backward compat for renderItemCardFactory
 
   // --- Core Hooks ---
   const drawer = useDrawer();
@@ -203,6 +206,8 @@ export default function HomeScreen({ navigation }) {
       const next = new Set(prev);
       if (next.has(itemId)) next.delete(itemId);
       else next.add(itemId);
+      // 同步更新 ref，避免 ItemCard 渲染时读到旧值（useEffect 晚于渲染）
+      selectedIdsRef.current = next;
       return next;
     });
   }, []);
@@ -224,7 +229,7 @@ export default function HomeScreen({ navigation }) {
     for (const [name, layout] of Object.entries(tabLayouts.current)) {
       if (name === 'All') continue;
       if (px >= layout.x && px <= layout.x + layout.w &&
-          py >= layout.y && py <= layout.y + layout.h) {
+        py >= layout.y && py <= layout.y + layout.h) {
         return name;
       }
     }
@@ -287,9 +292,9 @@ export default function HomeScreen({ navigation }) {
       handleDeleteItem: ops.handleDeleteItem,
       handleSaveStack: ops.handleSaveStack,
       cardDimensions: CARD_DIMENSIONS,
-      isEditing, selectedIdsRef, onToggleSelectRef,
+      isEditing, selectedIdsRef, onToggleSelectRef, isDarkBg,
     }),
-    [navigation, ops.handleSaveItem, ops.handleDeleteItem, ops.handleSaveStack, isEditing],
+    [navigation, ops.handleSaveItem, ops.handleDeleteItem, ops.handleSaveStack, isEditing, isDarkBg],
   );
 
   const masonryRenderItem = useCallback(
@@ -298,8 +303,8 @@ export default function HomeScreen({ navigation }) {
       // 编辑模式 or 已选中子栏时不需要长按拖拽
       if (isEditing || homeData.selectionPath.length > 0) return card;
       return (
-        <TouchableOpacity
-          activeOpacity={0.8}
+        <Bounceable
+         
           onLongPress={(e) => {
             const { pageX, pageY } = e.nativeEvent;
             startDrag(item, pageX, pageY);
@@ -307,7 +312,7 @@ export default function HomeScreen({ navigation }) {
           delayLongPress={300}
         >
           {card}
-        </TouchableOpacity>
+        </Bounceable>
       );
     },
     [renderItemCard, homeData.selectionPath, startDrag, isEditing],
@@ -406,11 +411,13 @@ export default function HomeScreen({ navigation }) {
   const handleSubPillAdd = useCallback((parentId) => {
     Alert.prompt('新增子栏', '请输入子栏名称：', [
       { text: '取消', style: 'cancel' },
-      { text: '确定', onPress: (name) => {
-        if (name && name.trim()) {
-          opsRef.current.handleSubCategoryAdd(parentId, name.trim());
+      {
+        text: '确定', onPress: (name) => {
+          if (name && name.trim()) {
+            opsRef.current.handleSubCategoryAdd(parentId, name.trim());
+          }
         }
-      }},
+      },
     ], 'plain-text', '');
   }, []);
 
@@ -423,7 +430,7 @@ export default function HomeScreen({ navigation }) {
     return subPressScales.current[key];
   }, []);
   const subPressIn = useCallback((key) => {
-    try { Haptics.selectionAsync(); } catch (e) {}
+    try { Haptics.selectionAsync(); } catch (e) { }
     Animated.spring(getSubPressScale(key), {
       toValue: 0.92, useNativeDriver: true, speed: 40, bounciness: 0,
     }).start();
@@ -475,6 +482,7 @@ export default function HomeScreen({ navigation }) {
           onDelete={handlePillDelete}
           onAdd={homeData.selectionPath.length === 0 ? handlePillAdd : undefined}
           onRename={handlePillRename}
+          page="warehouse"
         />
         {/* N 级子栏行 */}
         {subPillRows.map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
@@ -491,6 +499,7 @@ export default function HomeScreen({ navigation }) {
               }}
               onAdd={isAddLevel ? () => handleSubPillAdd(parentIdForAdd) : undefined}
               onRename={handlePillRename}
+              page="warehouse"
               style={{ marginTop: 4 }}
             />
           </View>
@@ -498,10 +507,10 @@ export default function HomeScreen({ navigation }) {
       </View>
     </View>
   ), [pillsData, activePillId, handlePillPress, handlePillReorder,
-      subPillRows, homeData.selectionPath, isEditing,
-      handlePillDelete, handlePillAdd, handlePillRename,
-      handleSubPillPress, handleSubPillDelete, handleSubPillAdd,
-      getSubPressScale, subPressIn, subPressOut]);
+    subPillRows, homeData.selectionPath, isEditing,
+    handlePillDelete, handlePillAdd, handlePillRename,
+    handleSubPillPress, handleSubPillDelete, handleSubPillAdd,
+    getSubPressScale, subPressIn, subPressOut]);
 
   // --- FAB handler ---
   const handleFabPress = useCallback(() => {
@@ -549,24 +558,25 @@ export default function HomeScreen({ navigation }) {
 
   // --- JSX ---
   return (
-    <SafeAreaView edges={["top"]} style={[styles.container, { backgroundColor: "transparent" }]}>
+    <SafeAreaView edges={["top"]} style={[styles.container, { backgroundColor: ac.isDark ? '#1C1C1E' : 'transparent' }]}>
       {/* 壁纸背景 */}
       {warehouseWallpaperUri ? (
         <>
           <Image
-            source={{ uri: warehouseWallpaperUri }}
-            style={[StyleSheet.absoluteFill, { resizeMode: 'cover' }]}
+            source={warehouseWallpaperUri}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
           />
-          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={glassIntensity} tint={ac.tint} style={StyleSheet.absoluteFill} />
         </>
       ) : (
         <>
           <LinearGradient
-            colors={wallpaper.colors}
+            colors={ac.isDark ? ['#1C1C1E', '#2C2C2E', '#1C1C1E'] : wallpaper.colors}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={glassIntensity} tint={ac.tint} style={StyleSheet.absoluteFill} />
         </>
       )}
 
@@ -604,19 +614,19 @@ export default function HomeScreen({ navigation }) {
 
           {/* Floating Add Button (hidden in edit mode) */}
           {!isEditing && (
-            <TouchableOpacity
+            <Bounceable
               onPress={handleFabPress}
-              activeOpacity={0.8}
+             
               style={FAB_STYLE}
             >
               <Ionicons name="add" size={28} color="#1C1C1E" />
-            </TouchableOpacity>
+            </Bounceable>
           )}
 
           {/* 编辑模式底部操作栏 */}
           {isEditing && selectedItemIds.size > 0 && (
             <View style={EDIT_BAR_STYLE}>
-              <TouchableOpacity
+              <Bounceable
                 onPress={() => {
                   const allCats = homeData.categories;
                   const leaves = allCats.filter(c => !allCats.some(ch => ch.parent_id === c.id));
@@ -646,12 +656,12 @@ export default function HomeScreen({ navigation }) {
               >
                 <Ionicons name="folder-open-outline" size={22} color="#4F46E5" />
                 <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>移动到…</Text>
-              </TouchableOpacity>
+              </Bounceable>
 
               <View style={EDIT_BAR_DIVIDER} />
 
               {/* 组合按钮：需要 ≥2 个选中项 */}
-              <TouchableOpacity
+              <Bounceable
                 onPress={() => {
                   const currentIds = selectedItemIds;
                   if (currentIds.size < 2) {
@@ -672,7 +682,7 @@ export default function HomeScreen({ navigation }) {
                   Alert.prompt(
                     '组合为堆叠',
                     `将 ${nonStackIds.length} 个实体组合为一个堆叠` +
-                      (nonStackIds.length < allIds.length ? `（已排除 ${allIds.length - nonStackIds.length} 个堆叠）` : ''),
+                    (nonStackIds.length < allIds.length ? `（已排除 ${allIds.length - nonStackIds.length} 个堆叠）` : ''),
                     [
                       { text: '取消', style: 'cancel' },
                       {
@@ -703,11 +713,11 @@ export default function HomeScreen({ navigation }) {
               >
                 <Ionicons name="layers-outline" size={22} color="#4F46E5" />
                 <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>组合</Text>
-              </TouchableOpacity>
+              </Bounceable>
 
               <View style={EDIT_BAR_DIVIDER} />
 
-              <TouchableOpacity
+              <Bounceable
                 onPress={() => {
                   const currentIds = selectedItemIds;
                   Alert.alert(
@@ -732,7 +742,7 @@ export default function HomeScreen({ navigation }) {
               >
                 <Ionicons name="trash-outline" size={22} color="#FF3B30" />
                 <Text style={[EDIT_BAR_TEXT, { color: '#FF3B30' }]}>删除</Text>
-              </TouchableOpacity>
+              </Bounceable>
             </View>
           )}
         </View>
@@ -795,9 +805,9 @@ export default function HomeScreen({ navigation }) {
         >
           {dragGhost.image ? (
             <Image
-              source={{ uri: dragGhost.image }}
+              source={dragGhost.image}
               style={{ width: '100%', height: '100%' }}
-              resizeMode="cover"
+              contentFit="cover"
             />
           ) : (
             <View style={GHOST_INNER}>

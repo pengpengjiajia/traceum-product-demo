@@ -10,11 +10,11 @@ import {
     View,
     Text,
     FlatList,
-    TouchableOpacity,
     StyleSheet,
     Dimensions,
 } from 'react-native';
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -97,9 +97,9 @@ const DayCell = React.memo(({ cellData, dayActions, isToday, onPress, cellHeight
     const overflowCount = dayActions.length - MAX_VISIBLE;
 
     return (
-        <TouchableOpacity
+        <Bounceable
             style={[styles.dayCell, { height: cellHeight }]}
-            activeOpacity={0.6}
+           
             onPress={() => onPress(date)}
         >
             {/* 日期数字 */}
@@ -135,7 +135,7 @@ const DayCell = React.memo(({ cellData, dayActions, isToday, onPress, cellHeight
             {overflowCount > 0 && (
                 <Text style={styles.overflowText}>+ {overflowCount} 更多</Text>
             )}
-        </TouchableOpacity>
+        </Bounceable>
     );
 });
 
@@ -290,7 +290,7 @@ const ActionMonthView = ({ actions, onActionPress, onDayPress }) => {
         <View style={styles.container}>
             {/* 月份标题 */}
             <View style={styles.monthHeader}>
-                <TouchableOpacity
+                <Bounceable
                     onPress={() => {
                         setCurrentMonth(prev => {
                             if (prev === 0) { setCurrentYear(y => y - 1); return 11; }
@@ -300,9 +300,9 @@ const ActionMonthView = ({ actions, onActionPress, onDayPress }) => {
                     style={styles.arrowBtn}
                 >
                     <Text style={styles.arrowText}>‹</Text>
-                </TouchableOpacity>
+                </Bounceable>
                 <Text style={styles.monthTitle}>{monthLabel}</Text>
-                <TouchableOpacity
+                <Bounceable
                     onPress={() => {
                         setCurrentMonth(prev => {
                             if (prev === 11) { setCurrentYear(y => y + 1); return 0; }
@@ -312,7 +312,7 @@ const ActionMonthView = ({ actions, onActionPress, onDayPress }) => {
                     style={styles.arrowBtn}
                 >
                     <Text style={styles.arrowText}>›</Text>
-                </TouchableOpacity>
+                </Bounceable>
             </View>
 
             {/* 星期表头 */}
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
     dayNumber: {
         width: 26,
         height: 26,
-        borderRadius: 13,
+        borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
         alignSelf: 'center',

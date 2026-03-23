@@ -1,6 +1,8 @@
 import React from "react";
-import { View, Text, Image, ScrollView, TouchableOpacity } from "react-native";
+import { View, Text, ScrollView } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -26,13 +28,13 @@ export default function NotesList({ combinedNotes, onEditNote }) {
     return (
         <>
             {combinedNotes.map((noteItem) => (
-                <TouchableOpacity
+                <Bounceable
                     key={noteItem.id}
                     style={{
                         flexDirection: "row",
                         padding: 12,
                         backgroundColor: "#FFF",
-                        borderRadius: 10,
+                        borderRadius: 12,
                         marginBottom: 10,
                         borderWidth: 1,
                         borderColor: "#EEE",
@@ -84,14 +86,15 @@ export default function NotesList({ combinedNotes, onEditNote }) {
                                 {noteItem.images.map((img, idx) => (
                                     <Image
                                         key={idx}
-                                        source={{ uri: img }}
-                                        style={{ width: 60, height: 60, borderRadius: 6, marginRight: 8, backgroundColor: "#FAFAFA" }}
+                                        source={img}
+                                        style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: "#FAFAFA" }}
+                                        contentFit="cover"
                                     />
                                 ))}
                             </ScrollView>
                         )}
                     </View>
-                </TouchableOpacity>
+                </Bounceable>
             ))}
         </>
     );

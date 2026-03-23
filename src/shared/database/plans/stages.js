@@ -38,11 +38,19 @@ export const updateStage = async (id, title, description, startDate, endDate) =>
 
 // 删除阶段（解除项目关联，不再阻止删除）
 export const deleteStage = async (stageId) => {
-    await db.runAsync(
-        'UPDATE plans SET stage_id = NULL WHERE stage_id = ?', stageId,
-    );
-    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", stageId, stageId);
-    await db.runAsync("DELETE FROM stages WHERE id = ?", stageId);
+    try {
+        await db.withTransactionAsync(async () => {
+            await db.runAsync(
+                'UPDATE plans SET stage_id = NULL WHERE stage_id = ?', stageId,
+            );
+            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", stageId, stageId);
+            await db.runAsync("DELETE FROM stages WHERE id = ?", stageId);
+        });
+        return true;
+    } catch (e) {
+        console.error("deleteStage failed:", e);
+        return false;
+    }
 };
 
 

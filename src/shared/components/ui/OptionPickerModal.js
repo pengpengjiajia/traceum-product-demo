@@ -23,15 +23,10 @@
  */
 
 import React from "react";
-import {
-    View,
-    Text,
-    TouchableOpacity,
-    Modal,
-    TextInput,
-    KeyboardAvoidingView,
-    Platform,
-} from "react-native";
+import { View, Text, TextInput } from "react-native";
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import BottomSheet from './BottomSheet';
+import Bounceable from './Bounceable';
 
 export default function OptionPickerModal({
     visible,
@@ -46,160 +41,130 @@ export default function OptionPickerModal({
     onInputSubmit,
     inputSubmitLabel = "确认",
 }) {
+    const ac = useAdaptiveColors('schedule');
+
     return (
-        <Modal
-            visible={visible}
-            transparent
-            animationType="fade"
-            onRequestClose={onClose}
-        >
-            <TouchableOpacity
-                activeOpacity={1}
-                onPress={onClose}
-                style={{
-                    flex: 1,
-                    backgroundColor: "rgba(0,0,0,0.35)",
-                    justifyContent: "flex-end",
-                }}
-            >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <BottomSheet visible={visible} onClose={onClose} height={0.4} showGrabber={true}>
+            {/* 标题区域 */}
+            <View style={{ alignItems: "center", marginBottom: 16, paddingHorizontal: 20 }}>
+                <Text
+                    style={{
+                        fontSize: 16,
+                        fontWeight: "700",
+                        color: ac.text1,
+                        letterSpacing: 0.3,
+                    }}
                 >
-                    <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-                        <View
+                    {title}
+                </Text>
+                {subtitle ? (
+                    <Text
+                        style={{
+                            fontSize: 13,
+                            color: ac.text3,
+                            marginTop: 4,
+                        }}
+                    >
+                        {subtitle}
+                    </Text>
+                ) : null}
+            </View>
+
+            {/* 文本输入模式 */}
+            {showInput ? (
+                <View style={{ marginBottom: 12, paddingHorizontal: 20 }}>
+                    <TextInput
+                        style={{
+                            fontSize: 15,
+                            color: ac.text1,
+                            backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F5F5F7',
+                            borderRadius: 12,
+                            paddingHorizontal: 16,
+                            paddingVertical: 12,
+                        }}
+                        placeholder={inputPlaceholder}
+                        placeholderTextColor={ac.isDark ? '#636366' : '#C7C7CC'}
+                        value={inputValue}
+                        onChangeText={onInputChange}
+                        autoFocus
+                        returnKeyType="done"
+                        onSubmitEditing={() => {
+                            if (inputValue?.trim()) {
+                                onInputSubmit?.(inputValue.trim());
+                            }
+                        }}
+                    />
+                    <Bounceable
+                        onPress={() => {
+                            if (inputValue?.trim()) {
+                                onInputSubmit?.(inputValue.trim());
+                            }
+                        }}
+                        contentStyle={{
+                            backgroundColor: ac.isDark ? '#FFFFFF' : '#1C1C1E',
+                            borderRadius: 16,
+                            paddingVertical: 14,
+                            alignItems: "center",
+                            marginTop: 10,
+                        }}
+                    >
+                        <Text
                             style={{
-                                backgroundColor: "#FFF",
-                                borderTopLeftRadius: 24,
-                                borderTopRightRadius: 24,
-                                paddingTop: 20,
-                                paddingBottom: 16,
-                                paddingHorizontal: 20,
+                                color: ac.isDark ? '#000' : '#FFF',
+                                fontSize: 15,
+                                fontWeight: "600",
                             }}
                         >
-                            {/* 标题区域 */}
-                            <View style={{ alignItems: "center", marginBottom: 16 }}>
-                                <Text
-                                    style={{
-                                        fontSize: 16,
-                                        fontWeight: "700",
-                                        color: "#1C1C1E",
-                                        letterSpacing: 0.3,
-                                    }}
-                                >
-                                    {title}
+                            {inputSubmitLabel}
+                        </Text>
+                    </Bounceable>
+                </View>
+            ) : (
+                /* 选项列表 */
+                <View style={{ gap: 6, paddingHorizontal: 20 }}>
+                    {options.map((opt, index) => (
+                        <Bounceable
+                            key={index}
+                            onPress={opt.onPress}
+                            contentStyle={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                paddingVertical: 14,
+                                paddingHorizontal: 16,
+                                backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F5F5F7',
+                                borderRadius: 16,
+                            }}
+                        >
+                            {opt.icon ? (
+                                <Text style={{ fontSize: 16, marginRight: 10 }}>
+                                    {opt.icon}
                                 </Text>
-                                {subtitle ? (
-                                    <Text
-                                        style={{
-                                            fontSize: 13,
-                                            color: "#8E8E93",
-                                            marginTop: 4,
-                                        }}
-                                    >
-                                        {subtitle}
-                                    </Text>
-                                ) : null}
-                            </View>
-
-                            {/* 文本输入模式 */}
-                            {showInput ? (
-                                <View style={{ marginBottom: 12 }}>
-                                    <TextInput
-                                        style={{
-                                            fontSize: 15,
-                                            color: "#1C1C1E",
-                                            backgroundColor: "#F5F5F7",
-                                            borderRadius: 12,
-                                            paddingHorizontal: 16,
-                                            paddingVertical: 12,
-                                        }}
-                                        placeholder={inputPlaceholder}
-                                        placeholderTextColor="#C7C7CC"
-                                        value={inputValue}
-                                        onChangeText={onInputChange}
-                                        autoFocus
-                                        returnKeyType="done"
-                                        onSubmitEditing={() => {
-                                            if (inputValue?.trim()) {
-                                                onInputSubmit?.(inputValue.trim());
-                                            }
-                                        }}
-                                    />
-                                    <TouchableOpacity
-                                        onPress={() => {
-                                            if (inputValue?.trim()) {
-                                                onInputSubmit?.(inputValue.trim());
-                                            }
-                                        }}
-                                        style={{
-                                            backgroundColor: "#1C1C1E",
-                                            borderRadius: 12,
-                                            paddingVertical: 14,
-                                            alignItems: "center",
-                                            marginTop: 10,
-                                        }}
-                                    >
-                                        <Text
-                                            style={{
-                                                color: "#FFF",
-                                                fontSize: 15,
-                                                fontWeight: "600",
-                                            }}
-                                        >
-                                            {inputSubmitLabel}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                            ) : (
-                                /* 选项列表 */
-                                <View style={{ gap: 6 }}>
-                                    {options.map((opt, index) => (
-                                        <TouchableOpacity
-                                            key={index}
-                                            onPress={opt.onPress}
-                                            style={{
-                                                flexDirection: "row",
-                                                alignItems: "center",
-                                                paddingVertical: 14,
-                                                paddingHorizontal: 16,
-                                                backgroundColor: "#F5F5F7",
-                                                borderRadius: 14,
-                                            }}
-                                        >
-                                            {opt.icon ? (
-                                                <Text style={{ fontSize: 16, marginRight: 10 }}>
-                                                    {opt.icon}
-                                                </Text>
-                                            ) : null}
-                                            <Text
-                                                style={{
-                                                    fontSize: 15,
-                                                    color: "#1C1C1E",
-                                                    fontWeight: "500",
-                                                }}
-                                            >
-                                                {opt.label}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
-                            )}
-
-                            {/* 取消按钮 */}
-                            <TouchableOpacity
-                                onPress={onClose}
+                            ) : null}
+                            <Text
                                 style={{
-                                    marginTop: 6,
-                                    paddingVertical: 12,
-                                    alignItems: "center",
+                                    fontSize: 15,
+                                    color: ac.text1,
+                                    fontWeight: "500",
                                 }}
                             >
-                                <Text style={{ fontSize: 14, color: "#C7C7CC" }}>取消</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </TouchableOpacity>
-                </KeyboardAvoidingView>
-            </TouchableOpacity>
-        </Modal>
+                                {opt.label}
+                            </Text>
+                        </Bounceable>
+                    ))}
+                </View>
+            )}
+
+            {/* 取消按钮 */}
+            <Bounceable
+                onPress={onClose}
+                contentStyle={{
+                    marginTop: 6,
+                    paddingVertical: 12,
+                    alignItems: "center",
+                }}
+            >
+                <Text style={{ fontSize: 14, color: ac.text3 }}>取消</Text>
+            </Bounceable>
+        </BottomSheet>
     );
 }

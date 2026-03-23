@@ -94,7 +94,7 @@ export const syncMentionLinks = async (sourceId, sourceType, content) => {
 
       const key = `${link.target_id}:${link.target_type}`;
       if (!currentTargets.has(key)) {
-        await deleteLink(sourceId, link.target_id, link.target_type);
+        await deleteLink(sourceId, link.target_id, link.target_type, 'mention');
       }
     }
   } catch (e) {
@@ -129,11 +129,27 @@ export const getBacklinks = async (targetId) => {
              p.type as source_type
       FROM links l
       JOIN plans p ON l.source_id = p.id
-      WHERE l.target_id = ? AND l.source_type IN ('goal','project','habit')
+      WHERE l.target_id = ? AND l.source_type IN ('goal','project','habit','plan')
+
+      UNION ALL
+
+      SELECT s.id, s.title, '' as content, NULL as date, s.created_at, NULL as updated_at,
+             'stage' as source_type
+      FROM links l
+      JOIN stages s ON l.source_id = s.id
+      WHERE l.target_id = ? AND l.source_type = 'stage'
+
+      UNION ALL
+
+      SELECT i.id, i.title, i.biography as content, i.date, i.created_at, NULL as updated_at,
+             'item' as source_type
+      FROM links l
+      JOIN items i ON l.source_id = i.id
+      WHERE l.target_id = ? AND l.source_type = 'item'
 
       ORDER BY date DESC, updated_at DESC
       `,
-      [targetId, targetId],
+      targetId, targetId, targetId, targetId,
     );
     return results;
   } catch (e) {

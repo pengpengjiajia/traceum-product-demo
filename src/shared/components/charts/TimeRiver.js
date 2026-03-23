@@ -22,7 +22,7 @@
  */
 
 import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated, LayoutAnimation } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Animated, LayoutAnimation } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { Ionicons } from '@expo/vector-icons';
@@ -436,37 +436,37 @@ const TimeRiver = React.memo(({
                 {!compact && todayStats && (
                     <View style={s.statsRow}>
                         {todayStats.focusDisplay ? (
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => onStatPress?.('focus')}
-                                activeOpacity={0.7}
+                               
                                 style={s.statItem}
                             >
-                                <Ionicons name="timer-outline" size={14} color="#007AFF" />
+                                <Ionicons name="timer-outline" size={14} color="#3C3C43" />
                                 <Text style={s.statVal}>{todayStats.focusDisplay}</Text>
                                 <Text style={s.statLabel}>专注</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         ) : null}
                         {todayStats.checkedCount > 0 ? (
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => onStatPress?.('action')}
-                                activeOpacity={0.7}
+                               
                                 style={s.statItem}
                             >
-                                <Ionicons name="checkmark-done" size={14} color="#22C55E" />
-                                <Text style={[s.statVal, { color: '#22C55E' }]}>{todayStats.checkedCount}</Text>
+                                <Ionicons name="checkmark-done" size={14} color="#3C3C43" />
+                                <Text style={s.statVal}>{todayStats.checkedCount}</Text>
                                 <Text style={s.statLabel}>行动</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         ) : null}
                         {todayStats.thoughtCount > 0 ? (
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => onStatPress?.('thought')}
-                                activeOpacity={0.7}
+                               
                                 style={s.statItem}
                             >
-                                <Ionicons name="bulb-outline" size={14} color="#F59E0B" />
-                                <Text style={[s.statVal, { color: '#F59E0B' }]}>{todayStats.thoughtCount}</Text>
+                                <Ionicons name="bulb-outline" size={14} color="#3C3C43" />
+                                <Text style={s.statVal}>{todayStats.thoughtCount}</Text>
                                 <Text style={s.statLabel}>想法</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         ) : null}
                     </View>
                 )}
@@ -479,7 +479,7 @@ const TimeRiver = React.memo(({
                         </Text>
                         <View style={s.zoomRow}>
                             {ZOOM_LEVELS.map(z => (
-                                <TouchableOpacity
+                                <Bounceable
                                     key={z}
                                     onPress={() => {
                                         Haptics.selectionAsync();
@@ -489,7 +489,7 @@ const TimeRiver = React.memo(({
                                     style={[s.zoomPill, z === days && s.zoomPillActive]}
                                 >
                                     <Text style={[s.zoomText, z === days && s.zoomTextActive]}>{z}天</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             ))}
                         </View>
                     </View>
@@ -682,9 +682,9 @@ const TimeRiver = React.memo(({
                             const monthNum = parseInt(dl.date.split('-')[1], 10);
                             const labelText = dayNum === 1 ? `${monthNum}月` : String(dayNum);
                             return (
-                                <TouchableOpacity key={dl.date} onPress={() => handleBarPress(dl.date)} activeOpacity={0.6} style={[s.labelTouch, { width: stepX }]}>
+                                <Bounceable key={dl.date} onPress={() => handleBarPress(dl.date)} style={[s.labelTouch, { width: stepX }]}>
                                     <Text style={[s.labelTxt, dl.isToday && s.labelToday]}>{labelText}</Text>
-                                </TouchableOpacity>
+                                </Bounceable>
                             );
                         })}
                     </View>
@@ -816,17 +816,17 @@ const s = StyleSheet.create({
     weekDatePill: {
         width: 28,
         height: 28,
-        borderRadius: 6, // 圆角方形药丸
+        borderRadius: 8, // 圆角方形药丸
         alignItems: 'center',
         justifyContent: 'center',
     },
     weekDatePillSelected: {
-        backgroundColor: '#007AFF',
-        shadowColor: '#007AFF',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 6,
-        elevation: 4,
+        backgroundColor: 'rgba(0,0,0,0.05)',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 3,
+        elevation: 1,
     },
     weekDatePillToday: {
         backgroundColor: 'rgba(0,122,255,0.08)',
@@ -834,11 +834,11 @@ const s = StyleSheet.create({
     weekDateTxt: {
         fontSize: 13,
         fontWeight: '500',
-        color: '#AEAEB2',
+        color: '#8E8E93',
     },
     weekDateTxtSelected: {
-        color: '#FFFFFF',
-        fontWeight: '600',
+        color: '#111111',
+        fontWeight: '700',
     },
     weekDateTxtToday: {
         color: '#007AFF',

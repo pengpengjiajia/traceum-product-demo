@@ -9,15 +9,14 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   ScrollView,
   Alert,
-  Image,
   StyleSheet,
   LayoutAnimation,
   Platform,
   UIManager,
 } from "react-native";
+import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -51,6 +50,7 @@ import GlassCard from "@shared/components/ui/GlassCard";
 import EditModeButton from "@shared/components/ui/EditModeButton";
 import { useItemLifecycle } from "../hooks/useItemLifecycle";
 import { useItemNotes } from "../hooks/useItemNotes";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 if (
   Platform.OS === "android" &&
@@ -300,13 +300,13 @@ export default function AddItemScreen({ route, navigation }) {
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "center", marginBottom: isBasicInfoExpanded ? 15 : 0,
       }}>
-        <TouchableOpacity onPress={toggleBasicInfo} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+        <Bounceable onPress={toggleBasicInfo} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
           <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>详细信息</Text>
-        </TouchableOpacity>
+        </Bounceable>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <TouchableOpacity onPress={toggleBasicInfo} style={{ padding: 4 }}>
+          <Bounceable onPress={toggleBasicInfo} style={{ padding: 4 }}>
             <Ionicons name={isBasicInfoExpanded ? "chevron-up" : "chevron-down"} size={18} color="#666" />
-          </TouchableOpacity>
+          </Bounceable>
         </View>
       </View>
 
@@ -388,7 +388,7 @@ export default function AddItemScreen({ route, navigation }) {
 
             {/* 添加自定义区块按钮 */}
             {isBasicInfoEditing && (
-              <TouchableOpacity
+              <Bounceable
                 style={{
                   flexDirection: "row", alignItems: "center",
                   paddingVertical: 12, justifyContent: "center",
@@ -434,7 +434,7 @@ export default function AddItemScreen({ route, navigation }) {
               >
                 <Ionicons name="add" size={18} color={COLORS.primary} />
                 <Text style={{ fontSize: 14, color: COLORS.primary, marginLeft: 4 }}>添加自定义区块</Text>
-              </TouchableOpacity>
+              </Bounceable>
             )}
           </View>
 
@@ -464,9 +464,9 @@ export default function AddItemScreen({ route, navigation }) {
             paddingHorizontal: 16, paddingVertical: 10,
             overflow: 'visible',
           }}>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 8 }}>
+            <Bounceable onPress={() => navigation.goBack()} style={{ padding: 8 }}>
               <Ionicons name="arrow-back" size={24} color="#1C1C1E" />
-            </TouchableOpacity>
+            </Bounceable>
             <Text style={{ fontSize: 17, fontWeight: '600', color: '#1C1C1E' }}>编辑实体</Text>
             <EditModeButton
                 isActive={isBasicInfoEditing}
@@ -476,7 +476,7 @@ export default function AddItemScreen({ route, navigation }) {
 
           {/* Main Card — 毛玻璃悬浮岛 */}
           <GlassCard style={{
-            borderRadius: 28,
+            borderRadius: 24,
             marginHorizontal: 16,
             marginBottom: 20,
           }}>
@@ -517,7 +517,7 @@ export default function AddItemScreen({ route, navigation }) {
 
             {/* 2. 图片 */}
             <View style={{ marginHorizontal: 35, marginBottom: 32 }}>
-              <TouchableOpacity
+              <Bounceable
                 style={{
                   width: "100%", aspectRatio: 1, borderRadius: 24,
                   backgroundColor: image ? undefined : "#F5F6F8", overflow: "hidden",
@@ -531,27 +531,27 @@ export default function AddItemScreen({ route, navigation }) {
                 onPress={() => handleAddImage()}
               >
                 {image ? (
-                  <Image source={{ uri: image }} style={{ width: "100%", height: "100%", resizeMode: "cover" }} />
+                  <Image source={image} style={{ width: "100%", height: "100%" }} contentFit="cover" />
                 ) : (
                   <View style={{ alignItems: "center" }}>
                     <Text style={{ fontSize: 32, color: COLORS.secondaryText, marginBottom: 8 }}>+</Text>
                     <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>上传照片</Text>
                   </View>
                 )}
-              </TouchableOpacity>
+              </Bounceable>
             </View>
 
             {/* 3. 实体状态 */}
             {status !== null ? renderStatusSection() : (
               isBasicInfoEditing && (
                 <View style={{ paddingHorizontal: 12, marginBottom: 6 }}>
-                  <TouchableOpacity
+                  <Bounceable
                     onPress={() => setStatus('正在使用')}
                     style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
                   >
                     <Ionicons name="add-circle-outline" size={18} color="#8E8E93" />
                     <Text style={{ fontSize: 14, color: '#8E8E93', marginLeft: 6, fontWeight: '500' }}>添加实体状态</Text>
-                  </TouchableOpacity>
+                  </Bounceable>
                 </View>
               )
             )}
@@ -574,9 +574,9 @@ export default function AddItemScreen({ route, navigation }) {
                   alignItems: "center", marginBottom: 15,
                 }}>
                   <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>实体小记</Text>
-                  <TouchableOpacity onPress={goToAddBio}>
+                  <Bounceable onPress={goToAddBio}>
                     <Ionicons name="add-circle-outline" size={24} color={COLORS.accent} />
-                  </TouchableOpacity>
+                  </Bounceable>
                 </View>
 
                 <HabitLogsSection
@@ -596,9 +596,9 @@ export default function AddItemScreen({ route, navigation }) {
 
             {/* 6. 删除按钮 — 仅编辑模式可见 */}
             {item && isBasicInfoEditing && (
-              <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+              <Bounceable style={styles.deleteButton} onPress={handleDelete}>
                 <Text style={styles.deleteButtonText}>删除实体</Text>
-              </TouchableOpacity>
+              </Bounceable>
             )}
           </View>
           </GlassCard>

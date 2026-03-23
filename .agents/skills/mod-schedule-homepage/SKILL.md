@@ -14,8 +14,8 @@ description: 涉及规划首页编排逻辑、视图路由、弹窗协作、或�
 ## 三层架构
 
 ```text
-┌─ ScheduleScreen.js (599行) ─ 编排层 ─────────────────────────┐
-│  7 种弹窗状态 + 5 个 hook + 壁纸 + route.params 处理          │
+┌─ ScheduleScreen.js (595行) ─ 编排层 ─────────────────────────┐
+│  7 种弹窗状态 + 8 个 hook + 壁纸 + route.params 处理          │
 │                                                               │
 │  ┌─ ScheduleView.js (280行) ─ 视图路由 ──────────────────┐   │
 │  │  viewMode='dasein' → DaseinView (当下页)              │   │
@@ -33,15 +33,18 @@ description: 涉及规划首页编排逻辑、视图路由、弹窗协作、或�
 └───────────────────────────────────────────────────────────────┘
 ```
 
-## 5 个 Hook 职责
+## 8 个 Hook 职责
 
 | Hook | 来源 | 职责 | 返回 |
 |------|------|------|------|
 | `useScheduleData` | `Schedule/hooks/` | plans/habitLogs/habitMoods 加载 + CRUD 操作 | `{ plans, habitLogs, habitMoods, onRefresh, loadPlans, loadHabitLogs, handleDeletePlan, handleCheckIn, handleSkipHabit, handleDelayHabit }` |
 | `usePlanCreator` | `Schedule/hooks/` | 创建行动/习惯的全部状态（13 个 useState）+ 3 个处理函数 | `{ isHabitCreateModalVisible, parentPlanId, createInitialTime, handleOpenHabitCreator, handleCreateAction, handleUpgradeHabit, ... }` |
+| `useDaseinData` | `Schedule/hooks/` | 当下页负责的数据加载（沐思/日记/能量流/行动想法） | 多种数据状态 |
+| `useActionDetail` | `Schedule/hooks/` | 行动详情弹窗的所有状态管理 + 操作(18K) | 弹窗状态 + CRUD 操作 |
+| `useOverlayGesture` | `Schedule/hooks/` | 图谱/设置下拉手势 + 节点点击导航 | 手势状态 + 动画值 |
+| `useEnergySwipe` | `Schedule/hooks/` | 能量弧左右滑动手势逻辑(12K) | 滑动状态 + 动画 |
 | `usePlanActions` | `shared/hooks/` | `handleCreateHabitSubmit` — 实际写入 DB | `{ handleCreateHabitSubmit }` |
 | `usePlanNavigation` | `shared/hooks/` | type-based 弹窗路由：goal→VisionDetail, project→ProjectDetail, habit→ActionDetail, stage→BioDetail | `{ handleOpenPlanDetail, handleOpenStageDetail, handleMentionClick }` |
-| `useThoughtInput` | `shared/hooks/` | 想法/日记输入状态（沉思页共用） | `{ inputText, diaryTitle, isAddModalVisible, handleSaveFromDetail, startEditing, ... }` |
 
 ## 弹窗路由表 (`handleOpenPlanDetail`)
 
@@ -99,24 +102,49 @@ ScheduleView 还负责：
 - **loadThoughts / loadGraphData** — 图谱数据延迟加载（`InteractionManager.runAfterInteractions`）
 - **navigation.focus 节流** — 3 秒节流重加载
 
-## 约束
-
-1. **编排层不渲染业务 UI** — ScheduleScreen 只放壁纸 + `<ScheduleView>` + `<ScheduleModals>`
-2. **弹窗跳转 100ms 延迟** — iOS Modal 层叠冲突防护，不可省略
-3. **一进一出** — `closeAllDetailModals()` 在打开创建弹窗前调用，确保同时只有一个弹窗
-4. **scheduleData 透传** — `ScheduleView` 和 `ScheduleModals` 共享同一个 `scheduleData` 对象
-5. **route.params 一次性消费** — 读取后立即 `setParams({ openPlan: undefined })` 清空
-
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
-| `Schedule/screens/ScheduleScreen.js` | 编排层（~599 行） |
+| `Schedule/screens/ScheduleScreen.js` | 编排层（~595 行） |
 | `Schedule/components/ScheduleView.js` | 视图路由 + 行动过滤 + Apple 同步 |
 | `Schedule/components/ScheduleModals.js` | 5 个 Modal 编排 |
+| `Schedule/components/DaseinView.js` | 当下页主视图 (~815 行) |
+| `Schedule/components/GraphOverlay.js` | 图谱覆盖层（useMemo 实时过滤） |
 | `Schedule/hooks/useScheduleData.js` | plans/logs/moods 数据 + CRUD |
+| `Schedule/hooks/useDaseinData.js` | 当下页数据加载 (~17K) |
+| `Schedule/hooks/useActionDetail.js` | 行动详情状态机 (~18K) |
+| `Schedule/hooks/useOverlayGesture.js` | 图谱/设置手势 + 节点导航 (~15K) |
+| `Schedule/hooks/useEnergySwipe.js` | 能量弧滑动手势 (~12K) |
 | `Schedule/hooks/usePlanCreator.js` | 创建行动状态机 |
 | `shared/hooks/usePlanNavigation.js` | 弹窗路由分发 |
 | `shared/hooks/usePlanActions.js` | 行动创建提交 |
 | `Schedule/utils/actionDateFilter.js` | 日期+频率过滤 |
 | `Schedule/utils/actionHelpers.js` | 行动展示增强 |
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **弹窗跳转延迟** | 弹窗间跳转必须先关闭 → `setTimeout(100ms)` → 再打开 | ← iOS Modal 层叠冲突 |
+| 🔴 P0 | **一进一出** | `closeAllDetailModals()` 在打开前调用，同时只有一个弹窗 | ← 多弹窗堆叠 crash |
+| 🟡 P1 | **编排层不渲染** | ScheduleScreen 只放壁纸 + `<ScheduleView>` + `<ScheduleModals>` | ← 编排层写业务 UI 导致耦合 |
+| 🟡 P1 | **scheduleData 透传** | ScheduleView 和 ScheduleModals 共享同一对象 | ← 数据不同步 |
+| 🟡 P1 | **route.params 一次性消费** | 读取后立即 `setParams({ openPlan: undefined })` 清空 | ← 返回页面时重复打开弹窗 |
+
+## 交叉引用
+
+| 场景 | 参照 Skill |
+|------|-----------|
+| 修改当下页行动列表/指针 | `mod-tidal-flow` |
+| 修改日历视图 | `mod-calendar-views` |
+| 修改目标/项目详情弹窗 | `mod-goal-system` |
+| 修改行动详情弹窗 | `mod-action-detail` |
+| 修改专注计时器 | `mod-focus-timer` |
+
+## 核查清单
+
+- [ ] 🔴 弹窗跳转有 `setTimeout(100ms)` 延迟？
+- [ ] 🔴 打开弹窗前调用了 `closeAllDetailModals()`？
+- [ ] 🟡 ScheduleScreen 没有直接渲染业务 UI？
+- [ ] 🟡 route.params 读取后清空？

@@ -216,7 +216,7 @@ const s = StyleSheet.create({
         height: '100%',
         borderRadius: SCREEN_WIDTH * 0.3,
         borderWidth: 8,
-        borderColor: '#F0F0F5',
+        borderColor: 'rgba(0,0,0,0.04)',
     },
     ringProgress: {
         position: 'absolute',
@@ -263,7 +263,7 @@ const s = StyleSheet.create({
         minHeight: 60,
         textAlignVertical: 'top',
         borderWidth: 1,
-        borderColor: '#E8E8ED',
+        borderColor: 'rgba(0,0,0,0.06)',
     },
     saveBtn: {
         marginTop: 16,

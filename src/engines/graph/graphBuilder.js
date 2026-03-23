@@ -11,54 +11,72 @@ import { db } from "@shared/database/core";
 
 export const getGraphData = async () => {
   try {
+    // 安全查询：尝试选 created_at，失败则回退不选
+    const safeSelect = async (sqlWithCa, sqlWithout) => {
+      try {
+        return await db.getAllAsync(sqlWithCa);
+      } catch (_) {
+        return (await db.getAllAsync(sqlWithout)).map(r => ({ ...r, created_at: null }));
+      }
+    };
 
-    // 1. Get All Items as Nodes (type='item')
-    const items = await db.getAllAsync("SELECT id, title, image FROM items");
-    const itemNodes = items.map((i) => ({ ...i, type: "item" }));
+    // 1. Items
+    const items = await safeSelect(
+      'SELECT id, title, image, created_at FROM items',
+      'SELECT id, title, image FROM items'
+    );
+    const itemNodes = items.map((i) => ({ ...i, id: String(i.id), type: "item" }));
 
-    // 2. Get All Thoughts as Nodes (Unified 'thought')
-    // 过滤掉无标题的 thought（避免 "无题" 幽灵节点）
-    const thoughts = await db.getAllAsync(
+    // 2. Thoughts（过滤无标题）
+    const thoughts = await safeSelect(
+      "SELECT id, title, created_at FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题'",
       "SELECT id, title FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题'"
     );
     const thoughtNodes = thoughts.map((t) => ({
       id: String(t.id),
       title: t.title,
       type: "thought",
+      created_at: t.created_at || null,
     }));
 
-    // 3. Get Plans (Habits, Goals, Projects)
-    const plans = await db.getAllAsync(
-      "SELECT id, title, type, parent_id, stage_id FROM plans",
+    // 3. Plans
+    const plans = await safeSelect(
+      'SELECT id, title, type, parent_id, stage_id, created_at FROM plans',
+      'SELECT id, title, type, parent_id, stage_id FROM plans'
     );
     const planNodes = plans.map((p) => ({
       id: String(p.id),
       title: p.title,
-      type: p.type, // 'habit', 'goal', 'project'
+      type: p.type,
       parent_id: String(p.parent_id),
       stage_id: p.stage_id ? String(p.stage_id) : null,
+      created_at: p.created_at || null,
     }));
 
-    // 4. Get Stages (阶段 - children of Goals)
-    const stages = await db.getAllAsync(
-      "SELECT id, title, plan_id FROM stages",
+    // 4. Stages
+    const stages = await safeSelect(
+      'SELECT id, title, plan_id, created_at FROM stages',
+      'SELECT id, title, plan_id FROM stages'
     );
     const stageNodes = stages.map((s) => ({
       id: String(s.id),
       title: s.title || "未命名阶段",
       type: "stage",
       parent_id: String(s.plan_id),
+      created_at: s.created_at || null,
     }));
 
-    // 5. Get Categories
-    const categories = await db.getAllAsync(
-      "SELECT id, title, parent_id FROM categories",
+    // 5. Categories
+    const categories = await safeSelect(
+      'SELECT id, title, parent_id, created_at FROM categories',
+      'SELECT id, title, parent_id FROM categories'
     );
     const categoryNodes = categories.map((c) => ({
       id: String(c.id),
       title: c.title,
       type: "category",
       parent_id: c.parent_id ? String(c.parent_id) : null,
+      created_at: c.created_at || null,
     }));
 
     const allNodes = [
@@ -181,6 +199,37 @@ export const getGraphData = async () => {
 };
 
 /**
+ * 获取图谱数据的时间跨度（最早/最晚 created_at）
+ * 逐表查询，跳过缺少 created_at 列的表
+ */
+export const getGraphTimeRange = async () => {
+  try {
+    const queries = [
+      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题' AND created_at IS NOT NULL",
+      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM items WHERE created_at IS NOT NULL",
+      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM plans WHERE created_at IS NOT NULL",
+      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM stages WHERE created_at IS NOT NULL",
+      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM categories WHERE created_at IS NOT NULL",
+    ];
+    let minTime = Infinity, maxTime = -Infinity;
+    for (const sql of queries) {
+      try {
+        const r = await db.getFirstAsync(sql);
+        if (r?.mn != null && r.mn < minTime) minTime = r.mn;
+        if (r?.mx != null && r.mx > maxTime) maxTime = r.mx;
+      } catch (_) { /* table may lack created_at — skip */ }
+    }
+    if (minTime === Infinity) minTime = Date.now() - 365 * 24 * 60 * 60 * 1000;
+    if (maxTime === -Infinity) maxTime = Date.now();
+    return { minTime, maxTime };
+  } catch (e) {
+    console.error('getGraphTimeRange failed:', e);
+    return { minTime: Date.now() - 365 * 24 * 60 * 60 * 1000, maxTime: Date.now() };
+  }
+};
+
+
+/**
  * 获取单个节点及其所有关联的节点（递归展开整个连接网络）
  * 包含：links表、计划层级（Goal→Stage→Project→Action）、习惯-实体关联
  * @param {string} nodeId - 中心节点ID
@@ -294,81 +343,56 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
       }
     }
 
-    // ===== 3. 获取所有节点的详细信息 =====
+    // ===== 3. 批量获取所有节点的详细信息（BUG #5 fix: 避免 N+1 查询）=====
+    const nodeIds = [...visitedNodeIds];
+    if (nodeIds.length === 0) return { nodes: [], links: [] };
+
+    const placeholders = nodeIds.map(() => '?').join(',');
     const nodes = [];
-    for (const nid of visitedNodeIds) {
-      // 尝试 thoughts 表
-      let node = await db.getFirstAsync(
-        "SELECT id, title FROM thoughts WHERE id = ?",
-        nid,
-      );
-      if (node) {
-        nodes.push({
-          id: String(node.id),
-          title: node.title || "无题",
-          type: "thought",
-          isCenter: nid === String(nodeId),
-        });
-        continue;
-      }
+    const foundIds = new Set();
 
-      // 尝试 items 表
-      node = await db.getFirstAsync(
-        "SELECT id, title FROM items WHERE id = ?",
-        nid,
-      );
-      if (node) {
-        nodes.push({
-          id: String(node.id),
-          title: node.title,
-          type: "item",
-          isCenter: nid === String(nodeId),
-        });
-        continue;
-      }
+    // 批量查询每张表
+    const [thoughtRows, itemRows, planRows, stageRows, categoryRows] = await Promise.all([
+      db.getAllAsync(`SELECT id, title FROM thoughts WHERE id IN (${placeholders})`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM items WHERE id IN (${placeholders})`, nodeIds),
+      db.getAllAsync(`SELECT id, title, type FROM plans WHERE id IN (${placeholders})`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM stages WHERE id IN (${placeholders})`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM categories WHERE id IN (${placeholders})`, nodeIds),
+    ]);
 
-      // 尝试 plans 表
-      node = await db.getFirstAsync(
-        "SELECT id, title, type FROM plans WHERE id = ?",
-        nid,
-      );
-      if (node) {
-        nodes.push({
-          id: String(node.id),
-          title: node.title,
-          type: node.type,
-          isCenter: nid === String(nodeId),
-        });
-        continue;
+    for (const row of thoughtRows) {
+      const nid = String(row.id);
+      if (!foundIds.has(nid)) {
+        foundIds.add(nid);
+        nodes.push({ id: nid, title: row.title || '无题', type: 'thought', isCenter: nid === String(nodeId) });
       }
-
-      // 尝试 stages 表
-      node = await db.getFirstAsync(
-        "SELECT id, title FROM stages WHERE id = ?",
-        nid,
-      );
-      if (node) {
-        nodes.push({
-          id: String(node.id),
-          title: node.title || "未命名阶段",
-          type: "stage",
-          isCenter: nid === String(nodeId),
-        });
-        continue;
+    }
+    for (const row of itemRows) {
+      const nid = String(row.id);
+      if (!foundIds.has(nid)) {
+        foundIds.add(nid);
+        nodes.push({ id: nid, title: row.title, type: 'item', isCenter: nid === String(nodeId) });
       }
-
-      // 尝试 categories 表
-      node = await db.getFirstAsync(
-        "SELECT id, title FROM categories WHERE id = ?",
-        nid,
-      );
-      if (node) {
-        nodes.push({
-          id: String(node.id),
-          title: node.title,
-          type: "category",
-          isCenter: nid === String(nodeId),
-        });
+    }
+    for (const row of planRows) {
+      const nid = String(row.id);
+      if (!foundIds.has(nid)) {
+        foundIds.add(nid);
+        nodes.push({ id: nid, title: row.title, type: row.type, isCenter: nid === String(nodeId) });
+      }
+    }
+    for (const row of stageRows) {
+      const nid = String(row.id);
+      if (!foundIds.has(nid)) {
+        foundIds.add(nid);
+        nodes.push({ id: nid, title: row.title || '未命名阶段', type: 'stage', isCenter: nid === String(nodeId) });
+      }
+    }
+    for (const row of categoryRows) {
+      const nid = String(row.id);
+      if (!foundIds.has(nid)) {
+        foundIds.add(nid);
+        nodes.push({ id: nid, title: row.title, type: 'category', isCenter: nid === String(nodeId) });
       }
     }
 

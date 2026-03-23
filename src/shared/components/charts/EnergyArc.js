@@ -16,7 +16,8 @@
  */
 
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
+import Bounceable from '@shared/components/ui/Bounceable';
 import Svg, {
     Path, Defs, LinearGradient as SvgLinearGradient, Stop,
     Circle, Line, Text as SvgText, ClipPath, Rect,
@@ -474,16 +475,16 @@ const EnergyArc = React.memo(({
                     {dateWindow.map((dl, i) => {
                         if (!visibleIdx.has(i)) return <View key={dl.date} style={{ width: stepX }} />;
                         return (
-                            <TouchableOpacity
+                            <Bounceable
                                 key={dl.date}
                                 onPress={() => onDayPress?.(dl.date)}
-                                activeOpacity={0.6}
+                               
                                 style={[s.labelTouch, { width: stepX }]}
                             >
                                 <Text style={[s.labelTxt, dl.isToday && { color, fontWeight: '700' }]}>
                                     {dl.isToday ? '今' : dl.day}
                                 </Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         );
                     })}
                 </View>

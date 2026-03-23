@@ -13,7 +13,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-    View, Text, TouchableOpacity, StyleSheet,
+    View, Text, StyleSheet,
     Alert, StatusBar, ScrollView, Animated, ActivityIndicator,
 } from 'react-native';
 import Svg, { Path, Polygon, Text as SvgText } from 'react-native-svg';
@@ -23,6 +23,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import useWhiteboardRadialMenu from '../hooks/useWhiteboardRadialMenu';
 import { GridLines, LinkEndpoint, RadialMenu } from './WhiteboardSubComponents';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import {
     getBoardChildren, updateBoardPosition, insertThought,
     getBoardLinks, createLink, deleteLink,
@@ -36,7 +37,7 @@ import {
     ensureSubcategoryGroups, moveItemToCategory,
     getCategoryIdByBoardId,
     getBoardPlans, updatePlanBoardPosition, removePlanFromBoard,
-    getGoalIdByBoardId, getGoalBoardProjects, getGoalBoardHabits,
+    getGoalIdByBoardId, getGoalBoardGoal, getGoalBoardProjects, getGoalBoardHabits,
     ensureGoalBoardLayout, ensureStageGroups, getGoalBoardAutoLinks,
 } from '@shared/database';
 import useWhiteboardLinks from '../hooks/useWhiteboardLinks';
@@ -109,6 +110,7 @@ function useBoardType(board, paramCategoryId, paramGoalId) {
 // ═══════════════════════════════════════════
 export default function WhiteboardScreen({ navigation, route }) {
     const insets = useSafeAreaInsets();
+    const ac = useAdaptiveColors('thoughts');
     const board = route.params?.board;
     const paramCategoryId = route.params?.categoryId;
     const paramGoalId = route.params?.goalId;
@@ -136,6 +138,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     const cardHeightMap = useRef({});
     const tempLineRef = useRef(null);
     const lastScrollOffset = useRef({ x: 0, y: 0 });
+    const userHasScrolled = useRef(false);
 
     // ═══════════════════════════════════════
     // Data Loading (per board type)
@@ -188,12 +191,20 @@ export default function WhiteboardScreen({ navigation, route }) {
     const loadPlanCards = useCallback(async () => {
         if (!board?.id) return;
         if (boardType === 'goal' && goalId) {
-            // Goal board: load projects + habits from goal hierarchy
-            const [projects, habits] = await Promise.all([
+            // Goal board: load goal itself + projects + habits
+            const [goalData, projects, habits] = await Promise.all([
+                getGoalBoardGoal(goalId),
                 getGoalBoardProjects(goalId),
                 getGoalBoardHabits(goalId),
             ]);
-            const allPlans = [...projects, ...habits];
+            const allPlans = [];
+            if (goalData) {
+                // 目标卡片默认放在白板中上位置
+                if (goalData.board_x == null) goalData.board_x = 1100;
+                if (goalData.board_y == null) goalData.board_y = 800;
+                allPlans.push(goalData);
+            }
+            allPlans.push(...projects, ...habits);
             setPlanCards(allPlans);
             allPlans.forEach(p => {
                 if (p.board_x != null && p.board_y != null) {
@@ -328,25 +339,26 @@ export default function WhiteboardScreen({ navigation, route }) {
             setCanvasReady(true);
 
             // 多次重试 scrollTo — iOS ScrollView 缩放模式下首次 scrollTo 容易被吞掉
+            userHasScrolled.current = false;
             const retryScroll = () => {
-                if (cancelled) return;
+                if (cancelled || userHasScrolled.current) return;
                 const off = initialOffsetRef.current;
                 scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false });
             };
-            // 梯度重试: 50 / 150 / 300 / 500 / 800ms
-            [50, 150, 300, 500, 800].forEach(ms => setTimeout(retryScroll, ms));
+            // 梯度重试: 0 / 50 / 150 / 300 / 500ms
+            [0, 50, 150, 300, 500].forEach(ms => setTimeout(retryScroll, ms));
 
-            // 视口健康检查 — 1200ms 后检测实际位置，偏差 >100px 则强制修复
+            // 视口健康检查 — 2500ms 后检测实际位置，偏差 >100px 则强制修复
             setTimeout(() => {
-                if (cancelled) return;
+                if (cancelled || userHasScrolled.current) return;
                 const off = initialOffsetRef.current;
+                const z = zoomScaleRef.current || 1;
                 const cur = lastScrollOffset.current;
-                const drift = Math.abs(cur.x - off.x) + Math.abs(cur.y - off.y);
+                const drift = Math.abs(cur.x - off.x * z) + Math.abs(cur.y - off.y * z);
                 if (drift > 100) {
-                    console.warn(`[Whiteboard] viewport drift detected: target(${off.x},${off.y}) actual(${cur.x},${cur.y}) — force fixing`);
-                    scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: true });
+                    scrollRef.current?.scrollTo({ x: off.x * z, y: off.y * z, animated: true });
                 }
-            }, 1200);
+            }, 2500);
         })();
 
         return () => { cancelled = true; };
@@ -466,10 +478,30 @@ export default function WhiteboardScreen({ navigation, route }) {
         setLinksVersion(v => v + 1);
     }, []);
 
+    // 短按：打开想法模板（BioDetail 编辑器）
     const handlePlanPress = useCallback((item, planType) => {
-        if (planType === 'goal' || planType === 'project' || planType === 'habit') {
-            navigation.navigate('Schedule');
-        }
+        navigation.navigate('BioDetail', {
+            bioItem: {
+                id: item.id,
+                title: item.title,
+                content: item.content || '',
+                date: item.start_date || item.created_at,
+                type: 'bio',
+            },
+            onSave: async (savedItem) => {
+                await updateThought(savedItem.id, savedItem.title, savedItem.content,
+                    savedItem.date, savedItem.images, undefined, savedItem.color || null);
+                await syncMentionLinks(savedItem.id, planType, savedItem.content || '');
+                loadAll();
+            },
+            onDelete: () => loadAll(),
+        });
+    }, [navigation, loadAll]);
+
+    // 长按 (250ms)：打开对应的详情弹窗
+    const handlePlanLongPress = useCallback(async (item, planType) => {
+        // 关闭白板回到规划页，再打开对应详情
+        navigation.navigate('Main', { screen: 'Schedule' });
     }, [navigation]);
 
     // ═══════════════════════════════════════
@@ -714,8 +746,9 @@ export default function WhiteboardScreen({ navigation, route }) {
     }, [loadNotes]);
 
     const handleCanvasLayout = useCallback(() => {
-        // 每次布局都尝试定位，前5次强制执行
-        if (scrollRetryCount.current > 5) return;
+        // 用户已开始手动滑动则不再自动定位
+        if (userHasScrolled.current) return;
+        if (scrollRetryCount.current > 3) return;
         scrollRetryCount.current++;
         const off = initialOffsetRef.current;
         scrollRef.current?.scrollTo({ x: off.x, y: off.y, animated: false });
@@ -738,21 +771,21 @@ export default function WhiteboardScreen({ navigation, route }) {
     // RENDER
     // ═══════════════════════════════════════
     return (
-        <View style={[styles.root, { paddingTop: insets.top }]}>
-            <LinearGradient colors={['#F2F2F7', '#EEEEF3', '#F2F2F7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <View style={[styles.root, { paddingTop: insets.top, backgroundColor: ac.pageBg }]}>
+            <LinearGradient colors={[ac.pageBg, ac.cardBg, ac.pageBg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <StatusBar barStyle="dark-content" />
 
             {/* Toolbar */}
             <View style={styles.toolbar}>
                 <Bounceable onPress={() => navigation.goBack()} contentStyle={styles.btn}>
-                    <Ionicons name="chevron-back" size={22} color="#1C1C1E" />
+                    <Ionicons name="chevron-back" size={22} color={ac.text1} />
                 </Bounceable>
-                <View style={styles.pill}>
+                <View style={[styles.pill]}>
                     <Ionicons name={boardIcon} size={14} color="#6366F1" style={{ marginRight: 4 }} />
-                    <Text style={styles.pillTxt} numberOfLines={1}>{board?.title || boardLabel}</Text>
+                    <Text style={[styles.pillTxt, { color: ac.text1 }]} numberOfLines={1}>{board?.title || boardLabel}</Text>
                 </View>
                 <View style={styles.toolbarActions}>
-                    <EditModeButton isActive={editMode} onToggle={toggleEditMode} accentColor="#6366F1" inactiveColor="#1C1C1E" />
+                    <EditModeButton isActive={editMode} onToggle={toggleEditMode} accentColor="#6366F1" inactiveColor={ac.text1} />
                     {editMode && selectedCards.size >= 2 && (
                         <Bounceable onPress={handleCreateGroup} contentStyle={[styles.btn, { backgroundColor: '#6366F1' }]}>
                             <Ionicons name="albums-outline" size={17} color="#FFF" />
@@ -783,6 +816,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                 scrollEventThrottle={32}
                 showsHorizontalScrollIndicator={false}
                 showsVerticalScrollIndicator={false}
+                onScrollBeginDrag={() => { userHasScrolled.current = true; }}
                 onScroll={(e) => {
                     zoomScaleRef.current = e.nativeEvent.zoomScale || 1;
                     lastScrollOffset.current = {
@@ -819,7 +853,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                     {/* Link endpoints (edit mode) */}
                     {editMode && computedLinks.map(cl => (
                         <React.Fragment key={`ep-${cl.source_id}-${cl.target_id}`}>
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => handleEditLabel(cl)}
                                 style={{
                                     position: 'absolute', left: cl.midX - 16, top: cl.midY - 16,
@@ -829,7 +863,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                                 }}
                             >
                                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(99,102,241,0.5)' }} />
-                            </TouchableOpacity>
+                            </Bounceable>
                             <LinkEndpoint x={cl.pts.x1} y={cl.pts.y1} link={cl} end="source"
                                 cardPosMap={cardPosMap} cardHeightMap={cardHeightMap}
                                 setScrollEnabled={setScrollEnabled} setTempLine={setTempLine}
@@ -893,7 +927,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                                 initialX={pc.board_x ?? 1200} initialY={pc.board_y ?? 1200}
                                 editMode={editMode} selected={selectedCards.has(`plan_${pc.id}`)}
                                 onDragEnd={handlePlanDragEnd} onDragMove={handlePlanDragMove}
-                                onPress={handlePlanPress} onSelect={handleSelect}
+                                onPress={handlePlanPress} onLongPress={handlePlanLongPress} onSelect={handleSelect}
                                 setScrollEnabled={setScrollEnabled}
                                 onPortDragStart={handlePortDragStart} onPortDragMove={handlePortDragMove} onPortDragEnd={handlePortDragEnd}
                                 onHeightChange={handleCardHeight} zoomScaleRef={zoomScaleRef}
@@ -918,11 +952,39 @@ export default function WhiteboardScreen({ navigation, route }) {
             )}
             </View>
 
-            <View style={styles.footer}>
-                <Text style={styles.footerTxt}>
-                    {totalCards} 卡片 · {links.length} 关联{notes.length > 0 ? ` · ${notes.length} 便签` : ''}{groups.length > 0 ? ` · ${groups.length} 分组` : ''}
-                </Text>
-            </View>
+            {/* ── 定位按钮：自动滚动到内容中心 ── */}
+            {totalCards > 0 && (
+                <Bounceable
+                    onPress={() => {
+                        const allPos = Object.values(cardPosMap.current);
+                        if (allPos.length === 0 || !scrollRef.current) return;
+                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                        for (const p of allPos) {
+                            if (p.x < minX) minX = p.x;
+                            if (p.y < minY) minY = p.y;
+                            if (p.x + CARD_W > maxX) maxX = p.x + CARD_W;
+                            if (p.y + CARD_H > maxY) maxY = p.y + CARD_H;
+                        }
+                        for (const g of groups) {
+                            if (g.x < minX) minX = g.x;
+                            if (g.y < minY) minY = g.y;
+                            if (g.x + (g.width || 0) > maxX) maxX = g.x + (g.width || 0);
+                            if (g.y + (g.height || 0) > maxY) maxY = g.y + (g.height || 0);
+                        }
+                        // iOS zoomable ScrollView: scrollTo 坐标 = 内容坐标 × zoomScale
+                        const zoom = zoomScaleRef.current || 1;
+                        const targetX = Math.max(0, (minX - 40) * zoom);
+                        const targetY = Math.max(0, (minY - 40) * zoom);
+                        scrollRef.current.scrollTo({ x: targetX, y: targetY, animated: true });
+                    }}
+                    style={styles.locateBtn}
+                    contentStyle={styles.locateBtnInner}
+                    haptic
+                >
+                    <Ionicons name="locate-outline" size={18} color={ac.text1} />
+                </Bounceable>
+            )}
+
 
             <ImportCardModal
                 visible={importVisible}
@@ -946,22 +1008,28 @@ export default function WhiteboardScreen({ navigation, route }) {
 
 
 const styles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: '#F2F2F7' },
+    root: { flex: 1 },
     toolbar: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         paddingHorizontal: 12, paddingVertical: 8, zIndex: 100, overflow: 'visible',
     },
     btn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     pill: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-    pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, color: '#1C1C1E', flexShrink: 1 },
+    pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, flexShrink: 1 },
     canvas: { width: CANVAS_SIZE, height: CANVAS_SIZE },
     editHint: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, backgroundColor: 'rgba(99,102,241,0.08)' },
     editHintTxt: { fontSize: 12, color: '#4F46E5', fontWeight: '500' },
-    footer: { position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' },
-    footerTxt: {
-        fontSize: 12, color: 'rgba(0,0,0,0.3)',
-        backgroundColor: 'rgba(255,255,255,0.7)',
-        paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden',
+    locateBtn: {
+        position: 'absolute', bottom: 44, right: 20, zIndex: 50,
+        borderRadius: 20,
+        shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12, shadowRadius: 12, elevation: 6,
+    },
+    locateBtnInner: {
+        width: 40, height: 40, borderRadius: 20,
+        backgroundColor: 'rgba(255,255,255,0.92)',
+        alignItems: 'center', justifyContent: 'center',
+        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.6)',
     },
     flex1: { flex: 1 },
     canvasContainer: { width: CANVAS_SIZE, height: CANVAS_SIZE },

@@ -54,6 +54,10 @@ export default function useActionDetail({
     const [tempEndHour, setTempEndHour] = useState('10');
     const [tempEndMinute, setTempEndMinute] = useState('00');
 
+    // 四象限开关：时间定时 / 频率重复
+    const [timeEnabled, setTimeEnabled] = useState(false);
+    const [freqEnabled, setFreqEnabled] = useState(false);
+
     // Create Mode
     const [createParent, setCreateParent] = useState(null);
     const [createLinkedItems, setCreateLinkedItems] = useState([]);
@@ -106,12 +110,15 @@ export default function useActionDetail({
             setCreateEndDate(new Date().toISOString().split('T')[0]);
             setCreateNote('');
             setIsEditingTitle(true);
-            setIsEditingFreq(true);
+            setIsEditingFreq(false);
             setLocalHabit({ title: '新建行动', color_type: parentPlan?.color_type || 'pure' });
             setFullLogs([]);
             setContent('');
             setImages([]);
             setLocationText('');
+            // 创建模式：默认关闭时间和频率（纯待办）
+            setTimeEnabled(!!initialTime);
+            setFreqEnabled(false);
             if (initialTime) {
                 const [h, m] = initialTime.split(':');
                 setTempStartHour(h || '09');
@@ -141,6 +148,9 @@ export default function useActionDetail({
                 }
                 setContent(habit.content || '');
                 setLocationText(habit.location || '');
+                // 编辑模式：根据已有数据自动判断开关状态
+                setTimeEnabled(!!habit.start_time);
+                setFreqEnabled(habit.frequency_type && habit.frequency_type !== 'none');
                 try {
                     setImages(habit.images ? JSON.parse(habit.images) : []);
                 } catch (e) { setImages([]); }
@@ -280,17 +290,20 @@ export default function useActionDetail({
     const handleCreateHabit = useCallback(async () => {
         if (!titleInput.trim()) return Alert.alert('提示', '请输入行动标题');
         if (onCreate) {
-            const startTime = `${tempStartHour}:${tempStartMinute}`;
-            const endTime = `${tempEndHour}:${tempEndMinute}`;
+            // 根据开关状态决定传递的值
+            const startTime = timeEnabled ? `${tempStartHour}:${tempStartMinute}` : null;
+            const endTime = timeEnabled ? `${tempEndHour}:${tempEndMinute}` : null;
+            const finalFreqType = freqEnabled ? tempFreqType : 'none';
+            const finalFreqValue = freqEnabled ? tempFreqValue : '';
             await onCreate(
                 titleInput.trim(), createParent?.id || null,
                 createStartDate, createEndDate, createNote, createColorType,
-                tempUnit, tempFreqType, tempFreqValue,
+                tempUnit, finalFreqType, finalFreqValue,
                 createLinkedItems, startTime, endTime,
             );
         }
         onClose();
-    }, [titleInput, tempStartHour, tempStartMinute, tempEndHour, tempEndMinute, createParent, createStartDate, createEndDate, createNote, createColorType, tempUnit, tempFreqType, tempFreqValue, createLinkedItems, onCreate, onClose]);
+    }, [titleInput, tempStartHour, tempStartMinute, tempEndHour, tempEndMinute, createParent, createStartDate, createEndDate, createNote, createColorType, tempUnit, tempFreqType, tempFreqValue, createLinkedItems, onCreate, onClose, timeEnabled, freqEnabled]);
 
     const executeCheckIn = useCallback(async (val, unit) => {
         const today = new Date().toISOString().split('T')[0];
@@ -399,6 +412,8 @@ export default function useActionDetail({
         showAddSection, setShowAddSection,
         localHabit, setLocalHabit,
         localParent, setLocalParent,
+        timeEnabled, setTimeEnabled,
+        freqEnabled, setFreqEnabled,
 
         // Computed
         logs, displayParent, soul, themeColor, streak, isCheckedToday,

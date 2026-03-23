@@ -1,9 +1,11 @@
 import React, { useEffect, useCallback } from "react";
 import {
-  View, Text, TextInput, StyleSheet, TouchableOpacity,
-  Image, ScrollView, Alert, Dimensions, Keyboard,
+  View, Text, TextInput, StyleSheet,
+  ScrollView, Alert, Dimensions, Keyboard,
   KeyboardAvoidingView, Platform, Modal, InputAccessoryView,
 } from "react-native";
+import Bounceable from "@shared/components/ui/Bounceable";
+import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -11,8 +13,8 @@ import Markdown from "react-native-markdown-display";
 import AutocompleteInput, { TYPE_CONFIG } from "@shared/components/ui/AutocompleteInput";
 import LiveMarkdownEditor from "@shared/components/ui/LiveMarkdownEditor";
 import MarkdownToolbar from "@shared/components/ui/MarkdownToolbar";
-import { SOUL_COLORS, CUSTOM_PALETTE_OPTIONS, getSoulAttribute } from "@shared/theme/constants";
-import { addColorLabel, deleteColorLabel } from "@shared/database";
+import { getSoulAttribute } from "@shared/theme/constants";
+import ColorLabelPicker from "@shared/components/shared/ColorLabelPicker";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import GraphView from "@shared/components/charts/GraphView";
 import styles, { COLORS, markdownStyles } from "./BioDetailScreen.styles";
@@ -33,9 +35,6 @@ export default function BioDetailScreen({ route, navigation }) {
     plantedPlans, showPlantMenu, setShowPlantMenu,
     thoughtColor, setThoughtColor,
     showColorPicker, setShowColorPicker,
-    customColorInput, setCustomColorInput,
-    customLabelInput, setCustomLabelInput,
-    userLabels, showAddSection, setShowAddSection,
     mentionState, setMentionState,
     keyboardVisible, setKeyboardVisible,
     contentSelection, setContentSelection,
@@ -57,7 +56,6 @@ export default function BioDetailScreen({ route, navigation }) {
     handleChangeDate, handleJumpToEntity,
     handleCreateNewThought, handleCreateNewEntity,
     handleSelectSuggestion, handleOpenMiniGraph,
-    loadUserLabels,
   } = useBioEditor({
     bioItem, onSave, onDelete, linkedEntity,
     defaultTitle, defaultContent, navigation,
@@ -110,7 +108,7 @@ export default function BioDetailScreen({ route, navigation }) {
 
           {/* 颜色标签 — 仅在已设置时显示 */}
           {thoughtColor ? (
-            <TouchableOpacity
+            <Bounceable
               onPress={() => setShowColorPicker(true)}
               style={styles.colorLabelRow}
             >
@@ -126,7 +124,7 @@ export default function BioDetailScreen({ route, navigation }) {
                   </View>
                 );
               })()}
-            </TouchableOpacity>
+            </Bounceable>
           ) : null}
 
           {/* ===== Unified Editor ===== */}
@@ -146,8 +144,8 @@ export default function BioDetailScreen({ route, navigation }) {
                 autoFocus={true}
               />
             ) : (
-              <TouchableOpacity
-                activeOpacity={0.7}
+              <Bounceable
+               
                 onPress={() => setIsEditMode(true)}
                 style={styles.minHeight120}
               >
@@ -158,29 +156,29 @@ export default function BioDetailScreen({ route, navigation }) {
                       const src = node.attributes?.src;
                       if (!src) return null;
                       return (
-                        <TouchableOpacity
+                        <Bounceable
                           key={node.key}
                           onPress={() => setPreviewImage(src)}
-                          activeOpacity={0.85}
+                         
                         >
                           <Image
-                            source={{ uri: src }}
+                            source={src}
                             style={{
                               width: width - 40,
                               height: 220,
                               borderRadius: 12,
                               marginVertical: 8,
                             }}
-                            resizeMode="cover"
+                            contentFit="cover"
                           />
-                        </TouchableOpacity>
+                        </Bounceable>
                       );
                     },
                   }}
                 >
                   {(content || '').replace(/@([^\s@]+)/g, '[@$1](#mention)')}
                 </Markdown>
-              </TouchableOpacity>
+              </Bounceable>
             )}
           </View>
 
@@ -207,8 +205,8 @@ export default function BioDetailScreen({ route, navigation }) {
                     )}
                   </View>
                   {/* 卡片内容 - 点击查看详情 */}
-                  <TouchableOpacity
-                    activeOpacity={0.7}
+                  <Bounceable
+                   
                     onPress={() => setSelectedIterationLog(log)}
                     style={styles.iterationContent}
                   >
@@ -238,13 +236,14 @@ export default function BioDetailScreen({ route, navigation }) {
                         {log.images.map((uri, imgIdx) => (
                           <Image
                             key={imgIdx}
-                            source={{ uri }}
+                            source={uri}
                             style={styles.iterationThumb}
+                            contentFit="cover"
                           />
                         ))}
                       </ScrollView>
                     )}
-                  </TouchableOpacity>
+                  </Bounceable>
                 </View>
               ))}
             </View>
@@ -274,7 +273,7 @@ export default function BioDetailScreen({ route, navigation }) {
                 被以下想法提及 ({backlinks.length})
               </Text>
               {backlinks.map((link) => (
-                <TouchableOpacity
+                <Bounceable
                   key={link.id}
                   style={styles.backlinkItem}
                   onPress={() =>
@@ -296,7 +295,7 @@ export default function BioDetailScreen({ route, navigation }) {
                     </Text>
                     <Text style={styles.backlinkDate}>{link.date}</Text>
                   </View>
-                </TouchableOpacity>
+                </Bounceable>
               ))}
             </View>
           )}
@@ -334,7 +333,7 @@ export default function BioDetailScreen({ route, navigation }) {
                           </Text>
                         </View>
                         {items.map((item) => (
-                          <TouchableOpacity
+                          <Bounceable
                             key={item.id}
                             style={styles.suggestionItem}
                             onPress={() => handleSelectSuggestion(item)}
@@ -342,7 +341,7 @@ export default function BioDetailScreen({ route, navigation }) {
                             <Text style={styles.suggestionText}>
                               {item.title}
                             </Text>
-                          </TouchableOpacity>
+                          </Bounceable>
                         ))}
                       </View>
                     );
@@ -365,7 +364,7 @@ export default function BioDetailScreen({ route, navigation }) {
               {toolbarContent.type === "create" ? (
                 <View style={styles.toolbarCreateRow}>
                   {/* 新建想法按钮 */}
-                  <TouchableOpacity
+                  <Bounceable
                     style={[
                       styles.keyboardToolbarBtn,
                       { flex: 1, marginRight: 8 },
@@ -379,9 +378,9 @@ export default function BioDetailScreen({ route, navigation }) {
                     >
                       新建想法: "{toolbarContent.query}"
                     </Text>
-                  </TouchableOpacity>
+                  </Bounceable>
                   {/* 新建实体按钮 */}
-                  <TouchableOpacity
+                  <Bounceable
                     style={[styles.keyboardToolbarBtn, { flex: 1 }]}
                     onPress={handleCreateNewEntity}
                   >
@@ -392,10 +391,10 @@ export default function BioDetailScreen({ route, navigation }) {
                     >
                       新建实体: "{toolbarContent.query}"
                     </Text>
-                  </TouchableOpacity>
+                  </Bounceable>
                 </View>
               ) : toolbarContent.type === "jump" ? (
-                <TouchableOpacity
+                <Bounceable
                   style={styles.keyboardToolbarBtn}
                   onPress={() => handleJumpToEntity(toolbarContent.query)}
                 >
@@ -409,7 +408,7 @@ export default function BioDetailScreen({ route, navigation }) {
                   >
                     跳转到: "{toolbarContent.query}"
                   </Text>
-                </TouchableOpacity>
+                </Bounceable>
               ) : null}
             </View>
           )}
@@ -453,38 +452,38 @@ export default function BioDetailScreen({ route, navigation }) {
           contentContainerStyle={styles.floatingBarContent}
           keyboardShouldPersistTaps="always"
         >
-          <TouchableOpacity onPress={handleChangeDate} style={styles.fbBtn}>
+          <Bounceable onPress={handleChangeDate} style={styles.fbBtn}>
             <Ionicons name="calendar-outline" size={24} color="#1C1C1E" />
-          </TouchableOpacity>
+          </Bounceable>
 
           {bioItem?.id && (
-            <TouchableOpacity onPress={handleIterate} style={styles.fbBtn}>
+            <Bounceable onPress={handleIterate} style={styles.fbBtn}>
               <Ionicons name="layers-outline" size={24} color="#1C1C1E" />
-            </TouchableOpacity>
+            </Bounceable>
           )}
 
           {bioItem?.id && (
-            <TouchableOpacity onPress={() => setShowPlantMenu(true)} style={styles.fbBtn}>
+            <Bounceable onPress={() => setShowPlantMenu(true)} style={styles.fbBtn}>
               <Ionicons name="leaf-outline" size={24} color="#1C1C1E" />
-            </TouchableOpacity>
+            </Bounceable>
           )}
 
-          <TouchableOpacity onPress={() => setShowColorPicker(true)} style={styles.fbBtn}>
+          <Bounceable onPress={() => setShowColorPicker(true)} style={styles.fbBtn}>
             {thoughtColor ? (
               <View style={[styles.fbDot, { backgroundColor: getSoulAttribute(thoughtColor).color }]} />
             ) : (
               <Ionicons name="color-palette-outline" size={24} color="#1C1C1E" />
             )}
-          </TouchableOpacity>
+          </Bounceable>
 
-          <TouchableOpacity onPress={handleOpenMiniGraph} style={styles.fbBtn}>
+          <Bounceable onPress={handleOpenMiniGraph} style={styles.fbBtn}>
             <Ionicons name="git-network-outline" size={24} color="#1C1C1E" />
-          </TouchableOpacity>
+          </Bounceable>
 
           {bioItem && (
-            <TouchableOpacity onPress={handleDelete} style={styles.fbBtn}>
+            <Bounceable onPress={handleDelete} style={styles.fbBtn}>
               <Ionicons name="trash-outline" size={24} color="#1C1C1E" />
-            </TouchableOpacity>
+            </Bounceable>
           )}
         </ScrollView>
       </BlurView>
@@ -499,23 +498,24 @@ export default function BioDetailScreen({ route, navigation }) {
         onRequestClose={() => setPreviewImage(null)}
       >
         <View style={styles.imageModalContainer}>
-          <TouchableOpacity
+          <Bounceable
             style={styles.imageModalCloseArea}
-            activeOpacity={1}
+           
+           
             onPress={() => setPreviewImage(null)}
           >
             <Image
-              source={{ uri: previewImage }}
+              source={previewImage}
               style={styles.fullScreenImage}
-              resizeMode="contain"
+              contentFit="contain"
             />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </Bounceable>
+          <Bounceable
             style={styles.imageModalCloseBtn}
             onPress={() => setPreviewImage(null)}
           >
             <Ionicons name="close-circle" size={36} color="#FFF" />
-          </TouchableOpacity>
+          </Bounceable>
         </View>
       </Modal>
 
@@ -541,9 +541,9 @@ export default function BioDetailScreen({ route, navigation }) {
         <SafeAreaView style={styles.miniGraphContainer}>
           <View style={styles.miniGraphHeader}>
             <Text style={styles.miniGraphTitle}>关系图谱</Text>
-            <TouchableOpacity onPress={() => setIsMiniGraphVisible(false)}>
+            <Bounceable onPress={() => setIsMiniGraphVisible(false)}>
               <Ionicons name="close" size={28} color={COLORS.primaryText} />
-            </TouchableOpacity>
+            </Bounceable>
           </View>
           <View style={styles.flex1}>
             {miniGraphData.nodes.length > 0 ? (
@@ -578,21 +578,21 @@ export default function BioDetailScreen({ route, navigation }) {
         <SafeAreaView style={styles.iterationDetailContainer}>
           {/* 头部 */}
           <View style={styles.iterationDetailHeader}>
-            <TouchableOpacity onPress={() => setSelectedIterationLog(null)}>
+            <Bounceable onPress={() => setSelectedIterationLog(null)}>
               <Ionicons
                 name="chevron-back"
                 size={28}
                 color={COLORS.primaryText}
               />
-            </TouchableOpacity>
+            </Bounceable>
             <View style={styles.iterationDetailBadge}>
               <Text style={styles.iterationDetailBadgeText}>
                 {selectedIterationLog?.date || ""}
               </Text>
             </View>
-            <TouchableOpacity onPress={handleDeleteLog}>
+            <Bounceable onPress={handleDeleteLog}>
               <Ionicons name="trash-outline" size={24} color="#FF3B30" />
-            </TouchableOpacity>
+            </Bounceable>
           </View>
 
           {/* 内容区域 */}
@@ -623,17 +623,17 @@ export default function BioDetailScreen({ route, navigation }) {
               selectedIterationLog.images.length > 0 && (
                 <View style={styles.iterationDetailImages}>
                   {selectedIterationLog.images.map((uri, imgIdx) => (
-                    <TouchableOpacity
+                    <Bounceable
                       key={imgIdx}
                       onPress={() => setPreviewImage(uri)}
                       style={styles.iterationDetailImageWrap}
                     >
                       <Image
-                        source={{ uri }}
+                        source={uri}
                         style={styles.iterationDetailImage}
-                        resizeMode="cover"
+                        contentFit="cover"
                       />
-                    </TouchableOpacity>
+                    </Bounceable>
                   ))}
                 </View>
               )}
@@ -643,154 +643,16 @@ export default function BioDetailScreen({ route, navigation }) {
         </SafeAreaView>
       </Modal>
 
-      {/* 颜色标签选择器 Modal */}
-      <Modal
+      {/* 颜色标签选择器 */}
+      <ColorLabelPicker
         visible={showColorPicker}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowColorPicker(false)}
-      >
-        <TouchableOpacity
-          style={styles.cpOverlay}
-          activeOpacity={1}
-          onPress={() => setShowColorPicker(false)}
-        >
-          <View style={styles.cpSheet}>
-            <Text style={styles.cpTitle}>🎨 选择颜色标签</Text>
-
-            {/* 预设 + 用户自定义标签 */}
-            <Text style={styles.cpSectionLabel}>标签（长按删除自定义标签）</Text>
-            <View style={styles.cpTagGrid}>
-              {Object.entries(SOUL_COLORS).map(([key, val]) => (
-                <TouchableOpacity
-                  key={key}
-                  onPress={() => { setThoughtColor(key); setShowColorPicker(false); }}
-                  style={[styles.cpTag, {
-                    backgroundColor: thoughtColor === key ? val.color + '20' : '#F5F5F5',
-                    borderWidth: thoughtColor === key ? 1.5 : 0,
-                    borderColor: val.color,
-                  }]}
-                >
-                  <View style={[styles.cpTagDot, { backgroundColor: val.color }]} />
-                  <Text style={styles.cpTagText}>{val.label}</Text>
-                </TouchableOpacity>
-              ))}
-              {userLabels.map(ul => {
-                const ulKey = `custom|${ul.color}|${ul.label}`;
-                return (
-                  <TouchableOpacity
-                    key={ul.key}
-                    onPress={() => { setThoughtColor(ulKey); setShowColorPicker(false); }}
-                    onLongPress={() => {
-                      Alert.alert('删除标签', `确定删除「${ul.label}」？`, [
-                        { text: '取消', style: 'cancel' },
-                        {
-                          text: '删除', style: 'destructive', onPress: async () => {
-                            await deleteColorLabel(ul.key);
-                            loadUserLabels();
-                          }
-                        },
-                      ]);
-                    }}
-                    style={[styles.cpTag, {
-                      backgroundColor: thoughtColor === ulKey ? ul.color + '20' : '#F5F5F5',
-                      borderWidth: thoughtColor === ulKey ? 1.5 : 0,
-                      borderColor: ul.color,
-                    }]}
-                  >
-                    <View style={[styles.cpTagDot, { backgroundColor: ul.color }]} />
-                    <Text style={styles.cpTagText}>{ul.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-              {/* + 添加 按钮 */}
-              <TouchableOpacity
-                onPress={() => { setShowAddSection(!showAddSection); setCustomColorInput(''); }}
-                style={styles.cpAddBtn}
-              >
-                <Ionicons name="add" size={16} color="#999" />
-                <Text style={styles.cpAddText}>添加</Text>
-              </TouchableOpacity>
-            </View>
-
-            {showAddSection && (
-              <View>
-                <View style={styles.cpPaletteGrid}>
-                  {CUSTOM_PALETTE_OPTIONS.map((c) => (
-                    <TouchableOpacity
-                      key={c}
-                      onPress={() => { setCustomColorInput(c); setCustomLabelInput(''); }}
-                      style={[styles.cpPaletteSwatch, {
-                        backgroundColor: c,
-                        borderWidth: customColorInput === c ? 3 : 0, borderColor: '#1C1C1E',
-                      }]}
-                    />
-                  ))}
-                </View>
-
-                {customColorInput ? (
-                  <View style={styles.cpCustomRow}>
-                    <View style={[styles.cpCustomDot, { backgroundColor: customColorInput }]} />
-                    <TextInput
-                      style={styles.cpCustomInput}
-                      placeholder="输入标签名称…"
-                      placeholderTextColor="#C7C7CC"
-                      value={customLabelInput}
-                      onChangeText={setCustomLabelInput}
-                      returnKeyType="done"
-                      onSubmitEditing={async () => {
-                        if (customLabelInput.trim()) {
-                          const labelName = customLabelInput.trim();
-                          const key = `ul_${Date.now()}`;
-                          await addColorLabel(key, customColorInput, labelName);
-                          await loadUserLabels();
-                          setThoughtColor(`custom|${customColorInput}|${labelName}`);
-                          setShowColorPicker(false);
-                          setCustomColorInput(''); setCustomLabelInput('');
-                        }
-                      }}
-                    />
-                    <TouchableOpacity
-                      onPress={() => {
-                        if (customLabelInput.trim()) {
-                          const labelName = customLabelInput.trim();
-                          const key = `ul_${Date.now()}`;
-                          addColorLabel(key, customColorInput, labelName).then(async () => {
-                            await loadUserLabels();
-                            setThoughtColor(`custom|${customColorInput}|${labelName}`);
-                            setShowColorPicker(false);
-                            setCustomColorInput(''); setCustomLabelInput('');
-                          });
-                        }
-                      }}
-                      style={[styles.cpCustomSaveBtn, { backgroundColor: customColorInput }]}
-                    >
-                      <Text style={styles.cpCustomSaveText}>添加</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
-              </View>
-            )}
-
-            {/* 清除颜色 */}
-            {thoughtColor && (
-              <TouchableOpacity
-                onPress={() => { setThoughtColor(null); setShowColorPicker(false); }}
-                style={styles.cpClearBtn}
-              >
-                <Text style={styles.cpClearText}>清除颜色标签</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={() => setShowColorPicker(false)}
-              style={styles.cpCancelBtn}
-            >
-              <Text style={styles.cpCancelText}>取消</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        onClose={() => setShowColorPicker(false)}
+        currentColorType={thoughtColor}
+        isCreateMode={true}
+        showClear={true}
+        onSelect={(newType) => setThoughtColor(newType)}
+        onClear={() => setThoughtColor(null)}
+      />
 
       {/* 种植菜单 Modal */}
       <Modal
@@ -799,45 +661,45 @@ export default function BioDetailScreen({ route, navigation }) {
         animationType="fade"
         onRequestClose={() => setShowPlantMenu(false)}
       >
-        <TouchableOpacity
+        <Bounceable
           style={styles.cpOverlay}
-          activeOpacity={1}
+         
           onPress={() => setShowPlantMenu(false)}
         >
           <View style={styles.cpSheet}>
             <Text style={styles.pmTitle}>🌱 种植为...</Text>
-            <TouchableOpacity
+            <Bounceable
               style={styles.pmRow}
               onPress={() => plantAs('habit')}
             >
               <Ionicons name="flash-outline" size={22} color="#FF9800" />
               <Text style={styles.pmLabel}>⚡ 行动</Text>
               <Text style={styles.pmHint}>每日可打卡的习惯</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </Bounceable>
+            <Bounceable
               style={styles.pmRow}
               onPress={() => plantAs('project')}
             >
               <Ionicons name="briefcase-outline" size={22} color="#2196F3" />
               <Text style={styles.pmLabel}>📋 项目</Text>
               <Text style={styles.pmHint}>有明确目标的任务</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </Bounceable>
+            <Bounceable
               style={styles.pmRowLast}
               onPress={() => plantAs('goal')}
             >
               <Ionicons name="flag-outline" size={22} color="#9C27B0" />
               <Text style={styles.pmLabel}>🎯 目标</Text>
               <Text style={styles.pmHint}>长期愿景</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </Bounceable>
+            <Bounceable
               style={styles.pmCancelBtn}
               onPress={() => setShowPlantMenu(false)}
             >
               <Text style={styles.pmCancelText}>取消</Text>
-            </TouchableOpacity>
+            </Bounceable>
           </View>
-        </TouchableOpacity>
+        </Bounceable>
       </Modal>
     </SafeAreaView>
   );

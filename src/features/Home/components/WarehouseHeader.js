@@ -3,8 +3,9 @@ import {
     View,
     Text,
 } from 'react-native';
+import { useWallpaper } from '@shared/context/WallpaperContext';
 import GlassIconButton from '@shared/components/ui/GlassAddButton';
-import EditModeButton from '@shared/components/ui/EditModeButton';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 /**
  * WarehouseHeader — 仓库标题栏
@@ -17,6 +18,7 @@ const WarehouseHeader = React.memo(({
     onToggleEdit,
     style,
 }) => {
+    const ac = useAdaptiveColors('warehouse');
     return (
         <View style={[{ paddingHorizontal: 16, paddingTop: 0, paddingBottom: 4, minHeight: 44, justifyContent: 'center', backgroundColor: 'transparent' }, style]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -24,7 +26,7 @@ const WarehouseHeader = React.memo(({
                     <Text style={{
                         fontSize: 38,
                         fontFamily: 'NotoSerifSC_700Bold',
-                        color: '#111111',
+                        color: ac.text1,
                         letterSpacing: -1,
                         marginBottom: 0,
                     }}>
@@ -34,9 +36,12 @@ const WarehouseHeader = React.memo(({
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', overflow: 'visible' }}>
                     <View style={{ marginRight: 12, overflow: 'visible' }}>
-                        <EditModeButton
-                            isActive={isEditing}
-                            onToggle={onToggleEdit}
+                        <GlassIconButton
+                            onPress={onToggleEdit}
+                            icon={isEditing ? 'checkmark' : 'create-outline'}
+                            size={36}
+                            iconSize={20}
+                            active={isEditing}
                         />
                     </View>
 

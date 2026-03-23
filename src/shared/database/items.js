@@ -101,23 +101,34 @@ export const updateItem = async (item) => {
 };
 
 export const deleteItem = async (id) => {
-  await db.withTransactionAsync(async () => {
-    // 级联清理子表 — P0 铁律：必须清理所有关联数据
-    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-    await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", id);
-    await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", id);
-    await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-    // Cascade delete for stack children (先清理子实体的关联，再删子实体)
-    const children = await db.getAllAsync("SELECT id FROM items WHERE parent_id = ?", id);
-    for (const child of children) {
-      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
-      await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", child.id);
-      await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", child.id);
-    }
-    await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
-    // 最后删除自身
-    await db.runAsync("DELETE FROM items WHERE id = ?", id);
-  });
+  try {
+    await db.withTransactionAsync(async () => {
+      // 级联清理子表 — P0 铁律：必须清理所有关联数据
+      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+      await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", id);
+      await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", id);
+      await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", id);
+      await db.runAsync("DELETE FROM plan_resources WHERE resource_id = ?", id);
+      await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
+      // Cascade delete for stack children (先清理子实体的关联，再删子实体)
+      const children = await db.getAllAsync("SELECT id FROM items WHERE parent_id = ?", id);
+      for (const child of children) {
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
+        await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", child.id);
+        await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", child.id);
+        await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", child.id);
+        await db.runAsync("DELETE FROM plan_resources WHERE resource_id = ?", child.id);
+        await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
+      }
+      await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
+      // 最后删除自身
+      await db.runAsync("DELETE FROM items WHERE id = ?", id);
+    });
+    return true;
+  } catch (e) {
+    console.error("deleteItem failed:", e);
+    return false;
+  }
 };
 
 // 一次性清理：删除无名/空标题的实体

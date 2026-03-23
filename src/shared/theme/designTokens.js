@@ -91,12 +91,13 @@ export const SPACE = {
 // 圆角
 // =============================================
 export const RADIUS = {
-    pill: 20,          // 胶囊按钮
+    container: 24,     // 容器级卡片 / Modal 顶部
     cardLarge: 16,     // GlassCard
     card: 12,          // 标准卡片/Section
     chip: 8,           // Tag、图标容器
-    button: 10,        // 按钮
+    button: 16,        // 按钮
     input: 10,         // 输入框
+    pill: 999,         // 完全胶囊
     full: 999,         // 完全圆形
 };
 

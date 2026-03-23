@@ -7,13 +7,14 @@
 
 import React, { useState, useCallback, memo } from 'react';
 import {
-    View, Text, TouchableOpacity, StyleSheet, LayoutAnimation,
+    View, Text, StyleSheet, LayoutAnimation,
     Platform, UIManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@shared/context/ThemeContext';
 import { STATUS_MAP } from '@shared/theme/constants';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -54,11 +55,11 @@ const TreeNode = memo(({
 
     return (
         <View>
-            <TouchableOpacity
+            <Bounceable
                 style={[styles.row, { paddingLeft: 16 + level * 24 }]}
                 onPress={() => isPile ? onToggle(node.id) : onPress(node)}
                 onLongPress={() => onLongPress?.(node)}
-                activeOpacity={0.6}
+               
             >
                 {/* 选择模式勾选圈 */}
                 {isSelectionMode && !isPile ? (
@@ -127,7 +128,7 @@ const TreeNode = memo(({
                 {node.is_pinned ? (
                     <Ionicons name="pin" size={12} color="#FF3B30" style={{ marginLeft: 4 }} />
                 ) : null}
-            </TouchableOpacity>
+            </Bounceable>
 
             {/* 子节点（递归） */}
             {isPile && isExpanded && node.children?.length > 0 && (

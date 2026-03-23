@@ -20,21 +20,61 @@ description: 涉及时间河流(TimeRiver)组件修改时必须参照
 - ❌ 不做具体数值标注（无 Y 轴刻度）
 - ❌ 不做柱状图（已删除 — 铁律 #7）
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-┌────────────────────────────────────────────────────────┐
-│ [💧 TimeRiver 画布区域]                                 │
-│                                                        │
-│                    (最高点)                            │
-│                       ╭─╮                              │
-│  L1 弹性河岸带 ┈┈┈┈┈┈╱ ░ ╲┈┈┈┈ L3纹理标记 (♦想法 / ●日记)│
-│               ┈┈┈┈┈╭──░──╮┈┈┈┈┈                       │
-│   L2 主曲线 ────╮  │ ░  ╰─╮                            │
-│                 ╰─╯        ╰────────                   │
-│ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  │
-│ [坐标锚点]: (11日) (12日)                               │
-└────────────────────────────────────────────────────────┘
+### 时间河流 (TimeRiver)
+
+```
+常量:
+  BAR_LEFT = 50                    ← 色条左偏移
+  TOP_PAD = 10                     ← 顶部留白
+  PILL_W = 40, PILL_H = 20         ← 日期药丸尺寸
+  STREAM_OPACITY = [0.1 ~ 0.35]    ← 能量弧线透明度范围
+
+<View onLayout → 获取 containerWidth>
+  <SVG width={containerWidth} height={totalHeight}>
+
+    === Layer 1: 日期药丸行 ===
+    {days}.map → <G>
+      <Rect rx=10 fill={isToday ? gold : gray+'30'}           ← 药丸背景
+        x = dayIndex * dayWidth + offset
+        y = TOP_PAD
+      />
+      <SvgText>{dayLabel}</SvgText>                            ← "今" / "周一" / "3/21"
+    </G>
+
+    === Layer 2: 弧线河流 / 色条 ===
+    {days}.map → {dayStreams}.map →
+      <Path                                                    ← Catmull-Rom 平滑曲线
+        d = computeSmoothPoints(streamPoints)                  ← ⛔ 必须用 Catmull-Rom
+        fill = soulColor + streamOpacity
+        stroke = none
+      />
+
+    === Layer 3: 趋势指示器 ===
+    {趋势检测逻辑}:
+      sumTotalMin ← Σ最近7天 totalMin                          ← ⛔ 用 totalMin 不是 emaVal
+      prevTotalMin ← Σ前7天 totalMin
+      if sumTotalMin > prevTotalMin * 1.15 → ↑ (上升)
+      if sumTotalMin < prevTotalMin * 0.85 → ↓ (下降)
+      else → — (平稳)
+
+    === Layer 4: 生命纹理点（底层装饰） ===
+    {lifeTextureData}.map →
+      <Circle r=2~4 fill={typeColor} opacity=0.3              ← 呼吸/冥想/日记小点
+        x = dayCenter + jitter
+        y = bottomArea
+      />
+
+  </SVG>
+
+  === 触控层 ===
+  <Pressable                                                   ← ⛔ 单个 Pressable 不是 N 个
+    onPress → 用 x 坐标计算 dayIndex → onDayPress(date)
+    覆盖整个 SVG 区域
+  />
+
+</View>
 ```
 *(注：没有任何 Y 轴数值标签、没有柱状图，纯粹的有机曲线与光点沉浸表达)*
 
@@ -105,15 +145,17 @@ lower[i] = mapY(actual[i]) + σ_pixels
 bandPath = upperPath + reverse(lowerPath) + Z
 ```
 
-## 约束
+## 铁律
 
-1. **河流 ≠ 图表** — 不加 Y 轴、不加数值标注、不加柱子
-2. **颜色统一** — 曲线/渐变/光点全部使用 `RIVER_COLOR`
-3. **曲线必须 Catmull-Rom** — `computeSmoothPoints()`，禁用折线
-4. **坐标必须对齐** — 日期药丸、曲线点、触控层共用 `PAD_X + colOffset + i * stepX`
-5. **零展示** — 无数据的天不要造假，留空就是表达
-6. **触控层统一** — 单 Pressable 处理日期 + 纹理命中，禁止 N 个绝对定位 TouchableOpacity
-7. **趋势检测用 `totalMin`** — 不是 `emaVal`（字段不存在）
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **河流 ≠ 图表** | 不加 Y 轴、数值标注、柱子 | ← 产品哲学：有机河流不是图表 |
+| 🔴 P0 | **坐标对齐** | 日期药丸、曲线点、触控层共用 `PAD_X + colOffset + i * stepX` | ← 坐标偏移导致点击日期错位 |
+| 🟡 P1 | **Catmull-Rom** | 曲线必须用 `computeSmoothPoints()`，禁用折线 | ← 折线不符合有机河流美感 |
+| 🟡 P1 | **零展示** | 无数据的天不要造假，留空就是表达 | ← 产品哲学 |
+| 🟡 P1 | **触控层统一** | 单 Pressable 处理日期 + 纹理命中，禁止 N 个 TouchableOpacity | ← 绝对定位统一层解决 |
+| 🟡 P1 | **趋势用 totalMin** | 不是 `emaVal`（字段不存在） | ← 字段名错误导致 NaN |
+| 🟢 P2 | **颜色统一** | 曲线/渐变/光点全部使用 `RIVER_COLOR` | ← 颜色一致性 |
 
 ## 关键文件
 

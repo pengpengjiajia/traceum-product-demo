@@ -6,8 +6,25 @@ const styles = StyleSheet.create({
     },
     scroll: {
         paddingHorizontal: 20,
-        paddingTop: 0,
+        paddingTop: 8,
         paddingBottom: 40,
+    },
+
+    // ===== 综合概览卡片 (Overview Card) =====
+    overviewCard: {
+        backgroundColor: 'rgba(255,255,255,0.72)',
+        borderRadius: 24,
+        paddingTop: 16,
+        paddingBottom: 4,
+        paddingHorizontal: 0,
+        marginBottom: 24,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255,255,255,0.7)',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.06,
+        shadowRadius: 24,
+        elevation: 3,
     },
 
     // ===== 强化的分区标题 (Section Headers) =====
@@ -15,9 +32,9 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginTop: 20,
-        marginBottom: 12,
-        paddingHorizontal: 2,
+        marginTop: 16,
+        marginBottom: 10,
+        paddingHorizontal: 0,
     },
     sectionTitle: {
         fontSize: 24,
@@ -41,16 +58,37 @@ const styles = StyleSheet.create({
         borderBottomColor: 'rgba(0, 0, 0, 0.06)',
     },
 
-    // ===== 行动行 =====
+    // ── 行动整体容器（单一浮岛卡片，包裹所有行动） ──
+    actionsContainer: {
+        backgroundColor: 'rgba(255,255,255,0.75)',
+        borderRadius: 20,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255,255,255,0.7)',
+        shadowColor: '#002B5B',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+        elevation: 3,
+        overflow: 'visible',
+        paddingVertical: 4,
+    },
+
+    // ── 行动行（容器内的列表项，无独立阴影/边框） ──
     actionRow: {
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 14,
-        marginBottom: 2,
+        paddingHorizontal: 14,
         overflow: 'visible',
     },
 
-    // 时间列
+    // ── 行动之间的分割线 ──
+    actionDivider: {
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: 'rgba(0,0,0,0.06)',
+        marginLeft: 58,  // 对齐灵魂色竖条左侧
+        marginRight: 14,
+    },
     timeCol: {
         width: 44,
         alignItems: 'flex-end',
@@ -299,6 +337,12 @@ const styles = StyleSheet.create({
     pickerCheckActive: {
         backgroundColor: '#007AFF',
         borderColor: '#007AFF',
+        // 聚光灯铁律：shadowColor = backgroundColor
+        shadowColor: '#007AFF',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.45,
+        shadowRadius: 10,
+        elevation: 4,
     },
     pickerRowTitle: {
         fontSize: 15,
@@ -316,6 +360,12 @@ const styles = StyleSheet.create({
         paddingVertical: 13,
         alignItems: 'center',
         marginTop: 16,
+        // 聚光灯铁律：shadowColor = backgroundColor
+        shadowColor: '#007AFF',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.40,
+        shadowRadius: 12,
+        elevation: 4,
     },
     pickerDoneText: {
         fontSize: 16,
@@ -369,7 +419,7 @@ const styles = StyleSheet.create({
     // Header bar
     headerBar: {
         flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
-        paddingHorizontal: 8, paddingTop: 0, marginTop: -10, paddingBottom: 4,
+        paddingHorizontal: 16, paddingTop: 0, paddingBottom: 8,
     },
     headerBaselineRow: { flexDirection: 'row', alignItems: 'baseline' },
     headerMonth: { fontSize: 38, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', letterSpacing: -1, includeFontPadding: false },
@@ -380,9 +430,9 @@ const styles = StyleSheet.create({
     dawnRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 8,
-        paddingBottom: 4,
-        gap: 6,
+        paddingHorizontal: 16,
+        paddingBottom: 12,
+        gap: 8,
     },
     dawnSentence: {
         flex: 1,

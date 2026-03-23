@@ -31,6 +31,7 @@ const DawnHeader = React.memo(({
     streamDailyData,
     selectedDate,
     lingxiText,
+    ac,
 }) => {
     const dawnSentence = useMemo(() => {
         const hour = new Date().getHours();
@@ -116,7 +117,7 @@ const DawnHeader = React.memo(({
         <View style={styles.dawnRow}>
             <DailyShape actions={selectedActions} size={40} />
             {displaySentence ? (
-                <Text style={styles.dawnSentence} numberOfLines={2}>{displaySentence}</Text>
+                <Text style={[styles.dawnSentence, ac?.isDark && { color: ac.text2 }]} numberOfLines={2}>{displaySentence}</Text>
             ) : null}
         </View>
     );

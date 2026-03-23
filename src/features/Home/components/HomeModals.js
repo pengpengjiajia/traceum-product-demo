@@ -1,11 +1,13 @@
 import React from "react";
 import {
-    View, Text, TouchableOpacity, Image, FlatList, Modal,
+    View, Text, FlatList, Modal,
     ScrollView, StyleSheet, Animated,
 } from "react-native";
+import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import WishlistView from "./WishlistView";
 import styles from "../screens/HomeScreen.styles";
+import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * HomeModals
@@ -29,9 +31,9 @@ export default function HomeModals({
         <>
             {/* Drawer Overlay */}
             {isDrawerOpen && (
-                <TouchableOpacity
+                <Bounceable
                     style={StyleSheet.absoluteFill}
-                    activeOpacity={1}
+                   
                     onPress={closeDrawer}
                 >
                     <Animated.View
@@ -40,7 +42,7 @@ export default function HomeModals({
                             { backgroundColor: "rgba(0,0,0,0.4)", opacity: overlayOpacity },
                         ]}
                     />
-                </TouchableOpacity>
+                </Bounceable>
             )}
 
             {/* Wishlist Drawer Panel */}
@@ -66,7 +68,7 @@ export default function HomeModals({
                     }}>
                         🎁 心愿单
                     </Text>
-                    <TouchableOpacity
+                    <Bounceable
                         onPress={closeDrawer}
                         style={{
                             width: 32, height: 32, borderRadius: 16,
@@ -75,7 +77,7 @@ export default function HomeModals({
                         }}
                     >
                         <Ionicons name="close" size={18} color="#8E8E93" />
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
                 <WishlistView isVisible={isDrawerOpen} />
             </Animated.View>
@@ -98,37 +100,42 @@ export default function HomeModals({
                             initialNumToRender={10}
                             maxToRenderPerBatch={5}
                             renderItem={({ item }) => (
-                                <TouchableOpacity
+                                <Bounceable
                                     style={[
                                         styles.itemSelectRow,
                                         selectedItemsForStack.includes(item.id) && styles.itemSelected,
                                     ]}
                                     onPress={() => toggleItemSelection(item.id)}
                                 >
-                                    <Image
-                                        source={item.image ? { uri: item.image } : null}
-                                        style={styles.selectThumb}
-                                    />
+                                    {item.image ? (
+                                        <Image
+                                            source={item.image}
+                                            style={styles.selectThumb}
+                                            contentFit="cover"
+                                        />
+                                    ) : (
+                                        <View style={styles.selectThumb} />
+                                    )}
                                     <Text style={styles.selectTitle}>{item.title}</Text>
                                     {selectedItemsForStack.includes(item.id) && (
                                         <Ionicons name="checkmark-circle" size={20} color={COLORS.accent} />
                                     )}
-                                </TouchableOpacity>
+                                </Bounceable>
                             )}
                         />
                         <View style={styles.modalActions}>
-                            <TouchableOpacity
+                            <Bounceable
                                 onPress={() => setStackModalVisible(false)}
                                 style={styles.modalBtnCancel}
                             >
                                 <Text style={styles.modalBtnTextInternal}>取消</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
+                            </Bounceable>
+                            <Bounceable
                                 onPress={handleCreateStack}
                                 style={styles.modalBtnConfirm}
                             >
                                 <Text style={[styles.modalBtnTextInternal, { color: "#FFF" }]}>创建</Text>
-                            </TouchableOpacity>
+                            </Bounceable>
                         </View>
                     </View>
                 </View>
@@ -141,36 +148,36 @@ export default function HomeModals({
                 animationType="fade"
                 onRequestClose={() => setMenuState((prev) => ({ ...prev, visible: false }))}
             >
-                <TouchableOpacity
+                <Bounceable
                     style={styles.menuOverlay}
-                    activeOpacity={1}
+                   
                     onPress={() => setMenuState((prev) => ({ ...prev, visible: false }))}
                 >
                     <View
                         style={[styles.customMenuContainer, { top: menuState.y + 10, right: 40 }]}
                     >
-                        <TouchableOpacity
+                        <Bounceable
                             style={styles.menuOption}
                             onPress={() => handleMenuAction("addSubColumn")}
                         >
                             <Text style={styles.menuOptionText}>+ 增加子栏</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
+                        </Bounceable>
+                        <Bounceable
                             style={styles.menuOption}
                             onPress={() => handleMenuAction("stack")}
                         >
                             <Text style={styles.menuOptionText}>组合到此栏</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
+                        </Bounceable>
+                        <Bounceable
                             style={[styles.menuOption, { borderBottomWidth: 0 }]}
                             onPress={() => handleMenuAction("delete")}
                         >
                             <Text style={[styles.menuOptionText, styles.menuOptionDestructive]}>
                                 删除该栏
                             </Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
-                </TouchableOpacity>
+                </Bounceable>
             </Modal>
 
 
@@ -189,7 +196,7 @@ export default function HomeModals({
                         <ScrollView style={{ width: "100%" }}>
                             {categories.map((cat) => (
                                 <View key={cat.id}>
-                                    <TouchableOpacity
+                                    <Bounceable
                                         style={styles.modalCategoryRow}
                                         onPress={() => {
                                             if (itemToMove) {
@@ -202,10 +209,10 @@ export default function HomeModals({
                                     >
                                         <Text style={styles.modalCategoryTitle}>{cat.title}</Text>
                                         <Ionicons name="chevron-forward" size={16} color={COLORS.secondaryText} />
-                                    </TouchableOpacity>
+                                    </Bounceable>
                                     {cat.children &&
                                         cat.children.map((sub) => (
-                                            <TouchableOpacity
+                                            <Bounceable
                                                 key={sub.id}
                                                 style={styles.modalSubCategoryRow}
                                                 onPress={() => {
@@ -220,17 +227,17 @@ export default function HomeModals({
                                                 <View style={styles.subCategoryIndicator} />
                                                 <Text style={styles.modalSubCategoryTitle}>{sub.title}</Text>
                                                 <Ionicons name="chevron-forward" size={14} color={COLORS.secondaryText} />
-                                            </TouchableOpacity>
+                                            </Bounceable>
                                         ))}
                                 </View>
                             ))}
                         </ScrollView>
-                        <TouchableOpacity
+                        <Bounceable
                             style={[styles.modalBtnCancel, { marginTop: 10 }]}
                             onPress={() => { setMoveModalVisible(false); setItemToMove(null); }}
                         >
                             <Text style={styles.modalBtnTextInternal}>取消</Text>
-                        </TouchableOpacity>
+                        </Bounceable>
                     </View>
                 </View>
             </Modal>

@@ -29,52 +29,103 @@ plans 表（单表多态）:
   frequency_type / target_days: 行动频率
 ```
 
-## 视觉骨架 (UI Topology)
+## 组件树 (Component Tree)
 
-```text
-【目标详情骨架 (VisionDetailModal)】
-┌────────────────────────────────────────────────────────┐
-│ [取消]                                        [⋯ / 保存] │ 
-├────────────────────────────────────────────────────────┤
-│ (胶囊) [灵魂色 ▾]                                       │
-│ 标题：[ Inline Input ================================] │
-│                                                        │
-│ 🌊 [TimeRiver 嵌入区，仅显示该目标下的行动数据]              │
-│ 💡 [白板预览区] 点击进入目标专属规划白板                    │
-│                                                        │
-│ 阶段 1：[ 阶段标题 ▾ ] (长按/左滑: 重命名/删除)            │
-│ ├─ 📁 [项目 A] (进度条: 50%) -> (点击进入 PlanDetail)   │
-│ ├─ 📁 [项目 B] (进度条: 100%)                           │
-│ └─ ➕ [添加项目]                                        │
-│                                                        │
-│ 阶段 2：[ 阶段标题 ▾ ]                                   │
-│ └─ ➕ [添加项目]                                        │
-│                                                        │
-│ ➕ [添加阶段]                                            │
-├────────────────────────────────────────────────────────┤
-│ 🗑️ [删除该目标] (底部危险区)                              │
-└────────────────────────────────────────────────────────┘
+### 目标详情 (VisionDetailModal)
 
-【项目详情骨架 (PlanDetailModal)】
-┌────────────────────────────────────────────────────────┐
-│ [取消]                                        [⋯ / 保存] │ 
-├────────────────────────────────────────────────────────┤
-│ 面包屑：[关联所属阶段 ▾]                                  │
-│ 标题：[ Inline Input ================================] │
-│                                                        │
-│ [ 🚀 思考与规划 ] -> 进入专属想法堆 (ThoughtPile)          │
-│ [ 🗺️ 规划空间 ]   -> 进入父目标的全局白板                   │
-│                                                        │
-│ 进度：[=================== 50% ========]                │
-│ 📝 行动列表：                                            │
-│ ├─ 🎯 [行动 A] -> (点击进入 ActionDetail)               │
-│ ├─ 🎯 [行动 B]                                          │
-│ └─ ➕ [添加行动]                                        │
-│                                                        │
-│ 📂 [展开已完结行动 ▼]                                     │
-├────────────────────────────────────────────────────────┤
-│ 🗑️ [删除该项目] (底部危险区)                              │
-└────────────────────────────────────────────────────────┘
+```
+<Modal presentationStyle="pageSheet">
+  <View style={container}>
+
+    <View row>                                                 ← Header
+      [取消]                                        [⋯ / 保存]
+    </View>
+
+    <ScrollView>
+      <View style={card} borderRadius=16>                      ← ⛔ 一卡到底
+
+        === 顶部标识 ===
+        <TouchableOpacity style={capsule}                      ← 灵魂色胶囊
+          bg=soulColor+'15', border=soulColor+'30'
+          点击 → ColorLabelPicker
+        />
+        <TextInput inline>{goalTitle}</TextInput>               ← 标题编辑
+
+        === 河流+白板嵌入 ===
+        <TimeRiver                                             ← 仅显示该目标下行动
+          actions = 过滤 parent chain 属于此 goal 的行动
+        />
+        <WhiteboardPreview                                     ← 目标专属白板缩略图
+          onPress → getOrCreateGoalBoard(goalId) → WhiteboardScreen
+        />
+
+        === 阶段列表 ===
+        {stages}.map → <View>
+          <Text>{阶段标题 ▾}</Text>                              ← 长按/左滑→ActionSheet(重命名/删除)
+          {stage.projects}.map → <TouchableOpacity row>        ← 项目行
+            📁 {project.title} (进度条: N%)
+            onPress → onProjectPress(proj) → ProjectDetailModal
+          </TouchableOpacity>
+          <TouchableOpacity>[+ 添加项目]</TouchableOpacity>
+        </View>
+
+        <TouchableOpacity>[+ 添加阶段]</TouchableOpacity>      ← Alert 输入阶段名
+
+        <TouchableOpacity style={dangerZone}>                  ← 底部危险区
+          🗑️ 删除该目标
+        </TouchableOpacity>
+
+      </View>
+    </ScrollView>
+
+  </View>
+</Modal>
+```
+
+### 项目详情 (ProjectDetailModal)
+
+```
+<Modal presentationStyle="pageSheet">
+  <ScrollView>
+    <View style={card} borderRadius=16>                        ← 一卡到底
+
+      === 面包屑 ===
+      <TouchableOpacity>[关联所属阶段 ▾]</TouchableOpacity>     ← ContextPicker 重新归属
+
+      === 标题 ===
+      <TextInput inline>{projectTitle}</TextInput>
+
+      === 快捷入口 ===
+      <TouchableOpacity row>[✨ 思考与规划]</TouchableOpacity>   ← 白板导航（见规则）
+        - parent_id 存在 → getOrCreateGoalBoard(parent_id) → WhiteboardScreen
+        - 无 parent_id  → getOrCreateProjectBoard(id) → WhiteboardScreen
+
+      === 进度条 ===
+      <View style={progressBar}>
+        width = completedActions / totalActions * 100%
+      </View>
+
+      === 行动列表 ===
+      {activeActions}.map → <TouchableOpacity row>
+        🎯 {action.title}
+        onPress → ActionDetailModal
+      </TouchableOpacity>
+      <TouchableOpacity>[+ 添加行动]</TouchableOpacity>
+
+      {showCompleted && <Collapsible title="已完结">           ← 折叠态
+        {doneActions}.map → <行动行/>
+      </Collapsible>}
+
+      {rootThought && <TouchableOpacity>                       ← 根想法追溯
+        🌱 根想法: {rootThought.title}
+        onPress → push BioDetail
+      </TouchableOpacity>}
+
+      <TouchableOpacity style={dangerZone}>🗑️ 删除</TouchableOpacity>
+
+    </View>
+  </ScrollView>
+</Modal>
 ```
 
 ## 操作映射 (Interaction Map)
@@ -85,9 +136,8 @@ plans 表（单表多态）:
 - **[添加/管理阶段]**：点击底部的 **[+ 添加阶段]** 弹出 Alert 输入阶段名；长按或左滑(Swipeable)现有的阶段行唤出 ActionSheet，用于重命名或删除此阶段。
 - **[阶段内项目]**：点击项目所在行 `onProjectPress(project)` → 导航进入对应的 **PlanDetailModal** (项目详情)。
 
-### 项目详情 (PlanDetailModal)
-- **[思考与规划]**：项目视角的专属卡片堆集合，点击进入 `ThoughtPile` 视图。
-- **[规划空间]**：如果该项目隶属于某个目标，点击此项导航进入父目标的最高层白板。
+### 项目详情 (PlanDetailModal / ProjectDetailModal)
+- **[思考与规划 → 白板]**：⚠️ **铁律** — `parent_id` 存在 → `getOrCreateGoalBoard(parent_id)` 进入父目标白板；无 `parent_id` → `getOrCreateProjectBoard(id)` 进入项目自己的白板。**不再走 ThoughtPile**。
 - **[关联所属阶段]**：面包屑设计，点击打开 `ContextPicker`，重新将此项目分配给不同阶段或作为游离项目。
 - **[行动管理]**：点击行内行动进入 **ActionDetailModal**；进度条基于『已完成行动数 / 总状态行动数 × 100%』实时计算；**[已完结]** 模块为折叠态，保留历史。
 - **[根追溯]**：若项目由想法升级而来，可点击查看其初始的『🌱 根想法』(跳转 `BioDetail`)。
@@ -96,22 +146,6 @@ plans 表（单表多态）:
 - **[全览视界]**：以缩进结构展示 `所有目标 → 阶段 → 项目 → 下一步行动`。
 - **[快速穿梭]**：在这棵树上点击任何一个元素（目标、项目、行动），直接带入相应的底层详情弹窗。
 - **[新建目标入口]**：全景顶部显眼的 `[+ 新建目标]` 按钮唤起 prompt 开启新愿景。
-
-## 约束
-
-1. **一卡到底** — 所有章节在同一张白卡中，`borderRadius: 16`
-2. **灵魂色传递** — 目标色向下继承（阶段/项目/行动）
-3. **规划全景去重** — `stage.actions` 和 `getActiveActions(proj.id)` 不能重复渲染（用 Set 去重）
-4. **白板入口** — 目标详情内可进入目标专属白板
-5. **根想法** — 项目可追溯到「🌱 根」想法（`root_thought_id`），点击跳转 BioDetail
-
-## 交叉引用
-
-| 场景 | 参照 Skill |
-|------|-----------|
-| 修改 ScheduleScreen 弹窗编排 | `mod-schedule-homepage` |
-| 修改行动详情弹窗 | `mod-action-detail` |
-| 涉及 @提及链接 | `eng-relationship-graph` |
 
 ## 关键文件
 
@@ -124,3 +158,29 @@ plans 表（单表多态）:
 | `Schedule/components/ScheduleView.js` | 规划 tab 主视图 |
 | `shared/hooks/usePlanActions.js` | 创建/更新/删除 plan 的共享逻辑 |
 | `shared/components/shared/ContextPicker.js` | 上下文选择器 |
+
+## 铁律
+
+| 等级 | 铁律 | 约束 | 来源 |
+|------|------|------|------|
+| 🔴 P0 | **灵魂色传递** | 目标色向下继承（阶段/项目/行动），不各自独立着色 | ← 子级丢失父级颜色 |
+| 🟡 P1 | **一卡到底** | 所有章节在同一张白卡中，`borderRadius: 16` | ← 设计规范 |
+| 🟡 P1 | **全景去重** | `stage.actions` 和 `getActiveActions(proj.id)` 不重复渲染（用 Set 去重） | ← 行动重复显示 |
+| 🟡 P1 | **根想法追溯** | 项目可追溯 `root_thought_id` → 点击跳转 BioDetail | ← 种植溯源 |
+| 🟢 P2 | **白板入口** | 目标详情内可进入目标专属白板 `getOrCreateGoalBoard` | ← 白板与目标关联 |
+
+## 交叉引用
+
+| 场景 | 参照 Skill |
+|------|-----------|
+| 修改 ScheduleScreen 弹窗编排 | `mod-schedule-homepage` |
+| 修改行动详情弹窗 | `mod-action-detail` |
+| 涉及 @提及链接 | `eng-relationship-graph` |
+| 涉及灵魂色/UI 样式 | `sys-ui-design` |
+
+## 核查清单
+
+- [ ] 🔴 灵魂色从目标向下继承到子级？
+- [ ] 🟡 全景页行动无重复？
+- [ ] 🟡 根想法链接可跳转？
+- [ ] 🟡 弹窗间跳转有 100ms 延迟？

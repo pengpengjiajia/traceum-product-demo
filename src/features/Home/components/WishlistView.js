@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Dimensions, Alert, ActionSheetIOS, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, Dimensions, Alert, ActionSheetIOS, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getWishlistItems, insertItem, updateItem, moveItem, deleteItem, getCategoriesWithItems } from '@shared/database';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.75;
@@ -111,17 +113,17 @@ export default function WishlistView({ isVisible }) {
         }
     };
 
-    const renderItem = ({ item }) => (
-        <TouchableOpacity
+    const renderItem = useCallback(({ item }) => (
+        <Bounceable
             style={styles.card}
             onPress={() => handlePressItem(item)}
             onLongPress={() => handleConvertToItem(item)}
-            activeOpacity={0.7}
+           
         >
             {/* Image Block — matches warehouse ItemCard */}
             <View style={styles.imageBlock}>
                 {item.image ? (
-                    <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
+                    <Image source={item.image} style={styles.image} contentFit="cover" />
                 ) : (
                     <LinearGradient
                         colors={['#F8F0E8', '#EFE8E0']}
@@ -138,23 +140,25 @@ export default function WishlistView({ isVisible }) {
                     {item.subtitle || (item.price ? `¥${item.price}` : ' ')}
                 </Text>
             </View>
-        </TouchableOpacity>
-    );
+        </Bounceable>
+    ), [handlePressItem, handleConvertToItem]);
+
+    const renderFlatListItem = useCallback(({ item }) => {
+        if (item.id === 'ADD_BUTTON') {
+            return (
+                <Bounceable style={styles.addCard} onPress={handleAddItem}>
+                    <Ionicons name="add" size={28} color="#A1A1AA" />
+                </Bounceable>
+            );
+        }
+        return renderItem({ item });
+    }, [handleAddItem, renderItem]);
 
     return (
         <View style={styles.container}>
             <FlatList
                 data={[...wishlistItems, { id: 'ADD_BUTTON' }]}
-                renderItem={({ item }) => {
-                    if (item.id === 'ADD_BUTTON') {
-                        return (
-                            <TouchableOpacity style={styles.addCard} onPress={handleAddItem} activeOpacity={0.7}>
-                                <Ionicons name="add" size={28} color="#A1A1AA" />
-                            </TouchableOpacity>
-                        );
-                    }
-                    return renderItem({ item });
-                }}
+                renderItem={renderFlatListItem}
                 keyExtractor={item => item.id}
                 numColumns={COLUMN_COUNT}
                 contentContainerStyle={styles.listContent}
@@ -235,7 +239,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'transparent',
         borderRadius: 16,
         borderWidth: 1.5,
-        borderColor: '#D4D4D8',
+        borderColor: 'rgba(0,0,0,0.12)',
         borderStyle: 'dashed',
         justifyContent: 'center',
         alignItems: 'center',

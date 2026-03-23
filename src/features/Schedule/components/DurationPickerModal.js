@@ -8,10 +8,12 @@
  */
 
 import React, { useState, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal } from 'react-native';
+import { View, Text } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { saveFocusSession } from '@shared/database';
 import { durationStyles } from './DaseinView.styles';
+import BottomSheet from '@shared/components/ui/BottomSheet';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const DurationPickerModal = React.memo(({
     visible,
@@ -65,55 +67,44 @@ const DurationPickerModal = React.memo(({
         : '0%';
 
     return (
-        <Modal
-            visible={visible}
-            transparent
-            animationType="slide"
-            onRequestClose={onClose}
-        >
-            <TouchableOpacity
-                style={durationStyles.overlay}
-                activeOpacity={1}
-                onPress={onClose}
-            >
-                <TouchableOpacity activeOpacity={1} style={durationStyles.sheet}>
-                    <View style={durationStyles.handle} />
+        <BottomSheet visible={visible} onClose={onClose} height={0.35} showGrabber={false}>
+            <View style={{ backgroundColor: '#1C1C1E', flex: 1, paddingHorizontal: 24, paddingBottom: 40 }}>
+                <View style={durationStyles.handle} />
 
-                    <Text style={durationStyles.label}>实际投入</Text>
-                    <View style={durationStyles.valueRow}>
-                        <Text style={durationStyles.valueNum}>{selectedMinutes}</Text>
-                        <Text style={durationStyles.valueUnit}>分钟</Text>
-                    </View>
+                <Text style={durationStyles.label}>实际投入</Text>
+                <View style={durationStyles.valueRow}>
+                    <Text style={durationStyles.valueNum}>{selectedMinutes}</Text>
+                    <Text style={durationStyles.valueUnit}>分钟</Text>
+                </View>
 
-                    <View
-                        ref={sliderTrackRef}
-                        style={durationStyles.sliderContainer}
-                        onLayout={() => {
-                            if (sliderTrackRef.current) {
-                                requestAnimationFrame(() => {
-                                    sliderTrackRef.current?.measure((fx, fy, w, h, px, py) => {
-                                        durationSliderWidth.current = w;
-                                        durationSliderLeft.current = px;
-                                    });
+                <View
+                    ref={sliderTrackRef}
+                    style={durationStyles.sliderContainer}
+                    onLayout={() => {
+                        if (sliderTrackRef.current) {
+                            requestAnimationFrame(() => {
+                                sliderTrackRef.current?.measure((fx, fy, w, h, px, py) => {
+                                    durationSliderWidth.current = w;
+                                    durationSliderLeft.current = px;
                                 });
-                            }
-                        }}
-                        onStartShouldSetResponder={() => true}
-                        onMoveShouldSetResponder={() => true}
-                        onResponderGrant={handleSliderEvent}
-                        onResponderMove={handleSliderEvent}
-                    >
-                        <View style={durationStyles.sliderTrackBg} />
-                        <View style={[durationStyles.sliderFill, { width: fillPercent }]} />
-                        <View style={[durationStyles.sliderThumb, { left: fillPercent }]} />
-                    </View>
+                            });
+                        }
+                    }}
+                    onStartShouldSetResponder={() => true}
+                    onMoveShouldSetResponder={() => true}
+                    onResponderGrant={handleSliderEvent}
+                    onResponderMove={handleSliderEvent}
+                >
+                    <View style={durationStyles.sliderTrackBg} />
+                    <View style={[durationStyles.sliderFill, { width: fillPercent }]} />
+                    <View style={[durationStyles.sliderThumb, { left: fillPercent }]} />
+                </View>
 
-                    <TouchableOpacity style={durationStyles.confirmBtn} onPress={handleConfirm}>
-                        <Text style={durationStyles.confirmBtnText}>记录</Text>
-                    </TouchableOpacity>
-                </TouchableOpacity>
-            </TouchableOpacity>
-        </Modal>
+                <Bounceable onPress={handleConfirm} contentStyle={durationStyles.confirmBtn}>
+                    <Text style={durationStyles.confirmBtnText}>记录</Text>
+                </Bounceable>
+            </View>
+        </BottomSheet>
     );
 });
 

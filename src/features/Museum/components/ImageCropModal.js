@@ -6,10 +6,11 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-    View, Text, Modal, TouchableOpacity, Image, Animated,
+    View, Text, Modal, Image, Animated,
     PanResponder, SafeAreaView, Alert, Dimensions,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import Bounceable from '@shared/components/ui/Bounceable';
 
 const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
     const screenWidth = Dimensions.get('window').width;
@@ -128,13 +129,13 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
         <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
             <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 16, zIndex: 10 }}>
-                    <TouchableOpacity onPress={onClose}>
+                    <Bounceable onPress={onClose}>
                         <Text style={{ color: '#FFF', fontSize: 18 }}>取消</Text>
-                    </TouchableOpacity>
+                    </Bounceable>
                     <Text style={{ color: '#FFF', fontSize: 18, fontWeight: 'bold' }}>自由裁剪</Text>
-                    <TouchableOpacity onPress={handleConfirm}>
+                    <Bounceable onPress={handleConfirm}>
                         <Text style={{ color: '#FFD700', fontSize: 18 }}>完成</Text>
-                    </TouchableOpacity>
+                    </Bounceable>
                 </View>
 
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
