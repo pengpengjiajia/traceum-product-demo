@@ -12,18 +12,17 @@ const styles = StyleSheet.create({
 
     // ===== 综合概览卡片 (Overview Card) =====
     overviewCard: {
-        backgroundColor: 'rgba(255,255,255,0.72)',
         borderRadius: 24,
         paddingTop: 16,
         paddingBottom: 4,
         paddingHorizontal: 0,
         marginBottom: 24,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,0.7)',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
+        borderColor: 'rgba(150, 150, 150, 0.12)',
+        shadowColor: '#1C1C1E',
+        shadowOffset: { width: 0, height: 0 },
         shadowOpacity: 0.06,
-        shadowRadius: 24,
+        shadowRadius: 8,
         elevation: 3,
     },
 
@@ -58,17 +57,8 @@ const styles = StyleSheet.create({
         borderBottomColor: 'rgba(0, 0, 0, 0.06)',
     },
 
-    // ── 行动整体容器（单一浮岛卡片，包裹所有行动） ──
+    // ── 行动整体容器（内层，不再独立成卡片 — 由外层 当下卡片 统一包裹） ──
     actionsContainer: {
-        backgroundColor: 'rgba(255,255,255,0.75)',
-        borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,0.7)',
-        shadowColor: '#002B5B',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        elevation: 3,
         overflow: 'visible',
         paddingVertical: 4,
     },
@@ -202,8 +192,6 @@ const styles = StyleSheet.create({
     emptyIconWrap: {
         width: 64,
         height: 64,
-        borderRadius: 32,
-        backgroundColor: 'rgba(0,0,0,0.03)',
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 16,
@@ -556,45 +544,42 @@ export const tidalStyles = StyleSheet.create({
         // ★ 聚光灯光晕 — shadowColor = backgroundColor（铁律）
         shadowColor: '#F0B840',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.8,
-        shadowRadius: 12,
-        elevation: 6,
+        shadowOpacity: 0.5,
+        shadowRadius: 10,
+        elevation: 4,
     },
     nowPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        // 毛玻璃效果: 半透明白底 + 金色边框 + 聚光灯光晕
+        // 毛玻璃效果: 半透明白底 + 金色边框
         backgroundColor: 'rgba(255, 252, 240, 0.85)',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 14, // 对应 PILL_H / 2，假设高度约 28
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(240, 184, 64, 0.35)',
-        shadowColor: '#F0B840',
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.40,
-        shadowRadius: 10,
-        elevation: 4,
+        borderColor: 'rgba(240, 184, 64, 0.4)',
+        borderCurve: 'continuous',
+        // 阴影已移至外部 3 层结构
     },
     nowPillTime: {
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: '700',
         color: '#D4960A',
         fontVariant: ['tabular-nums'],
     },
     nowPillDiaryText: {
-        fontSize: 10,
+        fontSize: 11,
         fontWeight: '600',
         color: '#D4960A',
-        marginLeft: 4,
+        marginLeft: 6,
     },
     nowPillDiaryHint: {
-        fontSize: 10,
+        fontSize: 11,
         fontWeight: '500',
         color: '#D4960A',
         opacity: 0.6,
         fontStyle: 'italic',
-        marginLeft: 4,
+        marginLeft: 6,
     },
     // 发光的时间轴断点 — Spotlight Glow (灿烂金)
     nowDotGlowOuter: {
@@ -611,8 +596,8 @@ export const tidalStyles = StyleSheet.create({
         backgroundColor: '#F0B840',
         shadowColor: '#FFD060',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 1.0,
-        shadowRadius: 10,
+        shadowOpacity: 0.6,
+        shadowRadius: 8,
     },
 });
 
@@ -635,7 +620,7 @@ export const durationStyles = StyleSheet.create({
 
 // ── 规划全景入口样式 ──
 export const panoramaEntryStyles = StyleSheet.create({
-    goalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.65)', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.65)', marginBottom: 8, paddingVertical: 16, paddingRight: 14, overflow: 'hidden' },
+    goalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.65)', borderRadius: 16, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.65)', marginBottom: 8, paddingVertical: 16, paddingRight: 14, overflow: 'hidden' },
     goalAccent: { width: 4, height: 36, borderTopRightRadius: 4, borderBottomRightRadius: 4, marginRight: 14 },
     goalBody: { flex: 1 },
     goalTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E', letterSpacing: -0.3, marginBottom: 5 },

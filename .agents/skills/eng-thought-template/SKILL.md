@@ -149,9 +149,36 @@ const editor = useBioEditor({
 |------|------|------|------|
 | 🔴 P0 | **引擎层依赖** | 只 import `@shared/`，不 import `@features/` | ← 引擎是基础设施 |
 | 🔴 P0 | **Ref-Sync** | `saveNowRef`/`contentRef` 确保 cleanup/timer 中使用最新值 | ← 旧闭包丢数据 |
+| 🔴 P0 | **滚动压制锁 (Scroll-Press Guard)** | `Bounceable` 在水平 `ScrollView` 内时，**必须**用 `isScrollingRef` 阻断 `onPress` | ← 滑动触发编辑 |
 | 🟡 P1 | **IME 保护** | 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发 | ← 中文输入误触发 |
 | 🟡 P1 | **mentionState 不可破** | 父组件通过 `onMentionStateChange` 获知状态，不能自行修改 | ← 状态被外部覆盖 |
 | 🟡 P1 | **methodsRef 暴露** | `{ selectNode, createNode, setSelection, focus }` 是唯一通信协议 | ← 绕过协议直接操作 |
+
+### 滚动压制锁标准写法
+
+```jsx
+// ✅ 凡是 Bounceable/Pressable 在横向 ScrollView 内，必须加此锁
+const isScrollingRef = useRef(false);
+
+const handlePress = () => {
+    if (isScrollingRef.current) return; // ← 压制误触
+    // ... 正常逻辑
+};
+
+<ScrollView
+    horizontal
+    onScrollBeginDrag={() => { isScrollingRef.current = true; }}
+    onScrollEndDrag={() => {
+        setTimeout(() => { isScrollingRef.current = false; }, 150);
+    }}
+    onMomentumScrollEnd={() => { isScrollingRef.current = false; }}
+>
+    <Bounceable onPress={handlePress} />
+</ScrollView>
+```
+
+> ❌ 禁止：横向 ScrollView 内的 Pressable 直接绑定 handler，不加滚动保护。
+
 
 ## 交叉引用
 

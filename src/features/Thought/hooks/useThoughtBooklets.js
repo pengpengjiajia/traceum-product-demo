@@ -11,7 +11,6 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import * as Haptics from 'expo-haptics';
 import { getAllNodes, getAllGoalBoardIds } from '@shared/database';
 
 export default function useThoughtBooklets({
@@ -20,7 +19,7 @@ export default function useThoughtBooklets({
 }) {
     // 如果是从书架 push 进来的，初始为对应 Tab；否则为书架默认
     const [activeDrawerTab, setActiveDrawerTab] = useState(
-        initialBookletTab || '__default__'
+        initialBookletTab || '__all__'
     );
     const [tabContentItems, setTabContentItems] = useState([]);
     const [allGoalBoardIds, setAllGoalBoardIds] = useState(new Set());
@@ -62,8 +61,9 @@ export default function useThoughtBooklets({
             {
                 id: '__all__', title: '全部想法', subtitle: '散装与碎片',
                 tabType: '__all__', icon: 'layers-outline',
-                color: '#8E8E93', bgColor: 'rgba(245,245,247,0.8)', textColor: '#1C1C1E', subColor: '#8E8E93',
+                color: '#8E8E93', bgColor: '#FFFFFF', textColor: '#1C1C1E', subColor: '#8E8E93',
                 count: looseThoughtCount,
+                badgeBg: '#F2F2F7', badgeText: '#1C1C1E',
             },
         ];
 
@@ -71,8 +71,9 @@ export default function useThoughtBooklets({
             result.push({
                 id: diaryPile.id, title: '日记本', subtitle: '每日记录',
                 tabType: '__diary__', icon: 'book-outline',
-                color: '#FF9500', bgColor: '#FFF8F0', textColor: '#8B5E34', subColor: '#C49A6C',
+                color: '#D4A373', bgColor: '#FFFAF3', textColor: '#8C5A2B', subColor: '#D4A373',
                 count: diaryPile.child_count ?? 0,
+                badgeBg: '#F8ECE0', badgeText: '#A66D38',
             });
         }
 
@@ -83,8 +84,9 @@ export default function useThoughtBooklets({
             result.push({
                 id: '__boards__', title: '规划空间', subtitle: '目标白板',
                 tabType: '__boards__', icon: 'map-outline',
-                color: '#007AFF', bgColor: '#0A3D7A', textColor: '#FFFFFF', subColor: 'rgba(255,255,255,0.6)',
+                color: '#8CA6C6', bgColor: '#7A93B2', textColor: '#FFFFFF', subColor: 'rgba(255,255,255,0.7)',
                 count: goalBoardIds.size,
+                badgeBg: '#647D9C', badgeText: '#FFFFFF',
             });
         }
 
@@ -92,13 +94,20 @@ export default function useThoughtBooklets({
             result.push({
                 id: '__warehouse__', title: '实体仓库', subtitle: '物品归档',
                 tabType: '__warehouse__', icon: 'cube-outline',
-                color: '#34C759', bgColor: '#F0FAF2', textColor: '#1B6B2D', subColor: '#6BAF7B',
+                color: '#7DBA84', bgColor: '#F4FCF4', textColor: '#2D6A42', subColor: '#7DBA84',
                 count: categoryBoards.length,
+                badgeBg: '#E2F3E5', badgeText: '#2D6A42',
             });
         }
 
         return result;
     }, [thoughts, categoryBoards, diaryPile, plans, looseThoughtCount]);
+
+    // ── DraggablePillRow 格式 ──
+    const pillsData = useMemo(() =>
+        allContainers.map(c => ({ id: c.id, label: c.title })),
+        [allContainers]
+    );
 
     // ── Tab 内容加载 ──
     const loadTabContent = useCallback(async (tabId) => {
@@ -110,20 +119,16 @@ export default function useThoughtBooklets({
         setTabContentItems(children);
     }, []);
 
-    // 册子点击回调 → navigation.push（原生 iOS 侧滑返回）
-    const handleBookletPress = useCallback((container, _layout) => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        navigation.push('ThoughtPile', {
-            bookletTab: container.id,
-            bookletTitle: container.title,
-        });
-    }, [navigation]);
+    // 胶囊点击回调：全部原地筛选
+    const handlePillPress = useCallback((pillId) => {
+        setActiveDrawerTab(pillId);
+        loadTabContent(pillId);
+    }, [loadTabContent]);
 
     // ── 最终显示的内容 ──
     const displayItems = useMemo(() => {
         if (isInsidePile) return thoughts;
 
-        if (activeDrawerTab === '__default__') return [];
         if (activeDrawerTab === '__all__') {
             const warehouseBoardIds = new Set(
                 categoryBoards.map(cb => String(cb.boardId))
@@ -155,8 +160,9 @@ export default function useThoughtBooklets({
     return {
         activeDrawerTab, setActiveDrawerTab,
         allContainers,
+        pillsData,
         displayItems,
         loadTabContent,
-        handleBookletPress,
+        handlePillPress,
     };
 }

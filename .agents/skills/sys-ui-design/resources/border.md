@@ -35,7 +35,7 @@ borderColor: 'rgba(150, 150, 150, 0.12)',
 backgroundColor: '#6C5CE7',
 borderColor: 'rgba(108, 92, 231, 0.3)',
 shadowColor: '#6C5CE7',
-shadowOpacity: 0.45,
+shadowOpacity: 0.35,
 ```
 
 ## ⛔ 禁止

@@ -18,8 +18,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   scrollContent: {
-    padding: 12,
-    paddingTop: 4,
     paddingBottom: 100,
   },
 
@@ -39,7 +37,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   backBtn: {
-    marginRight: 4,
+    marginRight: 6,
+    marginLeft: -4,
     padding: 4,
   },
   headerTitleRoot: {
@@ -50,7 +49,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   headerTitlePile: {
-    fontSize: 20,
+    fontSize: 26,
     fontFamily: 'NotoSerifSC_700Bold',
     color: '#1C1C1E',
     letterSpacing: -0.5,
@@ -85,72 +84,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
 
-  // ── 册子书架（2 列网格） ──
-  bookshelfGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  bookletCard: {
-    width: '47%',
-    height: 110,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.10,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  bookletContent: {
-    flex: 1,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.55)',
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(150, 150, 150, 0.12)',
-  },
-  bookletInner: {
-    flex: 1,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  bookletIconWrap: {
-    alignSelf: 'flex-end',
-    opacity: 0.8,
-  },
-  bookletTextWrap: {
-    gap: 3,
-  },
-  bookletTitle: {
-    fontSize: 16,
-    fontFamily: 'NotoSerifSC_700Bold',
-    fontWeight: '700',
-    color: '#1C1C1E',
-    letterSpacing: -0.2,
-  },
-  bookletSub: {
-    fontSize: 11,
-    color: '#aeaeae',
-    letterSpacing: 0.3,
-    fontWeight: '500',
-  },
-  bookletBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 14,
-    backgroundColor: 'rgba(0,0,0,0.04)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  bookletBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#1C1C1E',
-    fontVariant: ['tabular-nums'],
-  },
+
 
   // ── 返回书架 ──
   bookletBackRow: {

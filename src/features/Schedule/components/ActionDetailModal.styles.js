@@ -16,16 +16,16 @@ export const getStyles = (ac) => StyleSheet.create({
     card: {
         backgroundColor: ac.cardBg, borderRadius: 24, padding: 16, marginBottom: 16,
         shadowColor: ac.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
-        borderWidth: 1, borderColor: ac.cardBorder,
+        borderWidth: StyleSheet.hairlineWidth, borderColor: ac.cardBorder,
     },
 
     statLabel: { fontSize: 12, color: ac.text3 },
 
-    actionBtn: { marginHorizontal: 20, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 10 },
+    actionBtn: { marginHorizontal: 20, borderRadius: 20, paddingVertical: 16, alignItems: 'center', marginTop: 10 },
     actionBtnText: { fontSize: 16, fontWeight: '700' },
 
-    freqTypeSegment: { flexDirection: 'row', backgroundColor: ac.divider, borderRadius: 12, padding: 3, marginBottom: 16 },
-    freqTypeBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
+    freqTypeSegment: { flexDirection: 'row', backgroundColor: ac.divider, borderRadius: 16, padding: 3, marginBottom: 16 },
+    freqTypeBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 12 },
     freqTypeBtnActive: { backgroundColor: ac.cardBg, shadowColor: ac.shadow, shadowOpacity: 0.1, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
     freqTypeText: { fontSize: 13, color: ac.text2, fontWeight: '500' },
     freqTypeTextActive: { color: ac.text1, fontWeight: '600' },
@@ -38,10 +38,10 @@ export const getStyles = (ac) => StyleSheet.create({
     weekBtnText: { fontSize: 14, color: ac.text2 },
     weekBtnTextActive: { color: '#FFF', fontWeight: '600' },
     intervalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-    intervalInput: { backgroundColor: ac.divider, borderRadius: 8, color: ac.text1, paddingHorizontal: 12, paddingVertical: 8, width: 60, textAlign: 'center', marginHorizontal: 10, fontSize: 16 },
+    intervalInput: { backgroundColor: ac.divider, borderRadius: 12, color: ac.text1, paddingHorizontal: 12, paddingVertical: 8, width: 60, textAlign: 'center', marginHorizontal: 10, fontSize: 16 },
 
     pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)', justifyContent: 'flex-end' },
-    pickerContainer: { backgroundColor: ac.cardBg, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 40 },
+    pickerContainer: { backgroundColor: ac.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 40 },
     pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, borderBottomColor: ac.cardBorder },
     pickerTitle: { fontSize: 16, fontWeight: '600', color: ac.text1 },
     pickerDone: { fontSize: 16, color: '#007AFF', fontWeight: '600' },
@@ -57,10 +57,10 @@ export const getStyles = (ac) => StyleSheet.create({
 
     emptyLogText: { textAlign: 'center', color: ac.text3, fontSize: 13, marginTop: 24, fontStyle: 'italic', marginBottom: 12 },
 
-    freqEditContainer: { backgroundColor: ac.glassBg, borderRadius: 12, padding: 12, marginBottom: 12 },
+    freqEditContainer: { backgroundColor: ac.glassBg, borderRadius: 16, padding: 12, marginBottom: 12 },
 
-    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: ac.cardBorder },
-    linkedItemIcon: { width: 44, height: 44, borderRadius: 8, backgroundColor: ac.divider, marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+    linkedItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 16, padding: 10, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: ac.cardBorder },
+    linkedItemIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: ac.divider, marginRight: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
     linkedItemTitle: { fontSize: 15, fontWeight: '600', color: ac.text1 },
     linkedItemSubtitle: { fontSize: 12, color: ac.text3, marginTop: 2 },
 
@@ -95,12 +95,12 @@ export const getStyles = (ac) => StyleSheet.create({
     scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 4 },
 
     // Stats row
-    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, backgroundColor: ac.glassBg, borderRadius: 12, paddingVertical: 12 },
+    statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, backgroundColor: ac.glassBg, borderRadius: 16, paddingVertical: 12 },
     statBoxFlex: { flex: 1 },
 
     // Detail card sections
     sectionDivider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 8 },
-    detailBlock: { backgroundColor: ac.glassBg, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 4 },
+    detailBlock: { backgroundColor: ac.glassBg, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 4 },
     detailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: ac.cardBorder },
     detailRowNoBorder: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
     detailIcon: { marginRight: 10 },

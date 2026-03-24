@@ -28,6 +28,7 @@ import {
     Dimensions, Animated, Easing,
     Platform, LayoutAnimation,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import styles, { tidalStyles, panoramaEntryStyles } from './DaseinView.styles';
 import FocusTimer from './FocusTimer';
 import { Ionicons } from '@expo/vector-icons';
@@ -66,8 +67,29 @@ const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, 
     <Bounceable
         onPress={() => onPress(goal, 'goal')}
         scaleTo={0.97}
-        contentStyle={panoramaEntryStyles.goalCard}
+        contentStyle={{ overflow: 'visible' }}
     >
+        {/* 第3层：氛围光 */}
+        <View style={{
+            borderRadius: 16, borderCurve: 'continuous',
+            backgroundColor: '#fff',
+            shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.018, shadowRadius: 7.5,
+            marginBottom: 8,
+        }}>
+        {/* 第2层：弥散光 */}
+        <View style={{
+            borderRadius: 16, borderCurve: 'continuous',
+            backgroundColor: '#fff',
+            shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.024, shadowRadius: 3.6,
+        }}>
+        {/* 第1层：本影 + 内容 */}
+        <View style={[panoramaEntryStyles.goalCard, {
+            marginBottom: 0,
+            shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
+        }]}>
         <View style={[panoramaEntryStyles.goalAccent, { backgroundColor: color }]} />
         <View style={panoramaEntryStyles.goalBody}>
             <Text style={panoramaEntryStyles.goalTitle} numberOfLines={1}>
@@ -137,6 +159,9 @@ const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, 
                 <Text style={styles.panoramaEmptyText}>点击开始规划</Text>
             </Bounceable>
         )}
+        </View>
+        </View>
+        </View>
     </Bounceable>
 ));
 
@@ -232,6 +257,7 @@ const DaseinView = ({
     const [selectedGroupTab, setSelectedGroupTab] = useState(0);
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
     const [scrollEnabled, setScrollEnabled] = useState(true);
+    const [viewMode, setViewMode] = useState('now'); // 'now' | 'dasein'
 
     // ── 纹理标记 · 悬浮预览卡片 ──
     const [texturePreview, setTexturePreview] = useState(null);
@@ -537,12 +563,64 @@ const DaseinView = ({
                 removeClippedSubviews={true}
             >
 
-                {/* ====== 综合概览卡片 ====== */}
-                <View style={[styles.overviewCard, ac.isDark && {
-                    backgroundColor: ac.cardBg,
-                    borderColor: ac.cardBorder,
-                    shadowColor: ac.shadow, shadowOpacity: ac.shadowOpacity,
-                }]}>
+                {/* ====== 综合概览卡片 · 六层弥散阴影高斯模糊标准 ====== */}
+                {/* 第3层阴影（最远·氛围光） */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    marginBottom: 24, // 替代 overviewCard 的 marginBottom
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.018,
+                    shadowRadius: 7.5,
+                    elevation: 1,
+                }}>
+                {/* 第2层阴影（中层·弥散） */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.024,
+                    shadowRadius: 3.6,
+                }}>
+                {/* 第1层（本影）+ 内容容器 */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 0 }, // 纯粹悬浮
+                    shadowOpacity: 0.06, // 规范上限
+                    shadowRadius: 8,
+                    elevation: 3,
+                }}>
+                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    overflow: 'hidden',
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: ac.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
+                    borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
+                }}>
+                    <BlurView 
+                        intensity={ac.isDark ? 60 : 35} 
+                        tint={ac.isDark ? 'dark' : 'default'} 
+                        style={StyleSheet.absoluteFill} 
+                    />
+                    <View style={[StyleSheet.absoluteFill, { 
+                        backgroundColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.45)' 
+                    }]} />
+                    <View style={[StyleSheet.absoluteFill, {
+                        borderTopWidth: StyleSheet.hairlineWidth * 2,
+                        borderTopColor: ac.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
+                        borderLeftColor: 'transparent',
+                        borderRightColor: 'transparent',
+                    }]} pointerEvents="none" />
+                    
+                    <View style={{ paddingTop: 16, paddingBottom: 4 }}>
                     {/* ====== 超简极致高级顶部栏 ====== */}
                     <View style={styles.headerBar}>
                         <View style={styles.headerBaselineRow}>
@@ -557,7 +635,9 @@ const DaseinView = ({
                             </Text>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                            <GlassAddButton onPress={onSwitchToAction} size={32} icon="calendar-outline" />
+                            <Bounceable onPress={onSwitchToAction} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <Ionicons name="calendar-outline" size={22} color={ac.isDark ? '#AEAEB2' : '#3C3C43'} />
+                            </Bounceable>
                         </View>
                     </View>
 
@@ -594,6 +674,10 @@ const DaseinView = ({
                             }
                         }}
                     />
+                    </View>
+                </View>
+                </View>
+                </View>
                 </View>
 
                 {/* ── 纹理标记 · 悬浮预览卡片 ── */}
@@ -608,13 +692,13 @@ const DaseinView = ({
                             marginHorizontal: 4,
                             paddingVertical: 12,
                             paddingHorizontal: 16,
-                            shadowColor: '#002B5B',
-                            shadowOffset: { width: 0, height: 4 },
-                            shadowOpacity: 0.08,
-                            shadowRadius: 16,
-                            elevation: 4,
+                            shadowColor: '#1C1C1E',
+                            shadowOffset: { width: 0, height: 2 },
+                            shadowOpacity: 0.09,
+                            shadowRadius: 8,
+                            elevation: 3,
                             borderWidth: StyleSheet.hairlineWidth,
-                            borderColor: 'rgba(0,0,0,0.04)',
+                            borderColor: 'rgba(150, 150, 150, 0.12)',
                         }}
                     >
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -698,6 +782,64 @@ const DaseinView = ({
                     </Bounceable>
                 )}
 
+                {/* ====== 当下 + 最近沉思 · 统一卡片 · 六层弥散阴影高斯模糊标准 ====== */}
+                {/* 第3层阴影（最远·氛围光） */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.018,
+                    shadowRadius: 7.5,
+                    elevation: 1,
+                }}>
+                {/* 第2层阴影（中层·弥散） */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.024,
+                    shadowRadius: 3.6,
+                }}>
+                {/* 第1层（本影）+ 内容容器 */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    marginBottom: 12,
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 1 }, // 纯粹悬浮
+                    shadowOpacity: 0.03, // 极限压缩
+                    shadowRadius: 3,
+                    elevation: 3,
+                }}>
+                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
+                <View style={{
+                    borderRadius: 24,
+                    borderCurve: 'continuous',
+                    overflow: 'hidden',
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: ac.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
+                    borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
+                }}>
+                    <BlurView 
+                        intensity={ac.isDark ? 60 : 25} 
+                        tint={ac.isDark ? 'dark' : 'default'} 
+                        style={StyleSheet.absoluteFill} 
+                    />
+                    <View style={[StyleSheet.absoluteFill, { 
+                        backgroundColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.15)' 
+                    }]} />
+                    <View style={[StyleSheet.absoluteFill, {
+                        borderTopWidth: StyleSheet.hairlineWidth * 2,
+                        borderTopColor: ac.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
+                        borderLeftColor: 'transparent',
+                        borderRightColor: 'transparent',
+                    }]} pointerEvents="none" />
+                    
+                    <View style={{ paddingTop: 16, paddingBottom: 12, paddingHorizontal: 16 }}>
                 {/* ====== 当下区块 · 手指活动区 ====== */}
                 <TidalFlowSection
                     selectedActions={selectedActions}
@@ -721,11 +863,15 @@ const DaseinView = ({
                     onStartFocus={handleStartFocus}
                     onAdd={onAdd}
                     onPileSettings={handlePileSettings}
+                    onViewChange={setViewMode}
+                    onNavigatePlanning={() => navigation.navigate('PlanPanorama')}
                     renderAction={renderAction}
                     ac={ac}
                 />
 
 
+                {/* ── 关联想法 + 白板缩略图：只在「当下」视角显示 ── */}
+                {viewMode !== 'dasein' && (
                 <LinkedThoughtsSection
                     linkedThoughts={linkedThoughts}
                     pinnedPiles={pinnedPiles}
@@ -741,24 +887,16 @@ const DaseinView = ({
                     onTogglePilePin={handleTogglePilePin}
                     untimedTitles={untimedTitlesMemo}
                 />
-
-                {/* ══════ 规划 · 紧凑入口 ══════ */}
-                {allTabsMemo && allTabsMemo.length > 0 && (
-                    <Bounceable
-                        onPress={() => navigation.navigate('PlanPanorama')}
-                        scaleTo={0.97}
-                    >
-                        <View style={[styles.planEntryRow, ac.isDark && { borderTopColor: ac.divider }]}>
-                            <View style={styles.planEntryLeft}>
-                                <Text style={[styles.sectionTitle, { color: ac.text1 }]}>规划</Text>
-                                <View style={[styles.planEntryBadge, ac.isDark && { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
-                                    <Text style={[styles.planEntryBadgeText, { color: ac.text2 }]}>{allTabsMemo.length}</Text>
-                                </View>
-                            </View>
-                            <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-                        </View>
-                    </Bounceable>
                 )}
+
+                </View>
+                </View>
+                </View>
+                </View>
+                </View>
+
+
+
 
                 <View style={styles.heightSpacer100} />
             </ScrollView>

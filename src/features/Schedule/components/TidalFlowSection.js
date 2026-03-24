@@ -59,7 +59,7 @@
  */
 
 import React, { useMemo, useCallback, useRef, useState, useEffect } from 'react';
-import { View, Text, Animated, PanResponder, LayoutAnimation } from 'react-native';
+import { View, Text, Animated, PanResponder, LayoutAnimation, StyleSheet } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -205,6 +205,8 @@ const TidalFlowSection = React.memo(({
     onStartFocus,
     onAdd,
     onPileSettings,
+    onViewChange,
+    onNavigatePlanning,
     renderAction,
     ac,
 }) => {
@@ -259,8 +261,12 @@ const TidalFlowSection = React.memo(({
 
     const toggleDaseinView = useCallback(() => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        setIsDaseinView(v => !v);
-    }, []);
+        setIsDaseinView(v => {
+            const next = !v;
+            onViewChange?.(next ? 'dasein' : 'now');
+            return next;
+        });
+    }, [onViewChange]);
 
     // ================================================================
     // ★ 全天指针系统
@@ -712,7 +718,9 @@ const TidalFlowSection = React.memo(({
 
     return (
         <>
-            <View style={styles.sectionHeaderRow}>
+            {/* 内容区域（卡片包裹已移至 DaseinView 层，统一包裹 TidalFlow + LinkedThoughts） */}
+            <View style={{ paddingHorizontal: 0 }}>
+            <View style={[styles.sectionHeaderRow, { paddingHorizontal: 0, marginTop: 0 }]}>
                 <Bounceable onPress={toggleDaseinView}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>{isDaseinView ? '朝向' : '当下'}</Text>
@@ -723,14 +731,25 @@ const TidalFlowSection = React.memo(({
                         />
                     </View>
                 </Bounceable>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <GlassAddButton onPress={onStartFocus} size={32} icon="hourglass-outline" iconSize={16} />
-                    <GlassAddButton onPress={onDiaryPress} size={32} icon="book-outline" iconSize={15} />
-                    <GlassAddButton onPress={onAdd} size={32} />
-                    {onPileSettings && (
-                        <GlassAddButton onPress={onPileSettings} size={28} icon="settings-outline" iconSize={14} />
-                    )}
-                </View>
+                {/* ── 工具栏：只在「当下」显示（朝向是「看」的空间，不是「做」的工具）── */}
+                {!isDaseinView ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                        <Bounceable onPress={onStartFocus} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="hourglass-outline" size={22} color={ac.text1} /></Bounceable>
+                        <Bounceable onPress={onDiaryPress} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="book-outline" size={22} color={ac.text1} /></Bounceable>
+                        <Bounceable onPress={onAdd} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="add" size={24} color={ac.text1} /></Bounceable>
+                        {onPileSettings && (
+                            <Bounceable onPress={onPileSettings} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="settings-outline" size={20} color={ac.text1} /></Bounceable>
+                        )}
+                    </View>
+                ) : (
+                    /* ── 朝向视角：规划全景入口 ── */
+                    <Bounceable onPress={onNavigatePlanning} hitSlop={{top:10,bottom:10,left:10,right:10}}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <Ionicons name="compass-outline" size={20} color={ac.text2} />
+                            <Text style={{ fontSize: 12, color: ac.text3, letterSpacing: -0.2 }}>全景</Text>
+                        </View>
+                    </Bounceable>
+                )}
             </View>
 
             <View>
@@ -787,7 +806,7 @@ const TidalFlowSection = React.memo(({
                                             }}>
                                                 {group.id !== '__none__'
                                                     ? `→ ${group.title}`
-                                                    : '→ 无方向'}
+                                                    : '→ 自由生长'}
                                             </Text>
                                             <View style={{
                                                 backgroundColor: group.id !== '__none__'
@@ -809,17 +828,30 @@ const TidalFlowSection = React.memo(({
                                                 </Text>
                                             </View>
                                         </View>
-                                        {/* ── 时间占比叙事 ── */}
-                                        {timeStr !== '' && (
+                                        {/* ── 时间占比叙事 / 自由生长注解 ── */}
+                                        {group.id !== '__none__' ? (
+                                            timeStr !== '' && (
+                                                <Text style={{
+                                                    fontSize: 10,
+                                                    color: ac?.text3 || '#C7C7CC',
+                                                    letterSpacing: 0.3,
+                                                    paddingLeft: 13,
+                                                    marginBottom: 6,
+                                                    fontVariant: ['tabular-nums'],
+                                                }}>
+                                                    今天 {timeStr} · 占你 {pct}% 的存在
+                                                </Text>
+                                            )
+                                        ) : (
                                             <Text style={{
                                                 fontSize: 10,
                                                 color: ac?.text3 || '#C7C7CC',
                                                 letterSpacing: 0.3,
                                                 paddingLeft: 13,
                                                 marginBottom: 6,
-                                                fontVariant: ['tabular-nums'],
+                                                fontStyle: 'italic',
                                             }}>
-                                                今天 {timeStr} · 占你 {pct}% 的存在
+                                                不急着命名，让方向从行动中自己长出来
                                             </Text>
                                         )}
                                         {/* 该愿景下的行动 */}
@@ -871,27 +903,76 @@ const TidalFlowSection = React.memo(({
                                         </View>
                                         {/* ★ 金色横向实线 + 聚光灯光晕（中间延伸） */}
                                         <View style={[tidalStyles.nowOverlayLine, { marginLeft: 0, marginRight: 6 }]} />
-                                        {/* 右侧药丸：时间 + 日记预览 — 毛玻璃 + 聚光灯（最右侧） */}
+                                        {/* 右侧药丸：时间 + 日记预览 — 悬浮感 3 层阴影 + 聚光灯 */}
                                         <Bounceable
                                             onPress={onDiaryPress}
-                                           
-                                            style={tidalStyles.nowPill}
+                                            style={{ overflow: 'visible' }}
                                         >
-                                            <Text style={tidalStyles.nowPillTime}>{displayTime}</Text>
-                                            <Text
-                                                style={diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint}
-                                                numberOfLines={1}
-                                            >
-                                                {diaryPreview || diaryHintText}
-                                            </Text>
-                                            <Ionicons name="chevron-forward" size={10} color="rgba(200,164,78,0.5)" />
+                                            {/* 第3层：氛围光 */}
+                                            <View style={{
+                                                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                                                borderRadius: 14, borderCurve: 'continuous',
+                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
+                                                shadowOpacity: 0.15, shadowRadius: 16,
+                                            }} />
+                                            {/* 第2层：弥散光 */}
+                                            <View style={{
+                                                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                                                borderRadius: 14, borderCurve: 'continuous',
+                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
+                                                shadowOpacity: 0.2, shadowRadius: 6,
+                                            }} />
+                                            {/* 第1层：本影实体 */}
+                                            <View style={[tidalStyles.nowPill, {
+                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
+                                                shadowOpacity: 0.4, shadowRadius: 2,
+                                                elevation: 4,
+                                            }]}>
+                                                <Text style={tidalStyles.nowPillTime}>{displayTime}</Text>
+                                                <Text
+                                                    style={diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint}
+                                                    numberOfLines={1}
+                                                >
+                                                    {diaryPreview || diaryHintText}
+                                                </Text>
+                                                <Ionicons name="chevron-forward" size={10} color="rgba(200,164,78,0.5)" />
+                                            </View>
                                         </Bounceable>
                                     </Animated.View>
                                 )}
                             </View>
                             </View>
 
-
+                            {/* ── 不定时行动（纯待办 / 不定时习惯）── */}
+                            {untimedActions.length > 0 && (
+                                <View style={[styles.actionsContainer, { marginTop: 12 }, ac?.isDark && {
+                                    backgroundColor: ac.glassBg,
+                                    borderColor: ac.cardBorder,
+                                    shadowColor: ac.shadow,
+                                    shadowOpacity: ac.shadowOpacity,
+                                }]}>
+                                    {untimedActions.map((a, i) => (
+                                        <React.Fragment key={a.id}>
+                                            {i > 0 && <View style={styles.actionDivider} />}
+                                            <TidalEnergyRow
+                                                action={a}
+                                                isPast={false}
+                                                isCurrent={false}
+                                                showTimelineTop={false}
+                                                showTimelineBottom={false}
+                                                onPress={onOpenPlanDetail}
+                                                onEnergyFill={onEnergyFill}
+                                                calcDuration={calcDuration}
+                                                selectedDate={selectedDate}
+                                                onScrollLock={onScrollLock}
+                                                onCancelCheckIn={onCancelCheckIn}
+                                                linkedThoughts={actionThoughtsMap[a.id]}
+                                                onThoughtPress={onThoughtPress}
+                                            />
+                                        </React.Fragment>
+                                    ))}
+                                </View>
+                            )}
 
 
                         </>
@@ -922,7 +1003,8 @@ const TidalFlowSection = React.memo(({
                             )}
                         </View>
                     )}
-                </View>
+            </View>
+            </View>
             </View>
 
             {/* ── MomentBubble: 拖拽释放后弹出的轻量录入 ── */}

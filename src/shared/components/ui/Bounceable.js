@@ -27,6 +27,7 @@ const Bounceable = React.memo(React.forwardRef(({
     children,
     onPress,
     onLongPress,
+    delayLongPress,
     scaleTo = 0.96,
     style,
     contentStyle,
@@ -60,6 +61,7 @@ const Bounceable = React.memo(React.forwardRef(({
             ref={ref}
             onPress={onPress}
             onLongPress={onLongPress}
+            delayLongPress={delayLongPress}
             onPressIn={animatePressIn}
             onPressOut={animatePressOut}
             disabled={disabled}

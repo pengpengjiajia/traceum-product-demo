@@ -38,6 +38,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { getSoulAttribute } from '@shared/theme/constants';
 
 if (Platform.OS === 'android') {
     UIManager.setLayoutAnimationEnabledExperimental?.(true);
@@ -278,19 +279,35 @@ const DraggablePillRow = React.memo(({
         const glowAnim = getGlowAnim(pill.id);
         const animatedShadowOpacity = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [0.10, 0.50],
+            outputRange: [0.06, 0.35], // 规范基准线 0.06 → 选中态柔和发光
         });
         const animatedShadowRadius = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [6, 18],
+            outputRange: [3, 10], // 规范基准线 3 → 选中态自然扩散
         });
+        const pillColor = pill.color_type ? getSoulAttribute(pill.color_type).color : '#6C5CE7';
         const animatedBgColor = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.15)', 'rgba(108, 92, 231, 1)'],
+            outputRange: [isDark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.15)', pillColor],
+            //                     ↑ Glass Wash: 复杂暗背景上强行“洗底”，托住文字可读性
         });
         const animatedTextColor = glowAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [isDark ? '#AEAEB2' : '#7B8A92', '#FFFFFF'],
+            outputRange: [isDark ? '#1C1C1E' : '#7B8A92', '#FFFFFF'],
+            //                     ↑ 暗壁纸+白色洗底 → 文字用深色保证对比度
+        });
+        const animatedShadowColor = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['#000000', pillColor],
+        });
+        const animatedBorderColor = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)', pillColor + '80'],
+            //                     ↑ 暗背景下 Rim Light 大幅加强，把胶囊从背景中“切”出来
+        });
+        const animatedBorderBottomColor = glowAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)', pillColor + '33'],
         });
 
         // ★ 毛玻璃模糊度：非选中态有磨砂，选中态完全不透
@@ -315,21 +332,43 @@ const DraggablePillRow = React.memo(({
                     isDragging && { zIndex: 100 },
                 ]}
             >
-              {/* 阴影层 (useNativeDriver: false, 来自 glowAnim) */}
+              {/* 仅留真正的 3层 Shadow 模型，通过极高的 active radius 与 opacity 产生 Optical Glow */}
+
+              {/* 第3层阴影：氛围光（最远·大模糊·极淡） */}
+              <Animated.View style={{
+                  borderRadius: PILL_H / 2,
+                  borderCurve: 'continuous',
+                  shadowColor: animatedShadowColor,
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.3),
+                  shadowRadius: Animated.multiply(animatedShadowRadius, 2.5),
+                  elevation: 1,
+              }}>
+              {/* 第2层阴影：弥散光（中层·中等模糊） */}
+              <Animated.View style={{
+                  borderRadius: PILL_H / 2,
+                  borderCurve: 'continuous',
+                  shadowColor: animatedShadowColor,
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.4),
+                  shadowRadius: Animated.multiply(animatedShadowRadius, 1.2),
+              }}>
+              {/* 第1层阴影：本影（最近·锐利）+ 内容容器 */}
               <Animated.View
                   style={[
-                      styles.pillOuter,
                       {
-                          shadowColor: '#6C5CE7',
+                          borderRadius: PILL_H / 2,
+                          borderCurve: 'continuous',
+                          shadowColor: animatedShadowColor,
                           shadowOffset: { width: 0, height: 0 },
                           shadowOpacity: animatedShadowOpacity,
                           shadowRadius: animatedShadowRadius,
                       },
                       isDragging && {
-                          shadowOpacity: 0.15,
-                          shadowRadius: 12,
-                          shadowOffset: { width: 0, height: 6 },
-                          elevation: 8,
+                          shadowOpacity: 0.25,
+                          shadowRadius: 16,
+                          shadowOffset: { width: 0, height: 4 },
+                          elevation: 10,
                       },
                   ]}
               >
@@ -338,20 +377,56 @@ const DraggablePillRow = React.memo(({
                     style={[
                         styles.pill,
                         isEditing && pill.id !== '__all__' && styles.pillEditing,
+                        {
+                            borderRadius: PILL_H / 2,
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: animatedBorderColor,
+                            borderBottomColor: animatedBorderBottomColor,
+                            borderCurve: 'continuous',
+                        }
                     ]}
                 >
                     {/* 毛玻璃底层 */}
                     <BlurView
-                        intensity={isActive ? 0 : 25}
-                        tint={isDark ? 'dark' : 'light'}
+                        intensity={isActive ? 0 : (isDark ? 40 : 25)}
+                        tint={isDark ? 'light' : 'default'}
                         style={StyleSheet.absoluteFill}
                     />
-                    {/* 颜色叠加层（动画渐变：透明玻璃 → 紫色实心） */}
+                    {/* 颜色叠加层（动画渐变：透明玻璃 → 灵魂色实心） */}
                     <Animated.View
                         style={[
                             StyleSheet.absoluteFill,
                             { backgroundColor: animatedBgColor },
                         ]}
+                    />
+                    {/* ★ Inner Bevel 微倒角：顶部内发光 + 底部暗边 → 纯正的光照厚度暗示，避免渐变灰带 */}
+                    <Animated.View
+                        style={[
+                            StyleSheet.absoluteFill,
+                            {
+                                borderRadius: PILL_H / 2,
+                                borderWidth: StyleSheet.hairlineWidth,
+                                borderTopWidth: StyleSheet.hairlineWidth * 2, // 顶部高光稍粗
+                                borderTopColor: glowAnim.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [
+                                        isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                                        'rgba(255,255,255,0.25)' // 激活态高光减弱，让给底层颜色
+                                    ]
+                                }),
+                                borderBottomColor: glowAnim.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [
+                                        isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
+                                        'rgba(0,0,0,0.15)'
+                                    ]
+                                }),
+                                borderLeftColor: 'transparent',
+                                borderRightColor: 'transparent',
+                                borderCurve: 'continuous',
+                            }
+                        ]}
+                        pointerEvents="none"
                     />
                     <Pressable
                         onPress={() => handlePillPress(pill)}
@@ -369,6 +444,8 @@ const DraggablePillRow = React.memo(({
                         </Animated.Text>
                     </Pressable>
                 </Animated.View>
+              </Animated.View>
+              </Animated.View>
               </Animated.View>
 
                 {/* 编辑模式操作按钮（改名 + 删除） */}
@@ -449,31 +526,32 @@ DraggablePillRow.displayName = 'DraggablePillRow';
 
 const styles = StyleSheet.create({
     container: {
-        paddingHorizontal: 20,
-        paddingBottom: 6,
-        paddingTop: 2,
+        paddingBottom: 8,
+        paddingTop: 4,
+        overflow: 'visible',
     },
     row: {
         flexDirection: 'row',
         gap: PILL_GAP,
-        paddingRight: 20,
+        paddingHorizontal: 20, // 将原本 container 的 padding 移到内部滚动容器，让阴影在两端也有多余滚动空间
     },
     rowWrap: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: PILL_GAP,
+        paddingHorizontal: 20,
     },
     pillOuter: {
         // 阴影载体：overflow 默认 visible，shadow 不被裁切
-        // 实际 shadow 属性由 render 内的 inline 动画驱动
-        borderRadius: 24,
+        borderRadius: PILL_H / 2, // 与胶囊高度严格匹配，确保左右弧线完全对称
+        borderCurve: 'continuous',
     },
     pill: {
         height: PILL_H,
         paddingHorizontal: 20,
         justifyContent: 'center',
         alignItems: 'center',
-        borderRadius: 24,
+        borderRadius: PILL_H / 2,
         overflow: 'hidden',
         // 毛玻璃容器：bg 由 BlurView + 颜色叠加层控制
         backgroundColor: 'transparent', 

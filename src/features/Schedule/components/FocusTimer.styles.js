@@ -4,10 +4,22 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const s = StyleSheet.create({
     // ===== 设置界面 =====
-    setupCard: {
+    // 全屏透明遮罩容器
+    sheetOverlay: {
         flex: 1,
+        justifyContent: 'flex-end',
+        backgroundColor: 'rgba(0,0,0,0.35)',
+    },
+    // 点击关闭区域（遮罩上方空白）
+    sheetBackdrop: {
+        flex: 1,
+    },
+    // 底部白色内容卡片 — 内容有多高就多高
+    setupCard: {
         backgroundColor: '#FFFFFF',
-        paddingBottom: 20,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        paddingBottom: 40,
     },
     dragHandle: {
         width: 36,

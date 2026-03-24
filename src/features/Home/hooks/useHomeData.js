@@ -161,7 +161,7 @@ export function useHomeData(navigation) {
         rows.push(
             categories
                 .filter(c => c.title !== '未分类')
-                .map(c => ({ id: c.id, title: c.title }))
+                .map(c => ({ id: c.id, title: c.title, color_type: c.color_type }))
         );
 
         // 后续行：selectionPath 的每一级产生下一级的 children
@@ -170,7 +170,7 @@ export function useHomeData(navigation) {
             const parentNode = currentLevel.find(c => String(c.id) === String(selectionPath[i]));
             if (!parentNode || !parentNode.children || parentNode.children.length === 0) break;
             rows.push(
-                parentNode.children.map(c => ({ id: c.id, title: c.title }))
+                parentNode.children.map(c => ({ id: c.id, title: c.title, color_type: c.color_type }))
             );
             currentLevel = parentNode.children;
         }

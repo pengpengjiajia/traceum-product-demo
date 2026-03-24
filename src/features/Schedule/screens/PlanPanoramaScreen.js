@@ -219,7 +219,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
                                         return (
                                             <View key={stage.id} style={[s.stageBlock, !isLast && s.stageBottomBorder]}>
                                                 <Bounceable
-                                                    style={s.stageHeader}
+                                                    contentStyle={s.stageHeader}
                                                     onPress={() => toggleStage(stage.id)}
                                                    
                                                 >

@@ -8,41 +8,47 @@
  *   - RadialMenu: 径向菜单
  */
 
-import React, { useRef, useMemo } from 'react';
+import React, { useRef } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { Svg, Defs, Pattern, Rect, Circle } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import { CARD_W } from './cards/WhiteboardCard';
 
 const CANVAS_SIZE = 3000;
-const GRID_SPACING = 50;
+const DOT_SPACING = 24;   // 点间距
+const DOT_RADIUS = 1.5;   // 点半径
 
-// ===== 网格线 =====
-export const GridLines = React.memo(() => {
-    // useMemo 避免每次调用都创建 120 个 View 元素
-    const lines = useMemo(() => {
-        const result = [];
-        for (let i = 0; i < CANVAS_SIZE; i += GRID_SPACING) {
-            result.push(<View key={`h${i}`} style={[gStyles.gridH, { top: i }]} />);
-            result.push(<View key={`v${i}`} style={[gStyles.gridV, { left: i }]} />);
-        }
-        return result;
-    }, []);
-    return <View style={StyleSheet.absoluteFill} pointerEvents="none">{lines}</View>;
-});
+// ===== 点阵背景 =====
+export const GridLines = React.memo(() => (
+    <Svg
+        width={CANVAS_SIZE}
+        height={CANVAS_SIZE}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+    >
+        <Defs>
+            <Pattern
+                id="dotGrid"
+                x="0"
+                y="0"
+                width={DOT_SPACING}
+                height={DOT_SPACING}
+                patternUnits="userSpaceOnUse"
+            >
+                <Circle
+                    cx={DOT_SPACING / 2}
+                    cy={DOT_SPACING / 2}
+                    r={DOT_RADIUS}
+                    fill="rgba(0,0,0,0.07)"
+                />
+            </Pattern>
+        </Defs>
+        <Rect x="0" y="0" width={CANVAS_SIZE} height={CANVAS_SIZE} fill="url(#dotGrid)" />
+    </Svg>
+));
 
-// 网格线共享样式（避免 120 个内联对象）
-const gStyles = StyleSheet.create({
-    gridH: {
-        position: 'absolute', left: 0, width: CANVAS_SIZE,
-        height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(99,102,241,0.03)',
-    },
-    gridV: {
-        position: 'absolute', top: 0, height: CANVAS_SIZE,
-        width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(99,102,241,0.03)',
-    },
-});
 
 // ===== 连线端点可拖拽组件 =====
 export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEnabled, setTempLine, tempLineRef, onReconnect, onDelete }) => {
@@ -131,33 +137,38 @@ const epStyles = StyleSheet.create({
 });
 
 // ===== 径向菜单 =====
+// 颜色准则：骨架层 #3C3C43，克制用色（color.md 铁律）
+const ICON_COLOR = '#3C3C43';
 const RADIAL_ITEMS = [
-    { icon: 'add-circle', label: '新建卡片', angle: -90, key: 'card' },
-    { icon: 'document-text', label: '新建便签', angle: -18, key: 'note' },
-    { icon: 'image', label: '添加照片', angle: 54, key: 'photo' },
-    { icon: 'camera', label: '拍照', angle: 126, key: 'camera' },
-    { icon: 'search', label: '导入卡片', angle: 198, key: 'import' },
+    { icon: 'add-circle-outline', label: '新建卡片', angle:   0, key: 'card'   },
+    { icon: 'document-text-outline', label: '新建便签', angle:  60, key: 'note'   },
+    { icon: 'image-outline',      label: '添加照片', angle: 120, key: 'photo'  },
+    { icon: 'camera-outline',     label: '拍照',     angle: 180, key: 'camera' },
+    { icon: 'search-outline',     label: '导入',     angle: 240, key: 'import' },
+    { icon: 'pin-outline',        label: '固定',     angle: 300, key: 'pin'    },
 ];
-const RADIAL_RADIUS = 72;
+
+const RADIAL_RADIUS = 88;
 const ITEM_SIZE = 52;
 
 export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
     const ac = useAdaptiveColors('thoughts');
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            {/* 中心涟漪圈 */}
             <Animated.View
                 style={[{
                     position: 'absolute',
-                    left: x - 18, top: y - 18,
-                    width: 36, height: 36, borderRadius: 18,
-                    backgroundColor: 'rgba(99,102,241,0.15)',
+                    left: x - 20, top: y - 20,
+                    width: 40, height: 40, borderRadius: 20,
+                    backgroundColor: 'rgba(0,0,0,0.06)',
                 }, { opacity: anim, transform: [{ scale: anim }] }]}
             />
             {RADIAL_ITEMS.map((item) => {
                 const rad = (item.angle * Math.PI) / 180;
                 const tx = Math.cos(rad) * RADIAL_RADIUS;
                 const ty = Math.sin(rad) * RADIAL_RADIUS;
-                const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
+                const scaleIn = anim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
                 const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [0, tx] });
                 const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, ty] });
                 const isHi = highlightedKey === item.key;
@@ -170,26 +181,34 @@ export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
                             width: ITEM_SIZE, height: ITEM_SIZE,
                         }, {
                             opacity: anim,
-                            transform: [{ translateX }, { translateY }, { scale }],
+                            transform: [{ translateX }, { translateY }, { scale: scaleIn }],
                         }]}
                     >
                         <View style={{
                             width: ITEM_SIZE, height: ITEM_SIZE,
                             borderRadius: ITEM_SIZE / 2,
-                            backgroundColor: isHi ? '#6366F1' : ac.cardBg,
+                            // 未选中：毛玻璃白底  选中：深色反色底
+                            backgroundColor: isHi ? '#1C1C1E' : ac.cardBg,
                             alignItems: 'center', justifyContent: 'center',
-                            shadowColor: ac.shadow,
-                            shadowOffset: { width: 0, height: 4 },
-                            shadowOpacity: isHi ? 0.4 : 0.2,
-                            shadowRadius: isHi ? 16 : 12,
+                            shadowColor: '#1C1C1E',
+                            shadowOffset: { width: 0, height: isHi ? 0 : 2 },
+                            shadowOpacity: isHi ? 0.30 : 0.09,
+                            shadowRadius: isHi ? 14 : 8,
                             elevation: 8,
-                            transform: [{ scale: isHi ? 1.15 : 1 }],
+                            transform: [{ scale: isHi ? 1.12 : 1 }],
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: isHi ? 'transparent' : 'rgba(150,150,150,0.12)',
                         }}>
-                            <Ionicons name={item.icon} size={22} color={isHi ? ac.cardBg : '#6366F1'} />
+                            {/* 骨架色图标：未选中深灰，选中白 */}
+                            <Ionicons
+                                name={item.icon}
+                                size={20}
+                                color={isHi ? '#FFFFFF' : ICON_COLOR}
+                            />
                             <Text style={{
-                                fontSize: 9, fontWeight: '600',
-                                color: isHi ? ac.cardBg : '#6366F1',
-                                marginTop: 2, letterSpacing: 0.2,
+                                fontSize: 9, fontWeight: '500',
+                                color: isHi ? '#FFFFFF' : ICON_COLOR,
+                                marginTop: 2, letterSpacing: 0.3,
                             }}>{item.label}</Text>
                         </View>
                     </Animated.View>

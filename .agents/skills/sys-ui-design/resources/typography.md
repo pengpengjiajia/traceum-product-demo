@@ -27,3 +27,7 @@
 - 所有数字：`fontVariant: ['tabular-nums']`
 - 大标题：`letterSpacing: -0.5 ~ -1`
 - 微文字：`letterSpacing: 0.2 ~ 0.5`
+
+## 🚨 字体行高保护（防压缩坍塌）
+- **严禁乱用 `includeFontPadding: false`**：仅在极度狭小、必须严丝合缝居中（如 16px 以下的 Badge、Tag）时谨慎使用。
+- **大字号（h1/h2）绝对禁用**：使用 `includeFontPadding: false` 会切断大字体原生的上下留白边界，导致包裹该字体的 Flex 容器高度崩溃缩小，直接破坏页面的垂直对齐节奏感（尤其是在移除图标包裹背景色时更为致命）。

@@ -57,56 +57,85 @@ export const renderItemCardFactory = ({
                 }
             }}
         >
-            {/* Image Block */}
-            <View
-                style={{
-                    width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
-                    backgroundColor: isDarkBg ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
-                    borderRadius: cardDimensions.imageRadius || 18,
-                    borderCurve: "continuous",
-                    overflow: "hidden", justifyContent: "center", alignItems: "center",
-                    position: "relative",
-                    // 暗色壁纸：更深沉的阴影 → 悬浮感
-                    shadowColor: isDarkBg ? '#000000' : '#002B5B',
-                    shadowOffset: { width: 0, height: isDarkBg ? 12 : 8 },
-                    shadowOpacity: isDarkBg ? 0.35 : 0.08,
-                    shadowRadius: isDarkBg ? 20 : 16,
-                    elevation: isDarkBg ? 6 : 3,
-                    // 暗色壁纸：极细高光边框（rim-light 效果）
-                    borderWidth: isSelected ? 2.5 : StyleSheet.hairlineWidth,
-                    borderColor: isSelected ? '#4F46E5'
-                        : isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.7)',
-                }}
-            >
-                {item.image ? (
-                    <Image
-                        source={item.image}
-                        style={{ width: "100%", height: "100%", backgroundColor: isDarkBg ? '#2C2C2E' : '#F0F0F0' }}
-                        contentFit="cover"
-                    />
-                ) : (
-                    <LinearGradient
-                        colors={isDarkBg ? ['#2C2C2E', '#3A3A3C'] : ['#FDFBFB', '#EBEDEE']}
-                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                        style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
-                    >
-                        <Ionicons name="cube-outline" size={32} color={isDarkBg ? '#6E6E73' : '#C4C8CC'} />
-                    </LinearGradient>
-                )}
-                {/* 关联想法徽章（编辑模式隐藏） */}
+            {/* Image Block: 三层弥散阴影 + 边缘高光 */}
+            {/* 第3层：氛围光（最远·大模糊·极淡） */}
+            <View style={{
+                width: cardDimensions.cardWidth, height: cardDimensions.cardWidth,
+                borderRadius: cardDimensions.imageRadius || 18,
+                borderCurve: 'continuous',
+                shadowColor: '#000000',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.06 * 0.3,
+                shadowRadius: 3 * 2.5,
+                elevation: 1,
+            }}>
+            {/* 第2层：弥散光（中层·中等模糊） */}
+            <View style={{
+                width: '100%', height: '100%',
+                borderRadius: cardDimensions.imageRadius || 18,
+                borderCurve: 'continuous',
+                shadowColor: '#000000',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.06 * 0.4,
+                shadowRadius: 3 * 1.2,
+            }}>
+            {/* 第1层：本影（最近·锐利）+ 内容容器 */}
+            <View style={{
+                width: '100%', height: '100%',
+                borderRadius: cardDimensions.imageRadius || 18,
+                borderCurve: 'continuous',
+                shadowColor: '#000000',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.06,
+                shadowRadius: 3,
+                elevation: 3,
+            }}>
+                <View
+                    style={{
+                        ...StyleSheet.absoluteFillObject,
+                        backgroundColor: isDarkBg ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                        borderRadius: cardDimensions.imageRadius || 18,
+                        borderCurve: "continuous",
+                        overflow: "hidden", justifyContent: "center", alignItems: "center",
+                        // 边缘高光：顶部白、底部暗 — 模拟环境光
+                        borderWidth: isSelected ? 2.5 : StyleSheet.hairlineWidth,
+                        borderColor: isSelected ? '#4F46E5'
+                            : isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(150,150,150,0.12)',
+                        borderBottomColor: isSelected ? '#4F46E5'
+                            : isDarkBg ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                    }}
+                >
+                    {item.image ? (
+                        <Image
+                            source={item.image}
+                            style={{ width: "100%", height: "100%", backgroundColor: isDarkBg ? '#2C2C2E' : '#F0F0F0' }}
+                            contentFit="cover"
+                        />
+                    ) : (
+                        <LinearGradient
+                            colors={isDarkBg ? ['#2C2C2E', '#3A3A3C'] : ['#FDFBFB', '#EBEDEE']}
+                            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                            style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+                        >
+                            <Ionicons name="cube-outline" size={32} color={isDarkBg ? '#6E6E73' : '#C4C8CC'} />
+                        </LinearGradient>
+                    )}
+                </View>
+
+                {/* 关联想法徽章（编辑模式隐藏） - 放在外层以避免被裁切 */}
                 {!isEditing && item.linkCount > 0 && (
                     <View style={{
                         position: 'absolute', top: 8, right: 8,
-                        backgroundColor: 'rgba(28,28,30,0.45)', borderRadius: 12,
+                        backgroundColor: 'rgba(28,28,30,0.45)', borderRadius: 8,
                         paddingHorizontal: 7, paddingVertical: 3,
                         flexDirection: 'row', alignItems: 'center',
                         borderWidth: StyleSheet.hairlineWidth,
                         borderColor: 'rgba(255,255,255,0.2)'
                     }}>
-                        <Text style={{ fontSize: 9, color: '#FFF', fontWeight: '600', letterSpacing: 0.5 }}>💭 {item.linkCount}</Text>
+                        <Text style={{ fontSize: 11, color: '#FFF', fontWeight: '600', letterSpacing: 0.3 }}>{item.linkCount}</Text>
                     </View>
                 )}
-                {/* 编辑模式选中勾选 */}
+                {/* 编辑模式选中勾选 - 放在外层以避免被裁切 */}
                 {isEditing && (
                     <View style={{
                         position: 'absolute', top: 6, right: 6,
@@ -122,6 +151,8 @@ export const renderItemCardFactory = ({
                     </View>
                 )}
             </View>
+            </View>
+            </View>
 
             {/* Text Block - 命名即觉知 */}
             <View style={{ marginTop: 10, width: cardDimensions.cardWidth, justifyContent: "center", alignItems: "center", paddingHorizontal: 4 }}>
@@ -131,9 +162,12 @@ export const renderItemCardFactory = ({
                         fontSize: 13, 
                         color: isDarkBg ? '#F5F5F7' : '#1C1C1E', 
                         fontFamily: 'NotoSerifSC_700Bold',
-                        letterSpacing: 0.3, 
-                        textAlign: "center", 
-                        marginBottom: 2 
+                        letterSpacing: 0.3,
+                        textAlign: "center",
+                        marginBottom: 2,
+                        textShadowColor: isDarkBg ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.1)',
+                        textShadowOffset: { width: 0, height: 1 },
+                        textShadowRadius: 2,
                     }}
                 >
                     {item.title}
@@ -141,7 +175,15 @@ export const renderItemCardFactory = ({
                 {!!item.subtitle && (
                     <Text
                         numberOfLines={1}
-                        style={{ fontSize: 10, color: isDarkBg ? '#AEAEB2' : '#8E8E93', textAlign: "center", letterSpacing: 0.2 }}
+                        style={{
+                            fontSize: 10,
+                            color: isDarkBg ? '#AEAEB2' : '#8E8E93',
+                            textAlign: "center",
+                            letterSpacing: 0.2,
+                            textShadowColor: isDarkBg ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.06)',
+                            textShadowOffset: { width: 0, height: 1 },
+                            textShadowRadius: 1,
+                        }}
                     >
                         {item.subtitle}
                     </Text>

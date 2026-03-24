@@ -74,58 +74,73 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
     return (
         <Animated.View style={{ height: 0, overflow: 'visible', transform: [{ translateY }] }}>
             <View style={[capsuleStyles.wrapper, { bottom: bottomOffset }]} pointerEvents="box-none">
-                <View style={[capsuleStyles.capsule, ac.isDark && {
-                    borderColor: 'rgba(255,255,255,0.12)',
-                }]}>
-                    <BlurView
-                        tint={ac.isDark ? 'dark' : 'light'}
-                        intensity={95}
-                        style={[capsuleStyles.blur, ac.isDark && {
-                            backgroundColor: Platform.OS === 'ios'
-                                ? 'rgba(30,30,30,0.65)'
-                                : 'rgba(30,30,30,0.88)',
-                        }]}
-                    />
-                    <View style={capsuleStyles.content}>
-                        {state.routes.map((route, index) => {
-                            const isFocused = state.index === index;
-                            const config = TAB_CONFIG[route.name];
-                            if (!config) return null;
+                {/* 第3层：氛围光 */}
+                <View style={capsuleStyles.shadowLayer3}>
+                    {/* 第2层：弥散光 */}
+                    <View style={capsuleStyles.shadowLayer2}>
+                        {/* 第1层：本影 + 内容 */}
+                        <View style={[capsuleStyles.capsule, ac.isDark && {
+                            borderColor: 'rgba(255,255,255,0.35)',
+                            borderBottomColor: 'rgba(255,255,255,0.15)',
+                        }]}>
+                            <BlurView
+                                tint={ac.isDark ? 'light' : 'default'}
+                                intensity={ac.isDark ? 50 : 35}
+                                style={capsuleStyles.blur}
+                            />
+                            <View style={[StyleSheet.absoluteFill, { 
+                                backgroundColor: ac.isDark ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.15)' 
+                            }]} />
+                            <View style={[StyleSheet.absoluteFill, {
+                                borderTopWidth: StyleSheet.hairlineWidth * 2,
+                                borderTopColor: ac.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                                borderBottomWidth: StyleSheet.hairlineWidth,
+                                borderBottomColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
+                                borderLeftColor: 'transparent',
+                                borderRightColor: 'transparent',
+                            }]} pointerEvents="none" />
+                            <View style={capsuleStyles.content}>
+                                {state.routes.map((route, index) => {
+                                    const isFocused = state.index === index;
+                                    const config = TAB_CONFIG[route.name];
+                                    if (!config) return null;
 
-                            const onPress = () => {
-                                const event = navigation.emit({
-                                    type: 'tabPress',
-                                    target: route.key,
-                                    canPreventDefault: true,
-                                });
-                                if (!isFocused && !event.defaultPrevented) {
-                                    navigation.navigate(route.name);
-                                }
-                            };
+                                    const onPress = () => {
+                                        const event = navigation.emit({
+                                            type: 'tabPress',
+                                            target: route.key,
+                                            canPreventDefault: true,
+                                        });
+                                        if (!isFocused && !event.defaultPrevented) {
+                                            navigation.navigate(route.name);
+                                        }
+                                    };
 
-                            const onLongPress = () => {
-                                navigation.emit({
-                                    type: 'tabLongPress',
-                                    target: route.key,
-                                });
-                            };
+                                    const onLongPress = () => {
+                                        navigation.emit({
+                                            type: 'tabLongPress',
+                                            target: route.key,
+                                        });
+                                    };
 
-                            const activeColor = ac.isDark
-                                ? (config.color === '#1C1C1E' ? '#F5F5F7' : config.color)
-                                : config.color;
-                            const inactiveColor = ac.isDark ? '#636366' : '#9CA3AF';
+                                    const activeColor = ac.isDark
+                                        ? (config.color === '#1C1C1E' ? '#F5F5F7' : config.color)
+                                        : config.color;
+                                    const inactiveColor = ac.isDark ? '#636366' : '#9CA3AF';
 
-                            return (
-                                <CapsuleTabItem
-                                    key={route.key}
-                                    iconName={isFocused ? config.icon : config.iconOutline}
-                                    color={isFocused ? activeColor : inactiveColor}
-                                    isFocused={isFocused}
-                                    onPress={onPress}
-                                    onLongPress={onLongPress}
-                                />
-                            );
-                        })}
+                                    return (
+                                        <CapsuleTabItem
+                                            key={route.key}
+                                            iconName={isFocused ? config.icon : config.iconOutline}
+                                            color={isFocused ? activeColor : inactiveColor}
+                                            isFocused={isFocused}
+                                            onPress={onPress}
+                                            onLongPress={onLongPress}
+                                        />
+                                    );
+                                })}
+                            </View>
+                        </View>
                     </View>
                 </View>
             </View>
@@ -186,13 +201,6 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
                     }
                 />
             </Animated.View>
-            {/* 选中指示器小点 */}
-            <View
-                style={[
-                    capsuleStyles.indicator,
-                    { opacity: isFocused ? 1 : 0, backgroundColor: color },
-                ]}
-            />
         </Bounceable>
     );
 };
@@ -205,22 +213,40 @@ const capsuleStyles = StyleSheet.create({
         alignItems: 'center',
         zIndex: 999,
     },
+    // 第3层：氛围光
+    shadowLayer3: {
+        borderRadius: 24,
+        borderCurve: 'continuous',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.018,
+        shadowRadius: 15,
+    },
+    // 第2层：弥散光
+    shadowLayer2: {
+        borderRadius: 24,
+        borderCurve: 'continuous',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.024,
+        shadowRadius: 6,
+    },
+    // 第1层：本影 + 内容
     capsule: {
         borderRadius: 24,
+        borderCurve: 'continuous',
         overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.6)',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06,
+        shadowRadius: 3,
         elevation: 12,
     },
     blur: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: Platform.OS === 'ios'
-            ? 'rgba(255, 255, 255, 0.45)'
-            : 'rgba(255, 255, 255, 0.82)',
     },
     content: {
         flexDirection: 'row',
@@ -235,14 +261,7 @@ const capsuleStyles = StyleSheet.create({
         width: 40,
         height: 36,
     },
-    indicator: {
-        width: 4,
-        height: 4,
-        borderRadius: 2,
-        marginTop: 3,
-        position: 'absolute',
-        bottom: -2,
-    },
+
 });
 
 // --- 底部 Tab 导航器（3 个 Tab + 悬浮胶囊）---

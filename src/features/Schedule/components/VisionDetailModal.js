@@ -192,7 +192,7 @@ const VisionDetailModal = ({
         return (
             <Bounceable
                 key={proj.id}
-                style={[styles.projectRow, isLast && { borderBottomWidth: 0 }]}
+                contentStyle={[styles.projectRow, isLast && { borderBottomWidth: 0 }]}
                 onPress={() => handleProjectPress(proj)}
                 onLongPress={() => handleDeleteProject(proj.id, proj.title)}
                
@@ -261,7 +261,7 @@ const VisionDetailModal = ({
 
                             {/* ── 章节 1: 规划空间（白板） ── */}
                             <Bounceable
-                                style={styles.inCardSectionHeader}
+                                contentStyle={styles.inCardSectionHeader}
                                
                                 onPress={handleOpenWhiteboard}
                             >
@@ -333,7 +333,7 @@ const VisionDetailModal = ({
                             </View>
 
                             {stages.length === 0 && (
-                                <Bounceable style={styles.emptyStageBtn} onPress={handleAddStage}>
+                                <Bounceable contentStyle={styles.emptyStageBtn} onPress={handleAddStage}>
                                     <Ionicons name="add" size={16} color="#8E8E93" />
                                     <Text style={styles.emptyStageText}>添加第一个阶段</Text>
                                 </Bounceable>
@@ -359,7 +359,7 @@ const VisionDetailModal = ({
                                 return (
                                     <View key={stage.id} style={{ marginBottom: 6 }}>
                                         <Bounceable
-                                            style={styles.stageHeader}
+                                            contentStyle={styles.stageHeader}
                                             onPress={() => toggleStage(stage.id)}
                                             onLongPress={() => handleStageLongPress(stage)}
                                            
@@ -393,7 +393,7 @@ const VisionDetailModal = ({
                                         )}
                                         {isExpanded && (
                                             <Bounceable
-                                                style={styles.addProjectBtn}
+                                                contentStyle={styles.addProjectBtn}
                                                 onPress={() => handleAddProjectToStage(stage.id)}
                                                
                                             >

@@ -25,11 +25,12 @@ import {
 // 必须与 WhiteboardSubComponents.js 的 RADIAL_ITEMS 保持一致
 const RADIAL_RADIUS = 72;
 const RADIAL_ITEMS = [
-    { key: 'card', angle: -90 },
-    { key: 'note', angle: -18 },
-    { key: 'photo', angle: 54 },
-    { key: 'camera', angle: 126 },
-    { key: 'import', angle: 198 },
+    { key: 'card',   angle:   0 },
+    { key: 'note',   angle:  60 },
+    { key: 'photo',  angle: 120 },
+    { key: 'camera', angle: 180 },
+    { key: 'import', angle: 240 },
+    { key: 'pin',    angle: 300 },
 ];
 
 // 纯函数：命中检测，不依赖任何 state
@@ -123,6 +124,17 @@ export default function useWhiteboardRadialMenu({
                 ], 'plain-text');
             },
             import: () => setImportVisibleRef.current(true),
+            pin: () => {
+                // 在当前画布位置放置一个别针便签（固定位置提示）
+                Alert.prompt('添加别针', '别针内容', [
+                    { text: '取消', style: 'cancel' },
+                    { text: '固定', onPress: async (text) => {
+                        if (!text?.trim()) return;
+                        await createBoardNote(bid, text.trim(), cx, cy, 'red');
+                        loadNotesRef.current();
+                    }},
+                ], 'plain-text');
+            },
             photo: async () => {
                 try {
                     const result = await ImagePicker.launchImageLibraryAsync({

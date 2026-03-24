@@ -15,6 +15,7 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  Pressable,
 } from "react-native";
 import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -160,6 +161,7 @@ export default function AddItemScreen({ route, navigation }) {
   // Refs：用于在稳定的 saveData 回调中访问最新表单数据
   const nameRef = useRef(name);
   const subtitleRef = useRef(subtitle);
+  const subtitleInputRef = useRef(null); // DOM ref for focus()
   const statusRef = useRef(status);
   const biographyRef = useRef(biography);
   const imageRef = useRef(image);
@@ -300,7 +302,7 @@ export default function AddItemScreen({ route, navigation }) {
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "center", marginBottom: isBasicInfoExpanded ? 15 : 0,
       }}>
-        <Bounceable onPress={toggleBasicInfo} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+        <Bounceable onPress={toggleBasicInfo} contentStyle={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
           <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>详细信息</Text>
         </Bounceable>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -496,22 +498,40 @@ export default function AddItemScreen({ route, navigation }) {
                 onChangeText={(text) => { nameRef.current = text; setName(text); }}
                 returnKeyType="done"
               />
-              <View style={{ alignItems: "center", marginTop: 0 }}>
-                <TextInput
-                  style={{
-                    fontSize: 12, color: "#8E8E93",
-                    fontFamily: "NotoSerifSC_700Bold", textAlign: "center",
-                    paddingVertical: 6, paddingHorizontal: 16,
-                    minWidth: 80, backgroundColor: "#F5F6F8",
-                    borderRadius: 20,
-                  }}
-                  placeholder="一句短语描述..."
-                  placeholderTextColor="#C7C7CC"
-                  value={subtitle}
-                  onChangeText={setSubtitle}
-                  selectionColor="#FF6B6B"
-                  caretHidden={false}
-                />
+              {/* 副标题 — 聚光灯胶囊 */}
+              <View style={{ alignItems: 'center', marginTop: 4 }}>
+                {/* 第2层·弥散 */}
+                <View style={{
+                  borderRadius: 999, borderCurve: 'continuous',
+                  shadowColor: '#1C1C1E', shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 0.018, shadowRadius: 6, elevation: 1,
+                }}>
+                {/* 第1层·本影 + 内容 — 去掉 overflow:hidden 让 TextInput 可直接接收触摸 */}
+                <View style={{
+                  borderRadius: 999, borderCurve: 'continuous',
+                  shadowColor: '#1C1C1E', shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
+                  backgroundColor: 'rgba(255,255,255,0.82)',
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: 'rgba(150,150,150,0.16)',
+                  flexDirection: 'row', alignItems: 'center',
+                }}>
+                  <TextInput
+                    ref={subtitleInputRef}
+                    style={{
+                      fontSize: 12, color: '#3C3C43',
+                      fontFamily: 'NotoSerifSC_700Bold', textAlign: 'center',
+                      paddingVertical: 7, paddingHorizontal: 18,
+                      minWidth: 100,
+                    }}
+                    placeholder="一句短语描述..."
+                    placeholderTextColor="#C7C7CC"
+                    value={subtitle}
+                    onChangeText={setSubtitle}
+                    selectionColor="#FF6B6B"
+                  />
+                </View>
+                </View>
               </View>
             </View>
 
@@ -520,18 +540,18 @@ export default function AddItemScreen({ route, navigation }) {
               <Bounceable
                 style={{
                   width: "100%", aspectRatio: 1, borderRadius: 24,
-                  backgroundColor: image ? undefined : "#F5F6F8", overflow: "hidden",
+                  backgroundColor: image ? undefined : 'rgba(0,0,0,0.02)', overflow: "hidden",
                   justifyContent: "center", alignItems: "center",
                   ...(image ? {} : {
                     borderWidth: 1.5,
-                    borderColor: 'rgba(0,0,0,0.08)',
+                    borderColor: 'rgba(0,0,0,0.07)',
                     borderStyle: 'dashed',
                   }),
                 }}
                 onPress={() => handleAddImage()}
               >
                 {image ? (
-                  <Image source={image} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+                  <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 ) : (
                   <View style={{ alignItems: "center" }}>
                     <Text style={{ fontSize: 32, color: COLORS.secondaryText, marginBottom: 8 }}>+</Text>

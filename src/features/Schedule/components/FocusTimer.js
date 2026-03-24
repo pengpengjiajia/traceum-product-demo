@@ -343,8 +343,13 @@ const FocusTimer = ({
     // =============================================
     if (phase === 'setup') {
         return (
-            <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={resetAndClose}>
+            <Modal visible={visible} animationType="slide" transparent onRequestClose={resetAndClose}>
+                {/* 半透明遮罩，点击关闭 */}
+                <View style={s.sheetOverlay}>
+                    <Bounceable style={s.sheetBackdrop} onPress={resetAndClose} activeOpacity={1} />
                     <View style={s.setupCard}>
+                        {/* 拖拽把手 */}
+                        <View style={s.dragHandle} />
 
                         {/* Header */}
                         <View style={s.setupHeader}>
@@ -497,6 +502,7 @@ const FocusTimer = ({
                         )}
 
                     </View>
+                </View>
             </Modal>
         );
     }

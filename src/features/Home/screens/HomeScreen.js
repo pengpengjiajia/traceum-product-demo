@@ -323,7 +323,7 @@ export default function HomeScreen({ navigation }) {
     { id: '__all__', label: '未分类' },
     ...homeData.categories
       .filter(c => c.title !== '未分类')
-      .map(c => ({ id: c.id, label: c.title })),
+      .map(c => ({ id: c.id, label: c.title, color_type: c.color_type })),
   ], [homeData.categories]);
 
   const activePillId = useMemo(() => {
@@ -449,7 +449,13 @@ export default function HomeScreen({ navigation }) {
       const selectedIdAtLevel = homeData.selectionPath[level];
       const parentIdForAdd = homeData.selectionPath[level - 1];
       const isAddLevel = level === homeData.selectionPath.length;
-      rows.push({ level, pills: pillsAtLevel, selectedId: selectedIdAtLevel, parentIdForAdd, isAddLevel });
+      rows.push({
+        level,
+        pills: pillsAtLevel.map(c => ({ id: c.id, label: c.title, color_type: c.color_type })),
+        selectedId: selectedIdAtLevel,
+        parentIdForAdd,
+        isAddLevel
+      });
     }
 
     // 最深选中节点没有 children → 显示空行 + 按钮（仅编辑模式有意义）
@@ -488,14 +494,14 @@ export default function HomeScreen({ navigation }) {
         {subPillRows.map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
           <View key={`sub_row_${level}`}>
             <DraggablePillRow
-              pills={pills.map(p => ({ id: p.id, label: p.title }))}
+              pills={pills}
               activeId={selectedId}
               onPress={(id) => handleSubPillPress(level, id)}
               onReorder={(orderedIds) => opsRef.current.handleSubCategoryReorder(orderedIds)}
               isEditing={isEditing}
               onDelete={(id) => {
                 const pill = pills.find(p => String(p.id) === String(id));
-                if (pill) handleSubPillDelete(id, pill.title);
+                if (pill) handleSubPillDelete(id, pill.label);
               }}
               onAdd={isAddLevel ? () => handleSubPillAdd(parentIdForAdd) : undefined}
               onRename={handlePillRename}

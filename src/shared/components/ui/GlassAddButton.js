@@ -38,33 +38,46 @@ const GlassIconButton = React.memo(({
 
     return (
         <Bounceable onPress={onPress} scaleTo={0.88} style={style}>
+            {/* 外层：只负责阴影，overflow:visible */}
             <View style={[
-                styles.container,
+                styles.shadowWrap,
                 { width: size, height: size, borderRadius: radius },
-                isWallpaperDark && !active && {
-                    borderColor: 'rgba(255,255,255,0.15)',
-                    shadowColor: '#000',
-                    shadowOpacity: 0.2,
-                },
-                active && { backgroundColor: activeColor, borderColor: activeColor },
+                isWallpaperDark && !active && { shadowOpacity: 0.2 },
+                active && { shadowOpacity: 0, elevation: 0 },
             ]}>
-                {!active && (
-                    <>
-                        <BlurView
-                            tint={isWallpaperDark ? 'dark' : 'light'}
-                            intensity={50}
-                            style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
-                        />
-                        <View style={[
-                            StyleSheet.absoluteFill,
-                            { borderRadius: radius },
-                            isWallpaperDark
-                                ? { backgroundColor: 'rgba(255,255,255,0.08)' }
-                                : styles.tint,
-                        ]} />
-                    </>
-                )}
-                <Ionicons name={icon} size={iconSize} color={active ? '#FFF' : finalIconColor} />
+                {/* 内层：负责裁剪 BlurView，overflow:hidden */}
+                <View style={[
+                    styles.clipInner,
+                    { width: size, height: size, borderRadius: radius },
+                    isWallpaperDark && !active && { borderColor: 'rgba(255,255,255,0.15)' },
+                    active && { backgroundColor: activeColor, borderColor: activeColor },
+                ]}>
+                    {!active && (
+                        <>
+                            <BlurView
+                                tint={isWallpaperDark ? 'dark' : 'light'}
+                                intensity={50}
+                                style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
+                            />
+                            <View style={[
+                                StyleSheet.absoluteFill,
+                                { borderRadius: radius },
+                                isWallpaperDark
+                                    ? { backgroundColor: 'rgba(255,255,255,0.08)' }
+                                    : styles.tint,
+                            ]} />
+                            {/* Inner Bevel 微倒角 */}
+                            <View style={[StyleSheet.absoluteFill, {
+                                borderTopWidth: StyleSheet.hairlineWidth * 2,
+                                borderTopColor: isWallpaperDark ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.7)',
+                                borderBottomColor: 'rgba(0,0,0,0.05)',
+                                borderLeftColor: 'transparent',
+                                borderRightColor: 'transparent',
+                            }]} pointerEvents="none" />
+                        </>
+                    )}
+                    <Ionicons name={icon} size={iconSize} color={active ? '#FFF' : finalIconColor} />
+                </View>
             </View>
         </Bounceable>
     );
@@ -73,21 +86,25 @@ const GlassIconButton = React.memo(({
 GlassIconButton.displayName = 'GlassIconButton';
 
 const styles = StyleSheet.create({
-    container: {
+    // 外层：仅阴影，overflow:visible（阴影不能在 overflow:hidden 的容器里）
+    shadowWrap: {
+        shadowColor: '#1C1C1E',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 3,
+    },
+    // 内层：裁剪 BlurView
+    clipInner: {
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,0.9)',
-        shadowColor: '#002B5B', // Premium tinted shadow from design system
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        elevation: 4,
+        borderColor: 'rgba(150, 150, 150, 0.12)',
     },
     tint: {
         backgroundColor: Platform.OS === 'ios'
-            ? 'rgba(255,255,255,0.4)' // Bright, premium frosted glass
+            ? 'rgba(255,255,255,0.4)'
             : 'rgba(255,255,255,0.7)',
     },
 });

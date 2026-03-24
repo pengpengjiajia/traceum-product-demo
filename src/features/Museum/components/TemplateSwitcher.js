@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { Text, ScrollView, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from '@shared/components/ui/Bounceable';
@@ -13,6 +13,9 @@ const COLORS = {
  * TemplateSwitcher
  * 详情模板选择器：横向滚动显示所有预设模板 + 「新增模板」按钮。
  * 切换模板时保留当前已填写的值，并将模板字段合并到 basicProperties / customFields。
+ *
+ * ⚠️ 滚动保护锁：Bounceable 在水平 ScrollView 内时，拖动滚动不能触发 onPress。
+ * 用 isScrollingRef 追踪滚动状态，在 onPress 中提前 return。
  */
 export default function TemplateSwitcher({
     detailTemplates,
@@ -34,10 +37,16 @@ export default function TemplateSwitcher({
     setPickerInputValue,
     setPickerVisible,
 }) {
+    // ── 滚动保护锁（防止滑动时触发 onPress）──────────────────────────────
+    const isScrollingRef = useRef(false);
+
     const genId = () =>
         "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
 
     const handleSelectTemplate = (tpl) => {
+        // 如果正在滚动，忽略本次 press（手指还在屏幕上）
+        if (isScrollingRef.current) return;
+
         setActiveTemplateName(tpl.name);
 
         // 1. 提取当前已填写的值
@@ -124,6 +133,7 @@ export default function TemplateSwitcher({
     };
 
     const handleAddTemplate = () => {
+        if (isScrollingRef.current) return;
         setPickerInputValue('');
         setPickerConfig({
             title: '新增模板',
@@ -157,6 +167,13 @@ export default function TemplateSwitcher({
             showsHorizontalScrollIndicator={false}
             style={{ marginBottom: 25, marginHorizontal: -5 }}
             contentContainerStyle={{ paddingHorizontal: 5, gap: 8 }}
+            // ── 滚动保护锁 ──
+            onScrollBeginDrag={() => { isScrollingRef.current = true; }}
+            onScrollEndDrag={() => {
+                // 延迟重置，确保 onPress 在手指抬起后被忽略
+                setTimeout(() => { isScrollingRef.current = false; }, 150);
+            }}
+            onMomentumScrollEnd={() => { isScrollingRef.current = false; }}
         >
             {detailTemplates.map((tpl) => {
                 const isActive = activeTemplateName === tpl.name;

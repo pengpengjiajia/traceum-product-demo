@@ -77,16 +77,16 @@ function getContext(action, planMap) {
 
     if (parent.type === 'goal') {
         // 行动直接挂在目标下（无项目层），显示目标名
-        return { contextText: `🎯${parent.title}`, visionId: parent.id, visionTitle: parent.title };
+        return { contextText: parent.title, visionId: parent.id, visionTitle: parent.title };
     }
     if (parent.type === 'project') {
         const grandParent = parent.parent_id ? planMap.get(parent.parent_id) : null;
         // ★ 当下视角: contextText 显示项目名（直接父级）
         //   朝向视角: visionId/visionTitle 仍指向顶层目标
         if (grandParent?.type === 'goal') {
-            return { contextText: `📂${parent.title}`, visionId: grandParent.id, visionTitle: grandParent.title };
+            return { contextText: parent.title, visionId: grandParent.id, visionTitle: grandParent.title };
         }
-        return { contextText: `📂${parent.title}`, visionId: null, visionTitle: null };
+        return { contextText: parent.title, visionId: null, visionTitle: null };
     }
     return EMPTY_CTX;
 }

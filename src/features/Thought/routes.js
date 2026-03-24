@@ -6,10 +6,13 @@ export const thoughtRoutes = [
     {
         name: "BioDetail",
         component: BioDetailScreen,
-        options: ({ route }) => ({
+        options: {
             headerShown: false,
-            animation: route.params?.noAnimation ? 'none' : 'fade',
-        }),
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.92, 1.0],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 20,
+        },
     },
     {
         name: "ActionThoughtDetail",

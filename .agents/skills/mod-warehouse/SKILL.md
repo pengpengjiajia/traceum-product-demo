@@ -189,11 +189,25 @@ habit_items 表（关联行动）:
 |------|------|------|------|
 | 🔴 P0 | **叶子分类** | `category_id` 必须指向叶子分类，非叶子禁止添加实体 | ← 添加到父分类导致列表混乱 |
 | 🔴 P0 | **SQL NULL 处理** | `WHERE (status IS NULL OR status != '待购买')` 不能省略 NULL | ← 过滤遗漏无状态实体 |
+| 🔴 P0 | **biography 只迁移一次** | `insertItem` 完成 biography→Thought 迁移后，`updateItem` 永远不再处理 biography。运行时增删小记只走 `insertThought`+`createLink` via `goToAddBio/goToEditBio` | ← updateItem 重复遍历 biography 导致"1条变4条" |
 | 🟡 P1 | **白板坐标** | 先 `ensureSubcategoryGroups()` → 再 `ensureItemBoardPositions()` | ← 顺序反导致坐标错位 |
 | 🟡 P1 | **模板切换保留核心** | 切换时保留 title/image/notes，重置模板专属字段 | ← 切模板丢数据 |
 | 🟡 P1 | **告别不可逆** | farewell 后只能通过档案页「取出」恢复 | ← 误告别无法回退 |
 | 🟡 P1 | **沉淀 ≠ 删除** | 实体永远不会被自动删除，沉淀默认关闭(0) | ← 自动清理误删 |
 | 🟢 P2 | **编辑模式** | 底栏直接读 `selectedItemIds` state，禁止用 ref | ← ref 不触发重渲染 |
+
+### 实体小记写入流程（禁止绕过）
+
+```
+insertItem(item)       ← 首次创建时：biography[] → insertThought+createLink（仅此一次）
+    ↓
+updateItem(item)       ← 以后所有保存：biography 字段永远是 "[]"，不再处理
+    ↓
+goToAddBio/goToEditBio ← 运行时增删小记：直接调用 insertThought+createLink / updateThought
+```
+
+> ❌ 禁止：在 `updateItem` 里遍历 `biography` 做二次插入。这会让每次保存都重复生成记录。
+
 
 ## 交叉引用
 

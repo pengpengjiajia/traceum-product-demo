@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import s from './ThoughtsScreen.styles';
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import * as Haptics from 'expo-haptics';
 
@@ -22,8 +22,7 @@ import BookOpenOverlay from '../components/BookOpenOverlay';
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
 import { usePlanActions } from '@shared/hooks/usePlanActions';
 import useThoughtBooklets from '../hooks/useThoughtBooklets';
-import GlassAddButton from '@shared/components/ui/GlassAddButton';
-const GlassIconButton = GlassAddButton; // same component, alias for clarity
+
 import usePlanFormState from '@shared/hooks/usePlanFormState';
 import {
   getDiaries,
@@ -62,6 +61,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import Bounceable from '@shared/components/ui/Bounceable';
+import DraggablePillRow from '@features/Home/components/DraggablePillRow';
+import WarehouseHeader from '@features/Home/components/WarehouseHeader';
 
 
 export default function ThoughtsScreen({ navigation, route }) {
@@ -97,6 +98,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
   const [searchVisible, setSearchVisible] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [viewMode, setViewMode] = useState('card'); // 'card' | 'tree'
   const [categoryBoards, setCategoryBoards] = useState([]);
   const [treeData, setTreeData] = useState([]);
@@ -151,9 +153,10 @@ export default function ThoughtsScreen({ navigation, route }) {
   const {
     activeDrawerTab, setActiveDrawerTab,
     allContainers,
+    pillsData,
     displayItems,
     loadTabContent,
-    handleBookletPress,
+    handlePillPress,
   } = useThoughtBooklets({
     thoughts, plans, categoryBoards, isInsidePile,
     navigation, initialBookletTab,
@@ -456,44 +459,12 @@ export default function ThoughtsScreen({ navigation, route }) {
   }, [currentPile?.id]);
 
   useEffect(() => { loadPileLinkedPlans(); }, [loadPileLinkedPlans]);
-  const insets = useSafeAreaInsets();
 
 
-
-  // --- Local Component For Booklet ---
-  const BookletItem = ({ container, onPress }) => {
-    return (
-      <Bounceable
-        onPress={() => onPress(container)}
-        style={s.bookletCard}
-        contentStyle={{ flex: 1 }}
-      >
-        <View style={[s.bookletContent, { backgroundColor: container.bgColor }]}>
-          <View style={s.bookletInner}>
-            {/* 右上角图标 */}
-            <View style={s.bookletIconWrap}>
-              <Ionicons name={container.icon} size={22} color={container.textColor} style={{ opacity: 0.4 }} />
-            </View>
-            {/* 底部标题与副标题 */}
-            <View style={s.bookletTextWrap}>
-              <Text style={[s.bookletTitle, { color: container.textColor }]}>{container.title}</Text>
-              <Text style={[s.bookletSub, { color: container.subColor }]}>{container.subtitle}</Text>
-            </View>
-            {/* 计数角标 */}
-            {container.count > 0 && (
-              <View style={[s.bookletBadge, { backgroundColor: container.color + '20' }]}>
-                <Text style={[s.bookletBadgeText, { color: container.textColor }]}>{container.count}</Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </Bounceable>
-    );
-  };
 
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <SafeAreaView edges={["top"]} style={s.root}>
       {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
       {thoughtsWallpaperUri ? (
         <>
@@ -522,139 +493,96 @@ export default function ThoughtsScreen({ navigation, route }) {
           scrollEventThrottle={16}
         >
           <View>
-            {/* ====== Header（随内容滚动） ====== */}
-              <View style={s.headerRow}>
-              {/* Header Title */}
+            {/* ====== Header ====== */}
+            {!currentPile && !isInsideBooklet && !isSelectionMode ? (
+              /* 根视图：复用 WarehouseHeader（编辑 + 搜索） */
+              <WarehouseHeader
+                title="想法"
+                page="thought"
+                onSearch={() => setSearchVisible(true)}
+                isEditing={isEditing}
+                onToggleEdit={() => setIsEditing(prev => !prev)}
+              />
+            ) : (
+              <View style={[s.headerRow, { paddingHorizontal: 16, paddingTop: 4 }]}>
                 <View style={s.headerTitleWrap}>
-                {currentPile ? (
-                  <Bounceable
-                    onPress={() => navigation.goBack()}
-                    style={s.backBtn}
-                  >
-                    <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-                  </Bounceable>
-                ) : (!isInsidePile && (activeDrawerTab !== '__default__' || isInsideBooklet)) ? (
-                  <Bounceable
-                    onPress={() => navigation.goBack()}
-                    style={s.backBtn}
-                  >
-                    <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-                  </Bounceable>
-                ) : null}
+                  {(currentPile || isInsideBooklet) && (
+                    <Bounceable onPress={() => navigation.goBack()} style={s.backBtn}>
+                      <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
+                    </Bounceable>
+                  )}
                   <Text
-                    style={(currentPile || isInsideBooklet || (!isInsidePile && activeDrawerTab !== '__default__')) ? s.headerTitlePile : s.headerTitleRoot}
+                    style={(currentPile || isInsideBooklet) ? s.headerTitlePile : s.headerTitleRoot}
                     numberOfLines={1}
                   >
                     {currentPile
                       ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title
-                      : (isInsideBooklet || activeDrawerTab !== '__default__')
-                        ? (route.params?.bookletTitle || allContainers.find(c => c.id === activeDrawerTab)?.title || '想法')
+                      : isInsideBooklet
+                        ? (route.params?.bookletTitle || '想法')
                         : '想法'}
                   </Text>
                 </View>
 
-              {/* Right Buttons */}
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {isSelectionMode && (
-                  <Bounceable
-                    onPress={() => { setIsSelectionMode(false); setSelectedThoughtIds(new Set()); setBatchMenuVisible(false); }}
-                      style={s.cancelSelectBtn}
-                  >
-                    <Text style={[s.cancelSelectText, { color: COLORS.primaryText }]}>取消</Text>
-                  </Bounceable>
-                )}
-                {isSelectionMode ? (
-                    <View style={s.batchMenuWrap}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {isSelectionMode && (
                     <Bounceable
-                      onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
-                      style={{
-                        padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card,
-                        borderRadius: 20, width: 36, height: 36,
-                        alignItems: 'center', justifyContent: 'center',
-                        borderWidth: 1, borderColor: COLORS.line,
-                      }}
+                      onPress={() => { setIsSelectionMode(false); setSelectedThoughtIds(new Set()); setBatchMenuVisible(false); }}
+                      style={s.cancelSelectBtn}
                     >
-                      <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
+                      <Text style={[s.cancelSelectText, { color: COLORS.primaryText }]}>取消</Text>
                     </Bounceable>
-                    <BatchOpsMenu
-                      isBatchMenuVisible={isBatchMenuVisible}
-                      setBatchMenuVisible={setBatchMenuVisible}
-                      selectedThoughtIds={selectedThoughtIds}
-                      thoughts={thoughts}
-                      COLORS={COLORS}
-                      onCreatePile={handleCreatePile}
-                      onCreateBook={() => setShowCreateBookModal(true)}
-                      onMoveToModal={() => setMoveModalVisible(true)}
-                      onBatchPin={handleBatchPin}
-                      onBatchDelete={handleBatchDelete}
-                    />
-                  </View>
-                ) : !isInsidePile && activeDrawerTab === '__default__' ? (
-                  /* 书架页面：新建册 + 搜索 */
-                  <View style={s.headerActions}>
-                    <View style={s.iconBtnRow}>
-                      <GlassIconButton
-                        onPress={() => setShowCreateBookModal(true)}
-                        icon="book-outline"
-                        size={36}
-                        iconSize={20}
-                      />
-                      <GlassIconButton
-                        onPress={() => setSearchVisible(true)}
-                        icon="search"
-                        size={36}
-                        iconSize={20}
+                  )}
+                  {isSelectionMode ? (
+                    <View style={s.batchMenuWrap}>
+                      <Bounceable
+                        onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
+                        style={{ padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card, borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line }}
+                      >
+                        <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
+                      </Bounceable>
+                      <BatchOpsMenu
+                        isBatchMenuVisible={isBatchMenuVisible}
+                        setBatchMenuVisible={setBatchMenuVisible}
+                        selectedThoughtIds={selectedThoughtIds}
+                        thoughts={thoughts}
+                        COLORS={COLORS}
+                        onCreatePile={handleCreatePile}
+                        onCreateBook={() => setShowCreateBookModal(true)}
+                        onMoveToModal={() => setMoveModalVisible(true)}
+                        onBatchPin={handleBatchPin}
+                        onBatchDelete={handleBatchDelete}
                       />
                     </View>
-                  </View>
-                ) : (
-                  <View style={s.headerActions}>
-                    {!isSelectionMode && currentPile ? (
-                        <View style={s.iconBtnRowSmall}>
-                        <GlassIconButton
-                          onPress={handleMenuPress}
-                          icon="ellipsis-horizontal"
-                          size={36}
-                          iconSize={20}
-                        />
-                        <GlassIconButton
-                          onPress={handleAddThought}
-                          icon="add"
-                          size={36}
-                          iconSize={24}
-                        />
-                      </View>
-                    ) : !isSelectionMode && !currentPile ? (
-                        <View style={s.iconBtnRow}>
-                        <GlassIconButton
-                          onPress={() => setSearchVisible(true)}
-                          icon="search"
-                          size={36}
-                          iconSize={20}
-                        />
-                        <GlassIconButton
-                          onPress={handleAddThought}
-                          icon="add"
-                          size={36}
-                          iconSize={24}
-                        />
-                      </View>
-                    ) : (
-                      <GlassAddButton onPress={handleAddThought} size={36} />
-                    )}
-                  </View>
-                )}
+                  ) : currentPile ? (
+                    <View style={s.iconBtnRowSmall}>
+                      <Bounceable onPress={handleMenuPress} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Ionicons name="ellipsis-horizontal" size={24} color={COLORS.primaryText} />
+                      </Bounceable>
+                      <Bounceable onPress={handleAddThought} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Ionicons name="add" size={28} color={COLORS.primaryText} />
+                      </Bounceable>
+                    </View>
+                  ) : (
+                    <Bounceable onPress={handleAddThought} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons name="add" size={28} color={COLORS.primaryText} />
+                    </Bounceable>
+                  )}
+                </View>
               </View>
-            </View>
+            )}
 
 
 
-            {/* ====== 册子书架 · 常驻标题下方 ====== */}
-            {!isInsidePile && activeDrawerTab === '__default__' && allContainers.length > 0 && (
-              <View style={s.bookshelfGrid}>
-                {allContainers.map(c => (
-                  <BookletItem key={c.id} container={c} onPress={handleBookletPress} />
-                ))}
+            {/* ====== 胶囊分类导航（复用仓库 DraggablePillRow） ====== */}
+            {!isInsidePile && !currentPile && pillsData.length > 0 && (
+              <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
+                <DraggablePillRow
+                  pills={pillsData}
+                activeId={activeDrawerTab}
+                onPress={handlePillPress}
+                isEditing={isEditing}
+                page="thought"
+              />
               </View>
             )}
 
@@ -735,7 +663,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                 else rightCol.push(item);
               });
               return (
-                <View style={s.masonryRow}>
+                <View style={[s.masonryRow, { paddingHorizontal: 12, paddingTop: 8 }]}>
                   <View style={s.masonryCol}>
                     {leftCol.map(item => (
                       <View key={item.id}>{renderThoughtOrPile(item)}</View>
@@ -816,7 +744,7 @@ export default function ThoughtsScreen({ navigation, route }) {
 
 
       {/* ╢╢ 浮动添加按钮 (FAB) — 仓库页面同款 ╢╢ */}
-      {activeDrawerTab !== '__default__' && (
+      {!currentPile && (
         <Bounceable
           onPress={handleAddThought}
           style={s.fab}
@@ -842,7 +770,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         }}
       />
 
-    </View>
+    </SafeAreaView>
   );
 }
 

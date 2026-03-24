@@ -5,9 +5,11 @@
  * - 关联想法卡片列表
  * - 最近沉思横向 pile tab + 白板缩略图
  * - 堆选择器 Modal
+ *
+ * v2: 新增「物理卡片扩散器」—— 长按白板缩略图触发 CardDiffuserOverlay
  */
 
-import React from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -15,17 +17,18 @@ import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import PileDiffuserOverlay from './CardDiffuserOverlay';
 
 
 import styles from './DaseinView.styles';
 
 // ── 白板迷你缩略图 ──
 const { width: SCREEN_W } = Dimensions.get('window');
-const THUMB_W = SCREEN_W - 40; // 恢复 20px 边距，无外层卡片约束
+const THUMB_W = SCREEN_W - 72; // SCREEN_W - 40(page padding) - 32(card padding)
 const THUMB_H = 160;
 const MINI_CARD_W = 170;
 
-const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title, ac }) => {
+const MiniWhiteboard = React.memo(({ children, onPress, onLongPress, onCardPress, title, ac }) => {
     const allCards = children || [];
     if (allCards.length === 0) return null;
 
@@ -66,26 +69,45 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title, ac }
     const isDark = ac.isDark;
 
     return (
-        <Bounceable onPress={onPress}>
-            {/* 外层：承载阴影（不裁切） */}
+        <Bounceable onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
+            {/* 第3层：氛围光 */}
             <View style={{
-                width: THUMB_W, height: THUMB_H, borderRadius: 20,
-                alignSelf: 'center',
-                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-                shadowColor: isDark ? '#000' : '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: isDark ? 0.3 : 0.04,
-                shadowRadius: 12,
+                width: THUMB_W, height: THUMB_H, borderRadius: 20, borderCurve: 'continuous',
+                alignSelf: 'center', backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+                shadowColor: isDark ? '#000' : '#1C1C1E',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: isDark ? 0.09 : 0.018,
+                shadowRadius: 7.5,
+                elevation: 1,
+            }}>
+            {/* 第2层：弥散光 */}
+            <View style={{
+                flex: 1, borderRadius: 20, borderCurve: 'continuous',
+                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+                shadowColor: isDark ? '#000' : '#1C1C1E',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: isDark ? 0.12 : 0.024,
+                shadowRadius: 3.6,
                 elevation: 2,
             }}>
-            {/* 内层：裁切内容 */}
+            {/* 第1层：本影 + 内容裁切 */}
             <View style={{
-                flex: 1, borderRadius: 20,
+                flex: 1, borderRadius: 20, borderCurve: 'continuous',
                 overflow: 'hidden',
-                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
+                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(150,150,150,0.12)',
+                shadowColor: isDark ? '#000' : '#1C1C1E',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: isDark ? 0.3 : 0.06,
+                shadowRadius: 8,
+                elevation: 3,
             }}>
+                <View style={[StyleSheet.absoluteFill, {
+                    borderTopWidth: StyleSheet.hairlineWidth * 2,
+                    borderTopColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.8)',
+                    zIndex: 99,
+                }]} pointerEvents="none" />
 
                 {/* 卡片：点击进入卡片详情 */}
                 {cards.map(c => {
@@ -171,6 +193,7 @@ const MiniWhiteboard = React.memo(({ children, onPress, onCardPress, title, ac }
                 </View>
             </View>
             </View>
+            </View>
         </Bounceable>
     );
 });
@@ -194,7 +217,19 @@ const LinkedThoughtsSection = React.memo(({
     const ac = useAdaptiveColors('schedule');
     const selectedPile = pinnedPiles[selectedPileIdx] || null;
 
-    // 打开白板/堆/册
+    // ── 扩散器状态 ──
+    const [diffuserVisible, setDiffuserVisible] = useState(false);
+    const [diffuserPiles, setDiffuserPiles] = useState([]);
+    const [originRect, setOriginRect] = useState(null);
+
+    // 每个白板一个测量 ref
+    const containerRefs = useRef({});
+    const getContainerRef = (pileId) => {
+        if (!containerRefs.current[pileId]) containerRefs.current[pileId] = React.createRef();
+        return containerRefs.current[pileId];
+    };
+
+    // 打开白板/堆/册（单击）
     const handleOpenPile = (pile) => {
         if (!pile) return;
         navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
@@ -215,6 +250,34 @@ const LinkedThoughtsSection = React.memo(({
             },
         });
     };
+
+    // ── 长按 → measure 当前白板位置 → 开启扩散器 ──
+    const handleLongPressWhiteboard = useCallback((pressedPile, allValidPiles) => {
+        const ref = containerRefs.current[pressedPile.id];
+        const ordered = [pressedPile, ...allValidPiles.filter(p => p.id !== pressedPile.id)];
+
+        const open = (rect) => {
+            setOriginRect(rect);
+            setDiffuserPiles(ordered);
+            setDiffuserVisible(true);
+        };
+
+        if (ref?.current) {
+            ref.current.measure((ox, oy, width, height, pageX, pageY) => {
+                open({ x: pageX, y: pageY, width, height });
+            });
+        } else {
+            open(null);
+        }
+    }, []);
+
+
+
+
+
+
+
+
 
     return (
         <>
@@ -284,12 +347,18 @@ const LinkedThoughtsSection = React.memo(({
             {pinnedPiles.length > 0 && (() => {
                 const validPiles = pinnedPiles.filter(p => (p.recentChildren || []).length > 0);
                 if (validPiles.length === 0) return null;
-                const pageW = THUMB_W + 40; // = SCREEN_W
+                const GAP = 16;
+                const pageW = THUMB_W + GAP;
                 return validPiles.length === 1 ? (
-                    <View style={{ marginTop: 8, alignItems: 'center', position: 'relative' }}>
+                    <View
+                        ref={getContainerRef(validPiles[0].id)}
+                        collapsable={false}
+                        style={{ marginTop: 8, alignItems: 'center' }}
+                    >
                         <MiniWhiteboard
                             children={validPiles[0].recentChildren}
                             onPress={() => handleOpenPile(validPiles[0])}
+                            onLongPress={() => handleLongPressWhiteboard(validPiles[0], validPiles)}
                             onCardPress={handleOpenCard}
                             title={validPiles[0].title}
                             ac={ac}
@@ -300,13 +369,19 @@ const LinkedThoughtsSection = React.memo(({
                         horizontal
                         pagingEnabled
                         showsHorizontalScrollIndicator={false}
-                        style={{ marginTop: 8, marginHorizontal: -20 }}
+                        style={{ marginTop: 8, marginRight: -GAP }}
                     >
                         {validPiles.map((pile) => (
-                            <View key={pile.id} style={{ width: pageW, alignItems: 'center', position: 'relative' }}>
+                            <View
+                                key={pile.id}
+                                ref={getContainerRef(pile.id)}
+                                collapsable={false}
+                                style={{ width: pageW, paddingRight: GAP }}
+                            >
                                 <MiniWhiteboard
                                     children={pile.recentChildren}
                                     onPress={() => handleOpenPile(pile)}
+                                    onLongPress={() => handleLongPressWhiteboard(pile, validPiles)}
                                     onCardPress={handleOpenCard}
                                     title={pile.title}
                                     ac={ac}
@@ -372,6 +447,23 @@ const LinkedThoughtsSection = React.memo(({
                     </View>
                 </Bounceable>
             </Modal>
+
+            {/* ====== 白板扩散器 — 长按弹出，从右飞入 ====== */}
+            <PileDiffuserOverlay
+                visible={diffuserVisible}
+                piles={diffuserPiles}
+                originRect={originRect}
+                onClose={() => setDiffuserVisible(false)}
+                onPilePress={handleOpenPile}
+                onManagePiles={() => {
+                    setDiffuserVisible(false);
+                    setTimeout(() => {
+                        onLoadAllPilesForPicker?.();
+                        setShowPilePicker(true);
+                    }, 250);
+                }}
+                isDark={ac.isDark}
+            />
         </>
     );
 });
@@ -379,4 +471,3 @@ const LinkedThoughtsSection = React.memo(({
 LinkedThoughtsSection.displayName = 'LinkedThoughtsSection';
 
 export default LinkedThoughtsSection;
-

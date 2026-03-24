@@ -39,6 +39,7 @@ import {
     getBoardPlans, updatePlanBoardPosition, removePlanFromBoard,
     getGoalIdByBoardId, getGoalBoardGoal, getGoalBoardProjects, getGoalBoardHabits,
     ensureGoalBoardLayout, ensureStageGroups, getGoalBoardAutoLinks,
+    updatePlanDetails,
 } from '@shared/database';
 import useWhiteboardLinks from '../hooks/useWhiteboardLinks';
 import WhiteboardCard, { CARD_W } from '../components/WhiteboardCard';
@@ -489,8 +490,14 @@ export default function WhiteboardScreen({ navigation, route }) {
                 type: 'bio',
             },
             onSave: async (savedItem) => {
-                await updateThought(savedItem.id, savedItem.title, savedItem.content,
-                    savedItem.date, savedItem.images, undefined, savedItem.color || null);
+                // ★ Plan 卡片保存到 plans 表（而非 thoughts 表）
+                await updatePlanDetails(
+                    savedItem.id,
+                    savedItem.title,
+                    savedItem.content,
+                    savedItem.date || item.start_date,
+                    item.end_date || null,
+                );
                 await syncMentionLinks(savedItem.id, planType, savedItem.content || '');
                 loadAll();
             },
@@ -777,8 +784,8 @@ export default function WhiteboardScreen({ navigation, route }) {
 
             {/* Toolbar */}
             <View style={styles.toolbar}>
-                <Bounceable onPress={() => navigation.goBack()} contentStyle={styles.btn}>
-                    <Ionicons name="chevron-back" size={22} color={ac.text1} />
+                <Bounceable onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <Ionicons name="chevron-back" size={26} color={ac.text1} />
                 </Bounceable>
                 <View style={[styles.pill]}>
                     <Ionicons name={boardIcon} size={14} color="#6366F1" style={{ marginRight: 4 }} />
@@ -787,13 +794,13 @@ export default function WhiteboardScreen({ navigation, route }) {
                 <View style={styles.toolbarActions}>
                     <EditModeButton isActive={editMode} onToggle={toggleEditMode} accentColor="#6366F1" inactiveColor={ac.text1} />
                     {editMode && selectedCards.size >= 2 && (
-                        <Bounceable onPress={handleCreateGroup} contentStyle={[styles.btn, { backgroundColor: '#6366F1' }]}>
-                            <Ionicons name="albums-outline" size={17} color="#FFF" />
+                        <Bounceable onPress={handleCreateGroup} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                            <Ionicons name="albums-outline" size={24} color={ac.text1} />
                         </Bounceable>
                     )}
                     {editMode && selectedCards.size > 0 && (
-                        <Bounceable onPress={handleDeleteSelected} contentStyle={[styles.btn, { backgroundColor: '#FF3B30' }]}>
-                            <Ionicons name="trash-outline" size={17} color="#FFF" />
+                        <Bounceable onPress={handleDeleteSelected} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                            <Ionicons name="trash-outline" size={24} color="#FF3B30" />
                         </Bounceable>
                     )}
                 </View>
@@ -942,14 +949,7 @@ export default function WhiteboardScreen({ navigation, route }) {
             </View>
             )}
 
-            {/* Edit mode hint — absolute overlay, no layout shift */}
-            {editMode && (
-                <View style={styles.editHint}>
-                    <Text style={styles.editHintTxt}>
-                        编辑模式 · 点击选中 · 拖端口连线{selectedCards.size > 0 ? ` · 已选 ${selectedCards.size}` : ''}
-                    </Text>
-                </View>
-            )}
+
             </View>
 
             {/* ── 定位按钮：自动滚动到内容中心 ── */}
@@ -978,10 +978,10 @@ export default function WhiteboardScreen({ navigation, route }) {
                         scrollRef.current.scrollTo({ x: targetX, y: targetY, animated: true });
                     }}
                     style={styles.locateBtn}
-                    contentStyle={styles.locateBtnInner}
+                    hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
                     haptic
                 >
-                    <Ionicons name="locate-outline" size={18} color={ac.text1} />
+                    <Ionicons name="locate-outline" size={26} color={ac.text1} />
                 </Bounceable>
             )}
 
@@ -1011,9 +1011,11 @@ const styles = StyleSheet.create({
     root: { flex: 1 },
     toolbar: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-        paddingHorizontal: 12, paddingVertical: 8, zIndex: 100, overflow: 'visible',
+        paddingHorizontal: 16, paddingVertical: 12, zIndex: 100, overflow: 'visible',
     },
-    btn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+    toolbarActions: {
+        flexDirection: 'row', alignItems: 'center', gap: 16,
+    },
     pill: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
     pillTxt: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, flexShrink: 1 },
     canvas: { width: CANVAS_SIZE, height: CANVAS_SIZE },
@@ -1021,15 +1023,6 @@ const styles = StyleSheet.create({
     editHintTxt: { fontSize: 12, color: '#4F46E5', fontWeight: '500' },
     locateBtn: {
         position: 'absolute', bottom: 44, right: 20, zIndex: 50,
-        borderRadius: 20,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12, shadowRadius: 12, elevation: 6,
-    },
-    locateBtnInner: {
-        width: 40, height: 40, borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.92)',
-        alignItems: 'center', justifyContent: 'center',
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.6)',
     },
     flex1: { flex: 1 },
     canvasContainer: { width: CANVAS_SIZE, height: CANVAS_SIZE },

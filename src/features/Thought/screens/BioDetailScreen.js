@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View, Text, TextInput, StyleSheet,
   ScrollView, Alert, Dimensions, Keyboard,
@@ -79,6 +79,16 @@ export default function BioDetailScreen({ route, navigation }) {
     return unsubscribe;
   }, [navigation, saveNowRef]);
 
+
+  // ── 检测 sheet detent 变化：仅全屏时显示底部工具栏 ──
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('sheetDetentChanged', (e) => {
+      // e.data.index: 0 = first detent (92%), 1 = second detent (100%)
+      setIsFullScreen(e.data.index === 1);
+    });
+    return unsubscribe;
+  }, [navigation]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -440,8 +450,8 @@ export default function BioDetailScreen({ route, navigation }) {
         </View>
       </KeyboardAvoidingView>
 
-      {/* ━━ 浮动毛玻璃胶囊条（固定底部，不受键盘影响） ━━ */}
-      <BlurView
+      {/* ━━ 浮动毛玻璃胶囊条（仅全屏时显示） ━━ */}
+      {isFullScreen && <BlurView
         intensity={60}
         tint="systemChromeMaterialLight"
         style={styles.floatingBar}
@@ -486,7 +496,7 @@ export default function BioDetailScreen({ route, navigation }) {
             </Bounceable>
           )}
         </ScrollView>
-      </BlurView>
+      </BlurView>}
 
 
 

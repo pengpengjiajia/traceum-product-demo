@@ -65,8 +65,8 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                     <View style={styles.timeCol}>
                         {hasTime ? (
                             <>
-                        <Text style={styles.timeText}>{action.start_time}</Text>
-                                {duration && <Text style={styles.durationText}>{duration}</Text>}
+                        <Text style={[styles.timeText, { color: ac.text2 }]}>{action.start_time}</Text>
+                                {duration && <Text style={[styles.durationText, { color: ac.text3 }]}>{duration}</Text>}
                             </>
                         ) : (
                             <Text style={styles.timeDot}>·</Text>
@@ -78,8 +78,8 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                             {action.title}
                         </Text>
                         {tagLabel ? (
-                            <View style={[styles.tag, { borderColor: color + '30', backgroundColor: color + '12' }]}>
-                                <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>{tagLabel}</Text>
+                            <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
+                                <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{tagLabel}</Text>
                             </View>
                         ) : null}
                     </View>
@@ -178,8 +178,8 @@ const TidalEnergyRow = React.memo(({
                             {action.title}
                         </Text>
                         {action._contextText ? (
-                            <View style={[styles.tag, { borderColor: color + '30', backgroundColor: color + '12' }]}>
-                                <Text style={[styles.tagLabel, { color }]} numberOfLines={1}>{action._contextText}</Text>
+                            <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
+                                <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{action._contextText}</Text>
                             </View>
                         ) : null}
                     </View>

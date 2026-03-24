@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
     },
     segmentText: { fontSize: 14, color: '#8E8E93', fontWeight: '600' },
     segmentTextActive: { color: '#000', fontWeight: '700' },
-    sectionHeading: { fontSize: 14, color: '#666', fontWeight: '600', marginBottom: 10 },
+    sectionHeading: { fontSize: 14, color: '#3C3C43', fontWeight: '600', marginBottom: 10, letterSpacing: 0.2 },
     statusButtonsRow: {
         flexDirection: 'row',
         gap: 6,

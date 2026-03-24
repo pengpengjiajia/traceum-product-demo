@@ -60,22 +60,10 @@ export const insertItem = async (categoryId, item) => {
 };
 
 export const updateItem = async (item) => {
-  // Process Biography -> Thoughts + Links (Migration for Legacy/Draft)
-  const bioList = item.biography || [];
-  for (const note of bioList) {
-    // Simple check to avoid duplicating if logic changes,
-    // but typically 'biography' prop is only populated from the column or draft.
-    // If it's already a thought, it wouldn't be in this list (it would be in mentions).
-    if (note.content) {
-      const thoughtId = await insertThought(
-        note.title || "实体小记",
-        note.content,
-        note.date || new Date().toISOString().split("T")[0],
-        note.images,
-      );
-      await createLink(thoughtId, "thought", item.id, "item");
-    }
-  }
+  // ⚠️ 不在此处处理 biography 列表！
+  // biography → Thought 的迁移仅在 insertItem 时发生一次。
+  // 运行时新增/编辑小记由 goToAddBio / goToEditBio 通过 insertThought+createLink 单独管理。
+  // 若在此处再次遍历 biography，则每次 updateItem 都会重复插入 Thought → "1条变4条"。
   const bio = "[]";
 
   await db.runAsync(
@@ -99,6 +87,9 @@ export const updateItem = async (item) => {
     item.id,
   );
 };
+
+
+
 
 export const deleteItem = async (id) => {
   try {

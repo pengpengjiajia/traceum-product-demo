@@ -32,9 +32,9 @@ depends: [sys-product-context]
 | 关键词 | 文件 |
 |--------|------|
 | 圆角、间距、图标、页面层级 | `resources/layout.md` |
-| 边框、borderColor、胶囊 | `resources/border.md` |
+| 边框、borderColor、rimlight | `resources/border.md` |
 | 颜色、灵魂色、骨架色 | `resources/color.md` |
-| 聚光灯、shadow、选中态 | `resources/spotlight.md` |
+| 阴影、聚光灯、悬浮感、shadow、多层阴影 | `resources/shadow-system.md` |
 | 字体、字号 | `resources/typography.md` |
 | 动画、LayoutAnimation | `resources/animation.md` |
 | Bounceable、GlassCard、Modal | `resources/components.md` |
@@ -46,5 +46,7 @@ depends: [sys-product-context]
 - [ ] `borderRadius` ∈ {24, 20, 16, 12, 8, height/2}？
 - [ ] 能用阴影区分层级的地方，没有用边框？
 - [ ] `shadowColor === backgroundColor`？祖先 `overflow: 'visible'`？
+- [ ] 悬浮卡片用了三层弥散阴影？`borderRadius = height / 2`（胶囊）？
+- [ ] 每层阴影 View 都写了 `borderCurve: 'continuous'`？
 - [ ] 可点击元素用了 Bounceable？
 - [ ] 删掉某个元素后页面更好 → 已删？

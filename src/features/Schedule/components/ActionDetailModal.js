@@ -165,7 +165,7 @@ const ActionDetailModal = ({
                         {/* Breadcrumb (关联项目) */}
                         <Bounceable
                             onPress={() => { setPickerMode('context'); setShowContextPicker(true); }}
-                            style={styles.breadcrumbRow}
+                            contentStyle={styles.breadcrumbRow}
                         >
                             <Ionicons name="flag-outline" size={13} color={displayParent ? ac.text3 : ac.tint} />
                             <Text style={[styles.breadcrumbLabel, { color: displayParent ? ac.text3 : ac.tint }]} numberOfLines={1}>
@@ -190,7 +190,7 @@ const ActionDetailModal = ({
                         <View style={styles.detailBlock}>
                             {/* 日期 */}
                             <Bounceable
-                                style={styles.detailRow}
+                                contentStyle={styles.detailRow}
                                 onPress={() => setShowDateSection(!showDateSection)}
                             >
                                 <Ionicons name="calendar-outline" size={18} color={ac.text3} style={styles.detailIcon} />
@@ -305,7 +305,7 @@ const ActionDetailModal = ({
 
                             {/* 地点 */}
                             <Bounceable
-                                style={styles.detailRowNoBorder}
+                                contentStyle={styles.detailRowNoBorder}
                                 onPress={() => {
                                     if (Platform.OS === 'ios') {
                                         Alert.prompt('设置地点', '请输入行动地点', [
@@ -448,7 +448,7 @@ const ActionDetailModal = ({
                         <View style={styles.detailBlock}>
                             {/* 打卡单位 */}
                             <Bounceable
-                                style={styles.detailRow}
+                                contentStyle={styles.detailRow}
                                 onPress={() => {
                                     if (Platform.OS === 'ios') {
                                         ActionSheetIOS.showActionSheetWithOptions(
