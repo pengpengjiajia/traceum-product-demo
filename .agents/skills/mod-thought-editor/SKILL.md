@@ -1,13 +1,24 @@
 ---
 name: mod-thought-editor
-description: 涉及想法编辑器、BioDetail、或沉思页面修改时必须参照
+description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作修改时必须参照
 ---
 
-# 想法/沉思系统 (Thought System)
+# 想法/沉思系统 (Thought System) — 索引
 
 > **定位**：想法的诞生、组织、编辑 — 堆/册/白板三级容器 + Markdown 富文本编辑。
 >
 > **哲学锚点**：`product_philosophy.md` §2.5 涌现 — 「每一条记录都是一个可迭代的**活体**」
+
+## 子页面 Skill 路由
+
+| 工作场景 | 必读文件 |
+|---------|---------|
+| 沉思主页（瀑布流 / 分类胶囊 / 翻书动画 / 选择模式） | `resources/thoughts-screen.md` |
+| BioDetail 编辑器（Markdown / @mention / 自动保存） | `resources/bio-detail.md` |
+| @mention 补全引擎 / 工具栏 / 编辑器状态机 | `eng-thought-template` |
+| @提及链接同步算法 | `eng-relationship-graph` |
+| 分类层级系统（N 级，与仓库共通） | `mod-warehouse/resources/category-hierarchy.md` |
+| DraggablePillRow / GlassEditBar 共享组件 | `eng-shared-components/SKILL.md` |
 
 ## 模块职责
 
@@ -15,168 +26,81 @@ description: 涉及想法编辑器、BioDetail、或沉思页面修改时必须�
 - ✅ BioDetail 统一编辑器 — Markdown 富文本 + 图片
 - ✅ 堆 (Pile) / 册 (Book) / 白板 (Board) 三级容器
 - ✅ 翻书动画 (BookOpenOverlay)
-- ✅ 三本常驻册子（日记本 / 速记 / 收藏）
-- ✅ 树视图 (ThoughtTreeView) — 父子层级可视化
-- ✅ 批量操作 — 选择、移动、删除、置顶
+- ✅ 胶囊导航行：**未分类 + 自定义分类**（地位等价，均为用户主动添加）+ **日记本**（特殊：外部注入）— ⛔ 规划空间 tab 已移除（见铁律）
+- ✅ N 级自定义分类（categories 表 domain='thought'）
+- ✅ 批量操作 — 选择（长按进入）、移动、组合、置顶、删除（GlassEditBar 四按钮）
 - ✅ @mention 双向链接
+- ✅ TreeView 树状视图（viewMode='tree'，与 card 视图切换）
 
-## 组件树 (Component Tree)
-
-### 沉思主页 (ThoughtsScreen)
-
-```
-<View style={container}>
-
-  <View row>                                                   ← Header
-    沉思                       [🔍]  [📖]  [+]
-  </View>
-
-  <View row>                                                   ← 常驻册子×3
-    [📓日记本] [✍️速记] [⭐收藏]
-    状态: selectedBook === null → 书架视图
-          selectedBook === id  → 册子内容视图
-    点击 → measureInWindow → BookOpenOverlay 翻书动画
-  </View>
-
-  <ScrollView>
-    <View style={masonry} flexDirection=row>                   ← 瀑布流/Masonry
-      <View col flex=1>                                        ← 左列 (index 偶数)
-        {leftItems}.map → <ThoughtCard
-          预览文字 + 时间 + @标记
-          点击 → push BioDetail
-          长按 → 选择模式
-        /> 或 <PileCard
-          堆/册样式 + [📚翻书]
-          点击 → measureInWindow → BookOpenOverlay → push ThoughtPile
-        />
-      </View>
-      <View col flex=1>                                        ← 右列 (index 奇数)
-        {rightItems}.map → ...
-      </View>
-    </View>
-  </ScrollView>
-
-  === 浮动层 ===
-  <BookOpenOverlay />                                          ← 翻书动画
-  <ThoughtsModals />                                           ← 批量操作、创建册子等
-</View>
-```
-
-### BioDetail 编辑器 (BioDetailScreen)
+## 胶囊标题
 
 ```
-<View style={container}>
+顶层胶囊标题（全部平级）：
+  [未分类]  [自定义A]  [自定义B]  [日记本]
 
-  <View row>                                                   ← Header
-    [←]                                             [⋯]
-    ⋯ → ActionSheet: 种植 / 迭代 / 图谱 / 删除
-  </View>
-
-  <ScrollView keyboardDismissMode="interactive">
-    <LiveMarkdownEditor                                        ← Obsidian 风格
-      value={content}
-      onChangeText → debounce(1500ms) → autoSave
-      onMentionStateChange → 控制建议列表
-      methodsRef → { selectNode, createNode, setSelection, focus }
-      实时着色: # H1(26px) ## H2(22px) **bold** *italic* @mention(#007AFF)
-    />
-
-    {mentionState.showSuggestions && <View>                    ← @建议面板(键盘上方)
-      {groupedSuggestions}.map → 分组列表
-        TYPE_CONFIG: thought(#FF9500) item(#bdbdc1) goal(#FF3B30) ...
-      无匹配 → [新建想法] [新建实体] 快捷入口
-    </View>}
-
-    {backlinks.length > 0 && <View>                            ← 反向链接
-      被以下想法提及: {backlinks}.map → 点击跳转
-    </View>}
-  </ScrollView>
-
-  <MarkdownToolbar                                             ← 键盘工具栏(固定底部)
-    [撤销|重做] | [H B I S] | [• 1. ☐] | [❝ </> @ ─ 🖼️ 🎙]
-    H: 点击=## / 长按300ms弹出H1/H2/H3
-    @: 插入@字符 → 触发 mentionState
-    🎙: expo-speech-recognition(zh-CN) + 脉冲动画
-  />
-</View>
+选中任意标题后展开子标题行：
+  → [未分类] 被选中：[子栏X]  [子栏Y]  [+]
+  → [自定义A] 被选中：[子栏1]  [子栏2]  [+]
+  → [日记本] 被选中：[子堆α]  [子堆β]  [+]
 ```
 
-## 操作映射 (Interaction Map)
+| 胶囊标题 | 来源 | 可删 | 存储介质 |
+|---------|------|------|---------|
+| 未分类 | 添加按钮 | ✅ | 虚拟 `__all__`，内容靠 `parent_id IS NULL` |
+| 自定义分类 | 添加按钮 | ✅ | `categories` 表 `domain='thought'` |
+| 日记本 | 添加按钮 | ❌ noDelete | `thoughts.status='__diary_pile__'` |
 
-### 沉思主页 (ThoughtsScreen)
-- **[📓/✍️/⭐ 常驻册子]**：点击触发翻书动画，切换到对应册子内容；再次点击返回默认书架视图
-- **[想法卡片]**：点击导航到 BioDetail 编辑器；长按进入选择模式
-- **[堆/册卡片]**：点击 `measureInWindow` → BookOpenOverlay 翻书动画 → `push ThoughtPile`
-- **[+ 按钮]**：导航到 BioDetail（空白新想法）
-- **[📖 新册子]**：打开 CreateBookModal 创建新册子
-- **[🔍 搜索]**：全文搜索
-
-### 选择模式
-- **[点击卡片]**：选中/取消选中（蓝色对勾）
-- **[⋯ 批量菜单]**：BatchOpsMenu: 新建堆/新建册/移动/置顶/删除
-
-### 堆内页面 (ThoughtPile)
-- **[⋯ 菜单]**：ActionSheet: 重命名/升级为册/降级/关联项目/删除
-- **[关联项目标签]**：显示堆关联的目标/项目；长按确认取消关联 `deleteLink()`
-
-### BioDetail 编辑器
-- **[Markdown 编辑区]**：实时预览，返回/blur 自动保存 `updateThought()`
-- **[工具栏 B]**：插入 `**光标**`
-- **[工具栏 - list]**：插入 `- ` 前缀，智能续行
-- **[工具栏 # 标题]**：插入 `# ` / `## ` / `### `
-- **[工具栏 🖼️ 图片]**：ImagePicker 选图 → 保存到 FileSystem → 插入路径
-- **[输入 @]**：`LiveMarkdownEditor` 检测 `@` 输入 → 触发 `onMentionStateChange` → 进入提及模式：
-  - **搜索范围**：`searchNodes(query)` 通过 UNION 查询 5 张表：`thoughts` / `items` / `plans` / `stages` / `categories`，返回 `type` + `subtype` 字段
-  - **建议面板**：键盘上方弹出 `groupedSuggestions` 分组列表（按 `TYPE_CONFIG` 分类显示图标+颜色），点击选中项 → `selectNode(item)` 插入 `@名称` 纯文本
-  - **创建新链接**：无匹配结果时，键盘工具栏显示「新建想法」(`getOrCreateNode(query, 'thought')`) 和「新建实体」(`getOrCreateNode(query, 'item')`) 两个快捷入口
-  - **跳转已有链接**：光标停在已有 `@名称` 上时，`mentionState.activeLink` 激活 → 工具栏变为「跳转到: XXX」按钮 → `handleJumpToEntity()` 按 type 路由跳转（想法→push BioDetail / 实体→navigate AddItem）
-  - **链接同步**：每次自动保存时调用 `syncMentionLinks(id, sourceType, content)`：正则 `@([^\s@]+)` 提取所有 `@名称` → `searchNodes()` 精确匹配标题 → 新增/删除 `links` 表记录（仅管理 `link_origin='mention'` 的链接，不影响种植/手动链接）
-  - **反向链接**：`getBacklinks(targetId)` 查询所有指向当前想法的链接，在编辑器底部显示「被以下想法提及」列表
-## 容器层级
-
-```
-ThoughtsScreen (根)
-  ├── 常驻册子 × 3（日记本/速记/收藏 — useThoughtBooklets）
-  ├── 用户创建的 堆(pile)/册(book)/白板(board)
-  └── 散落想法（无 parent_id）
-```
+> 区别只有一个：日记本不可删除，其余均可删除。三者地位完全平等。
 
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
-| `Thought/screens/ThoughtsScreen.js` | 沉思主页（~877 行） |
-| `Thought/screens/BioDetailScreen.js` | 统一编辑器 |
-| `Thought/hooks/useThoughtBooklets.js` | 常驻册子管理 |
-| `Thought/components/ThoughtCard.js` | 单张想法卡片 |
-| `Thought/components/BookOpenOverlay.js` | 翻书动画 |
-| `Thought/components/BatchOpsMenu.js` | 批量操作菜单 |
-| `engines/thought-template/LiveMarkdownEditor.js` | 实时 Markdown 渲染 + @ 检测 |
-| `engines/thought-template/AutocompleteInput.js` | @ 搜索补全 + TYPE_CONFIG 分组 |
-| `engines/thought-template/MarkdownToolbar.js` | 键盘工具栏 |
-| `engines/thought-template/useBioEditor.js` | 编辑器状态机 hook |
+| `src/features/Thought/screens/ThoughtsScreen.js` | 沉思主页（~915 行） |
+| `src/features/Thought/screens/BioDetailScreen.js` | 统一编辑器 |
+| `src/features/Thought/hooks/useThoughtBooklets.js` | 胶囊行数据管理：日记本（外部注入）+ 未分类/自定义分类（内部等价，N 级子栏）|
+| `src/features/Thought/components/ThoughtCard.js` | 单张想法卡片 |
+| `src/features/Thought/components/BookOpenOverlay.js` | 翻书动画 |
+| `src/features/Thought/components/ThoughtsModals.js` | 所有 Modal 聚合（含搜索/移动/MoveModal 等） |
+| `src/features/Thought/components/ThoughtTreeView.js` | 树状视图（viewMode='tree' 时启用） |
+| `src/engines/thought-template/LiveMarkdownEditor.js` | 实时 Markdown 渲染 + @ 检测 |
+| `src/engines/thought-template/AutocompleteInput.js` | @ 搜索补全 + TYPE_CONFIG 分组 |
+| `src/engines/thought-template/MarkdownToolbar.js` | 键盘工具栏 |
+| `src/engines/thought-template/useBioEditor.js` | 编辑器状态机 hook |
 
-## 铁律
+## 铁律摘要（P0 高危项）
 
-| 等级 | 铁律 | 约束 | 来源 |
-|------|------|------|------|
-| 🔴 P0 | **@mention 同步** | 每次保存内容后必须调用 `syncMentionLinks(id, type, content)` | ← 链接不同步 |
-| 🟡 P1 | **想法即 node** | `nodes` 表，`type: 'thought' \| 'pile' \| 'book' \| 'board'` | ← 类型混用 |
-| 🟡 P1 | **翻书动画** | `measureInWindow` 获取布局 → BookOpenOverlay 展开 → 导航 | ← 入口动画协议 |
-| 🟡 P1 | **壁纸独立** | 沉思页有独立壁纸 (`thoughtsWallpaperUri`)，不共享 Schedule 壁纸 | ← 壁纸串页 |
-| 🟢 P2 | **Masonry 布局** | 双列等宽，按 index 奇偶分配左右列 | ← 布局规则 |
+| 铁律 | 详见 |
+|------|------|
+| @mention 每次保存后同步 syncMentionLinks | `bio-detail.md` |
+| Ref-Sync 保存（saveNow 从 ref 读取所有字段） | `bio-detail.md` |
+| 滑动 vs 点击隔离（keyboardDismissMode="on-drag"） | `bio-detail.md` |
+| focus 回调双刷新（loadThoughts + loadTabContent） | `thoughts-screen.md` |
+| 孤儿修复 SQL 同时排除 thoughts 和 categories | `thoughts-screen.md` |
+| GlassEditBar isVisible 仅绑定 isSelectionMode | `eng-shared-components` |
+| @提及创建实体到叶子分类 | `mod-warehouse/resources/category-hierarchy.md` |
+| **🔴 禁止恢复「规划空间」tab** | 想法页面系统标签只保留「未分类/日记本」；Goal 管理入口在「日历→全景」；想法→目标升级路径由 BioDetail「🌱 种植」机制覆盖，无需专属 tab（2026-03-29）|
+| **🔴 禁止添加「速记/收藏」等预置册子** | 旧设计曾有 3 本常驻册子（日记本/速记/收藏），现已简化为「未分类+日记本」2 个固定胶囊，融入胶囊行（2026-03-30）|
+| **🔴 未分类子栏一致性** | 未分类 (`__all__`) 与其他一级分类地位完全相同，支持 N 级子栏。子栏以 `parent_id='__all__'` 存储在 categories 表。首个子栏添加时自动迁移 `parent_id IS NULL` 的散落想法。有子栏时变非叶子（内容清空、添加按钮隐藏）。硬编码 `return true` 的特判已移除（2026-03-30）|
+
+## 核查清单
+
+- [ ] 🔴 保存后调用了 `syncMentionLinks`？
+- [ ] 🔴 `saveNow` 是否从 ref 读取所有字段而非闭包 state？
+- [ ] 🔴 ScrollView 使用 `keyboardDismissMode="on-drag"`？
+- [ ] 🔴 focus 回调同时刷新了 `loadTabContent(activeDrawerTabRef.current)`？
+- [ ] 🔴 孤儿修复 SQL 同时排除了 `thoughts` 和 `categories` 两张表？
+- [ ] 🔴 DraggablePillRow 修改前确认影响范围（`eng-shared-components`）？
+- [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
+- [ ] 🟡 翻书动画用了 `measureInWindow`？
+- [ ] 🟡 壁纸使用 `thoughtsWallpaperUri` 而非共享壁纸？
 
 ## 交叉引用
 
 | 场景 | 参照 Skill |
 |------|-----------|
-| 修改编辑器内部渲染/@ 补全逻辑 | `eng-thought-template` |
-| 修改 @提及链接同步算法 | `eng-relationship-graph` |
+| 编辑器内部渲染/@ 补全逻辑 | `eng-thought-template` |
+| @提及链接同步算法 | `eng-relationship-graph` |
 | 涉及 UI 颜色/字体/动画 | `sys-ui-design` |
-
-## 核查清单
-
-- [ ] 🔴 保存后调用了 `syncMentionLinks`？
-- [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
-- [ ] 🟡 翻书动画用了 `measureInWindow`？
-- [ ] 🟡 壁纸使用 `thoughtsWallpaperUri` 而非共享壁纸？
+| 统一分类层级系统 | `mod-warehouse/resources/category-hierarchy.md` |
+| 共享胶囊行/编辑栏组件 | `eng-shared-components` |

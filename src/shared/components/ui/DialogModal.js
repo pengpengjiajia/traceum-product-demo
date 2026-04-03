@@ -31,36 +31,44 @@ export default function DialogModal({
     const scaleAnim = useRef(new Animated.Value(0)).current;
     const fadeAnim = useRef(new Animated.Value(0)).current;
 
+    const enterAnim = useRef(null);
+
     useEffect(() => {
         if (visible) {
-            scaleAnim.setValue(0.85);
+            scaleAnim.setValue(0.88);
             fadeAnim.setValue(0);
-            Animated.parallel([
+            // 进入：spring 物理曲线（自然感）
+            enterAnim.current = Animated.parallel([
                 Animated.spring(scaleAnim, {
                     toValue: 1,
-                    damping: 20,
-                    stiffness: 300,
+                    damping: 22,
+                    stiffness: 340,
+                    mass: 0.8,
                     useNativeDriver: true,
                 }),
                 Animated.timing(fadeAnim, {
                     toValue: 1,
-                    duration: 200,
+                    duration: 180,
                     useNativeDriver: true,
                 }),
-            ]).start();
+            ]);
+            enterAnim.current.start();
         }
     }, [visible]);
 
     const handleClose = () => {
+        // 中断进入动画（可中断铁律）
+        if (enterAnim.current) enterAnim.current.stop();
+        // 退出：比进入快（~65%），linear 更果断
         Animated.parallel([
             Animated.timing(scaleAnim, {
-                toValue: 0.85,
-                duration: 180,
+                toValue: 0.92,
+                duration: 120,
                 useNativeDriver: true,
             }),
             Animated.timing(fadeAnim, {
                 toValue: 0,
-                duration: 180,
+                duration: 120,
                 useNativeDriver: true,
             }),
         ]).start(() => onClose());

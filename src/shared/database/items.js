@@ -1,12 +1,15 @@
 import { db } from "./core";
 import { generateId } from "@shared/utils/idGen";
+import { createManualLink } from "../../engines/graph/linkCrud";
 
 export const insertItem = async (categoryId, item) => {
+  const finalCategoryId = item.categoryId !== undefined ? item.categoryId : categoryId;
+
   // 1. Get Max Order in this category (handle null for uncategorized)
-  const maxOrderResult = categoryId
+  const maxOrderResult = finalCategoryId
     ? await db.getFirstAsync(
         "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
-        categoryId,
+        finalCategoryId,
       )
     : await db.getFirstAsync(
         "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id IS NULL",
@@ -27,7 +30,7 @@ export const insertItem = async (categoryId, item) => {
         note.date || new Date().toISOString().split("T")[0],
         note.images,
       );
-      await createLink(thoughtId, "thought", id, "item");
+      await createManualLink(thoughtId, "thought", id, "item");
     }
   }
   // Clear biography column to avoid duplication (now they are linked thoughts)
@@ -37,7 +40,7 @@ export const insertItem = async (categoryId, item) => {
     `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties) 
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
-    categoryId,
+    finalCategoryId,
     null,
     item.title,
     item.subtitle || "",
@@ -93,28 +96,10 @@ export const updateItem = async (item) => {
 
 export const deleteItem = async (id) => {
   try {
-    await db.withTransactionAsync(async () => {
-      // 级联清理子表 — P0 铁律：必须清理所有关联数据
-      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-      await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", id);
-      await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", id);
-      await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", id);
-      await db.runAsync("DELETE FROM plan_resources WHERE resource_id = ?", id);
-      await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-      // Cascade delete for stack children (先清理子实体的关联，再删子实体)
-      const children = await db.getAllAsync("SELECT id FROM items WHERE parent_id = ?", id);
-      for (const child of children) {
-        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
-        await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", child.id);
-        await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", child.id);
-        await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", child.id);
-        await db.runAsync("DELETE FROM plan_resources WHERE resource_id = ?", child.id);
-        await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
-      }
-      await db.runAsync("DELETE FROM items WHERE parent_id = ?", id);
-      // 最后删除自身
-      await db.runAsync("DELETE FROM items WHERE id = ?", id);
-    });
+    const now = Date.now();
+    // ★ 不包事务：调用方可能已处于事务内，包装嵌套事务会报 "cannot start a transaction within a transaction"
+    await db.runAsync("UPDATE items SET deleted_at = ? WHERE parent_id = ?", now, id);
+    await db.runAsync("UPDATE items SET deleted_at = ? WHERE id = ?", now, id);
     return true;
   } catch (e) {
     console.error("deleteItem failed:", e);
@@ -122,15 +107,62 @@ export const deleteItem = async (id) => {
   }
 };
 
-// 一次性清理：删除无名/空标题的实体
+// ★ 批量删除工具：内部统一包装一个事务，避免多次切换 IO
+export const deleteItems = async (ids) => {
+  if (!ids || ids.length === 0) return true;
+  try {
+    const now = Date.now();
+    await db.withTransactionAsync(async () => {
+      for (const id of ids) {
+        await db.runAsync("UPDATE items SET deleted_at = ? WHERE parent_id = ?", now, id);
+        await db.runAsync("UPDATE items SET deleted_at = ? WHERE id = ?", now, id);
+      }
+    });
+    return true;
+  } catch (e) {
+    console.error("deleteItems failed:", e);
+    return false;
+  }
+};
+
+export const toggleItemsPin = async (itemIds, isPinned) => {
+  if (!itemIds || itemIds.length === 0) return;
+  const pinValue = isPinned ? 1 : 0;
+  try {
+    const placeholders = itemIds.map(() => '?').join(',');
+    await db.runAsync(
+      `UPDATE items SET is_pinned = ?, updated_at = ? WHERE id IN (${placeholders})`,
+      pinValue, Date.now(), ...itemIds
+    );
+  } catch (e) {
+    console.error("toggleItemsPin failed:", e);
+  }
+};
+
+
+// 一次性清理：删除无名/空标题的实体（先清 links 避免孤儿记录）
 export const cleanupUnnamedItems = async () => {
   try {
-    const result = await db.runAsync(
-      `DELETE FROM items WHERE title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体'`
+    // 先找出需要删除的 ID
+    const targets = await db.getAllAsync(
+      `SELECT id FROM items WHERE title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体'`
     );
-    if (result.changes > 0) {
-      // silent cleanup
-    }
+    if (targets.length === 0) return;
+
+    const ids = targets.map(r => r.id);
+    const placeholders = ids.map(() => '?').join(',');
+
+    // ① 先删关联 links（避免孤儿记录）
+    await db.runAsync(
+      `DELETE FROM links WHERE source_id IN (${placeholders}) OR target_id IN (${placeholders})`,
+      ...ids, ...ids
+    );
+
+    // ② 再硬删除实体本身
+    await db.runAsync(
+      `DELETE FROM items WHERE id IN (${placeholders})`,
+      ...ids
+    );
   } catch (e) {
     console.error('cleanupUnnamedItems failed:', e);
   }
@@ -141,14 +173,14 @@ export const searchItems = async (query) => {
   // We limit to 50 to avoid performance issues in the popup
   if (!query || query.trim() === "") {
     const result = await db.getAllAsync(
-      "SELECT id, title, image FROM items ORDER BY created_at DESC LIMIT 50",
+      "SELECT id, title, image FROM items WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 50",
     );
     return result;
   }
 
   // Simple LIKE search
   const result = await db.getAllAsync(
-    "SELECT id, title, image FROM items WHERE title LIKE ? ORDER BY created_at DESC LIMIT 20",
+    "SELECT id, title, image FROM items WHERE title LIKE ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20",
     `%${query}%`,
   );
   return result;
@@ -156,7 +188,7 @@ export const searchItems = async (query) => {
 
 export const getItem = async (id) => {
   try {
-    const item = await db.getFirstAsync("SELECT * FROM items WHERE id = ?", id);
+    const item = await db.getFirstAsync("SELECT * FROM items WHERE id = ? AND deleted_at IS NULL", id);
     if (item) {
       // 解析自定义字段，如果没有则从旧字段迁移
       let customFields = [];
@@ -301,49 +333,46 @@ export const deleteDetailTemplate = async (id) => {
 
 export const getStatisticsData = async () => {
   try {
-    // 1. Basic Counts
+    // 1. Basic Counts — 排除软删除
     const totalItemsResult = await db.getFirstAsync(
-      "SELECT COUNT(*) as count FROM items",
+      "SELECT COUNT(*) as count FROM items WHERE deleted_at IS NULL",
     );
     const totalDiariesResult = await db.getFirstAsync(
       "SELECT COUNT(*) as count FROM diaries",
     );
 
-    // 2. Status Distribution
+    // 2. Status Distribution — 排除软删除
     const statusResult = await db.getAllAsync(`
             SELECT status, COUNT(*) as count 
             FROM items 
-            WHERE status IS NOT NULL 
+            WHERE status IS NOT NULL AND deleted_at IS NULL
             GROUP BY status
         `);
 
-    // 3. Category Breakdown (Root Categories)
-    // We link items to root categories. If item has category_id, we need to find its root.
-    // For simplicity, we just count by direct category assignment for now,
-    // effectively counting items in sub-categories under their sub-category name
-    // OR we can try to join. Let's stick to direct category_id grouping first for speed.
+    // 3. Category Breakdown — 排除软删除
     const categoryResult = await db.getAllAsync(`
             SELECT c.title, COUNT(i.id) as count
             FROM items i
             JOIN categories c ON i.category_id = c.id
+            WHERE i.deleted_at IS NULL
             GROUP BY c.title
             ORDER BY count DESC
         `);
 
-    // 4. Top Mentions in Diaries
+    // 4. Top Mentions in Diaries — 排除软删除实体
     const mentionsResult = await db.getAllAsync(`
             SELECT i.title, COUNT(dm.diary_id) as count
             FROM diary_mentions dm
             JOIN items i ON dm.item_id = i.id
+            WHERE i.deleted_at IS NULL
             GROUP BY i.title
             ORDER BY count DESC
             LIMIT 5
         `);
 
-    // 5. Total Asset Value (Sum of numeric price)
-    // Price is stored as text "123", "¥123", "$123". We try to strip non-numeric.
+    // 5. Total Asset Value — 排除软删除
     const items = await db.getAllAsync(
-      "SELECT price FROM items WHERE price IS NOT NULL",
+      "SELECT price FROM items WHERE price IS NOT NULL AND deleted_at IS NULL",
     );
     let totalValue = 0;
     items.forEach((i) => {
@@ -495,7 +524,7 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       newId,
       targetCategory,
-      null,
+      original.parent_id, // 继承组合位置
       newTitle || original.title + " (继任)",
       "", // 副标题留空
       null, // 图片留空
@@ -540,7 +569,7 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
 export const getAllItemsRaw = async () => {
   try {
     // Raw fetch without tree structure
-    return await db.getAllAsync("SELECT * FROM items ORDER BY created_at DESC");
+    return await db.getAllAsync("SELECT * FROM items WHERE deleted_at IS NULL ORDER BY created_at DESC");
   } catch (e) {
     console.error("getAllItemsRaw failed:", e);
     return [];
@@ -577,32 +606,7 @@ export const getItemIterationLinks = async (itemId) => {
 
 
 
-// --- 未分类实体 (Uncategorized Items) ---
-// maxAgeDays: 超过此天数的未分类实体将被「沉淀」，不再显示。null/0 = 不过滤
-export const getUncategorizedItems = async (maxAgeDays = null) => {
-  try {
-    const hasCutoff = maxAgeDays && maxAgeDays > 0;
-    const sql = `SELECT i.id, i.title, i.subtitle, i.image, i.status, i.category_id, i.date, i.price, i.created_at
-       FROM items i
-       LEFT JOIN categories c ON i.category_id = c.id
-       WHERE (
-         i.category_id IS NULL 
-         OR c.id IS NULL 
-         OR c.title = '未分类'
-       )
-         AND i.parent_id IS NULL
-         AND (i.status IS NULL OR i.status != '告别')
-         AND (i.status IS NULL OR i.status != '待购买')
-         ${hasCutoff ? 'AND i.created_at > ?' : ''}
-       ORDER BY i.created_at DESC`;
-    return hasCutoff
-      ? await db.getAllAsync(sql, Date.now() - maxAgeDays * 86400000)
-      : await db.getAllAsync(sql);
-  } catch (e) {
-    console.error("getUncategorizedItems failed:", e);
-    return [];
-  }
-};
+
 
 // --- 已沉淀实体 (Sedimented Items) ---
 // 返回超过 maxAgeDays 天的未分类实体（即被沉淀隐藏的实体）
@@ -697,3 +701,41 @@ export const getSpendingByCategory = async () => {
     return { categories: [], total: 0 };
   }
 };
+
+/**
+ * 批量获取实体最新小记
+ * 通过 links 表 (target_type='item' AND link_origin='manual') 关联到 thoughts 表，
+ * 每个实体取最新一条小记的内容和日期。
+ * @param {string[]} itemIds - 实体 ID 列表
+ * @returns {Object} { [itemId]: { content, created_at } }
+ */
+export const getLatestItemNotes = async (itemIds) => {
+  if (!itemIds || itemIds.length === 0) return {};
+  try {
+    const placeholders = itemIds.map(() => '?').join(',');
+    const rows = await db.getAllAsync(
+      `SELECT l.target_id as item_id, t.title, t.content, t.created_at
+       FROM links l
+       JOIN thoughts t ON l.source_id = t.id
+       WHERE l.target_type = 'item' AND l.link_origin = 'manual'
+         AND l.target_id IN (${placeholders})
+         AND t.deleted_at IS NULL
+         AND t.content IS NOT NULL
+         AND TRIM(t.content) != ''
+       ORDER BY t.created_at DESC`,
+      ...itemIds,
+    );
+    // 按 item_id 分组，取最新一条（SQL 已按 created_at DESC，第一条即最新）
+    const map = {};
+    for (const row of rows) {
+      if (!map[row.item_id]) {
+        map[row.item_id] = { title: row.title, content: row.content, created_at: row.created_at };
+      }
+    }
+    return map;
+  } catch (e) {
+    console.error('getLatestItemNotes failed:', e);
+    return {};
+  }
+};
+

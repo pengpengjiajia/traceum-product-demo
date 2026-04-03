@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { Alert } from "react-native";
-import { addItemLog, getItemLogs, iterateItem, getItem } from "@shared/database";
+import { StackActions } from '@react-navigation/native';
+import { addItemLog, getItemLogs, iterateItem } from "@shared/database";
 
 /**
  * useItemLifecycle
@@ -15,6 +16,7 @@ export function useItemLifecycle({
     item,
     status,
     setStatus,
+    statusRef,
     basicPropertiesRef,
     setBasicProperties,
     saveData,
@@ -63,28 +65,40 @@ export function useItemLifecycle({
     // 确认告别（仅告别，不迭代）
     const handleConfirmFarewell = useCallback(async () => {
         const today = new Date().toISOString().split("T")[0];
+        
+        // 🔴 关键：同步写入 statusRef + basicPropertiesRef
+        // React 的 setState 是异步 batch，saveData() 通过 ref 读取数据
+        // 必须在 saveData() 之前直接同步写入 ref，否则数据库将持久化旧值
         setStatus("告别");
+        if (statusRef) statusRef.current = "告别";
 
-        // 注入告别日期
+        // 注入告别日期 — 同时写入 state 和 ref
         const alreadyHas = basicPropertiesRef.current.some(
             (p) => p.label === "告别日期",
         );
         if (!alreadyHas) {
-            setBasicProperties((prev) => [
-                ...prev,
-                {
-                    id: "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
-                    label: "告别日期",
-                    value: today,
-                    type: "date",
-                },
-            ]);
+            const farewellDateProp = {
+                id: "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                label: "告别日期",
+                value: today,
+                type: "date",
+            };
+            // 直接同步写入 ref（saveData 读的是 basicPropertiesRef.current）
+            basicPropertiesRef.current = [...basicPropertiesRef.current, farewellDateProp];
+            // 同步写入 state（UI 渲染用）
+            setBasicProperties(basicPropertiesRef.current);
+        }
+        
+        // 执行 saveData 获取实体 ID（此时 statusRef 和 basicPropertiesRef 都已是最新值）
+        let savedId = item?.id;
+        if (saveData) {
+            savedId = await saveData();
         }
 
         // 保存反思为实体小记（item_log）
-        if (item?.id && (farewellReflection.trim() || farewellImages.length > 0)) {
+        if (savedId && (farewellReflection.trim() || farewellImages.length > 0)) {
             await addItemLog(
-                item.id,
+                savedId,
                 "farewell",
                 null,
                 farewellReflection.trim() || "告别实体",
@@ -92,31 +106,67 @@ export function useItemLifecycle({
                 farewellImages.length > 0 ? farewellImages : null,
             );
             // 刷新行动记录列表
-            const logs = await getItemLogs(item.id);
+            const logs = await getItemLogs(savedId);
             setAutoLogs(logs || []);
         }
 
         setShowFarewellModal(false);
         setFarewellReflection('');
         setFarewellImages([]);
+        
+        // 告别成功后，返回实体博物馆 (先清理当前堆栈以防止跨 Tab 留存空白页面)
+        if (savedId) {
+            try {
+                navigation.dispatch(StackActions.pop(1));
+            } catch (e) {
+                if (navigation.canGoBack()) navigation.goBack();
+            }
+            // 确保跳转前预留动画清理时间
+            setTimeout(() => {
+                navigation.navigate("Museum");
+            }, 50);
+        }
     }, [
-        item, farewellReflection, farewellImages,
+        item, farewellReflection, farewellImages, saveData, navigation,
         setStatus, basicPropertiesRef, setBasicProperties, setAutoLogs,
     ]);
 
     // 告别并迭代：告别旧实体 + 创建继任实体 + 跳转
     const handleFarewellAndIterate = useCallback(async () => {
-        if (!item?.id) {
-            Alert.alert("提示", "请先保存当前实体后再进行迭代");
-            return;
+        // 🔴 关键：迭代前先同步标记告别状态到 ref，确保 saveData 持久化时状态正确
+        setStatus("告别");
+        if (statusRef) statusRef.current = "告别";
+
+        // 注入告别日期 — 同时写入 ref 和 state
+        const today = new Date().toISOString().split("T")[0];
+        const alreadyHas = basicPropertiesRef.current.some(
+            (p) => p.label === "告别日期",
+        );
+        if (!alreadyHas) {
+            const farewellDateProp = {
+                id: "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                label: "告别日期",
+                value: today,
+                type: "date",
+            };
+            basicPropertiesRef.current = [...basicPropertiesRef.current, farewellDateProp];
+            setBasicProperties(basicPropertiesRef.current);
         }
 
-        const today = new Date().toISOString().split("T")[0];
+        let savedId = item?.id;
+        if (saveData) {
+            savedId = await saveData();
+        }
+
+        if (!savedId) {
+            Alert.alert("提示", "保存实体失败，无法进行迭代");
+            return;
+        }
 
         // 先保存反思为实体小记
         if (farewellReflection.trim() || farewellImages.length > 0) {
             await addItemLog(
-                item.id,
+                savedId,
                 "farewell",
                 null,
                 farewellReflection.trim() || "告别实体（迭代）",
@@ -125,41 +175,24 @@ export function useItemLifecycle({
             );
         }
 
-        // 保存当前实体数据
-        saveData();
-
         // 调用迭代函数
-        const categoryId = item.category_id || null;
-        const newId = await iterateItem(item.id, categoryId);
+        const categoryId = item?.category_id || null;
+        const newId = await iterateItem(savedId, categoryId);
 
         setShowFarewellModal(false);
         setFarewellReflection('');
         setFarewellImages([]);
 
         if (newId) {
-            const newItem = await getItem(newId);
-            Alert.alert(
-                "🔄 迭代成功",
-                "已告别旧实体并创建继任者。是否前往编辑？",
-                [
-                    {
-                        text: "留在这里", style: "cancel", onPress: () => {
-                            setStatus("告别");
-                        },
-                    },
-                    {
-                        text: "前往新实体",
-                        onPress: () => {
-                            navigation.replace("AddItem", {
-                                item: newItem || { id: newId },
-                                categoryTitle: "继任实体",
-                                onSave: route.params?.onSave,
-                                onDelete: route.params?.onDelete,
-                            });
-                        },
-                    },
-                ],
-            );
+            // 迭代完成后跳转到旧物博物馆，陪伴被淘汰的前任实体
+            try {
+                navigation.dispatch(StackActions.pop(1));
+            } catch (e) {
+                if (navigation.canGoBack()) navigation.goBack();
+            }
+            setTimeout(() => {
+                navigation.navigate("Museum");
+            }, 50);
         } else {
             Alert.alert("迭代失败", "请重试");
         }

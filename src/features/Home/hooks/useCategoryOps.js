@@ -7,6 +7,7 @@ import {
     insertItem,
     updateItem,
     deleteItem,
+    deleteItems,
     createStack,
     deleteCategory,
     moveItem,
@@ -54,7 +55,7 @@ export function useCategoryOps({ categories, loadData, navigation }) {
     // Item CRUD
     const handleSaveItem = useCallback(async (categoryId, itemToSave) => {
         // 防御：不允许创建无标题的实体
-        if (!itemToSave.title || !itemToSave.title.trim()) return;
+        if (!itemToSave.title || !itemToSave.title.trim()) return null;
         const itemWithId = { ...itemToSave };
         if (!itemWithId.id) {
             itemWithId.id = Date.now().toString();
@@ -63,14 +64,14 @@ export function useCategoryOps({ categories, loadData, navigation }) {
             await updateItem(itemWithId);
         }
         await loadData();
+        return itemWithId.id;
     }, [loadData]);
 
     const handleSaveStack = useCallback(async (categoryId, updatedStack, deletedChildIds = []) => {
         await updateItem(updatedStack);
         if (deletedChildIds && deletedChildIds.length > 0) {
-            for (const childId of deletedChildIds) {
-                await deleteItem(childId);
-            }
+            // ★ 批量删除：一个事务内完成所有删除，避免多个嵌套事务
+            await deleteItems(deletedChildIds);
         }
         await loadData();
     }, [loadData]);

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Modal, ScrollView, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal, ScrollView } from 'react-native';
 import Bounceable from '@shared/components/ui/Bounceable';
 import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,144 +9,7 @@ import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useVisionDetail from '../hooks/useVisionDetail';
 
-// ── 白板迷你缩略图（与 LinkedThoughtsSection 的 MiniWhiteboard 一致）──
-const { width: SCREEN_W } = Dimensions.get('window');
-const THUMB_H = 160;
-const MINI_CARD_W = 170;
 
-const GoalMiniWhiteboard = React.memo(({ cards = [], groups = [], onPress, isDark }) => {
-    if (cards.length === 0 && groups.length === 0) return null;
-
-    const THUMB_W = SCREEN_W - 80; // 卡片内嵌，需要留出内边距
-
-    // 为每张卡片分配坐标 + 预估高度
-    const positioned = cards.map((c, idx) => {
-        const preview = (c.content || '').replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
-        let rawX, rawY;
-        if (c.board_x != null && c.board_y != null) {
-            rawX = c.board_x; rawY = c.board_y;
-        } else {
-            const col = idx % 3;
-            const row = Math.floor(idx / 3);
-            rawX = col * 200; rawY = row * 180;
-        }
-        let h = 70;
-        if (preview.length > 30) h += 18;
-        if (preview.length > 60) h += 14;
-        if (c.date) h += 14;
-        return { ...c, _x: rawX, _y: rawY, _h: h, _preview: preview };
-    });
-
-    // bounding box（含分组框）
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const c of positioned) {
-        if (c._x < minX) minX = c._x;
-        if (c._y < minY) minY = c._y;
-        if (c._x + MINI_CARD_W > maxX) maxX = c._x + MINI_CARD_W;
-        if (c._y + c._h > maxY) maxY = c._y + c._h;
-    }
-    for (const g of groups) {
-        if (g.x < minX) minX = g.x;
-        if (g.y < minY) minY = g.y;
-        if (g.x + g.width > maxX) maxX = g.x + g.width;
-        if (g.y + g.height > maxY) maxY = g.y + g.height;
-    }
-    if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 400; maxY = 300; }
-    const pad = 20;
-    const contentW = (maxX - minX) + pad * 2;
-    const contentH = (maxY - minY) + pad * 2;
-    const scale = Math.min(THUMB_W / contentW, THUMB_H / contentH, 0.6);
-    const offsetX = (THUMB_W - contentW * scale) / 2;
-    const offsetY = (THUMB_H - contentH * scale) / 2;
-
-    return (
-        <Bounceable onPress={onPress}>
-            <View style={{
-                width: THUMB_W, height: THUMB_H, borderRadius: 20,
-                alignSelf: 'center',
-                backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9',
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: isDark ? 0.3 : 0.04,
-                shadowRadius: 12,
-                elevation: 2,
-            }}>
-                <View style={{ flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: isDark ? '#2C2C2E' : '#F7F7F9' }}>
-                    {/* 分组框 */}
-                    {groups.map(g => {
-                        const sx = (g.x - minX + pad) * scale + offsetX;
-                        const sy = (g.y - minY + pad) * scale + offsetY;
-                        return (
-                            <View key={g.id} style={{
-                                position: 'absolute', left: sx, top: sy,
-                                width: g.width * scale, height: g.height * scale,
-                                borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-                                borderStyle: 'dashed', borderRadius: 10 * scale,
-                                backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.015)',
-                            }}>
-                                <Text style={{ fontSize: 8 * scale, color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)', fontWeight: '700', padding: 4 * scale }} numberOfLines={1}>{g.title}</Text>
-                            </View>
-                        );
-                    })}
-                    {/* 卡片 */}
-                    {positioned.map(c => {
-                        const sx = (c._x - minX + pad) * scale + offsetX;
-                        const sy = (c._y - minY + pad) * scale + offsetY;
-                        const w = MINI_CARD_W * scale;
-                        const h = c._h * scale;
-                        return (
-                            <View key={c.id} style={{
-                                position: 'absolute', left: sx, top: sy,
-                                width: w, height: h,
-                                backgroundColor: isDark ? '#3A3A3C' : '#FFFFFF',
-                                borderRadius: 8 * scale,
-                                borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.02)',
-                                overflow: 'hidden',
-                                shadowColor: '#000',
-                                shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: isDark ? 0.2 : 0.05,
-                                shadowRadius: 6,
-                                elevation: 2,
-                            }}>
-                                <View style={{ padding: 6 * scale }}>
-                                    <Text style={{
-                                        fontSize: 10 * scale, fontWeight: '700',
-                                        color: isDark ? '#E5E5EA' : '#1C1C1E', lineHeight: 14 * scale,
-                                    }} numberOfLines={2}>{c.title || '无题'}</Text>
-                                    {c._preview ? (
-                                        <Text style={{
-                                            fontSize: 8.5 * scale, color: isDark ? '#8E8E93' : '#636366',
-                                            lineHeight: 12 * scale, marginTop: 2 * scale,
-                                        }} numberOfLines={2}>{c._preview}</Text>
-                                    ) : null}
-                                </View>
-                            </View>
-                        );
-                    })}
-                    {/* 底部计数 */}
-                    <View style={{
-                        position: 'absolute', bottom: 8, right: 10,
-                        backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
-                        borderRadius: 999,
-                        paddingHorizontal: 10, paddingVertical: 4,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.06,
-                        shadowRadius: 6,
-                    }}>
-                        <Text style={{ fontSize: 10, color: isDark ? '#AEAEB2' : '#3A3A3C', fontWeight: '600' }}>
-                            {cards.length} 卡片
-                        </Text>
-                    </View>
-                </View>
-            </View>
-        </Bounceable>
-    );
-});
-GoalMiniWhiteboard.displayName = 'GoalMiniWhiteboard';
 
 const VisionDetailModal = ({
     visible,
@@ -172,11 +35,11 @@ const VisionDetailModal = ({
         title, stages, stageProjects, orphanProjects,
         expandedStages, showColorPicker, setShowColorPicker,
         localColorType, setLocalColorType,
-        stageThoughts, boardCards, boardGroups,
+        stageThoughts, rootThought,
         goalFocusDaily, goalStreamData,
         toggleStage,
         handleAddStage, handleStagePress, handleStageLongPress,
-        handleOpenWhiteboard, handleProjectPress,
+        handleOpenRootThought, handleProjectPress,
         handleAddProjectToStage, handleAddOrphanProject,
         handleDeleteProject, handleMoreOptions,
         fmtDate,
@@ -259,42 +122,35 @@ const VisionDetailModal = ({
                         {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
                         <View style={styles.card}>
 
-                            {/* ── 章节 1: 规划空间（白板） ── */}
-                            <Bounceable
-                                contentStyle={styles.inCardSectionHeader}
-                               
-                                onPress={handleOpenWhiteboard}
-                            >
-                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <Ionicons name="map-outline" size={13} color="#3C3C43" style={{ marginRight: 5 }} />
-                                    <Text style={styles.sectionLabel}>规划空间</Text>
-                                </View>
-                                    <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-                            </Bounceable>
-
-                            {boardCards.length > 0 ? (
-                                <GoalMiniWhiteboard
-                                    cards={boardCards}
-                                    groups={boardGroups}
-                                    onPress={handleOpenWhiteboard}
-                                    isDark={ac.isDark}
-                                />
-                            ) : (
+                            {/* ── 章节 1: 想法模板 ── */}
+                            {rootThought ? (
                                 <Bounceable
-                                   
-                                    onPress={handleOpenWhiteboard}
-                                    style={styles.emptyBoardPreview}
+                                    contentStyle={styles.inCardSectionHeader}
+                                    onPress={handleOpenRootThought}
                                 >
-                                    <View style={styles.emptyBoardGrid}>
-                                        {Array.from({ length: 12 }).map((_, i) => (
-                                            <View key={i} style={styles.emptyBoardDot} />
-                                        ))}
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                        <Ionicons name="leaf-outline" size={13} color="#3C3C43" style={{ marginRight: 5 }} />
+                                        <Text style={styles.sectionLabel}>想法模板</Text>
                                     </View>
-                                    <Ionicons name="easel-outline" size={24} color="#C7C7CC" style={{ marginBottom: 6 }} />
-                                    <Text style={{ fontSize: 12, color: '#AEAEB2', letterSpacing: 0.3 }}>
-                                        点击打开规划白板
-                                    </Text>
+                                    <Ionicons name="chevron-forward" size={16} color={ac.text3} />
                                 </Bounceable>
+                            ) : (
+                                <View style={styles.inCardSectionHeader}>
+                                    <Ionicons name="leaf-outline" size={13} color="#C7C7CC" style={{ marginRight: 5 }} />
+                                    <Text style={[styles.sectionLabel, { color: '#C7C7CC' }]}>想法模板</Text>
+                                </View>
+                            )}
+                            {rootThought ? (
+                                <Bounceable onPress={handleOpenRootThought} contentStyle={styles.rootThoughtCard}>
+                                    <Text style={styles.rootThoughtTitle} numberOfLines={1}>{rootThought.title || '无题'}</Text>
+                                    {rootThought.content ? (
+                                        <Text style={styles.rootThoughtSnippet} numberOfLines={2}>
+                                            {(rootThought.content || '').replace(/[#*>\-`]/g, '').replace(/\n/g, ' ').trim()}
+                                        </Text>
+                                    ) : null}
+                                </Bounceable>
+                            ) : (
+                                <Text style={styles.emptyHint}>暂无关联想法</Text>
                             )}
 
                             <View style={styles.divider} />
@@ -580,34 +436,23 @@ const getStyles = (ac) => StyleSheet.create({
     emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 16, borderWidth: 1.5, borderColor: ac.cardBorder, borderStyle: 'dashed', marginBottom: 16 },
     emptyStageText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500' },
 
-    // ── Board Preview Empty ──
-    emptyBoardPreview: {
-        height: 120,
-        borderRadius: 20,
+    // ── Root Thought ──
+    rootThoughtCard: {
         backgroundColor: ac.divider,
-        borderWidth: 1,
-        borderColor: ac.cardBorder,
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
+        borderRadius: 12,
+        padding: 12,
         marginBottom: 4,
     },
-    emptyBoardGrid: {
-        position: 'absolute',
-        top: 0, left: 0, right: 0, bottom: 0,
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 24,
-        padding: 20,
-        opacity: 0.25,
+    rootThoughtTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: ac.text1,
+        marginBottom: 4,
     },
-    emptyBoardDot: {
-        width: 3,
-        height: 3,
-        borderRadius: 1.5,
-        backgroundColor: ac.text3,
+    rootThoughtSnippet: {
+        fontSize: 12,
+        color: ac.text3,
+        lineHeight: 18,
     },
 });
 

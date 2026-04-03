@@ -2,6 +2,7 @@ import StatisticsScreen from './screens/StatisticsScreen';
 import DataManagementScreen from './screens/DataManagementScreen';
 import TagWeightsScreen from './screens/TagWeightsScreen';
 import SedimentedItemsScreen from './screens/SedimentedItemsScreen';
+import RecycleBinScreen from './screens/RecycleBinScreen';
 
 export const profileRoutes = [
     {
@@ -22,6 +23,11 @@ export const profileRoutes = [
     {
         name: "SedimentedItems",
         component: SedimentedItemsScreen,
+        options: { headerShown: false }
+    },
+    {
+        name: "RecycleBin",
+        component: RecycleBinScreen,
         options: { headerShown: false }
     },
 ];

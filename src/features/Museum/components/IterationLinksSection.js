@@ -25,32 +25,33 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                         });
                     }}
                     style={{
-                        flexDirection: 'row', alignItems: 'center',
                         backgroundColor: '#F8F8FA', borderRadius: 12,
                         padding: 12, marginBottom: 8,
                     }}
                 >
-                    {iterationLinks.predecessor.image ? (
-                        <Image
-                            source={iterationLinks.predecessor.image}
-                            style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
-                            contentFit="cover"
-                        />
-                    ) : (
-                        <View style={{
-                            width: 36, height: 36, borderRadius: 8, marginRight: 10,
-                            backgroundColor: '#EFEFEF', justifyContent: 'center', alignItems: 'center',
-                        }}>
-                            <Ionicons name="arrow-back" size={16} color="#999" />
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {iterationLinks.predecessor.image ? (
+                            <Image
+                                source={iterationLinks.predecessor.image}
+                                style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                                contentFit="cover"
+                            />
+                        ) : (
+                            <View style={{
+                                width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                                backgroundColor: '#EFEFEF', justifyContent: 'center', alignItems: 'center',
+                            }}>
+                                <Ionicons name="arrow-back" size={16} color="#999" />
+                            </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                                {iterationLinks.predecessor.title}
+                            </Text>
                         </View>
-                    )}
-                    <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
-                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
-                            {iterationLinks.predecessor.title}
-                        </Text>
+                        <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                     </View>
-                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                 </Bounceable>
             )}
 
@@ -66,32 +67,33 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                         });
                     }}
                     style={{
-                        flexDirection: 'row', alignItems: 'center',
                         backgroundColor: '#F8F8FA', borderRadius: 12,
                         padding: 12,
                     }}
                 >
-                    {iterationLinks.successor.image ? (
-                        <Image
-                            source={iterationLinks.successor.image}
-                            style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
-                            contentFit="cover"
-                        />
-                    ) : (
-                        <View style={{
-                            width: 36, height: 36, borderRadius: 8, marginRight: 10,
-                            backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center',
-                        }}>
-                            <Ionicons name="arrow-forward" size={16} color="#4CAF50" />
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {iterationLinks.successor.image ? (
+                            <Image
+                                source={iterationLinks.successor.image}
+                                style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }}
+                                contentFit="cover"
+                            />
+                        ) : (
+                            <View style={{
+                                width: 36, height: 36, borderRadius: 8, marginRight: 10,
+                                backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center',
+                            }}>
+                                <Ionicons name="arrow-forward" size={16} color="#4CAF50" />
+                            </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
+                                {iterationLinks.successor.title}
+                            </Text>
                         </View>
-                    )}
-                    <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
-                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
-                            {iterationLinks.successor.title}
-                        </Text>
+                        <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                     </View>
-                    <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
                 </Bounceable>
             )}
         </View>

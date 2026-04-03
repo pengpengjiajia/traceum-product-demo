@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Bounceable from "@shared/components/ui/Bounceable";
+import PushPin from "@shared/components/ui/PushPin";
 
 /**
  * ItemCard
@@ -19,6 +20,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 export const renderItemCardFactory = ({
     navigation, handleSaveItem, handleDeleteItem, handleSaveStack,
     cardDimensions, isEditing, selectedIdsRef, onToggleSelectRef, isDarkBg,
+    onCardLongPress,
 }) => (item, categoryId) => {
     const isFarewell = item.status === "告别";
     const isNeglected = item.status === "冷落期";
@@ -36,16 +38,22 @@ export const renderItemCardFactory = ({
                 alignItems: "center", marginBottom: 2,
                 opacity: isFarewell ? 0.5 : isNeglected ? 0.8 : 1,
             }}
+            onLongPress={onCardLongPress ? (e) => {
+                const { pageX, pageY } = e.nativeEvent;
+                onCardLongPress(item, pageX, pageY);
+            } : undefined}
+            delayLongPress={300}
             onPress={() => {
                 if (isEditing) {
                     onToggleSelectRef?.current?.(item.id);
                     return;
                 }
                 if (item.isStack) {
-                    navigation.navigate("StackDetail", {
-                        stackItem: item,
-                        onSave: (updatedStack, deletedChildIds) =>
-                            handleSaveStack(categoryId, updatedStack, deletedChildIds),
+                    navigation.navigate("AddItem", {
+                        item,
+                        categoryTitle: "实体组合",
+                        onSave: (updatedStack) =>
+                            handleSaveStack(categoryId, updatedStack, updatedStack._deletedChildIds || []),
                         onDelete: () => handleDeleteItem(categoryId, item.id),
                     });
                 } else {
@@ -98,14 +106,52 @@ export const renderItemCardFactory = ({
                         borderCurve: "continuous",
                         overflow: "hidden", justifyContent: "center", alignItems: "center",
                         // 边缘高光：顶部白、底部暗 — 模拟环境光
-                        borderWidth: isSelected ? 2.5 : StyleSheet.hairlineWidth,
-                        borderColor: isSelected ? '#4F46E5'
-                            : isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(150,150,150,0.12)',
-                        borderBottomColor: isSelected ? '#4F46E5'
-                            : isDarkBg ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                        borderWidth: StyleSheet.hairlineWidth,
+                        borderColor: isDarkBg ? 'rgba(255,255,255,0.12)' : 'rgba(150,150,150,0.12)',
+                        borderBottomColor: isDarkBg ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
                     }}
                 >
-                    {item.image ? (
+                    {/* Stack collage or single image */}
+                    {item.isStack && item.children && item.children.length > 0 ? (
+                        <View style={{ width: '100%', height: '100%', flexDirection: 'row', flexWrap: 'wrap' }}>
+                            {[0, 1, 2, 3].map((idx) => {
+                                const child = item.children[idx];
+                                const isLeft = idx % 2 === 0;
+                                const isTop = idx < 2;
+                                return (
+                                    <View key={child?.id || `empty_${idx}`} style={{
+                                        width: '50%', height: '50%',
+                                        borderRightWidth: isLeft ? StyleSheet.hairlineWidth : 0,
+                                        borderBottomWidth: isTop ? StyleSheet.hairlineWidth : 0,
+                                        borderColor: 'rgba(255,255,255,0.5)',
+                                    }}>
+                                        {child?.image ? (
+                                            <Image source={child.image} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                                        ) : (
+                                            <LinearGradient
+                                                colors={isDarkBg ? ['#2C2C2E', '#3A3A3C'] : ['#FDFBFB', '#EBEDEE']}
+                                                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                                                style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+                                            >
+                                                {child ? (
+                                                    <Ionicons name="cube-outline" size={16} color={isDarkBg ? '#6E6E73' : '#C4C8CC'} />
+                                                ) : null}
+                                            </LinearGradient>
+                                        )}
+                                    </View>
+                                );
+                            })}
+                            {item.children.length > 4 && (
+                                <View style={{
+                                    position: 'absolute', bottom: 4, right: 4,
+                                    backgroundColor: 'rgba(28,28,30,0.5)', borderRadius: 6,
+                                    paddingHorizontal: 5, paddingVertical: 2,
+                                }}>
+                                    <Text style={{ fontSize: 9, color: '#FFF', fontWeight: '600' }}>+{item.children.length - 4}</Text>
+                                </View>
+                            )}
+                        </View>
+                    ) : item.image ? (
                         <Image
                             source={item.image}
                             style={{ width: "100%", height: "100%", backgroundColor: isDarkBg ? '#2C2C2E' : '#F0F0F0' }}
@@ -121,6 +167,8 @@ export const renderItemCardFactory = ({
                         </LinearGradient>
                     )}
                 </View>
+
+
 
                 {/* 关联想法徽章（编辑模式隐藏） - 放在外层以避免被裁切 */}
                 {!isEditing && item.linkCount > 0 && (
@@ -140,9 +188,9 @@ export const renderItemCardFactory = ({
                     <View style={{
                         position: 'absolute', top: 6, right: 6,
                         width: 24, height: 24, borderRadius: 12,
-                        backgroundColor: isSelected ? '#4F46E5' : 'rgba(0,0,0,0.15)',
+                        backgroundColor: isSelected ? '#1C1C1E' : 'rgba(0,0,0,0.15)',
                         borderWidth: 2,
-                        borderColor: isSelected ? '#4F46E5' : 'rgba(255,255,255,0.8)',
+                        borderColor: isSelected ? '#1C1C1E' : 'rgba(255,255,255,0.8)',
                         justifyContent: 'center', alignItems: 'center',
                     }}>
                         {isSelected && (
@@ -156,6 +204,7 @@ export const renderItemCardFactory = ({
 
             {/* Text Block - 命名即觉知 */}
             <View style={{ marginTop: 10, width: cardDimensions.cardWidth, justifyContent: "center", alignItems: "center", paddingHorizontal: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' }}>
                 <Text
                     numberOfLines={1}
                     style={{ 
@@ -168,10 +217,27 @@ export const renderItemCardFactory = ({
                         textShadowColor: isDarkBg ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.1)',
                         textShadowOffset: { width: 0, height: 1 },
                         textShadowRadius: 2,
+                        flexShrink: 1,
                     }}
                 >
                     {item.title}
                 </Text>
+                {item.isPinned && (
+                    <Ionicons 
+                        name="pin" 
+                        size={14} 
+                        color="#6366F1" 
+                        style={{ 
+                            padding: 8,
+                            marginLeft: -4,
+                            marginTop: -5,
+                            textShadowColor: 'rgba(99,102,241,0.95)',
+                            textShadowOffset: { width: 0, height: 0 },
+                            textShadowRadius: 8,
+                        }} 
+                    />
+                )}
+                </View>
                 {!!item.subtitle && (
                     <Text
                         numberOfLines={1}

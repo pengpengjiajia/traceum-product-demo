@@ -20,34 +20,41 @@ export const getOrCreateNode = async (title, type = "thought") => {
         return { ...existingItem, type: "item" };
       }
 
-      // 2. 获取或创建"未分类"分类
-      let defaultCategory = await db.getFirstAsync(
-        "SELECT * FROM categories WHERE title = '未分类'",
-      );
-      if (!defaultCategory) {
-        const catId = Date.now().toString();
-        await db.runAsync(
-          "INSERT INTO categories (id, title, type) VALUES (?, ?, ?)",
-          catId,
-          "未分类",
-          "single",
-        );
-        defaultCategory = { id: catId };
-      }
+      // 2. 确定存储位置：优先放入「未分类」下的第一个叶子子标题
+      //    层级规则：内容只存叶子节点
+      //    - 若「未分类」(__all__) 有子标题 → 用第一个叶子子标题的真实 category_id
+      //    - 若「未分类」无子标题（本身是叶子）→ category_id = NULL
+      let targetCategoryId = null;
 
-      // 3. 创建新实体
+      // 查询 __all__ 下的第一个叶子子标题（有 parent_id='__all__' 且无孙级标题）
+      const firstLeafChild = await db.getFirstAsync(
+        `SELECT c.* FROM categories c
+         WHERE c.parent_id = '__all__'
+           AND NOT EXISTS (
+             SELECT 1 FROM categories child WHERE child.parent_id = c.id
+           )
+         ORDER BY c.display_order ASC
+         LIMIT 1`
+      );
+
+      if (firstLeafChild) {
+        // 未分类有子标题 → 放入第一个叶子子标题
+        targetCategoryId = firstLeafChild.id;
+      }
+      // else: 未分类自身是叶子 → targetCategoryId 保持 null
+
       const itemId = Date.now().toString();
       const dateStr = new Date().toISOString().split("T")[0];
       await db.runAsync(
         `INSERT INTO items (id, category_id, title, image, date, price, status, is_stack, biography, created_at, display_order)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         itemId,
-        defaultCategory.id,
+        targetCategoryId,  // NULL = 未分类根；有值 = 未分类下的第一个叶子子标题
         title,
         null,
         dateStr,
         null,
-        "正在使用",
+        null,          // ← status = NULL ：实体无默认状态，用户后续手动添加
         0,
         "[]",
         Date.now(),
@@ -106,11 +113,20 @@ export const getAllNodes = async (parentId) => {
 
     if (parentId !== undefined) {
       if (parentId === null) {
-        query += ' WHERE (parent_id IS NULL OR parent_id = "")';
+        query += ` WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL
+          AND title IS NOT NULL AND TRIM(title) != '' AND title != '\u65e0\u9898' AND title != '\u672a\u5206\u7c7b' AND title != '.'
+          AND NOT EXISTS (
+            SELECT 1 FROM links l
+            WHERE l.source_id = thoughts.id
+              AND l.target_type = 'item'
+              AND l.link_origin = 'manual'
+          )`;
       } else {
-        query += " WHERE parent_id = ?";
+        query += " WHERE parent_id = ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'";
         params.push(parentId);
       }
+    } else {
+      query += ' WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != \'\' AND title != \'无题\' AND title != \'未分类\' AND title != \'.\'';
     }
 
     // 1. Fetch Thoughts
@@ -150,15 +166,15 @@ export const searchNodes = async (query) => {
     if (!query) return [];
     // UNION search: Thoughts + Items + Plans + Stages + Categories
     const sql = `
-            SELECT id, title, 'thought' as type, NULL as subtype FROM thoughts WHERE title LIKE ? 
+            SELECT id, title, 'thought' as type, NULL as subtype FROM thoughts WHERE title LIKE ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
             UNION 
-            SELECT id, title, 'item' as type, NULL as subtype FROM items WHERE title LIKE ?
+            SELECT id, title, 'item' as type, NULL as subtype FROM items WHERE title LIKE ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
             UNION
-            SELECT id, title, 'plan' as type, type as subtype FROM plans WHERE title LIKE ?
+            SELECT id, title, 'plan' as type, type as subtype FROM plans WHERE title LIKE ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
             UNION
-            SELECT id, title, 'stage' as type, NULL as subtype FROM stages WHERE title LIKE ?
+            SELECT id, title, 'stage' as type, NULL as subtype FROM stages WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
             UNION
-            SELECT id, title, 'category' as type, NULL as subtype FROM categories WHERE title LIKE ?
+            SELECT id, title, 'category' as type, NULL as subtype FROM categories WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
             ORDER BY title ASC 
             LIMIT 20
         `;

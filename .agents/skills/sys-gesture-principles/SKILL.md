@@ -18,6 +18,8 @@ depends: [sys-dev-principles]
 | 4 | **动画锁** | 松手后用 `graphAnimating` ref 阻止 iOS ScrollView 弹回触发 onScroll |
 | 5 | **防误触** | `onScrollBeginDrag` 起始 offset ≤ 10 才允许触发面板 |
 | 6 | **轴锁定** | 水平 PanResponder 激活 → 锁父级 ScrollView 纵向滚动 |
+| 7 | **滑动 vs 点击隔离** | 包含 TextInput/编辑器的 ScrollView 必须设 `keyboardDismissMode="on-drag"`，严禁 `"none"`。滑动时只执行滑动，绝不可触发点击呼出键盘 |
+| 8 | **Responder tap 守卫** | 用 `onStartShouldSetResponder` 做点击检测时，**必须**在 `onResponderGrant` 记录起始坐标、`onResponderMove` 中检测移动距离（>5px 标记为滑动），`onResponderRelease` 中只在非滑动时才执行动作。严禁 `onResponderRelease` 直接触发操作 |
 
 ## 动画参数
 
@@ -45,5 +47,6 @@ depends: [sys-dev-principles]
 
 - [ ] 🔴 面板位置实时跟手 `setValue()` 直接设值？
 - [ ] 🔴 松手时才判断阈值，滑动中不自动触发？
+- [ ] 🔴 包含编辑器的 ScrollView 使用了 `keyboardDismissMode="on-drag"`？
 - [ ] 🟡 水平 Pan 激活时锁定父级纵向滚动？
 - [ ] 🟡 可点击元素用了 Bounceable？

@@ -20,6 +20,7 @@ import {
     Text,
     TextInput,
     FlatList,
+    ScrollView,
     Modal,
     StyleSheet,
     Keyboard,

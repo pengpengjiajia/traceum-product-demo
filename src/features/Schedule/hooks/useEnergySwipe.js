@@ -24,6 +24,7 @@ import { updateHabitMood } from '@shared/database';
 const THRESHOLD = 10;
 const CANCEL_DISTANCE = 60;
 const LONG_PRESS_MS = 400;
+const CANCEL_ZONE_RATIO = 0.9; // 右滑超过 90% → 进入取消区
 
 export default function useEnergySwipe({
     action, checked, selectedDate,
@@ -45,6 +46,7 @@ export default function useEnergySwipe({
 
     const [displayMinutes, setDisplayMinutes] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
+    const [isInCancelZone, setIsInCancelZone] = useState(false);
 
     // ── 最大分钟数 ──
     const maxMinutes = useMemo(() => {
@@ -161,11 +163,25 @@ export default function useEnergySwipe({
                     currentMinutes.current = mins;
                     currentRatio.current = ratio;
                     cancelIntent.current = false;
-                    const tick5 = Math.floor(mins / 5);
-                    if (tick5 !== lastTickMin.current) {
-                        lastTickMin.current = tick5;
-                        setDisplayMinutes(mins);
-                        Haptics.selectionAsync();
+
+                    // ★ 已打卡 + 滑到最右 10% → 进入取消区
+                    if (checked && ratio >= CANCEL_ZONE_RATIO) {
+                        if (!cancelIntent.current) {
+                            cancelIntent.current = true;
+                            setIsInCancelZone(true);
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                        }
+                    } else {
+                        if (cancelIntent.current) {
+                            cancelIntent.current = false;
+                            setIsInCancelZone(false);
+                        }
+                        const tick5 = Math.floor(mins / 5);
+                        if (tick5 !== lastTickMin.current) {
+                            lastTickMin.current = tick5;
+                            setDisplayMinutes(mins);
+                            Haptics.selectionAsync();
+                        }
                     }
                 }
             }
@@ -198,11 +214,24 @@ export default function useEnergySwipe({
             }
 
             if (wasDrag.current) {
+                // ★ 已打卡 + 滑到取消区 → 取消打卡
+                if (cancelIntent.current && checked) {
+                    cancelIntent.current = false;
+                    setIsInCancelZone(false);
+                    fillWidth.setValue(0);
+                    fillOpacity.setValue(1);
+                    setIsDragging(false);
+                    setDisplayMinutes(0);
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    if (onCancelCheckIn) await onCancelCheckIn(action, selectedDate);
+                    return;
+                }
                 // 右滑打卡
                 if (currentMinutes.current > 0) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     const mins = currentMinutes.current;
                     setIsDragging(false);
+                    setIsInCancelZone(false);
                     setDisplayMinutes(0);
                     dragCheckedRef.current = true;
                     if (onEnergyFill) await onEnergyFill(action.id, mins);
@@ -219,6 +248,7 @@ export default function useEnergySwipe({
             }
             fillWidth.setValue(0);
             setIsDragging(false);
+            setIsInCancelZone(false);
             setDisplayMinutes(0);
             if (!wasDrag.current && !checked) onPress(action, 'habit');
             // 已打卡 + 短按（非长按）→ 也进入详情
@@ -267,7 +297,7 @@ export default function useEnergySwipe({
     }, []);
 
     return {
-        fillWidth, fillOpacity, isDragging, displayMinutes,
+        fillWidth, fillOpacity, isDragging, displayMinutes, isInCancelZone,
         showMoodPicker, moodFade, handleMoodSelect,
         panHandlers, onRowLayout,
     };

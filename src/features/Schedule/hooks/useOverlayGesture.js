@@ -14,6 +14,8 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, Dimensions, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { getItem, updateItem as updateItemDB } from '@shared/database';
+import { db } from '@shared/database/core';
 
 const GRAPH_THRESHOLD = 120;     // ⚠️ 勿改
 const SETTINGS_THRESHOLD = 120;  // ⚠️ 勿改
@@ -70,7 +72,6 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         }).start(() => { lastDirection.current = 'none'; });
     }, [graphSpringAnim, graphTrackAnim, tabBarVis]);
 
-    // ── 图谱节点点击 → 跳转对应详情页 ──
     const handleGraphNodePress = useCallback((node) => {
         // 先关闭图谱
         setGraphOpen(false);
@@ -85,25 +86,104 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         const nodeId = String(node.id);
 
         if (nodeType === 'thought' || nodeType === 'diary') {
-            // 想法/日记 → BioDetail
-            navigation?.navigate('BioDetail', {
-                bioItem: { id: nodeId, title: node.title, type: nodeType },
-                onSave: null,
-                onDelete: null,
-            });
+            // 想法/日记 → 从 DB 获取完整数据后跳转 BioDetail
+            (async () => {
+                try {
+                    const row = await db.getFirstAsync('SELECT * FROM thoughts WHERE id = ?', nodeId);
+                    const bioItem = row
+                        ? { ...row, type: row.type || nodeType }
+                        : { id: nodeId, title: node.title, type: nodeType };
+                    navigation?.navigate('BioDetail', {
+                        bioItem,
+                        onSave: null,
+                        onDelete: null,
+                    });
+                } catch (e) {
+                    // fallback: 用图谱节点数据直接跳
+                    navigation?.navigate('BioDetail', {
+                        bioItem: { id: nodeId, title: node.title, type: nodeType },
+                        onSave: null,
+                        onDelete: null,
+                    });
+                }
+            })();
         } else if (nodeType === 'item') {
-            // 实体 → AddItem
-            navigation?.navigate('AddItem', { itemId: Number(nodeId) });
+            // 实体 → 从 DB 获取完整数据后跳转 AddItem
+            (async () => {
+                try {
+                    // 尝试字符串 ID 和数字 ID（兼容不同存储格式）
+                    let fullItem = await getItem(nodeId);
+                    if (!fullItem && !isNaN(nodeId)) {
+                        fullItem = await getItem(Number(nodeId));
+                    }
+                    if (fullItem && fullItem.title) {
+                        navigation?.navigate('AddItem', {
+                            item: fullItem,
+                            categoryTitle: '实体详情',
+                            onSave: async (updatedItem) => {
+                                try {
+                                    await updateItemDB(updatedItem);
+                                } catch (e) {
+                                    console.error('[GraphNodePress] updateItem failed:', e);
+                                }
+                                return updatedItem.id;
+                            },
+                        });
+                    }
+                } catch (e) {
+                    console.error('[GraphNodePress] getItem failed:', e);
+                }
+            })();
         } else if (nodeType === 'habit' || nodeType === 'goal' || nodeType === 'project') {
-            // 规划 → PlanDetail
-            const plan = plans.find(p => String(p.id) === nodeId);
-            if (plan) onOpenPlanDetail?.(plan, plan.type);
+            // 规划 → 无论是否在当前列表，直接从 DB 拿完整记录并跳转
+            (async () => {
+                try {
+                    const planRow = await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', nodeId);
+                    if (planRow) {
+                        onOpenPlanDetail?.(planRow, planRow.type);
+                    } else {
+                        // fallback 尝试从传入的 plans 中找（理论上不需要，但保留兼容）
+                        const plan = plans.find(p => String(p.id) === nodeId);
+                        if (plan) onOpenPlanDetail?.(plan, plan.type);
+                    }
+                } catch (e) {
+                    console.error('[GraphNodePress] get plan failed:', e);
+                }
+            })();
         } else if (nodeType === 'stage') {
-            // 阶段 → 找到父级目标，打开对应 PlanDetail
-            const parentPlan = plans.find(p => String(p.id) === String(node.parent_id));
-            if (parentPlan) onOpenPlanDetail?.(parentPlan, parentPlan.type);
+            // 阶段 → 从 DB 找到 stage，再找对应的 parent_id(plan) 并跳转
+            (async () => {
+                try {
+                    const stageRow = await db.getFirstAsync('SELECT * FROM stages WHERE id = ?', nodeId);
+                    const planIdToFind = stageRow ? stageRow.plan_id : node.parent_id;
+                    if (planIdToFind) {
+                        const parentPlan = await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', planIdToFind);
+                        if (parentPlan) {
+                            onOpenPlanDetail?.(parentPlan, parentPlan.type);
+                        }
+                    }
+                } catch (e) {
+                    console.error('[GraphNodePress] get stage/plan failed:', e);
+                }
+            })();
+        } else if (nodeType === 'category') {
+            // 分类 → 跳转到对应的 Whiteboard
+            (async () => {
+                try {
+                    const { getOrCreateCategoryBoard, getOrCreateUncategorizedBoard } = require('@shared/database');
+                    
+                    if (nodeId === '__all__' || nodeId === '__uncategorized__') {
+                        const board = await getOrCreateUncategorizedBoard();
+                        if (board) navigation?.navigate({ name: 'Whiteboard', params: { board, categoryId: '__uncategorized__' }, key: `wb_uncategorized` });
+                    } else {
+                        const board = await getOrCreateCategoryBoard(nodeId, node.title);
+                        if (board) navigation?.navigate({ name: 'Whiteboard', params: { board, categoryId: nodeId }, key: `wb_${nodeId}` });
+                    }
+                } catch (e) {
+                    console.error('[GraphNodePress] get category board failed:', e);
+                }
+            })();
         }
-        // category 暂不跳转
     }, [graphSpringAnim, graphTrackAnim, plans, onOpenPlanDetail, tabBarVis, navigation]);
 
     // ── 关闭设置 ──

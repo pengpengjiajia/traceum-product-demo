@@ -34,6 +34,7 @@ const EntityWhiteboardCard = ({
     onPortDragEnd,
     onHeightChange,
     zoomScaleRef,
+    latestNote = null,   // { content, created_at } 或 null
 }) => {
     const ac = useAdaptiveColors('thoughts');
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
@@ -112,6 +113,14 @@ const EntityWhiteboardCard = ({
                                 <Text style={[styles.statusText, getStatusTextColor(statusLabel)]}>{statusLabel}</Text>
                             </View>
                         ) : null}
+                        {latestNote?.title ? (
+                            <View style={styles.noteRow}>
+                                <View style={styles.noteAccent} />
+                                <Text style={styles.notePreview} numberOfLines={1}>
+                                    {latestNote.title}
+                                </Text>
+                            </View>
+                        ) : null}
                     </View>
                 </View>
             </Animated.View>
@@ -154,6 +163,19 @@ const getStatusTextColor = (status) => {
     }
 };
 
+// 去除 Markdown 语法标记，只保留纯文字
+const stripMarkdown = (text) => {
+    if (!text) return '';
+    return text
+        .replace(/#+\s*/g, '')         // 标题
+        .replace(/\*\*(.+?)\*\*/g, '$1') // 粗体
+        .replace(/\*(.+?)\*/g, '$1')    // 斜体
+        .replace(/^[-*+]\s+/gm, '')     // 列表
+        .replace(/@[^\s@]+/g, '')       // @提及
+        .replace(/\[(.+?)\]\(.+?\)/g, '$1') // 链接
+        .trim();
+};
+
 const styles = StyleSheet.create({
     // 外壳：仅负责定位 + 允许阴影溢出
     cardOuter: {
@@ -190,6 +212,21 @@ const styles = StyleSheet.create({
     subtitle: { fontSize: 10, marginBottom: 4 },
     statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 2 },
     statusText: { fontSize: 9, fontWeight: '600' },
+    noteRow: {
+        flexDirection: 'row', alignItems: 'center',
+        marginTop: 7,
+    },
+    noteAccent: {
+        width: 2, height: 12, borderRadius: 1,
+        backgroundColor: 'rgba(99,102,241,0.4)',
+        marginRight: 5,
+    },
+    notePreview: {
+        flex: 1,
+        fontSize: 10, lineHeight: 14,
+        color: 'rgba(0,0,0,0.4)',
+        fontStyle: 'italic',
+    },
 });
 
 export { CARD_W as ENTITY_CARD_W };

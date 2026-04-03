@@ -5,180 +5,252 @@ description: 涉及时间河流(TimeRiver)组件修改时必须参照
 
 # 时间河流 (TimeRiver)
 
-> **定位**：核心可视化 — 回答「我的时间流向了哪里？」。河流是镜子，不是仪表盘。
->
-> **哲学锚点**：`product_philosophy.md` §4 能力弧线 — 「弧线不是数据图表。弧线是**时间的镜子**」
+> 核心可视化组件 — 回答「我的时间流向了哪里」。河流是包容生命波动的镜子，不是零和的仪表盘。
 
-## 模块职责
+## UI 视图
 
-- ✅ 7 日/14/30/90 日专注趋势的有机可视化
-- ✅ 弹性河岸（变构稳态带）反映生活弹性
-- ✅ 情绪驱动的每天曲线分段透明度
-- ✅ 生命纹理标记（想法/日记）
-- ✅ 趋势微文案（连续 N 天上升/下降、近 7 天均值）
-- ✅ 统一触控层（单 Pressable + 坐标命中检测）
-- ❌ 不做具体数值标注（无 Y 轴刻度）
-- ❌ 不做柱状图（已删除 — 铁律 #7）
-
-## 组件树 (Component Tree)
-
-### 时间河流 (TimeRiver)
+### 首页模式（weekNav = true，DaseinView 内嵌）
 
 ```
-常量:
-  BAR_LEFT = 50                    ← 色条左偏移
-  TOP_PAD = 10                     ← 顶部留白
-  PILL_W = 40, PILL_H = 20         ← 日期药丸尺寸
-  STREAM_OPACITY = [0.1 ~ 0.35]    ← 能量弧线透明度范围
-
-<View onLayout → 获取 containerWidth>
-  <SVG width={containerWidth} height={totalHeight}>
-
-    === Layer 1: 日期药丸行 ===
-    {days}.map → <G>
-      <Rect rx=10 fill={isToday ? gold : gray+'30'}           ← 药丸背景
-        x = dayIndex * dayWidth + offset
-        y = TOP_PAD
-      />
-      <SvgText>{dayLabel}</SvgText>                            ← "今" / "周一" / "3/21"
-    </G>
-
-    === Layer 2: 弧线河流 / 色条 ===
-    {days}.map → {dayStreams}.map →
-      <Path                                                    ← Catmull-Rom 平滑曲线
-        d = computeSmoothPoints(streamPoints)                  ← ⛔ 必须用 Catmull-Rom
-        fill = soulColor + streamOpacity
-        stroke = none
-      />
-
-    === Layer 3: 趋势指示器 ===
-    {趋势检测逻辑}:
-      sumTotalMin ← Σ最近7天 totalMin                          ← ⛔ 用 totalMin 不是 emaVal
-      prevTotalMin ← Σ前7天 totalMin
-      if sumTotalMin > prevTotalMin * 1.15 → ↑ (上升)
-      if sumTotalMin < prevTotalMin * 0.85 → ↓ (下降)
-      else → — (平稳)
-
-    === Layer 4: 生命纹理点（底层装饰） ===
-    {lifeTextureData}.map →
-      <Circle r=2~4 fill={typeColor} opacity=0.3              ← 呼吸/冥想/日记小点
-        x = dayCenter + jitter
-        y = bottomArea
-      />
-
-  </SVG>
-
-  === 触控层 ===
-  <Pressable                                                   ← ⛔ 单个 Pressable 不是 N 个
-    onPress → 用 x 坐标计算 dayIndex → onDayPress(date)
-    覆盖整个 SVG 区域
-  />
-
-</View>
-```
-*(注：没有任何 Y 轴数值标签、没有柱状图，纯粹的有机曲线与光点沉浸表达)*
-
-## 操作映射 (Interaction Map)
-
-### 全局手势交互
-- **[双指捏合 / 展开]**：触发 PinchGestureHandler。横向捏合/放大可在 `7天 / 14天 / 30天 / 90天` 的时间跨度（`dateRange`）内进行平滑切换，伴随 `Haptics.Light` 确认感反馈。
-- **[长按组件整体]**：触发 `onLongPress` → 跳转到专用的 **EnergyArcDetail**（能量弧线独立详情页）以供分析。
-
-### 局部点击交互
-- **[点击横坐标某天位置]**：触发 `onDayPress(dateStr)`，借助 `LayoutAnimation` 过渡，底部宿主页面（如 DaseinView 当下页）的所选日期会被切换为当天，并同步刷新下方的行动列表。
-- **[点击纹理标记 (L3)]**：若某天曲线上悬浮有对应的菱形(♦)或圆点(●)，触发 `onPress` 将在原位附近弹出一个优雅的遮罩卡片，预览当天的想法记录或日记内文。
-
-## 三层视觉结构
-
-| 层 | 元素 | 核心参数 |
-|----|------|----------|
-| L1 | 弹性河岸 | 滚动 σ（7 天窗口），极淡金色渐变 `opacity: 0.04~0.06` |
-| L2 | 金色主曲线 | `RIVER_COLOR = '#F5A623'`，Catmull-Rom 平滑，按天分段渲染 |
-| L3 | 纹理标记 | 想法 = 菱形 `#5AC8FA`，日记 = 圆点 `#FF9F0A` |
-| — | 端点光点 | 金色呼吸灯 `duration: 3000ms`，存在感锚点 |
-
-## 坐标系统
-
-```
-// 7 日模式（weekNav）
-colW = usableW / 7
-position(i) = PAD_X + colW/2 + i * colW
-
-// 全景模式（14/30/90 日）
-stepX = usableW / (days - 1)
-position(i) = PAD_X + i * stepX
+┌──────────────────────────────────────────┐
+│  D-4  D-3  D-2  D-1   ◉今   D+1   D+2  │ ← 7天固定窗口
+│                                          │
+│          ╱  ﹏   弹性河岸上界  ╲           │ ← 虚线 opacity 0.15
+│       ╱ﾝ    ~~~~金色曲线~~~~●            │ ← Catmull-Rom + 呼吸光点
+│     ╱         •  •    •                  │ ← 寄生珠 r=2
+│    ╲﹏  弹性河岸下界  ╱                    │
+│                                          │
+│  248                                     │ ← EMA 基数值（极淡）
+│ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  │ ← 底线 opacity 0.03
+└──────────────────────────────────────────┘
+  后2天 = 虚线轨道（strokeDasharray="4 3", opacity 0.45）
 ```
 
-> **铁律**：SVG 曲线点 / 弹性带 / 纹理标记 / 日期药丸 **共用同一套坐标公式**。
-
-## 数据流
+### 全景模式（EnergyArcDetailScreen）
 
 ```
-Props 输入:
-  streamData        → [{ date, colorType, minutes }]  → 主导灵魂色
-  focusDailyData    → [{ date, minutes }]              → 曲线高度
-  moodDailyData     → [{ date, avgMood }]              → 情绪 opacity
-  lifeTextureData   → [{ date, thoughts, diaries }]    → L3 标记
-
-计算管线:
-  dateWindow → dayBars(聚合) → mapY(缩放) → sparseReal → Catmull-Rom → realPath
-                                          → σ 计算 → sparseUpper/Lower → bandPath
-  dayArcSegments: 每天一段 Path，opacity = moodToOpacity(mood)
+  [趋势文案：近7天均值 248m]    [14d] [30d] [90d]
+  ┌──────────────────────────────────────┐
+  │  （同首页，但天数可切换，支持双指捏合）   │
+  │  （有趋势文案行 + 缩放档位按钮）        │
+  └──────────────────────────────────────┘
 ```
 
-## 情绪→opacity 映射
+---
 
-| 情绪 | avgMood | opacity |
-|------|---------|---------|
-| 🔥 花开 | ≥ 4 | 1.00 |
-| 😊 晴天 | ≥ 3 | 0.75 |
-| 😐 花落 | ≥ 2 | 0.50 |
-| 😣 霜降 | < 2 | 0.25 |
-| 无数据 | null | 0.35 |
+## 金色曲线（The Action Trace）
 
-## 弹性河岸计算
+### 视觉
 
+- Catmull-Rom 平滑：`computeBezierPath()` 原生 SVG `C` 指令，禁止 `L` 折线
+- 颜色：`RIVER_COLOR = '#F5A623'`，`strokeWidth: 2.5`
+- 情绪呼吸：每天一段，`strokeOpacity` 按 `moodToOpacity()` 微调
+- 呼吸光点：金色 `r=5` + 白色 `r=2.5`，`scale 1↔1.8`，`opacity 1↔0.5`，3000ms 循环
+- 拓扑咬合：光点 = 曲线末端笔尖，X/Y 严格重合
+
+### 操作逻辑
+
+Tap 穿透跳转（→ onPress）。选天唯一路径 = 长按探索拖拽。
+
+### 技术细节
+
+**情绪→opacity 映射**：
+
+| 🔥 花开 ≥4 | 😊 晴天 ≥3 | 😐 花落 ≥2 | 😣 霜降 <2 | 无数据 |
+|---|---|---|---|---|
+| 1.00 | 0.75 | 0.50 | 0.25 | 0.35 |
+
+**后2天虚线轨道**：高度 = 规划行动的计划总分钟数，`strokeDasharray="4 3"`，`strokeOpacity: 0.45`
+
+**坐标系**：
 ```
-σ[i] = sqrt(Σ(actual[j] - mean)² / n),  j ∈ [max(0,i-6), i]
-upper[i] = mapY(actual[i]) - σ_pixels
-lower[i] = mapY(actual[i]) + σ_pixels
-bandPath = upperPath + reverse(lowerPath) + Z
+PAD_X = 6, PAD_TOP = 8, RIVER_COLOR = '#F5A623'
+weekNav: colW = usableW / 7, 曲线点 = PAD_X + colW/2 + i*colW
+全景:    stepX = usableW / (days-1), 曲线点 = PAD_X + i*stepX
 ```
 
-## 铁律
+**铁律**：曲线点 / 弹性带 / 寄生珠 / 触控层**共用同一套坐标公式**。
 
-| 等级 | 铁律 | 约束 | 来源 |
+---
+
+## 弹性河岸（The Homeostasis Tunnel）
+
+### 视觉
+
+半透明带状区域，上下界虚线 `strokeOpacity: 0.15`，填充渐变 `0.15/0.06/0.15`。
+
+- 窄河道 = 节奏稳定（自律的证据）
+- 宽河道 = 弹性范围大（有爆发有休息）
+- 穿透上界 = 超越近期极限
+- 跌破下界 = 低于近期底线
+
+### 操作逻辑
+
+纯展示，无交互。
+
+### 技术细节
+
+**算法**（Smoothed Min-Max Envelope）：
+```
+1. 惯性底盘:   EMA(α=0.25)，初始值=全局均值
+2. 能力天花板: 7天 rollingMax → EMA(α=0.3)
+3. 基线底线:   7天 rollingMin → EMA(α=0.3)
+4. 最小宽度:   离中心至少 ±15min
+5. 暖启动:     前3天 warmupScale = min(1, i/3)
+```
+
+**Y 轴哲学**：0 值在纵向中轴偏下（`bottomReserve`），不贴底。没做事 ≠ 失败。
+- 首页(≤120px)：`bottomReserve = 22%`（不能低于 20%，否则曲线视觉贴底不高级）
+- 全景：`bottomReserve = 25%`
+
+**`safePeak` 必须取 `max(dataPeak, maxUpperEmaProjection)`**，否则河道被 clamp 形成平顶。
+
+---
+
+## 寄生珠（The Curve-Anchored Pearl）
+
+### 视觉
+
+想法/日记的意识纹理标记，寄生于曲线本体。`r=2`，`fillOpacity=0.65`，每条独立渲染，**不合并**。
+
+### 操作逻辑
+
+探索游标经过珠子命中区（≤12px）→ 浮现想法悬浮卡片：
+- 标题（1行 12px 粗体）+ 摘要（2行 11px 浅灰）+ 时间类型（10px 金色圆点前缀）
+- 180px 宽，`borderRadius: 12`，毛玻璃白色，金色阴影
+- 点击卡片 → 跳转 BioDetailScreen，清除探索状态
+
+### 技术细节
+
+X = `created_at` 毫秒时间戳 → 窗口内进度 → 物理 X 坐标。
+Y = 曲线在该 X 处的插值（遍历 `realPts` 线性插值）。
+
+---
+
+## 探索游标（Long-Press Exploration）
+
+### 视觉
+
+金色竖直高亮线 + 日期标签 + 曲线交点光点。fade in 200ms / fade out 300ms。
+
+### 操作逻辑
+
+**状态机**：
+```
+Idle ──[长按 400ms]──→ Exploring
+  │                       │
+  │                   [拖拽中]
+  │                       ├── 游标三要素跟手（竖线 + 光点 + 时间标签）
+  │                       ├── 跨天 → Haptics + 同步 selectedDate
+  │                       ├── 命中寄生珠 → 浮现想法悬浮卡片
+  │                       └── onExploreTime(mins) → TidalFlow 指针同步
+  │                       │
+  │                   [松手]
+  │                       └── 驻留 2 秒 → fade out → Idle
+  │
+  └──[位移 > 6px 且未激活]──→ 取消长按（wasDrag = true）
+  └──[< 400ms 松手]────────→ Tap 穿透跳转（onPress）
+```
+
+### 技术细节
+
+- 单 PanResponder 统一处理 tap + 长按 + 探索，禁止多个点击区
+- Ref-Sync：所有回调（onPress/onDayPress/onScrollLock/onExploreTime）通过 ref 读取
+- `xToDateInfo(locationX)` → `{ date, dayIdx, dayProgress }`
+- `findNearestPearl(lx)` → 12px 命中区查找
+
+---
+
+## 两种使用场景
+
+| 场景 | 容器 | 天数 | 特性 |
 |------|------|------|------|
-| 🔴 P0 | **河流 ≠ 图表** | 不加 Y 轴、数值标注、柱子 | ← 产品哲学：有机河流不是图表 |
-| 🔴 P0 | **坐标对齐** | 日期药丸、曲线点、触控层共用 `PAD_X + colOffset + i * stepX` | ← 坐标偏移导致点击日期错位 |
-| 🟡 P1 | **Catmull-Rom** | 曲线必须用 `computeSmoothPoints()`，禁用折线 | ← 折线不符合有机河流美感 |
-| 🟡 P1 | **零展示** | 无数据的天不要造假，留空就是表达 | ← 产品哲学 |
-| 🟡 P1 | **触控层统一** | 单 Pressable 处理日期 + 纹理命中，禁止 N 个 TouchableOpacity | ← 绝对定位统一层解决 |
-| 🟡 P1 | **趋势用 totalMin** | 不是 `emaVal`（字段不存在） | ← 字段名错误导致 NaN |
-| 🟢 P2 | **颜色统一** | 曲线/渐变/光点全部使用 `RIVER_COLOR` | ← 颜色一致性 |
+| 首页倒影 | DaseinView GlassCard | 固定 7 天 | Pinch 禁用，compact 隐藏趋势文案 |
+| 全景沉浸 | EnergyArcDetailScreen | 14/30/90 可切换 | Pinch 启用，有趋势文案 + ZOOM 按钮 |
+
+---
+
+## 组件树
+
+```
+<GestureDetector gesture={pinchGesture.enabled(!weekNav)}>
+<View onLayout>
+  {!compact && !weekNav && 趋势文案行}
+  <View position="relative" height={height}>     ← 定位基准容器
+    <SVG>
+      L1: bandPath(弹性河岸)  L2: dayArcSegments(金色曲线)
+      L3: 底线+刻度+EMA读数   L4: 寄生珠      L5: activeDot(呼吸光点)
+    </SVG>
+    <View touchLayer PanResponder />              ← left/right = PAD_X
+    <Animated.View 探索游标 pointerEvents="none" />
+    {explorePearl && <Animated.View 想法卡片 pointerEvents="box-none" />}
+    <Animated.View 呼吸灯 />
+  </View>
+  {!hasData && "等待第一滴水"}
+</View>
+</GestureDetector>
+```
+
+## 数据管线
+
+```
+focusDailyData ──→ dayBars ──→ mapY ──→ sparseReal ──→ computeBezierPath ──→ realPath
+moodDailyData  ──→ moodMap ──→ dayArcSegments（每天一段 opacity）
+textureDetailedData ──→ created_at → X 进度 → interpolateYOnCurve → textureHitTargets
+dayBars ──→ 滑动极值 EMA → sparseUpper/Lower → bandPath
+```
 
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
-| `src/shared/components/charts/TimeRiver.js` | 组件本体（~825 行） |
-| `src/shared/components/charts/EnergyArc.js` | 能量弧线组件 |
-| `src/features/Schedule/components/DaseinView.js` | 宿主容器，传入 props |
-| `src/features/Schedule/screens/EnergyArcDetailScreen.js` | 弧线详情独立页 |
+| `src/shared/components/charts/TimeRiver.js` | 渲染层（SVG + 覆盖层 + 样式） |
+| `src/shared/components/charts/useTimeRiverData.js` | 数据层（dayBars / 曲线 / 河岸 / 寄生珠 / 趋势文案） |
+| `src/shared/components/charts/useTimeRiverExplore.js` | 交互层（PanResponder + 探索状态机） |
+| `src/features/Schedule/components/DaseinView.js` | 首页宿主 |
+| `src/features/Schedule/screens/EnergyArcDetailScreen.js` | 全景详情页 |
 
-## 交叉引用
+---
 
-| 场景 | 参照 Skill |
-|------|-----------|
-| 宿主容器 DaseinView | `mod-tidal-flow` |
-| 嵌入在目标详情中 | `mod-goal-system` |
-| 涉及手势（捏合缩放） | `sys-gesture-principles` |
-| 涉及灵魂色 | `sys-ui-design` |
+## 铁律
+
+| 级 | 铁律 | 约束 | 来源 |
+|----|------|------|------|
+| 🔴 | **相对坐标基线** | 0 值在纵向中轴偏下，不贴底 | ← 没做事 ≠ 失败 |
+| 🔴 | **无 Y 轴网格** | 只允许极淡底线或数字 | ← 河流 ≠ 数据图表 |
+| 🔴 | **Tap = 穿透跳转** | tap 直接触发 onPress 跳转详情页 | ← 时间河流是流动感，非离散日历 |
+| 🔴 | **Pinch 仅全景页** | `.enabled(!weekNav)` | ← 首页坐标系禁止突变 |
+| 🔴 | **首页固定7天** | 禁止首页加天数切换 | ← 该功能独属全景页 |
+| 🔴 | **曲线止于今天** | 金色曲线只画到今天光点，不延伸到未来；禁止 futurePathStr 虚线轨道 | ← 2026-04-03 用户决策 |
+| 🔴 | **无缩放按钮** | 全景页天数切换仅通过捏合手势，禁止渲染 ZOOM_LEVELS 按钮 | ← 捏合已覆盖，按钮是冗余 UI |
+| 🔴 | **无曲线下方淡影** | 禁止 focusWash 面积填充，曲线只画线不填面 | ← 面积图语义与河流矛盾 |
+| 🔴 | **坐标系共用** | 曲线/弹性带/寄生珠/触控层同一套公式 | ← 偏移 |
+| 🟡 | **今天◉永远可见** | 探索游标不覆盖 activeDot | ← 丢失锚点 |
+| 🟡 | **零展示** | 无数据留空，沉默即表达 | ← 强迫感 |
+| 🟡 | **寄生珠零合并** | 每条独立 `r=2` | ← 数据诚实 |
+| 🟡 | **探索驻留 2s** | 松手后延迟 fade out | ← 给阅读时间 |
+| 🟡 | **光点用 transform** | 禁用 `left/top` | ← LayoutAnimation 污染 |
+| 🟡 | **safePeak 包含河道** | `max(dataPeak, maxUpperEmaProjection)` | ← 河道被砍平 |
+| 🟡 | **单 PanResponder** | 统一 tap + 长按 + 探索 | ← 手势冲突 |
+| 🟡 | **SVG+Overlay 隔离** | 包在 `position: relative` 容器 | ← 布局漂移 |
+| 🟢 | **颜色统一** | `RIVER_COLOR` 常量 | ← 一致性 |
 
 ## 核查清单
 
-- [ ] 🔴 河流不加 Y 轴、数值标注、柱子？
-- [ ] 🔴 坐标公式 SVG/弹性带/纹理/药丸全部对齐？
-- [ ] 🟡 曲线用 Catmull-Rom `computeSmoothPoints()`？
-- [ ] 🟡 趋势检测用 `totalMin` 不是 `emaVal`？
-- [ ] 🟡 触控层是单 Pressable，不是 N 个 TouchableOpacity？
+- [ ] 🔴 无 Y 轴标注、无柱子？
+- [ ] 🔴 坐标公式共用 `PAD_X + colOffset + i * stepX`？
+- [ ] 🔴 首页 Pinch 已禁用？
+- [ ] 🔴 Tap → 触发 onPress 跳转详情页（非选日，非切换状态）？
+- [ ] 🔴 SVG + Overlay 在 relative 容器内？
+- [ ] 🔴 高频元素用 transform 非 left/top？
+- [ ] 🟡 曲线用 computeBezierPath 的 C 指令？
+- [ ] 🟡 触控层是单 PanResponder？
+- [ ] 🟡 safePeak 包含 maxUpperEmaProjection？
+## 交叉引用
+
+| 场景 | Skill |
+|------|-------|
+| 宿主容器 / TidalFlow 同步 | `mod-schedule-homepage` `mod-tidal-flow` |
+| 手势（捏合） | `sys-gesture-principles` |
+| 灵魂色 | `sys-ui-design` |
+| 嵌入目标详情 | `mod-goal-system` |

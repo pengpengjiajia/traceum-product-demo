@@ -8,7 +8,6 @@ const s = StyleSheet.create({
     sheetOverlay: {
         flex: 1,
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0,0,0,0.35)',
     },
     // 点击关闭区域（遮罩上方空白）
     sheetBackdrop: {
@@ -144,8 +143,7 @@ const s = StyleSheet.create({
         paddingHorizontal: 20,
     },
     actionScroll: {
-        paddingHorizontal: 18,
-        gap: 8,
+        paddingHorizontal: 20,
     },
     actionChip: {
         flexDirection: 'row',

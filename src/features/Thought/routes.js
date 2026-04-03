@@ -1,4 +1,5 @@
 import BioDetailScreen from './screens/BioDetailScreen';
+import DiaryEditorScreen from '../Schedule/screens/DiaryEditorScreen';
 import ThoughtsScreen from './screens/ThoughtsScreen';
 import WhiteboardScreen from './screens/WhiteboardScreen';
 
@@ -8,10 +9,7 @@ export const thoughtRoutes = [
         component: BioDetailScreen,
         options: {
             headerShown: false,
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.92, 1.0],
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 20,
+            presentation: 'card',
         },
     },
     {
@@ -23,6 +21,24 @@ export const thoughtRoutes = [
             sheetAllowedDetents: [0.7, 1.0],
             sheetGrabberVisible: true,
             sheetCornerRadius: 20,
+            sheetExpandsWhenScrolledToEdge: true,
+            sheetLargestUndimmedDetentIndex: 'all',
+            contentStyle: { backgroundColor: '#FFF' },
+        },
+    },
+    {
+        // 日记入口：专用 DiaryEditorScreen，从底部以 formSheet 弹出
+        name: "DiaryDetail",
+        component: DiaryEditorScreen,
+        options: {
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.7, 1.0],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 20,
+            sheetExpandsWhenScrolledToEdge: true,
+            sheetLargestUndimmedDetentIndex: 'all',
+            contentStyle: { backgroundColor: '#FFF' },
         },
     },
     {

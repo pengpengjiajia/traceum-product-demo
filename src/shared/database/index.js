@@ -14,3 +14,4 @@ export * from './tagWeights';
 export * from './momentOperations';
 export * from './goalBoardQueries';
 export * from './boardOperations';
+export * from './recycleBin';

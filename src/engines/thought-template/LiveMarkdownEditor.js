@@ -274,7 +274,6 @@ const LiveMarkdownEditor = ({
                 methodsRef={externalMethodsRef}
                 scrollEnabled={false}
                 autoFocus={autoFocus}
-                inputAccessoryViewID={undefined}
                 styledChildren={styledContent}
                 {...props}
             />
@@ -325,7 +324,6 @@ const LiveMarkdownEditor = ({
                         scrollEnabled={false}
                         textAlignVertical="top"
                         onFocus={() => setFocusedIdx(idx)}
-                        inputAccessoryViewID={undefined}
                         styledChildren={segStyled}
                     />
                 );

@@ -29,14 +29,13 @@ import {
   deleteDiary,
   updateThought,
   deleteThought,
-  createLink,
+  createManualLink,
   deleteLink,
   getAllNodes,
   insertPlan,
   addProject,
   getHabitLinkedItems,
   createThoughtPile,
-  createThoughtBook,
   updateThoughtsParent,
   toggleThoughtPin,
   upgradePileToBook,
@@ -48,8 +47,6 @@ import {
 import ThoughtCard from "../components/ThoughtCard";
 import ThoughtTreeView from "../components/ThoughtTreeView";
 import ThoughtsModals from "../components/ThoughtsModals";
-import BatchOpsMenu from "../components/BatchOpsMenu";
-import CreateBookModal from "../components/CreateBookModal";
 import usePileMenuAction from "@shared/hooks/usePileMenuAction";
 import PilePlanPickerModal from "../components/PilePlanPickerModal";
 
@@ -59,23 +56,30 @@ import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
+import GlassIconButton from '@shared/components/ui/GlassAddButton';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import Bounceable from '@shared/components/ui/Bounceable';
+import GlassEditBar, { EDIT_BAR_BTN, EDIT_BAR_DIVIDER, EDIT_BAR_TEXT } from '@shared/components/ui/GlassEditBar';
 import DraggablePillRow from '@features/Home/components/DraggablePillRow';
 import WarehouseHeader from '@features/Home/components/WarehouseHeader';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
+
+
+
 
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
   const { wallpaper, thoughtsWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
+  const ac = useAdaptiveColors('thought');
+  const tabBarVis = useTabBarVisibility();
 
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
   const [isMoveModalVisible, setMoveModalVisible] = useState(false);
-  const [isBatchMenuVisible, setBatchMenuVisible] = useState(false);
-  const [showCreateBookModal, setShowCreateBookModal] = useState(false);
-
+  
   // --- Shared thought input hook ---
   // loadThoughts is defined below (L367+); use ref wrapper to avoid temporal dead zone
   const loadThoughtsRef = useRef(() => { });
@@ -99,6 +103,14 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [selectedThoughtIds, setSelectedThoughtIds] = useState(new Set());
   const [searchVisible, setSearchVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isDraggingCategory, setIsDraggingCategory] = useState(false);
+
+  // 动画隐藏/显示底部系统导航栏
+  useEffect(() => {
+    if (isSelectionMode || searchVisible) tabBarVis?.hide();
+    else tabBarVis?.show();
+  }, [isSelectionMode, searchVisible, tabBarVis]);
+
   const [viewMode, setViewMode] = useState('card'); // 'card' | 'tree'
   const [categoryBoards, setCategoryBoards] = useState([]);
   const [treeData, setTreeData] = useState([]);
@@ -155,11 +167,25 @@ export default function ThoughtsScreen({ navigation, route }) {
     allContainers,
     pillsData,
     displayItems,
+    isLeafTabSelected,
     loadTabContent,
     handlePillPress,
+    // 编辑模式回调（顶层）
+    handlePillAdd,
+    handlePillDelete,
+    handlePillRename,
+    handlePillReorder,
+    // N级子栏
+    selectionPath,
+    subPillRows,
+    handleSubPillPress,
+    handleSubCategoryAdd,
+    handleSubCategoryDelete,
+    handleSubCategoryReorder,
   } = useThoughtBooklets({
     thoughts, plans, categoryBoards, isInsidePile,
     navigation, initialBookletTab,
+    onDataChanged: loadThoughts,
   });
 
   const handleBookTransitionEnd = useCallback(() => {
@@ -191,13 +217,30 @@ export default function ThoughtsScreen({ navigation, route }) {
     setCategoryBoards(boards);
   }, []);
 
+  // ── Ref-Sync activeDrawerTab（focus 回调闭包安全） ──
+  const activeDrawerTabRef = useRef(activeDrawerTab);
+  activeDrawerTabRef.current = activeDrawerTab;
+
+  const lastFocusRef = useRef(0);
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
-      loadDiaries();
-      loadThoughts();
-      loadPlans();
-      loadHabitLogs();
-      loadCategoryBoards();
+      // 节流：3s 内不重复全量加载（防 Tab 快速切换抖动）
+      const now = Date.now();
+      if (now - lastFocusRef.current < 3000) return;
+      lastFocusRef.current = now;
+
+      Promise.all([
+        loadDiaries(),
+        loadThoughts(),
+        loadPlans(),
+        loadHabitLogs(),
+        loadCategoryBoards(),
+      ]);
+      // 刷新当前分类标签下的内容（否则从编辑器返回后新想法不会出现）
+      const currentTab = activeDrawerTabRef.current;
+      if (currentTab && currentTab !== '__all__') {
+        loadTabContent(currentTab);
+      }
     });
     return unsubscribe;
   }, [
@@ -207,6 +250,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadPlans,
     loadHabitLogs,
     loadCategoryBoards,
+    loadTabContent,
   ]);
 
   // 当行动详情模态框打开时，加载该行动关联的实体
@@ -234,6 +278,53 @@ export default function ThoughtsScreen({ navigation, route }) {
   const loadThoughts = useCallback(async () => {
     const pile = route.params?.pile;
     const parentId = pile ? pile.id : null;
+
+    if (!parentId) {
+      try {
+        const { db } = require('@shared/database/core');
+
+        // === 诊断：查看 ALL categories（不限 domain） ===
+        const allCats = await db.getAllAsync(`SELECT id, title, domain, parent_id FROM categories`);
+        console.log('[DIAG] ALL categories=', allCats.length, allCats.map(c => ({ id: c.id, title: c.title, domain: c.domain, parent_id: c.parent_id })));
+
+        // === 核心修复：找到 parent_id='__all__' 但不是有效想法子分类的幽灵分类 ===
+        // 这些是被 UI 删除但未从 DB 清理的分类
+        const ghostCats = await db.getAllAsync(
+          `SELECT id, title FROM categories WHERE parent_id = '__all__'`
+        );
+        if (ghostCats.length > 0) {
+          console.log('[GHOST] 发现 __all__ 子分类=', ghostCats.map(c => c.title));
+          for (const gc of ghostCats) {
+            // 将指向此分类的想法释放到根级
+            const moved = await db.runAsync(
+              `UPDATE thoughts SET parent_id = NULL WHERE parent_id = ?`, gc.id
+            );
+            console.log(`[FIX] 分类 "${gc.title}" (${gc.id}): 释放 ${moved?.changes} 条想法`);
+            // 删除幽灵分类
+            await db.runAsync(`DELETE FROM categories WHERE id = ?`, gc.id);
+            console.log(`[FIX] 已删除幽灵分类 "${gc.title}"`);
+          }
+        }
+
+        // === 修复 board 不该有分类 parent_id ===
+        const fix2 = await db.runAsync(
+          `UPDATE thoughts SET parent_id = NULL
+           WHERE type = 'board'
+             AND parent_id IS NOT NULL
+             AND parent_id != ''
+             AND parent_id IN (SELECT id FROM categories)`
+        );
+        if (fix2?.changes > 0) console.log('[FIX2] board 归位=', fix2.changes);
+
+        const rootCount = await db.getFirstAsync(
+          `SELECT COUNT(*) as cnt FROM thoughts WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL`
+        );
+        console.log('[DIAG-AFTER] root level 想法数=', rootCount?.cnt);
+
+      } catch (e) {
+        console.warn('fixOrphanedThoughts:', e);
+      }
+    }
 
     const data = await getAllNodes(parentId);
     setThoughts(data);
@@ -285,8 +376,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             const idsToMove = Array.from(selectedThoughtIds);
             await updateThoughtsParent(idsToMove, pileId);
 
-            // 3. Reset UI
-            setIsSelectionMode(false);
+            // 3. Reset UI — 保持选择模式，仅清空选中项
             setSelectedThoughtIds(new Set());
             loadThoughts();
 
@@ -302,11 +392,18 @@ export default function ThoughtsScreen({ navigation, route }) {
   };
 
   const handleAddThought = () => {
-    // Unified: always navigate to BioDetail rich editor
+    // 判断当前分类上下文：自定义分类 → 传 parentId，系统标签 → 不传
+    const isSystemTab = !activeDrawerTab || activeDrawerTab === '__all__';
+    const isBuiltinPile = currentPile; // 堆内页面由 pile.id 控制 parent
+    const parentId = isSystemTab ? null
+      : isBuiltinPile ? currentPile.id
+      : activeDrawerTab;
+
     navigation.navigate("BioDetail", {
       bioItem: null,
       onSave: null,
       onDelete: null,
+      defaultParentId: parentId,
     });
   };
 
@@ -332,7 +429,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                 }
               }
             }
-            setIsSelectionMode(false);
+            // 保持选择模式，仅清空选中项
             setSelectedThoughtIds(new Set());
             loadThoughts();
           },
@@ -358,9 +455,9 @@ export default function ThoughtsScreen({ navigation, route }) {
         await toggleThoughtPin(idsToPin, isPinned);
       }
 
-      setIsSelectionMode(false);
+      // 保持选择模式，仅清空选中项
       setSelectedThoughtIds(new Set());
-      setBatchMenuVisible(false);
+      
       loadThoughts();
 
       if (hasDiary) {
@@ -430,6 +527,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         selectedThoughtIds={selectedThoughtIds}
         setSelectedThoughtIds={setSelectedThoughtIds}
         setIsSelectionMode={setIsSelectionMode}
+        setIsEditing={setIsEditing}
         startEditing={startEditing}
         navigation={navigation}
         pileSourcePosition={pileSourcePosition}
@@ -463,6 +561,14 @@ export default function ThoughtsScreen({ navigation, route }) {
 
 
 
+  // ── 编辑栏状态（提取 IIFE → useMemo 避免每帧重算） ──
+  const editBarPinLabel = useMemo(() => {
+    const selectedItems = Array.from(selectedThoughtIds)
+      .map((id) => thoughts.find((t) => t.id === id))
+      .filter(Boolean);
+    return selectedItems.length > 0 && selectedItems.every((t) => t.is_pinned === 1);
+  }, [selectedThoughtIds, thoughts]);
+
   return (
     <SafeAreaView edges={["top"]} style={s.root}>
       {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
@@ -490,21 +596,33 @@ export default function ThoughtsScreen({ navigation, route }) {
         <ScrollView
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
+          scrollEnabled={!isDraggingCategory}
           scrollEventThrottle={16}
         >
           <View>
             {/* ====== Header ====== */}
-            {!currentPile && !isInsideBooklet && !isSelectionMode ? (
-              /* 根视图：复用 WarehouseHeader（编辑 + 搜索） */
+            {!currentPile && !isInsideBooklet ? (
+              /* 根视图：复用 WarehouseHeader（编辑 ✓ + 搜索） — 编辑模式下也保持显示 */
               <WarehouseHeader
                 title="想法"
                 page="thought"
                 onSearch={() => setSearchVisible(true)}
                 isEditing={isEditing}
-                onToggleEdit={() => setIsEditing(prev => !prev)}
+                onToggleEdit={() => {
+                  setIsEditing(prev => {
+                    const next = !prev;
+                    if (next) {
+                      setIsSelectionMode(true);
+                    } else {
+                      setIsSelectionMode(false);
+                      setSelectedThoughtIds(new Set());
+                    }
+                    return next;
+                  });
+                }}
               />
             ) : (
-              <View style={[s.headerRow, { paddingHorizontal: 16, paddingTop: 4 }]}>
+              <View style={[s.headerRow, { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 }]}>
                 <View style={s.headerTitleWrap}>
                   {(currentPile || isInsideBooklet) && (
                     <Bounceable onPress={() => navigation.goBack()} style={s.backBtn}>
@@ -524,48 +642,16 @@ export default function ThoughtsScreen({ navigation, route }) {
                 </View>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {isSelectionMode && (
+                  {currentPile ? (
                     <Bounceable
-                      onPress={() => { setIsSelectionMode(false); setSelectedThoughtIds(new Set()); setBatchMenuVisible(false); }}
-                      style={s.cancelSelectBtn}
+                      onPress={() => navigation.navigate({ name: 'Whiteboard', params: { board: currentPile }, key: `wb_${currentPile.id}` })}
+                      scaleTo={0.85}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
-                      <Text style={[s.cancelSelectText, { color: COLORS.primaryText }]}>取消</Text>
+                      <Ionicons name="easel-outline" size={24} color={COLORS.primaryText} />
                     </Bounceable>
-                  )}
-                  {isSelectionMode ? (
-                    <View style={s.batchMenuWrap}>
-                      <Bounceable
-                        onPress={() => setBatchMenuVisible(!isBatchMenuVisible)}
-                        style={{ padding: 4, backgroundColor: isBatchMenuVisible ? '#F0F0F0' : COLORS.card, borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line }}
-                      >
-                        <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.primaryText} />
-                      </Bounceable>
-                      <BatchOpsMenu
-                        isBatchMenuVisible={isBatchMenuVisible}
-                        setBatchMenuVisible={setBatchMenuVisible}
-                        selectedThoughtIds={selectedThoughtIds}
-                        thoughts={thoughts}
-                        COLORS={COLORS}
-                        onCreatePile={handleCreatePile}
-                        onCreateBook={() => setShowCreateBookModal(true)}
-                        onMoveToModal={() => setMoveModalVisible(true)}
-                        onBatchPin={handleBatchPin}
-                        onBatchDelete={handleBatchDelete}
-                      />
-                    </View>
-                  ) : currentPile ? (
-                    <View style={s.iconBtnRowSmall}>
-                      <Bounceable onPress={handleMenuPress} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                        <Ionicons name="ellipsis-horizontal" size={24} color={COLORS.primaryText} />
-                      </Bounceable>
-                      <Bounceable onPress={handleAddThought} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                        <Ionicons name="add" size={28} color={COLORS.primaryText} />
-                      </Bounceable>
-                    </View>
                   ) : (
-                    <Bounceable onPress={handleAddThought} scaleTo={0.85} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                      <Ionicons name="add" size={28} color={COLORS.primaryText} />
-                    </Bounceable>
+                    <View style={s.iconBtnRowSmall} />
                   )}
                 </View>
               </View>
@@ -575,14 +661,61 @@ export default function ThoughtsScreen({ navigation, route }) {
 
             {/* ====== 胶囊分类导航（复用仓库 DraggablePillRow） ====== */}
             {!isInsidePile && !currentPile && pillsData.length > 0 && (
-              <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
+              <View style={{ paddingBottom: 10, backgroundColor: 'transparent', zIndex: 10, overflow: 'visible' }}>
                 <DraggablePillRow
                   pills={pillsData}
-                activeId={activeDrawerTab}
-                onPress={handlePillPress}
-                isEditing={isEditing}
-                page="thought"
-              />
+                  activeId={activeDrawerTab}
+                  onPress={handlePillPress}
+                  onReorder={handlePillReorder}
+                  isEditing={isEditing}
+                  onDelete={handlePillDelete}
+                  onAdd={(isEditing && selectionPath.length === 0) ? handlePillAdd : undefined}
+                  onRename={handlePillRename}
+                  onDragStart={() => setIsDraggingCategory(true)}
+                  onDragEnd={() => setIsDraggingCategory(false)}
+                  page="thought"
+                />
+                {/* N 级子栏行（与仓库完全一致） */}
+                {subPillRows
+                  .filter(({ pills }) => isEditing || pills.length > 0)
+                  .map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
+                  <View key={`sub_row_${level}`}>
+                    <DraggablePillRow
+                      pills={pills}
+                      activeId={selectedId}
+                      onPress={(id) => handleSubPillPress(level, id)}
+                      onReorder={(orderedIds) => handleSubCategoryReorder(orderedIds)}
+                      isEditing={isEditing}
+                      onDelete={(id) => {
+                        const pill = pills.find(p => String(p.id) === String(id));
+                        if (pill) {
+                          Alert.alert('确认删除', `删除子栏「${pill.label}」及其所有内容？此操作不可恢复。`, [
+                            { text: '取消', style: 'cancel' },
+                            { text: '删除', style: 'destructive', onPress: () => handleSubCategoryDelete(id) },
+                          ]);
+                        }
+                      }}
+                      onAdd={(isEditing && isAddLevel) ? () => {
+                        Alert.prompt('新增子栏', '请输入子栏名称：', [
+                          { text: '取消', style: 'cancel' },
+                          {
+                            text: '确定', onPress: (name) => {
+                              if (name && name.trim()) {
+                                handleSubCategoryAdd(parentIdForAdd, name.trim());
+                              }
+                            }
+                          },
+                        ], 'plain-text', '');
+                      } : undefined}
+                      onRename={handlePillRename}
+                      onDragStart={() => setIsDraggingCategory(true)}
+                      onDragEnd={() => setIsDraggingCategory(false)}
+                      page="thought"
+                      style={{ marginTop: 4 }}
+                    />
+                  </View>
+                ))}
+
               </View>
             )}
 
@@ -631,7 +764,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                       } else {
                         next.add(node.id);
                       }
-                      if (next.size === 0) setIsSelectionMode(false);
+                      // 不自动退出选择模式 — 仅主动点 ✓ 才退出
                       return next;
                     });
                   } else {
@@ -649,6 +782,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                     return next;
                   });
                   setIsSelectionMode(true);
+                  setIsEditing(true);
                 }}
               />
             )}
@@ -663,7 +797,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                 else rightCol.push(item);
               });
               return (
-                <View style={[s.masonryRow, { paddingHorizontal: 12, paddingTop: 8 }]}>
+                <View style={[s.masonryRow, { paddingHorizontal: 12 }]}>
                   <View style={s.masonryCol}>
                     {leftCol.map(item => (
                       <View key={item.id}>{renderThoughtOrPile(item)}</View>
@@ -725,7 +859,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         currentPileId={currentPile?.id}
         onLinkPlan={async (p) => {
           if (currentPile?.id) {
-            await createLink(currentPile.id, 'thought', String(p.id), p.type, 'manual');
+            await createManualLink(currentPile.id, 'thought', String(p.id), p.type);
             await loadPileLinkedPlans();
             setShowPilePlanPicker(false);
           }
@@ -743,32 +877,66 @@ export default function ThoughtsScreen({ navigation, route }) {
       />
 
 
-      {/* ╢╢ 浮动添加按钮 (FAB) — 仓库页面同款 ╢╢ */}
-      {!currentPile && (
-        <Bounceable
+      {/* ╢╢ 浮动添加按钮 (FAB) — 仅「非编辑模式且叶子分类选中」时可见（铁律） ╢╢ */}
+      {!isSelectionMode && !isEditing && isLeafTabSelected && (
+        <GlassIconButton
           onPress={handleAddThought}
-          style={s.fab}
-        >
-          <Ionicons name="add" size={28} color="#1C1C1E" />
-        </Bounceable>
+          icon="add"
+          size={52}
+          iconSize={28}
+          style={s.fabShadow}
+        />
       )}
 
-      {/* ── 创建册 Modal ── */}
-      <CreateBookModal
-        visible={showCreateBookModal}
-        onClose={() => setShowCreateBookModal(false)}
-        onCreate={async (bookTitle, coverUri) => {
-          const bookId = await createThoughtBook(bookTitle, coverUri);
-          const idsToMove = Array.from(selectedThoughtIds);
-          if (idsToMove.length > 0) {
-            await updateThoughtsParent(idsToMove, bookId);
-          }
-          setIsSelectionMode(false);
-          setSelectedThoughtIds(new Set());
-          loadThoughts();
-          Alert.alert('已创建', `册「${bookTitle}」创建成功${idsToMove.length > 0 ? `，已收录 ${idsToMove.length} 个想法` : ''}`);
-        }}
-      />
+    
+      {/* ╢╢ 底部编辑聚合栏 (对齐仓库页) ╢╢ */}
+      <GlassEditBar isVisible={isSelectionMode}>
+        <Bounceable 
+          disabled={selectedThoughtIds.size === 0}
+          onPress={() => { if(selectedThoughtIds.size > 0) handleBatchPin(!editBarPinLabel) }} 
+          scaleTo={0.9} 
+          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
+        >
+          <Ionicons name="pin" size={22} color={COLORS.primaryText} />
+          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>{editBarPinLabel ? '取消' : '置顶'}</Text>
+        </Bounceable>
+
+        <View style={EDIT_BAR_DIVIDER} />
+
+        <Bounceable 
+          disabled={selectedThoughtIds.size === 0}
+          onPress={() => { if(selectedThoughtIds.size > 0) setMoveModalVisible(true) }} 
+          scaleTo={0.9} 
+          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
+        >
+          <Ionicons name="folder-open-outline" size={21} color={COLORS.primaryText} />
+          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>移动</Text>
+        </Bounceable>
+
+        <View style={EDIT_BAR_DIVIDER} />
+
+        <Bounceable 
+          disabled={selectedThoughtIds.size < 2}
+          onPress={() => { if(selectedThoughtIds.size >= 2) handleCreatePile() }} 
+          scaleTo={0.9} 
+          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size < 2 ? 0.4 : 1 }]}
+        >
+          <Ionicons name="layers-outline" size={22} color={COLORS.primaryText} />
+          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>组合</Text>
+        </Bounceable>
+
+        <View style={EDIT_BAR_DIVIDER} />
+
+        <Bounceable 
+          disabled={selectedThoughtIds.size === 0}
+          onPress={() => { if(selectedThoughtIds.size > 0) handleBatchDelete() }} 
+          scaleTo={0.9} 
+          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
+        >
+          <Ionicons name="trash-outline" size={22} color={COLORS.primaryText} />
+          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>删除</Text>
+        </Bounceable>
+      </GlassEditBar>
 
     </SafeAreaView>
   );

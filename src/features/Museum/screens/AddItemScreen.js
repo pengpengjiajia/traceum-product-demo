@@ -6,6 +6,7 @@ import React, {
   useRef,
 } from "react";
 import {
+  FlatList,
   View,
   Text,
   TextInput,
@@ -18,10 +19,12 @@ import {
   Pressable,
 } from "react-native";
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import { updateItem as updateItemDB } from '@shared/database';
 import {
   getCategoriesWithItems,
   getItemLogs,
@@ -35,7 +38,7 @@ import {
 } from "@shared/database";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import OptionPickerModal from "@shared/components/ui/OptionPickerModal";
-import styles, { COLORS, STATUS_OPTIONS_WISHLIST, STATUS_OPTIONS_STANDARD } from "./AddItemScreen.styles";
+import styles, { COLORS, STATUS_OPTIONS_STANDARD } from "./AddItemScreen.styles";
 import ImageCropModal from "../components/ImageCropModal";
 import CustomFieldBlock from "../components/CustomFieldBlock";
 import StatusSection from "../components/StatusSection";
@@ -61,9 +64,36 @@ if (
 }
 
 
+const CHILD_CARD_SIZE = 90;
+const CHILD_IMAGE_RADIUS = 14;
+
 export default function AddItemScreen({ route, navigation }) {
   const { onSave, onDelete, item, categoryTitle, categoryId } = route.params || {};
   const initialStatus = item?.status;
+  const isStack = !!item?.isStack;
+
+  // ── Stack children management ──
+  const [stackChildren, setStackChildren] = useState(item?.children || []);
+  const [deletedChildIds, setDeletedChildIds] = useState([]);
+  const stackChildrenRef = useRef(stackChildren);
+  const deletedChildIdsRef = useRef(deletedChildIds);
+  useEffect(() => { stackChildrenRef.current = stackChildren; }, [stackChildren]);
+  useEffect(() => { deletedChildIdsRef.current = deletedChildIds; }, [deletedChildIds]);
+
+  const handleUpdateChild = useCallback(async (updatedChild) => {
+    // 如果实体已告别，将其从 Stack 的可见列表中移除（它会出现在博物馆）
+    if (updatedChild.status === '告别') {
+        setStackChildren(prev => prev.filter(c => c.id !== updatedChild.id));
+    } else {
+        setStackChildren(prev => prev.map(c => c.id === updatedChild.id ? updatedChild : c));
+    }
+    try { await updateItemDB(updatedChild); } catch (e) { console.error('[AddItem] updateChild failed:', e); }
+  }, []);
+
+  const handleRemoveChild = useCallback((childId) => {
+    setStackChildren(prev => prev.filter(c => c.id !== childId));
+    setDeletedChildIds(prev => [...prev, childId]);
+  }, []);
 
   const [isBasicInfoExpanded, setIsBasicInfoExpanded] = useState(!item);
   const [isBasicInfoEditing, setIsBasicInfoEditing] = useState(false);
@@ -182,29 +212,49 @@ export default function AddItemScreen({ route, navigation }) {
     onSaveRef.current = onSave;
   });
 
-  const saveData = useCallback(() => {
-    const currentName = nameRef.current?.trim();
-    if (!currentName) return;
-    const newItem = {
-      id: item?.id,
-      title: currentName,
-      subtitle: subtitleRef.current,
-      image: imageRef.current,
-      date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
-      price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
-      status: statusRef.current,
-      biography: biographyRef.current,
-      customFields: customFieldsRef.current,
-      basicProperties: basicPropertiesRef.current,
-      purchaseReason: "",
-      expectedValue: "",
-      purchaseTags: [],
-      expectedTags: [],
-      cooling_off_date: isCoolingOffEnabled ? coolingOffDate : null,
-      categoryId: selectedCategoryRef.current,
-    };
-    if (onSaveRef.current) onSaveRef.current(newItem);
-  }, [item, isCoolingOffEnabled, coolingOffDate]);
+  const isSavingRef = useRef(false);
+
+  const saveData = useCallback(async () => {
+    if (isSavingRef.current) return item?.id;
+    isSavingRef.current = true;
+
+    try {
+      const currentName = nameRef.current?.trim();
+      if (!currentName) return null;
+      const newItem = {
+        id: item?.id,
+        title: currentName,
+        subtitle: subtitleRef.current,
+        image: imageRef.current,
+        date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
+        price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
+        status: statusRef.current,
+        biography: biographyRef.current,
+        customFields: customFieldsRef.current,
+        basicProperties: basicPropertiesRef.current,
+        purchaseReason: "",
+        expectedValue: "",
+        purchaseTags: [],
+        expectedTags: [],
+        cooling_off_date: isCoolingOffEnabled ? coolingOffDate : null,
+        categoryId: selectedCategoryRef.current,
+        // Stack-specific fields
+        ...(isStack ? {
+          isStack: true,
+          children: stackChildrenRef.current,
+          _deletedChildIds: deletedChildIdsRef.current,
+        } : {}),
+      };
+      if (onSaveRef.current) {
+          const returnedId = await onSaveRef.current(newItem);
+          if (returnedId) newItem.id = returnedId;
+      }
+      return newItem.id;
+    } finally {
+      // Small delay to prevent immediate re-trigger during unmount navigation
+      setTimeout(() => { isSavingRef.current = false; }, 300);
+    }
+  }, [item, isCoolingOffEnabled, coolingOffDate, isStack]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", () => {
@@ -265,13 +315,14 @@ export default function AddItemScreen({ route, navigation }) {
     handleDelete,
     cancelFarewell,
   } = useItemLifecycle({
-    item, status, setStatus,
+    item, status, setStatus, statusRef,
     basicPropertiesRef, setBasicProperties,
     saveData, navigation, route, onDelete, setAutoLogs,
   });
 
   // ── 笔记 Hook ──
   const {
+    mentionedDiaries,
     iterationLinks,
     combinedNotes,
     goToAddBio,
@@ -450,6 +501,13 @@ export default function AddItemScreen({ route, navigation }) {
               handleSetCoolingOff={handleSetCoolingOff}
             />
           )}
+
+          {/* 迭代关联卡片（移入详细信息以支持折叠） */}
+          <IterationLinksSection
+            iterationLinks={iterationLinks}
+            navigation={navigation}
+            route={route}
+          />
         </View>
       )}
     </View>
@@ -537,54 +595,211 @@ export default function AddItemScreen({ route, navigation }) {
 
             {/* 2. 图片 */}
             <View style={{ marginHorizontal: 35, marginBottom: 32 }}>
-              <Bounceable
-                style={{
-                  width: "100%", aspectRatio: 1, borderRadius: 24,
-                  backgroundColor: image ? undefined : 'rgba(0,0,0,0.02)', overflow: "hidden",
-                  justifyContent: "center", alignItems: "center",
-                  ...(image ? {} : {
-                    borderWidth: 1.5,
-                    borderColor: 'rgba(0,0,0,0.07)',
-                    borderStyle: 'dashed',
-                  }),
-                }}
-                onPress={() => handleAddImage()}
-              >
-                {image ? (
-                  <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                ) : (
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={{ fontSize: 32, color: COLORS.secondaryText, marginBottom: 8 }}>+</Text>
-                    <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>上传照片</Text>
-                  </View>
-                )}
-              </Bounceable>
+              {isStack ? (
+                /* 组合实体 — 2×2 子实体图片拼贴，可点击更换封面 */
+                <Bounceable
+                  contentStyle={{
+                    width: '100%', aspectRatio: 1, borderRadius: 24,
+                    overflow: 'hidden', backgroundColor: '#F0F0F0',
+                  }}
+                  onPress={() => handleAddImage()}
+                >
+                  {image ? (
+                    /* 用户自定义封面 */
+                    <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  ) : (
+                    /* 默认 2×2 拼贴 */
+                    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap' }}>
+                      {[0, 1, 2, 3].map((idx) => {
+                        const child = stackChildren[idx];
+                        const isLeft = idx % 2 === 0;
+                        const isTop = idx < 2;
+                        return (
+                          <View key={child?.id || `empty_${idx}`} style={{
+                            width: '50%', height: '50%',
+                            borderRightWidth: isLeft ? StyleSheet.hairlineWidth : 0,
+                            borderBottomWidth: isTop ? StyleSheet.hairlineWidth : 0,
+                            borderColor: 'rgba(255,255,255,0.6)',
+                          }}>
+                            {child?.image ? (
+                              <Image source={child.image} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                            ) : (
+                              <LinearGradient
+                                colors={['#FDFBFB', '#EBEDEE']}
+                                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                                style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+                              >
+                                {child ? (
+                                  <Ionicons name="cube-outline" size={24} color="#C4C8CC" />
+                                ) : null}
+                              </LinearGradient>
+                            )}
+                          </View>
+                        );
+                      })}
+                      {stackChildren.length > 4 && (
+                        <View style={{
+                          position: 'absolute', bottom: 8, right: 8,
+                          backgroundColor: 'rgba(28,28,30,0.5)', borderRadius: 10,
+                          paddingHorizontal: 8, paddingVertical: 3,
+                        }}>
+                          <Text style={{ fontSize: 11, color: '#FFF', fontWeight: '600' }}>
+                            +{stackChildren.length - 4}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </Bounceable>
+              ) : (
+                /* 普通实体 — 单图上传 */
+                <Bounceable
+                  contentStyle={{
+                    width: "100%", aspectRatio: 1, borderRadius: 24,
+                    backgroundColor: image ? undefined : 'rgba(0,0,0,0.02)', overflow: "hidden",
+                    justifyContent: "center", alignItems: "center",
+                    ...(image ? {} : {
+                      borderWidth: 1.5,
+                      borderColor: 'rgba(0,0,0,0.07)',
+                      borderStyle: 'dashed',
+                    }),
+                  }}
+                  onPress={() => handleAddImage()}
+                >
+                  {image ? (
+                    <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  ) : (
+                    <View style={{ alignItems: "center" }}>
+                      <Text style={{ fontSize: 32, color: COLORS.secondaryText, marginBottom: 8 }}>+</Text>
+                      <Text style={{ fontSize: 14, color: COLORS.secondaryText }}>上传照片</Text>
+                    </View>
+                  )}
+                </Bounceable>
+              )}
             </View>
 
-            {/* 3. 实体状态 */}
-            {status !== null ? renderStatusSection() : (
-              isBasicInfoEditing && (
-                <View style={{ paddingHorizontal: 12, marginBottom: 6 }}>
-                  <Bounceable
-                    onPress={() => setStatus('正在使用')}
-                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}
-                  >
-                    <Ionicons name="add-circle-outline" size={18} color="#8E8E93" />
-                    <Text style={{ fontSize: 14, color: '#8E8E93', marginLeft: 6, fontWeight: '500' }}>添加实体状态</Text>
-                  </Bounceable>
-                </View>
+            {/* 3. 实体状态 — 组合实体不显示 */}
+            {!isStack && (
+              status !== null ? renderStatusSection() : (
+                isBasicInfoEditing && (
+                  <View style={{ paddingHorizontal: 12, marginBottom: 6 }}>
+                    <Bounceable
+                      onPress={() => setStatus('正在使用')}
+                      style={{ paddingVertical: 10 }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Ionicons name="add-circle-outline" size={18} color="#8E8E93" />
+                        <Text style={{ fontSize: 14, color: '#8E8E93', marginLeft: 6, fontWeight: '500' }}>添加实体状态</Text>
+                      </View>
+                    </Bounceable>
+                  </View>
+                )
               )
             )}
 
-            {/* 迭代关联卡片 */}
-            <IterationLinksSection
-              iterationLinks={iterationLinks}
-              navigation={navigation}
-              route={route}
-            />
+            {/* 3b. 组合实体 — 子实体横向轮播 */}
+            {isStack && stackChildren.length > 0 && (
+              <View style={{ marginBottom: 16, marginTop: 4 }}>
+                <View style={{ paddingHorizontal: 12, marginBottom: 12 }}>
+                  <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+                    组合内容（{stackChildren.length}）
+                  </Text>
+                </View>
+                <FlatList
+                  data={stackChildren}
+                  keyExtractor={(c) => String(c.id)}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 16 }}
+                  ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
+                  snapToInterval={CHILD_CARD_SIZE + 14}
+                  decelerationRate="fast"
+                  renderItem={({ item: child }) => (
+                    <Bounceable
+                      scaleTo={0.93}
+                      haptic={true}
+                      style={{ width: CHILD_CARD_SIZE, alignItems: 'center' }}
+                      onPress={() => {
+                        navigation.push("AddItem", {
+                          item: child,
+                          categoryTitle: "实体详情",
+                          onSave: handleUpdateChild,
+                          onDelete: () => handleRemoveChild(child.id),
+                        });
+                      }}
+                      onLongPress={() => {
+                        Alert.alert('移除实体', `将 "${child.title}" 从组合中移除？`, [
+                          { text: '取消', style: 'cancel' },
+                          { text: '移除', style: 'destructive', onPress: () => handleRemoveChild(child.id) },
+                        ]);
+                      }}
+                    >
+                      {/* 三层弥散阴影 */}
+                      <View style={{
+                        width: CHILD_CARD_SIZE, height: CHILD_CARD_SIZE,
+                        borderRadius: CHILD_IMAGE_RADIUS, borderCurve: 'continuous',
+                        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+                        shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
+                      }}>
+                        <View style={{
+                          width: '100%', height: '100%',
+                          borderRadius: CHILD_IMAGE_RADIUS, borderCurve: 'continuous',
+                          shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+                          shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
+                        }}>
+                          <View style={{
+                            width: '100%', height: '100%',
+                            borderRadius: CHILD_IMAGE_RADIUS, borderCurve: 'continuous',
+                            shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+                            shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
+                          }}>
+                            <View style={{
+                              ...StyleSheet.absoluteFillObject,
+                              backgroundColor: '#FFFFFF',
+                              borderRadius: CHILD_IMAGE_RADIUS, borderCurve: 'continuous',
+                              overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
+                              borderWidth: StyleSheet.hairlineWidth,
+                              borderColor: 'rgba(150,150,150,0.12)',
+                              borderBottomColor: 'rgba(0,0,0,0.04)',
+                            }}>
+                              {child.image ? (
+                                <Image
+                                  source={child.image}
+                                  style={{ width: '100%', height: '100%', backgroundColor: '#F0F0F0' }}
+                                  contentFit="cover"
+                                />
+                              ) : (
+                                <LinearGradient
+                                  colors={['#FDFBFB', '#EBEDEE']}
+                                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                                  style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' }}
+                                >
+                                  <Ionicons name="cube-outline" size={26} color="#C4C8CC" />
+                                </LinearGradient>
+                              )}
+                            </View>
+                          </View>
+                        </View>
+                      </View>
+                      {/* Title */}
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          marginTop: 8, fontSize: 11, color: '#1C1C1E',
+                          fontFamily: 'NotoSerifSC_700Bold',
+                          letterSpacing: 0.2, textAlign: 'center',
+                        }}
+                      >
+                        {child.title}
+                      </Text>
+                    </Bounceable>
+                  )}
+                />
+              </View>
+            )}
 
-            {/* 4. 详细信息 */}
-            {renderDetailsSection()}
+            {/* 4. 详细信息 — 组合实体不显示属性 */}
+            {!isStack && renderDetailsSection()}
 
             {/* 5. 实体小记 */}
             {status !== "待购买" && (
@@ -611,6 +826,57 @@ export default function AddItemScreen({ route, navigation }) {
                   combinedNotes={combinedNotes}
                   onEditNote={goToEditBio}
                 />
+
+                {/* ── 被提及区块：来自想法的反向引用 ── */}
+                {mentionedDiaries.length > 0 && (
+                  <View style={{ marginTop: 20 }}>
+                    <Text style={[styles.sectionHeading, { marginBottom: 10 }]}>
+                      被提及
+                    </Text>
+                    {mentionedDiaries
+                      .filter(d => d.source_type === 'thought')
+                      .map((thought) => (
+                        <Bounceable
+                          key={thought.id}
+                          scaleTo={0.97}
+                          onPress={() => navigation.navigate('BioDetail', { bioItem: thought, readOnly: true })}
+                          style={{
+                            backgroundColor: 'rgba(99,102,241,0.05)',
+                            borderRadius: 12, borderCurve: 'continuous',
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: 'rgba(99,102,241,0.15)',
+                            padding: 12, marginBottom: 8,
+                            flexDirection: 'row', alignItems: 'flex-start',
+                          }}
+                        >
+                          <Text style={{ fontSize: 14, marginRight: 8 }}>💭</Text>
+                          <View style={{ flex: 1 }}>
+                            {thought.title ? (
+                              <Text
+                                style={{ fontSize: 13, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', marginBottom: 2 }}
+                                numberOfLines={1}
+                              >
+                                {thought.title}
+                              </Text>
+                            ) : null}
+                            {thought.content ? (
+                              <Text
+                                style={{ fontSize: 12, color: '#636366', lineHeight: 18 }}
+                                numberOfLines={2}
+                              >
+                                {thought.content.replace(/@[^\s@]+/g, '').trim()}
+                              </Text>
+                            ) : null}
+                            <Text style={{ fontSize: 11, color: '#AEAEB2', marginTop: 4 }}>
+                              来自「想法」{thought.date || ''}
+                            </Text>
+                          </View>
+                          <Ionicons name="chevron-forward" size={14} color="rgba(99,102,241,0.4)" style={{ marginTop: 2 }} />
+                        </Bounceable>
+                      ))
+                    }
+                  </View>
+                )}
               </View>
             )}
 

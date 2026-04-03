@@ -165,12 +165,12 @@ export default function BottomSheet({
         Animated.parallel([
             Animated.timing(slideAnim, {
                 toValue: sheetHeight,
-                duration: 240,
+                duration: 180, // 退出比进入快（spring体感~300ms的60%）
                 useNativeDriver: true,
             }),
             Animated.timing(fadeAnim, {
                 toValue: 0,
-                duration: 240,
+                duration: 180,
                 useNativeDriver: true,
             }),
         ]).start(() => {

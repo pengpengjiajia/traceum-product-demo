@@ -1,62 +1,76 @@
 /**
- * EnergyArcDetailScreen — 能量弧线详情页
+ * EnergyArcDetailScreen — 能量弧线全景页
  *
- * 展示：
- *   1. 大尺寸 30 天能量弧线图
- *   2. 统计卡片行：平均/最高/连续专注天数
- *   3. 每日专注时长列表
+ * 对齐 SKILL §1 产品哲学：
+ *   - 无 streak / 出勤率 / 红绿灯（不催促、不评判）
+ *   - 零展示：无专注的天数直接隐藏
+ *   - 颜色统一 RIVER_COLOR (#F5A623)
+ *
+ * 交互：
+ *   - 长按拖拽 → 探索模式（连续游标 + 寄生珠卡片）
+ *   - 双指捏合 → 14/30/90 天切换
+ *   - 寄生珠点击 → 跳转 BioDetailScreen
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import EnergyArc from '@shared/components/charts/EnergyArc';
+import TimeRiver from '@shared/components/charts/TimeRiver';
 import GlassCard from '@shared/components/ui/GlassCard';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { width: SCREEN_W } = Dimensions.get('window');
+const RIVER_COLOR = '#F5A623';
 
 export default function EnergyArcDetailScreen({ route }) {
-    const { focusDailyData = [], focusEmaDailyData = [], moodDailyData = [] } = route.params || {};
+    const { streamDailyData = [], focusDailyData = [], focusEmaDailyData = [], moodDailyData = [], lifeTextureData = [], lifeTextureDetailedData = [] } = route.params || {};
     const insets = useSafeAreaInsets();
+    const navigation = useNavigation();
     const ac = useAdaptiveColors('schedule');
     const styles = useMemo(() => getStyles(ac), [ac]);
 
-    // ── 统计计算 ──
+    // ── ScrollView ref: 探索模式时锁定滚动 ──
+    const scrollViewRef = useRef(null);
+    const handleScrollLock = useCallback((locked) => {
+        scrollViewRef.current?.setNativeProps({ scrollEnabled: !locked });
+    }, []);
+
+    // ── 寄生珠点击 → 跳转想法/日记详情 ──
+    const handlePearlPress = useCallback((pearl) => {
+        if (!pearl?.id) return;
+        navigation?.navigate('BioDetail', {
+            bioItem: { id: pearl.id, title: pearl.title, date: pearl.date, source: pearl.source },
+            onSave: null,
+            onDelete: null,
+        });
+    }, [navigation]);
+
+    // ── 统计计算（仅日均 + 最高，无 streak/出勤率）──
     const stats = useMemo(() => {
         if (!focusDailyData || focusDailyData.length === 0) {
-            return { avg: 0, max: 0, maxDate: '', streak: 0, totalDays: 0, activeDays: 0 };
+            return { avg: 0, max: 0, maxDate: '' };
         }
 
         const values = focusDailyData.map(d => d.minutes || 0);
-        const total = values.reduce((a, b) => a + b, 0);
         const activeDays = values.filter(v => v > 0).length;
+        const total = values.reduce((a, b) => a + b, 0);
         const avg = activeDays > 0 ? Math.round(total / activeDays) : 0;
         const maxVal = Math.max(...values);
         const maxItem = focusDailyData.find(d => (d.minutes || 0) === maxVal);
-
-        // 连续专注天数（从最近往回数）
-        let streak = 0;
-        const sorted = [...focusDailyData].sort((a, b) => b.date.localeCompare(a.date));
-        for (const d of sorted) {
-            if ((d.minutes || 0) > 0) streak++;
-            else break;
-        }
 
         return {
             avg,
             max: maxVal,
             maxDate: maxItem?.date || '',
-            streak,
-            totalDays: focusDailyData.length,
-            activeDays,
         };
     }, [focusDailyData]);
 
-    // ── 近期列表（倒序，最新在上） ──
+    // ── 近期列表（倒序，零展示：过滤掉 0 分钟的天）──
     const recentDays = useMemo(() => {
         return [...focusDailyData]
+            .filter(d => (d.minutes || 0) > 0)
             .sort((a, b) => b.date.localeCompare(a.date))
             .slice(0, 30);
     }, [focusDailyData]);
@@ -79,97 +93,75 @@ export default function EnergyArcDetailScreen({ route }) {
     return (
         <View style={[styles.container, { paddingBottom: insets.bottom }]}>
             <ScrollView
+                ref={scrollViewRef}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
                 {/* ── 大图表 ── */}
                 <GlassCard style={styles.chartCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                        <Ionicons name="pulse" size={15} color="#007AFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.chartTitle}>近 30 天能量弧线</Text>
+                        <Ionicons name="pulse" size={15} color={RIVER_COLOR} style={{ marginRight: 6 }} />
+                        <Text style={styles.chartTitle}>能量弧线全景</Text>
                     </View>
-                    <Text style={styles.chartSubtitle}>实线 = 每日专注 · 虚线 = EMA 基线（能力地板）</Text>
-                    <EnergyArc
-                        focusDailyData={focusDailyData}
-                        focusEmaDailyData={focusEmaDailyData}
-                        moodDailyData={moodDailyData}
-                        color="#007AFF"
+                    <Text style={styles.chartSubtitle}>长按并拖拽穿越时光，双指缩放切换跨度</Text>
+                    <TimeRiver
+                        weekNav={false}
                         days={30}
+                        streamData={streamDailyData}
+                        focusDailyData={focusDailyData}
+                        moodDailyData={moodDailyData}
+                        lifeTextureData={lifeTextureData}
+                        textureDetailedData={lifeTextureDetailedData}
                         height={180}
-                        showYAxis={true}
+                        compact={false}
+                        onScrollLock={handleScrollLock}
+                        onPearlPress={handlePearlPress}
                     />
                 </GlassCard>
 
-                {/* ── 统计卡片 ── */}
+                {/* ── 统计卡片（仅日均 + 最高，无 streak/出勤率）── */}
                 <View style={styles.statsRow}>
                     <StatCard
                         icon="time-outline"
-                        iconColor="#007AFF"
+                        iconColor={RIVER_COLOR}
                         label="日均专注"
                         value={formatMinutes(stats.avg)}
                         styles={styles}
                     />
                     <StatCard
                         icon="trending-up-outline"
-                        iconColor="#FF9500"
+                        iconColor={RIVER_COLOR}
                         label="最高记录"
                         value={formatMinutes(stats.max)}
                         sub={formatDate(stats.maxDate)}
                         styles={styles}
                     />
-                    <StatCard
-                        icon="flame-outline"
-                        iconColor="#FF3B30"
-                        label="连续天数"
-                        value={`${stats.streak}天`}
-                        styles={styles}
-                    />
                 </View>
 
-                {/* ── 活跃概要 ── */}
-                <GlassCard style={styles.summaryCard}>
-                    <View style={styles.summaryRow}>
-                        <View style={styles.summaryItem}>
-                            <Text style={styles.summaryValue}>{stats.activeDays}</Text>
-                            <Text style={styles.summaryLabel}>活跃天</Text>
-                        </View>
-                        <View style={[styles.summaryDivider]} />
-                        <View style={styles.summaryItem}>
-                            <Text style={styles.summaryValue}>{stats.totalDays}</Text>
-                            <Text style={styles.summaryLabel}>总天数</Text>
-                        </View>
-                        <View style={[styles.summaryDivider]} />
-                        <View style={styles.summaryItem}>
-                            <Text style={styles.summaryValue}>
-                                {stats.totalDays > 0 ? Math.round((stats.activeDays / stats.totalDays) * 100) : 0}%
-                            </Text>
-                            <Text style={styles.summaryLabel}>出勤率</Text>
-                        </View>
-                    </View>
-                </GlassCard>
-
-                {/* ── 每日记录 ── */}
-                <View style={styles.listSection}>
-                    <Text style={styles.listTitle}>每日记录</Text>
-                    {recentDays.map((day) => {
-                        const minutes = day.minutes || 0;
-                        const barWidth = stats.max > 0 ? (minutes / stats.max) * 100 : 0;
-                        return (
-                            <View key={day.date} style={styles.dayRow}>
-                                <Text style={styles.dayDate}>{formatDate(day.date)}</Text>
-                                <View style={styles.dayBarBg}>
-                                    <View style={[styles.dayBarFill, {
-                                        width: `${Math.max(barWidth, 2)}%`,
-                                        backgroundColor: minutes > 0 ? '#007AFF' : '#E5E5EA',
-                                    }]} />
+                {/* ── 每日记录（零展示：只显示有专注的天）── */}
+                {recentDays.length > 0 && (
+                    <View style={styles.listSection}>
+                        <Text style={styles.listTitle}>每日记录</Text>
+                        {recentDays.map((day) => {
+                            const minutes = day.minutes || 0;
+                            const barWidth = stats.max > 0 ? (minutes / stats.max) * 100 : 0;
+                            return (
+                                <View key={day.date} style={styles.dayRow}>
+                                    <Text style={styles.dayDate}>{formatDate(day.date)}</Text>
+                                    <View style={styles.dayBarBg}>
+                                        <View style={[styles.dayBarFill, {
+                                            width: `${Math.max(barWidth, 2)}%`,
+                                            backgroundColor: RIVER_COLOR,
+                                        }]} />
+                                    </View>
+                                    <Text style={styles.dayValue}>
+                                        {formatMinutes(minutes)}
+                                    </Text>
                                 </View>
-                                <Text style={[styles.dayValue, minutes === 0 && { color: '#C7C7CC' }]}>
-                                    {minutes > 0 ? formatMinutes(minutes) : '—'}
-                                </Text>
-                            </View>
-                        );
-                    })}
-                </View>
+                            );
+                        })}
+                    </View>
+                )}
 
                 <View style={{ height: 40 }} />
             </ScrollView>
@@ -236,35 +228,6 @@ const getStyles = (ac) => StyleSheet.create({
         fontSize: 9,
         color: ac.text3,
         marginTop: 2,
-    },
-    summaryCard: {
-        marginBottom: 16,
-    },
-    summaryRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    summaryItem: {
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 4,
-    },
-    summaryValue: {
-        fontSize: 22,
-        fontWeight: '800',
-        color: ac.text1,
-        letterSpacing: -0.5,
-    },
-    summaryLabel: {
-        fontSize: 11,
-        color: ac.text3,
-        fontWeight: '500',
-        marginTop: 2,
-    },
-    summaryDivider: {
-        width: StyleSheet.hairlineWidth,
-        height: 28,
-        backgroundColor: ac.isDark ? '#48484A' : '#D1D1D6',
     },
     listSection: {
         marginTop: 4,

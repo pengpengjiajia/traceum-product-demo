@@ -47,15 +47,244 @@ if (Platform.OS === 'android') {
 const PILL_H = 36;
 const PILL_GAP = 12;
 
+const AnimatedPill = React.memo(({
+    pill, isActive, isDragging, canEdit, canDelete, isDisabled,
+    getPressScale, dragPan, dragScale,
+    handlePillLayout, handlePillPress, handleLongPress, handlePressIn, handlePressOut, handleDelete, onRename,
+    isDark,
+    isPlaceholder = false,
+    isOverlay = false,
+    dragStartLayoutRef
+}) => {
+    const pillPressScale = getPressScale(pill.id);
+    const glowAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+
+    useEffect(() => {
+        Animated.timing(glowAnim, {
+            toValue: isActive ? 1 : 0,
+            duration: isActive ? 200 : 150,
+            useNativeDriver: false,
+        }).start();
+    }, [isActive]);
+
+    const animatedShadowOpacity = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.06, 0.35],
+    });
+    const animatedShadowRadius = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [3, 10],
+    });
+    const pillColor = pill.color_type ? getSoulAttribute(pill.color_type).color : '#6B6B8D';
+    const animatedBgColor = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [isDark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.15)', pillColor],
+    });
+    const animatedTextColor = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [isDark ? '#1C1C1E' : '#7B8A92', '#FFFFFF'],
+    });
+    const animatedShadowColor = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['#000000', pillColor],
+    });
+    const animatedBorderColor = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)', pillColor + '80'],
+    });
+    const animatedBorderBottomColor = glowAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)', pillColor + '33'],
+    });
+
+    return (
+        <Animated.View
+            onLayout={(e) => {
+                if (!isOverlay) handlePillLayout(pill.id, e);
+            }}
+            style={[
+                isOverlay && dragStartLayoutRef?.current && {
+                    position: 'absolute',
+                    top: dragStartLayoutRef.current.y,
+                    left: dragStartLayoutRef.current.x,
+                    width: dragStartLayoutRef.current.width,
+                    zIndex: 999,
+                },
+                {
+                    opacity: isPlaceholder ? 0 : 1,
+                    transform: [
+                        ...(isOverlay ? dragPan.getTranslateTransform() : []),
+                        { scale: (isOverlay || isDragging)
+                            ? Animated.multiply(dragScale, pillPressScale)
+                            : pillPressScale },
+                    ],
+                },
+                isOverlay && { zIndex: 100 },
+            ]}
+        >
+            <Animated.View style={{
+                borderRadius: PILL_H / 2,
+                borderCurve: 'continuous',
+                shadowColor: animatedShadowColor,
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.3),
+                shadowRadius: Animated.multiply(animatedShadowRadius, 2.5),
+                elevation: 1,
+            }}>
+                <Animated.View style={{
+                    borderRadius: PILL_H / 2,
+                    borderCurve: 'continuous',
+                    shadowColor: animatedShadowColor,
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.4),
+                    shadowRadius: Animated.multiply(animatedShadowRadius, 1.2),
+                }}>
+                    <Animated.View
+                        style={[
+                            {
+                                borderRadius: PILL_H / 2,
+                                borderCurve: 'continuous',
+                                shadowColor: animatedShadowColor,
+                                shadowOffset: { width: 0, height: 0 },
+                                shadowOpacity: animatedShadowOpacity,
+                                shadowRadius: animatedShadowRadius,
+                            },
+                            isOverlay && {
+                                shadowOpacity: 0.25,
+                                shadowRadius: 16,
+                                shadowOffset: { width: 0, height: 4 },
+                                elevation: 10,
+                            },
+                        ]}
+                    >
+                        <Animated.View
+                            style={[
+                                styles.pill,
+                                canEdit && styles.pillEditing,
+                                {
+                                    borderRadius: PILL_H / 2,
+                                    borderWidth: StyleSheet.hairlineWidth,
+                                    borderColor: animatedBorderColor,
+                                    borderBottomColor: animatedBorderBottomColor,
+                                    borderCurve: 'continuous',
+                                }
+                            ]}
+                        >
+                            <BlurView
+                                intensity={isActive ? 0 : (isDark ? 40 : 25)}
+                                tint={isDark ? 'light' : 'default'}
+                                style={StyleSheet.absoluteFill}
+                            />
+                            <Animated.View
+                                style={[
+                                    StyleSheet.absoluteFill,
+                                    { backgroundColor: animatedBgColor },
+                                ]}
+                            />
+                            <Animated.View
+                                style={[
+                                    StyleSheet.absoluteFill,
+                                    {
+                                        borderRadius: PILL_H / 2,
+                                        borderWidth: StyleSheet.hairlineWidth,
+                                        borderTopWidth: StyleSheet.hairlineWidth * 2,
+                                        borderTopColor: glowAnim.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: [
+                                                isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                                                'rgba(255,255,255,0.25)' 
+                                            ]
+                                        }),
+                                        borderBottomColor: glowAnim.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: [
+                                                isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
+                                                'rgba(0,0,0,0.15)'
+                                            ]
+                                        }),
+                                        borderLeftColor: 'transparent',
+                                        borderRightColor: 'transparent',
+                                        borderCurve: 'continuous',
+                                    }
+                                ]}
+                                pointerEvents="none"
+                            />
+                            <Pressable
+                                onPress={() => handlePillPress(pill)}
+                                onLongPress={() => canEdit && handleLongPress(pill.id)}
+                                onPressIn={() => handlePressIn(pill.id)}
+                                onPressOut={() => handlePressOut(pill.id)}
+                                delayLongPress={400}
+                                style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
+                            >
+                                <Animated.Text style={[
+                                    styles.pillText,
+                                    { color: animatedTextColor, fontWeight: isActive ? '700' : '600' },
+                                ]}>
+                                    {pill.label}
+                                </Animated.Text>
+                            </Pressable>
+                        </Animated.View>
+                    </Animated.View>
+                </Animated.View>
+            </Animated.View>
+
+            {canEdit && !isPlaceholder && (
+                <Bounceable
+                    onPress={() => {
+                        const actions = [
+                            {
+                                text: '重命名',
+                                onPress: () => {
+                                    Alert.prompt(
+                                        '重命名分类',
+                                        null,
+                                        (newTitle) => {
+                                            if (newTitle && newTitle.trim()) {
+                                                onRename?.(pill.id, newTitle.trim());
+                                            }
+                                        },
+                                        'plain-text',
+                                        pill.label,
+                                    );
+                                },
+                            },
+                        ];
+                        if (canDelete) {
+                            actions.push({
+                                text: '删除',
+                                style: 'destructive',
+                                onPress: () => handleDelete(pill),
+                            });
+                        }
+                        actions.push({ text: '取消', style: 'cancel' });
+                        Alert.alert(pill.label, null, actions);
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{ position: 'absolute', top: -6, right: -6, zIndex: 10 }}
+                    contentStyle={styles.deleteBadge}
+                >
+                    <BlurView intensity={30} tint="default" style={StyleSheet.absoluteFill} />
+                    <Ionicons name="pencil" size={10} color="#1C1C1E" />
+                </Bounceable>
+            )}
+        </Animated.View>
+    );
+});
+
 const DraggablePillRow = React.memo(({
     pills = [],
     activeId,
     onPress,
     onReorder,
     isEditing = false,
+    moveMode = false,
+    leafIds,
     onDelete,
     onAdd,
     onRename,
+    onDragStart,
+    onDragEnd,
     page,
     style,
 }) => {
@@ -74,38 +303,7 @@ const DraggablePillRow = React.memo(({
         return pressScales.current[id];
     }, []);
 
-    // ─── ★ 聚光灯光晕动画（淡入淡出） ───
-    const glowAnims = useRef({});
-    const getGlowAnim = useCallback((id) => {
-        if (!glowAnims.current[id]) {
-            glowAnims.current[id] = new Animated.Value(id === activeId ? 1 : 0);
-        }
-        return glowAnims.current[id];
-    }, [activeId]);
 
-    // ★ activeId 变化时驱动聚光灯淡入/淡出
-    const prevActiveIdRef = useRef(activeId);
-    useEffect(() => {
-        const prevId = prevActiveIdRef.current;
-        prevActiveIdRef.current = activeId;
-        if (prevId === activeId) return;
-
-        // 旧 tab 光晕淡出（稍快）
-        if (prevId && glowAnims.current[prevId]) {
-            Animated.timing(glowAnims.current[prevId], {
-                toValue: 0,
-                duration: 150,
-                useNativeDriver: false,
-            }).start();
-        }
-        // 新 tab 光晕淡入
-        const newAnim = getGlowAnim(activeId);
-        Animated.timing(newAnim, {
-            toValue: 1,
-            duration: 200,
-            useNativeDriver: false,
-        }).start();
-    }, [activeId, getGlowAnim]);
 
     // ─── Drag state (Ref-Sync) ───
     const [draggingId, setDraggingId] = useState(null);
@@ -115,6 +313,9 @@ const DraggablePillRow = React.memo(({
     const dragPan = useRef(new Animated.ValueXY()).current;
     const dragScale = useRef(new Animated.Value(1)).current;
 
+    const dragStartLayoutRef = useRef(null);
+    const lastDropIdxRef = useRef(-1);
+
     // Sync pills prop
     useEffect(() => {
         setOrderedPills(pills);
@@ -123,42 +324,67 @@ const DraggablePillRow = React.memo(({
 
     // ─── Measure pills ───
     const handlePillLayout = useCallback((id, e) => {
-        const { x, width } = e.nativeEvent.layout;
-        pillLayouts.current[id] = { x, width };
+        const { x, y, width, height } = e.nativeEvent.layout;
+        pillLayouts.current[id] = { x, y, width, height };
     }, []);
 
-    // ─── Find drop index ───
-    const findDropIndex = useCallback((draggedId, dx) => {
+    // ─── Find drop index (2D Euclidean Distance) ───
+    const findDropIndex = useCallback((draggedId, dx, dy) => {
         const plist = orderedPillsRef.current;
-        const startLayout = pillLayouts.current[draggedId];
+        const startLayout = dragStartLayoutRef.current || pillLayouts.current[draggedId];
         if (!startLayout) return plist.findIndex(p => p.id === draggedId);
 
-        const touchCenter = startLayout.x + startLayout.width / 2 + dx;
+        const touchX = startLayout.x + startLayout.width / 2 + dx;
+        const touchY = startLayout.y + startLayout.height / 2 + dy;
+
+        let closestIdx = -1;
+        let minDistance = Infinity;
+
         for (let i = 0; i < plist.length; i++) {
-            const layout = pillLayouts.current[plist[i].id];
+            const pid = plist[i].id;
+            const layout = pillLayouts.current[pid];
             if (!layout) continue;
-            if (touchCenter < layout.x + layout.width / 2) return i;
+
+            const targetCenterX = layout.x + layout.width / 2;
+            const targetCenterY = layout.y + layout.height / 2;
+
+            const distSq = Math.pow(touchX - targetCenterX, 2) + Math.pow(touchY - targetCenterY, 2);
+            if (distSq < minDistance) {
+                minDistance = distSq;
+                closestIdx = i;
+            }
         }
-        return plist.length - 1;
+        return closestIdx !== -1 ? closestIdx : plist.length - 1;
     }, []);
 
     // ─── Commit drag ───
     const commitDrag = useCallback(() => {
-        const wasDragging = !!draggingIdRef.current;
+        const id = draggingIdRef.current;
+        const wasDragging = !!id;
         draggingIdRef.current = null;
 
         // Re-enable scroll
         scrollRef.current?.setNativeProps?.({ scrollEnabled: true });
+
+        let targetDx = 0;
+        let targetDy = 0;
+        if (id && dragStartLayoutRef.current && pillLayouts.current[id]) {
+            const startNode = dragStartLayoutRef.current;
+            const finalNode = pillLayouts.current[id];
+            targetDx = finalNode.x - startNode.x;
+            targetDy = finalNode.y - startNode.y;
+        }
 
         Animated.parallel([
             Animated.spring(dragScale, {
                 toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6,
             }),
             Animated.spring(dragPan, {
-                toValue: { x: 0, y: 0 }, useNativeDriver: true, speed: 20, bounciness: 6,
+                toValue: { x: targetDx, y: targetDy }, useNativeDriver: true, speed: 20, bounciness: 6,
             }),
         ]).start(() => {
             setDraggingId(null);
+            onDragEnd?.();
             if (wasDragging && onReorder) {
                 onReorder(orderedPillsRef.current.map(p => p.id));
             }
@@ -172,13 +398,18 @@ const DraggablePillRow = React.memo(({
             // capture 阶段拦截：longPress 后 Pressable 仍持有响应器，
             // 只有 capture 才能在 Pressable 处理 move 之前抢到手势
             onMoveShouldSetPanResponderCapture: (_, gs) => {
-                return !!draggingIdRef.current && (Math.abs(gs.dx) > 2);
+                return !!draggingIdRef.current && (Math.abs(gs.dx) > 2 || Math.abs(gs.dy) > 2);
             },
             onPanResponderMove: (_, gs) => {
                 if (!draggingIdRef.current) return;
-                dragPan.setValue({ x: gs.dx, y: 0 });
+                dragPan.setValue({ x: gs.dx, y: gs.dy });
 
-                const dropIdx = findDropIndex(draggingIdRef.current, gs.dx);
+                const dropIdx = findDropIndex(draggingIdRef.current, gs.dx, gs.dy);
+                if (dropIdx !== lastDropIdxRef.current) {
+                    lastDropIdxRef.current = dropIdx;
+                    try { Haptics.selectionAsync(); } catch (e) {}
+                }
+
                 const plist = [...orderedPillsRef.current];
                 const curIdx = plist.findIndex(p => p.id === draggingIdRef.current);
                 if (curIdx !== dropIdx && curIdx >= 0) {
@@ -194,8 +425,10 @@ const DraggablePillRow = React.memo(({
         }),
     ).current;
 
-    // ─── Long-press activates drag ───
     const handleLongPress = useCallback((id) => {
+        onDragStart?.();
+        dragStartLayoutRef.current = pillLayouts.current[id];
+        lastDropIdxRef.current = -1;
         draggingIdRef.current = id;
         setDraggingId(id);
         dragPan.setValue({ x: 0, y: 0 });
@@ -270,224 +503,32 @@ const DraggablePillRow = React.memo(({
 
     // ─── Render pills (shared between both modes) ───
     const renderPills = () => orderedPills.map((pill) => {
-        const isActive = pill.id === activeId;
+        const isActive = activeId && String(activeId) === String(pill.id);
         const isDragging = pill.id === draggingId;
-        const canDelete = isEditing && pill.id !== '__all__';
-        const pillPressScale = getPressScale(pill.id);
-
-        // ★ 聚光灯动画插值
-        const glowAnim = getGlowAnim(pill.id);
-        const animatedShadowOpacity = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0.06, 0.35], // 规范基准线 0.06 → 选中态柔和发光
-        });
-        const animatedShadowRadius = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [3, 10], // 规范基准线 3 → 选中态自然扩散
-        });
-        const pillColor = pill.color_type ? getSoulAttribute(pill.color_type).color : '#6C5CE7';
-        const animatedBgColor = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [isDark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.15)', pillColor],
-            //                     ↑ Glass Wash: 复杂暗背景上强行“洗底”，托住文字可读性
-        });
-        const animatedTextColor = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [isDark ? '#1C1C1E' : '#7B8A92', '#FFFFFF'],
-            //                     ↑ 暗壁纸+白色洗底 → 文字用深色保证对比度
-        });
-        const animatedShadowColor = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ['#000000', pillColor],
-        });
-        const animatedBorderColor = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)', pillColor + '80'],
-            //                     ↑ 暗背景下 Rim Light 大幅加强，把胶囊从背景中“切”出来
-        });
-        const animatedBorderBottomColor = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)', pillColor + '33'],
-        });
-
-        // ★ 毛玻璃模糊度：非选中态有磨砂，选中态完全不透
-        const animatedBlurIntensity = glowAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [25, 0],
-        });
+        const canEdit = isEditing && !pill.locked && !moveMode;
+        const canDelete = canEdit && !pill.noDelete;
 
         return (
-            <Animated.View
+            <AnimatedPill
                 key={pill.id}
-                onLayout={(e) => handlePillLayout(pill.id, e)}
-                style={[
-                    {
-                        transform: [
-                            ...(isDragging ? dragPan.getTranslateTransform() : []),
-                            { scale: isDragging
-                                ? Animated.multiply(dragScale, pillPressScale)
-                                : pillPressScale },
-                        ],
-                    },
-                    isDragging && { zIndex: 100 },
-                ]}
-            >
-              {/* 仅留真正的 3层 Shadow 模型，通过极高的 active radius 与 opacity 产生 Optical Glow */}
-
-              {/* 第3层阴影：氛围光（最远·大模糊·极淡） */}
-              <Animated.View style={{
-                  borderRadius: PILL_H / 2,
-                  borderCurve: 'continuous',
-                  shadowColor: animatedShadowColor,
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.3),
-                  shadowRadius: Animated.multiply(animatedShadowRadius, 2.5),
-                  elevation: 1,
-              }}>
-              {/* 第2层阴影：弥散光（中层·中等模糊） */}
-              <Animated.View style={{
-                  borderRadius: PILL_H / 2,
-                  borderCurve: 'continuous',
-                  shadowColor: animatedShadowColor,
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: Animated.multiply(animatedShadowOpacity, 0.4),
-                  shadowRadius: Animated.multiply(animatedShadowRadius, 1.2),
-              }}>
-              {/* 第1层阴影：本影（最近·锐利）+ 内容容器 */}
-              <Animated.View
-                  style={[
-                      {
-                          borderRadius: PILL_H / 2,
-                          borderCurve: 'continuous',
-                          shadowColor: animatedShadowColor,
-                          shadowOffset: { width: 0, height: 0 },
-                          shadowOpacity: animatedShadowOpacity,
-                          shadowRadius: animatedShadowRadius,
-                      },
-                      isDragging && {
-                          shadowOpacity: 0.25,
-                          shadowRadius: 16,
-                          shadowOffset: { width: 0, height: 4 },
-                          elevation: 10,
-                      },
-                  ]}
-              >
-                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
-                <Animated.View
-                    style={[
-                        styles.pill,
-                        isEditing && pill.id !== '__all__' && styles.pillEditing,
-                        {
-                            borderRadius: PILL_H / 2,
-                            borderWidth: StyleSheet.hairlineWidth,
-                            borderColor: animatedBorderColor,
-                            borderBottomColor: animatedBorderBottomColor,
-                            borderCurve: 'continuous',
-                        }
-                    ]}
-                >
-                    {/* 毛玻璃底层 */}
-                    <BlurView
-                        intensity={isActive ? 0 : (isDark ? 40 : 25)}
-                        tint={isDark ? 'light' : 'default'}
-                        style={StyleSheet.absoluteFill}
-                    />
-                    {/* 颜色叠加层（动画渐变：透明玻璃 → 灵魂色实心） */}
-                    <Animated.View
-                        style={[
-                            StyleSheet.absoluteFill,
-                            { backgroundColor: animatedBgColor },
-                        ]}
-                    />
-                    {/* ★ Inner Bevel 微倒角：顶部内发光 + 底部暗边 → 纯正的光照厚度暗示，避免渐变灰带 */}
-                    <Animated.View
-                        style={[
-                            StyleSheet.absoluteFill,
-                            {
-                                borderRadius: PILL_H / 2,
-                                borderWidth: StyleSheet.hairlineWidth,
-                                borderTopWidth: StyleSheet.hairlineWidth * 2, // 顶部高光稍粗
-                                borderTopColor: glowAnim.interpolate({
-                                    inputRange: [0, 1],
-                                    outputRange: [
-                                        isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
-                                        'rgba(255,255,255,0.25)' // 激活态高光减弱，让给底层颜色
-                                    ]
-                                }),
-                                borderBottomColor: glowAnim.interpolate({
-                                    inputRange: [0, 1],
-                                    outputRange: [
-                                        isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
-                                        'rgba(0,0,0,0.15)'
-                                    ]
-                                }),
-                                borderLeftColor: 'transparent',
-                                borderRightColor: 'transparent',
-                                borderCurve: 'continuous',
-                            }
-                        ]}
-                        pointerEvents="none"
-                    />
-                    <Pressable
-                        onPress={() => handlePillPress(pill)}
-                        onLongPress={() => isEditing && handleLongPress(pill.id)}
-                        onPressIn={() => handlePressIn(pill.id)}
-                        onPressOut={() => handlePressOut(pill.id)}
-                        delayLongPress={400}
-                        style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
-                    >
-                        <Animated.Text style={[
-                            styles.pillText,
-                            { color: animatedTextColor, fontWeight: isActive ? '700' : '600' },
-                        ]}>
-                            {pill.label}
-                        </Animated.Text>
-                    </Pressable>
-                </Animated.View>
-              </Animated.View>
-              </Animated.View>
-              </Animated.View>
-
-                {/* 编辑模式操作按钮（改名 + 删除） */}
-                {canDelete && (
-                    <Bounceable
-                        onPress={() => {
-                            Alert.alert(
-                                pill.label,
-                                null,
-                                [
-                                    {
-                                        text: '重命名',
-                                        onPress: () => {
-                                            Alert.prompt(
-                                                '重命名分类',
-                                                null,
-                                                (newTitle) => {
-                                                    if (newTitle && newTitle.trim()) {
-                                                        onRename?.(pill.id, newTitle.trim());
-                                                    }
-                                                },
-                                                'plain-text',
-                                                pill.label,
-                                            );
-                                        },
-                                    },
-                                    {
-                                        text: '删除',
-                                        style: 'destructive',
-                                        onPress: () => handleDelete(pill),
-                                    },
-                                    { text: '取消', style: 'cancel' },
-                                ],
-                            );
-                        }}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={styles.deleteBadge}
-                    >
-                        <Ionicons name="pencil" size={10} color="#FFF" />
-                    </Bounceable>
-                )}
-            </Animated.View>
+                pill={pill}
+                isActive={isActive}
+                isDragging={isDragging}
+                isPlaceholder={isDragging}
+                canEdit={canEdit}
+                canDelete={canDelete}
+                isDark={isDark}
+                dragPan={dragPan}
+                dragScale={dragScale}
+                getPressScale={getPressScale}
+                handlePillLayout={handlePillLayout}
+                handlePillPress={handlePillPress}
+                handleLongPress={handleLongPress}
+                handlePressIn={handlePressIn}
+                handlePressOut={handlePressOut}
+                handleDelete={handleDelete}
+                onRename={onRename}
+            />
         );
     });
 
@@ -497,7 +538,7 @@ const DraggablePillRow = React.memo(({
     return (
         <View
             style={[styles.container, style, { overflow: 'visible' }]}
-            {...(isEditing ? panResponder.panHandlers : {})}
+            {...(isEditing && !moveMode ? panResponder.panHandlers : {})}
         >
             <ScrollView
                 ref={scrollRef}
@@ -511,11 +552,42 @@ const DraggablePillRow = React.memo(({
                 {isEditing && onAdd && (
                     <Bounceable
                         onPress={onAdd}
-                       
-                        style={styles.addPill}
+                        style={[
+                            styles.pill,
+                            {
+                                paddingHorizontal: 16,
+                                borderStyle: 'dashed',
+                                borderColor: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(150,150,150,0.3)',
+                                backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.02)'
+                            }
+                        ]}
                     >
-                        <Ionicons name="add" size={18} color="#007AFF" />
+                        <Ionicons name="add" size={18} color={isDark ? '#AAAAAA' : '#666666'} />
                     </Bounceable>
+                )}
+                {/* 悬浮替身 (Overlay Pattern) */}
+                {isEditing && draggingId && orderedPills.find(p => p.id === draggingId) && (
+                    <AnimatedPill
+                        key={`overlay-${draggingId}`}
+                        pill={orderedPills.find(p => p.id === draggingId)}
+                        isActive={false}
+                        isDragging={true}
+                        canEdit={false}
+                        canDelete={false}
+                        isDisabled={false}
+                        isDark={isDark}
+                        dragPan={dragPan}
+                        dragScale={dragScale}
+                        isOverlay={true}
+                        dragStartLayoutRef={dragStartLayoutRef}
+                        getPressScale={getPressScale}
+                        handlePillLayout={handlePillLayout}
+                        handlePillPress={() => {}}
+                        handleLongPress={() => {}}
+                        handlePressIn={() => {}}
+                        handlePressOut={() => {}}
+                        handleDelete={() => {}}
+                    />
                 )}
             </ScrollView>
         </View>
@@ -559,14 +631,14 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(150, 150, 150, 0.12)',
     },
     pillActive: {
-        backgroundColor: '#6C5CE7',
-        borderColor: 'rgba(108, 92, 231, 0.3)',
-        // 聚光灯效果 — 紫色光晕扩散
-        shadowColor: '#6C5CE7',
+        backgroundColor: '#6B6B8D',
+        borderColor: 'rgba(107, 107, 141, 0.3)',
+        // 聚光灯效果 — 柔和同色光晕
+        shadowColor: '#6B6B8D',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.45,
-        shadowRadius: 16,
-        elevation: 8,
+        shadowOpacity: 0.35,
+        shadowRadius: 12,
+        elevation: 6,
     },
     // pillPressed 已被弹簧缩放动画替代，不再需要
     pillDragging: {
@@ -588,21 +660,18 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     deleteBadge: {
-        position: 'absolute',
-        top: -6,
-        right: -6,
-        zIndex: 10,
-        backgroundColor: '#4F46E5',
-        borderRadius: 12,
+        borderRadius: 10,
         width: 20,
         height: 20,
         alignItems: 'center',
         justifyContent: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.15,
-        shadowRadius: 3,
-        elevation: 2,
+        overflow: 'hidden',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06,
+        shadowRadius: 2,
     },
     addPill: {
         height: PILL_H,

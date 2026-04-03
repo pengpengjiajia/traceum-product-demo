@@ -15,7 +15,7 @@ const LONG_PRESS_MS = 200;
 const MOVE_CANCEL = 5;
 const RESIZE_HIT = 36;
 
-const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, setScrollEnabled, zoomScaleRef }) => {
+const BoardGroupFrame = ({ group, onDelete, onRename, onDragEnd, onDragMove, onResize, setScrollEnabled, zoomScaleRef }) => {
     const ac = useAdaptiveColors('thoughts');
     const posRef = useRef({ x: group.x, y: group.y });
     const [posState, setPosState] = useState({ x: group.x, y: group.y });
@@ -29,8 +29,8 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, set
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     // Ref-Sync
-    const cbRef = useRef({ onDragEnd, onDelete, onDragMove, onResize });
-    cbRef.current = { onDragEnd, onDelete, onDragMove, onResize };
+    const cbRef = useRef({ onDragEnd, onDelete, onDragMove, onResize, onRename });
+    cbRef.current = { onDragEnd, onDelete, onDragMove, onResize, onRename };
     const groupRef = useRef(group);
     groupRef.current = group;
     const zoomRef = useRef(zoomScaleRef);
@@ -98,10 +98,22 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, set
                     deactivateDrag();
                 } else if (!didMove.current) {
                     const g = groupRef.current;
-                    Alert.alert('删除分组', `删除分组「${g.title}」？卡片不会被删除。`, [
-                        { text: '取消', style: 'cancel' },
-                        { text: '删除', style: 'destructive', onPress: () => cbRef.current.onDelete?.(g.id) },
-                    ]);
+                    Alert.prompt(
+                        '编辑分组标题',
+                        '',
+                        [
+                            { text: '删除分组', style: 'destructive', onPress: () => cbRef.current.onDelete?.(g.id) },
+                            { text: '取消', style: 'cancel' },
+                            {
+                                text: '确认', onPress: (text) => {
+                                    const t = text?.trim();
+                                    if (t) cbRef.current.onRename?.(g.id, t);
+                                },
+                            },
+                        ],
+                        'plain-text',
+                        g.title,
+                    );
                 }
             },
             onPanResponderTerminate: () => {
@@ -171,7 +183,7 @@ const BoardGroupFrame = ({ group, onDelete, onDragEnd, onDragMove, onResize, set
                 {...resizePan.panHandlers}
                 style={[styles.resizeHandle, { backgroundColor: ac.cardBg }]}
             >
-                <Ionicons name="resize-outline" size={14} color="rgba(99,102,241,0.4)"
+                <Ionicons name="resize-outline" size={14} color="rgba(141,134,128,0.45)"
                     style={{ transform: [{ rotate: '90deg' }] }} />
             </View>
         </Animated.View>
@@ -182,11 +194,11 @@ const styles = StyleSheet.create({
     frame: {
         position: 'absolute',
         overflow: 'visible',
-        borderWidth: 2,
+        borderWidth: 1.5,
         borderStyle: 'dashed',
-        borderColor: 'rgba(99,102,241,0.3)',
+        borderColor: 'rgba(141,134,128,0.4)',
         borderRadius: 16,
-        backgroundColor: 'rgba(99,102,241,0.04)',
+        backgroundColor: 'rgba(141,134,128,0.04)',
     },
     titleBar: {
         position: 'absolute',
@@ -205,11 +217,11 @@ const styles = StyleSheet.create({
     title: {
         fontFamily: 'NotoSerifSC_700Bold',
         fontSize: 14,
-        color: '#4F46E5',
+        color: '#786F68',
     },
     dragHint: {
         fontSize: 10,
-        color: 'rgba(99,102,241,0.4)',
+        color: 'rgba(141,134,128,0.55)',
         letterSpacing: -0.5,
     },
     resizeHandle: {
@@ -222,7 +234,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(99,102,241,0.15)',
+        borderColor: 'rgba(141,134,128,0.18)',
     },
 });
 

@@ -16,9 +16,11 @@ depends: [sys-product-context]
 | 🔴 | **颜色克制** | 整页仅 5 个色值，骨架全灰 | DaseinView 用了 30+ 色值 |
 | 🔴 | **阴影代替边框** | 0 个 hardcoded borderColor，全用 shadow 造层级 | ProfileScreen `#E0E0E0` 硬边框 |
 | 🔴 | **毛玻璃材质** | BlurView + rgba 叠色 = 高级透气感 | 其他页面 flat 实心色块 |
-| 🔴 | **圆角统一** | 全页仅 20/16 两档 | DaseinView 用了 2/3/5/6/8/10/12/14/20/24/32 共 11 种 |
-| 🔴 | **聚光灯** | 选中 Pill: `shadowColor === backgroundColor` + 淡入淡出 | 选中只改 borderColor |
-| 🟡 | **裸图标** | 图标不包色块 | AI 默认包色块圆角背景 |
+| 🔴 | **圆角统一** | 全页仅 20/16 两档，胶囊一律 `H/2` 加 `continuous` 弧度 | DaseinView 用了 2/3/5/6... |
+| 🔴 | **聚光灯/阴影** | 选中 Pill `shadow` 同色; 悬浮条严格用三层弥散阴影 | 选中只改 borderColor; 悬浮条用单层写死阴影 |
+| 🔴 | **材质洗底** | 悬浮卡片内部需用 blur + rgba(255,255,255,0.15) 洗底以及内外发光(Rim Light) | 详情悬浮条只有单层 BlurView |
+| 🟡 | **裸图标** | 图标不包色块，列表没实质必加图标时绝不加 | 实体小记列表页加了占空间的默认图标列 |
+| 🔴 | **列表顶距对齐** | 列表第一行卡片距胶囊区底部间距必须与仓库页「未分类」严格一致（约18px），不允许多余隐形行或特异 paddingTop | 想法页少了 paddingBottom；分类页多了隐形加号行 |
 | 🟡 | **Bounceable** | 弹簧缩放触控 | 56 个文件仍用 TouchableOpacity |
 
 ## 极简设计检验

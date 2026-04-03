@@ -7,114 +7,62 @@
  *   3. 纹理标记 — 生命的痕迹（想法♦ / 日记●）在时间中的分布
  *
  * 交互：
- *   - 点击日期区域 → 选中该天（onDayPress）
- *   - 长按整体 → 跳转详情（onPress）
- *   - 捏合缩放 → 切换 14 / 30 / 90 天视图
+ *   - Tap (轻触) → 穿透进入详情页（onPress）
+ *   - 长按拖拽 → 探索模式（连续游标 + 数据同步）
+ *   - 双指捏合 → 切换 14/30/90 天视图（仅全景页，首页禁用）
  *
- * Props:
- *   streamData       - Array<{ date, colorType, minutes }>  按灵魂色的每日数据
- *   focusDailyData   - Array<{ date, minutes }>             每日总专注
- *   moodDailyData    - Array<{ date, avgMood }>             每日情绪（调节曲线分段透明度）
- *   days             - number (default 30)  初始天数，可通过捏合缩放改变
- *   height           - number (default 140)
- *   onDayPress       - func(dateStr)
- *   onPress          - func() 整体按压回调
+ * 架构：
+ *   - useTimeRiverData.js   → 数据计算层
+ *   - useTimeRiverExplore.js → 探索交互层
+ *   - TimeRiver.js (本文件)  → 渲染层
  */
 
-import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated, LayoutAnimation } from 'react-native';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, LayoutAnimation } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Bounceable from '@shared/components/ui/Bounceable';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Svg, {
-    Rect, Path, Defs, Line, Circle, G, Text as SvgText,
+    Path, Defs, Line, Circle, G, Text as SvgText,
     LinearGradient as SvgLinearGradient,
-    RadialGradient as SvgRadialGradient,
     Stop,
 } from 'react-native-svg';
 
+import useTimeRiverData, { interpolateYOnCurve, ZOOM_LEVELS } from './useTimeRiverData';
+import useTimeRiverExplore from './useTimeRiverExplore';
+
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-// ── Helpers ──
-const pad = (n) => String(n).padStart(2, '0');
-const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-/**
- * Catmull-Rom → 高精度平滑曲线
- * 从 EnergyArc 移植，保证有机的曲线感
- */
-const computeSmoothPoints = (pts, segments = 12) => {
-    if (!pts || pts.length < 2) return pts || [];
-    const result = [pts[0]];
-    const T = 0.18;
-    const maxY = Math.max(...pts.map(p => p.y));
-    const minY = Math.min(...pts.map(p => p.y));
-
-    for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[Math.max(i - 1, 0)];
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
-        const p3 = pts[Math.min(i + 2, pts.length - 1)];
-
-        const cp1x = p1.x + (p2.x - p0.x) * T;
-        let cp1y = p1.y + (p2.y - p0.y) * T;
-        const cp2x = p2.x - (p3.x - p1.x) * T;
-        let cp2y = p2.y - (p3.y - p1.y) * T;
-
-        cp1y = Math.min(Math.max(cp1y, minY), maxY);
-        cp2y = Math.min(Math.max(cp2y, minY), maxY);
-
-        for (let j = 1; j <= segments; j++) {
-            const t = j / segments;
-            const mt = 1 - t;
-            const x = mt * mt * mt * p1.x + 3 * mt * mt * t * cp1x + 3 * mt * t * t * cp2x + t * t * t * p2.x;
-            const y = mt * mt * mt * p1.y + 3 * mt * mt * t * cp1y + 3 * mt * t * t * cp2y + t * t * t * p2.y;
-            result.push({ x, y });
-        }
-    }
-    return result;
-};
-
-const buildLinearPath = (pts) => {
-    if (!pts || pts.length < 2) return '';
-    let d = `M${pts[0].x},${pts[0].y}`;
-    for (let i = 1; i < pts.length; i++) {
-        d += ` L${pts[i].x},${pts[i].y}`;
-    }
-    return d;
-};
-
-// ── 缩放档位 ──
-const ZOOM_LEVELS = [14, 30, 90];
+const RIVER_COLOR = '#F5A623';
 
 const TimeRiver = React.memo(({
     streamData = [],
     focusDailyData = [],
     moodDailyData = [],
     lifeTextureData = [],
+    textureDetailedData = [],
     todayStats,
     compact = false,
     days: initialDays = 30,
     height = 110,
     onDayPress,
     onPress,
-    onStatPress,
-    onTexturePress,  // (date, type:'thought'|'diary') => void
+    onPearlPress,
+    onScrollLock,
+    onExploreTime,
     // ── weekNav 模式 props ──
     weekNav = false,
     selectedDate,
+    // ── 时间指针同步 ──
+    timeProgress = null,
 }) => {
     // ── 缩放状态 ──
     const [activeDays, setActiveDays] = useState(weekNav ? 7 : initialDays);
     const days = activeDays;
     const isWeekNavActive = weekNav && days <= 7;
 
-    // ── 金色曲线默认色（未来可从设置页读取）──
-    const RIVER_COLOR = '#F5A623';
     const [containerWidth, setContainerWidth] = useState(200);
 
-    // ── 金色光点呼吸灯（useNativeDriver: true，不阻塞 JS 线程） ──
+    // ── 金色光点呼吸灯 ──
     const dotGlowAnim = useRef(new Animated.Value(0)).current;
     const entryAnim = useRef(new Animated.Value(0)).current;
 
@@ -137,7 +85,7 @@ const TimeRiver = React.memo(({
         return () => loop.stop();
     }, []);
 
-    // ── RNGH Gesture.Pinch — 真实数据缩放 + 时间节流 ──
+    // ── Pinch 手势（仅全景页） ──
     const MIN_DAYS = 5;
     const MAX_DAYS = 90;
     const pinchRef = useRef({ baseDays: days, lastHapticDays: days, lastUpdateTs: 0 });
@@ -181,225 +129,72 @@ const TimeRiver = React.memo(({
                     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                     setActiveDays(finalDays);
                 }
-            }),
+            })
+            .enabled(!weekNav),
     [weekNav]);
 
-    // ── Date window ──
-    const dateWindow = useMemo(() => {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        if (isWeekNavActive) {
-            // weekNav: 最近 7 天（今天为终点）
-            const win = [];
-            for (let i = 6; i >= 0; i--) {
-                const d = new Date(today);
-                d.setDate(today.getDate() - i);
-                win.push({ date: fmtDate(d), isToday: i === 0, dayOfMonth: d.getDate() });
-            }
-            return win;
-        }
-        // overview: 过去 N 天
-        const win = [];
-        for (let i = days - 1; i >= 0; i--) {
-            const d = new Date(today);
-            d.setDate(d.getDate() - i);
-            win.push({ date: fmtDate(d), isToday: i === 0 });
-        }
-        return win;
-    }, [days, isWeekNavActive]);
+    // ════════════════════════════════════════
+    // Hook 1: 数据计算层
+    // ════════════════════════════════════════
+    const {
+        coords,
+        dateWindow,
+        dayBars,
+        realPts,
+        realPath,
+        bandPath,
+        upperStrokePath,
+        lowerStrokePath,
+        hasData,
+        leftEmaValue,
+        leftEmaY,
+        dayArcSegments,
+        textureHitTargets,
+        activeDot,
+        trendText,
+    } = useTimeRiverData({
+        streamData,
+        moodDailyData,
+        textureDetailedData,
+        days,
+        weekNav,
+        isWeekNavActive,
+        containerWidth,
+        height,
+        timeProgress,
+    });
 
-    // ── Layout constants ──
-    // ★ PAD_X 是“统一坐标原点”，SVG、星期标签、日期行必须共用同一值
-    const PAD_X = 6;
-    const PAD_TOP = 8;
-    // weekNav 不再用负 margin hack，直接预留底部空间给日期行
-    const PAD_BTM = isWeekNavActive ? 0 : 18;
-    const CHART_H = height - PAD_TOP - PAD_BTM;
-    const BOTTOM_Y = PAD_TOP + CHART_H;
-    
-    const usableW = containerWidth - PAD_X * 2;
-    const barWidth = Math.max(usableW / days * 0.7, 3);
-    // ── 统一坐标系：weekNav 用 7 等宽列，overview 用 N-1 等分间距 ──
-    const colW = isWeekNavActive ? usableW / 7 : 0;
-    const stepX = isWeekNavActive ? colW : usableW / Math.max(days - 1, 1);
-    // weekNav 每列中心点偏移（即 SVG 柱子、曲线点和日期标签共用的 X 坐标）
-    const colOffset = isWeekNavActive ? colW / 2 : 0;
+    const { PAD_X, PAD_TOP, BOTTOM_Y, usableW, colW } = coords;
 
-    // ── Aggregate stream + focus + mood data ──
-    const { dayBars, realPts, realPath, bandPath, hasData } = useMemo(() => {
-        // Stream data by date
-        const streamByDate = {};
-        streamData.forEach(({ date, colorType, minutes }) => {
-            if (!streamByDate[date]) streamByDate[date] = [];
-            streamByDate[date].push({ colorType, minutes });
-        });
+    // ════════════════════════════════════════
+    // Hook 2: 探索交互层
+    // ════════════════════════════════════════
+    const {
+        isExploring,
+        exploreX,
+        exploreDate,
+        explorePearl,
+        exploreOpacityAnim,
+        explorePanResponder,
+        formatExploreDate,
+        xToDateInfo,
+        handlePearlCardPress,
+    } = useTimeRiverExplore({
+        realPts,
+        textureHitTargets,
+        dateWindow,
+        coords,
+        isWeekNavActive,
+        onPress,
+        onDayPress,
+        onScrollLock,
+        onExploreTime,
+        onPearlPress,
+    });
 
-        // Mood by date
-        const moodMap = {};
-        moodDailyData.forEach(r => { moodMap[r.date] = r.avgMood; });
-
-        // Build per-day bars
-        const bars = dateWindow.map(({ date, isToday }) => {
-            const entries = streamByDate[date] || [];
-            const totalMin = entries.reduce((s, e) => s + e.minutes, 0);
-            const mood = moodMap[date] ?? null;
-            return { date, isToday, totalMin, entries, mood };
-        });
-
-        // Y 轴缩放
-        let peak = 0;
-        bars.forEach(b => {
-            if (b.totalMin > peak) peak = b.totalMin;
-        });
-        const safePeak = Math.max(peak * 1.15, 1);
-        const curveBaseY = BOTTOM_Y - (isWeekNavActive ? 8 : 0);
-        const mapY = (v) => curveBaseY - (v / safePeak) * CHART_H * 0.85;
-
-        const segments = days <= 14 ? 8 : days <= 30 ? 6 : 4;
-
-        // Build real-value curve
-        const sparseReal = bars.map((bar, i) => ({
-            x: PAD_X + colOffset + i * stepX, y: mapY(bar.totalMin), v: bar.totalMin,
-        }));
-        const smoothReal = computeSmoothPoints(sparseReal, segments);
-        const realPathStr = buildLinearPath(smoothReal);
-
-        // ── 弹性河岸（滚动标准差）──
-        // 计算每天偏差的滚动 σ，组成上下界
-        const emaValues = bars.map(b => b.totalMin);
-        const SIGMA_WINDOW = Math.min(7, bars.length);
-        const sparseUpper = [];
-        const sparseLower = [];
-        for (let i = 0; i < bars.length; i++) {
-            const windowStart = Math.max(0, i - SIGMA_WINDOW + 1);
-            const windowSlice = emaValues.slice(windowStart, i + 1);
-            const mean = windowSlice.reduce((s, v) => s + v, 0) / windowSlice.length;
-            const variance = windowSlice.reduce((s, v) => s + (v - mean) ** 2, 0) / windowSlice.length;
-            const sigma = Math.sqrt(variance);
-            const baseY = mapY(bars[i].totalMin);
-            const sigmaPixels = (sigma / safePeak) * CHART_H * 0.85;
-            const x = PAD_X + colOffset + i * stepX;
-            sparseUpper.push({ x, y: Math.max(baseY - sigmaPixels, PAD_TOP) });
-            sparseLower.push({ x, y: Math.min(baseY + sigmaPixels, curveBaseY) });
-        }
-        const smoothUpper = computeSmoothPoints(sparseUpper, segments);
-        const smoothLower = computeSmoothPoints(sparseLower, segments);
-        const upperPath = buildLinearPath(smoothUpper);
-        const lowerPath = smoothLower.length >= 2
-            ? `L${smoothLower.map(p => `${p.x},${p.y}`).reverse().join(' L')}`
-            : '';
-        const bandPath = upperPath && lowerPath
-            ? `${upperPath} ${lowerPath} Z`
-            : '';
-
-        const anyData = bars.some(b => b.totalMin > 0);
-
-        return {
-            dayBars: bars,
-            realPts: smoothReal,
-            realPath: realPathStr,
-            bandPath,
-            hasData: anyData,
-        };
-    }, [streamData, moodDailyData, dateWindow, CHART_H, BOTTOM_Y, stepX, days, PAD_X, colOffset, PAD_TOP]);
-
-    // ── Trend micro-copy (趋势微文案) ──
-    const trendText = useMemo(() => {
-        if (!hasData || dayBars.length < 7) return null;
-
-        // 近 7 天均值
-        const recent = dayBars.slice(-7);
-        const weekAvg = Math.round(
-            recent.reduce((sum, b) => sum + b.totalMin, 0) / recent.length
-        );
-
-        // 连续上升/下降天数
-        let streak = 0;
-        let direction = null;
-        for (let i = dayBars.length - 1; i > 0; i--) {
-            const diff = dayBars[i].totalMin - dayBars[i - 1].totalMin;
-            if (diff > 0.5) {
-                if (direction === 'down') break;
-                direction = 'up';
-                streak++;
-            } else if (diff < -0.5) {
-                if (direction === 'up') break;
-                direction = 'down';
-                streak++;
-            } else break;
-        }
-
-        if (streak >= 3 && direction === 'up') {
-            return `连续 ${streak} 天上升 ↑`;
-        } else if (streak >= 3 && direction === 'down') {
-            return `近 ${streak} 天放缓`;
-        } else if (weekAvg > 0) {
-            return `近 7 天均值 ${weekAvg}m`;
-        }
-        return null;
-    }, [dayBars, hasData]);
-
-    // ── 情绪驱动的线段分割（每天一段，透明度反映情绪） ──
-    const dayArcSegments = useMemo(() => {
-        if (!realPts || realPts.length < 2) return [];
-        const segments = [];
-        const ptsPerDay = Math.round(realPts.length / Math.max(days, 1));
-
-        // 情绪→opacity 映射（灵魂色呼吸）
-        const moodToOpacity = (mood) => {
-            if (mood == null) return 0.35; // 沉默也是表达
-            if (mood >= 4) return 1.00;    // 🔥 花开
-            if (mood >= 3) return 0.75;    // 😊 晴天
-            if (mood >= 2) return 0.50;    // 😐 花落
-            return 0.25;                   // 😣 霜降
-        };
-
-        for (let dayIdx = 0; dayIdx < days; dayIdx++) {
-            const startPt = dayIdx * ptsPerDay;
-            const endPt = Math.min((dayIdx + 1) * ptsPerDay + 1, realPts.length);
-            const slice = realPts.slice(startPt, endPt);
-            if (slice.length >= 2) {
-                const bar = dayBars[dayIdx];
-                segments.push({
-                    path: buildLinearPath(slice),
-                    opacity: moodToOpacity(bar?.mood),
-                });
-            }
-        }
-        return segments;
-    }, [realPts, days, dayBars]);
-
-    // ── Life texture markers ──
-    const textureMap = useMemo(() => {
-        const m = {};
-        lifeTextureData.forEach(r => { m[r.date] = r; });
-        return m;
-    }, [lifeTextureData]);
-
-    // ── 纹理标记的触控坐标（统一 Pressable 命中检测用） ──
-    const textureHitTargets = useMemo(() => {
-        const targets = [];
-        dateWindow.forEach((dl, i) => {
-            const tex = textureMap[dl.date];
-            if (!tex) return;
-            const cx = PAD_X + colOffset + i * stepX;
-
-            if (tex.thoughts > 0) {
-                const dotY = Math.max(BOTTOM_Y - 10, PAD_TOP + 4);
-                targets.push({ date: dl.date, type: 'thought', x: cx, y: dotY });
-            }
-            if (tex.diaries > 0) {
-                targets.push({ date: dl.date, type: 'diary', x: cx, y: BOTTOM_Y + 4 });
-            }
-        });
-        return targets;
-    }, [dateWindow, textureMap, stepX, PAD_X, colOffset, BOTTOM_Y, PAD_TOP]);
-
-    // ── 金色光点位置（固定在最后一个真实值点） ──
-    const lastDot = useMemo(() => {
-        if (realPts.length < 2) return null;
-        return realPts[realPts.length - 1];
-    }, [realPts]);
+    // ── realPtsRef: 渲染层查询曲线 Y 坐标 ──
+    const realPtsRef = useRef(realPts);
+    useEffect(() => { realPtsRef.current = realPts; }, [realPts]);
 
     const dotGlowOpacity = dotGlowAnim.interpolate({
         inputRange: [0, 1], outputRange: [1, 0.5],
@@ -408,130 +203,73 @@ const TimeRiver = React.memo(({
         inputRange: [0, 1], outputRange: [1, 1.8],
     });
 
-    // ── Visible day labels ──
-    const visibleLabels = useMemo(() => {
-        const set = new Set();
-        dateWindow.forEach((d, i) => {
-            if (d.isToday || i === 0 || i % 7 === 0) set.add(i);
-        });
-        return set;
-    }, [dateWindow]);
-
-    // ── 点击柱子区域选中日期 ──
-    const handleBarPress = useCallback((dateStr) => {
-        Haptics.selectionAsync();
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        onDayPress?.(dateStr);
-    }, [onDayPress]);
-
-
-
+    // ════════════════════════════════════════
+    // 渲染
+    // ════════════════════════════════════════
     return (
         <GestureDetector gesture={pinchGesture}>
         <View
             onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
             collapsable={false}
         >
-                {/* ── Row 1: 今日统计数字（数字是主角） ── */}
-                {!compact && todayStats && (
-                    <View style={s.statsRow}>
-                        {todayStats.focusDisplay ? (
-                            <Bounceable
-                                onPress={() => onStatPress?.('focus')}
-                               
-                                style={s.statItem}
-                            >
-                                <Ionicons name="timer-outline" size={14} color="#3C3C43" />
-                                <Text style={s.statVal}>{todayStats.focusDisplay}</Text>
-                                <Text style={s.statLabel}>专注</Text>
-                            </Bounceable>
-                        ) : null}
-                        {todayStats.checkedCount > 0 ? (
-                            <Bounceable
-                                onPress={() => onStatPress?.('action')}
-                               
-                                style={s.statItem}
-                            >
-                                <Ionicons name="checkmark-done" size={14} color="#3C3C43" />
-                                <Text style={s.statVal}>{todayStats.checkedCount}</Text>
-                                <Text style={s.statLabel}>行动</Text>
-                            </Bounceable>
-                        ) : null}
-                        {todayStats.thoughtCount > 0 ? (
-                            <Bounceable
-                                onPress={() => onStatPress?.('thought')}
-                               
-                                style={s.statItem}
-                            >
-                                <Ionicons name="bulb-outline" size={14} color="#3C3C43" />
-                                <Text style={s.statVal}>{todayStats.thoughtCount}</Text>
-                                <Text style={s.statLabel}>想法</Text>
-                            </Bounceable>
-                        ) : null}
-                    </View>
-                )}
-
-                {/* ── Row 2: 趋势文案 + 缩放档位（compact 模式和 weekNav 模式隐藏） ── */}
+                {/* ── 趋势文案（compact 和 weekNav 隐藏） ── */}
                 {!compact && !isWeekNavActive && (
                     <View style={s.subHeaderRow}>
                         <Text style={s.trendLabel}>
                             {trendText || ' '}
                         </Text>
-                        <View style={s.zoomRow}>
-                            {ZOOM_LEVELS.map(z => (
-                                <Bounceable
-                                    key={z}
-                                    onPress={() => {
-                                        Haptics.selectionAsync();
-                                        setActiveDays(z);
-                                    }}
-                                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                                    style={[s.zoomPill, z === days && s.zoomPillActive]}
-                                >
-                                    <Text style={[s.zoomText, z === days && s.zoomTextActive]}>{z}天</Text>
-                                </Bounceable>
-                            ))}
-                        </View>
                     </View>
                 )}
 
-
-
-                <Svg
-                    width={containerWidth}
-                    height={height}
-                    viewBox={`0 0 ${containerWidth} ${height}`}
-                    style={{ overflow: 'visible' }}
-                >
+                {/* ── 定位基准容器 ── */}
+                <View style={{ position: 'relative', height }}>
+                    <Svg
+                        width={containerWidth}
+                        height={height}
+                        viewBox={`0 0 ${containerWidth} ${height}`}
+                        style={{ position: 'absolute', top: 0, left: 0, overflow: 'visible' }}
+                    >
                     <Defs>
-                        {/* Golden wash for focus area */}
-                        <SvgLinearGradient id="focusWash" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0%" stopColor={RIVER_COLOR} stopOpacity="0.10" />
-                            <Stop offset="100%" stopColor={RIVER_COLOR} stopOpacity="0.0" />
-                        </SvgLinearGradient>
+                        {/* 弹性河岸填充渐变 */}
                         <SvgLinearGradient id="bandFill" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0%" stopColor={RIVER_COLOR} stopOpacity="0.06" />
-                            <Stop offset="50%" stopColor={RIVER_COLOR} stopOpacity="0.04" />
-                            <Stop offset="100%" stopColor={RIVER_COLOR} stopOpacity="0.06" />
+                            <Stop offset="0%" stopColor={RIVER_COLOR} stopOpacity="0.15" />
+                            <Stop offset="50%" stopColor={RIVER_COLOR} stopOpacity="0.06" />
+                            <Stop offset="100%" stopColor={RIVER_COLOR} stopOpacity="0.15" />
                         </SvgLinearGradient>
                     </Defs>
 
-                    {/* ── 弹性河岸（变构稳态带） ── */}
-                    {bandPath && hasData && (
-                        <AnimatedPath
-                            d={bandPath}
-                            fill="url(#bandFill)"
-                            opacity={entryAnim.interpolate({ inputRange: [0.3, 1], outputRange: [0, 1] })}
-                        />
+                    {/* ── 稳态基线动态读数 ── */}
+                    {hasData && leftEmaValue > 0 && (
+                        <G opacity={0.6}>
+                            <SvgText
+                                x={PAD_X + 2}
+                                y={leftEmaY - 4}
+                                fill={RIVER_COLOR}
+                                fontSize={10}
+                                fontWeight="800"
+                            >
+                                {Math.round(leftEmaValue)}
+                            </SvgText>
+                            <SvgText
+                                x={PAD_X + 2}
+                                y={leftEmaY + 7}
+                                fill={RIVER_COLOR}
+                                fontSize={7}
+                                fontWeight="500"
+                                opacity={0.5}
+                            >
+                                min
+                            </SvgText>
+                        </G>
                     )}
 
-                    {/* ── 曲线下方淡影 ── */}
-                    {realPath && hasData && (
-                        <AnimatedPath
-                            d={`${realPath} L${realPts[realPts.length - 1].x},${BOTTOM_Y} L${realPts[0].x},${BOTTOM_Y} Z`}
-                            fill="url(#focusWash)"
-                            opacity={entryAnim.interpolate({ inputRange: [0.5, 1], outputRange: [0, 1] })}
-                        />
+                    {/* ── 弹性河岸 ── */}
+                    {bandPath && hasData && (
+                        <G opacity={0.9}>
+                            <Path d={bandPath} fill="url(#bandFill)" />
+                            {upperStrokePath && <Path d={upperStrokePath} stroke={RIVER_COLOR} strokeWidth={0.5} strokeOpacity={0.15} strokeDasharray="3 4" fill="none" />}
+                            {lowerStrokePath && <Path d={lowerStrokePath} stroke={RIVER_COLOR} strokeWidth={0.5} strokeOpacity={0.15} strokeDasharray="3 4" fill="none" />}
+                        </G>
                     )}
 
                     {/* ── 金色主曲线（每天一段，情绪呼吸透明度） ── */}
@@ -560,11 +298,11 @@ const TimeRiver = React.memo(({
                         />
                     ) : null}
 
-                    {/* ── 金色光点（“你在这里”） ── */}
-                    {lastDot && hasData && (
+                    {/* ── 金色光点 ── */}
+                    {activeDot && hasData && !isExploring && (
                         <G>
-                            <Circle cx={lastDot.x} cy={lastDot.y} r={5} fill={RIVER_COLOR} opacity={0.7} />
-                            <Circle cx={lastDot.x} cy={lastDot.y} r={2.5} fill="#FFFFFF" />
+                            <Circle cx={activeDot.x} cy={activeDot.y} r={5} fill={RIVER_COLOR} opacity={0.7} />
+                            <Circle cx={activeDot.x} cy={activeDot.y} r={2.5} fill="#FFFFFF" />
                         </G>
                     )}
 
@@ -575,137 +313,262 @@ const TimeRiver = React.memo(({
                         stroke="#000000" strokeWidth={0.5} opacity={0.03}
                     />
 
-                    {/* ── weekNav 列对齐刻度线 ── */}
+                    {/* ── weekNav 刻度线 ── */}
                     {isWeekNavActive && dateWindow.map((dl, i) => {
-                        const cx = PAD_X + colOffset + i * stepX;
+                        const tx = PAD_X + i * colW;
                         return (
                             <Line
                                 key={`tick-${i}`}
-                                x1={cx} y1={BOTTOM_Y}
-                                x2={cx} y2={BOTTOM_Y + 6}
+                                x1={tx} y1={BOTTOM_Y}
+                                x2={tx} y2={BOTTOM_Y + 6}
                                 stroke="#000000" strokeWidth={0.5} opacity={0.04}
                             />
                         );
                     })}
+                    {isWeekNavActive && (
+                        <Line
+                            x1={PAD_X + 7 * colW} y1={BOTTOM_Y}
+                            x2={PAD_X + 7 * colW} y2={BOTTOM_Y + 6}
+                            stroke="#000000" strokeWidth={0.5} opacity={0.04}
+                        />
+                    )}
 
-                    {/* ── Life Texture markers ── */}
+                    {/* ── 寄生珠 ── */}
                     <G>
-                    {dateWindow.map((dl, i) => {
-                        const tex = textureMap[dl.date];
-                        if (!tex) return null;
-                        const cx = PAD_X + colOffset + i * stepX;
-                        const elements = [];
-                        if (tex.thoughts > 0) {
-                            const dotY = Math.max(BOTTOM_Y - 12, PAD_TOP + 4);
-                            const r = Math.min(4 + tex.thoughts * 0.5, 6);
-                            const d = `M${cx},${dotY-r} L${cx+r*0.6},${dotY} L${cx},${dotY+r} L${cx-r*0.6},${dotY} Z`;
-                            elements.push(<Path key={`t-${dl.date}`} d={d} fill="#5AC8FA" fillOpacity={0.85 + Math.min(tex.thoughts * 0.05, 0.15)} />);
-                        }
-                        if (tex.diaries > 0) {
-                            elements.push(<Circle key={`d-${dl.date}`} cx={cx} cy={BOTTOM_Y + 5} r={3.5} fill="#FF9F0A" fillOpacity={0.85} />);
-                        }
-                        return elements;
-                    })}
+                    {textureHitTargets.map((t) => (
+                        <Circle
+                            key={`pearl-${t.id}`}
+                            cx={t.x} cy={t.y}
+                            r={2}
+                            fill={RIVER_COLOR}
+                            fillOpacity={0.65}
+                        />
+                    ))}
                     </G>
                 </Svg>
 
-                {/* ── 触控层：统一 Pressable — 先检查纹理命中，再fallback到日期选中 ── */}
-                <Pressable
-                    style={[s.touchLayer, { height, top: trendText ? 19 : 0 }]}
-                    onPress={(e) => {
-                        const touchX = e.nativeEvent.locationX;
-                        const touchY = e.nativeEvent.locationY;
-
-                        // ★ 先检查是否命中纹理标记（24×24 热区）
-                        if (onTexturePress) {
-                            for (const t of textureHitTargets) {
-                                if (Math.abs(touchX - t.x) < 14 && Math.abs(touchY - t.y) < 14) {
-                                    onTexturePress(t.date, t.type);
-                                    return;
-                                }
-                            }
-                        }
-
-                        // ★ fallback: 选中日期
-                        const idx = isWeekNavActive
-                            ? Math.floor(touchX / colW)
-                            : Math.round((touchX - PAD_X) / stepX);
-                        const clamped = Math.min(Math.max(idx, 0), dateWindow.length - 1);
-                        handleBarPress(dateWindow[clamped].date);
-                    }}
-                    onLongPress={() => onPress?.()}
-                    delayLongPress={400}
+                {/* ── 触控层 ── */}
+                <View
+                    style={[s.touchLayer, { height, top: 0, left: PAD_X, right: PAD_X }]}
+                    {...explorePanResponder.panHandlers}
                 />
 
-                {/* ── weekNav: 绝对定位日期药丸（与 SVG 共用同一坐标公式） ── */}
-                {isWeekNavActive ? (
-                    <View style={{ height: 32, overflow: 'visible', marginTop: -4 }}>
-                        {dateWindow.map((dl, i) => {
-                            const isSelected = dl.date === selectedDate;
-                            const cx = PAD_X + colOffset + i * stepX;
-                            return (
-                                <Bounceable
-                                    key={dl.date}
-                                    onPress={() => handleBarPress(dl.date)}
-                                    scaleTo={0.88}
-                                    style={{
-                                        position: 'absolute',
-                                        left: cx - colW / 2,
-                                        width: colW,
-                                        top: 0,
-                                        alignItems: 'center',
-                                        overflow: 'visible',
-                                    }}
-                                    contentStyle={{ alignItems: 'center', overflow: 'visible' }}
-                                >
-                                    {/* 日期药丸 */}
-                                    <View style={[
-                                        s.weekDatePill,
-                                        isSelected && s.weekDatePillSelected,
-                                        !isSelected && dl.isToday && s.weekDatePillToday,
-                                    ]}>
-                                        <Text style={[
-                                            s.weekDateTxt,
-                                            isSelected && s.weekDateTxtSelected,
-                                            !isSelected && dl.isToday && s.weekDateTxtToday,
-                                        ]}>{dl.dayOfMonth}</Text>
-                                    </View>
-                                </Bounceable>
-                            );
-                        })}
-                    </View>
-                ) : (
-                    <View style={s.labelsRow}>
-                        {dateWindow.map((dl, i) => {
-                            if (!visibleLabels.has(i)) return <View key={dl.date} style={{ width: stepX }} />;
-                            const dayNum = parseInt(dl.date.split('-')[2], 10);
-                            const monthNum = parseInt(dl.date.split('-')[1], 10);
-                            const labelText = dayNum === 1 ? `${monthNum}月` : String(dayNum);
-                            return (
-                                <Bounceable key={dl.date} onPress={() => handleBarPress(dl.date)} style={[s.labelTouch, { width: stepX }]}>
-                                    <Text style={[s.labelTxt, dl.isToday && s.labelToday]}>{labelText}</Text>
-                                </Bounceable>
-                            );
-                        })}
-                    </View>
-                )}
+                {/* ── 探索覆盖层：竖线 + 光点 + 时间标签 ── */}
+                <Animated.View
+                    pointerEvents="none"
+                    style={[StyleSheet.absoluteFill, {
+                        opacity: exploreOpacityAnim
+                    }]}
+                >
+                    {(() => {
+                        const visualX = exploreX + PAD_X;
+                        const pts = realPtsRef.current;
+                        let clampedX = visualX;
+                        let dotY = null;
 
-                {/* ── 金色光点呼吸灯（Animated.View 覆盖层，useNativeDriver: true） ── */}
-                {lastDot && hasData && (
+                        if (pts && pts.length >= 2) {
+                            clampedX = Math.max(pts[0].x, Math.min(visualX, pts[pts.length - 1].x));
+                            dotY = interpolateYOnCurve(pts, clampedX);
+                        }
+
+                        return (
+                            <>
+                                {/* 竖直高亮线 */}
+                                <View style={{
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: PAD_TOP,
+                                    transform: [{ translateX: clampedX - 0.5 }],
+                                    width: 1,
+                                    height: Math.max(0, BOTTOM_Y - PAD_TOP),
+                                    backgroundColor: RIVER_COLOR,
+                                    opacity: 0.6,
+                                }} />
+
+                                {/* 探索光点 */}
+                                {dotY !== null && (
+                                    <View style={{
+                                        position: 'absolute',
+                                        left: 0,
+                                        top: 0,
+                                        transform: [
+                                            { translateX: clampedX - 6 },
+                                            { translateY: dotY - 6 }
+                                        ],
+                                        width: 12, height: 12,
+                                        borderRadius: 6,
+                                        backgroundColor: RIVER_COLOR,
+                                        opacity: 0.85,
+                                        justifyContent: 'center',
+                                        alignItems: 'center',
+                                        shadowColor: '#F5A623',
+                                        shadowOffset: { width: 0, height: 0 },
+                                        shadowOpacity: 0.8,
+                                        shadowRadius: 6,
+                                    }}>
+                                        <View style={{
+                                            width: 5, height: 5,
+                                            borderRadius: 2.5,
+                                            backgroundColor: '#FFFFFF',
+                                        }} />
+                                    </View>
+                                )}
+
+                                {/* 探索浮动标签 */}
+                                <View style={{
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: -18,
+                                    transform: [{ translateX: Math.max(0, Math.min(visualX - 40, containerWidth - 80)) }],
+                                    backgroundColor: 'rgba(245,166,35,0.12)',
+                                    borderRadius: 8,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                }}>
+                                    <Text style={{
+                                        fontSize: 11,
+                                        fontWeight: '600',
+                                        color: RIVER_COLOR,
+                                        letterSpacing: -0.2,
+                                    }}>
+                                        {(() => {
+                                            let timeStr = '';
+                                            if (xToDateInfo) {
+                                                const info = xToDateInfo(exploreX);
+                                                const mins = Math.max(0, Math.min(1439, Math.round(info.dayProgress * 1440)));
+                                                const h = Math.floor(mins / 60);
+                                                const m = Math.floor(mins % 60);
+                                                timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}  `;
+                                            }
+                                            return `${timeStr}${formatExploreDate(exploreDate)}`;
+                                        })()}
+                                    </Text>
+                                </View>
+                            </>
+                        );
+                    })()}
+                </Animated.View>
+
+                {/* ── 想法悬浮卡片 ── */}
+                {isExploring && explorePearl && (() => {
+                    const pts = realPtsRef.current;
+                    const visualX = exploreX + PAD_X;
+                    let clampedX2 = visualX;
+                    let dotY2 = null;
+                    if (pts && pts.length >= 2) {
+                        clampedX2 = Math.max(pts[0].x, Math.min(visualX, pts[pts.length - 1].x));
+                        dotY2 = interpolateYOnCurve(pts, clampedX2);
+                    }
+                    if (dotY2 === null) return null;
+                    const pearlTime = new Date(explorePearl.created_at);
+                    const pearlH = String(pearlTime.getHours()).padStart(2, '0');
+                    const pearlM = String(pearlTime.getMinutes()).padStart(2, '0');
+                    const CARD_W = 180;
+                    const cardX = Math.max(4, Math.min(clampedX2 - CARD_W / 2, containerWidth - CARD_W - 4));
+                    const cardY = dotY2 - (explorePearl.snippet ? 84 : 58);
+                    return (
+                        <Animated.View
+                            pointerEvents="box-none"
+                            style={[StyleSheet.absoluteFill, { opacity: exploreOpacityAnim }]}
+                        >
+                            <Bounceable
+                                onPress={handlePearlCardPress}
+                                style={{
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: 0,
+                                    transform: [
+                                        { translateX: cardX },
+                                        { translateY: Math.max(0, cardY) },
+                                    ],
+                                    width: CARD_W,
+                                    backgroundColor: 'rgba(255,255,255,0.92)',
+                                    borderRadius: 12,
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 8,
+                                    shadowColor: '#F5A623',
+                                    shadowOffset: { width: 0, height: 2 },
+                                    shadowOpacity: 0.15,
+                                    shadowRadius: 8,
+                                    elevation: 4,
+                                    borderWidth: 0.5,
+                                    borderColor: 'rgba(245,166,35,0.2)',
+                                }}
+                            >
+                                <Text
+                                    numberOfLines={1}
+                                    style={{
+                                        fontSize: 12,
+                                        fontWeight: '600',
+                                        color: '#1A1A1A',
+                                        lineHeight: 16,
+                                        letterSpacing: -0.2,
+                                    }}
+                                >
+                                    {explorePearl.title}
+                                </Text>
+                                {explorePearl.snippet ? (
+                                    <Text
+                                        numberOfLines={2}
+                                        style={{
+                                            fontSize: 11,
+                                            fontWeight: '400',
+                                            color: 'rgba(0,0,0,0.45)',
+                                            lineHeight: 15,
+                                            marginTop: 3,
+                                        }}
+                                    >
+                                        {explorePearl.snippet}
+                                    </Text>
+                                ) : null}
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 4 }}>
+                                    <View style={{
+                                        width: 4, height: 4,
+                                        borderRadius: 2,
+                                        backgroundColor: RIVER_COLOR,
+                                        opacity: 0.6,
+                                    }} />
+                                    <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: '500',
+                                        color: 'rgba(0,0,0,0.35)',
+                                        letterSpacing: -0.1,
+                                    }}>
+                                        {`${pearlH}:${pearlM}`}
+                                        {`  ${explorePearl.source === 'diary' ? '日记' : '想法'}`}
+                                    </Text>
+                                </View>
+                            </Bounceable>
+                        </Animated.View>
+                    );
+                })()}
+
+                {/* ── 金色光点呼吸灯 ── */}
+                {activeDot && hasData && !isExploring && (
                     <Animated.View
                         pointerEvents="none"
                         style={{
                             position: 'absolute',
-                            left: lastDot.x - 10,
-                            top: lastDot.y - 10,
+                            left: 0,
+                            top: 0,
+                            transform: [
+                                { translateX: activeDot.x - 10 },
+                                { translateY: activeDot.y - 10 },
+                                { scale: dotGlowScale }
+                            ],
                             width: 20, height: 20,
                             borderRadius: 10,
                             backgroundColor: 'rgba(255,215,0,0.3)',
                             opacity: dotGlowOpacity,
-                            transform: [{ scale: dotGlowScale }],
                         }}
                     />
                 )}
+
+                {/* ── 闭合定位基准容器 ── */}
+                </View>
 
                 {/* ── Empty state ── */}
                 {!hasData && (
@@ -719,33 +582,6 @@ const TimeRiver = React.memo(({
 });
 
 const s = StyleSheet.create({
-    // ── Row 1: 统计数字行 ──
-    statsRow: {
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        paddingHorizontal: 16,
-        gap: 16,
-        marginBottom: 2,
-    },
-    statItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 3,
-    },
-    statVal: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: '#111111',
-        fontVariant: ['tabular-nums'],
-        letterSpacing: -0.5,
-    },
-    statLabel: {
-        fontSize: 10,
-        fontWeight: '500',
-        color: '#AEAEB2',
-        marginLeft: 1,
-    },
-    // ── Row 2: 趋势 + 缩放 ──
     subHeaderRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -757,23 +593,6 @@ const s = StyleSheet.create({
         fontSize: 10,
         fontWeight: '500',
         color: '#AEAEB2',
-    },
-    labelsRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        paddingHorizontal: 14,
-        marginTop: -14,
-    },
-    labelTouch: { alignItems: 'center' },
-    labelTxt: {
-        fontSize: 8,
-        fontWeight: '500',
-        color: '#AEAEB2',
-        fontVariant: ['tabular-nums'],
-    },
-    labelToday: {
-        color: '#FF3B30',
-        fontWeight: '700',
     },
     emptyOverlay: {
         ...StyleSheet.absoluteFillObject,
@@ -788,61 +607,7 @@ const s = StyleSheet.create({
     },
     touchLayer: {
         position: 'absolute',
-        left: 14,
-        right: 14,
         flexDirection: 'row',
-    },
-    zoomRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 2,
-    },
-    zoomPill: {
-        paddingHorizontal: 6,
-        paddingVertical: 4,
-    },
-    zoomPillActive: {},
-    zoomText: {
-        fontSize: 13,
-        fontWeight: '500',
-        color: '#AEAEB2',
-        letterSpacing: 0.5,
-    },
-    zoomTextActive: {
-        color: '#111111',
-        fontWeight: '800',
-    },
-    // ── weekNav 日期选择器 ──
-    weekDatePill: {
-        width: 28,
-        height: 28,
-        borderRadius: 8, // 圆角方形药丸
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    weekDatePillSelected: {
-        backgroundColor: 'rgba(0,0,0,0.05)',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 3,
-        elevation: 1,
-    },
-    weekDatePillToday: {
-        backgroundColor: 'rgba(0,122,255,0.08)',
-    },
-    weekDateTxt: {
-        fontSize: 13,
-        fontWeight: '500',
-        color: '#8E8E93',
-    },
-    weekDateTxtSelected: {
-        color: '#111111',
-        fontWeight: '700',
-    },
-    weekDateTxtToday: {
-        color: '#007AFF',
-        fontWeight: '600',
     },
 });
 

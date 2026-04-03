@@ -23,6 +23,8 @@ import React, { useRef, useCallback } from 'react';
 import { Animated, Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 const Bounceable = React.memo(React.forwardRef(({
     children,
     onPress,

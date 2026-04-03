@@ -7,7 +7,7 @@ depends: []
 # 命名词典 + 数据模型
 
 > 适用场景：**涉及数据库操作、新增字段/表、变量命名**。AI 必须自动加载此 Skill。
-> 完整表结构见 `src/shared/database/core.js`。
+> 完整表结构见 `src/shared/database/core.js` DDL 统一块。
 
 ## 核心概念 → 代码映射
 
@@ -27,8 +27,8 @@ depends: []
 | 时间河流 | `TimeRiver` | `streamDailyData` | `TimeRiver.js` |
 | 能量弧线 | `EnergyArc` | `streamDailyData` → EMA | `EnergyArc.js` |
 | 意识指针 | `NowPointer` | — (纯 UI) | `TidalFlowSection` |
-| 图谱 | `Graph` | `nodes` + `links` | `GraphOverlay` |
-| @提及 | `mention` | `links` (source→target) | `useMentionPicker` |
+| 图谱 | `Graph` | `links` | `GraphOverlay` |
+| @提及 | `mention` | `links` (link_origin='mention') | `useMentionPicker` |
 
 ## 状态值枚举
 
@@ -40,30 +40,102 @@ depends: []
 | future / active / completed | `status` | `stages` |
 | haze / crystal / star | `phase` | `plans` (goal) |
 | daily / weekly / interval / none | `frequency_type` | `plans` (habit) |
+| mention / manual / plant / whiteboard / upgrade / system / auto_goal_project | `link_origin` | `links` |
 
 ## 灵魂色 opacity 映射（情绪 × 颜色）
 
 | 情绪 | mood 值 | opacity |
-|------|---------|---------|
+|------|---------|---------| 
 | 🔥 超棒 | 4 | 1.00 |
 | 😊 顺畅 | 3 | 0.75 |
 | 😐 一般 | 2 | 0.50 |
 | 😣 吃力 | 1 | 0.25 |
 | 无数据 | NULL | 0.35 |
 
-## 核心表速查
+## 完整表结构速查
 
-| 表 | 用途 | 关键字段 |
-|----|------|---------|
-| `plans` | 目标/阶段/项目/行动 | type, parent_id, color_type, frequency_type |
-| `items` | 物品/实体 | category, status, template |
-| `thoughts` | 想法/堆/册/日记/此刻 | type, pile_id, content |
-| `links` | 多态关联（@提及/种植等） | source_type, source_id, target_type, target_id |
-| `stages` | 目标阶段 | goal_id, status |
-| `habit_logs` | 打卡记录 | plan_id, date, mood |
-| `focus_sessions` | 专注计时 | plan_id, duration, date |
-| `thought_logs` | 想法操作日志 | thought_id, action |
-| `item_logs` | 物品使用日志 | item_id, action |
+> DDL 已统一到 core.js 顶部 `execAsync` 块，每张表的全部列均在此声明。以下为精简速查。
+
+### 实体系统
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------| 
+| `categories` | 分类树 | 12 | parent_id, type, domain, board_id |
+| `items` | 物品/实体 | 29 | category_id, status, type, board_x/y, deleted_at |
+
+### 想法系统
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------|
+| `thoughts` | 想法/堆/册/白板/此刻 | 18 | type, parent_id, board_x/y, board_group_id, deleted_at |
+| `thought_logs` | 想法迭代归档 | 7 | thought_id, title |
+| `moment_meta` | 此刻薄扩展 | 5 | thought_id→thoughts, action_id, mood |
+
+### 关系图谱
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------|
+| `links` | 通用多态关系 | 8 | source/target_id+type, link_origin, UNIQUE(s,t,origin) |
+
+### 规划系统
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------|
+| `plans` | 目标/项目/行动 | 33 | type, parent_id, stage_id, frequency_type, deleted_at |
+| `stages` | 目标阶段 | 10 | plan_id→goal, status, images |
+| `goal_milestones` | 关键行动 | 10 | plan_id→project, type(milestone/beacon) |
+
+### 日志系统
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------|
+| `habit_logs` | 打卡记录 | 7 | plan_id, date, value, mood, UNIQUE(plan_id,date) |
+| `plan_logs` | 计划日志 | 7 | plan_id, log_type(manual/system) |
+| `item_logs` | 实体日志 | 12 | item_id, action_type, habit_id |
+| `focus_sessions` | 专注计时 | 8 | plan_id, duration, mode |
+
+### 关联表 + 白板 + 配置
+
+| 表 | 用途 | 列数 | 关键字段 |
+|----|------|:----:|---------|
+| `habit_items` | 行动↔实体关联 | 5 | habit_id, item_id, unit, UNIQUE |
+| `board_groups` | 白板分组框 | 10 | board_id, category_id, stage_id |
+| `board_notes` | 白板便签 | 7 | board_id, color |
+| `color_labels` | 自定义颜色标签 | 5 | key, color, label |
+| `tag_weights` | 标签能量权重 | 4 | tag_key, weight |
+| `field_templates` | 字段模板（种子） | 4 | — |
+| `detail_templates` | 详情模板（种子） | 5 | — |
+
+### DEPRECATED
+
+| 表 | 状态 | 说明 |
+|----|------|------|
+| `diaries` | 已迁移 | → thoughts，DDL 保留仅为兼容旧版迁移 |
+| `diary_mentions` | 已被替代 | → links，DDL 保留因部分查询尚未清理 |
+| ~~`nodes`~~ | **已删除** | DDL 已移除，零业务写入 |
+| ~~`plan_resources`~~ | **已删除** | DDL 已移除，零业务写入 |
+
+## 🔴 两套关系系统：links vs habit_items
+
+> **这是有意的设计决策，不是技术债。**
+
+### 为什么不统一？
+
+`habit_items` 独立于 `links` 表，原因是：
+
+1. **强类型 `unit` 字段**：行动关联实体时需要设置量化单位（如「跑步 → 跑鞋, unit=公里」）。links 表的 `label` 字段语义不同（label 是连线标注文字）。
+2. **UNIQUE(habit_id, item_id) 约束**：habit_items 保证一个行动对一个实体只有一条关联。links 的 UNIQUE 是三元组 `(source_id, target_id, link_origin)`，语义更宽。
+3. **JOIN 性能**：`getHabitLinkedItems` 需要 `SELECT i.*, hi.unit` — 用专用 JOIN table 比从 links 取再 parse JSON 更高效。
+
+### 职责边界
+
+| 关系类型 | 走哪张表 | 原因 |
+|---------|---------|------|
+| @提及 | `links` (mention) | 纯链接，无附加属性 |
+| 种植想法 | `links` (plant) | 纯链接 |
+| 白板连线 | `links` (whiteboard) | 纯链接 |
+| 手工关联 | `links` (manual) | 纯链接 |
+| 行动↔实体 | `habit_items` | **需要 unit 字段** |
 
 ## 新增表 vs 扩展表决策
 
@@ -82,6 +154,7 @@ plans ──┬── habit_logs
         ├── focus_sessions
         ├── habit_items
         ├── goal_milestones
+        ├── stages
         └── links
 
 thoughts ──┬── thought_logs
@@ -89,22 +162,28 @@ thoughts ──┬── thought_logs
             └── links
 
 items ──┬── item_logs
+        ├── habit_items
+        ├── diary_mentions (DEPRECATED)
         └── links
 ```
 
-> 新增子表时，**必须同步更新**对应的 `deleteXxx` 函数。
+> **🔴 警告**：具体的删除规则、回收站流转（软删）以及彻底级联清除契约，所有细节强约束均已迁移至 [sys-data-lifecycle](../sys-data-lifecycle/SKILL.md) 规则下。
 
 ## ⛔ 禁止
 
 - ❌ 自创变量名（查上表对齐已有命名）
-- ❌ 猜表结构（查 `core.js` 或 `data_model.md`）
+- ❌ 猜表结构（查 `core.js` DDL 统一块）
 - ❌ 新增表不加 backup 和 delete 级联
 - ❌ `frequency_type` 使用不在枚举中的值
 - ❌ 同一概念用多个不同字符串（如 `none` 和 `one_time` — 统一用 `none`）
+- ❌ 在 `links.target_type` 中编码关系语义（如 `item_manual`）
+- ❌ 行动↔实体关联走 links 表（应走 `habit_items`）
 
 ## 核查清单
 
 - [ ] 🔴 变量名对齐核心概念表？
 - [ ] 🔴 新增表有 backup + delete 级联？
+- [ ] 🔴 link_origin 值在枚举内？
 - [ ] 🟡 `frequency_type` 值在枚举内？
-- [ ] 🟡 没有自创变量名？
+- [ ] 🟡 行动↔实体关联走 habit_items 而非 links？
+

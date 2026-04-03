@@ -31,7 +31,6 @@ export default function NotesList({ combinedNotes, onEditNote }) {
                 <Bounceable
                     key={noteItem.id}
                     style={{
-                        flexDirection: "row",
                         padding: 12,
                         backgroundColor: "#FFF",
                         borderRadius: 12,
@@ -46,53 +45,46 @@ export default function NotesList({ combinedNotes, onEditNote }) {
                     }}
                     onPress={() => onEditNote(noteItem)}
                 >
-                    {/* Icon Column */}
-                    <View style={{ marginRight: 10, marginTop: 2 }}>
-                        <Ionicons
-                            name={noteItem.source === "auto" ? "time-outline" : "document-text-outline"}
-                            size={18}
-                            color={noteItem.source === "auto" ? COLORS.secondaryText : COLORS.accent}
-                        />
-                    </View>
-
-                    {/* Content Column */}
-                    <View style={{ flex: 1 }}>
-                        {/* Header Row: Title / Date */}
-                        <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                                <Text
-                                    style={{ fontSize: 15, fontWeight: "600", color: COLORS.primaryText, marginRight: 6 }}
-                                    numberOfLines={1}
-                                >
-                                    {noteItem.title || "实体小记"}
-                                </Text>
-                                {noteItem.source === "auto" && (
-                                    <View style={{ backgroundColor: "#F0F0F0", paddingHorizontal: 4, borderRadius: 3 }}>
-                                        <Text style={{ fontSize: 10, color: "#999" }}>自动</Text>
-                                    </View>
-                                )}
+                    <View style={{ flexDirection: "row" }}>
+                        {/* Content Column */}
+                        <View style={{ flex: 1 }}>
+                            {/* Header Row: Title / Date */}
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                                    <Text
+                                        style={{ fontSize: 15, fontWeight: "600", color: COLORS.primaryText, marginRight: 6 }}
+                                        numberOfLines={1}
+                                    >
+                                        {noteItem.title || "实体小记"}
+                                    </Text>
+                                    {noteItem.source === "auto" && (
+                                        <View style={{ backgroundColor: "#F0F0F0", paddingHorizontal: 4, borderRadius: 3 }}>
+                                            <Text style={{ fontSize: 10, color: "#999" }}>自动</Text>
+                                        </View>
+                                    )}
+                                </View>
+                                <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>{noteItem.date}</Text>
                             </View>
-                            <Text style={{ fontSize: 12, color: COLORS.secondaryText }}>{noteItem.date}</Text>
+
+                            {/* Content */}
+                            <Text style={{ fontSize: 14, color: "#666", lineHeight: 20 }} numberOfLines={3}>
+                                {noteItem.content}
+                            </Text>
+
+                            {/* Images */}
+                            {noteItem.images && Array.isArray(noteItem.images) && noteItem.images.length > 0 && (
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                                    {noteItem.images.map((img, idx) => (
+                                        <Image
+                                            key={idx}
+                                            source={img}
+                                            style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: "#FAFAFA" }}
+                                            contentFit="cover"
+                                        />
+                                    ))}
+                                </ScrollView>
+                            )}
                         </View>
-
-                        {/* Content */}
-                        <Text style={{ fontSize: 14, color: "#666", lineHeight: 20 }} numberOfLines={3}>
-                            {noteItem.content}
-                        </Text>
-
-                        {/* Images */}
-                        {noteItem.images && Array.isArray(noteItem.images) && noteItem.images.length > 0 && (
-                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-                                {noteItem.images.map((img, idx) => (
-                                    <Image
-                                        key={idx}
-                                        source={img}
-                                        style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: "#FAFAFA" }}
-                                        contentFit="cover"
-                                    />
-                                ))}
-                            </ScrollView>
-                        )}
                     </View>
                 </Bounceable>
             ))}

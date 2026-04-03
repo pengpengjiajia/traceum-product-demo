@@ -73,7 +73,12 @@ const GraphOverlay = ({
         if (isFullRange) return initialGraphData;
 
         // 过滤节点：保留 created_at 在范围内的 + 没有 created_at 的（兼容旧数据）
+        // 新增跨越时间维度的实体生命周期支持：当时间轴游标 rangeEnd 超过了实体的 ended_at (告别/迭代瞬间)，旧实体优雅谢幕。
         const filteredNodes = initialGraphData.nodes.filter(n => {
+            // 如果节点已告别/迭代，且当前浏览的时间窗口末行 *严格大于* 它的消亡时刻，说明它在当前的"历史截图"中不该存在了。
+            if (n.ended_at && rangeEnd > n.ended_at) {
+                return false;
+            }
             if (!n.created_at) return true; // 无时间戳 → 始终显示
             return n.created_at >= rangeStart && n.created_at <= rangeEnd;
         });

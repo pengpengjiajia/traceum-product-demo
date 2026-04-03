@@ -5,7 +5,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     scroll: {
-        paddingHorizontal: 20,
+        paddingHorizontal: 24, // ★ 全局神圣 24px 基准线
         paddingTop: 8,
         paddingBottom: 40,
     },
@@ -68,7 +68,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 14,
-        paddingHorizontal: 14,
+        paddingLeft: 0,  // 左对齐 24px 神圣基准线
+        paddingRight: 14,
         overflow: 'visible',
     },
 
@@ -76,13 +77,13 @@ const styles = StyleSheet.create({
     actionDivider: {
         height: StyleSheet.hairlineWidth,
         backgroundColor: 'rgba(0,0,0,0.06)',
-        marginLeft: 58,  // 对齐灵魂色竖条左侧
-        marginRight: 14,
+        marginLeft: 52,  // 对齐 timeCol 宽度
+        marginRight: 0,
     },
     timeCol: {
-        width: 44,
+        width: 52,
         alignItems: 'flex-end',
-        paddingRight: 8,
+        paddingRight: 12,
     },
     timeText: {
         fontSize: 11,
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
         fontWeight: '400',
         color: '#C7C7CC',
         fontVariant: ['tabular-nums'],
-        marginTop: 2,
+        marginTop: 6, // 拉开与主时间的微距
     },
     timeDot: {
         fontSize: 18,
@@ -104,11 +105,11 @@ const styles = StyleSheet.create({
         lineHeight: 20,
     },
 
-    // 彩色竖条 (灵魂色线索，3px)
+    // 彩色竖条 (灵魂色线索，2px)
     bar: {
-        width: 3,
+        width: 2,
         alignSelf: 'stretch',
-        borderRadius: 2,
+        borderRadius: 9999,
         marginRight: 10,
         marginVertical: 4,
         overflow: 'visible',
@@ -128,8 +129,7 @@ const styles = StyleSheet.create({
         letterSpacing: -0.3,
     },
     actionTitleDone: {
-        textDecorationLine: 'line-through',
-        color: '#AEAEB2',
+        opacity: 0.4,
     },
 
     // 标签 pill — 改为细线边框风格
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
     stageIconMr3: { marginRight: 3 },
 
     // Linked Thoughts section inline
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 8 },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0, marginBottom: 8 },
     sectionLabel: { fontSize: 13, fontWeight: '700', color: '#1C1C1E', letterSpacing: 0.3 },
     ltIconMr5: { marginRight: 5 },
     ltGroupPadY: { paddingVertical: 8 },
@@ -528,44 +528,55 @@ export const tidalStyles = StyleSheet.create({
         position: 'absolute',
         left: 0,
         right: 0,
-        flexDirection: 'row-reverse',
+        flexDirection: 'row',   // 圆点在左，线居中，药丸在右
         alignItems: 'center',
-        paddingLeft: 8,
+        // 圆点对齐铁律： timeCol(52) + axisCol中心(10) - dotRadius(7) = 55px
+        paddingLeft: 55,
         height: 36,
-        marginTop: -6,
+        marginTop: -18,
         zIndex: 10,
         overflow: 'visible',
     },
     nowOverlayLine: {
         flex: 1,
-        height: 2,
-        backgroundColor: 'rgba(240, 184, 64, 0.55)',
-        marginLeft: 6,
-        // ★ 聚光灯光晕 — shadowColor = backgroundColor（铁律）
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: 'rgba(240, 184, 64, 0.4)', // 灵魂色金黄，克制透明度
+        marginLeft: -4, // 稍微嵌入圆点
+        // 聚光灯光晕 — shadowColor = backgroundColor（铁律）
         shadowColor: '#F0B840',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.5,
-        shadowRadius: 10,
-        elevation: 4,
+        shadowOpacity: 0.6,
+        shadowRadius: 4,
+        elevation: 2,
     },
-    nowPill: {
+    nowPillWrapper: {
         flexDirection: 'row',
         alignItems: 'center',
-        // 毛玻璃效果: 半透明白底 + 金色边框
-        backgroundColor: 'rgba(255, 252, 240, 0.85)',
+        borderRadius: 14,
+        overflow: 'hidden',
+        // 内发光 Rim Light: 顶部白边，底部暗边
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: 'rgba(255, 255, 255, 0.6)',
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(0, 0, 0, 0.05)',
+        borderLeftWidth: StyleSheet.hairlineWidth,
+        borderLeftColor: 'rgba(255, 255, 255, 0.2)',
+        borderRightWidth: StyleSheet.hairlineWidth,
+        borderRightColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    nowPillInner: {
+        flexDirection: 'row',
+        alignItems: 'center',
         paddingHorizontal: 12,
         paddingVertical: 6,
-        borderRadius: 14, // 对应 PILL_H / 2，假设高度约 28
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(240, 184, 64, 0.4)',
-        borderCurve: 'continuous',
-        // 阴影已移至外部 3 层结构
+        backgroundColor: 'rgba(255,255,255,0.15)', // 洗底
     },
     nowPillTime: {
         fontSize: 12,
         fontWeight: '700',
         color: '#D4960A',
         fontVariant: ['tabular-nums'],
+        letterSpacing: 0.3,
     },
     nowPillDiaryText: {
         fontSize: 11,
@@ -577,27 +588,28 @@ export const tidalStyles = StyleSheet.create({
         fontSize: 11,
         fontWeight: '500',
         color: '#D4960A',
-        opacity: 0.6,
+        opacity: 0.7,
         fontStyle: 'italic',
         marginLeft: 6,
     },
-    // 发光的时间轴断点 — Spotlight Glow (灿烂金)
+    // 发光的时间轴断点 — Breathing Dot (6px 实心 + 14px 呼吸光晕)
     nowDotGlowOuter: {
-        width: 16,
-        height: 16,
+        width: 14,
+        height: 14,
+        borderRadius: 7,
+        backgroundColor: 'rgba(240, 184, 64, 0.3)', // 光晕
         alignItems: 'center',
         justifyContent: 'center',
-        overflow: 'visible',
     },
     nowDotGlowInner: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
+        width: 6,
+        height: 6,
+        borderRadius: 3,
         backgroundColor: '#F0B840',
-        shadowColor: '#FFD060',
+        shadowColor: '#F0B840',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.6,
-        shadowRadius: 8,
+        shadowOpacity: 0.8,
+        shadowRadius: 6,
     },
 });
 

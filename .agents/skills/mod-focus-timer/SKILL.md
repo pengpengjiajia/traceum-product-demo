@@ -149,7 +149,7 @@ saveFocusSession(actionId, durationSec, targetSec, mode, note, date?)
 
 | 文件 | 职责 |
 |------|------|
-| `Schedule/components/FocusTimer.js` | 计时器主体（~646 行） |
+| `Schedule/components/FocusTimer.js` | 计时器主体（~655 行） |
 | `Schedule/components/FocusTimer.styles.js` | 样式表 |
 | `Schedule/components/FocusWheelPicker.js` | 滚轮时间选择器 |
 | `Schedule/components/RetroactiveForm.js` | 补录时间表单 |

@@ -16,31 +16,37 @@ import {
     View, Text, StyleSheet,
     Alert, StatusBar, ScrollView, Animated, ActivityIndicator,
 } from 'react-native';
-import Svg, { Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import useWhiteboardRadialMenu from '../hooks/useWhiteboardRadialMenu';
-import { GridLines, LinkEndpoint, RadialMenu } from './WhiteboardSubComponents';
+import { GridLines, LinkEndpoint, RadialMenu, LinkCurve, TempLinkCurve } from './WhiteboardSubComponents';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import {
     getBoardChildren, updateBoardPosition, insertThought,
-    getBoardLinks, createLink, deleteLink,
+    getBoardLinks, createWhiteboardLink, deleteLink,
     getBoardGroups, createBoardGroup, deleteBoardGroup, assignCardsToGroup,
     unassignCardFromGroup,
     getBoardNotes, updateBoardNote, deleteBoardNote,
     updateBoardGroupPosition, updateBoardGroupSize,
     ensureBoardPositions,
     updateThought, syncMentionLinks, deleteThought,
-    getCategoryBoardItems, getUncategorizedBoardItems, updateItemBoardPosition, ensureItemBoardPositions, ensureUncategorizedItemPositions, deleteItem,
-    ensureSubcategoryGroups, moveItemToCategory,
+    getCategoryBoardItems, getUncategorizedBoardItems, updateItemBoardPosition, ensureItemBoardPositions, ensureUncategorizedItemPositions, removeItemFromBoard,
+    ensureSubcategoryGroups,
     getCategoryIdByBoardId,
     getBoardPlans, updatePlanBoardPosition, removePlanFromBoard,
     getGoalIdByBoardId, getGoalBoardGoal, getGoalBoardProjects, getGoalBoardHabits,
     ensureGoalBoardLayout, ensureStageGroups, getGoalBoardAutoLinks,
     updatePlanDetails,
+    getLatestItemNotes,
+    updateBoardGroupTitle,
 } from '@shared/database';
+import {
+    ensurePanoramaBoardLayout, ensurePanoramaGoalLinks,
+    getPanoramaAllGoals, getPanoramaProjectActions,
+    getPanoramaBoardLinks,
+} from '@shared/database/goalBoardQueries';
 import useWhiteboardLinks from '../hooks/useWhiteboardLinks';
 import WhiteboardCard, { CARD_W } from '../components/WhiteboardCard';
 import EntityWhiteboardCard from '../components/EntityWhiteboardCard';
@@ -50,6 +56,7 @@ import ImportCardModal from '../components/ImportCardModal';
 import StickyNote from '../components/StickyNote';
 import Bounceable from '@shared/components/ui/Bounceable';
 import EditModeButton from '@shared/components/ui/EditModeButton';
+import { getSoulAttribute } from '@shared/theme/constants';
 
 const CANVAS_SIZE = 3000;
 const CARD_H = 90;
@@ -57,11 +64,12 @@ const CARD_H = 90;
 // ═══════════════════════════════════════════
 // Board type detection
 // ═══════════════════════════════════════════
-function useBoardType(board, paramCategoryId, paramGoalId) {
+function useBoardType(board, paramCategoryId, paramGoalId, paramBoardType) {
     // 如果有明确 params，类型立刻确定；否则需要异步检测
-    const needsDetection = !paramGoalId && !paramCategoryId && !!board?.id;
+    const needsDetection = !paramBoardType && !paramGoalId && !paramCategoryId && !!board?.id;
 
     const [boardType, setBoardType] = useState(() => {
+        if (paramBoardType === 'panorama') return 'panorama';
         if (paramGoalId) return 'goal';
         if (paramCategoryId) return 'warehouse';
         return 'thought';
@@ -115,13 +123,16 @@ export default function WhiteboardScreen({ navigation, route }) {
     const board = route.params?.board;
     const paramCategoryId = route.params?.categoryId;
     const paramGoalId = route.params?.goalId;
+    const paramBoardType = route.params?.boardType;
 
-    const { boardType, categoryId, goalId, boardTypeReady } = useBoardType(board, paramCategoryId, paramGoalId);
+    const { boardType, categoryId, goalId, boardTypeReady } = useBoardType(board, paramCategoryId, paramGoalId, paramBoardType);
 
     // ═══ State ═══
     const [cards, setCards] = useState([]);          // thought cards
     const [entityCards, setEntityCards] = useState([]); // entity cards (warehouse)
+    const [entityNotesMap, setEntityNotesMap] = useState({}); // { [itemId]: { content, created_at } }
     const [planCards, setPlanCards] = useState([]);   // plan cards (goal: projects+habits; thought: imported)
+    const [panoramaActionsMap, setPanoramaActionsMap] = useState({}); // { [projectId]: action[] } — panorama mode only
     const [links, setLinks] = useState([]);
     const [groups, setGroups] = useState([]);
     const [notes, setNotes] = useState([]);
@@ -145,7 +156,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     // Data Loading (per board type)
     // ═══════════════════════════════════════
     const loadCards = useCallback(async () => {
-        if (!board?.id || boardType === 'goal') return; // goal board doesn't use thought cards
+        if (!board?.id || boardType === 'goal' || boardType === 'panorama') return; // goal/panorama board doesn't use thought cards
         const data = await getBoardChildren(board.id);
         setCards(data);
         const existing = cardPosMap.current;
@@ -154,7 +165,11 @@ export default function WhiteboardScreen({ navigation, route }) {
 
     const loadLinks = useCallback(async () => {
         if (!board?.id) return;
-        if (boardType === 'goal' && goalId) {
+        if (boardType === 'panorama') {
+            // Panorama: use dedicated query (not board_parent_id based)
+            const allLinks = await getPanoramaBoardLinks();
+            setLinks(allLinks);
+        } else if (boardType === 'goal' && goalId) {
             // Goal board: auto-generate project→habit links + manual links
             const [autoLinks, manualLinks] = await Promise.all([
                 getGoalBoardAutoLinks(goalId),
@@ -183,15 +198,46 @@ export default function WhiteboardScreen({ navigation, route }) {
             : await getCategoryBoardItems(categoryId);
         setEntityCards(items);
         items.forEach(it => {
-            if (it.board_x != null && it.board_y != null) {
+            // ★ 防御：(0,0) 是历史脏数据（旧版 bug 写入），跳过视为无效
+            if (it.board_x != null && it.board_y != null && (it.board_x !== 0 || it.board_y !== 0)) {
                 cardPosMap.current[`entity_${it.id}`] = { x: it.board_x, y: it.board_y };
             }
         });
+        // 批量获取每个实体的最新小记预览
+        const ids = items.map(it => String(it.id));
+        const notesMap = await getLatestItemNotes(ids);
+        setEntityNotesMap(notesMap);
     }, [categoryId, boardType]);
 
     const loadPlanCards = useCallback(async () => {
         if (!board?.id) return;
-        if (boardType === 'goal' && goalId) {
+        if (boardType === 'panorama') {
+            // Panorama: load ALL goals + ALL projects (no habits as independent cards)
+            const goals = await getPanoramaAllGoals();
+            const allPlans = [];
+            for (const goal of goals) {
+                goal.type = 'goal';
+                if (goal.board_x == null) goal.board_x = 900;
+                if (goal.board_y == null) goal.board_y = 900;
+                allPlans.push(goal);
+                const projects = await getGoalBoardProjects(goal.id);
+                allPlans.push(...projects);
+            }
+            setPlanCards(allPlans);
+            allPlans.forEach(p => {
+                if (p.board_x != null && p.board_y != null) {
+                    cardPosMap.current[`plan_${p.id}`] = { x: p.board_x, y: p.board_y };
+                }
+            });
+            // 批量加载每个 project 的 actions
+            const actMap = {};
+            for (const p of allPlans) {
+                if (p.type === 'project') {
+                    actMap[p.id] = await getPanoramaProjectActions(p.id);
+                }
+            }
+            setPanoramaActionsMap(actMap);
+        } else if (boardType === 'goal' && goalId) {
             // Goal board: load goal itself + projects + habits
             const [goalData, projects, habits] = await Promise.all([
                 getGoalBoardGoal(goalId),
@@ -303,6 +349,9 @@ export default function WhiteboardScreen({ navigation, route }) {
             } else if (boardType === 'goal' && goalId) {
                 await ensureStageGroups(board.id, goalId);
                 await ensureGoalBoardLayout(goalId);
+            } else if (boardType === 'panorama') {
+                await ensurePanoramaBoardLayout(board.id);
+                await ensurePanoramaGoalLinks(board.id);
             }
 
             if (cancelled) return;
@@ -373,6 +422,9 @@ export default function WhiteboardScreen({ navigation, route }) {
             if (boardType === 'goal' && goalId && board?.id) {
                 await ensureStageGroups(board.id, goalId);
                 await ensureGoalBoardLayout(goalId);
+            } else if (boardType === 'panorama' && board?.id) {
+                await ensurePanoramaBoardLayout(board.id);
+                await ensurePanoramaGoalLinks(board.id);
             }
             await loadAllRef.current();
             const allPos = Object.values(cardPosMap.current);
@@ -413,11 +465,13 @@ export default function WhiteboardScreen({ navigation, route }) {
             }
         }
         setCards(prev => prev.map(c => c.id === id ? { ...c, board_x: x, board_y: y } : c));
+        // 拖拽结束后强制刷新连线（leading-edge 节流可能丢弃最后几帧）
+        setLinksVersion(v => v + 1);
     }, [cards, groups]);
 
     const handleDragMove = useCallback((id, x, y) => {
         cardPosMap.current[id] = { x, y };
-        setLinksVersion(v => v + 1);
+        // 拖拽期间不更新连线（连线在 handleDragEnd 时一次性吸附）
     }, []);
 
     const handleCardPress = useCallback((item) => {
@@ -444,23 +498,9 @@ export default function WhiteboardScreen({ navigation, route }) {
         const realId = String(cardId).replace('entity_', '');
         await updateItemBoardPosition(realId, x, y);
         cardPosMap.current[cardId] = { x, y };
-        // Cross-group drag detection
-        const cx = x + 75, cy = y + 60;
-        const entity = entityCards.find(ec => String(ec.id) === realId);
-        for (const group of groups) {
-            if (!group.category_id) continue;
-            const inside = cx >= group.x && cx <= group.x + group.width && cy >= group.y && cy <= group.y + group.height;
-            if (inside && entity && String(entity.category_id) !== String(group.category_id)) {
-                await moveItemToCategory(realId, group.category_id);
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                setEntityCards(prev => prev.map(c =>
-                    c.id === realId ? { ...c, board_x: x, board_y: y, category_id: group.category_id } : c
-                ));
-                return;
-            }
-        }
         setEntityCards(prev => prev.map(c => c.id === realId ? { ...c, board_x: x, board_y: y } : c));
-    }, [entityCards, groups]);
+        setLinksVersion(v => v + 1);
+    }, []);
 
     const handleEntityDragMove = useCallback((cardId, x, y) => {
         cardPosMap.current[cardId] = { x, y };
@@ -472,11 +512,12 @@ export default function WhiteboardScreen({ navigation, route }) {
         await updatePlanBoardPosition(realId, x, y);
         cardPosMap.current[cardId] = { x, y };
         setPlanCards(prev => prev.map(c => c.id === realId ? { ...c, board_x: x, board_y: y } : c));
+        setLinksVersion(v => v + 1);
     }, []);
 
     const handlePlanDragMove = useCallback((cardId, x, y) => {
         cardPosMap.current[cardId] = { x, y };
-        setLinksVersion(v => v + 1);
+        // 拖拽期间不更新连线（连线在 handlePlanDragEnd 时一次性吸附）
     }, []);
 
     // 短按：打开想法模板（BioDetail 编辑器）
@@ -540,6 +581,7 @@ export default function WhiteboardScreen({ navigation, route }) {
         const tl = tempLineRef.current;
         if (!tl) return;
         const fromId = String(tl.fromCardId);
+        const fromSide = tl.fromSide;
         let targetId = null;
         for (const cid of Object.keys(cardPosMap.current)) {
             if (cid === fromId) continue;
@@ -555,12 +597,14 @@ export default function WhiteboardScreen({ navigation, route }) {
                 if (id.startsWith('plan_')) return 'plan';
                 return 'thought';
             };
-            await createLink(fromId, getType(fromId), targetId, getType(targetId));
+            // 源端口 = 拖拽起始端口，目标端口 = O(1) 方向判定
+            const { tp } = bestPorts(fromId, targetId, cardPosMap, cardHeightMap);
+            await createWhiteboardLink(fromId, getType(fromId), targetId, getType(targetId), fromSide, tp);
             await loadLinks();
         }
         tempLineRef.current = null;
         setTempLine(null);
-    }, [loadLinks]);
+    }, [loadLinks, bestPorts]);
 
     // ═══════════════════════════════════════
     // Groups
@@ -596,6 +640,11 @@ export default function WhiteboardScreen({ navigation, route }) {
         await loadAll();
     }, [loadAll]);
 
+    const handleGroupRename = useCallback(async (groupId, newTitle) => {
+        await updateBoardGroupTitle(groupId, newTitle);
+        await loadGroups();
+    }, [loadGroups]);
+
     const handleDeleteSelected = useCallback(() => {
         if (selectedCards.size === 0) return;
         Alert.alert(`删除 ${selectedCards.size} 张卡片`, '此操作不可恢复，确定删除？', [
@@ -603,7 +652,11 @@ export default function WhiteboardScreen({ navigation, route }) {
             {
                 text: '删除', style: 'destructive', onPress: async () => {
                     const deleteOps = Array.from(selectedCards).map(cardId => {
-                        if (String(cardId).startsWith('entity_')) return deleteItem(cardId.replace('entity_', ''));
+                        if (String(cardId).startsWith('entity_')) {
+                            // ★ 白板是投影层 — 从白板移除实体只清空坐标，不删除 items 表记录
+                            //   分类列表中的实体仍然存在，可以重新导入白板
+                            return removeItemFromBoard(cardId.replace('entity_', ''));
+                        }
                         if (String(cardId).startsWith('plan_')) return removePlanFromBoard(cardId.replace('plan_', ''));
                         return deleteThought(cardId);
                     });
@@ -724,7 +777,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                 return { ...pc, board_x: nx, board_y: ny };
             }));
         }
-        setLinksVersion(v => v + 1);
+        // 拖拽期间不更新连线（连线在 handleGroupDragEnd 时一次性吸附）
     }, [cards, entityCards, planCards, groups, boardType]);
 
 
@@ -735,6 +788,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     const {
         computedLinks, handleCardHeight,
         handleLinkReconnect, handleLinkDelete, handleEditLabel, getLinkType,
+        bestPorts,
     } = useWhiteboardLinks({
         links, linksVersion, cardPosMap, cardHeightMap,
         loadLinks, setLinksVersion,
@@ -768,8 +822,8 @@ export default function WhiteboardScreen({ navigation, route }) {
     // ═══════════════════════════════════════
     // Board Type Label
     // ═══════════════════════════════════════
-    const boardLabel = boardType === 'goal' ? '规划空间' : boardType === 'warehouse' ? '仓库白板' : '白板';
-    const boardIcon = boardType === 'goal' ? 'map-outline' : boardType === 'warehouse' ? 'grid-outline' : 'easel-outline';
+    const boardLabel = boardType === 'panorama' ? '规划空间' : boardType === 'goal' ? '规划空间' : boardType === 'warehouse' ? '仓库白板' : '白板';
+    const boardIcon = boardType === 'panorama' ? 'map-outline' : boardType === 'goal' ? 'map-outline' : boardType === 'warehouse' ? 'grid-outline' : 'easel-outline';
 
     // Footer stats
     const totalCards = cards.length + entityCards.length + planCards.length;
@@ -789,7 +843,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                 </Bounceable>
                 <View style={[styles.pill]}>
                     <Ionicons name={boardIcon} size={14} color="#6366F1" style={{ marginRight: 4 }} />
-                    <Text style={[styles.pillTxt, { color: ac.text1 }]} numberOfLines={1}>{board?.title || boardLabel}</Text>
+                    <Text style={[styles.pillTxt, { color: ac.text1 }]} numberOfLines={1}>{boardType === 'goal' ? boardLabel : (board?.title || boardLabel)}</Text>
                 </View>
                 <View style={styles.toolbarActions}>
                     <EditModeButton isActive={editMode} onToggle={toggleEditMode} accentColor="#6366F1" inactiveColor={ac.text1} />
@@ -835,27 +889,23 @@ export default function WhiteboardScreen({ navigation, route }) {
                 <View {...canvasPan.panHandlers} style={styles.canvas}>
                     <GridLines />
 
-                    {/* SVG link layer */}
-                    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-                        {computedLinks.map(cl => (
-                            <React.Fragment key={`${cl.source_id}-${cl.target_id}`}>
-                                <Path d={cl.curve.d} stroke="rgba(99,102,241,0.35)" strokeWidth={1.5} fill="none" />
-                                <Polygon points={cl.arrow} fill="rgba(99,102,241,0.4)" />
-                                {cl.label ? (
-                                    <SvgText x={cl.midX} y={cl.midY - 6} textAnchor="middle" fontSize={11} fontWeight="600" fill="#6366F1">{cl.label}</SvgText>
-                                ) : null}
-                            </React.Fragment>
-                        ))}
-                        {tempLine && (() => {
-                            const tc = makeCurvePath(tempLine.fromX, tempLine.fromY, tempLine.toX, tempLine.toY);
-                            return (
-                                <>
-                                    <Path d={tc.d} stroke="#6366F1" strokeWidth={1.5} strokeDasharray="6,4" fill="none" />
-                                    <Polygon points={arrowHead(tempLine.fromX, tempLine.fromY, tempLine.toX, tempLine.toY, tc.cx2, tc.cy2)} fill="#6366F1" />
-                                </>
-                            );
-                        })()}
-                    </Svg>
+                    {/* 连线层：每条连线一个独立小 SVG，React.memo 防重渲染 */}
+                    {computedLinks.map(cl => {
+                        const srcCard = planCards.find(p => `plan_${p.id}` === cl.source_id);
+                        const lineColor = srcCard ? (getSoulAttribute(srcCard.color_type)?.color || '#8E9AAF') : '#8E9AAF';
+                        return (
+                            <LinkCurve
+                                key={`lc-${cl.source_id}-${cl.target_id}`}
+                                cl={{ ...cl, lineColor }}
+                            />
+                        );
+                    })}
+                    {tempLine && (
+                        <TempLinkCurve
+                            fromX={tempLine.fromX} fromY={tempLine.fromY}
+                            toX={tempLine.toX} toY={tempLine.toY}
+                        />
+                    )}
 
                     {/* Link endpoints (edit mode) */}
                     {editMode && computedLinks.map(cl => (
@@ -863,7 +913,9 @@ export default function WhiteboardScreen({ navigation, route }) {
                             <Bounceable
                                 onPress={() => handleEditLabel(cl)}
                                 style={{
-                                    position: 'absolute', left: cl.midX - 16, top: cl.midY - 16,
+                                    position: 'absolute',
+                                    left: (cl.pts.x1 + cl.pts.x2) / 2 - 16,
+                                    top: (cl.pts.y1 + cl.pts.y2) / 2 - 16,
                                     width: 32, height: 32, borderRadius: 16,
                                     backgroundColor: 'rgba(99,102,241,0.08)',
                                     alignItems: 'center', justifyContent: 'center', zIndex: 999,
@@ -883,7 +935,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                     ))}
 
                     {/* ── Thought Cards (thought + warehouse boards) ── */}
-                    {boardType !== 'goal' && cards.map(card => (
+                    {boardType !== 'goal' && boardType !== 'panorama' && cards.map(card => (
                         <WhiteboardCard
                             key={card.id} item={card}
                             initialX={card.board_x ?? 1000} initialY={card.board_y ?? 1000}
@@ -905,7 +957,8 @@ export default function WhiteboardScreen({ navigation, route }) {
                     {groups.map(g => (
                         <BoardGroupFrame
                             key={g.id} group={g}
-                            onDelete={handleDeleteGroup} onDragEnd={handleGroupDragEnd}
+                            onDelete={handleDeleteGroup} onRename={handleGroupRename}
+                            onDragEnd={handleGroupDragEnd}
                             onDragMove={handleGroupDragMove} onResize={handleGroupResize}
                             setScrollEnabled={setScrollEnabled} zoomScaleRef={zoomScaleRef}
                         />
@@ -922,6 +975,7 @@ export default function WhiteboardScreen({ navigation, route }) {
                             setScrollEnabled={setScrollEnabled}
                             onPortDragStart={handlePortDragStart} onPortDragMove={handlePortDragMove} onPortDragEnd={handlePortDragEnd}
                             onHeightChange={handleCardHeight} zoomScaleRef={zoomScaleRef}
+                            latestNote={entityNotesMap[String(ec.id)] || null}
                         />
                     ))}
 
@@ -938,6 +992,8 @@ export default function WhiteboardScreen({ navigation, route }) {
                                 setScrollEnabled={setScrollEnabled}
                                 onPortDragStart={handlePortDragStart} onPortDragMove={handlePortDragMove} onPortDragEnd={handlePortDragEnd}
                                 onHeightChange={handleCardHeight} zoomScaleRef={zoomScaleRef}
+                                compactMode={boardType === 'panorama' && planType === 'project'}
+                                actions={boardType === 'panorama' ? (panoramaActionsMap[pc.id] || []) : []}
                             />
                         );
                     })}

@@ -15,7 +15,7 @@
  *   activeColor — 激活态背景色（默认 '#6366F1'）
  */
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
@@ -55,22 +55,23 @@ const GlassIconButton = React.memo(({
                     {!active && (
                         <>
                             <BlurView
-                                tint={isWallpaperDark ? 'dark' : 'light'}
-                                intensity={50}
+                                tint={isWallpaperDark ? 'light' : 'default'}
+                                intensity={isWallpaperDark ? 50 : 35}
                                 style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
                             />
                             <View style={[
                                 StyleSheet.absoluteFill,
                                 { borderRadius: radius },
                                 isWallpaperDark
-                                    ? { backgroundColor: 'rgba(255,255,255,0.08)' }
-                                    : styles.tint,
+                                    ? { backgroundColor: 'rgba(255,255,255,0.55)' }
+                                    : { backgroundColor: 'rgba(255,255,255,0.15)' },
                             ]} />
-                            {/* Inner Bevel 微倒角 */}
+                            {/* Inner Bevel 微倒角 — 与导航条一致 */}
                             <View style={[StyleSheet.absoluteFill, {
                                 borderTopWidth: StyleSheet.hairlineWidth * 2,
-                                borderTopColor: isWallpaperDark ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.7)',
-                                borderBottomColor: 'rgba(0,0,0,0.05)',
+                                borderTopColor: isWallpaperDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                                borderBottomWidth: StyleSheet.hairlineWidth,
+                                borderBottomColor: isWallpaperDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
                                 borderLeftColor: 'transparent',
                                 borderRightColor: 'transparent',
                             }]} pointerEvents="none" />
@@ -94,18 +95,13 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 3,
     },
-    // 内层：裁剪 BlurView
+    // 浅色 Rim Light 边框
     clipInner: {
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: 'rgba(150, 150, 150, 0.12)',
-    },
-    tint: {
-        backgroundColor: Platform.OS === 'ios'
-            ? 'rgba(255,255,255,0.4)'
-            : 'rgba(255,255,255,0.7)',
     },
 });
 

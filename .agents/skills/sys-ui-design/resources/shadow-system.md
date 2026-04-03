@@ -153,11 +153,12 @@ borderRightColor: 'transparent',
 | S7 | **纯粹悬浮本影 opacity ≤ `0.06`** | 超过 0.06 阴影在浅色背景上像污渍 |
 | S8 | **必须有 `hairlineWidth` 的 Rim Light 边框** | 否则阴影弱的那侧和背景融为一体 |
 | S9 | **Rim Light 浅色模式用 `rgba(150,150,150,0.12)`** | 白色边框在白底上隐形 |
-| S10 | **禁止用 LinearGradient 做 Inner Bevel** | `transparent` 在 RN 中 = 黑色 0% 透明度，产生灰带 |
+| S10| **禁止用 LinearGradient 做 Inner Bevel** | `transparent` 在 RN 中 = 黑色 0% 透明度，产生灰带 |
+| S11| **ScrollView 承载悬浮胶囊时必须预留呼吸空间打破边界** | 横排 `ScrollView` 高度会被子级撑满（如 36px），导致阴影上下边界被一刀切成平角。**必须**在 `contentContainerStyle` 增加 `paddingVertical: 10~15`，同时给 `ScrollView` 和外围 `View` 加上 `overflow: 'visible'` 彻底释放阴影。 |
 
 ## 范例文件
 
 | 文件 | 用法 |
 |------|------|
-| `DraggablePillRow.js` | 胶囊三层 + Inner Bevel + 纯粹悬浮⇄颜色悬浮动画（**唯一标准参考**） |
+| `DraggablePillRow.js` | 胶囊三层 + Inner Bevel + 纯粹悬浮⇄颜色悬浮动画 + **打破边界的 Padding 保护**（**唯一标准参考**） |
 | `ItemCard.js` | 实体卡片三层 + rimlight |

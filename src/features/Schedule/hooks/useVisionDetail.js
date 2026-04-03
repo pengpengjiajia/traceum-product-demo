@@ -12,10 +12,7 @@ import {
     getStagesByGoal, addStage, updateStage, deleteStage,
     getProjectsByGoal, addProject, deleteProject,
     updatePlanTitle, syncMentionLinks, updatePlanPhase,
-    getBacklinks, getGoalBoard, getOrCreateGoalBoard,
-    getBoardChildren, getBoardGroups, getBoardPlans,
-    getGoalBoardGoal, getGoalBoardProjects, getGoalBoardHabits,
-    ensureStageGroups, ensureGoalBoardLayout,
+    getBacklinks, getThought,
 } from '@shared/database';
 
 export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOpenPlan, onDelete }) {
@@ -30,9 +27,7 @@ export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOp
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [localColorType, setLocalColorType] = useState(goal?.color_type || 'pure');
     const [stageThoughts, setStageThoughts] = useState([]);
-    const [goalBoard, setGoalBoard] = useState(null);
-    const [boardCards, setBoardCards] = useState([]);
-    const [boardGroups, setBoardGroups] = useState([]);
+    const [rootThought, setRootThought] = useState(null);
     const [goalFocusDaily, setGoalFocusDaily] = useState([]);
     const [goalStreamData, setGoalStreamData] = useState([]);
 
@@ -99,48 +94,16 @@ export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOp
         }
         setStageThoughts(stageThoughtsArr);
 
-        // ── 加载目标专属白板 ──
-        try {
-            const board = await getGoalBoard(goal.id);
-            setGoalBoard(board);
-            if (board) {
-                await ensureStageGroups(board.id, goal.id);
-                await ensureGoalBoardLayout(goal.id);
-
-                const [goalData, projects, habits, thoughtCards, plans, grps] = await Promise.all([
-                    getGoalBoardGoal(goal.id),
-                    getGoalBoardProjects(goal.id),
-                    getGoalBoardHabits(goal.id),
-                    getBoardChildren(board.id),
-                    getBoardPlans(board.id),
-                    getBoardGroups(board.id),
-                ]);
-                const allCards = [];
-                const planToCard = (p) => ({
-                    id: p.id,
-                    title: p.title || '无题',
-                    content: p.content || '',
-                    board_x: p.board_x,
-                    board_y: p.board_y,
-                    date: p.start_date,
-                });
-                if (goalData) {
-                    if (goalData.board_x == null) goalData.board_x = 1100;
-                    if (goalData.board_y == null) goalData.board_y = 800;
-                    allCards.push(planToCard(goalData));
-                }
-                projects.forEach(p => allCards.push(planToCard(p)));
-                habits.forEach(p => allCards.push(planToCard(p)));
-                plans.forEach(p => allCards.push(planToCard(p)));
-                thoughtCards.forEach(c => allCards.push(c));
-                setBoardCards(allCards);
-                setBoardGroups(grps || []);
-            } else {
-                setBoardCards([]);
-                setBoardGroups([]);
+        // ── 加载根想法（root_thought_id） ──
+        if (goal.root_thought_id) {
+            try {
+                const thought = await getThought(goal.root_thought_id);
+                setRootThought(thought || null);
+            } catch (e) {
+                setRootThought(null);
             }
-        } catch (e) {
-            console.warn('loadGoalBoard failed:', e);
+        } else {
+            setRootThought(null);
         }
     }, [goal]);
 
@@ -222,19 +185,13 @@ export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOp
         );
     }, [loadData, handleStagePress]);
 
-    const handleOpenWhiteboard = useCallback(async () => {
-        let board = goalBoard;
-        if (!board) {
-            board = await getOrCreateGoalBoard(goal.id, goal.title);
-            setGoalBoard(board);
-        }
-        if (board) {
-            onClose();
-            setTimeout(() => {
-                navigation.navigate({ name: 'Whiteboard', params: { board, goalId: goal.id }, key: `wb_goal_${board.id}` });
-            }, 350);
-        }
-    }, [goalBoard, goal, onClose, navigation]);
+    const handleOpenRootThought = useCallback(() => {
+        if (!rootThought) return;
+        onClose();
+        setTimeout(() => {
+            navigation.navigate('BioDetail', { bioItem: rootThought });
+        }, 350);
+    }, [rootThought, onClose, navigation]);
 
     const handleProjectPress = useCallback((proj) => {
         onClose();
@@ -282,6 +239,8 @@ export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOp
                         if (txt && txt.trim()) {
                             setTitle(txt.trim());
                             await updatePlanTitle(goal.id, txt.trim());
+                            // 同步愿景内容中的 @提及链接
+                            await syncMentionLinks(goal.id, goal.type || 'goal', goal.content || '');
                             onUpdate && onUpdate();
                         }
                     }, 'plain-text', title);
@@ -315,12 +274,12 @@ export default function useVisionDetail({ goal, visible, onClose, onUpdate, onOp
         title, stages, stageProjects, orphanProjects,
         expandedStages, showColorPicker, setShowColorPicker,
         localColorType, setLocalColorType,
-        stageThoughts, goalBoard, boardCards, boardGroups,
+        stageThoughts, rootThought,
         goalFocusDaily, goalStreamData,
         // Handlers
         loadData, toggleStage,
         handleAddStage, handleStagePress, handleStageLongPress,
-        handleOpenWhiteboard, handleProjectPress,
+        handleOpenRootThought, handleProjectPress,
         handleAddProjectToStage, handleAddOrphanProject,
         handleDeleteProject, handleMoreOptions,
         fmtDate,

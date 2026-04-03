@@ -11,12 +11,12 @@ import * as ImagePicker from 'expo-image-picker';
 import {
     getBacklinks, getOrCreateNode, searchNodes, getNodeWithConnections,
     addThoughtLog, getThoughtLogs, deleteThoughtLog, insertPlan,
-    createLink, getLinkedPlansForThought, getCustomColorLabels,
+    createPlantLink, getLinkedPlansForThought, getCustomColorLabels,
     addColorLabel, deleteColorLabel,
     updateThought, insertThought, syncMentionLinks, getThought,
 } from '@shared/database';
 
-export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, navigation }) {
+export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, defaultParentId, navigation }) {
     // ===== Core State =====
     const [date, setDate] = useState(bioItem?.date || new Date().toISOString().split('T')[0]);
     const [title, setTitle] = useState(bioItem?.title || defaultTitle || '');
@@ -110,8 +110,23 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [bioItem?.id]);
 
     // ===== Editor logic =====
+    // ── Ref-Sync：所有表单字段镜像到 ref（对齐 AddItemScreen 模式）──
+    // saveNow 必须从 ref 读取，不能依赖 useCallback 闭包（闭包在 beforeRemove 时可能是旧值）
+    // 使用内联赋值（而非 useEffect）确保每次 render 同步更新，不会滞后
+    const titleRef = useRef(title);
+    titleRef.current = title;
     const contentRef = useRef(content);
     contentRef.current = content;
+    const imagesRef = useRef(images);
+    imagesRef.current = images;
+    const dateRef = useRef(date);
+    dateRef.current = date;
+    const thoughtColorRef = useRef(thoughtColor);
+    thoughtColorRef.current = thoughtColor;
+    const onSaveRef = useRef(onSave);
+    onSaveRef.current = onSave;
+    const parentIdRef = useRef(defaultParentId || null);
+    parentIdRef.current = defaultParentId || null;
 
     const handleTextChange = useCallback((newText) => {
         const oldText = contentRef.current || '';
@@ -242,7 +257,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 String(bioItem.id),         // rootThoughtId ← 种植根
             );
             if (!newPlan) { Alert.alert('失败', '创建规划失败'); return; }
-            await createLink(String(bioItem.id), 'thought', String(newPlan.id), type, 'plant');
+            await createPlantLink(String(bioItem.id), 'thought', String(newPlan.id), type);
             setPlantedPlans(prev => [...prev, newPlan]);
             const typeNames = { habit: '行动', project: '项目', goal: '目标' };
             Alert.alert('🌱 种植成功', `已种植为${typeNames[type] || type}：${newPlan.title}`);
@@ -275,14 +290,14 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const autoSaveTimer = useRef(null);
     const isSaving = useRef(false);
 
-    // 核心保存函数（不含 goBack）
+    // 核心保存函数（不含 goBack）— 从 ref 读取所有字段，确保 beforeRemove 时数据最新
     const saveNow = useCallback(async () => {
         if (isSaving.current) return;
-        const curTitle = title;
-        const curContent = content;
-        const curImages = images;
-        const curDate = date;
-        const curColor = thoughtColor;
+        const curTitle = titleRef.current;
+        const curContent = contentRef.current;
+        const curImages = imagesRef.current;
+        const curDate = dateRef.current;
+        const curColor = thoughtColorRef.current;
 
         // 空内容不保存
         if (!curContent.trim() && curImages.length === 0 && !curTitle.trim()) return;
@@ -295,8 +310,12 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 image: curImages[0] || null,
                 color: curColor,
             };
-            if (onSave) {
-                await onSave(newBioItem);
+            if (onSaveRef.current) {
+                const returnedId = await onSaveRef.current(newBioItem);
+                if (returnedId) {
+                    newBioItem.id = returnedId;
+                    liveIdRef.current = returnedId;
+                }
             } else {
                 if (newBioItem.id) {
                     await updateThought(
@@ -306,7 +325,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 } else {
                     const thoughtId = await insertThought(
                         newBioItem.title || '无题', newBioItem.content,
-                        newBioItem.date, newBioItem.images, undefined, undefined, null, newBioItem.color || null,
+                        newBioItem.date, newBioItem.images, undefined, undefined, parentIdRef.current, newBioItem.color || null,
                     );
                     newBioItem.id = thoughtId;
                     liveIdRef.current = thoughtId;
@@ -320,7 +339,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         } finally {
             isSaving.current = false;
         }
-    }, [title, content, images, date, thoughtColor, onSave]);
+    }, []); // 无 state 依赖 — 全部从 ref 读取
 
     // Ref-Sync saveNow 以便 useEffect/cleanup 中使用最新版本
     const saveNowRef = useRef(saveNow);
@@ -398,7 +417,16 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             { text: '取消', style: 'cancel' },
             {
                 text: '删除', style: 'destructive',
-                onPress: () => { if (onDelete && bioItem) onDelete(bioItem.id); navigation.goBack(); },
+                onPress: async () => {
+                    if (onDelete && bioItem) {
+                        onDelete(bioItem.id);
+                    } else if (bioItem?.id) {
+                        // 兜底：直接调用数据库删除（例如从图谱进入时没有传 onDelete）
+                        const { deleteThought: dbDeleteThought } = require('@shared/database');
+                        await dbDeleteThought(bioItem.id);
+                    }
+                    navigation.goBack();
+                },
             },
         ]);
     }, [onDelete, bioItem, navigation]);
@@ -412,7 +440,18 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             if (exactMatch.type === 'thought') {
                 navigation.push('BioDetail', { bioItem: { id: exactMatch.id, title: exactMatch.title }, onSave });
             } else if (exactMatch.type === 'item') {
-                navigation.navigate('AddItem', { itemId: exactMatch.id });
+                // 必须从 DB 取完整 item 行，AddItemScreen 需要 { item } 而非 { itemId }
+                const { db } = require('@shared/database/core');
+                const fullItem = await db.getFirstAsync(
+                    'SELECT * FROM items WHERE id = ?', exactMatch.id
+                );
+                if (fullItem) {
+                    // 解析 biography JSON
+                    try { fullItem.biography = fullItem.biography ? JSON.parse(fullItem.biography) : []; } catch { fullItem.biography = []; }
+                    navigation.navigate('AddItem', { item: fullItem });
+                } else {
+                    Alert.alert('提示', `找不到实体 "${entityTitle}" 的数据`);
+                }
             } else if (exactMatch.type === 'plan') {
                 Alert.alert('跳转', `即将跳转到: ${entityTitle}`);
             }
@@ -422,14 +461,28 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const handleCreateNewThought = useCallback(async () => {
         if (!mentionState?.query) return;
         const newNode = await getOrCreateNode(mentionState.query, 'thought');
-        if (newNode && methodsRef.current) methodsRef.current.selectNode(newNode);
-    }, [mentionState]);
+        if (newNode && methodsRef.current) {
+            methodsRef.current.selectNode(newNode);
+        } else {
+            // methodsRef 可能已失效（键盘收起、输入框 unmount），手动清除 mentionState
+            setMentionState(null);
+        }
+        // 安全兼容：无论和上面哪个分支，都确保 toolbar 关闭
+        setMentionState(null);
+    }, [mentionState, setMentionState]);
 
     const handleCreateNewEntity = useCallback(async () => {
         if (!mentionState?.query) return;
         const newNode = await getOrCreateNode(mentionState.query, 'item');
-        if (newNode && methodsRef.current) methodsRef.current.selectNode(newNode);
-    }, [mentionState]);
+        if (newNode && methodsRef.current) {
+            methodsRef.current.selectNode(newNode);
+        } else {
+            // methodsRef 可能已失效（键盘收起、输入框 unmount），手动清除 mentionState
+            setMentionState(null);
+        }
+        // 安全兼容：无论和上面哪个分支，都确保 toolbar 关闭
+        setMentionState(null);
+    }, [mentionState, setMentionState]);
 
     const handleSelectSuggestion = useCallback((item) => {
         if (methodsRef.current) methodsRef.current.selectNode(item);

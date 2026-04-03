@@ -61,8 +61,21 @@ graph TD
   ├─ 设计新功能 → + sys-product-context
   ├─ 验证阶段 → + sys-testing
   ├─ 涉及引擎层 → + 对应 eng-*
-  └─ 涉及具体模块 → + 对应 mod-*
+  └─ 涉及具体模块 → + 对应 mod-*（精简索引），再按场景加载 resources/ 子文件
 ```
+
+## ⚠️ 共享组件检查协议（必须执行）
+
+修改以下任意共享组件时，**不能只改一处就声称完成**：
+
+| 组件 | 影响范围 | 必须同时检查 |
+|------|---------|-------------|
+| `DraggablePillRow` | 仓库首页 + 想法页 | `mod-warehouse/resources/home-screen.md` + `mod-thought-editor/resources/thoughts-screen.md` |
+| `GlassEditBar` | 仓库首页 + 想法页 | `mod-warehouse/resources/home-screen.md` + `mod-thought-editor/resources/thoughts-screen.md` |
+| `ItemCard` | 仓库首页 | `mod-warehouse/resources/home-screen.md` |
+
+**检查步骤**：修改前先 `grep -r "DraggablePillRow\|GlassEditBar\|ItemCard" src/ --include="*.js" -l` 确认影响范围。
+详细组件 API 和铁律见 `eng-shared-components/SKILL.md`。
 
 ## Skill 结构规范
 
@@ -101,18 +114,19 @@ skill-name/
 | `eng-relationship-graph` | 图谱/链接/@提及同步 |
 | `eng-thought-template` | Markdown 编辑器/@补全/工具栏 |
 | `eng-whiteboard` | 白板卡片组件/拖拽 hook/端口连线 |
+| `eng-shared-components` | DraggablePillRow / GlassEditBar / ItemCard 跨模块共享组件 |
 
 ### 模块级 (mod-*)
 
-| Skill | 触发条件 |
-|-------|---------|
-| `mod-schedule-homepage` | 规划首页编排/视图路由/弹窗协作 |
-| `mod-tidal-flow` | 潮汐流/行动列表/意识指针 |
-| `mod-calendar-views` | 日历视图 |
-| `mod-whiteboard` | 白板画布 |
-| `mod-goal-system` | 目标/阶段/项目层级 |
-| `mod-thought-editor` | 想法编辑器/BioDetail |
-| `mod-warehouse` | 仓库/实体系统 |
-| `mod-focus-timer` | 专注计时器 |
-| `mod-action-detail` | 行动详情弹窗 |
-| `mod-time-river` | 时间河流组件 |
+| Skill | 触发条件 | 子页面路由 |
+|-------|---------|----------|
+| `mod-schedule-homepage` | 规划首页编排/视图路由/弹窗协作 | — |
+| `mod-tidal-flow` | 潮汐流/行动列表/意识指针 | — |
+| `mod-calendar-views` | 日历视图 | — |
+| `mod-whiteboard` | 白板画布 | — |
+| `mod-goal-system` | 目标/阶段/项目层级 | — |
+| `mod-thought-editor` | 想法页/BioDetail | `resources/thoughts-screen.md` · `resources/bio-detail.md` |
+| `mod-warehouse` | 仓库/实体系统 | `resources/home-screen.md` · `resources/entity-detail.md` · `resources/museum.md` |
+| `mod-focus-timer` | 专注计时器 | — |
+| `mod-action-detail` | 行动详情弹窗 | — |
+| `mod-time-river` | 时间河流组件 | — |

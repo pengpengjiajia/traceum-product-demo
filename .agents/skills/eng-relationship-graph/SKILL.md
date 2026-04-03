@@ -15,10 +15,10 @@ description: 涉及图谱数据查询、@提及链接同步、或可视化图谱
 
 ```text
 engines/graph/
-├── nodeOps.js      (218行) — 节点 CRUD
-├── linkCrud.js     (107行) — 链接 CRUD
-├── mentionSync.js  (186行) — @提及同步 + 反向链接
-├── graphBuilder.js (462行) — 图谱数据构建 + 时间范围
+├── nodeOps.js      (233行) — 节点 CRUD
+├── linkCrud.js     (106行) — 链接 CRUD
+├── mentionSync.js  (215行) — @提及同步 + 反向链接 + 实体小记查询
+├── graphBuilder.js (505行) — 图谱数据构建 + 时间范围
 └── index.js        — barrel export
 ```
 
@@ -40,7 +40,11 @@ engines/graph/
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
-| `createLink` | `(sourceId, sourceType, targetId, targetType='node', linkOrigin='mention')` | mentionSync（内部）, useWhiteboardLinks, useBioEditor |
+| `createLink` | `(sourceId, sourceType, targetId, targetType, linkOrigin)` ★ **无默认值** | 底层函数，通常用工厂函数代替 |
+| `createMentionLink` | `(sourceId, sourceType, targetId, targetType)` | syncMentionLinks |
+| `createManualLink` | `(sourceId, sourceType, targetId, targetType)` | useItemNotes, ThoughtsScreen, items.js |
+| `createWhiteboardLink` | `(sourceId, sourceType, targetId, targetType)` | WhiteboardScreen, useWhiteboardLinks |
+| `createPlantLink` | `(sourceId, sourceType, targetId, targetType)` | useBioEditor.plantAs |
 | `updateLinkLabel` | `(sourceId, targetId, label)` → bool | useWhiteboardLinks |
 | `getEntityLinks` | `(sourceId)` → item[] | ScheduleScreen, useScheduleData |
 | `getAllLinksFromSource` | `(sourceId)` → link[] | mentionSync（仅内部使用） |
@@ -52,7 +56,11 @@ engines/graph/
 |------|------|--------|
 | `syncMentionLinks` | `(sourceId, sourceType, content)` | useBioEditor, ThoughtsScreen, usePlanNavigation, ActionDetailModal 等（14+ refs） |
 | `getBacklinks` | `(targetId)` → backlink[] | BioDetailScreen, useBioEditor, VisionDetailModal |
+| `getItemManualNotes` | `(itemId)` → thought[] | useItemNotes（实体小记列表） |
 | `getLinkedPlansForThought` | `(thoughtId)` → plan[] | BioDetailScreen, useBioEditor |
+
+> ⚠️ **`getBacklinks` 只返回 `link_origin='mention'`**。手动关联小记（`manual`）需用 `getItemManualNotes`。
+> 实体详情页必须同时调用两者，合并展示。
 
 #### `syncMentionLinks` 算法流程
 
@@ -75,12 +83,18 @@ engines/graph/
 | `getNodeWithConnections` | `(nodeId, nodeType='thought')` → `{ nodes, links }` | useBioEditor → GraphView |
 | `getThoughtTree` | `()` → root[] | ThoughtsScreen（树视图模式） |
 
-#### `getGraphData` 节点数据
+#### `getGraphData` 节点数据与生命周期 (Lifespan Time Dimension)
 
-每种实体通过 `safeSelect()` 安全查询 `created_at`（表若缺该列则回退为 `null`）。
-每个节点包含字段：`id`(字符串)、`title`、`type`、`created_at`(可能 null)、`connectionCount`(连接数)。
+每种实体通过 `safeSelect()` 安全查询 `created_at`。
+每个节点包含字段：`id`(字符串)、`title`、`type`、`created_at`(可能 null)、`connectionCount`(连接数)、`ended_at` (生命终点，可选)。
 
-> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
+> ✨ **时间维度与迭代切换（Time Dimension Swapping）**：
+> 关系图谱不仅是空间拓扑，更是 4D 时间投影。当实体发生**告别**或**迭代（继任）**时：
+> 1. `graphBuilder` 会解析 `basic_properties` 中的告别日期，或提取 `link_origin='system'`（迭代系统链接）的精确 `created_at` 作为前任实体的 `ended_at`。
+> 2. **GraphOverlay 实时滤膜** 会根据时间轴的 `rangeEnd` 匹配节点的 `[created_at, ended_at]` 区间。
+> 3. 当时间游标拨到“告别/迭代瞬间”之后，前任实体节点（`ended_at < rangeEnd`）会**优雅谢幕（隐藏）**，而它的继任者（新 `created_at`）会无缝接力出现，实现极致的时间切片游历。
+
+> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `created_at` 和 `ended_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
 
 #### `getGraphData` 聚合 6 类边
 
@@ -138,11 +152,11 @@ engines/graph/
 
 | 节点类型 | 跳转目标 |
 |---------|---------|
-| `thought` / `diary` | `BioDetail` 页面 |
-| `item` | `AddItem` 页面 |
-| `habit` / `goal` / `project` | `PlanDetail` 弹窗 |
+| `thought` / `diary` | 从 DB 查整行 → `BioDetail` |
+| `item` | `getItem(id)` → `AddItem` |
+| `habit` / `goal` / `project` | 本地 `plans` 或 DB 查表 → `PlanDetail` 弹窗 |
 | `stage` | 查找父级目标 → `PlanDetail` |
-| `category` | 暂不跳转 |
+| `category` | 获取分类专属白板 → `Whiteboard` 页面 |
 
 ## 铁律
 
@@ -150,12 +164,19 @@ engines/graph/
 |------|------|------|------|
 | 🔴 P0 | **引擎层依赖** | `engines/graph/` 只能 import `@shared/`，绝不 import `@features/` | ← 引擎是基础设施 |
 | 🔴 P0 | **link_origin 保护** | 删除只清理 `mention` 来源，永不误删 plant/manual/whiteboard 链接。`deleteLink` 必须传 `linkOrigin='mention'` | ← 误删种植链接 |
+| 🔴 P0 | **createLink 禁止默认 linkOrigin** | `createLink` 无默认值，必须显式传入。高频场景用工厂函数 `createMentionLink` / `createManualLink` / `createWhiteboardLink` / `createPlantLink` | ← 默认 'mention' 污染 getBacklinks 2026-04-02 |
+| 🔴 P0 | **link_origin 值域** | 合法值：`mention` / `manual` / `plant` / `whiteboard` / `upgrade` / `system` / `auto_goal_project` / `unknown`。其他值禁止使用 | ← 2026-04-02 |
+| 🔴 P0 | **target_type 不编码关系语义** | target_type 只表示目标实体类型（item/thought/plan/...）。禁止使用 `item_manual` 等混合值。关系语义通过 link_origin 区分 | ← item_manual 消除 2026-04-02 |
 | 🔴 P0 | **内容保存必同步** | 所有支持编辑内容的组件保存后必须调 `syncMentionLinks(id, type, content)` | ← 遗漏导致@提及不生效 |
 | 🔴 P0 | **节点 ID 必须字符串** | 所有节点 `id` 使用 `String(id)` 统一为字符串，`addLink` 会验证两端节点存在 | ← ID 类型不一致导致边丢失 |
 | 🟡 P1 | **mentionSync 幂等** | 多次调用同内容结果相同，不会重复创建链接 | ← 重复链接 |
 | 🟡 P1 | **去重** | `getGraphData`/`getNodeWithConnections` 用 `key|reverseKey` Set 去重 | ← 重复边 |
 | 🟡 P1 | **safeSelect 防护** | `getGraphData`/`getGraphTimeRange` 对每个表独立 try-catch，缺 `created_at` 列不崩溃 | ← 旧数据库兼容 |
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
+| 🔴 P0 | **图谱节点导航必先水合** | `handleGraphNodePress` 跳转 AddItem/BioDetail 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `SELECT * FROM thoughts`）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
+| 🔴 P0 | **@mention 创建 item → 未分类层级路由** | `getOrCreateNode(title,'item')` 必须求「未分类」下的第一个叶子子标题：有则用其真实 ID；无则（未分类自身是叶子）用 `category_id = NULL`。禁止直接用任意其他叶子分类 | ← 2026-03-28 |
+| 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
+| 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
 
 ## 交叉引用
 
@@ -180,3 +201,15 @@ engines/graph/
 | `shared/components/charts/GraphTimeline.js` | 极简时间轴控件（可折叠） |
 | `features/Schedule/components/GraphOverlay.js` | 全屏图谱覆盖层 + 内存实时过滤 |
 | `features/Schedule/hooks/useOverlayGesture.js` | 图谱下拉手势 + 节点点击导航 |
+
+## 核查清单
+
+- [ ] 🔴 `engines/graph/` 没有 import `@features/`？
+- [ ] 🔴 `deleteLink` 传了 `linkOrigin='mention'` 保护非提及链接？
+- [ ] 🔴 内容保存后调用了 `syncMentionLinks`？
+- [ ] 🔴 所有节点 ID 使用 `String(id)` 统一为字符串？
+- [ ] 🔴 图谱节点跳转前水合了完整实体数据？
+- [ ] 🟡 `getGraphData` 边去重用了 `key|reverseKey` Set？
+- [ ] 🟡 `safeSelect` 对每表独立 try-catch？
+- [ ] 🔴 加载实体小记用 `getItemManualNotes` 而非 `getBacklinks`？
+- [ ] 🔴 新查询函数的 WHERE link_origin 与写入端 createXxxLink 工厂函数对齐？

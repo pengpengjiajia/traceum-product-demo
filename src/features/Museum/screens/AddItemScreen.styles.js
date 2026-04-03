@@ -17,10 +17,6 @@ export const COLORS = {
     highlight: '#D9C8B0',
 };
 
-export const STATUS_OPTIONS_WISHLIST = [
-    { key: '待购买', icon: '🛒', label: '未购买', color: '#F9F9F9', activeColor: '#FFFDF5', borderColor: '#FFE082', activeTextColor: '#D69F3A' },
-    { key: '已购买', icon: '✅', label: '已购买', color: '#F9F9F9', activeColor: '#F0F8F1', borderColor: '#81C784', activeTextColor: '#28A745' },
-];
 
 export const STATUS_OPTIONS_STANDARD = [
     { key: '正在使用', icon: '✨', label: '使用中', color: '#F9F9F9', activeColor: '#FFFEF8', borderColor: '#E8D2B4', activeTextColor: '#B58E52' },

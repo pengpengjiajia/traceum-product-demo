@@ -19,29 +19,13 @@ description: 每次修复 Bug 后必须执行的 Skill 写入与经验蒸馏协�
 | Bug 修复（逻辑错误、重复数据、崩溃） | 对应模块 skill |
 | 手势/动画问题修复 | `sys-gesture-principles` 或 `eng-*` |
 | UI 违规被发现（颜色/图标/阴影/圆角） | `sys-ui-design` |
-| 数据库操作错误（重复插入、漏级联） | `mod-warehouse` 或 `sys-naming-and-data` |
+| 数据库操作错误（重复插入、漏级联） | `sys-data-lifecycle` 或对应 `mod-*` |
 | 状态管理/闭包 Bug | `sys-dev-principles` |
 | 任何未来可复现的坑 | 最相关的 skill |
 
 ### 写入目标 Skill 的路由规则
 
-```
-Bug 涉及领域                  → 写入 Skill
-─────────────────────────────────────────
-UI / 颜色 / 图标 / 阴影       → sys-ui-design
-手势 / 滑动 / 拖拽 / 捏合     → sys-gesture-principles
-命名 / 数据模型 / DB 表结构   → sys-naming-and-data
-编辑器 / @提及 / 工具栏       → eng-thought-template
-仓库 / 实体 / items.js        → mod-warehouse
-白板 / 画布 / 卡片拖拽        → mod-whiteboard / eng-whiteboard
-行动地图 / 规划首页           → mod-schedule-homepage
-潮汐流 / 当下页               → mod-tidal-flow
-日历视图                      → mod-calendar-views
-目标/阶段/项目                → mod-goal-system
-图谱 / 双链 / @提及同步      → eng-relationship-graph
-通用工程铁律                  → sys-dev-principles
-测试/验证                     → sys-testing
-```
+→ **路由表同 `rules/skill.md` 中的「触发关键词 → Skill 映射」表**，此处不再重复维护。
 
 ### 写入格式（铁律表条目）
 
@@ -130,6 +114,7 @@ UI / 颜色 / 图标 / 阴影       → sys-ui-design
 - **闭包陷阱** — useEffect/callback 捕获了过期的值
 - **状态来源不唯一** — 同一数据有多个 source，没有做 dedup
 - **副作用在渲染期执行** — 在 render 或 useMemo 里做 DB 操作
+- **查询条件与默认值不匹配** — WHERE 假设的状态值与 INSERT 实际存入的不一致
 - **UI 规范遗漏** — 图标包背景框、圆角用了非标值
 
 ---
@@ -138,13 +123,24 @@ UI / 颜色 / 图标 / 阴影       → sys-ui-design
 
 <!-- 每次修复后将下面的数字 +1 -->
 
-**累计修复次数**：3
+**累计修复次数**：14
 
 | 序号 | 日期 | Bug 简述 | 写入 Skill |
 |------|------|----------|-----------|
 | 1 | 2026-03-24 | 模板滑动触发编辑 | `eng-thought-template` + `sys-gesture-principles` |
 | 2 | 2026-03-24 | 实体小记1条变4条（biography重复迁移） | `mod-warehouse` |
 | 3 | 2026-03-24 | 日历Icon包背景框违规 | `sys-ui-design` |
+| 4 | 2026-03-25 | 图谱节点点击跳空白页（未水合完整数据） | `eng-relationship-graph` |
+| 5 | 2026-03-25 | Stack子实体告别后仍留在父组合+博物馆查不到 | `mod-warehouse` |
+| 6 | 2026-03-25 | 跨Tab告别导航原Tab出现空白幽灵页 | `mod-warehouse` |
+| 7 | 2026-03-26 | PillRow动画光晕多重假亮（并发竞态） | `eng-thought-template` + `sys-dev-principles` |
+| 8 | 2026-03-26 | 想法详情下方悬浮胶囊栏的圆角/阴影非标 | `sys-ui-design` |
+| 9 | 2026-03-26 | 实体小记列表页有多余的图标列，违背极简 | `sys-ui-design` |
+| 10 | 2026-03-26 | BioDetail滑动触发编辑模式（Responder无移动守卫） | `sys-gesture-principles` |
+| 11 | 2026-03-26 | 实体长按进入编辑模式失效且Animated报错(拖拽冲突) | `mod-warehouse` |
+| 12 | 2026-03-29 | 全景白板空白（WHERE status='active' vs INSERT默认'todo'） | `sys-dev-principles` + `rules/skill.md` |
+| 13 | 2026-04-02 | 实体小记 auto-save 重复 INSERT（onSave 不返回 id → liveIdRef 永远 null） | `mod-warehouse` |
+| 14 | 2026-04-02 | 「被提及」混入实体小记（getBacklinks 未过滤 link_origin + createLink 默认 mention） | `mod-warehouse` + `eng-relationship-graph` |
 
 ---
 
@@ -153,6 +149,40 @@ UI / 颜色 / 图标 / 阴影       → sys-ui-design
 - [ ] 已在对应 skill 的铁律表追加条目
 - [ ] 铁律等级正确（P0/P1/P2）
 - [ ] 如需代码示例，已在铁律表后附上正确/错误写法对比
+- [ ] 涉及列表动画，是否已将动画逻辑封装到独立子组件？
 - [ ] 蒸馏阈值检测：该 skill 铁律总数 < 9 条？（≥9 则蒸馏）
 - [ ] 修复计数 +1，修复记录已追加到上方表格
 - [ ] 如累计 10 次，已更新 `bug-patterns.md` 快照
+
+---
+
+## 违规模式库（从主规则迁入，按模式持续积累）
+
+> 案例 ≥ 10 条时，按模式分类合并，提炼更高层规律条目。
+
+### 蒸馏规律
+
+| 模式 | 规律 | 案例数 |
+|------|------|:-----:|
+| **SKILL 流程** | 决策必须先写入 SKILL 再进入下一步；否则遗忘、返工 | 3 |
+| **闭包 / 引用** | PanResponder / handler 中读 state 必须用 ref；不查 INSERT 就写 WHERE 必错；查询端 link_origin 必须与写入端对齐 | 3 |
+| **验证不全** | 改一处声称完成 = 必有遗漏；必须 grep 全局 | 2 |
+| **共享组件** | 改共享组件只测一个消费方 = 其他消费方必崩 | 1 |
+
+### 原始案例
+
+| 类别 | 违规行为 | 后果 | 时间 |
+|------|---------|------|------|
+| SKILL流程 | 不读 `sys-product-context` 直接评价 UI | 违背「河流 ≠ 图表」哲学 | — |
+| SKILL流程 | 讨论完决策未写入 SKILL 就进入开发 | 下次对话遗忘决策 | — |
+| SKILL流程 | 确认架构决策但未写入 SKILL 就询问是否开发 | 用户补写，浪费来回 | 2026-03-29 |
+| 闭包/引用 | 不读坐标公式改光点 | 点脱离曲线 19px | — |
+| 闭包/引用 | 写新 DB 查询不查 INSERT 默认值 | `status='active'` vs 实际 `'todo'`，白板空白 | 2026-03-29 |
+| 验证不全 | 改一处就声称完成 | AllowMultiple 未匹配，图钉仍是紫色 | 2026-03-28 |
+| 验证不全 | 逻辑汇报未覆盖 UI组件/初始布局/同步机制等盲区 | 进入开发后立刻被阻塞 | 2026-03-29 |
+| 共享组件 | 改 DraggablePillRow 只在 warehouse 测试 | thought-editor 分类胶囊失效 | 2026-03-28 |
+| 算法实现 | `allLeafIds` 只 filter 第一层，未递归 | 嵌套子分类点击无响应 | 2026-03-28 |
+| 修复流程 | 收到截图直接翻代码，不做意图对齐 | WHERE 假设错误，多绕 10 分钟 | 2026-03-29 |
+| 闭包/引用 | onSave 回调不 return id | useBioEditor.liveIdRef 永远 null → auto-save 每次 INSERT 新记录 | 2026-04-02 |
+| 修复流程 | 修复完成后未执行巩固出口（经验回写） | 用户手动提醒才补写，违反 sys-skill-maintenance 协议 | 2026-04-02 |
+| 闭包/引用 | 加载实体小记用 `getBacklinks`（只查 mention），写入却用 `createManualLink`（manual） | 实体小记消失，角标正常但详情页空白 | 2026-04-02 |

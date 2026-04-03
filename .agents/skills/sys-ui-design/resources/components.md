@@ -64,6 +64,16 @@ Bounceable 内部是 **双层结构**：外层 `Pressable`（接收 `style`）�
           ⑥ Pressable（文字 + 触控）
 ```
 
+### 📏 胶囊(Pill) 绝对物理尺寸铁律
+
+所有胶囊的设计必须 **1:1 精确复刻** 仓库首页分类标题 (`DraggablePillRow.js`)，严禁出现莫名的缩进或随意更改高度结构！以下五个参数必须直接写死，构成标准的"完美半圆胶囊"：
+
+1. **高度匹配**：`height: 36`
+2. **完美半圆角**：`borderRadius: 18` (永远是物理高度的精确一半)
+3. **呼吸边距**：`paddingHorizontal: 20`
+4. **字号对齐**：`fontSize: 14` (内部若有图标跟随，使用 `size={14}`)
+5. **单行强制排列**：必须配合 `<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>` 内部包裹，彻底摒弃 `Animated.View` 或原生 `Text` 组件的莫名的内联换行机制。
+
 ### 「悬浮感」双状态 — 精确参数（绝不可越界）
 
 | 参数 | 纯粹悬浮 (未选中) | 颜色+悬浮感 (激活) |
@@ -129,7 +139,7 @@ borderBottomColor: 'rgba(0, 0, 0, 0.04)'   ← 底部暗边
 
 ### 自适应壁纸规则（isDark 时参数覆盖）
 
-当用户使用深色/复杂图片壁纸时（`isDark = true`），以下参数必须自动升级：
+当用户简易纯色或深色/复杂图片壁纸时（`isDark = true`），以下参数必须自动升级：
 
 | 参数 | 浅色壁纸值 | 暗色壁纸覆盖值 |
 |------|-----------|---------------|
@@ -141,7 +151,100 @@ borderBottomColor: 'rgba(0, 0, 0, 0.04)'   ← 底部暗边
 
 > 深色壁纸上的悬浮感靠**强化高光**，而非加重阴影。详见 `shadow-system.md` §六。
 
+## ⚠️ Bounceable 组件布局铁律
+
+1. **绝对禁止直接在 `style` 中写 `flexDirection: 'row'`**：
+   - `Bounceable` 的 `style` 只会透传给最外层的 `Pressable`。
+   - 内部真正包裹内容的 `Animated.View` 是纯净的，会退化回 React Native 默认的 **Column 纵向堆叠布局**。
+   - **必然后果**：导致 Icon 和 Text 在内层折行、错位、意外出现垂直缩进。
+2. **正确做法**：如果需要横向排布内部元素，**必须**在 `Bounceable` 的 children 中**手动包一层 `<View style={{ flexDirection: 'row' }}>`**，再把内容放进去。
+
 ### 参考实现
 
 - `DraggablePillRow.js` — 仓库胶囊（**唯一标准参考**）
 - `ItemCard.js` — 实体卡片
+
+---
+
+## 🎛️ GlassEditBar 悬浮编辑栏（P0）
+
+**文件**：`shared/components/ui/GlassEditBar.js`
+
+### 高度定位铁律
+
+GlassEditBar 的底部基准线必须与 `FloatingCapsuleTabBar` **像素级一致**，实现「同起同落」的机械齿轮感。
+
+```
+defaultBottom = insets.bottom > 0 ? insets.bottom - 16 : 6
+```
+
+> 此公式与 `AppNavigator.js` 中 `FloatingCapsuleTabBar` 的 `bottomOffset` 完全相同。
+> ❌ 禁止硬编码 `bottom={40}` 或任何固定值 — 不同设备的 `insets.bottom` 不同。
+
+### 可见性生命周期铁律
+
+| 规则 | 说明 |
+|------|------|
+| 🔴 **isVisible 严格绑定编辑模式** | `isVisible={isEditing}`（仓库）/ `isVisible={isSelectionMode}`（想法）。**禁止**额外叠加 `&& selectedIds.size > 0` |
+| 🔴 **有且仅有一个底部导航** | 编辑模式下 TabBar 收起、EditBar 浮出；退出编辑模式时 EditBar 收起、TabBar 浮出。两者永远互斥、同起同落 |
+| 🔴 **操作不退出编辑模式** | 点击置顶/移动/删除等操作清空选中项后，编辑模式**不退出**，EditBar 保持可见（按钮变为半透明 `opacity: 0.4` 防呆态） |
+| 🔴 **仅主动退出才收起** | 只有用户点击右上角 ✓（完成）才退出编辑模式，此时 EditBar 收起 + TabBar 弹出 |
+
+### 动画参数
+
+```
+duration: 420ms
+easing: Easing.bezier(0.25, 0.1, 0.25, 1)
+translateY: 0 (可见) ↔ 200 (隐藏)
+```
+
+> 必须与 `TabBarVisibilityContext` 的 `hideAnim` 曲线完全匹配。
+
+### 按钮标签铁律
+
+| 操作 | 标签（选中时） | 标签（反向时） |
+|------|--------------|--------------|
+| 置顶 | 置顶 | 取消 |
+| 移动 | 移动 | — |
+| 组合 | 组合 | — |
+| 删除 | 删除 | — |
+
+> ❌ 禁止用「取消置顶」四个字（溢出胶囊宽度），统一用「取消」。
+> ❌ 禁止用「移动到」三个字，统一用「移动」。
+
+---
+
+## 📌 置顶图标 (PushPin) 视觉对齐铁律 (P0) 🔒 FROZEN
+
+> [!CAUTION]
+> **此节参数已冻结（2026-03-26）**。图标颜色、尺寸、旋转角度、padding/margin 补偿值、textShadow 参数均已定稿，**禁止任何后续修改**。若需调整，必须由用户显式要求并解除冻结。
+
+**适用范围**：所有包含置顶功能的卡片（`ItemCard.js` / `ThoughtCard.js`）
+
+### 1. 裸图标与聚光灯原则
+彻底抛弃带有 `backgroundColor` 的包裹层或色块胶囊。置顶标记必须使用纯净的**裸图标**，并利用 `textShadow` 实现真实的紫色聚光灯发散效果，以增强机械与高阶感。
+
+- **图标元件**：`<Ionicons name="pin" size={14或15} color="#6366F1" />`（垂直朝下，**禁止旋转**）
+- **发光实现**（绝对禁止使用外层 `shadowColor` + `View`，必须用文本阴影）：
+```javascript
+{
+    textShadowColor: 'rgba(99,102,241,0.95)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 8,
+}
+```
+- **防裁切安全区**：为了防止 textShadow 被包裹的组件框直接裁切成方块，**必须** 给 Ionicons 提供足够大的 `padding`（通常为 `padding: 8`）。
+
+### 2. 精准的第一行顶部对齐
+置顶图标必须内联（Inline）放置在标题行第一行的末尾，**绝对禁止**使用 `position: 'absolute'` 悬浮在外层，也禁止因为标题折行导致图标掉落到中间。
+
+- 外部标题容器必须是 `flexDirection: 'row', alignItems: 'flex-start'`
+- 使用负 `marginTop` 和负 `marginLeft` 来抵消安全区 `padding` 带来的占用：
+```javascript
+{
+    padding: 8,            // 撑开安全区，避免阴影被切断
+    marginLeft: -4,        // 实际视觉上的 4px 标题左间距
+    marginTop: -3 到 -5,     // 精准拉高图标，使其几何中心对齐标题字首行的 Center (依据字体 LineHeight 微调)
+}
+```
+> 具体负值：ThoughtCard(`fontSize:16`) 使用 `marginTop: -3`；ItemCard(`fontSize:13`) 使用 `marginTop: -5`。

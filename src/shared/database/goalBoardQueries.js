@@ -269,3 +269,231 @@ export const getGoalBoardAutoLinks = async (goalId) => {
         return [];
     }
 };
+
+// ════════════════════════════════════════
+// 统一规划白板（Panorama Board）
+// ════════════════════════════════════════
+
+/**
+ * 获取所有活跃目标（用于全景白板渲染）
+ * 返回 goal 数据和 color_type（灵魂色）
+ */
+export const getPanoramaAllGoals = async () => {
+    try {
+        return await db.getAllAsync(
+            `SELECT p.*, p.color_type
+             FROM plans p
+             WHERE p.type = 'goal'
+               AND (p.status IS NULL OR p.status NOT IN ('done','farewell'))
+               AND p.deleted_at IS NULL
+             ORDER BY p.created_at ASC`
+        );
+    } catch (e) {
+        console.error("getPanoramaAllGoals failed:", e);
+        return [];
+    }
+};
+
+/**
+ * 获取指定项目下的所有行动（用于 PlanWhiteboardCard 内嵌列表）
+ */
+export const getPanoramaProjectActions = async (projectId) => {
+    try {
+        return await db.getAllAsync(
+            `SELECT id, title, status FROM plans
+             WHERE parent_id = ? AND type = 'habit'
+             ORDER BY created_at ASC`,
+            projectId
+        );
+    } catch (e) {
+        console.error("getPanoramaProjectActions failed:", e);
+        return [];
+    }
+};
+
+/**
+ * 统一规划白板布局引擎
+ * 将所有 Goals（浮动卡片）、Stages（分组框）、Projects（框内卡片）自动投影到 boardId
+ *
+ * 布局策略：
+ *   Goal 卡片在左上依次排列（垂直向下）
+ *   每个 Goal 的 Stages 在其右侧依次排列（分组框）
+ *   Projects 在 Stage 框内排列
+ */
+export const ensurePanoramaBoardLayout = async (boardId) => {
+    try {
+        const goals = await db.getAllAsync(
+            `SELECT id, title, color_type FROM plans
+             WHERE type = 'goal'
+               AND (status IS NULL OR status NOT IN ('done','farewell'))
+               AND deleted_at IS NULL
+             ORDER BY created_at ASC`
+        );
+        if (goals.length === 0) return;
+
+        const GOAL_X = 900;
+        const STAGE_START_X = 1150;
+        const START_Y = 900;
+        const GOAL_GAP_Y = 600;
+        const GROUP_W = 520;
+        const GROUP_H = 400;
+        const STAGE_GAP_X = 60;
+        const CARD_PADDING_X = 30;
+        const CARD_PADDING_Y = 50;
+        const CARD_GAP_X = 200;
+        const CARD_GAP_Y = 140;
+
+        for (let gi = 0; gi < goals.length; gi++) {
+            const goal = goals[gi];
+            const goalY = START_Y + gi * GOAL_GAP_Y;
+
+            // ── 1. Goal 卡片坐标（始终强制布局） ──
+            await db.runAsync(
+                "UPDATE plans SET board_x = ?, board_y = ? WHERE id = ?",
+                GOAL_X, goalY, goal.id
+            );
+
+            // ── 2. Stages → 分组框 ──
+            const stages = await db.getAllAsync(
+                "SELECT id, title FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
+                goal.id
+            );
+
+            for (let si = 0; si < stages.length; si++) {
+                const stage = stages[si];
+                const gx = STAGE_START_X + si * (GROUP_W + STAGE_GAP_X);
+                const gy = goalY;
+
+                const existingGroup = await db.getFirstAsync(
+                    "SELECT id FROM board_groups WHERE board_id = ? AND stage_id = ?",
+                    boardId, stage.id
+                );
+                if (existingGroup) {
+                    // 更新标题 + 位置
+                    await db.runAsync(
+                        "UPDATE board_groups SET title = ?, x = ?, y = ? WHERE id = ?",
+                        stage.title, gx, gy, existingGroup.id
+                    );
+                } else {
+                    const groupId = 'sg_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+                    await db.runAsync(
+                        "INSERT INTO board_groups (id, board_id, title, x, y, width, height, stage_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        groupId, boardId, stage.title, gx, gy, GROUP_W, GROUP_H, stage.id, Date.now()
+                    );
+                }
+
+                // ── 3. Projects → Stage 框内排列（强制布局） ──
+                const projects = await db.getAllAsync(
+                    "SELECT id FROM plans WHERE stage_id = ? AND type = 'project' ORDER BY created_at ASC",
+                    stage.id
+                );
+                for (let j = 0; j < projects.length; j++) {
+                    const cx = gx + CARD_PADDING_X + (j % 2) * CARD_GAP_X;
+                    const cy = gy + CARD_PADDING_Y + Math.floor(j / 2) * CARD_GAP_Y;
+                    await db.runAsync(
+                        "UPDATE plans SET board_x = ?, board_y = ? WHERE id = ?",
+                        cx, cy, projects[j].id
+                    );
+                }
+            }
+
+            // 无阶段的游离项目（强制布局）
+            const orphanProjects = await db.getAllAsync(
+                "SELECT id FROM plans WHERE parent_id = ? AND type = 'project' AND (stage_id IS NULL OR stage_id = '') ORDER BY created_at ASC",
+                goal.id
+            );
+            const orphanX = STAGE_START_X + stages.length * (GROUP_W + STAGE_GAP_X);
+            for (let j = 0; j < orphanProjects.length; j++) {
+                await db.runAsync(
+                    "UPDATE plans SET board_x = ?, board_y = ? WHERE id = ?",
+                    orphanX + (j % 2) * CARD_GAP_X, goalY + CARD_PADDING_Y + Math.floor(j / 2) * CARD_GAP_Y,
+                    orphanProjects[j].id
+                );
+            }
+        }
+
+        // 清理已删除阶段对应的分组框
+        const allStageIds = (await db.getAllAsync("SELECT id FROM stages")).map(s => s.id);
+        const allStageGroups = await db.getAllAsync(
+            "SELECT id, stage_id FROM board_groups WHERE board_id = ? AND stage_id IS NOT NULL",
+            boardId
+        );
+        for (const sg of allStageGroups) {
+            if (!allStageIds.includes(sg.stage_id)) {
+                await db.runAsync("DELETE FROM board_groups WHERE id = ?", sg.id);
+            }
+        }
+    } catch (e) {
+        console.error("ensurePanoramaBoardLayout failed:", e);
+    }
+};
+
+/**
+ * Goal→Project 自动归属连线（细灰线，幂等 upsert）
+ * link_origin = 'auto_goal_project'
+ */
+export const ensurePanoramaGoalLinks = async (boardId) => {
+    try {
+        const goals = await db.getAllAsync(
+            "SELECT id FROM plans WHERE type = 'goal' AND (status IS NULL OR status NOT IN ('done','farewell')) AND deleted_at IS NULL"
+        );
+        for (const goal of goals) {
+            const projects = await db.getAllAsync(
+                "SELECT id FROM plans WHERE parent_id = ? AND type = 'project'",
+                goal.id
+            );
+            for (const proj of projects) {
+                const sourceId = `plan_${goal.id}`;
+                const targetId = `plan_${proj.id}`;
+                const existing = await db.getFirstAsync(
+                    "SELECT id FROM links WHERE source_id = ? AND target_id = ? AND link_origin = 'auto_goal_project'",
+                    sourceId, targetId
+                );
+                if (!existing) {
+                    const linkId = 'lnk_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+                    await db.runAsync(
+                        "INSERT INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at) VALUES (?, ?, 'plan', ?, 'plan', 'auto_goal_project', ?)",
+                        linkId, sourceId, targetId, Date.now()
+                    );
+                }
+            }
+        }
+    } catch (e) {
+        console.error("ensurePanoramaGoalLinks failed:", e);
+    }
+};
+
+/**
+ * 全景白板专用连线查询 — 不依赖 board_parent_id
+ * 直接收集所有活跃 goals + 其 projects 的 ID，查询 links 表
+ */
+export const getPanoramaBoardLinks = async () => {
+    try {
+        const goals = await db.getAllAsync(
+            "SELECT id FROM plans WHERE type = 'goal' AND (status IS NULL OR status NOT IN ('done','farewell')) AND deleted_at IS NULL"
+        );
+        if (goals.length === 0) return [];
+
+        const cardIds = [];
+        for (const goal of goals) {
+            cardIds.push(`plan_${goal.id}`);
+            const projects = await db.getAllAsync(
+                "SELECT id FROM plans WHERE parent_id = ? AND type = 'project'",
+                goal.id
+            );
+            projects.forEach(p => cardIds.push(`plan_${p.id}`));
+        }
+
+        if (cardIds.length === 0) return [];
+        const placeholders = cardIds.map(() => '?').join(',');
+        return await db.getAllAsync(
+            `SELECT source_id, target_id, label, source_port, target_port FROM links
+             WHERE source_id IN (${placeholders}) OR target_id IN (${placeholders})`,
+            ...cardIds, ...cardIds
+        );
+    } catch (e) {
+        console.error("getPanoramaBoardLinks failed:", e);
+        return [];
+    }
+};
+

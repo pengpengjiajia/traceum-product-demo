@@ -99,91 +99,21 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                 fadeAnim.setValue(opacity);
             },
             onPanResponderRelease: (_, gestureState) => {
-                // 滑动距离超过阈值时切换月份
                 if (gestureState.dx > 60 || (gestureState.dx > 20 && gestureState.vx > 0.5)) {
-                    // 向右滑动 = 上一个月
-                    Animated.parallel([
-                        Animated.timing(slideAnim, {
-                            toValue: CALENDAR_WIDTH,
-                            duration: 150,
-                            useNativeDriver: true,
-                        }),
-                        Animated.timing(fadeAnim, {
-                            toValue: 0,
-                            duration: 150,
-                            useNativeDriver: true,
-                        })
-                    ]).start(() => {
-                        setCalendarMonth(prev => {
-                            const newMonth = new Date(prev);
-                            newMonth.setMonth(newMonth.getMonth() - 1);
-                            return newMonth;
-                        });
-                        slideAnim.setValue(-CALENDAR_WIDTH);
-                        Animated.parallel([
-                            Animated.spring(slideAnim, {
-                                toValue: 0,
-                                friction: 8,
-                                tension: 40,
-                                useNativeDriver: true,
-                            }),
-                            Animated.timing(fadeAnim, {
-                                toValue: 1,
-                                duration: 150,
-                                useNativeDriver: true,
-                            })
-                        ]).start();
-                    });
+                    // 向右滑 = 上一个月（从当前位移直接继续动画）
+                    goToPreviousMonth();
                 } else if (gestureState.dx < -60 || (gestureState.dx < -20 && gestureState.vx < -0.5)) {
-                    // 向左滑动 = 下一个月
-                    Animated.parallel([
-                        Animated.timing(slideAnim, {
-                            toValue: -CALENDAR_WIDTH,
-                            duration: 150,
-                            useNativeDriver: true,
-                        }),
-                        Animated.timing(fadeAnim, {
-                            toValue: 0,
-                            duration: 150,
-                            useNativeDriver: true,
-                        })
-                    ]).start(() => {
-                        setCalendarMonth(prev => {
-                            const newMonth = new Date(prev);
-                            newMonth.setMonth(newMonth.getMonth() + 1);
-                            return newMonth;
-                        });
-                        slideAnim.setValue(CALENDAR_WIDTH);
-                        Animated.parallel([
-                            Animated.spring(slideAnim, {
-                                toValue: 0,
-                                friction: 8,
-                                tension: 40,
-                                useNativeDriver: true,
-                            }),
-                            Animated.timing(fadeAnim, {
-                                toValue: 1,
-                                duration: 150,
-                                useNativeDriver: true,
-                            })
-                        ]).start();
-                    });
+                    // 向左滑 = 下一个月
+                    goToNextMonth();
                 } else {
-                    // 弹回原位
+                    // 未达阈值 → 弹回原位
                     Animated.parallel([
-                        Animated.spring(slideAnim, {
-                            toValue: 0,
-                            friction: 8,
-                            useNativeDriver: true,
-                        }),
-                        Animated.timing(fadeAnim, {
-                            toValue: 1,
-                            duration: 150,
-                            useNativeDriver: true,
-                        })
+                        Animated.spring(slideAnim, { toValue: 0, friction: 8, useNativeDriver: true }),
+                        Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true })
                     ]).start();
                 }
             },
+
         })
     ).current;
 
@@ -214,6 +144,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
             duration: 220,
             useNativeDriver: true,
         }).start(() => {
+            // 动画播完后再卸载（修复：之前在回调前就卸载导致动画被截断）
             setIsRendered(false);
             onClose();
         });

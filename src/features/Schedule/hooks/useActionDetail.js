@@ -61,7 +61,7 @@ export default function useActionDetail({
     // Create Mode
     const [createParent, setCreateParent] = useState(null);
     const [createLinkedItems, setCreateLinkedItems] = useState([]);
-    const [createColorType, setCreateColorType] = useState('pure');
+    const [createColorType, setCreateColorType] = useState('health');
     const [createStartDate, setCreateStartDate] = useState(new Date().toISOString().split('T')[0]);
     const [createEndDate, setCreateEndDate] = useState(new Date().toISOString().split('T')[0]);
     const [createNote, setCreateNote] = useState('');
@@ -105,13 +105,13 @@ export default function useActionDetail({
             setTempUnit('');
             setCreateParent(parentPlan || null);
             setCreateLinkedItems([]);
-            setCreateColorType(parentPlan?.color_type || 'pure');
+            setCreateColorType(parentPlan?.color_type || 'health');
             setCreateStartDate(new Date().toISOString().split('T')[0]);
             setCreateEndDate(new Date().toISOString().split('T')[0]);
             setCreateNote('');
             setIsEditingTitle(true);
             setIsEditingFreq(false);
-            setLocalHabit({ title: '新建行动', color_type: parentPlan?.color_type || 'pure' });
+            setLocalHabit({ title: '新建行动', color_type: parentPlan?.color_type || 'health' });
             setFullLogs([]);
             setContent('');
             setImages([]);
@@ -180,7 +180,7 @@ export default function useActionDetail({
     }, [fullLogs, habitLogs, isCreateMode]);
 
     const displayParent = isCreateMode ? createParent : localParent;
-    const soul = isCreateMode ? getSoulAttribute('pure') : getSoulAttribute(localHabit?.color_type || habit?.color_type);
+    const soul = isCreateMode ? getSoulAttribute(createColorType) : getSoulAttribute(localHabit?.color_type || habit?.color_type);
     const themeColor = soul?.color || '#333';
 
     const streak = useMemo(() => {
@@ -282,10 +282,12 @@ export default function useActionDetail({
         if (!titleInput.trim()) return Alert.alert('提示', '标题不能为空');
         if (titleInput.trim() !== habit.title) {
             await updatePlanTitle(habit.id, titleInput.trim());
+            // 同步 @提及链接 — 标题变更后重新扫描 content 中的 @提及
+            await syncMentionLinks(habit.id, habit.type || 'habit', content || '');
             onUpdate && onUpdate();
         }
         setIsEditingTitle(false);
-    }, [isCreateMode, titleInput, habit, onUpdate]);
+    }, [isCreateMode, titleInput, habit, onUpdate, content]);
 
     const handleCreateHabit = useCallback(async () => {
         if (!titleInput.trim()) return Alert.alert('提示', '请输入行动标题');

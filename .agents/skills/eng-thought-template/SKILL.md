@@ -18,7 +18,7 @@ engines/thought-template/
 ├── LiveMarkdownEditor.js   (413行) — Obsidian live preview 主组件
 ├── AutocompleteInput.js    (406行) — @提及补全 TextInput
 ├── MarkdownToolbar.js      (506行) — 键盘工具栏 + STT
-├── useBioEditor.js         (487行) — 编辑器状态机 hook
+├── useBioEditor.js         (515行) — 编辑器状态机 hook
 └── index.js                — barrel export
 ```
 
@@ -89,6 +89,16 @@ const AutocompleteInput = ({
 }
 ```
 
+**@mention UI 三态渲染规则**（上层页面必须按此实现）：
+
+| 状态 | 条件 | 展示内容 |
+|------|------|----------|
+| **有匹配结果** | `showSuggestions && suggestions.length > 0` | 建议列表（按类型分组） |
+| **无匹配结果** | `showSuggestions && suggestions.length === 0` | 不显示空状态文字！直接展示「新建想法」「新建实体」 toolbar |
+| **光标在已有链接内** | `activeLink !== null` | 展示「跳转到: "标题"」 toolbar |
+
+> ❗️ **禹如显示「没有找到匹配内容」文字—— 创建按鈕已经传达了「无匹配，可创建」居意，重复文字是噪音。**
+
 **Smart Backspace**：删除 `@链接` 时整体删除（检测到删除字符在 @...范围内 → 整段移除）。
 
 ### MarkdownToolbar
@@ -153,6 +163,9 @@ const editor = useBioEditor({
 | 🟡 P1 | **IME 保护** | 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发 | ← 中文输入误触发 |
 | 🟡 P1 | **mentionState 不可破** | 父组件通过 `onMentionStateChange` 获知状态，不能自行修改 | ← 状态被外部覆盖 |
 | 🟡 P1 | **methodsRef 暴露** | `{ selectNode, createNode, setSelection, focus }` 是唯一通信协议 | ← 绕过协议直接操作 |
+| 🔴 P0 | **创建后必须清除 mentionState** | `handleCreateNewThought/Entity` 完成后必须调 `setMentionState(null)` 作为保险—键盘收起时 `methodsRef` 可能为 null 导致 Banner 永远不关闭 | ← 2026-03-28 |
+| 🟡 P1 | **Create 按鈕行居中对齐** | `keyboardToolbarBtn` 必须 `justifyContent:'center'`，用 `gap` 控制图标到文字间距，不用 `marginLeft` | ← 两按鈕无法对齐 |
+| 🔴 P0 | **@mention 新建实体→仓库「未分类」** | `handleCreateNewEntity` 创建的 item 必须存入仓库「未分类」（`category_id = NULL`）。「未分类」是系统初始标题，不可删除，可添加子标题 | ← 2026-03-28 |
 
 ### 滚动压制锁标准写法
 
@@ -187,3 +200,13 @@ const handlePress = () => {
 | 修改 BioDetail 页面 UI 布局 | `mod-thought-editor` |
 | 修改 @提及后的链接同步 | `eng-relationship-graph` |
 | 涉及 UI 颜色/字体 | `sys-ui-design` |
+| @mention 新建实体的存储位置规则 | `mod-warehouse`（`resources/category-hierarchy.md`） |
+
+## 核查清单
+
+- [ ] 🔴 `engines/thought-template/` 没有 import `@features/`？
+- [ ] 🔴 `saveNowRef` / `contentRef` 使用 Ref-Sync 模式？
+- [ ] 🔴 横向 ScrollView 内的 Bounceable 加了 `isScrollingRef` 滚动压制锁？
+- [ ] 🟡 IME 保护：列表续号仅在 `diff === '\n'` 时触发？
+- [ ] 🟡 父组件只通过 `onMentionStateChange` 获取 mentionState？
+- [ ] 🟡 外部通信只通过 `methodsRef` 暴露的 4 个方法？

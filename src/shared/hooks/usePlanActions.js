@@ -76,7 +76,7 @@ export const usePlanActions = ({
                 // 升级逻辑：如果有旧行动，归档并关联
                 if (upgradeSourceHabit) {
                     await updatePlanStatus(upgradeSourceHabit.id, "done");
-                    await createLink(upgradeSourceHabit.id, "plan", newPlan.id, "plan");
+                    await createLink(upgradeSourceHabit.id, "plan", newPlan.id, "plan", "upgrade");
                     setUpgradeSourceHabit(null);
                 }
             }

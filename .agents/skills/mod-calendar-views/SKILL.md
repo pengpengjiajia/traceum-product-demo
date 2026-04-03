@@ -157,8 +157,8 @@ hourHeight = 60px
 
 | 文件 | 职责 |
 |------|------|
-| `Schedule/components/ActionCalendarView.js` | 日视图（~710 行） |
-| `Schedule/components/ActionWeekView.js` | 周视图（~600 行） |
+| `Schedule/components/ActionCalendarView.js` | 日视图（~800 行） |
+| `Schedule/components/ActionWeekView.js` | 周视图（~791 行） |
 | `Schedule/components/ActionMonthView.js` | 月视图 |
 | `Schedule/components/ActionCalendarOverlay.js` | 浮层日历 |
 | `Schedule/components/WeekStrip.js` | 周导航条 |

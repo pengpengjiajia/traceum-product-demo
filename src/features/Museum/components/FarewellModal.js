@@ -27,10 +27,12 @@ export default function FarewellModal({
         <DialogModal visible={visible} onClose={onCancel}>
             {/* 标题区域 */}
             <View style={{ alignItems: 'center', marginBottom: 20 }}>
-                <Text style={{ fontSize: 36, marginBottom: 10 }}>🍂</Text>
-                <Text style={{ fontSize: 18, fontWeight: '700', color: ac.text1, marginBottom: 6 }}>
-                    和它道个别
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 22, marginRight: 8 }}>👋</Text>
+                    <Text style={{ fontSize: 18, fontWeight: '700', color: ac.text1 }}>
+                        和它道个别
+                    </Text>
+                </View>
                 <Text style={{ fontSize: 13, color: ac.text3, textAlign: 'center', lineHeight: 20 }}>
                     留下最后一笔记录吧
                 </Text>
@@ -117,7 +119,7 @@ export default function FarewellModal({
                         alignItems: 'center',
                     }}
                 >
-                    <Text style={{ color: ac.text3, fontSize: 15, fontWeight: '500' }}>仅告别</Text>
+                    <Text style={{ color: ac.text2, fontSize: 15, fontWeight: '500' }}>仅告别</Text>
                 </Bounceable>
 
                 <Bounceable

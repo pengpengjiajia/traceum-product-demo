@@ -32,29 +32,41 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2, shadowRadius: 1, elevation: 2,
     },
 
-    // Pile/Book/Board card
+    // Pile/Book/Board card — 三层弥散阴影
+    pileShadow3: {
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
+        borderRadius: 20, borderCurve: 'continuous',
+    },
+    pileShadow2: {
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
+        borderRadius: 20, borderCurve: 'continuous',
+    },
     pileCardOuter: { marginBottom: 12, marginTop: 4, marginLeft: 4, marginRight: 4 },
     stackLayer: {
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
         backgroundColor: '#FAFAF8', borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.04)',
-        shadowColor: '#002B5B', shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(150,150,150,0.12)',
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06, shadowRadius: 3, elevation: 2,
     },
-    pinOverlayPile: { position: 'absolute', top: -4, right: -4, zIndex: 10 },
-    pinOverlayThought: { position: 'absolute', top: 16, right: 16, zIndex: 10 },
+
+
     selectionOverlay: { position: 'absolute', top: 8, right: 8, zIndex: 10 },
     pileCardInner: {
         borderRadius: 20,
         borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
         borderCurve: 'continuous',
-        shadowColor: '#002B5B', shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.06, shadowRadius: 16, elevation: 4,
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06, shadowRadius: 3, elevation: 4,
         overflow: 'hidden',
     },
     pileImage: { width: '100%', height: 100, backgroundColor: '#F5F3F0' },
     cardPad16: { padding: 14 },
-    pileTitleWrap: { flexDirection: 'column', alignItems: 'flex-start', marginBottom: 8 },
+    pileTitleWrap: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
     pileFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
     pileIconWrap: {
         width: 26, height: 26, borderRadius: 7,
@@ -62,13 +74,26 @@ const styles = StyleSheet.create({
     },
     pileCountBadge: { paddingHorizontal: 8, paddingVertical: 2, backgroundColor: 'rgba(0,0,0,0.04)', borderRadius: 8 },
 
-    // Thought card
+    // Thought card — 三层弥散阴影
+    thoughtShadow3: {
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
+        borderRadius: 20, borderCurve: 'continuous',
+        marginBottom: 12,
+    },
+    thoughtShadow2: {
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
+        borderRadius: 20, borderCurve: 'continuous',
+    },
     thoughtCard: {
-        borderRadius: 20, marginBottom: 12,
+        borderRadius: 20,
         borderCurve: 'continuous',
-        shadowColor: '#002B5B', shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.06, shadowRadius: 14, elevation: 3,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.04)',
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
     },
     thoughtImage: {
         width: '100%', height: 120,
@@ -83,7 +108,7 @@ const styles = StyleSheet.create({
     colorLabelText: { fontSize: 10, fontWeight: '500', letterSpacing: 0.3 },
     titleRow: {
         flexDirection: 'row', alignItems: 'flex-start',
-        justifyContent: 'space-between', marginBottom: 6,
+        marginBottom: 6,
     },
     thoughtTitle: {
         flex: 1, fontSize: 16, fontFamily: 'NotoSerifSC_700Bold',
@@ -95,17 +120,25 @@ const styles = StyleSheet.create({
     badgeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 4 },
     backlinkBadge: {
         flexDirection: 'row', alignItems: 'center',
-        backgroundColor: 'rgba(46,125,50,0.08)', borderRadius: 8,
+        backgroundColor: 'rgba(60,60,67,0.06)', borderRadius: 8,
         paddingHorizontal: 6, paddingVertical: 2,
     },
     badgeEmoji: { fontSize: 9 },
-    backlinkText: { fontSize: 9, color: '#2E7D32', marginLeft: 2, fontWeight: '500' },
+    backlinkText: { fontSize: 9, color: '#3C3C43', marginLeft: 2, fontWeight: '500' },
     iterBadge: {
         flexDirection: 'row', alignItems: 'center',
-        backgroundColor: 'rgba(99,102,241,0.08)', borderRadius: 8,
+        backgroundColor: 'rgba(60,60,67,0.06)', borderRadius: 8,
         paddingHorizontal: 6, paddingVertical: 2,
     },
-    iterText: { fontSize: 9, color: '#6366F1', marginLeft: 2, fontWeight: '500' },
+    iterText: { fontSize: 9, color: '#3C3C43', marginLeft: 2, fontWeight: '500' },
+    // 置顶图标 — 裸图标 + 紫色聚光灯（无包裹层）
+    // 给足 padding 防止聚光灯（textShadow）被边框直接裁切成方块
+    // 用负 margin 抵消 padding 占用，精确对齐首行文本中心
+    pinInline: {
+        padding: 8,
+        marginTop: -3,
+        marginLeft: -4,
+    },
 });
 
 export default styles;

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, Modal,  ScrollView, Alert, TextInput, Platform, ActionSheetIOS, Switch, LayoutAnimation, UIManager } from 'react-native';
+import { View, Text, Modal, ScrollView, Alert, TextInput, Platform, ActionSheetIOS, Switch, LayoutAnimation } from 'react-native';
 import Bounceable from '@shared/components/ui/Bounceable';
 import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { Image } from 'expo-image';

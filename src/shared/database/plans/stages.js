@@ -58,7 +58,7 @@ export const deleteStage = async (stageId) => {
 // 获取项目下的所有习惯 (关联行动)
 export const getHabitsByProject = async (projectId) => {
     return await db.getAllAsync(
-        'SELECT * FROM plans WHERE parent_id = ? AND type = "habit" ORDER BY created_at DESC',
+        'SELECT * FROM plans WHERE parent_id = ? AND type = "habit" AND deleted_at IS NULL ORDER BY created_at DESC',
         projectId,
     );
 };

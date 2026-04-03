@@ -59,15 +59,17 @@
  */
 
 import React, { useMemo, useCallback, useRef, useState, useEffect } from 'react';
-import { View, Text, Animated, PanResponder, LayoutAnimation, StyleSheet } from 'react-native';
+import { View, Text, Animated, PanResponder, LayoutAnimation } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { BlurView } from 'expo-blur';
 import styles, { tidalStyles } from './DaseinView.styles';
 import TidalEnergyRow from './TidalEnergyRow';
 import Bounceable from '@shared/components/ui/Bounceable';
 import GlassAddButton from '@shared/components/ui/GlassAddButton';
 import MomentBubble from './MomentBubble';
+import getSunTimes from '@shared/utils/sunTimes';
 
 // 拖拽阈值
 const DRAG_THRESHOLD = 8;
@@ -117,6 +119,18 @@ const maSpacing = (gapMins) => {
 };
 
 // ================================================================
+// ★ 照亮判定：意识是一束光，经过的地方被点亮
+//   自然标记：只有 past / future（无 active 脉冲）
+//   行动节点：pointerMins ∈ [startMins, endMins] → active
+// ================================================================
+const getNodeState = (nodeMins, pointerMins, startMins, endMins) => {
+    if (startMins != null && endMins != null) {
+        if (pointerMins >= startMins && pointerMins <= endMins) return 'active';
+    }
+    return nodeMins < pointerMins ? 'past' : 'future';
+};
+
+// ================================================================
 // ★ 纯函数：Y坐标 → 分钟数（timeToY 的精确逆映射）
 //   使用与 timeToY 相同的 Ma 间距计算前后区域，确保正逆映射一致
 // ================================================================
@@ -132,24 +146,19 @@ const yToTimeMins = (absY, anchorsData, layoutsData, containerH) => {
     const last = anchors[anchors.length - 1];
     const lastBottom = last.y + last.h;
 
-    // ★ 前后区域直接使用实际容器空间（不再依赖 maSpacing + BAR_INSET 计算）
-    //   前区域 = [0, first.y) → [00:00, firstStart)
-    //   后区域 = (lastBottom, containerH] → (lastEnd, 23:59]
-    const preZoneH = first.y;                      // 容器顶部到第一个色条的距离
-    const postZoneH = Math.max(containerH - lastBottom, 1); // 最后色条到容器底部
-
-    // ★ 在第一个行动之前 → [00:00, firstStart)
+    // ★ 日出/日落已作为虐拟锚点加入 anchors，前后区域只需简单钳位
+    // 在第一个锚点（日出）之前 → 钳位到日出时间
     if (absY <= first.y) {
-        if (absY <= 0) return 0;
-        const progress = (first.y - absY) / Math.max(preZoneH, 1);
-        return Math.round(first.startMins * (1 - progress));
+        return first.startMins;
     }
 
-    // ★ 在最后一个行动之后 → (lastEnd, 23:59]
+    // 在最后一个锚点（日落）之后 → 向黄昏区域延伸至午夜
     if (absY >= lastBottom) {
-        if (absY >= containerH) return 1439;
+        const postZoneH = Math.max(containerH - lastBottom, 1);
+        const postEndMins = 1439; // ★ 延伸到午夜（23:59），而非仅日落后 2 小时
+        if (absY >= containerH) return postEndMins;
         const progress = (absY - lastBottom) / postZoneH;
-        return Math.round(last.endMins + progress * (1439 - last.endMins));
+        return Math.round(last.endMins + progress * (postEndMins - last.endMins));
     }
 
     // 在某个行动的 layout 范围内
@@ -205,9 +214,14 @@ const TidalFlowSection = React.memo(({
     onStartFocus,
     onAdd,
     onPileSettings,
-    onViewChange,
+    isDaseinView = false,
+    onToggleDaseinView,
     onNavigatePlanning,
+    onTimeProgressChange,
     renderAction,
+    lingxiText,
+    exploreTimeMins,  // number | null — 探索模式时的时间（分钟数），指针跟随此值
+    exploreLabel,     // string | null — 探索历史时的日期文本（优先显示）
     ac,
 }) => {
     // 当前行动索引
@@ -233,9 +247,19 @@ const TidalFlowSection = React.memo(({
     }, [isToday, timedActions, nowStr]);
 
     // ================================================================
-    // ★ 「当下 ↔ 此在」视角切换
+    // ★ effectiveMins — 唯一时间真相源（SKILL: 三组件联动）
+    //   拖拽指针 > TimeRiver 探索 > 当前时间 > 第一个行动时间
     // ================================================================
-    const [isDaseinView, setIsDaseinView] = useState(false);
+    const effectiveMins = useMemo(() => {
+        if (dragTimeStr) return toMins(dragTimeStr);
+        if (exploreTimeMins != null) return exploreTimeMins;
+        if (isToday) return toMins(nowStr);
+        return timedActions.length > 0 ? toMins(timedActions[0].start_time) : 0;
+    }, [dragTimeStr, exploreTimeMins, isToday, nowStr, timedActions]);
+
+    // 照亮功能启用条件：今天自动 / 探索模式 / 指针拖拽
+    // 非今天初始状态无照亮（意识没有活在那一天）
+    const illuminationEnabled = isToday || dragTimeStr != null || exploreTimeMins != null;
 
     // 按愿景分组行动
     const daseinGroups = useMemo(() => {
@@ -260,13 +284,25 @@ const TidalFlowSection = React.memo(({
     }, [isDaseinView, selectedActions]);
 
     const toggleDaseinView = useCallback(() => {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        setIsDaseinView(v => {
-            const next = !v;
-            onViewChange?.(next ? 'dasein' : 'now');
-            return next;
+        onToggleDaseinView?.();
+    }, [onToggleDaseinView]);
+
+    // ================================================================
+    // ★ 标题动画：单值淡出 → 切换内容 → 淡入
+    // ================================================================
+    const titleFade = useRef(new Animated.Value(1)).current;
+    const targetTitle = exploreLabel || (isDaseinView ? '朝向' : '当下');
+    const [displayedTitle, setDisplayedTitle] = useState(
+        () => exploreLabel || (isDaseinView ? '朝向' : '当下')
+    );
+
+    useEffect(() => {
+        if (displayedTitle === targetTitle) return;
+        Animated.timing(titleFade, { toValue: 0, duration: 140, useNativeDriver: true }).start(() => {
+            setDisplayedTitle(targetTitle);
+            Animated.timing(titleFade, { toValue: 1, duration: 140, useNativeDriver: true }).start();
         });
-    }, [onViewChange]);
+    }, [targetTitle]);
 
     // ================================================================
     // ★ 全天指针系统
@@ -292,21 +328,27 @@ const TidalFlowSection = React.memo(({
         const ids = timedActions.map(a => a.id).join(',');
         if (ids !== prevTimedIdsRef.current) {
             prevTimedIdsRef.current = ids;
-            // 过滤掉当前不在列表中的 ID
+            // 过滤掉当前不在列表中的 ID（保留虚拟锚点 __sunrise__ / __sunset__）
             const currentIds = new Set(timedActions.map(a => a.id));
+            currentIds.add('__sunrise__');
+            currentIds.add('__sunset__');
             Object.keys(actionLayoutsRef.current).forEach(key => {
                 if (!currentIds.has(key)) {
                     delete actionLayoutsRef.current[key];
                 }
             });
-            // 触发一次重算，以防有卡片被删除导致数量变化，需要重新 eval allLayoutsMeasured
             setLayoutVersion(v => v + 1);
         }
     }, [timedActions]);
 
     const handlePointerLayout = useCallback((actionId, layout) => {
-        // ★ 将布局调整为色条范围（内缩 BAR_INSET）
-        actionLayoutsRef.current[actionId] = {
+        const isVirtual = actionId === '__sunrise__' || actionId === '__sunset__';
+        // ★ 行动：将布局调整为色条范围（内缩 BAR_INSET）
+        // ★ 虚拟锚点（日出/日落）：使用原始布局（无色条）
+        actionLayoutsRef.current[actionId] = isVirtual ? {
+            y: layout.y,
+            height: layout.height,
+        } : {
             y: layout.y + BAR_INSET,
             height: Math.max(layout.height - BAR_INSET * 2, 1),
         };
@@ -317,13 +359,32 @@ const TidalFlowSection = React.memo(({
     }, []);
 
     // 构建时间→Y映射的锚点数组 (按时间排序)
+    // ★ 时间锚点：日出 + 行动 + [日落]
+    //   日出/日落是零持续时间的虚拟锚点，参与指针的 Y↔时间 精确映射
+    //   ★ 例外：当行动横跨日落时（如 18:00-19:00 跨过 18:30 日落），
+    //     行动本身已覆盖该时间段的映射，日落不参与锚点系统（仅保留视觉标记）
     const timeAnchors = useMemo(() => {
-        if (timedActions.length === 0) return [];
-        return timedActions.map(a => ({
-            id: a.id,
-            startMins: toMins(a.start_time),
-            endMins: getEndMins(a),
-        }));
+        const sunTimes = getSunTimes();
+        const anchors = [];
+        // 日出锚点（零持续时间）
+        anchors.push({ id: '__sunrise__', startMins: sunTimes.sunriseMins, endMins: sunTimes.sunriseMins });
+        // 行动锚点
+        timedActions.forEach(a => {
+            anchors.push({ id: a.id, startMins: toMins(a.start_time), endMins: getEndMins(a) });
+        });
+        // ★ 日落锚点：只在日落不被任何行动的时间范围覆盖时才加入
+        const sunsetMins = sunTimes.sunsetMins;
+        const sunsetOverlapsAction = timedActions.some(a => {
+            const start = toMins(a.start_time);
+            const end = getEndMins(a);
+            return sunsetMins > start && sunsetMins < end;
+        });
+        if (!sunsetOverlapsAction) {
+            const lastEndMins = timedActions.length > 0 ? getEndMins(timedActions[timedActions.length - 1]) : 0;
+            const sunsetAnchorMins = Math.max(sunsetMins, lastEndMins);
+            anchors.push({ id: '__sunset__', startMins: sunsetAnchorMins, endMins: sunsetAnchorMins });
+        }
+        return anchors;
     }, [timedActions]);
 
     // ★ 时间(mins) → Y坐标(px, 相对于 timedActions容器)
@@ -346,20 +407,18 @@ const TidalFlowSection = React.memo(({
         const first = anchors[0];
         const last = anchors[anchors.length - 1];
 
-        // ★ 在第一个行动之前 → 线性插值 [容器顶部, 第一个色条)
+        // ★ 日出/日落已作为虚拟锚点加入 anchors，前后区域只需简单钳位
+        // 在第一个锚点（日出）之前 → 钳位到日出中心
         if (mins <= first.startMins) {
-            const preZoneH = first.y; // 容器顶部到第一个色条的实际距离
-            if (first.startMins <= 0) return first.y;
-            const progress = (first.startMins - mins) / first.startMins;
-            return first.y - progress * preZoneH;
+            return first.y + first.h / 2;
         }
 
-        // ★ 在最后一个行动之后 → 线性插值 (最后色条, 容器底部]
+        // 在最后一个锚点（日落）之后 → 向黄昏区域延伸至午夜
         if (mins >= last.endMins) {
             const containerH = containerHeightRef.current || (last.y + last.h + 50);
             const postZoneH = Math.max(containerH - (last.y + last.h), 1);
-            const gapMins = 1439 - last.endMins;
-            if (gapMins <= 0) return last.y + last.h;
+            const postEndMins = 1439; // ★ 延伸到午夜（23:59），而非仅日落后 2 小时
+            const gapMins = Math.max(1, postEndMins - last.endMins);
             const progress = Math.min(1, (mins - last.endMins) / gapMins);
             return last.y + last.h + progress * postZoneH;
         }
@@ -427,11 +486,13 @@ const TidalFlowSection = React.memo(({
     const onScrollLockRef = useRef(onScrollLock);
     const onDiaryPressRef = useRef(onDiaryPress);
     const isTodayRef = useRef(isToday); // ★ PanResponder 内判断是否弹出 MomentBubble
+    const onTimeProgressChangeRef = useRef(onTimeProgressChange);
     useEffect(() => { nowStrRef.current = nowStr; }, [nowStr]);
     useEffect(() => { timeAnchorsRef.current = timeAnchors; }, [timeAnchors]);
     useEffect(() => { onScrollLockRef.current = onScrollLock; }, [onScrollLock]);
     useEffect(() => { onDiaryPressRef.current = onDiaryPress; }, [onDiaryPress]);
     useEffect(() => { isTodayRef.current = isToday; }, [isToday]);
+    useEffect(() => { onTimeProgressChangeRef.current = onTimeProgressChange; }, [onTimeProgressChange]);
     // pointerYRef 在 pointerY 计算后同步（见下方）
 
     // ================================================================
@@ -501,6 +562,10 @@ const TidalFlowSection = React.memo(({
                 }
                 dragPrevYRef.current = absY;
                 dragTimeRef.current = timeStr;
+                // ★ 同步时间河流指示器
+                if (mins !== null) {
+                    onTimeProgressChangeRef.current?.(mins / 1440);
+                }
                 // ★ rAF 节流
                 if (dragRafId.current) cancelAnimationFrame(dragRafId.current);
                 dragRafId.current = requestAnimationFrame(() => {
@@ -528,6 +593,8 @@ const TidalFlowSection = React.memo(({
                 }
                 isDraggingPointer.current = false;
                 dragPrevYRef.current = null;
+                // ★ 清除拖拽态时间河流进度 → 恢复自动跟随
+                onTimeProgressChangeRef.current?.(null);
                 // ★ 双保险清除：同步 + rAF 确保 dragTimeStr 不残留
                 setDragTimeStr(null);
                 requestAnimationFrame(() => setDragTimeStr(null));
@@ -540,6 +607,8 @@ const TidalFlowSection = React.memo(({
                 onScrollLockRef.current?.(false);
                 isDraggingPointer.current = false;
                 dragPrevYRef.current = null;
+                // ★ 清除拖拽态时间河流进度 → 恢复自动跟随
+                onTimeProgressChangeRef.current?.(null);
                 // ★ 双保险清除
                 setDragTimeStr(null);
                 requestAnimationFrame(() => setDragTimeStr(null));
@@ -551,10 +620,21 @@ const TidalFlowSection = React.memo(({
         })
     ).current;
 
-    // ★ displayTime: 拖拽中显示拖拽时间，否则今天显示当前时间，非今天显示首行动时间
+    // ★ displayTime: 探索模式优先，拖拽中显示拖拽时间，否则今天显示当前时间，非今天显示首行动时间
     const fallbackTime = timedActions.length > 0 ? timedActions[0].start_time : '00:00';
-    // ★ 只有正在拖拽时才使用 dragTimeStr，防止松手后 23:59 残留
-    const displayTime = (isDraggingPointer.current && dragTimeStr) || (isToday ? nowStr : fallbackTime);
+    // ★ 优先使用探索时间，或者拖拽针时间，最后是静态默认值
+    const displayTime = exploreTimeMins != null 
+        ? toTimeStr(exploreTimeMins) 
+        : ((isDraggingPointer.current && dragTimeStr) || (isToday ? nowStr : fallbackTime));
+
+    // ★ 非今天日期标签（指针药丸上显示，替代日记提示语）
+    const weekDayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const selectedDateLabel = useMemo(() => {
+        if (isToday) return null;
+        const [, m, d] = selectedDate.split('-');
+        const dt = new Date(selectedDate + 'T00:00:00');
+        return `${parseInt(m)}/${parseInt(d)} ${weekDayNames[dt.getDay()]}`;
+    }, [isToday, selectedDate]);
 
     const handleMomentSubmit = useCallback((data) => {
         setShowMomentBubble(false);
@@ -571,9 +651,10 @@ const TidalFlowSection = React.memo(({
     //   非今天：定位到第一个行动顶部（供拖拽时间探索）
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layoutVersion 驱动 ref 数据更新后重算
     const pointerY = useMemo(() => {
-        if (timedActions.length === 0) return null;
-        // ★ 等待所有行动卡片完成布局测量后才显示指针
-        const allLayoutsMeasured = timedActions.every(
+        if (timedActions.length === 0) return null; // 无行动时不显示指针
+        if (timeAnchors.length === 0) return null;
+        // ★ 等待所有锚点完成布局测量后才显示指针（日落被行动覆盖时不在此列）
+        const allLayoutsMeasured = timeAnchors.every(
             a => actionLayoutsRef.current[a.id]
         );
         if (!allLayoutsMeasured) return null;
@@ -583,23 +664,50 @@ const TidalFlowSection = React.memo(({
         const lastLayout = actionLayoutsRef.current[lastAction?.id];
 
         let y;
-        if (isToday) {
-            const nowMins = toMins(nowStr);
+        // ★ 探索模式优先：指针跟随 TimeRiver 探索时间
+        if (exploreTimeMins != null) {
+            y = timeToY(exploreTimeMins);
+        } else if (isToday) {
+            let nowMins = toMins(nowStr);
+            // 解决时空悖论：如果是凌晨 00~04 点，它在物理上属于"今天"日程的末尾
+            if (nowMins < 4 * 60) {
+                nowMins += 24 * 60;
+            }
             y = timeToY(nowMins);
         } else {
-            const firstAnchor = timeAnchors[0];
-            if (!firstAnchor) return null;
-            y = timeToY(firstAnchor.startMins);
+            // 非今天：指针固定在第一个行动位置（跳过日出锚点）
+            const firstAction = timeAnchors.find(a => a.id !== '__sunrise__' && a.id !== '__sunset__');
+            if (!firstAction) return null;
+            y = timeToY(firstAction.startMins);
         }
 
         // ★ 不再钳位到色条边界！
         //   timeToY 函数内部已经保证了 [00:00, 23:59] 严格映射到 [0, containerHeight] 范围内。
         //   保留自然位置，让指针可以停留在行动前后的间隙区域（如 15:07 应该悬浮在 18:00 行动上方）
         return y;
-    }, [isToday, nowStr, timedActions, timeAnchors, timeToY, layoutVersion]);
+    }, [isToday, nowStr, timedActions, timeAnchors, timeToY, layoutVersion, exploreTimeMins]);
+
+    // ── 呼吸灯动画 ──
+    const pulseAnim = useRef(new Animated.Value(0.2)).current;
+    useEffect(() => {
+        Animated.loop(
+            Animated.sequence([
+                Animated.timing(pulseAnim, { toValue: 0.6, duration: 1500, useNativeDriver: true }),
+                Animated.timing(pulseAnim, { toValue: 0.2, duration: 1500, useNativeDriver: true })
+            ])
+        ).start();
+    }, [pulseAnim]);
 
     // ★ Ref-Sync: pointerY 供 PanResponder 读取
     useEffect(() => { pointerYRef.current = pointerY ?? 0; }, [pointerY]);
+
+    // ★ 自动模式：非拖拽时，将当前时间进度同步到 TimeRiver
+    useEffect(() => {
+        if (!isDraggingPointer.current && isToday && pointerY !== null) {
+            const nowMins = toMins(nowStr);
+            onTimeProgressChange?.(nowMins / 1440);
+        }
+    }, [nowStr, isToday, pointerY, onTimeProgressChange]);
 
     // ★ 切换日期时重置拖拽偏移，防止上次拖拽的 translateY 残留
     const prevDateRef = useRef(selectedDate);
@@ -611,21 +719,65 @@ const TidalFlowSection = React.memo(({
         }
     }, [selectedDate]);
 
-    // 預計算 timed 元素（含「間」動態間距）
+    // 預計算 timed 元素（含「間」動態間距 + 呼吸感軸線）
     const timedElements = useMemo(() => {
         const elements = [];
+        const sunTimes = getSunTimes();
 
-        // ★ 行动前间隙：00:00 → 第一个行动开始（Ma 压缩）
+        // ── 日出锚点（参与指针时间映射）──
+        const sunriseState = illuminationEnabled
+            ? getNodeState(sunTimes.sunriseMins, effectiveMins)
+            : 'past';
+        const sunriseDotOpacity = sunriseState === 'future' ? 0.35 : 1.0;
+        elements.push(
+            <View key="sunrise"
+                onLayout={(e) => handlePointerLayout('__sunrise__', e.nativeEvent.layout)}
+                style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                <View style={{ width: 52, alignItems: 'flex-end', paddingRight: 12 }}>
+                    <Text style={{ fontSize: 10, color: '#C7C7CC', fontVariant: ['tabular-nums'], fontWeight: '500', opacity: sunriseDotOpacity }}>
+                        {sunTimes.sunrise}
+                    </Text>
+                </View>
+                <View style={{ width: 20, alignItems: 'center' }}>
+                    <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#E8E0D0', opacity: sunriseDotOpacity }} />
+                </View>
+                <View style={{ paddingLeft: 12 }}>
+                    <Text style={{ fontSize: 10, color: '#D1D1D6', letterSpacing: 0.5, fontWeight: '500', opacity: sunriseDotOpacity }}>
+                        日出
+                    </Text>
+                </View>
+            </View>
+        );
+
+        // ── 日出后→第一个行动间隙虚线 ──
         if (timedActions.length > 0) {
             const firstStart = toMins(timedActions[0].start_time);
-            const preSpacerH = Math.min(12, maSpacing(firstStart));
+            const preSpacerH = Math.max(16, Math.min(32, maSpacing(firstStart)));
             elements.push(
-                <View key="pre-spacer" style={{ height: preSpacerH }} />
+                <View key="pre-spacer" style={{ flexDirection: 'row', height: preSpacerH }}>
+                    <View style={{ width: 52 }} />
+                    <View style={{ width: 20, alignItems: 'center' }}>
+                        <View style={{
+                            flex: 1, width: 0, borderLeftWidth: 1.5,
+                            borderLeftColor: '#E0E0E4', borderStyle: 'dashed',
+                        }} />
+                    </View>
+                    <View style={{ flex: 1 }} />
+                </View>
             );
         }
 
+        // 判断日落插入位置
+        const sunsetInsertIdx = (() => {
+            for (let i = timedActions.length - 1; i >= 0; i--) {
+                if (getEndMins(timedActions[i]) <= sunTimes.sunsetMins) return i;
+            }
+            // 所有行动都在日落后 → 日落插在最后一个行动之后
+            return timedActions.length - 1;
+        })();
+
         timedActions.forEach((a, i) => {
-            // ── 間 (Ma)：行動之間的動態間距 ──
+            // ── 間 (Ma)：行動之間的動態間距 → 呼吸軸線虛線段 ──
             if (i > 0) {
                 const prevAction = timedActions[i - 1];
                 const prevEndMins = getEndMins(prevAction);
@@ -644,16 +796,35 @@ const TidalFlowSection = React.memo(({
                     <View
                         key={`ma-${prevAction.id}-${a.id}`}
                         style={{
-                            height: Math.max(spacing, showLabel ? 20 : spacing),
-                            justifyContent: 'center',
+                            flexDirection: 'row',
+                            height: Math.max(spacing, showLabel ? 24 : spacing),
+                            position: 'relative',
                         }}
                     >
-                        {/* 分割线 */}
-                        <View style={styles.actionDivider} />
-                        {/* 间隙时间标注 */}
+                        {/* 空白时间列 */}
+                        <View style={{ width: 52 }} />
+                        {/* 轴线间隙段：虚线 */}
+                        <View style={{ width: 20, alignItems: 'center' }}>
+                            <View style={{
+                                flex: 1, width: 0, borderLeftWidth: 1.5,
+                                borderLeftColor: '#E0E0E4', borderStyle: 'dashed',
+                            }} />
+                        </View>
+                        <View style={{ flex: 1 }} />
+                        {/* 间隙标注（绝对居中压在虚线上） */}
                         {showLabel && (
-                            <View style={[styles.timeCol, { position: 'absolute', left: 0 }]}>
-                                <Text style={tidalStyles.maGapText}>
+                            <View style={{
+                                position: 'absolute',
+                                left: 52, width: 20,
+                                top: 0, bottom: 0,
+                                justifyContent: 'center', alignItems: 'center',
+                            }}>
+                                <Text style={{
+                                    fontSize: 9, color: '#D1D1D6',
+                                    fontVariant: ['tabular-nums'], letterSpacing: 0.5,
+                                    backgroundColor: ac?.isDark ? '#1C1C1E' : '#FFFFFF',
+                                    paddingHorizontal: 3, fontWeight: '500',
+                                }}>
                                     {labelText}
                                 </Text>
                             </View>
@@ -662,28 +833,20 @@ const TidalFlowSection = React.memo(({
                 );
             }
 
-            const isPast = isToday && (() => {
-                if (a.end_time) return a.end_time <= nowStr;
-                if (a.planned_minutes > 0 && a.start_time) {
-                    const [sh, sm] = a.start_time.split(':').map(Number);
-                    const endMins = sh * 60 + sm + a.planned_minutes;
-                    const [nh, nm] = nowStr.split(':').map(Number);
-                    return endMins <= nh * 60 + nm;
-                }
-                return a.start_time < nowStr && i !== currentIdx;
-            })();
-            const isCurrent = isToday && i === currentIdx;
-            const showTop = i > 0;
-            const showBottom = i < timedActions.length - 1;
+            // ★ 照亮状态：意识光束驱动（SKILL: 轴点照亮 + 卡片响应）
+            const actionStartMins = toMins(a.start_time);
+            const actionEndMins = getEndMins(a);
+            const illuminationState = illuminationEnabled
+                ? getNodeState(actionStartMins, effectiveMins, actionStartMins, actionEndMins)
+                : 'past'; // 非今天初始 → 全亮，无分区
 
             elements.push(
                 <TidalEnergyRow
                     key={a.id}
                     action={a}
-                    isPast={isPast}
-                    isCurrent={isCurrent}
-                    showTimelineTop={showTop}
-                    showTimelineBottom={showBottom}
+                    illuminationState={illuminationState}
+                    showTimelineTop={i > 0}
+                    showTimelineBottom={i < timedActions.length - 1}
                     onPress={onOpenPlanDetail}
                     onEnergyFill={onEnergyFill}
                     calcDuration={calcDuration}
@@ -695,19 +858,106 @@ const TidalFlowSection = React.memo(({
                     onPointerLayout={handlePointerLayout}
                 />
             );
+
+            // ── 日落锚点：插入在最后一个日间行动之后 ──
+            if (i === sunsetInsertIdx) {
+                elements.push(
+                    <View key="sunset-gap" style={{ flexDirection: 'row', height: 12 }}>
+                        <View style={{ width: 52 }} />
+                        <View style={{ width: 20, alignItems: 'center' }}>
+                            <View style={{
+                                flex: 1, width: 0, borderLeftWidth: 1.5,
+                                borderLeftColor: '#E0E0E4', borderStyle: 'dashed',
+                            }} />
+                        </View>
+                        <View style={{ flex: 1 }} />
+                    </View>,
+                    <View key="sunset"
+                        onLayout={(e) => handlePointerLayout('__sunset__', e.nativeEvent.layout)}
+                        style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                        {(() => {
+                            const sunTimes2 = getSunTimes();
+                            const sunsetState = illuminationEnabled
+                                ? getNodeState(sunTimes2.sunsetMins, effectiveMins)
+                                : 'past';
+                            const sunsetDotOpacity = sunsetState === 'future' ? 0.35 : 1.0;
+                            return (<>
+                                <View style={{ width: 52, alignItems: 'flex-end', paddingRight: 12 }}>
+                                    <Text style={{ fontSize: 10, color: '#C7C7CC', fontVariant: ['tabular-nums'], fontWeight: '500', opacity: sunsetDotOpacity }}>
+                                        {sunTimes.sunset}
+                                    </Text>
+                                </View>
+                                <View style={{ width: 20, alignItems: 'center' }}>
+                                    <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#D8D0E4', opacity: sunsetDotOpacity }} />
+                                </View>
+                                <View style={{ paddingLeft: 12 }}>
+                                    <Text style={{ fontSize: 10, color: '#D1D1D6', letterSpacing: 0.5, fontWeight: '500', opacity: sunsetDotOpacity }}>
+                                        日落
+                                    </Text>
+                                </View>
+                            </>);
+                        })()}
+                    </View>
+                );
+            }
         });
 
-        // ★ 行动后间隙：最后一个行动结束 → 23:59（Ma 压缩）
-        if (timedActions.length > 0) {
-            const lastEnd = getEndMins(timedActions[timedActions.length - 1]);
-            const postSpacerH = Math.min(12, maSpacing(1439 - lastEnd));
+        // ── 无行动时也显示日落 ──
+        if (timedActions.length === 0) {
+            const sunsetStateNoAction = illuminationEnabled
+                ? getNodeState(sunTimes.sunsetMins, effectiveMins)
+                : 'past';
+            const sunsetOpacityNoAction = sunsetStateNoAction === 'future' ? 0.35 : 1.0;
             elements.push(
-                <View key="post-spacer" style={{ height: postSpacerH }} />
+                <View key="sunset"
+                    onLayout={(e) => handlePointerLayout('__sunset__', e.nativeEvent.layout)}
+                    style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 4 }}>
+                    <View style={{ width: 52, alignItems: 'flex-end', paddingRight: 12 }}>
+                        <Text style={{ fontSize: 10, color: '#C7C7CC', fontVariant: ['tabular-nums'], fontWeight: '500', opacity: sunsetOpacityNoAction }}>
+                            {sunTimes.sunset}
+                        </Text>
+                    </View>
+                    <View style={{ width: 20, alignItems: 'center' }}>
+                        <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#D8D0E4', opacity: sunsetOpacityNoAction }} />
+                    </View>
+                    <View style={{ paddingLeft: 12 }}>
+                        <Text style={{ fontSize: 10, color: '#D1D1D6', letterSpacing: 0.5, fontWeight: '500', opacity: sunsetOpacityNoAction }}>
+                            日落
+                        </Text>
+                    </View>
+                </View>
+            );
+        }
+
+        // ── 行动后渐隐虚线（日落→黄昏）── ★ 动态高度，给指针足够的物理空间 ──
+        if (timedActions.length > 0) {
+            // ★ 后日落区高度：今天时间越晚 → 空间越大，让指针能可视化移动
+            const postSpacerH = (() => {
+                if (!isToday) return 20;
+                const nowMins = toMins(nowStr);
+                const sunsetMins = sunTimes.sunsetMins;
+                if (nowMins <= sunsetMins) return 20;
+                // 日落后每小时增加 16px，最大 100px
+                const hoursAfterSunset = (nowMins - sunsetMins) / 60;
+                return Math.min(100, 20 + Math.round(hoursAfterSunset * 16));
+            })();
+            elements.push(
+                <View key="post-spacer" style={{ flexDirection: 'row', height: postSpacerH }}>
+                    <View style={{ width: 52 }} />
+                    <View style={{ width: 20, alignItems: 'center' }}>
+                        <View style={{
+                            flex: 1, width: 0, borderLeftWidth: 1.5,
+                            borderLeftColor: '#E0E0E4', borderStyle: 'dashed',
+                            opacity: 0.5,
+                        }} />
+                    </View>
+                    <View style={{ flex: 1 }} />
+                </View>
             );
         }
 
         return elements;
-    }, [timedActions, isToday, currentIdx, nowStr,
+    }, [timedActions, isToday, currentIdx, nowStr, ac,
         onOpenPlanDetail, onEnergyFill, calcDuration, selectedDate, onScrollLock,
         onCancelCheckIn, onThoughtPress, actionThoughtsMap, handlePointerLayout]);
 
@@ -721,25 +971,33 @@ const TidalFlowSection = React.memo(({
             {/* 内容区域（卡片包裹已移至 DaseinView 层，统一包裹 TidalFlow + LinkedThoughts） */}
             <View style={{ paddingHorizontal: 0 }}>
             <View style={[styles.sectionHeaderRow, { paddingHorizontal: 0, marginTop: 0 }]}>
-                <Bounceable onPress={toggleDaseinView}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>{isDaseinView ? '朝向' : '当下'}</Text>
-                        <Ionicons
-                            name={isDaseinView ? 'eye-outline' : 'time-outline'}
-                            size={14}
-                            color="#AEAEB2"
-                        />
-                    </View>
-                </Bounceable>
+                {/* ── 标题区（淡出→切换内容→淡入） ── */}
+                <Animated.View style={{ opacity: titleFade, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }}>
+                    {displayedTitle === '当下' ? (
+                        <>
+                            <Bounceable onPress={toggleDaseinView} hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}>
+                                <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>当下</Text>
+                            </Bounceable>
+                            <Bounceable onPress={onStartFocus} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <Ionicons name="hourglass-outline" size={20} color="#AEAEB2" />
+                            </Bounceable>
+                        </>
+                    ) : displayedTitle === '朝向' ? (
+                        <>
+                            <Bounceable onPress={toggleDaseinView} hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}>
+                                <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>朝向</Text>
+                            </Bounceable>
+                            <Ionicons name="eye-outline" size={14} color="#AEAEB2" />
+                        </>
+                    ) : (
+                        <Text style={[styles.sectionTitle, { color: ac?.text1 || '#111111' }]}>{displayedTitle}</Text>
+                    )}
+                </Animated.View>
                 {/* ── 工具栏：只在「当下」显示（朝向是「看」的空间，不是「做」的工具）── */}
                 {!isDaseinView ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-                        <Bounceable onPress={onStartFocus} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="hourglass-outline" size={22} color={ac.text1} /></Bounceable>
                         <Bounceable onPress={onDiaryPress} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="book-outline" size={22} color={ac.text1} /></Bounceable>
                         <Bounceable onPress={onAdd} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="add" size={24} color={ac.text1} /></Bounceable>
-                        {onPileSettings && (
-                            <Bounceable onPress={onPileSettings} hitSlop={{top:10,bottom:10,left:10,right:10}}><Ionicons name="settings-outline" size={20} color={ac.text1} /></Bounceable>
-                        )}
                     </View>
                 ) : (
                     /* ── 朝向视角：规划全景入口 ── */
@@ -758,6 +1016,25 @@ const TidalFlowSection = React.memo(({
                         isDaseinView ? (
                             /* ★ 此在视角：按愿景分组 */
                             <>
+                            {/* ★ 灵犀洞察（愿景占比文案）— 朝向视角专属 */}
+                            {lingxiText?.text && (
+                                <View style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    marginBottom: 12,
+                                    paddingHorizontal: 2,
+                                }}>
+                                    <Ionicons name="sparkles" size={14} color={ac?.text3 || '#AEAEB2'} />
+                                    <Text style={{
+                                        fontSize: 12,
+                                        color: ac?.text2 || '#8E8E93',
+                                        letterSpacing: -0.2,
+                                        flex: 1,
+                                        lineHeight: 18,
+                                    }} numberOfLines={2}>{lingxiText.text}</Text>
+                                </View>
+                            )}
                             <View>
                                 {(() => {
                                     // 预计算所有行动的总分钟数（用于百分比）
@@ -895,47 +1172,33 @@ const TidalFlowSection = React.memo(({
                                         ]}
                                         {...pointerPanResponder.panHandlers}
                                     >
-                                        {/* 聚光灯发光圆点（最左侧） */}
-                                        <View style={{ width: 12, alignItems: 'center', justifyContent: 'center', overflow: 'visible', marginHorizontal: 4 }}>
-                                            <View style={tidalStyles.nowDotGlowOuter}>
-                                                <View style={tidalStyles.nowDotGlowInner} />
-                                            </View>
-                                        </View>
-                                        {/* ★ 金色横向实线 + 聚光灯光晕（中间延伸） */}
-                                        <View style={[tidalStyles.nowOverlayLine, { marginLeft: 0, marginRight: 6 }]} />
-                                        {/* 右侧药丸：时间 + 日记预览 — 悬浮感 3 层阴影 + 聚光灯 */}
+                                        {/* \u2605 \u547c\u5438\u706f\u91d1\u8272\u5706\u70b9(\u5bf9\u9f50 timelineCol \u4e2d\u5fc3) + \u6781\u7ec6\u91d1\u7ebf */}
+                                        <Animated.View style={[tidalStyles.nowDotGlowOuter, { opacity: pulseAnim }]}>
+                                            <View style={tidalStyles.nowDotGlowInner} />
+                                        </Animated.View>
+                                        <View style={tidalStyles.nowOverlayLine} />
+                                        
+                                        {/* 右侧药丸：时间 + 日记预览 — 悬浮感 BlurView + Rim Light */}
                                         <Bounceable
                                             onPress={onDiaryPress}
                                             style={{ overflow: 'visible' }}
                                         >
-                                            {/* 第3层：氛围光 */}
-                                            <View style={{
-                                                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                                                borderRadius: 14, borderCurve: 'continuous',
-                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
-                                                shadowOpacity: 0.15, shadowRadius: 16,
-                                            }} />
-                                            {/* 第2层：弥散光 */}
-                                            <View style={{
-                                                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                                                borderRadius: 14, borderCurve: 'continuous',
-                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
-                                                shadowOpacity: 0.2, shadowRadius: 6,
-                                            }} />
-                                            {/* 第1层：本影实体 */}
-                                            <View style={[tidalStyles.nowPill, {
-                                                shadowColor: '#F0B840', shadowOffset: { width: 0, height: 0 },
-                                                shadowOpacity: 0.4, shadowRadius: 2,
-                                                elevation: 4,
-                                            }]}>
-                                                <Text style={tidalStyles.nowPillTime}>{displayTime}</Text>
-                                                <Text
-                                                    style={diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint}
-                                                    numberOfLines={1}
-                                                >
-                                                    {diaryPreview || diaryHintText}
-                                                </Text>
-                                                <Ionicons name="chevron-forward" size={10} color="rgba(200,164,78,0.5)" />
+                                            <View style={tidalStyles.nowPillWrapper}>
+                                                <BlurView intensity={30} tint="light" style={tidalStyles.nowPillInner}>
+                                                    <Text style={tidalStyles.nowPillTime}>{displayTime}</Text>
+                                                    <Text
+                                                        style={isToday
+                                                            ? (diaryPreview ? tidalStyles.nowPillDiaryText : tidalStyles.nowPillDiaryHint)
+                                                            : tidalStyles.nowPillDiaryHint
+                                                        }
+                                                        numberOfLines={1}
+                                                    >
+                                                        {isToday ? (diaryPreview || diaryHintText) : (selectedDateLabel || '')}
+                                                    </Text>
+                                                    {isToday && (
+                                                        <Ionicons name="chevron-forward" size={10} color="rgba(212, 150, 10, 0.5)" style={{ marginLeft: 4 }} />
+                                                    )}
+                                                </BlurView>
                                             </View>
                                         </Bounceable>
                                     </Animated.View>
@@ -943,9 +1206,9 @@ const TidalFlowSection = React.memo(({
                             </View>
                             </View>
 
-                            {/* ── 不定时行动（纯待办 / 不定时习惯）── */}
+                            {/* ── 不定时行动（待办）── */}
                             {untimedActions.length > 0 && (
-                                <View style={[styles.actionsContainer, { marginTop: 12 }, ac?.isDark && {
+                                <View style={[styles.actionsContainer, { marginTop: 24 }, ac?.isDark && {
                                     backgroundColor: ac.glassBg,
                                     borderColor: ac.cardBorder,
                                     shadowColor: ac.shadow,

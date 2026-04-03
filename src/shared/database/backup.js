@@ -25,13 +25,11 @@ export const exportDataAsJSON = async () => {
     const thoughts = await db.getAllAsync("SELECT * FROM thoughts");
     const thoughtLogs = await db.getAllAsync("SELECT * FROM thought_logs");
     const plans = await db.getAllAsync("SELECT * FROM plans");
-    const nodes = await db.getAllAsync("SELECT * FROM nodes");
     const links = await db.getAllAsync("SELECT * FROM links");
     const habitLogs = await db.getAllAsync("SELECT * FROM habit_logs");
     const itemLogs = await db.getAllAsync("SELECT * FROM item_logs");
     const stages = await db.getAllAsync("SELECT * FROM stages");
     const habitItems = await db.getAllAsync("SELECT * FROM habit_items");
-    const planResources = await db.getAllAsync("SELECT * FROM plan_resources");
     const planLogs = await db.getAllAsync("SELECT * FROM plan_logs");
     const fieldTemplates = await db.getAllAsync("SELECT * FROM field_templates");
     const detailTemplates = await db.getAllAsync("SELECT * FROM detail_templates");
@@ -155,13 +153,11 @@ export const exportDataAsJSON = async () => {
         thoughts,
         thoughtLogs,
         plans,
-        nodes,
         links,
         habitLogs,
         itemLogs,
         stages,
         habitItems,
-        planResources,
         planLogs,
         fieldTemplates,
         detailTemplates,
@@ -302,13 +298,13 @@ export const importDataFromJSON = async (jsonString) => {
         "thoughts",
         "thought_logs",
         "plans",
-        "nodes",
+
         "links",
         "habit_logs",
         "stages",
         "item_logs",
         "habit_items",
-        "plan_resources",
+
         "plan_logs",
         "field_templates",
         "detail_templates",
@@ -351,13 +347,13 @@ export const importDataFromJSON = async (jsonString) => {
       await insertBatch("thoughts", fixedThoughts);
       await insertBatch("thought_logs", fixedThoughtLogs);
       await insertBatch("plans", fixedPlans);
-      await insertBatch("nodes", nodes);
+
       await insertBatch("links", links);
       await insertBatch("habit_logs", habitLogs);
       await insertBatch("stages", fixedStages);
       await insertBatch("item_logs", itemLogs);
       await insertBatch("habit_items", habitItems);
-      await insertBatch("plan_resources", planResources);
+
       await insertBatch("plan_logs", fixedPlanLogs);
       await insertBatch("field_templates", fieldTemplates);
       await insertBatch("detail_templates", detailTemplates);

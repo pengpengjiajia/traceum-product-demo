@@ -55,23 +55,26 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
+import GlassIconButton from '@shared/components/ui/GlassAddButton';
 import * as Haptics from "expo-haptics";
 
 import SearchOverlay from "@shared/components/ui/SearchOverlay";
 import { useTheme } from "@shared/context/ThemeContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 import styles from "./HomeScreen.styles";
 import WarehouseHeader from "../components/WarehouseHeader";
 import DraggablePillRow from "../components/DraggablePillRow";
 import HomeModals from "../components/HomeModals";
 import { renderItemCardFactory } from "../components/ItemCard";
-import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, createStack } from "@shared/database";
+import { moveItem, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, createStack, toggleItemsPin } from "@shared/database";
 
-import { useDrawer } from "../hooks/useDrawer";
+
 import { useHomeData } from "../hooks/useHomeData";
 import { useCategoryOps } from "../hooks/useCategoryOps";
 import Bounceable from '@shared/components/ui/Bounceable';
+import GlassEditBar, { EDIT_BAR_BTN as GLASS_BTN, EDIT_BAR_DIVIDER as GLASS_DIV, EDIT_BAR_TEXT as GLASS_TEXT } from '@shared/components/ui/GlassEditBar';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -92,14 +95,8 @@ const CONTENT_CONTAINER = { paddingBottom: 120 };
 const EMPTY_LIST_STYLE = { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 60 };
 const FILTER_CONTAINER = { paddingBottom: 10, backgroundColor: "transparent", zIndex: 10, overflow: 'visible' };
 const SUB_FILTER_CONTENT = { paddingHorizontal: 20, paddingBottom: 4 };
-const FAB_STYLE = {
+const FAB_POSITION = {
   position: 'absolute', bottom: 90, right: 20,
-  width: 52, height: 52, borderRadius: 26,
-  backgroundColor: 'rgba(255,255,255,0.9)',
-  justifyContent: 'center', alignItems: 'center',
-  shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-  shadowOpacity: 0.12, shadowRadius: 12, elevation: 6,
-  borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.6)',
 };
 const DRAG_GHOST_BASE = {
   position: 'absolute',
@@ -108,17 +105,10 @@ const DRAG_GHOST_BASE = {
   shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
   shadowOpacity: 0.35, shadowRadius: 20, elevation: 25,
 };
-const EDIT_BAR_STYLE = {
-  position: 'absolute', bottom: 80, left: 16, right: 16,
-  flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around',
-  backgroundColor: '#FFF', paddingVertical: 14,
-  borderRadius: 20,
-  shadowColor: '#000', shadowOffset: { width: 0, height: -4 },
-  shadowOpacity: 0.08, shadowRadius: 16, elevation: 8,
-};
-const EDIT_BAR_BTN = { alignItems: 'center', paddingHorizontal: 20 };
-const EDIT_BAR_DIVIDER = { width: 1, height: 28, backgroundColor: '#E5E5EA' };
-const EDIT_BAR_TEXT = { fontSize: 12, fontWeight: '600', marginTop: 2 };
+// EDIT_BAR constants moved to GlassEditBar
+const EDIT_BAR_BTN = GLASS_BTN;
+const EDIT_BAR_DIVIDER = GLASS_DIV;
+const EDIT_BAR_TEXT = GLASS_TEXT;
 const GHOST_INNER = {
   width: '100%', height: '100%',
   backgroundColor: '#F0EDE8',
@@ -153,7 +143,7 @@ const SUB_PILL_TEXT_BASE = { fontSize: 13, fontWeight: '600', color: '#7B8A92' }
 const SUB_PILL_TEXT_ACTIVE = { color: '#FFFFFF', fontWeight: '700' };
 const SUB_DELETE_BADGE = {
   position: 'absolute', top: -5, right: -4, zIndex: 10,
-  backgroundColor: '#4F46E5', borderRadius: 8,
+  backgroundColor: '#1C1C1E', borderRadius: 8,
   width: 18, height: 18, alignItems: 'center', justifyContent: 'center',
   shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
   shadowOpacity: 0.15, shadowRadius: 3, elevation: 2,
@@ -177,9 +167,10 @@ export default function HomeScreen({ navigation }) {
   const COLORS = theme.colors;
   const ac = useAdaptiveColors('warehouse');
   const isDarkBg = ac.isDark; // backward compat for renderItemCardFactory
+  const tabBarVis = useTabBarVisibility();
 
   // --- Core Hooks ---
-  const drawer = useDrawer();
+
   const homeData = useHomeData(navigation);
   const ops = useCategoryOps({
     categories: homeData.categories,
@@ -192,11 +183,24 @@ export default function HomeScreen({ navigation }) {
   const [searchFilter, setSearchFilter] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState(new Set());
+  const [isDraggingCategory, setIsDraggingCategory] = useState(false);
+  const [isMoveMode, setIsMoveMode] = useState(false);
+  const [moveTargetCatId, setMoveTargetCatId] = useState(null);
+
+  // 动画隐藏/显示底部系统导航栏
+  useEffect(() => {
+    if (isEditing || searchVisible) tabBarVis?.hide();
+    else tabBarVis?.show();
+  }, [isEditing, searchVisible, tabBarVis]);
 
   // 退出编辑模式时清空选中
   const handleToggleEdit = useCallback(() => {
     setIsEditing(e => {
-      if (e) setSelectedItemIds(new Set()); // 退出时清空
+      if (e) {
+        setSelectedItemIds(new Set()); // 退出时清空
+        setIsMoveMode(false);
+        setMoveTargetCatId(null);
+      }
       return !e;
     });
   }, []);
@@ -212,72 +216,7 @@ export default function HomeScreen({ navigation }) {
     });
   }, []);
 
-  // --- Drag-to-Categorize (ref-sync for gesture callbacks) ---
-  const dragItemRef = useRef(null);
-  const isDraggingRef = useRef(false);
-  const dragPan = useRef(new Animated.ValueXY()).current;
-  const dragScale = useRef(new Animated.Value(0)).current;
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragGhost, setDragGhost] = useState(null);
-  const tabLayouts = useRef({});
-
-  // Ref-Sync pattern (铁律) — keep refs in sync with state
-  useEffect(() => { isDraggingRef.current = isDragging; }, [isDragging]);
-
-
-  const findTabAtPosition = useCallback((px, py) => {
-    for (const [name, layout] of Object.entries(tabLayouts.current)) {
-      if (name === 'All') continue;
-      if (px >= layout.x && px <= layout.x + layout.w &&
-        py >= layout.y && py <= layout.y + layout.h) {
-        return name;
-      }
-    }
-    return null;
-  }, []);
-
-  const startDrag = useCallback((item, pageX, pageY) => {
-    dragItemRef.current = item;
-    dragPan.setValue({ x: pageX - 50, y: pageY - 50 });
-    dragScale.setValue(0);
-    setDragGhost(item);
-    setIsDragging(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    Animated.spring(dragScale, {
-      toValue: 1, useNativeDriver: true,
-      speed: 20, bounciness: 4,
-    }).start();
-  }, [dragPan, dragScale]);
-
-  const moveDrag = useCallback((pageX, pageY) => {
-    dragPan.setValue({ x: pageX - 50, y: pageY - 50 });
-    const tab = findTabAtPosition(pageX, pageY);
-  }, [findTabAtPosition, dragPan]);
-
-  // Ref-Sync for endDrag (categories/loadData captured via ref)
-  const categoriesRef = useRef(homeData.categories);
-  const loadDataRef = useRef(homeData.loadData);
-  useEffect(() => { categoriesRef.current = homeData.categories; }, [homeData.categories]);
-  useEffect(() => { loadDataRef.current = homeData.loadData; }, [homeData.loadData]);
-
-  const endDrag = useCallback(async (pageX, pageY) => {
-    const tab = findTabAtPosition(pageX, pageY);
-    if (tab && dragItemRef.current) {
-      const targetCat = categoriesRef.current.find(c => c.title === tab);
-      if (targetCat) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await moveItem(dragItemRef.current.id, targetCat.id);
-        loadDataRef.current();
-      }
-    }
-    Animated.timing(dragScale, {
-      toValue: 0, duration: 200, useNativeDriver: true,
-    }).start(() => {
-      setIsDragging(false);
-      setDragGhost(null);
-      dragItemRef.current = null;
-    });
-  }, [findTabAtPosition, dragScale]);
+  // --- Removed Drag-to-Categorize ---
 
   // --- Ref-Sync for selection (perf: avoids re-creating renderItemCard on every tap) ---
   const selectedIdsRef = useRef(selectedItemIds);
@@ -286,6 +225,15 @@ export default function HomeScreen({ navigation }) {
   useEffect(() => { onToggleSelectRef.current = handleToggleSelectItem; }, [handleToggleSelectItem]);
 
   // --- Render Factories (stable cardDimensions) ---
+  const handleCardLongPress = useCallback((item, pageX, pageY) => {
+    if (isEditing || searchVisible) return;
+
+    setIsEditing(true);
+    setSelectedItemIds(new Set([item.id]));
+    selectedIdsRef.current = new Set([item.id]);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  }, [isEditing, searchVisible]);
+
   const renderItemCard = useCallback(
     renderItemCardFactory({
       navigation, handleSaveItem: ops.handleSaveItem,
@@ -293,51 +241,65 @@ export default function HomeScreen({ navigation }) {
       handleSaveStack: ops.handleSaveStack,
       cardDimensions: CARD_DIMENSIONS,
       isEditing, selectedIdsRef, onToggleSelectRef, isDarkBg,
+      onCardLongPress: handleCardLongPress,
     }),
-    [navigation, ops.handleSaveItem, ops.handleDeleteItem, ops.handleSaveStack, isEditing, isDarkBg],
+    [navigation, ops.handleSaveItem, ops.handleDeleteItem, ops.handleSaveStack, isEditing, isDarkBg, handleCardLongPress],
   );
 
   const masonryRenderItem = useCallback(
     ({ item }) => {
-      const card = renderItemCard(item, item.parentCategoryId);
-      // 编辑模式 or 已选中子栏时不需要长按拖拽
-      if (isEditing || homeData.selectionPath.length > 0) return card;
-      return (
-        <Bounceable
-         
-          onLongPress={(e) => {
-            const { pageX, pageY } = e.nativeEvent;
-            startDrag(item, pageX, pageY);
-          }}
-          delayLongPress={300}
-        >
-          {card}
-        </Bounceable>
-      );
+      return renderItemCard(item, item.parentCategoryId);
     },
-    [renderItemCard, homeData.selectionPath, startDrag, isEditing],
+    [renderItemCard],
   );
 
   // --- Memoized pills data for first row ---
-  const pillsData = useMemo(() => [
-    { id: '__all__', label: '未分类' },
-    ...homeData.categories
-      .filter(c => c.title !== '未分类')
-      .map(c => ({ id: c.id, label: c.title, color_type: c.color_type })),
-  ], [homeData.categories]);
+  // 所有一级分类（含未分类）已由 DB 层统一注入，不再手动拼装
+  const pillsData = useMemo(() =>
+    homeData.categories.map(c => ({ id: c.id, label: c.title, color_type: c.color_type })),
+  [homeData.categories]);
 
+  const allLeafIds = useMemo(() => {
+    // 递归遍历整棵树，收集所有没有 children 的叶子节点 id
+    const collectLeaves = (nodes) => {
+      const ids = [];
+      for (const node of nodes) {
+        if (!node.children || node.children.length === 0) {
+          ids.push(String(node.id));
+        } else {
+          ids.push(...collectLeaves(node.children));
+        }
+      }
+      return ids;
+    };
+    return new Set(collectLeaves(homeData.categories));
+  }, [homeData.categories]);
+
+  // 当前第一行选中的 pill ID
   const activePillId = useMemo(() => {
-    if (homeData.selectionPath.length === 0) return '__all__';
-    return homeData.selectionPath[0];
+    return homeData.selectionPath.length > 0 ? homeData.selectionPath[0] : null;
   }, [homeData.selectionPath]);
 
   const handlePillPress = useCallback(async (id) => {
+    if (isMoveMode) {
+      if (allLeafIds.has(String(id))) {
+        // 叶子节点 → 设为移动目标，并正常选中交互效果
+        setMoveTargetCatId(id);
+        homeData.selectAtLevel(0, id);
+      } else {
+        // 非叶子节点 → 正常展开导航（清空之前选中的目标）
+        setMoveTargetCatId(null);
+        homeData.selectAtLevel(0, id);
+      }
+      return;
+    }
     // 再次点击已选中 pill
     if (id === activePillId) {
       if (isEditing) {
-        if (id !== '__all__') homeData.deselectAtLevel(0);
+        // 编辑模式：取消选中（所有标题含未分类逻辑一致）
+        homeData.setSelectionPath([]);
       } else {
-        // 双击打开白板
+        // 非编辑模式：双击打开白板
         if (id === '__all__') {
           const board = await getOrCreateUncategorizedBoard();
           if (board) navigation.navigate({ name: 'Whiteboard', params: { board, categoryId: '__uncategorized__' }, key: `wb_uncategorized` });
@@ -351,14 +313,12 @@ export default function HomeScreen({ navigation }) {
       }
       return;
     }
-    if (id === '__all__') {
-      homeData.setSelectionPath([]);
-    } else {
-      homeData.selectAtLevel(0, id);
-    }
-  }, [homeData.categories, homeData.selectAtLevel, homeData.deselectAtLevel, homeData.setSelectionPath, activePillId, isEditing, navigation]);
+    // 选中新 pill — 所有标题统一走 selectAtLevel
+    homeData.selectAtLevel(0, id);
+  }, [homeData.categories, homeData.selectAtLevel, homeData.setSelectionPath, activePillId, isEditing, navigation, isMoveMode, allLeafIds]);
 
   const handlePillReorder = useCallback(async (orderedIds) => {
+    // __all__ 由 DB 层保证 display_order = -1，不参与排序
     const realIds = orderedIds.filter(id => id !== '__all__');
     await ops.handleSubCategoryReorder(realIds);
   }, [ops.handleSubCategoryReorder]);
@@ -388,18 +348,36 @@ export default function HomeScreen({ navigation }) {
   // 使用 setSelectionPath(prev => ...) 代替 selectionPathRef，
   // prev 由 React 保证为最新值，消除快速双击时的 stale ref 竞态
   const handleSubPillPress = useCallback((level, pillId) => {
+    if (isMoveMode) {
+      if (allLeafIds.has(String(pillId))) {
+        // 叶子节点 → 设为移动目标，同时正常选中交互效果
+        setMoveTargetCatId(pillId);
+        homeData.setSelectionPath(prev => {
+          const newPath = prev.slice(0, level);
+          newPath.push(String(pillId));
+          return newPath;
+        });
+      } else {
+        // 非叶子节点 → 正常展开下一层导航
+        setMoveTargetCatId(null);
+        homeData.setSelectionPath(prev => {
+          const newPath = prev.slice(0, level);
+          newPath.push(String(pillId));
+          return newPath;
+        });
+      }
+      return;
+    }
     homeData.setSelectionPath(prev => {
       if (prev.length > level && String(prev[level]) === String(pillId)) {
-        // 再次点击已选中子栏 → 取消选中
         return prev.slice(0, level);
       } else {
-        // 选中子栏（截断到当前层级，再追加新选中 id）
         const newPath = prev.slice(0, level);
         newPath.push(String(pillId));
         return newPath;
       }
     });
-  }, [homeData.setSelectionPath]);
+  }, [homeData.setSelectionPath, isMoveMode, allLeafIds]);
 
   const handleSubPillDelete = useCallback((pillId, pillTitle) => {
     Alert.alert('确认删除', `删除子栏「${pillTitle}」及其所有内容？此操作不可恢复。`, [
@@ -409,10 +387,11 @@ export default function HomeScreen({ navigation }) {
   }, []);
 
   const handleSubPillAdd = useCallback((parentId) => {
+    // 所有标题（含未分类）统一走 insertSubCategory
     Alert.prompt('新增子栏', '请输入子栏名称：', [
       { text: '取消', style: 'cancel' },
       {
-        text: '确定', onPress: (name) => {
+        text: '确定', onPress: async (name) => {
           if (name && name.trim()) {
             opsRef.current.handleSubCategoryAdd(parentId, name.trim());
           }
@@ -444,6 +423,13 @@ export default function HomeScreen({ navigation }) {
   // --- N 级子行数据 ---
   const subPillRows = useMemo(() => {
     const rows = [];
+
+    // selectionPath=[] 时（未分类）不生成任何子行，
+    // 添加顶级分类的 + 必须固定在第一排，保持“在哪一行点就在哪一行加”的所见即所得。
+    if (homeData.selectionPath.length === 0) {
+      return rows;
+    }
+
     for (let level = 1; level < homeData.pillRows.length; level++) {
       const pillsAtLevel = homeData.pillRows[level];
       const selectedIdAtLevel = homeData.selectionPath[level];
@@ -482,20 +468,28 @@ export default function HomeScreen({ navigation }) {
         <DraggablePillRow
           pills={pillsData}
           activeId={activePillId}
+          moveMode={isMoveMode}
+          leafIds={allLeafIds}
           onPress={handlePillPress}
           onReorder={handlePillReorder}
           isEditing={isEditing}
           onDelete={handlePillDelete}
-          onAdd={homeData.selectionPath.length === 0 ? handlePillAdd : undefined}
+          onAdd={(isEditing && homeData.selectionPath.length === 0) ? handlePillAdd : undefined}  // 无选中时第一行可添加一级标题
           onRename={handlePillRename}
+          onDragStart={() => setIsDraggingCategory(true)}
+          onDragEnd={() => setIsDraggingCategory(false)}
           page="warehouse"
         />
         {/* N 级子栏行 */}
-        {subPillRows.map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
+        {subPillRows
+          .filter(({ pills }) => isEditing || pills.length > 0)
+          .map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
           <View key={`sub_row_${level}`}>
             <DraggablePillRow
               pills={pills}
               activeId={selectedId}
+              moveMode={isMoveMode}
+              leafIds={allLeafIds}
               onPress={(id) => handleSubPillPress(level, id)}
               onReorder={(orderedIds) => opsRef.current.handleSubCategoryReorder(orderedIds)}
               isEditing={isEditing}
@@ -503,8 +497,10 @@ export default function HomeScreen({ navigation }) {
                 const pill = pills.find(p => String(p.id) === String(id));
                 if (pill) handleSubPillDelete(id, pill.label);
               }}
-              onAdd={isAddLevel ? () => handleSubPillAdd(parentIdForAdd) : undefined}
+              onAdd={(isEditing && isAddLevel) ? () => handleSubPillAdd(parentIdForAdd) : undefined}
               onRename={handlePillRename}
+              onDragStart={() => setIsDraggingCategory(true)}
+              onDragEnd={() => setIsDraggingCategory(false)}
               page="warehouse"
               style={{ marginTop: 4 }}
             />
@@ -516,21 +512,16 @@ export default function HomeScreen({ navigation }) {
     subPillRows, homeData.selectionPath, isEditing,
     handlePillDelete, handlePillAdd, handlePillRename,
     handleSubPillPress, handleSubPillDelete, handleSubPillAdd,
-    getSubPressScale, subPressIn, subPressOut]);
+    getSubPressScale, subPressIn, subPressOut,
+    isMoveMode, moveTargetCatId, allLeafIds]);
 
   // --- FAB handler ---
+  // FAB 仅在叶子分类选中时可见（条件渲染），此处无需 Alert 校验
   const handleFabPress = useCallback(() => {
     const selected = homeData.selectedCategory;
-    // 未分类 → targetCatId = null
-    const targetCatId = selected?.id || null;
-    const targetCatTitle = selected?.title || '未分类';
-
-    // 非叶子分类（有子栏）不允许直接添加实体
-    if (selected && selected.children && selected.children.length > 0) {
-      Alert.alert('提示', '请先选择一个子栏再添加实体');
-      return;
-    }
-
+    if (!selected) return;
+    const targetCatId = selected.id === '__all__' ? null : selected.id;
+    const targetCatTitle = selected.title;
     navigation.navigate('AddItem', {
       categoryId: targetCatId,
       categoryTitle: targetCatTitle,
@@ -538,16 +529,7 @@ export default function HomeScreen({ navigation }) {
     });
   }, [homeData.selectedCategory, ops.handleSaveItem, navigation]);
 
-  // --- Responder handlers (Ref-Sync) ---
-  const handleResponderMove = useCallback((e) => {
-    if (isDraggingRef.current) moveDrag(e.nativeEvent.pageX, e.nativeEvent.pageY);
-  }, [moveDrag]);
-
-  const handleResponderRelease = useCallback((e) => {
-    if (isDraggingRef.current) endDrag(e.nativeEvent.pageX, e.nativeEvent.pageY);
-  }, [endDrag]);
-
-  const shouldSetResponder = useCallback(() => isDraggingRef.current, []);
+  // --- Removed Responder handlers ---
 
   // --- Search filter fn (stable) ---
   const searchFilterFn = useCallback((item, query) => {
@@ -587,19 +569,15 @@ export default function HomeScreen({ navigation }) {
       )}
 
       {/* Main Content */}
-      <View style={{ flex: 1 }} {...drawer.drawerPanResponder.panHandlers}>
-        <View
-          style={{ flex: 1 }}
-          onMoveShouldSetResponder={shouldSetResponder}
-          onResponderMove={handleResponderMove}
-          onResponderRelease={handleResponderRelease}
-        >
+      <View style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
           <FlatList
             key="masonry"
             data={homeData.getFlatItems}
             extraData={selectedItemIds}
             keyExtractor={keyExtractor}
             numColumns={3}
+            scrollEnabled={!isDraggingCategory}
             columnWrapperStyle={COLUMN_WRAPPER}
             contentContainerStyle={CONTENT_CONTAINER}
             showsVerticalScrollIndicator={false}
@@ -618,56 +596,77 @@ export default function HomeScreen({ navigation }) {
             }
           />
 
-          {/* Floating Add Button (hidden in edit mode) */}
-          {!isEditing && (
-            <Bounceable
+          {/* Floating Add Button — 仅叶子分类选中时可见（铁律：FAB 仅叶子分类可见） */}
+          {!isEditing && homeData.selectedCategory
+            && !(homeData.selectedCategory.children?.length > 0) && (
+            <GlassIconButton
               onPress={handleFabPress}
-             
-              style={FAB_STYLE}
-            >
-              <Ionicons name="add" size={28} color="#1C1C1E" />
-            </Bounceable>
+              icon="add"
+              size={52}
+              iconSize={28}
+              style={FAB_POSITION}
+            />
           )}
 
           {/* 编辑模式底部操作栏 */}
-          {isEditing && selectedItemIds.size > 0 && (
-            <View style={EDIT_BAR_STYLE}>
+          <GlassEditBar isVisible={isEditing}>
+              {/* 置顶/取消置顶按钮 */}
+              {(() => {
+                const currentIds = Array.from(selectedItemIds);
+                const flatItems = homeData.getFlatItems;
+                const selectedItems = flatItems.filter(i => currentIds.includes(String(i.id)));
+                const allPinned = selectedItems.length > 0 && selectedItems.every(i => i.isPinned);
+                return (
+                  <Bounceable
+                    disabled={currentIds.length === 0 || isMoveMode}
+                    onPress={async () => {
+                      if (currentIds.length === 0) return;
+                      await toggleItemsPin(currentIds, !allPinned);
+                      setSelectedItemIds(new Set());
+                      homeData.loadData();
+                    }}
+                    style={[EDIT_BAR_BTN, { opacity: (currentIds.length === 0 || isMoveMode) ? 0.4 : 1 }]}
+                  >
+                    <Ionicons name={allPinned ? "pin" : "pin-outline"} size={22} color="#1C1C1E" />
+                    <Text style={[EDIT_BAR_TEXT, { color: '#1C1C1E' }]}>{allPinned ? '取消' : '置顶'}</Text>
+                  </Bounceable>
+                );
+              })()}
+
+              <View style={EDIT_BAR_DIVIDER} />
+
               <Bounceable
-                onPress={() => {
-                  const allCats = homeData.categories;
-                  const leaves = allCats.filter(c => !allCats.some(ch => ch.parent_id === c.id));
-                  const currentCatId = homeData.selectionPath.length > 0 ? homeData.selectionPath[homeData.selectionPath.length - 1] : null;
-                  const filteredLeaves = leaves.filter(c => String(c.id) !== String(currentCatId));
+                disabled={selectedItemIds.size === 0}
+                onPress={async () => {
                   const currentIds = selectedItemIds;
-                  Alert.alert(
-                    '移动到…',
-                    `已选 ${currentIds.size} 个实体`,
-                    [
-                      ...filteredLeaves.map(cat => ({
-                        text: cat.title,
-                        onPress: async () => {
-                          const ids = [...currentIds];
-                          for (const id of ids) {
-                            await moveItem(id, cat.id);
-                          }
-                          setSelectedItemIds(new Set());
-                          homeData.loadData();
-                        },
-                      })),
-                      { text: '取消', style: 'cancel' },
-                    ],
-                  );
+                  if (currentIds.size === 0) return;
+                  if (!isMoveMode) {
+                    setIsMoveMode(true);
+                    setMoveTargetCatId(null);
+                  } else if (moveTargetCatId) {
+                    const ids = [...currentIds];
+                    for (const id of ids) {
+                      await moveItem(id, moveTargetCatId === '__all__' ? null : moveTargetCatId);
+                    }
+                    setSelectedItemIds(new Set());
+                    setIsMoveMode(false);
+                    setMoveTargetCatId(null);
+                    homeData.loadData();
+                  } else {
+                    setIsMoveMode(false);
+                  }
                 }}
-                style={EDIT_BAR_BTN}
+                style={[EDIT_BAR_BTN, { opacity: selectedItemIds.size === 0 ? 0.4 : 1 }]}
               >
-                <Ionicons name="folder-open-outline" size={22} color="#4F46E5" />
-                <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>移动到…</Text>
+                <Ionicons name={isMoveMode && moveTargetCatId ? "checkmark" : "folder-open-outline"} size={22} color="#1C1C1E" />
+                <Text style={[EDIT_BAR_TEXT, { color: '#1C1C1E' }]}>{isMoveMode && moveTargetCatId ? '确定' : '移动'}</Text>
               </Bounceable>
 
               <View style={EDIT_BAR_DIVIDER} />
 
               {/* 组合按钮：需要 ≥2 个选中项 */}
               <Bounceable
+                disabled={selectedItemIds.size < 2}
                 onPress={() => {
                   const currentIds = selectedItemIds;
                   if (currentIds.size < 2) {
@@ -715,17 +714,19 @@ export default function HomeScreen({ navigation }) {
                     '新堆叠'
                   );
                 }}
-                style={EDIT_BAR_BTN}
+                style={[EDIT_BAR_BTN, { opacity: (selectedItemIds.size < 2 || isMoveMode) ? 0.4 : 1 }]}
               >
-                <Ionicons name="layers-outline" size={22} color="#4F46E5" />
-                <Text style={[EDIT_BAR_TEXT, { color: '#4F46E5' }]}>组合</Text>
+                <Ionicons name="layers-outline" size={22} color="#1C1C1E" />
+                <Text style={[EDIT_BAR_TEXT, { color: '#1C1C1E' }]}>组合</Text>
               </Bounceable>
 
               <View style={EDIT_BAR_DIVIDER} />
 
               <Bounceable
+                disabled={selectedItemIds.size === 0}
                 onPress={() => {
                   const currentIds = selectedItemIds;
+                  if (currentIds.size === 0) return;
                   Alert.alert(
                     '删除确认',
                     `确定删除选中的 ${currentIds.size} 个实体？此操作不可恢复。`,
@@ -744,22 +745,16 @@ export default function HomeScreen({ navigation }) {
                     ],
                   );
                 }}
-                style={EDIT_BAR_BTN}
+                style={[EDIT_BAR_BTN, { opacity: (selectedItemIds.size === 0 || isMoveMode) ? 0.4 : 1 }]}
               >
-                <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-                <Text style={[EDIT_BAR_TEXT, { color: '#FF3B30' }]}>删除</Text>
+                <Ionicons name="trash-outline" size={22} color="#1C1C1E" />
+                <Text style={[EDIT_BAR_TEXT, { color: '#1C1C1E' }]}>删除</Text>
               </Bounceable>
-            </View>
-          )}
+            </GlassEditBar>
         </View>
 
         {/* All Modals */}
         <HomeModals
-          isDrawerOpen={drawer.isDrawerOpen}
-          closeDrawer={drawer.closeDrawer}
-          drawerAnim={drawer.drawerAnim}
-          overlayOpacity={drawer.overlayOpacity}
-          DRAWER_WIDTH={drawer.DRAWER_WIDTH}
           COLORS={COLORS}
           isStackModalVisible={ops.isStackModalVisible}
           setStackModalVisible={ops.setStackModalVisible}
@@ -795,34 +790,6 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
-      {/* Drag Ghost — floating card following finger */}
-      {dragGhost && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            DRAG_GHOST_BASE,
-            {
-              left: dragPan.x,
-              top: dragPan.y,
-              opacity: dragScale.interpolate({ inputRange: [0, 1], outputRange: [0, 0.9] }),
-              transform: [{ scale: dragScale.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.05] }) }],
-            },
-          ]}
-        >
-          {dragGhost.image ? (
-            <Image
-              source={dragGhost.image}
-              style={{ width: '100%', height: '100%' }}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={GHOST_INNER}>
-              <Ionicons name="cube-outline" size={32} color="#C8B8A8" />
-              <Text style={{ marginTop: 4, fontSize: 10, color: '#A89888' }}>{dragGhost.title}</Text>
-            </View>
-          )}
-        </Animated.View>
-      )}
     </SafeAreaView>
   );
 }

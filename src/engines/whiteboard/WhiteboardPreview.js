@@ -1,17 +1,16 @@
 /**
- * WhiteboardPreview — 白板缩略预览（性能优化版）
+ * WhiteboardPreview — 白板缩略预览
  *
- * 将白板画布整体用 transform: scale 缩小，渲染在一个固定高度的容器里。
- * 卡片样式和 WhiteboardCard 一致（标题、内容预览、日期）。
- * 分组框用虚线渲染。整体是一个可点击的区域。
+ * ★ 渲染策略：屏幕坐标 + "全尺寸卡片绕左上角 scale" 方案
  *
- * 性能优化：
- * - React.memo 避免无谓重渲染
- * - removeClippedSubviews 裁剪不可见区域
+ * 关键约束（踩坑铁律）：
+ *   - overflow:hidden 必须是 transform-View 的直接父级
+ *   - 不能放在 contentStyle (Animated.View) 上，那层比子 transform 先截断
+ *   - 正确层次：clipWrapper(overflow:hidden) > fullSizeCard(transform) > content
  */
 
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Dimensions, Pressable, PixelRatio } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Pattern, Rect, Circle as SvgCircle } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
@@ -19,10 +18,9 @@ import Bounceable from '@shared/components/ui/Bounceable';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const PREVIEW_H = 180;
-const CONTAINER_W = SCREEN_W - 24;
+const CONTAINER_W = SCREEN_W - 48; // 双侧 paddingHorizontal: 24
 const CARD_W = 170;
 
-/** 估算卡片高度 */
 function estimateCardHeight(c) {
     let h = 90;
     const text = (c.content || '').replace(/<[^>]*>/g, '').trim();
@@ -32,76 +30,46 @@ function estimateCardHeight(c) {
     return h;
 }
 
-/** 提取内容预览 */
 function extractPreview(content) {
     if (!content) return '';
     return content.replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
 }
 
-const MiniCard = React.memo(({ card, styles }) => (
-    <View style={[styles.card, { left: card.board_x, top: card.board_y }]}>
-        {card.color && <View style={[styles.colorBar, { backgroundColor: card.color }]} />}
-        <View style={styles.cardBody}>
-            <Text style={styles.cardTitle} numberOfLines={2}>{card.title || '无题'}</Text>
-            {card._preview ? <Text style={styles.cardPreview} numberOfLines={3}>{card._preview}</Text> : null}
-            {card.date && <Text style={styles.cardDate}>{card.date}</Text>}
-        </View>
+const DotGrid = React.memo(({ isDark }) => (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Svg width="100%" height="100%">
+            <Defs>
+                <Pattern id="dotsPreview" x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse">
+                    <SvgCircle cx="1" cy="1" r="1" fill={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'} />
+                </Pattern>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#dotsPreview)" />
+        </Svg>
     </View>
 ));
-MiniCard.displayName = 'MiniCard';
-
-const MiniGroup = React.memo(({ group, styles }) => (
-    <View style={[styles.groupFrame, { left: group.x, top: group.y, width: group.width, height: group.height }]}>
-        <Text style={styles.groupTitle} numberOfLines={1}>{group.title}</Text>
-    </View>
-));
-MiniGroup.displayName = 'MiniGroup';
-
-// ====== 无垠点阵背景 ======
-const DotGrid = React.memo(({ isDark }) => {
-    return (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Svg width="100%" height="100%">
-                <Defs>
-                    <Pattern id="dots" x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse">
-                        <SvgCircle cx="1" cy="1" r="1" fill={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'} />
-                    </Pattern>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#dots)" />
-            </Svg>
-        </View>
-    );
-});
 DotGrid.displayName = 'DotGrid';
 
+const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardTitle = '我的白板' }) => {
 
-const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress }) => {
     const ac = useAdaptiveColors('schedule');
-    const styles = useMemo(() => getStyles(ac), [ac]);
+    const isDark = ac.isDark;
 
     const layout = useMemo(() => {
         if (cards.length === 0) return null;
 
-        // 为没有白板坐标的卡片分配自动网格位置
         const positioned = cards.map((c, idx) => {
-            let bx, by;
-            if (c.board_x != null && c.board_y != null) {
-                bx = c.board_x; by = c.board_y;
-            } else {
-                const col = idx % 3;
-                const row = Math.floor(idx / 3);
-                bx = col * 200; by = row * 180;
-            }
-            return { ...c, board_x: bx, board_y: by };
+            const bx = c.board_x != null ? c.board_x : (idx % 3) * 200;
+            const by = c.board_y != null ? c.board_y : Math.floor(idx / 3) * 180;
+            const ch = estimateCardHeight(c);
+            return { ...c, _bx: bx, _by: by, _ch: ch };
         });
 
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const c of positioned) {
-            const ch = estimateCardHeight(c);
-            if (c.board_x < minX) minX = c.board_x;
-            if (c.board_y < minY) minY = c.board_y;
-            if (c.board_x + CARD_W > maxX) maxX = c.board_x + CARD_W;
-            if (c.board_y + ch > maxY) maxY = c.board_y + ch;
+            if (c._bx < minX) minX = c._bx;
+            if (c._by < minY) minY = c._by;
+            if (c._bx + CARD_W > maxX) maxX = c._bx + CARD_W;
+            if (c._by + c._ch > maxY) maxY = c._by + c._ch;
         }
         for (const g of groups) {
             if (g.x < minX) minX = g.x;
@@ -110,162 +78,221 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress }) => {
             if (g.y + g.height > maxY) maxY = g.y + g.height;
         }
 
-        const pad = 30;
-        const cW = (maxX - minX) + pad * 2;
-        const cH = (maxY - minY) + pad * 2;
-        const s = Math.min(CONTAINER_W / cW, PREVIEW_H / cH, 0.6);
-        const sW = cW * s;
-        const sH = cH * s;
-        const tx = (CONTAINER_W - sW) / 2 / s - (minX - pad);
-        const ty = (PREVIEW_H - sH) / 2 / s - (minY - pad);
+        const pad = 20;
+        const contentW = (maxX - minX) + pad * 2;
+        const contentH = (maxY - minY) + pad * 2;
+        const scale = Math.min(CONTAINER_W / contentW, PREVIEW_H / contentH, 0.6);
+        const offsetX = (CONTAINER_W - contentW * scale) / 2;
+        const offsetY = (PREVIEW_H - contentH * scale) / 2;
+        console.log('[WBPreview]', { CONTAINER_W, SCREEN_W, contentW, contentH, scale, offsetX, offsetY, minX, minY, maxX, maxY, cardCount: positioned.length });
 
         const vc = positioned.map(c => ({
             id: c.id,
-            board_x: c.board_x,
-            board_y: c.board_y,
             title: c.title,
             color: c.color,
             date: c.date,
-            _preview: extractPreview(c.content),
+            preview: extractPreview(c.content),
+            sx: (c._bx - minX + pad) * scale + offsetX,
+            sy: (c._by - minY + pad) * scale + offsetY,
+            sw: CARD_W * scale,
+            sh: c._ch * scale,
+            origH: c._ch,
         }));
 
-        return { s, tx, ty, vc, vg: groups };
+        const vg = groups.map(g => ({
+            id: g.id,
+            title: g.title,
+            sx: (g.x - minX + pad) * scale + offsetX,
+            sy: (g.y - minY + pad) * scale + offsetY,
+            sw: g.width * scale,
+            sh: g.height * scale,
+        }));
+
+        return { vc, vg, scale };
     }, [cards, groups]);
 
     if (!layout) return null;
-    const { s, tx, ty, vc, vg } = layout;
+    const { vc, vg, scale } = layout;
+
+    const cardBg = isDark ? '#3A3A3C' : '#FFFFFF';
+    const titleColor = isDark ? '#E5E5EA' : '#1C1C1E';
+    const previewColor = '#8E8E93';
+    const dateColor = isDark ? '#636366' : '#AEAEB2';
+    const shadowOpacity = isDark ? 0.15 : 0.07;
 
     return (
-        <Bounceable onPress={onPress} style={styles.shadowOuter} contentStyle={{ flex: 1 }}>
-            <View style={styles.clipInner}>
-                <DotGrid isDark={ac.isDark} />
-                <View
-                    removeClippedSubviews
-                    style={[styles.canvas, {
-                        transform: [
-                            { translateX: tx * s },
-                            { translateY: ty * s },
-                            { scale: s },
-                        ],
-                    }]}
-                >
-                    {vg.map(g => <MiniGroup key={g.id} group={g} styles={styles} />)}
-                    {vc.map(c => <MiniCard key={c.id} card={c} styles={styles} />)}
-                </View>
+        <Bounceable
+            onPress={onPress}
+            style={{
+                width: CONTAINER_W,
+                height: PREVIEW_H,
+                alignSelf: 'center',
+                marginVertical: 24,
+                zIndex: 100,
+                shadowColor: '#1C1C1E',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.09,
+                shadowRadius: 8,
+                elevation: 4,
+            }}
+            contentStyle={{
+                flex: 1,
+                borderRadius: 24,
+                // 背景色和圆角放在内层（随卡片缩放），告别“灵肉分离”的白色底壳
+                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+            }}
+        >
+            <View 
+                shouldRasterizeIOS={true}
+                rasterizationScale={PixelRatio.get()}
+                style={{
+                flex: 1,
+                borderRadius: 24,
+                overflow: 'hidden',
+                backgroundColor: isDark ? '#2C2C2E' : '#F8F9FA',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: 'rgba(150,150,150,0.12)',
+            }}>
+                <DotGrid isDark={isDark} />
+
+                {/* 分组框 */}
+                {vg.map(g => (
+                    <View key={g.id} style={{
+                        position: 'absolute',
+                        left: g.sx, top: g.sy, width: g.sw, height: g.sh,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+                        borderStyle: 'dashed',
+                        borderRadius: 6,
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+                    }}>
+                        <Text style={{ fontSize: 8, color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)', fontWeight: '700', padding: 3 }} numberOfLines={1}>{g.title}</Text>
+                    </View>
+                ))}
+
+                {/* 卡片：
+                 *  正确层次：
+                 *    Pressable (position absolute, 无 overflow)
+                 *      clipWrapper View (sw×sh, overflow:hidden) ← 裁剪在这一层
+                 *        fullSizeCard View (CARD_W, transform 从左上角缩放) ← transform 在这层
+                 *          card content (原尺寸: 15px title, 14px padding)
+                 *
+                 *  overflow:hidden 必须是 transform-View 的直接父级，
+                 *  不能放在 Animated.View(contentStyle)，否则 layout 阶段先于 transform 截断。
+                 */}
+                {vc.map(c => {
+                    // "scale from top-left" 公式：
+                    // RN scale 绕 View 中心 (CARD_W/2, origH/2)
+                    // 通过 translate 抵消，使锚点变为左上角 (0,0)
+                    // 数学推导：使 (0,0) → (0,0)，(CARD_W, origH) → (sw, sh)
+                    const tx = -CARD_W / 2 * (1 - scale);
+                    const ty = -c.origH / 2 * (1 - scale);
+                    return (
+                        <Pressable
+                            key={c.id}
+                            onPress={undefined}
+                            style={{
+                                position: 'absolute',
+                                left: c.sx,
+                                top: c.sy,
+                                width: c.sw,
+                                height: c.sh,
+                            }}
+                        >
+                            {/* clipWrapper: overflow:hidden 在 transform 的直接父级 */}
+                            <View style={{
+                                width: c.sw,
+                                height: c.sh,
+                                overflow: 'hidden',
+                                borderRadius: 20 * scale,
+                            }}>
+                                {/* fullSizeCard: 全尺寸渲染，transform 从左上角等比缩小 */}
+                                <View style={{
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    width: CARD_W,
+                                    height: c.origH, // 必须固定高度，否则 RN 默认居中缩放的原点会根据动态文本高度偏移！
+                                    backgroundColor: cardBg,
+                                    borderRadius: 20,
+                                    borderWidth: StyleSheet.hairlineWidth,
+                                    borderColor: 'rgba(150,150,150,0.12)',
+                                    shadowColor: '#1C1C1E',
+                                    shadowOffset: { width: 0, height: 2 },
+                                    shadowOpacity,
+                                    shadowRadius: 8,
+                                    elevation: 2,
+                                    transform: [
+                                        { translateX: tx },
+                                        { translateY: ty },
+                                        { scale },
+                                    ],
+                                }}>
+                                    {c.color ? <View style={{ height: 4, backgroundColor: c.color }} /> : null}
+                                    <View style={{ padding: 14 }}>
+                                        <Text
+                                            numberOfLines={2}
+                                            style={{
+                                                fontFamily: 'NotoSerifSC_700Bold',
+                                                fontSize: 15,
+                                                lineHeight: 22,
+                                                color: titleColor,
+                                                marginBottom: 4,
+                                            }}
+                                        >{c.title || '无题'}</Text>
+                                        {c.preview ? (
+                                            <Text
+                                                numberOfLines={3}
+                                                style={{
+                                                    fontSize: 13,
+                                                    color: previewColor,
+                                                    lineHeight: 18,
+                                                    marginBottom: 6,
+                                                }}
+                                            >{c.preview}</Text>
+                                        ) : null}
+                                        {c.date ? (
+                                            <Text style={{ fontSize: 10, color: dateColor }}>{c.date}</Text>
+                                        ) : null}
+                                    </View>
+                                </View>
+                            </View>
+                        </Pressable>
+                    );
+                })}
             </View>
 
-            <View style={styles.badge}>
-                <Ionicons name="easel-outline" size={11} color={ac.isDark ? '#AEAEB2' : '#8E8E93'} />
-                <Text style={styles.badgeText}>{cards.length} 张卡片</Text>
+            {/* 标题徽章：遵循极简 Pill 铁律，去除怪异截断 */}
+            <View style={{
+                position: 'absolute',
+                bottom: 12, right: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
+                paddingHorizontal: 12, 
+                height: 36,
+                borderRadius: 18,
+                maxWidth: '80%', // 必须，防止过长撑爆父容器并被 overflow-hidden 生吞成直角
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,1)',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.08,
+                shadowRadius: 8,
+                elevation: 3,
+            }}>
+                <Ionicons name="easel-outline" size={11} color={isDark ? '#AEAEB2' : '#8E8E93'} />
+                <Text style={{
+                    fontSize: 10,
+                    color: isDark ? '#AEAEB2' : '#636366',
+                    fontWeight: '600',
+                    letterSpacing: 0.2,
+                }} numberOfLines={1}>{boardTitle}</Text>
             </View>
         </Bounceable>
     );
 });
 WhiteboardPreview.displayName = 'WhiteboardPreview';
 
-const getStyles = (ac) => StyleSheet.create({
-    // ★ 阴影外层（overflow: visible 防止阴影被裁）
-    shadowOuter: {
-        height: PREVIEW_H,
-        marginVertical: 24,
-        borderRadius: 24,
-        zIndex: 100,
-        // 悬浮胶囊标准阴影（sys-ui-design/resources/components.md）
-        shadowColor: '#1C1C1E',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.09,
-        shadowRadius: 8,
-        elevation: 4,
-        backgroundColor: ac.isDark ? '#2C2C2E' : '#FFFFFF',
-    },
-    // ★ 裁剪内层（承载内容）
-    clipInner: {
-        flex: 1,
-        borderRadius: 24,
-        overflow: 'hidden',
-        backgroundColor: ac.isDark ? '#2C2C2E' : '#F8F9FA',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(150, 150, 150, 0.12)',
-    },
-    canvas: {
-        position: 'absolute',
-        left: 0, top: 0,
-    },
-    groupFrame: {
-        position: 'absolute',
-        borderWidth: 1.5,
-        borderColor: ac.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-        borderStyle: 'dashed',
-        borderRadius: 12,
-        paddingTop: 8,
-        paddingLeft: 10,
-        backgroundColor: ac.isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-    },
-    groupTitle: {
-        fontSize: 12,
-        color: ac.isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)',
-        fontWeight: '700',
-        letterSpacing: 0.5,
-    },
-    card: {
-        position: 'absolute',
-        width: CARD_W,
-        minHeight: 90,
-        backgroundColor: ac.isDark ? '#3A3A3C' : '#FFFFFF',
-        borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(150, 150, 150, 0.12)',
-        overflow: 'hidden',
-        shadowColor: '#1C1C1E',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: ac.isDark ? 0.15 : 0.07,
-        shadowRadius: 8,
-        elevation: 2,
-    },
-    colorBar: { height: 4, width: '100%' },
-    cardBody: { padding: 14 },
-    cardTitle: {
-        fontFamily: 'NotoSerifSC_700Bold',
-        fontSize: 15,
-        color: ac.isDark ? '#E5E5EA' : '#1C1C1E',
-        lineHeight: 22,
-        marginBottom: 4,
-    },
-    cardPreview: {
-        fontSize: 13,
-        color: ac.isDark ? '#8E8E93' : '#8E8E93',
-        lineHeight: 18,
-        marginBottom: 6,
-    },
-    cardDate: {
-        fontSize: 10,
-        color: ac.isDark ? '#636366' : '#AEAEB2',
-        marginTop: 4,
-    },
-    badge: {
-        position: 'absolute',
-        bottom: 12, right: 14,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-        backgroundColor: ac.isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
-        paddingHorizontal: 12, paddingVertical: 6,
-        borderRadius: 16,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: ac.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,1)',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.08,
-        shadowRadius: 8,
-        elevation: 3,
-    },
-    badgeText: {
-        fontSize: 10,
-        color: ac.isDark ? '#AEAEB2' : '#636366',
-        fontWeight: '600',
-        letterSpacing: 0.2,
-    },
-});
-
 export default WhiteboardPreview;
-

@@ -68,7 +68,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
         try {
             const dateStr = newItem.date || new Date().toISOString().split('T')[0];
             let thoughtId = newItem.id;
-            const existing = await getThought(newItem.id);
+            const existing = thoughtId ? await getThought(thoughtId) : null;
 
             if (existing) {
                 await updateThought(
@@ -85,6 +85,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
             // 同步@提及 → 关系图谱链接
             await syncMentionLinks(thoughtId, 'thought', newItem.content || '');
             loadThoughts();
+            return thoughtId; // ← 必须返回，useBioEditor.liveIdRef 依赖此值更新
         } catch (e) {
             console.error('Save thought failed', e);
             Alert.alert('保存失败');

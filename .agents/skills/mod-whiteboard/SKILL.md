@@ -104,19 +104,49 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 
 ### 白板预览缩略图 (WhiteboardPreview)
 
+> **渲染策略：屏幕坐标映射 + 全尺寸卡片绕左上角 scale**
+> 每张卡片以全尺寸（CARD_W=170, fontSize=15, padding=14）渲染，
+> 通过 transform 从左上角等比缩小，clipWrapper 负责裁剪，保证与真实白板卡片视觉一比一。
+
 ```
-<View overflow=visible>                                        阴影需要 overflow:visible
-  <View style={previewCard} borderRadius=16>                   阴影卡片
-    shadow = { color:#000, offset:{0,2}, opacity:0.08, radius:8 }
-    <View transform={[{scale: fitScale}]}>                     缩放适配
-      fitScale = min(previewW / canvasW, previewH / canvasH)
-      {cards}.map -> <MiniCard                                 微缩卡片
-        position=absolute, x, y (按 fitScale 缩放)
-        bg=soulColor+'15'
-      />
-    </View>
-  </View>
-</View>
+<Bounceable onPress={onPress}>                                外层整体点击 → 进入白板
+  <clipInner overflow=hidden>                                 点阵背景容器
+    <DotGrid />                                               SVG 点阵
+    {vg}.map -> <groupFrame position=absolute />              分组框(屏幕坐标)
+    {vc}.map ->
+      <Pressable position=absolute left=sx top=sy w=sw h=sh>  ← 单卡点击 → BioDetail
+        <clipWrapper w=sw h=sh overflow=hidden>               ⚠ overflow:hidden 放这里
+          <fullSizeCard                                       ⚠ 全尺寸卡片：
+            position=absolute top=0 left=0                   ⚠ 必须绝对定位 + top/left=0
+            width=CARD_W                                      ⚠ 固定宽度
+            height=origH                                      ⚠ 必须固定高度！
+            transform=[
+              translateX = -CARD_W/2*(1-scale),              ⚠ 抵消 RN 默认中心缩放偏移
+              translateY = -origH/2*(1-scale),               ⚠ 使锚点变为左上角(0,0)
+              scale
+            ]
+          >
+            <colorBar h=4 />
+            <View p=14>
+              <Text fontSize=15 NotoSerifSC_700Bold>{title}</Text>
+              <Text fontSize=13 gray>{preview}</Text>
+              <Text fontSize=10 lightGray>{date}</Text>
+            </View>
+          </fullSizeCard>
+        </clipWrapper>
+      </Pressable>
+  </clipInner>
+  <badge bottomRight>N 张卡片</badge>
+</Bounceable>
+
+坐标变换公式：
+  scale   = min(CONTAINER_W / contentW, PREVIEW_H / contentH, 0.6)
+  sx      = (board_x - minX + pad) * scale + offsetX
+  sy      = (board_y - minY + pad) * scale + offsetY
+  sw      = CARD_W * scale
+  sh      = estimateCardHeight(card) * scale
+  origH   = estimateCardHeight(card)    ← 用于 transform 计算
+  offsetX = (CONTAINER_W - contentW * scale) / 2
 ```
 
 ## 操作映射 (Interaction Map)
@@ -145,26 +175,31 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 - **[底部工具 - 创建分组]**：至少选中 2 张卡片后，点击创建分组弹出标题输入，生成一个包裹所有选中卡片的新 Group。
 - **[底部工具 - 删除]**：批量删除选中的连线、卡片或分组。
 
-### 白板缩略图 (MiniWhiteboard - 位于当下页)
-- **[点击卡片]**：同上，直接深链接到对应实体。
-- **[点击空白处]**：放大进入全屏 WhiteboardScreen。
-- **[左上角标题]**：无时间行动标题的覆盖渲染区 (`pointerEvents="none"`)。
+### 白板缩略图 (WhiteboardPreview - 位于当下页"沉淀"区)
+- 渲染组件：`engines/whiteboard/WhiteboardPreview.js`（含真实标题、内容预览、点阵背景）
+- 数据来源：`getPinnedPilesWithChildren()` → `pile.recentChildren`（包含 `board_x/board_y` 白板坐标）
+- **[点击整体区域]**：进入全屏 WhiteboardScreen（`handleOpenPile`）
+- **[点击单张卡片]**：通过 `onCardPress` prop 深链接到 BioDetail（`handleOpenCard`）
+- 数据映射：`pile.recentChildren` → `cards`，`groups=[]`（pinnedPile 无分组框数据）
 
 ## 三种白板类型
 
-| 类型 | 数据源 | 分组框含义 | 卡片类型 |
-|------|--------|-----------|---------|
-| thought | `getBoardChildren()` | 手动分组 | WhiteboardCard |
-| goal | `getGoalBoardProjects/Habits()` | 阶段 → 自动分组 | PlanWhiteboardCard |
-| warehouse | `getCategoryBoardItems()` | 子分类 → 自动分组 | EntityWhiteboardCard |
+| 类型 | 数据关系 | 分组框含义 | 卡片类型 |
+|------|---------|-----------|---------|
+| thought | **堆 = 白板**（同一份数据的两种展示，双向同步） | 手动分组 | WhiteboardCard |
+| goal | 目标层级为真相，白板为投影 | 阶段 → 自动分组 | PlanWhiteboardCard |
+| warehouse | 列表为真相，白板为投影 | 子分类 → 自动分组 | EntityWhiteboardCard |
+
+> 想法堆移到其他分类标题下时，白板不受任何影响 — 分类只是展示层面的归属。
+> 仓库/规划白板跟着数据源走，数据源变则白板投影跟着变。
 
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
-| `Thought/screens/WhiteboardScreen.js` | 全屏白板主体（~968 行） |
+| `Thought/screens/WhiteboardScreen.js` | 全屏白板主体（~1031 行） |
 | `Thought/components/BoardGroupFrame.js` | 分组框组件 |
-| `Schedule/components/LinkedThoughtsSection.js` | MiniWhiteboard 缩略图 |
+| `Schedule/components/LinkedThoughtsSection.js` | 沉淀区——使用 `WhiteboardPreview` 渲染缩略图 |
 | `engines/whiteboard/cards/WhiteboardCard.js` | 想法卡片组件 |
 | `engines/whiteboard/cards/EntityWhiteboardCard.js` | 实体卡片组件 |
 | `engines/whiteboard/cards/PlanWhiteboardCard.js` | 规划卡片组件 |
@@ -178,11 +213,16 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 |------|------|------|------|
 | 🔴 P0 | **Ref-Tracking** | 缩放/平移/拖拽位置用 ref 追踪，只在手势结束时 setState | ← setState 导致拖拽卡顿 |
 | 🔴 P0 | **视口修复四层防御** | contentOffset + onLayout + 梯度setTimeout + 1200ms健康检查 | ← iOS ScrollView mount 时 scrollTo 被吞 |
+| 🔴 P0 | **连线拖拽节流** | `handleDragMove` 中的 `setLinksVersion` 必须节流 ≥60ms，禁止每帧触发 SVG 重绘 | ← iOS react-native-svg 原生层在高频 Path 更新时崩溃（2026-04-02） |
+| 🔴 P0 | **连线端口固定** | 连线创建后 source_port/target_port 存入 links 表，渲染使用固定值，禁止拖拽中动态切换 | ← 动态切换 + 高频重绘 = 闪退（2026-04-02） |
 | 🟡 P1 | **State 快照** | 分组框拖拽开始时 snapshot 所有成员卡片原始位置 | ← 分组拖拽子卡片位置散落 |
 | 🟡 P1 | **保存时机** | 手势结束时批量写入 DB，不在拖拽过程中写 | ← 拖拽中写 DB 卡顿 |
 | 🟡 P1 | **仓库白板初始化顺序** | ensureBoardPositions → ensureSubcategoryGroups → ensureItemBoardPositions → loadAll | ← 顺序错导致实体浮在框外 |
 | 🟡 P1 | **导航去重** | 用 `key: wb_${pile.id}` 避免重复打开同一白板 | ← 重复 push |
 | 🟢 P2 | **类型检测** | `useBoardType()` 先异步检测 boardType 再初始化数据 | ← 类型未准备好就加载 |
+| 🔴 P0 | **沉淀区禁止内联骨架版缩略图** | `LinkedThoughtsSection` 中的白板缩略图**必须**使用 `WhiteboardPreview`，禁止在此文件内再写一个只显示色块骨架的内联版本 | ← 2026-03-28 曾误引入骨架版 MiniWhiteboard，导致沉淀区卡片不可见、只显示灰条 |
+| 🔴 P0 | **overflow:hidden 必须是 transform-View 的直接父级** | `WhiteboardPreview` 中，裁剪用的 `clipWrapper`（overflow:hidden）必须是 `fullSizeCard`（有 transform）的**直接父级**。禁止把 overflow:hidden 放在更外层的 Animated.View（contentStyle）上 | ← RN 的 overflow:hidden 在 layout 阶段执行，早于 transform 合成阶段，若层级错误则 transform 后的内容已被提前截断，卡片不可见 |
+| 🔴 P0 | **全尺寸卡片必须锁定 height + 绝对定位** | `fullSizeCard` View 必须写死 `position:absolute, top:0, left:0, height:origH`（不能靠文本流自适应高度） | ← 动态高度导致 RN 计算出的 View 中心与公式中 `origH/2` 不匹配，translateY 偏移量失效，缩放内容被推出 clipWrapper 裁剪区导致白屏 |
 
 ## ⚠️ 视口滚动修复（iOS ScrollView 缩放铁律）
 
@@ -220,13 +260,6 @@ description: 涉及白板画布或白板预览缩略图修改时必须参照
 - 框高不足时自动 `UPDATE board_groups SET height = ?`
 - 无匹配分组框 → 默认位置 `(1000, startY)`
 
-## 关键文件
-
-| 文件 | 职责 |
-|------|------|
-| `Thought/screens/WhiteboardScreen.js` | 全屏白板主体（~968 行，留在 feature 层） |
-| `Thought/components/BoardGroupFrame.js` | 分组框组件 |
-| `Schedule/components/LinkedThoughtsSection.js` | MiniWhiteboard 缩略图 |
 
 ## 交叉引用
 

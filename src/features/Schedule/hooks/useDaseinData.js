@@ -24,6 +24,7 @@ import {
     getDiaries,
     getTodayDiaryFromPile,
     getLifeTextureDailyData,
+    getLifeTextureDetailedData,
     getGoalBoard,
     getOrCreateGoalBoard,
     getBoardChildren,
@@ -57,6 +58,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const [moodDailyData, setMoodDailyData] = useState([]); // [{ date, avgMood }] past 28 days
     const [streamDailyData, setStreamDailyData] = useState([]); // [{ date, colorType, minutes }] past 30 days
     const [lifeTextureData, setLifeTextureData] = useState([]); // [{ date, thoughts, diaries }] past 30 days
+    const [lifeTextureDetailedData, setLifeTextureDetailedData] = useState([]); // [{ id, date, created_at, title, source }] past 30 days
     const [goalBoardsMap, setGoalBoardsMap] = useState({}); // { goalId: { board, cards } }
     const [lingxiText, setLingxiText] = useState(null); // { id, text } | null
 
@@ -112,8 +114,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
 
     const handleTogglePilePin = useCallback(async (pileId, currentlyPinned) => {
         await toggleThoughtPin([pileId], !currentlyPinned);
-        await loadAllPilesForPicker();
-        await loadPinnedPiles();
+        await Promise.all([loadAllPilesForPicker(), loadPinnedPiles()]);
     }, [loadAllPilesForPicker, loadPinnedPiles]);
 
     const loadSelectedDiary = useCallback(async () => {
@@ -182,8 +183,12 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             const startD = new Date(today);
             startD.setDate(startD.getDate() - 29);
             const start = startD.toISOString().split('T')[0];
-            const rows = await getLifeTextureDailyData(start, end);
+            const [rows, detailedRows] = await Promise.all([
+                getLifeTextureDailyData(start, end),
+                getLifeTextureDetailedData(start, end)
+            ]);
             setLifeTextureData(rows);
+            setLifeTextureDetailedData(detailedRows);
         } catch (e) {
             console.error('加载生命纹理数据失败:', e);
         }
@@ -422,7 +427,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         // 计算数据
         goals, goalColorMap, allTabsMemo, selectedActions,
         allCheckInLogs, focusDisplay, childrenByParent,
-        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, goalBoardsMap, lingxiText,
+        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap, lingxiText,
         // 工具函数
         getGoalStats, getActiveActions, getActiveProjects,
         // 加载器

@@ -27,7 +27,7 @@ const daysAgoDate = (n) => {
 
 // ── 公共 SQL 片段（函数形式，避免多表 JOIN 时列名歧义）──
 const ACTIVE = (t) => `${t}.status != 'done' AND ${t}.status != 'farewell'`;
-const ITEM_ACTIVE = (t) => `${t}.status != 'archived' AND ${t}.status != '心愿单' AND ${t}.status != '告别'`;
+const ITEM_ACTIVE = (t) => `${t}.status != 'archived' AND ${t}.status != '告别'`;
 
 /**
  * 收集某个 goal 下所有 habit 的子查询（覆盖三条路径）：
@@ -236,7 +236,7 @@ const getLastSilence = async () => {
 // 实体维度
 // ==============================
 
-/** 陪伴最久的实体（排除心愿单/告别/archived） */
+/** 陪伴最久的实体（排除告别/archived） */
 const getEntityCompanion = async () => {
     try {
         const row = await db.getFirstAsync(`
@@ -278,7 +278,7 @@ const getEntityActionBond = async () => {
     }
 };
 
-/** 实体增长（排除心愿单/告别/archived） */
+/** 实体增长（排除告别/archived） */
 const getEntityGrowth = async () => {
     try {
         const cutoff = Date.now() - 30 * 86400000;

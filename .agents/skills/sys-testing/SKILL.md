@@ -58,3 +58,28 @@ npx expo export --platform ios 2>&1 | tail -5
 | 🔴 | 「只改了样式，不用编译」→ 必须编译 |
 | 🔴 | 「改动很小」→ 小改动导致的 bug 最难排查 |
 | 🟡 | 「只改了注释」→ 如果涉及 JSDoc 逻辑描述，仍需验证 |
+
+## 手势交互验证
+
+修改任何手势/触控/动画逻辑后：
+
+| 验证项 | 方法 |
+|--------|------|
+| PanResponder 跟手性 | 真机拖拽，确认无卡顿/跳位 |
+| 长按阈值 | 验证长按 ≥400ms 才激活，快速点击只触发 tap |
+| Pinch 隔离 | weekNav=true 时双指无反应，weekNav=false 时缩放流畅 |
+| LayoutAnimation 免疫 | 跨天拖拽时游标无漂移（transform 而非 left/top） |
+| 手势冲突 | 拖拽中 ScrollView 锁定，松手后恢复 |
+| 震动反馈 | 越过边界时有 Haptics.selectionAsync 触觉反馈 |
+
+## 跨模块联动验证
+
+修改涉及回调转发（如 onDayPress / onExploreTime）时：
+
+| 联动路径 | 验证方式 |
+|----------|---------|
+| TimeRiver → DaseinView → TidalFlow | 长按探索松手后，底部行动列表切换到选中日期 |
+| TimeRiver → EnergyArcDetail | 首页轻触跳转详情页，数据完整传递 |
+| TidalFlow 指针 → 日期同步 | 指针拖拽时顶部日期实时更新 |
+| 日历视图 → DaseinView | 日历选中某天后切回当下页，日期已同步 |
+| 弹窗间跳转 | 关闭当前 → 100ms 延迟 → 打开目标，无层叠 |

@@ -131,7 +131,7 @@ description: 涉及行动详情弹窗或行动编辑功能修改时必须参照
 
 | 文件 | 职责 |
 |------|------|
-| `Schedule/components/ActionDetailModal.js` | 弹窗主体（~760 行） |
+| `Schedule/components/ActionDetailModal.js` | 弹窗主体（~789 行） |
 | `Schedule/components/ActionDetailModal.styles.js` | 样式表 |
 | `Schedule/hooks/useActionDetail.js` | 状态逻辑 hook（所有 handler 抽取在此） |
 | `shared/components/shared/ColorLabelPicker.js` | 灵魂色选择器 |

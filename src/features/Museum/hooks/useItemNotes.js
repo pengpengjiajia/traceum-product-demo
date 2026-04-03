@@ -3,14 +3,16 @@ import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import {
     getBacklinks,
+    getItemManualNotes,
     getItemIterationLinks,
     insertThought,
-    createLink,
+    createManualLink,
     updateThought,
     deleteNode,
     updateItemLog,
     deleteItemLog,
     getItemLogs,
+    syncMentionLinks,
 } from "@shared/database";
 
 /**
@@ -20,18 +22,27 @@ import {
  */
 export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoLogs, navigation }) {
     const [mentionedDiaries, setMentionedDiaries] = useState([]);
+    const [manualNotes, setManualNotes] = useState([]);
     const [iterationLinks, setIterationLinks] = useState({ predecessor: null, successor: null });
+
+    // 加载函数：同时获取手动小记 + @提及反向链接
+    const loadNotes = useCallback(async (itemId) => {
+        const [manual, mentions] = await Promise.all([
+            getItemManualNotes(itemId),
+            getBacklinks(itemId),
+        ]);
+        setManualNotes(manual);
+        setMentionedDiaries(mentions);
+    }, []);
 
     // 聚焦时刷新关联数据
     useFocusEffect(
         useCallback(() => {
             if (item?.id) {
-                getBacklinks(item.id).then((linkedBacklinks) => {
-                    setMentionedDiaries(linkedBacklinks);
-                });
+                loadNotes(item.id);
                 getItemIterationLinks(item.id).then(setIterationLinks);
             }
-        }, [item?.id]),
+        }, [item?.id, loadNotes]),
     );
 
     // 合并所有笔记来源：用户传记 + 自动日志 + 关联 Thought
@@ -45,12 +56,18 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
             emotion: null,
             images: [],
         }));
+        // 手动关联小记（link_origin='manual'）
+        const manuals = manualNotes.map((d) => ({
+            ...d,
+            source: d.type || "thought",
+        }));
+        // @提及反向链接（link_origin='mention'）
         const mentions = mentionedDiaries.map((d) => ({
             ...d,
             source: d.type || "thought",
         }));
 
-        const allItems = [...bios, ...autos, ...mentions];
+        const allItems = [...bios, ...autos, ...manuals, ...mentions];
         const uniqueItems = [];
         const seenIds = new Set();
 
@@ -61,7 +78,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
         }
 
         return uniqueItems.sort((a, b) => new Date(b.date) - new Date(a.date));
-    }, [biography, autoLogs, mentionedDiaries]);
+    }, [biography, autoLogs, manualNotes, mentionedDiaries]);
 
     // 跳转到新建小记
     const goToAddBio = useCallback(() => {
@@ -69,15 +86,31 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
             onSave: async (newBioItem) => {
                 if (item?.id) {
                     try {
+                        // ★ 已有 id → UPDATE（auto-save 已创建过这条记录）
+                        if (newBioItem.id) {
+                            await updateThought(
+                                newBioItem.id,
+                                newBioItem.title || "实体小记",
+                                newBioItem.content,
+                                newBioItem.date,
+                                newBioItem.images,
+                            );
+                            await syncMentionLinks(newBioItem.id, 'thought', newBioItem.content || '');
+                            await loadNotes(item.id);
+                            return newBioItem.id; // ★ 必须返回，保持 liveIdRef 不变
+                        }
+                        // ★ 无 id → 首次 INSERT
                         const thoughtId = await insertThought(
                             newBioItem.title || "实体小记",
                             newBioItem.content,
                             newBioItem.date,
                             newBioItem.images,
                         );
-                        await createLink(thoughtId, "thought", item.id, "item_manual");
-                        const mentions = await getBacklinks(item.id);
-                        setMentionedDiaries(mentions);
+                        await createManualLink(thoughtId, "thought", item.id, "item");
+                        // 同步新笔记中的 @提及链接
+                        await syncMentionLinks(thoughtId, 'thought', newBioItem.content || '');
+                        await loadNotes(item.id);
+                        return thoughtId; // ★ 返回 id → useBioEditor 的 liveIdRef 记录，后续 auto-save 走 UPDATE
                     } catch (e) {
                         console.error("Failed to add thought note", e);
                         Alert.alert("保存失败", "无法创建记录");
@@ -116,8 +149,9 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                             updatedBioItem.date,
                             updatedBioItem.images,
                         );
-                        const mentions = await getBacklinks(item.id);
-                        setMentionedDiaries(mentions);
+                        // 同步更新后的 @提及链接
+                        await syncMentionLinks(bioItem.id, 'thought', updatedBioItem.content || '');
+                        await loadNotes(item.id);
                     } catch (e) {
                         console.error("Failed to update thought", e);
                     }
@@ -138,8 +172,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                 if (bioItem.source === "diary" || bioItem.source === "thought") {
                     try {
                         await deleteNode(bioId);
-                        const mentions = await getBacklinks(item.id);
-                        setMentionedDiaries(mentions);
+                        await loadNotes(item.id);
                     } catch (e) {
                         console.error("Failed to delete thought", e);
                     }

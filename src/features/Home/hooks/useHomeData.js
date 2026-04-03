@@ -3,7 +3,6 @@ import {
     initDatabase,
     getCategoriesWithItems,
     seedDatabase,
-    getUncategorizedItems,
     cleanupUnnamedItems,
     cleanupOrphanedItems,
     cleanupSubcategoryBoards,
@@ -16,38 +15,28 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  *
  * 【状态模型】
  *   selectionPath: string[]  ← 从一级到最深选中层级的 category id 数组
- *   []                       → 未分类视图（显示无分类实体）
+ *   ['__all__']              → 选中未分类（默认状态）
  *   ['id1']                  → 选中一级分类
  *   ['id1', 'id2']           → 选中一级 + 二级
- *   ['id1', 'id2', 'id3']    → 选中一级 + 二级 + 三级 ...
+ *   []                       → 完全未选中（编辑模式取消选中时）
  *
  * 【实体显示规则】
- *   - selectionPath = []              → 显示未分类实体 (getUncategorizedItems)
+ *   - 所有标题（含未分类）逻辑完全一致
  *   - 选中分类有子栏 (children.length > 0) → 不显示实体，需继续选择子栏
  *   - 选中分类无子栏 (叶子节点)           → 显示该分类直属实体
- *
- * 【未分类沉淀】
- *   AsyncStorage('uncategorized_sediment_days') → null/'0' 永不沉淀, '7'/'30'/'90' 天后自动隐藏
+ *   - 未分类的实体 category_id = NULL，由 DB 层注入 __all__ 虚拟节点承载
  *
  * 【pill 行渲染】
- *   pillRows[0] = 一级分类
- *   pillRows[1] = selectionPath[0] 对应分类的 children
+ *   pillRows[0] = 所有一级分类（含未分类，由 DB 层统一注入）
  *   pillRows[N] = selectionPath[N-1] 对应分类的 children
  *   +按钮：仅编辑模式，出现在 selectionPath.length 位置的行末尾
- *
- * 【自动清理】
- *   删除分类后 resolvedPath 截断 → useEffect 自动同步 selectionPath
- *
- * 【存储映射】
- *   categories 表 parent_id 递归 → N 级树
- *   items 表 category_id → 叶子节点 category id
  */
 export function useHomeData(navigation) {
     const [categories, setCategories] = useState([]);
-    const [uncategorizedItems, setUncategorizedItems] = useState([]);
 
     // N 级选择路径：从一级到最深选中层级的 category id 数组
-    const [selectionPath, setSelectionPath] = useState([]);
+    // 默认选中未分类 ['__all__']，与其他一级标题逻辑完全一致
+    const [selectionPath, setSelectionPath] = useState(['__all__']);
 
     // 沉淀天数 ref（避免每次 loadData 回调都重建）
     const sedimentDaysRef = useRef(null);
@@ -78,9 +67,6 @@ export function useHomeData(navigation) {
             };
 
             setCategories(filterOutFarewell(data));
-
-            const uncategorized = await getUncategorizedItems(sedimentDaysRef.current);
-            setUncategorizedItems(uncategorized);
         } catch (e) {
             console.error("Failed to load data", e);
         }
@@ -90,10 +76,12 @@ export function useHomeData(navigation) {
         const init = async () => {
             await initDatabase();
             await seedDatabase();
-            await loadSoulOverrides();
-            await cleanupUnnamedItems();
-            await cleanupOrphanedItems();
-            await cleanupSubcategoryBoards();
+            await Promise.all([
+                loadSoulOverrides(),
+                cleanupUnnamedItems(),
+                cleanupOrphanedItems(),
+                cleanupSubcategoryBoards(),
+            ]);
             // 读取沉淀设置
             const days = await AsyncStorage.getItem('uncategorized_sediment_days');
             sedimentDaysRef.current = days ? parseInt(days, 10) || null : null;
@@ -157,10 +145,9 @@ export function useHomeData(navigation) {
     const pillRows = useMemo(() => {
         const rows = [];
 
-        // 第 0 行：顶层分类
+        // 第 0 行：所有一级分类（含未分类，已由 DB 层注入）
         rows.push(
             categories
-                .filter(c => c.title !== '未分类')
                 .map(c => ({ id: c.id, title: c.title, color_type: c.color_type }))
         );
 
@@ -193,15 +180,6 @@ export function useHomeData(navigation) {
 
     // --- 获取当前应显示的实体列表 ---
     const getFlatItems = useMemo(() => {
-        // 未选中任何分类 → 显示未分类实体
-        if (selectionPath.length === 0) {
-            return uncategorizedItems.map(item => ({
-                ...item,
-                topLevelCategoryName: null,
-                parentCategoryId: null,
-            }));
-        }
-
         if (!selectedCategory) return [];
 
         // 如果选中的分类还有子栏 → 不显示实体，需要继续选择子栏
@@ -214,13 +192,14 @@ export function useHomeData(navigation) {
             ...item,
             parentCategoryId: selectedCategory.id,
         }));
-        items.sort(
-            (a, b) =>
-                new Date(b.created_at || b.date || 0) -
-                new Date(a.created_at || a.date || 0),
-        );
+        items.sort((a, b) => {
+            const pinA = a.isPinned ? 1 : 0;
+            const pinB = b.isPinned ? 1 : 0;
+            if (pinA !== pinB) return pinB - pinA;
+            return new Date(b.created_at || b.date || 0) - new Date(a.created_at || a.date || 0);
+        });
         return items;
-    }, [categories, selectionPath, selectedCategory, uncategorizedItems]);
+    }, [categories, selectionPath, selectedCategory]);
 
     // --- 向后兼容：供 FAB 等使用 ---
     const activeCategoryFilter = selectionPath.length > 0

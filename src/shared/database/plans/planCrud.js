@@ -29,6 +29,7 @@ export const getPlans = async () => {
                     AND hl.date = date('now', 'localtime')
                 ) as completed_tasks
             FROM plans p
+            WHERE p.deleted_at IS NULL
             ORDER BY p.created_at DESC
         `);
     } catch (e) {
@@ -177,35 +178,17 @@ export const updatePlanLocation = async (id, location) => {
 
 export const deletePlan = async (id) => {
     try {
+        const now = Date.now();
         await db.withTransactionAsync(async () => {
+            // 软删除子 plan
             const childrenResult = await db.getAllAsync(
                 "SELECT id FROM plans WHERE parent_id = ?", id,
             );
-            const childrenIds = childrenResult.map((c) => c.id);
-            for (const childId of childrenIds) {
-                await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", childId);
-                await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM stages WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", childId);
-                await db.runAsync("DELETE FROM item_logs WHERE related_id = ?", childId);
-                await db.runAsync("DELETE FROM nodes WHERE id = ?", childId);
-                await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", childId, childId);
-                await db.runAsync("DELETE FROM plans WHERE id = ?", childId);
+            for (const child of childrenResult) {
+                await db.runAsync("UPDATE plans SET deleted_at = ? WHERE id = ?", now, child.id);
             }
-            await db.runAsync("DELETE FROM habit_logs WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM plan_logs WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM focus_sessions WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM habit_items WHERE habit_id = ?", id);
-            await db.runAsync("DELETE FROM goal_milestones WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM stages WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM plan_resources WHERE plan_id = ?", id);
-            await db.runAsync("DELETE FROM item_logs WHERE related_id = ?", id);
-            await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-            await db.runAsync("DELETE FROM plans WHERE id = ?", id);
+            // 软删除自身
+            await db.runAsync("UPDATE plans SET deleted_at = ? WHERE id = ?", now, id);
         });
         return true;
     } catch (e) {
@@ -254,7 +237,7 @@ export const updatePlanSchedule = async (id, scheduleData) => {
 
 export const getAllPlans = async () => {
     try {
-        return await db.getAllAsync("SELECT * FROM plans ORDER BY created_at DESC");
+        return await db.getAllAsync("SELECT * FROM plans WHERE deleted_at IS NULL ORDER BY created_at DESC");
     } catch (e) {
         console.error("getAllPlans failed:", e);
         return [];

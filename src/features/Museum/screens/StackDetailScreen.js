@@ -1,87 +1,69 @@
-import React, { useState, useLayoutEffect, useEffect, useMemo, useRef } from "react";
+import React, { useState, useLayoutEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   FlatList,
   TextInput,
   SafeAreaView,
   Dimensions,
+  Alert,
 } from "react-native";
 import { Image } from 'expo-image';
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from 'expo-linear-gradient';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { updateItem } from '@shared/database';
+
 
 const { width } = Dimensions.get("window");
-
-const COLORS = {
-  background: "#F7F5F2",
-  primaryText: "#4A4A4A",
-  secondaryText: "#8D9EA5",
-  accent: "#9AADBC",
-  cardBase: "#E3DFD2",
-  highlight: "#D9C8B0",
-};
+const CARD_SIZE = 100;
+const IMAGE_RADIUS = 16;
 
 export default function StackDetailScreen({ route, navigation }) {
-  const { stackItem, allItems, onSave, onDelete } = route.params || {};
+  const { stackItem, onSave, onDelete } = route.params || {};
 
-  // Stack State
-  const [name, setName] = useState(stackItem?.title || "新卡片堆");
-  const [biography, setBiography] = useState(stackItem?.biography || []);
-
-  // items in this stack
+  const [name, setName] = useState(stackItem?.title || "新堆叠");
   const [children, setChildren] = useState(stackItem?.children || []);
-  // Track deleted children to remove them from DB on save
   const [deletedChildIds, setDeletedChildIds] = useState([]);
 
-  // --- Header Configuration (Stable for IME) ---
-  // Refs for safe access in save handler
-  const nameRef = React.useRef(name);
-  const biographyRef = React.useRef(biography);
-  const childrenRef = React.useRef(children);
+  const nameRef = useRef(name);
+  const childrenRef = useRef(children);
 
-  // Sync refs
-  React.useEffect(() => {
-    nameRef.current = name;
-  }, [name]);
-  React.useEffect(() => {
-    biographyRef.current = biography;
-  }, [biography]);
-  React.useEffect(() => {
-    childrenRef.current = children;
-  }, [children]);
+  React.useEffect(() => { nameRef.current = name; }, [name]);
+  React.useEffect(() => { childrenRef.current = children; }, [children]);
 
-  // Stable Header Input Component
+  // --- Header ---
   const HeaderTitleInput = React.useMemo(() => {
-    return ({ initialName, onNameChange, placeholder }) => {
-      const inputRef = React.useRef(initialName);
-      return (
-        <TextInput
-          style={{
-            fontSize: 17,
-            fontWeight: "600",
-            color: COLORS.primaryText,
-            minWidth: 150,
-            textAlign: "center",
-          }}
-          placeholder={placeholder}
-          defaultValue={initialName}
-          onChangeText={(text) => {
-            inputRef.current = text;
-            onNameChange(text);
-          }}
-          returnKeyType="done"
-        />
-      );
-    };
+    return ({ initialName, onNameChange, placeholder }) => (
+      <TextInput
+        style={{
+          fontSize: 17, fontWeight: "600",
+          color: '#1C1C1E', minWidth: 150, textAlign: "center",
+        }}
+        placeholder={placeholder}
+        defaultValue={initialName}
+        onChangeText={onNameChange}
+        returnKeyType="done"
+      />
+    );
   }, []);
+
+  const handleSave = useCallback(() => {
+    const updatedStack = {
+      ...stackItem,
+      title: nameRef.current,
+      children: childrenRef.current,
+    };
+    if (onSave) onSave(updatedStack, deletedChildIds);
+    navigation.goBack();
+  }, [stackItem, onSave, deletedChildIds, navigation]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => (
         <HeaderTitleInput
-          initialName={stackItem?.title || "新卡片堆"}
+          initialName={stackItem?.title || "新堆叠"}
           placeholder="堆叠名称"
           onNameChange={(text) => {
             nameRef.current = text;
@@ -91,157 +73,120 @@ export default function StackDetailScreen({ route, navigation }) {
       ),
       headerRight: () => (
         <Bounceable onPress={handleSave} style={{ marginRight: 10 }}>
-          <Text
-            style={{ color: COLORS.accent, fontSize: 16, fontWeight: "600" }}
-          >
-            保存
-          </Text>
+          <Ionicons name="checkmark" size={24} color="#1C1C1E" />
         </Bounceable>
       ),
     });
-    // Dependencies must NOT include 'name' to prevent re-rendering header input
   }, [navigation, stackItem?.title]);
 
-  const handleSave = () => {
-    // Use ref for the latest data to avoid dependency on state in effect
-    const updatedStack = {
-      ...stackItem,
-      title: nameRef.current,
-      biography: biographyRef.current,
-      children: childrenRef.current,
-    };
-    if (onSave) {
-      onSave(updatedStack, deletedChildIds);
+  // --- Child Handlers ---
+  const handleUpdateChild = useCallback(async (updatedChild) => {
+    // 如果实体已告别，将其从 Stack 的可见列表中移除（它会出现在博物馆）
+    if (updatedChild.status === '告别') {
+      setChildren(prev => prev.filter(c => c.id !== updatedChild.id));
+    } else {
+      // 同步更新本地状态
+      setChildren(prev => prev.map(c => c.id === updatedChild.id ? updatedChild : c));
     }
-    navigation.goBack();
-  };
+    // 持久化到 DB
+    try {
+      await updateItem(updatedChild);
+    } catch (e) {
+      console.error('[StackDetail] updateItem child failed:', e);
+    }
+    // 🔴 关键：返回 ID，否则 saveData() 拿不到 savedId → 导航守卫失败
+    return updatedChild.id;
+  }, []);
 
-  // --- Biography Logic (Reused) ---
-  const goToAddBio = () => {
-    navigation.navigate("BioDetail", {
-      onSave: (newBioItem) => {
-        setBiography((prev) => [newBioItem, ...prev]);
-      },
-    });
-  };
+  const handleDeleteChild = useCallback(async (childId) => {
+    setChildren(prev => prev.filter(c => c.id !== childId));
+    setDeletedChildIds(prev => [...prev, childId]);
+  }, []);
 
-  const goToEditBio = (bioItem) => {
-    navigation.navigate("BioDetail", {
-      bioItem,
-      onSave: (updatedBioItem) => {
-        setBiography((prev) =>
-          prev.map((item) =>
-            item.id === updatedBioItem.id ? updatedBioItem : item,
-          ),
-        );
-      },
-      onDelete: (bioId) => {
-        setBiography((prev) => prev.filter((item) => item.id !== bioId));
-      },
-    });
-  };
-
-  const handleUpdateChild = (updatedChild) => {
-    setChildren((prev) =>
-      prev.map((child) =>
-        child.id === updatedChild.id ? updatedChild : child,
-      ),
-    );
-  };
-
-  const handleDeleteChild = (childId) => {
-    setChildren((prev) => prev.filter((child) => child.id !== childId));
-    setDeletedChildIds((prev) => [...prev, childId]);
-  };
-
-  const renderChildItem = ({ item }) => (
+  // --- Render Horizontal Card ---
+  const renderChildCard = useCallback(({ item }) => (
     <Bounceable
-      style={styles.childCard}
-      onPress={() =>
+      key={item.id}
+      scaleTo={0.93}
+      haptic={true}
+      style={styles.cardOuter}
+      onPress={() => {
         navigation.navigate("AddItem", {
-          item: item,
-          categoryTitle: "Stack Item",
+          item,
+          categoryTitle: "实体详情",
           onSave: handleUpdateChild,
           onDelete: () => handleDeleteChild(item.id),
-        })
-      }
+        });
+      }}
+      onLongPress={() => {
+        Alert.alert(
+          '移除实体',
+          `将 "${item.title}" 从堆叠中移除？`,
+          [
+            { text: '取消', style: 'cancel' },
+            { text: '移除', style: 'destructive', onPress: () => handleDeleteChild(item.id) },
+          ],
+        );
+      }}
     >
-      <View style={styles.childImageContainer}>
-        {item.image ? (
-          <Image source={item.image} style={styles.childImage} contentFit="cover" />
-        ) : (
-          <View style={styles.childImagePlaceholder} />
-        )}
+      {/* 三层弥散阴影 */}
+      <View style={styles.shadow3}>
+        <View style={styles.shadow2}>
+          <View style={styles.shadow1}>
+            <View style={styles.imageContainer}>
+              {item.image ? (
+                <Image
+                  source={item.image}
+                  style={styles.image}
+                  contentFit="cover"
+                />
+              ) : (
+                <LinearGradient
+                  colors={['#FDFBFB', '#EBEDEE']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                  style={styles.placeholder}
+                >
+                  <Ionicons name="cube-outline" size={28} color="#C4C8CC" />
+                </LinearGradient>
+              )}
+            </View>
+          </View>
+        </View>
       </View>
-      <Text style={styles.childTitle} numberOfLines={1}>
-        {item.title}
-      </Text>
+
+      {/* Title */}
+      <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
+      {!!item.subtitle && (
+        <Text numberOfLines={1} style={styles.cardSubtitle}>{item.subtitle}</Text>
+      )}
     </Bounceable>
-  );
+  ), [navigation, handleUpdateChild, handleDeleteChild]);
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* 1. Stack Cover / Summary (Optional, maybe just title is enough) */}
-        <View style={styles.headerInfo}>
-          <Text style={styles.itemCount}>包含 {children.length} 个实体</Text>
-        </View>
-
-        {/* 2. Biography Timeline */}
-        <View style={[styles.card, styles.bioCard]}>
-          <View style={styles.bioHeaderContainer}>
-            <Text style={styles.sectionHeader}>堆叠传记</Text>
-            <Bounceable onPress={goToAddBio}>
-              <Text style={styles.addBioText}>+ 写回忆</Text>
-            </Bounceable>
+      {/* Centered Content */}
+      <View style={styles.centerArea}>
+        {children.length > 0 ? (
+          <>
+            <Text style={styles.countLabel}>{children.length} 个实体</Text>
+            <FlatList
+              data={children}
+              renderItem={renderChildCard}
+              keyExtractor={(item) => String(item.id)}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.carouselContent}
+              ItemSeparatorComponent={() => <View style={{ width: 16 }} />}
+              snapToInterval={CARD_SIZE + 16}
+              decelerationRate="fast"
+            />
+          </>
+        ) : (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="layers-outline" size={48} color="#C4C8CC" />
+            <Text style={styles.emptyText}>堆叠中暂无实体</Text>
           </View>
-
-          <View style={styles.timeline}>
-            {biography.length === 0 ? (
-              <Text style={styles.emptyBioText}>记录这个系列的独特故事...</Text>
-            ) : (
-              biography.map((bio) => (
-                <Bounceable
-                  key={bio.id}
-                  style={styles.timelineItem}
-                  onPress={() => goToEditBio(bio)}
-                >
-                  <View style={styles.timelineLine} />
-                  <View style={styles.timelineDot} />
-                  <View style={styles.timelineContent}>
-                    <Text style={styles.bioDate}>{bio.date}</Text>
-                    {bio.image && (
-                      <Image
-                        source={bio.image}
-                        style={styles.bioThumbnail}
-                        contentFit="cover"
-                      />
-                    )}
-                    <Text style={styles.bioText} numberOfLines={2}>
-                      {bio.content || "无文字内容..."}
-                    </Text>
-                  </View>
-                </Bounceable>
-              ))
-            )}
-          </View>
-        </View>
-      </ScrollView>
-
-      {/* 3. Bottom Carousel (Children) */}
-      <View style={styles.bottomCarouselContainer}>
-        <Text style={styles.carouselTitle}>堆叠实体</Text>
-        <FlatList
-          data={children}
-          renderItem={renderChildItem}
-          keyExtractor={(item) => item.id}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20 }}
-          ItemSeparatorComponent={() => <View style={{ width: 15 }} />}
-          initialNumToRender={5}
-          maxToRenderPerBatch={4}
-        />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -250,141 +195,78 @@ export default function StackDetailScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: '#F2F2F7',
   },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 200, // Space for bottom carousel
+  centerArea: {
+    flex: 1,
+    justifyContent: 'center',
   },
-  headerInfo: {
-    alignItems: "center",
+  countLabel: {
+    fontSize: 13,
+    color: '#8E8E93',
+    letterSpacing: 0.3,
+    textAlign: 'center',
     marginBottom: 20,
   },
-  itemCount: {
-    fontSize: 14,
-    color: COLORS.secondaryText,
+  carouselContent: {
+    paddingHorizontal: 24,
+    alignItems: 'center',
   },
-  card: {
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+  cardOuter: {
+    width: CARD_SIZE,
+    alignItems: 'center',
   },
-  bioCard: {
-    minHeight: 200,
-    borderWidth: 1,
-    borderColor: "#F0F0F0",
+  shadow3: {
+    width: CARD_SIZE, height: CARD_SIZE,
+    borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
   },
-  sectionHeader: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: COLORS.primaryText,
+  shadow2: {
+    width: '100%', height: '100%',
+    borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
   },
-  bioHeaderContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 15,
+  shadow1: {
+    width: '100%', height: '100%',
+    borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
   },
-  addBioText: {
-    color: COLORS.accent,
-    fontWeight: "600",
-    fontSize: 16,
+  imageContainer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FFFFFF',
+    borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
+    overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(150,150,150,0.12)',
+    borderBottomColor: 'rgba(0,0,0,0.04)',
   },
-  timeline: { paddingLeft: 10 },
-  timelineItem: {
-    flexDirection: "row",
-    marginBottom: 20,
-    position: "relative",
+  image: {
+    width: '100%', height: '100%', backgroundColor: '#F0F0F0',
   },
-  timelineLine: {
-    position: "absolute",
-    left: 3,
-    top: 10,
-    bottom: -30,
-    width: 2,
-    backgroundColor: "#F0F0F0",
+  placeholder: {
+    width: '100%', height: '100%',
+    justifyContent: 'center', alignItems: 'center',
   },
-  timelineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.secondaryText,
-    marginTop: 6,
-    marginRight: 15,
-    zIndex: 1,
-  },
-  timelineContent: { flex: 1 },
-  bioDate: { fontSize: 12, color: COLORS.secondaryText, marginBottom: 4 },
-  bioText: { fontSize: 14, color: COLORS.primaryText },
-  bioThumbnail: {
-    width: "100%",
-    height: 120,
-    borderRadius: 8,
-    marginVertical: 8,
-    backgroundColor: "#F0F0F0",
-  },
-  emptyBioText: {
-    fontSize: 14,
-    color: COLORS.secondaryText,
-    fontStyle: "italic",
-    textAlign: "center",
-    marginTop: 10,
-  },
-
-  // Bottom Carousel
-  bottomCarouselContainer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 180,
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 10,
-    paddingVertical: 15,
-  },
-  carouselTitle: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: COLORS.secondaryText,
-    marginLeft: 20,
-    marginBottom: 10,
-  },
-  childCard: {
-    width: 100,
-    alignItems: "center",
-  },
-  childImageContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 12,
-    backgroundColor: "#E0E0E0",
-    marginBottom: 8,
-    overflow: "hidden",
-  },
-  childImage: {
-    width: "100%",
-    height: "100%",
-  },
-  childImagePlaceholder: {
-    width: "100%",
-    height: "100%",
-    backgroundColor: "#E3DFD2",
-  },
-  childTitle: {
+  cardTitle: {
+    marginTop: 8,
     fontSize: 12,
-    color: COLORS.primaryText,
-    textAlign: "center",
+    color: '#1C1C1E',
+    fontFamily: 'NotoSerifSC_700Bold',
+    letterSpacing: 0.2,
+    textAlign: 'center',
+  },
+  cardSubtitle: {
+    fontSize: 10, color: '#8E8E93',
+    textAlign: 'center', letterSpacing: 0.2,
+    marginTop: 2,
+  },
+  emptyContainer: {
+    alignItems: 'center', gap: 12,
+  },
+  emptyText: {
+    fontSize: 14, color: '#8E8E93', letterSpacing: 0.3,
   },
 });

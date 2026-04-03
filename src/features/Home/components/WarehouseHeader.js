@@ -44,9 +44,9 @@ const WarehouseHeader = React.memo(({
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
                         <Ionicons
-                            name={isEditing ? 'checkmark' : 'pencil'} // 使用实心笔，增加视觉分量
-                            size={24} // 加大尺寸，与左侧大字号抗衡
-                            color={isEditing ? '#6366F1' : ac.text1} // 使用更深的 text1 压住阵脚
+                            name={isEditing ? 'checkmark' : 'create-outline'}
+                            size={26}
+                            color={ac.text1}
                         />
                     </Bounceable>
 

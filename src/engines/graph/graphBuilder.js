@@ -22,15 +22,30 @@ export const getGraphData = async () => {
 
     // 1. Items
     const items = await safeSelect(
-      'SELECT id, title, image, created_at FROM items',
-      'SELECT id, title, image FROM items'
+      "SELECT id, title, image, created_at, status, basic_properties FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+      "SELECT id, title, image, status, basic_properties FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'"
     );
-    const itemNodes = items.map((i) => ({ ...i, id: String(i.id), type: "item" }));
+    const itemNodes = items.map((i) => {
+      let endedAt = null;
+      if (i.status === '告别' || i.status === '落灰期') {
+        if (i.basic_properties) {
+          try {
+            const props = JSON.parse(i.basic_properties);
+            const farewellProp = props.find(p => p.label === '告别日期' || p.label === '开始落灰');
+            if (farewellProp && farewellProp.value) {
+              const d = new Date(farewellProp.value);
+              if (!isNaN(d.getTime())) endedAt = d.getTime();
+            }
+          } catch(e) {}
+        }
+      }
+      return { ...i, id: String(i.id), type: "item", ended_at: endedAt };
+    });
 
     // 2. Thoughts（过滤无标题）
     const thoughts = await safeSelect(
-      "SELECT id, title, created_at FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题'",
-      "SELECT id, title FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题'"
+      "SELECT id, title, created_at FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'",
+      "SELECT id, title FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'"
     );
     const thoughtNodes = thoughts.map((t) => ({
       id: String(t.id),
@@ -41,8 +56,8 @@ export const getGraphData = async () => {
 
     // 3. Plans
     const plans = await safeSelect(
-      'SELECT id, title, type, parent_id, stage_id, created_at FROM plans',
-      'SELECT id, title, type, parent_id, stage_id FROM plans'
+      "SELECT id, title, type, parent_id, stage_id, created_at FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+      "SELECT id, title, type, parent_id, stage_id FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'"
     );
     const planNodes = plans.map((p) => ({
       id: String(p.id),
@@ -55,8 +70,8 @@ export const getGraphData = async () => {
 
     // 4. Stages
     const stages = await safeSelect(
-      'SELECT id, title, plan_id, created_at FROM stages',
-      'SELECT id, title, plan_id FROM stages'
+      "SELECT id, title, plan_id, created_at FROM stages WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+      "SELECT id, title, plan_id FROM stages WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'"
     );
     const stageNodes = stages.map((s) => ({
       id: String(s.id),
@@ -68,8 +83,8 @@ export const getGraphData = async () => {
 
     // 5. Categories
     const categories = await safeSelect(
-      'SELECT id, title, parent_id, created_at FROM categories',
-      'SELECT id, title, parent_id FROM categories'
+      "SELECT id, title, parent_id, created_at FROM categories WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+      "SELECT id, title, parent_id FROM categories WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'"
     );
     const categoryNodes = categories.map((c) => ({
       id: String(c.id),
@@ -111,10 +126,29 @@ export const getGraphData = async () => {
     };
 
     // Source A: Explicit Links Table (The Neural Link System)
-    const dbLinks = await db.getAllAsync(
-      "SELECT source_id, target_id FROM links",
+    const dbLinks = await safeSelect(
+      "SELECT source_id, target_id, link_origin, created_at FROM links",
+      "SELECT source_id, target_id FROM links"
     );
-    dbLinks.forEach((l) => addLink(l.source_id, l.target_id));
+    
+    // Map ended_at for items that iterated into successors
+    const iterationEndTimes = new Map();
+
+    dbLinks.forEach((l) => {
+      addLink(l.source_id, l.target_id);
+      
+      // If it's a system link (Iteration), the source node "died" precisely at link creation
+      if (l.link_origin === "system" && l.created_at) {
+        iterationEndTimes.set(String(l.source_id), l.created_at);
+      }
+    });
+
+    // Apply exact iteration end times to item nodes (overrides day-level farewell dates)
+    itemNodes.forEach(n => {
+       if (iterationEndTimes.has(n.id)) {
+           n.ended_at = iterationEndTimes.get(n.id);
+       }
+    });
 
     // Source B: Plan Hierarchy (Parent -> Child)
     planNodes.forEach((p) => {
@@ -173,11 +207,15 @@ export const getGraphData = async () => {
 
     // Source E: Item -> Category Links
     const itemsWithCat = await db.getAllAsync(
-      "SELECT id, category_id FROM items",
+      "SELECT id, category_id, parent_id FROM items",
     );
     itemsWithCat.forEach((i) => {
       if (i.category_id) {
         addLink(i.category_id, i.id);
+      }
+      // Source F: Stack -> Child Entity Links (parent_id)
+      if (i.parent_id) {
+        addLink(i.parent_id, i.id);
       }
     });
 
@@ -304,13 +342,17 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
       }
     });
 
-    // 来源F: 实体-分类关联 (Category -> Item)
+    // 来源F: 实体-分类关联 (Category -> Item) + 堆叠关联 (Stack -> Child)
     const itemsWithCat = await db.getAllAsync(
-      "SELECT id, category_id FROM items",
+      "SELECT id, category_id, parent_id FROM items",
     );
     itemsWithCat.forEach((i) => {
       if (i.category_id) {
         addEdge(i.category_id, i.id);
+      }
+      // 堆叠 -> 子实体
+      if (i.parent_id) {
+        addEdge(i.parent_id, i.id);
       }
     });
 
@@ -351,13 +393,13 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
     const nodes = [];
     const foundIds = new Set();
 
-    // 批量查询每张表
+    // 批量查询每张表 (增加 title 校验与软删除校验)
     const [thoughtRows, itemRows, planRows, stageRows, categoryRows] = await Promise.all([
-      db.getAllAsync(`SELECT id, title FROM thoughts WHERE id IN (${placeholders})`, nodeIds),
-      db.getAllAsync(`SELECT id, title FROM items WHERE id IN (${placeholders})`, nodeIds),
-      db.getAllAsync(`SELECT id, title, type FROM plans WHERE id IN (${placeholders})`, nodeIds),
-      db.getAllAsync(`SELECT id, title FROM stages WHERE id IN (${placeholders})`, nodeIds),
-      db.getAllAsync(`SELECT id, title FROM categories WHERE id IN (${placeholders})`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM items WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`, nodeIds),
+      db.getAllAsync(`SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM stages WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`, nodeIds),
+      db.getAllAsync(`SELECT id, title FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`, nodeIds),
     ]);
 
     for (const row of thoughtRows) {
@@ -419,9 +461,10 @@ export const getThoughtTree = async () => {
   try {
     const rows = await db.getAllAsync(
       `SELECT *,
-        (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count,
+        (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id AND t2.deleted_at IS NULL) as child_count,
         (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = thoughts.id) AS log_count
        FROM thoughts
+       WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
        ORDER BY is_pinned DESC, type DESC, updated_at DESC`,
     );
 

@@ -129,24 +129,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // ── 浮动添加按钮 (FAB) ──
-  fab: {
+  // ── 浮动添加按钮 (FAB) — 仅定位，样式由 GlassIconButton 内部管理 ──
+  fabShadow: {
     position: 'absolute',
     bottom: 90,
     right: 20,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 6,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.6)',
   },
 });
 

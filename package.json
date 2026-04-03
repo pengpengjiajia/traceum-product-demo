@@ -52,6 +52,7 @@
   },
   "private": true,
   "devDependencies": {
+    "@types/react": "~19.1.10",
     "babel-plugin-transform-remove-console": "^6.9.4",
     "eslint": "^9.39.3",
     "eslint-config-expo": "^55.0.0",

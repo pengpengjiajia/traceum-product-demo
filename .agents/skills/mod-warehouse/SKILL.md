@@ -3,7 +3,7 @@ name: mod-warehouse
 description: 涉及仓库/实体系统修改时必须参照
 ---
 
-# 仓库 (Warehouse)
+# 仓库 (Warehouse) — 索引
 
 > **定位**：万物陈列室 — 管理「物」：工具、书籍、设备，追踪使用状态与生命周期。
 >
@@ -11,203 +11,70 @@ description: 涉及仓库/实体系统修改时必须参照
 >
 > 代码目录：`features/Home/`（仓库首页 Tab）+ `features/Museum/`（实体管理子页面）。
 
-## 模块职责
+## 子页面 Skill 路由
 
-- ✅ 仓库首页 (HomeScreen) — 分类胶囊筛选 + 实体卡片列表
-- ✅ 实体详情 — 属性网格、模板切换、自定义字段、图片
-- ✅ 新增/编辑实体 (AddItemScreen)
-- ✅ 堆叠详情 (StackDetailScreen) — 同类实体合并展示
-- ✅ 状态生命周期 — active → cooling → farewell
-- ✅ 关联行动 (HabitLogsSection) — 实体与行动的打卡关联
-- ✅ 迭代链接 (IterationLinksSection) — 新旧版本链
-- ✅ 告别档案 (MuseumDetailScreen) — 复古档案风格展示
-
-## 组件树 (Component Tree)
-
-### 仓库首页 (HomeScreen)
-
-```
-<View style={container}>
-
-  <View row>                                                   ← Header
-    [头像]  仓库                              [⚙️]
-  </View>
-
-  <DraggablePillRow                                            ← 分类胶囊行（可拖拽排序）
-    [全部] [数码] [书籍] [工具] [自定义..]
-    选中态: 毛玻璃 + 紫色聚光灯背景
-    点击 → 切换筛选 selectedCategory
-  />
-
-  <FlatList numColumns=3>                                      ← 实体卡片网格
-    {filteredItems}.map →
-      <ItemCard                                                ← 普通实体
-        封面图 (Image / 占位图标)
-        标题 (1行截断)
-        点击 → navigate('AddItem', { itemId })
-      /> 或
-      <StackCard                                               ← 堆叠卡片(同类×N)
-        左上角 📚×{count} 标记
-        点击 → navigate('StackDetail')
-      />
-  </FlatList>
-
-  <FAB position=absolute bottom-right>                         ← 浮动添加按钮
-    [+] → navigate('AddItem', { categoryId })
-  </FAB>
-
-</View>
-```
-
-### 实体编辑 (AddItemScreen)
-
-```
-<ScrollView>
-  <View style={card}>                                          ← 白卡
-
-    === 标题区 ===
-    <TextInput center bold large>{title}</TextInput>
-    <TextInput center>{subtitle/描述}</TextInput>
-
-    === 封面图 ===
-    <TouchableOpacity style={coverArea}>                       ← 大尺寸封面
-      <Image source={imageUri} />
-      点击 → ImagePicker → ImageCropModal → 裁剪保存
-    </TouchableOpacity>
-
-  </View>
-
-  === 状态切换 ===
-  <View row>                                                   ← 三态横排
-    [✨使用中]  [🍂落灰期(倒计时)]  [👋告别(FarewellModal)]
-    选中态: bg=themeColor+'15', border=themeColor
-  </View>
-
-  === 详细信息 ===
-  <PropertyGrid numColumns=2>                                  ← 属性网格
-    {templateFields}.map → <Cell>
-      标签 + 值(text/number/date/enum)
-    </Cell>
-  </PropertyGrid>
-
-  === 附加区块 ===
-  <NotesList />                                                ← 实体小记
-  <HabitLogsSection />                                         ← 被哪些行动引用
-  <IterationLinksSection />                                    ← 前代→后代版本链
-  <CustomFieldBlock />                                         ← 自定义字段
-
-  === 模板切换 ===
-  <TemplateSwitcher                                            ← 切换时保留 title/image/notes
-    templateTypes → 重置模板专属字段
-  />
-
-</ScrollView>
-```
-
-### 告别档案 (MuseumDetailScreen)
-
-```
-<ScrollView style={bg: '#F3E5AB'}>                             ← 旧纸背景
-  <View style={polaroidFrame} sepia>                           ← 宝丽来照片框
-    <Image filter=sepia />
-  </View>
-  <Text fontFamily='Courier'>                                  ← 打字机字体
-    档案信息 / 使用履历 / 记忆碎片
-  </Text>
-  <TouchableOpacity>[取出]</TouchableOpacity>                   ← 恢复为使用中/冷落期
-</ScrollView>
-```
-
-## 操作映射 (Interaction Map)
-
-### 仓库首页 (HomeScreen)
-- **[分类胶囊]**：点击切换筛选 → 毛玻璃 + 紫色聚光灯选中态
-- **[实体卡片]**：点击 → `navigate('AddItem')` 进入编辑
-- **[堆叠卡片]**：点击 → `navigate('StackDetail')` 查看同类
-- **[+ FAB]**：创建实体 → `navigate('AddItem', { categoryId })`
-- **[⚙️]**：导航到设置页
-
-### 实体编辑 (AddItemScreen)
-- **[封面图]**：ImagePicker → ImageCropModal → 裁剪保存
-- **[模板 ▾]**：TemplateSwitcher 切换模板，保留核心字段
-- **[分类 ▾]**：CategoryPickerModal — 预设 + 自定义
-- **[状态切换]**：使用中/冷落期/告别 三态；冷落期显示倒计时，告别触发 FarewellModal
-- **[属性网格]**：PropertyGrid 2列，文本/数字/日期/枚举
-- **[关联行动]**：HabitLogsSection — 被哪些行动引用
-- **[迭代链接]**：IterationLinksSection — 前代/后代
-
-### 告别档案 (MuseumDetailScreen)
-- **[查看档案]**：复古风（旧纸+打字机+褐色墨水），宝丽来照片框
-- **[取出按钮]**：恢复为使用中 or 冷落期
-
-## 实体数据模型
-
-```
-items 表:
-  id, title, category_id, status, template_type
-  image_uri, custom_fields (JSON), notes
-  purchase_date, farewell_date
-  stack_id → 堆叠分组
-
-detail_templates / field_templates → 模板系统
-
-habit_items 表（关联行动）:
-  habit_id → plans.id, item_id → items.id
-  link_unit: 关联单位
-```
-
-### 未分类实体沉淀（自动生命周期）
-
-| 触发 | 行为 |
-|------|------|
-| 设置页选择沉淀周期 | AsyncStorage `uncategorized_sediment_days` = `0`/`7`/`30`/`90` |
-| 未分类实体创建超过 N 天 | 不再显示在"未分类"列表 |
-| 设置页 → 查看已沉淀 | SedimentedItemsScreen 展示所有沉淀实体 |
-| 长按沉淀实体 → 恢复/删除 | 恢复 = 刷新 created_at；删除 = 永久删除 |
-
-> **铁律**：沉淀 ≠ 删除。实体永远不会被自动删除。
+| 工作场景 | 必读文件 |
+|---------|---------|
+| 仓库首页（分类胶囊 / 实体列表 / 编辑模式 / 移动模式） | `resources/home-screen.md` |
+| 实体编辑 / Stack 组合 / 告别生命周期 / 迭代链 | `resources/entity-detail.md` |
+| 旧物博物馆 / 告别档案 | `resources/museum.md` |
+| 分类层级系统 / N 级选择模型 / useHomeData | `resources/category-hierarchy.md` |
+| DraggablePillRow / GlassEditBar / ItemCard 共享组件 | `eng-shared-components/SKILL.md` |
 
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
 | `Home/screens/HomeScreen.js` | 仓库首页 Tab |
-| `Home/components/DraggablePillRow.js` | 分类胶囊行（拖拽排序） |
-| `Museum/screens/AddItemScreen.js` | 实体新增/编辑 |
-| `Museum/screens/MuseumScreen.js` | 实体画廊（二级入口） |
-| `Museum/screens/MuseumDetailScreen.js` | 告别档案 |
-| `Museum/screens/StackDetailScreen.js` | 堆叠详情 |
-| `Museum/components/PropertyGrid.js` | 属性网格 |
-| `Museum/components/TemplateSwitcher.js` | 模板切换 |
-| `Museum/components/FarewellModal.js` | 告别仪式 |
-| `Museum/components/StatusSection.js` | 状态切换区 |
+| `Home/hooks/useHomeData.js` | 仓库数据加载 + N级分类选择 + `filterOutFarewell` 过滤 |
+| `Home/hooks/useCategoryOps.js` | 分类 CRUD + `handleSaveItem` / `handleSaveStack` |
+| `Home/components/DraggablePillRow.js` | 分类胶囊行（拖拽排序）→ 见 `eng-shared-components` |
+| `Museum/screens/AddItemScreen.js` | 实体新增/编辑 + Stack 子实体管理 + `isSavingRef` 并发锁 |
+| `Museum/screens/MuseumScreen.js` | 旧物博物馆（直查 SQL: `WHERE status='告别'`） |
+| `Museum/screens/MuseumDetailScreen.js` | 告别档案（复古风） |
+| `Museum/hooks/useItemLifecycle.js` | 告别/迭代全量生命周期 + `StackActions.pop` 跨 Tab 导航 |
+| `shared/database/items.js` | `getItem` / `updateItem` / `iterateItem` |
+| `shared/database/categories.js` | `getCategoriesWithItems`（树遍历，含 Stack children 聚合） |
+| `Schedule/hooks/useOverlayGesture.js` | 图谱节点点击 → 实体/想法导航（水合 + onSave 注入） |
 | `Profile/screens/SedimentedItemsScreen.js` | 已沉淀实体 |
 
-## 铁律
+## 铁律摘要（P0 高危项）
 
-| 等级 | 铁律 | 约束 | 来源 |
-|------|------|------|------|
-| 🔴 P0 | **叶子分类** | `category_id` 必须指向叶子分类，非叶子禁止添加实体 | ← 添加到父分类导致列表混乱 |
-| 🔴 P0 | **SQL NULL 处理** | `WHERE (status IS NULL OR status != '待购买')` 不能省略 NULL | ← 过滤遗漏无状态实体 |
-| 🔴 P0 | **biography 只迁移一次** | `insertItem` 完成 biography→Thought 迁移后，`updateItem` 永远不再处理 biography。运行时增删小记只走 `insertThought`+`createLink` via `goToAddBio/goToEditBio` | ← updateItem 重复遍历 biography 导致"1条变4条" |
-| 🟡 P1 | **白板坐标** | 先 `ensureSubcategoryGroups()` → 再 `ensureItemBoardPositions()` | ← 顺序反导致坐标错位 |
-| 🟡 P1 | **模板切换保留核心** | 切换时保留 title/image/notes，重置模板专属字段 | ← 切模板丢数据 |
-| 🟡 P1 | **告别不可逆** | farewell 后只能通过档案页「取出」恢复 | ← 误告别无法回退 |
-| 🟡 P1 | **沉淀 ≠ 删除** | 实体永远不会被自动删除，沉淀默认关闭(0) | ← 自动清理误删 |
-| 🟢 P2 | **编辑模式** | 底栏直接读 `selectedItemIds` state，禁止用 ref | ← ref 不触发重渲染 |
+| 铁律 | 详见 |
+|------|------|
+| category_id 必须指向叶子分类 | `category-hierarchy.md` |
+| 编辑模式取消选中逻辑统一 | `category-hierarchy.md` |
+| @提及创建实体到叶子分类 | `category-hierarchy.md` |
+| 移动模式叶子判断必须递归 + 不拦截点击 | `home-screen.md` |
+| expo-image source 字符串格式 | `entity-detail.md` + `eng-shared-components` |
+| insertItem 分类优先级（item.categoryId 优先） | `entity-detail.md` |
+| biography 只迁移一次（updateItem 不再处理） | `entity-detail.md` |
+| Stack 子实体告别必须 .filter() | `entity-detail.md` |
+| isSavingRef 并发锁 | `entity-detail.md` |
+| 跨 Tab 告别导航先 pop 再 navigate | `entity-detail.md` |
+| 博物馆直查 SQL（禁止树遍历） | `museum.md` |
+| GlassEditBar isVisible 仅绑定 isEditing | `eng-shared-components` |
+| 🆕 实体小记不自动同步到想法页 | `entity-detail.md` → 实体小记数据边界铁律 |
+| 🆕 实体小记不生成独立白板节点（仅卡片内预览） | `eng-whiteboard` → EntityWhiteboardCard 内容预览规范 |
+| 🆕 被提及区块只读引用，无 backlink 时不渲染 | `entity-detail.md` → 被提及区块 |
+| 🔴 **onSave 回调必须 return id** | goToAddBio/goToEditBio 的 onSave 必须 `return thoughtId`，否则 useBioEditor.liveIdRef 永远 null → 每次 auto-save 都 INSERT 新记录 |
+| 🔴 **createLink 必须传正确 link_origin** | 实体小记用 `'manual'`，@提及用 `'mention'`，种植用 `'plant'`。默认值 `'mention'` 会污染 getBacklinks 查询 |
 
-### 实体小记写入流程（禁止绕过）
+## 核查清单
 
-```
-insertItem(item)       ← 首次创建时：biography[] → insertThought+createLink（仅此一次）
-    ↓
-updateItem(item)       ← 以后所有保存：biography 字段永远是 "[]"，不再处理
-    ↓
-goToAddBio/goToEditBio ← 运行时增删小记：直接调用 insertThought+createLink / updateThought
-```
-
-> ❌ 禁止：在 `updateItem` 里遍历 `biography` 做二次插入。这会让每次保存都重复生成记录。
-
+- [ ] 🔴 category_id 指向叶子分类？
+- [ ] 🔴 insertItem 优先采用 `item.categoryId`？
+- [ ] 🔴 SQL 查询正确处理 NULL？
+- [ ] 🔴 handleUpdateChild 检查了 `status === '告别'` 并 filter？
+- [ ] 🔴 MuseumScreen 用直查 SQL 而非树遍历？
+- [ ] 🔴 跨 Tab 告别导航先 pop 再 navigate？
+- [ ] 🔴 DraggablePillRow 修改前检查 `eng-shared-components` 影响范围？
+- [ ] 🔴 移动模式：allLeafIds 递归 + 无 pointerEvents 屏蔽 + __all__→null？
+- [ ] 🔴 实体小记未自动推入想法页（ThoughtsScreen 查询已过滤 note_type='item_note'）？
+- [ ] 🔴 被提及区块（BacklinksSection）只读，无 backlink 时不渲染？
+- [ ] 🟡 白板初始化顺序正确（groups → positions）？
+- [ ] 🟡 模板切换保留核心字段？
+- [ ] 🟡 退出编辑模式时同时重置 isMoveMode 和 moveTargetCatId？
 
 ## 交叉引用
 
@@ -215,13 +82,6 @@ goToAddBio/goToEditBio ← 运行时增删小记：直接调用 insertThought+cr
 |------|-----------|
 | 实体白板（分类画布） | `mod-whiteboard` / `eng-whiteboard` |
 | 实体关联链接 | `eng-relationship-graph` |
+| 共享胶囊行/编辑栏/卡片组件 | `eng-shared-components` |
 | 涉及 UI 样式 | `sys-ui-design` |
 | 行动关联实体 | `mod-action-detail` |
-
-## 核查清单
-
-- [ ] 🔴 category_id 指向叶子分类？
-- [ ] 🔴 SQL 查询正确处理 NULL？
-- [ ] 🟡 白板初始化顺序正确（groups → positions）？
-- [ ] 🟡 模板切换保留核心字段？
-- [ ] 🟡 沉淀实体未被自动删除？

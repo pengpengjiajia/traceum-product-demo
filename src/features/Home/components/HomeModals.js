@@ -5,17 +5,14 @@ import {
 } from "react-native";
 import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
-import WishlistView from "./WishlistView";
 import styles from "../screens/HomeScreen.styles";
 import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * HomeModals
- * HomeScreen 中所有 Modal 组合（Drawer、Stack创建、分类菜单、移动、拖拽覆盖）。
+ * HomeScreen 中所有 Modal 组合（Stack创建、分类菜单、移动）。
  */
 export default function HomeModals({
-    // Drawer
-    isDrawerOpen, closeDrawer, drawerAnim, overlayOpacity, DRAWER_WIDTH, COLORS,
     // Stack Modal
     isStackModalVisible, setStackModalVisible,
     getAllItems, selectedItemsForStack, toggleItemSelection, handleCreateStack,
@@ -26,61 +23,11 @@ export default function HomeModals({
     itemToMove, setItemToMove, categories, handleMoveItem,
     // Screen width
     screenWidth,
+    COLORS,
 }) {
     return (
         <>
-            {/* Drawer Overlay */}
-            {isDrawerOpen && (
-                <Bounceable
-                    style={StyleSheet.absoluteFill}
-                   
-                    onPress={closeDrawer}
-                >
-                    <Animated.View
-                        style={[
-                            StyleSheet.absoluteFill,
-                            { backgroundColor: "rgba(0,0,0,0.4)", opacity: overlayOpacity },
-                        ]}
-                    />
-                </Bounceable>
-            )}
 
-            {/* Wishlist Drawer Panel */}
-            <Animated.View
-                style={[
-                    styles.drawerPanel,
-                    {
-                        transform: [{ translateX: drawerAnim }],
-                        width: screenWidth * 0.75,
-                        backgroundColor: '#FAF8F5',
-                    },
-                ]}
-            >
-                <View style={{
-                    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12,
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: 'rgba(197, 168, 128, 0.2)',
-                }}>
-                    <Text style={{
-                        fontSize: 22, fontFamily: 'NotoSerifSC_700Bold',
-                        color: '#2A303C', letterSpacing: 0.5,
-                    }}>
-                        🎁 心愿单
-                    </Text>
-                    <Bounceable
-                        onPress={closeDrawer}
-                        style={{
-                            width: 32, height: 32, borderRadius: 16,
-                            backgroundColor: 'rgba(0,0,0,0.05)',
-                            justifyContent: 'center', alignItems: 'center',
-                        }}
-                    >
-                        <Ionicons name="close" size={18} color="#8E8E93" />
-                    </Bounceable>
-                </View>
-                <WishlistView isVisible={isDrawerOpen} />
-            </Animated.View>
 
             {/* Stack Creation Modal */}
             <Modal

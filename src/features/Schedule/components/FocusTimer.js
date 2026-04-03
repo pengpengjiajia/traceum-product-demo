@@ -334,7 +334,7 @@ const FocusTimer = ({
             : `第 ${currentSet}/${POMODORO_PRESETS[pomodoroPreset].sets} 组 · 休息`)
         : null;
 
-    const themeColor = getSoulAttribute(selectedAction?.color_type || habit?.color_type || 'pure')?.color || '#6366F1';
+    const themeColor = getSoulAttribute(selectedAction?.color_type || habit?.color_type || 'health')?.color || '#6366F1';
 
     if (!visible) return null;
 
@@ -453,6 +453,7 @@ const FocusTimer = ({
                                                     s.actionChip,
                                                     isSelected && { backgroundColor: color + '20', borderColor: color },
                                                     action._isChecked && { opacity: 0.4 },
+                                                    { marginRight: 8 }
                                                 ]}
                                                 onPress={() => setSelectedAction(action)}
                                                
@@ -512,7 +513,8 @@ const FocusTimer = ({
     // =============================================
     return (
         <Modal visible={visible} animationType="fade" presentationStyle="fullScreen">
-            <SafeAreaView style={s.runRoot}>
+            <View style={{ flex: 1, backgroundColor: '#FAFBFC' }}>
+                <SafeAreaView style={s.runRoot}>
                 {/* Header */}
                 <View style={s.runHeader}>
                     <Bounceable onPress={() => {
@@ -645,6 +647,7 @@ const FocusTimer = ({
                     </View>
                 )}
             </SafeAreaView>
+        </View>
         </Modal>
     );
 };

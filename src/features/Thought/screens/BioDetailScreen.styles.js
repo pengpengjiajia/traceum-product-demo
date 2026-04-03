@@ -279,22 +279,36 @@ const styles = StyleSheet.create({
   keyboardToolbar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingVertical: 8,
     paddingHorizontal: 16,
-    backgroundColor: "#E8F4FD",
-    borderTopWidth: 1,
-    borderTopColor: "#D0E8F7",
+    backgroundColor: "#F2F2F7",
+    borderTopWidth: 0.5,
+    borderTopColor: "rgba(60,60,67,0.12)",
   },
-  keyboardToolbarBtn: {
+  toolbarCreateRow: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
   },
+  toolbarDivider: {
+    width: 0.5,
+    height: 20,
+    backgroundColor: "rgba(60,60,67,0.2)",
+    marginHorizontal: 4,
+  },
+  keyboardToolbarBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    flex: 1,
+    gap: 5,
+    paddingVertical: 6,
+  },
   keyboardToolbarText: {
-    fontSize: 15,
-    color: "#007AFF",
-    fontWeight: "600",
-    marginLeft: 8,
+    fontSize: 13,
+    color: "#3C3C43",
+    fontWeight: "500",
   },
   // 其他样式
   imagePreview: {
@@ -607,20 +621,34 @@ const styles = StyleSheet.create({
   suggestionsScroll: { maxHeight: 180 },
   toolbarCreateRow: { flexDirection: 'row', flex: 1 },
 
+  // ── 全屏 Header（上拉全屏后渐入） ──
+  fullscreenHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    paddingBottom: 8,
+    backgroundColor: '#FFF',
+  },
+  headerBackBtn: {
+    padding: 10,
+  },
+  headerMenuBtn: {
+    padding: 10,
+  },
+  headerDateLabel: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#8D9EA5',
+  },
+
   // ── 浮动毛玻璃胶囊条（Safari 风格） ──
   floatingBar: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 24,
-    borderRadius: 24,
-    overflow: 'hidden',
-    // 阴影
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
+    // position, left, right, bottom are moved to the wrapper
+    borderRadius: 28, // height is expected to be 56
+    // padding for content should allow for floating layout
   },
   floatingBarContent: {
     flexDirection: 'row',

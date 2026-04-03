@@ -20,7 +20,7 @@ export const getDiaries = async () => {
             SELECT l.source_id as diary_id, l.target_id as item_id, i.title as item_title, i.image as item_image, 'item' as type
             FROM links l
             JOIN items i ON l.target_id = i.id
-            WHERE l.source_type = 'diary' AND l.target_type IN ('item', 'item_manual')
+            WHERE l.source_type = 'diary' AND l.target_type = 'item'
         `);
 
     // 4. Get Linked Thoughts (New System)
@@ -132,6 +132,19 @@ export const updateThought = async (
   );
 };
 
+/**
+ * 仅重命名想法/堆/册（不影响 content/images/date/color 等字段）
+ */
+export const renameThought = async (id, newTitle) => {
+  const now = Date.now();
+  await db.runAsync(
+    "UPDATE thoughts SET title = ?, updated_at = ? WHERE id = ?",
+    newTitle,
+    now,
+    id,
+  );
+};
+
 
 
 // 迭代归档：将当前版本的标题+内容存入 thought_logs（通用，支持 thoughts/plans/items/stages）
@@ -192,20 +205,6 @@ export const createThoughtPile = async (title) => {
 };
 
 /**
- * 一步创建册（type='book'）— 带名称 + 封面图
- */
-export const createThoughtBook = async (title, coverUri = null) => {
-  const id = generateId();
-  const now = Date.now();
-  const images = coverUri ? JSON.stringify([coverUri]) : '[]';
-  await db.runAsync(
-    "INSERT INTO thoughts (id, title, type, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-    id, title, "book", images, now, now
-  );
-  return id;
-};
-
-/**
  * 获取或创建"日记本"堆 —— 用 status='__diary_pile__' 作为永久标识
  * 即使用户改名，也能通过此标识找到
  */
@@ -237,15 +236,48 @@ export const getOrCreateDiaryPile = async () => {
 };
 
 /**
- * 保存日记条目到想法堆 —— 自动关联到"日记本"堆
+ * 递归找到日记本堆下最深层级的第一个子 pile（叶节点）
+ * 如果没有子 pile，返回 pileId 本身
+ */
+const findDeepestFirstChildPile = async (pileId) => {
+  const firstChild = await db.getFirstAsync(
+    "SELECT id FROM thoughts WHERE parent_id = ? AND type = 'pile' ORDER BY created_at ASC LIMIT 1",
+    pileId
+  );
+  if (!firstChild) return pileId; // 没有子 pile，当前就是叶节点
+  return findDeepestFirstChildPile(firstChild.id);
+};
+
+/**
+ * 保存日记条目到想法堆 —— 自动关联到"日记本"堆的最深子 pile
  * 如果 thoughtId 已存在则更新，否则插入新想法
  */
 export const saveDiaryToThoughtsPile = async (diaryItem) => {
   try {
+    const { id, title, content, date, images = [], color } = diaryItem;
+    const hasContent = content && content.trim().length > 0;
+
+    // ── 空内容守卫 ──
+    // 已有记录但内容被清空 → 删除该日记
+    if (!hasContent && id) {
+      const existing = await db.getFirstAsync(
+        "SELECT id FROM thoughts WHERE id = ?", id
+      );
+      if (existing) {
+        await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
+        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+      }
+      return null;
+    }
+    // 新日记且无内容 → 直接跳过，不落库
+    if (!hasContent) return null;
+
     const pileId = await getOrCreateDiaryPile();
     if (!pileId) throw new Error("无法创建日记本堆");
 
-    const { id, title, content, date, images = [], color } = diaryItem;
+    // 找到最深层级的第一个子 pile，日记统一存储到这里
+    const targetPileId = await findDeepestFirstChildPile(pileId);
+
     const imagesJson = JSON.stringify(images);
     const now = Date.now();
 
@@ -255,21 +287,21 @@ export const saveDiaryToThoughtsPile = async (diaryItem) => {
         "SELECT id FROM thoughts WHERE id = ?", id
       );
       if (existing) {
-        // 更新已有想法
+        // 更新已有想法（parent_id 指向最深子 pile）
         await db.runAsync(
           "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, color = ?, parent_id = ?, updated_at = ? WHERE id = ?",
-          title, content, date, imagesJson, color || null, pileId, now, id
+          title, content, date, imagesJson, color || null, targetPileId, now, id
         );
         return id;
       }
     }
 
-    // 插入新想法，关联到日记本堆
+    // 插入新想法，关联到最深子 pile
     const newId = id || now.toString();
     await db.runAsync(
       "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       newId, title || "无题", content, date, imagesJson,
-      "seed", "thought", pileId, color || null, now, now
+      "seed", "thought", targetPileId, color || null, now, now
     );
     return newId;
   } catch (e) {
@@ -354,26 +386,12 @@ export const deleteThoughtLog = async (logId) => {
 
 export const deleteThought = async (id) => {
   try {
+    const now = Date.now();
     await db.withTransactionAsync(async () => {
-      // 若是白板类型，清理白板子数据（分组、便签）
-      await db.runAsync("DELETE FROM board_groups WHERE board_id = ?", id);
-      await db.runAsync("DELETE FROM board_notes WHERE board_id = ?", id);
-      // 递归删除子想法（堆/册/白板的子项）及其关联数据
-      const children = await db.getAllAsync("SELECT id FROM thoughts WHERE parent_id = ?", id);
-      for (const child of children) {
-        await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
-        await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
-        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", child.id, child.id);
-        await db.runAsync("DELETE FROM nodes WHERE id = ?", child.id);
-      }
-      await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", id);
-      // 清理自身关联数据
-      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
-      await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
-      await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
-      await db.runAsync("DELETE FROM nodes WHERE id = ?", id);
-      // 最后删除自身
-      await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
+      // 软删除子想法（堆/册/白板的子项）
+      await db.runAsync("UPDATE thoughts SET deleted_at = ? WHERE parent_id = ?", now, id);
+      // 软删除自身
+      await db.runAsync("UPDATE thoughts SET deleted_at = ? WHERE id = ?", now, id);
     });
     return true;
   } catch (e) {
@@ -385,7 +403,7 @@ export const deleteThought = async (id) => {
 export const getThought = async (id) => {
   try {
     const thought = await db.getFirstAsync(
-      "SELECT * FROM thoughts WHERE id = ?",
+      "SELECT * FROM thoughts WHERE id = ? AND deleted_at IS NULL",
       id,
     );
     return thought;
@@ -401,7 +419,7 @@ export const getThought = async (id) => {
 export const getAllThoughts = async () => {
   try {
     const result = await db.getAllAsync(
-      "SELECT * FROM thoughts ORDER BY created_at DESC",
+      "SELECT * FROM thoughts WHERE deleted_at IS NULL ORDER BY created_at DESC",
     );
     return result.map((r) => ({
       ...r,
@@ -416,11 +434,11 @@ export const getAllThoughts = async () => {
 export const searchThoughts = async (query) => {
   if (!query || query.trim() === "") {
     return await db.getAllAsync(
-      "SELECT * FROM thoughts ORDER BY updated_at DESC LIMIT 50",
+      "SELECT * FROM thoughts WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 50",
     );
   }
   const result = await db.getAllAsync(
-    "SELECT * FROM thoughts WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC LIMIT 30",
+    "SELECT * FROM thoughts WHERE (title LIKE ? OR content LIKE ?) AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 30",
     `%${query}%`,
     `%${query}%`,
   );
@@ -486,6 +504,7 @@ export const getPinnedPilesWithChildren = async () => {
       WHERE (pile.type = 'pile' OR pile.type = 'book' OR pile.type = 'board')
         AND pile.is_pinned = 1
         AND (pile.status IS NULL OR pile.status != '__diary_pile__')
+        AND pile.deleted_at IS NULL
       GROUP BY pile.id
       ORDER BY latest_update DESC
     `);
@@ -573,6 +592,60 @@ export const getLifeTextureDailyData = async (startDate, endDate) => {
     }));
   } catch (e) {
     console.error('getLifeTextureDailyData failed:', e);
+    return [];
+  }
+};
+
+/**
+ * 生命纹理（精确版） — 获取过去 N 天每一条想法/日记的精确时间戳
+ * 用于 TimeRiver 上的精准寄生珠标记
+ * 返回: [{ id, date, created_at, title, source: 'thought' | 'diary' }]
+ */
+export const getLifeTextureDetailedData = async (startDate, endDate) => {
+  try {
+    // 想法记录（排除日记堆子项）
+    const thoughts = await db.getAllAsync(`
+      SELECT id, date, created_at, title, content, 'thought' as source
+      FROM thoughts
+      WHERE date >= ? AND date <= ?
+        AND type = 'thought'
+        AND (status IS NULL OR status != '__diary_pile__')
+        AND parent_id NOT IN (
+          SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'
+        )
+    `, startDate, endDate);
+
+    // 日记记录（diaries表 + 日记堆子项）
+    const diaries = await db.getAllAsync(`
+      SELECT id, date, created_at, title, content, 'diary' as source FROM diaries
+      WHERE date >= ? AND date <= ?
+      UNION ALL
+      SELECT t.id, t.date, t.created_at, t.title, t.content, 'diary' as source FROM thoughts t
+      JOIN thoughts pile ON t.parent_id = pile.id
+      WHERE pile.type = 'pile' AND pile.status = '__diary_pile__'
+        AND t.date >= ? AND t.date <= ?
+    `, startDate, endDate, startDate, endDate);
+
+    const combined = [...thoughts, ...diaries];
+    // 根据 created_at 排序
+    combined.sort((a, b) => a.created_at - b.created_at);
+
+    return combined.map(item => {
+      // 正文摘要：取前 2 行，跳过标题行
+      const lines = (item.content || '').split('\n').filter(l => l.trim());
+      const bodyLines = item.title ? lines.filter(l => l.trim() !== item.title.trim()) : lines;
+      const snippet = bodyLines.slice(0, 2).join('\n').slice(0, 80) || '';
+      return {
+        id: item.id,
+        date: item.date,
+        created_at: item.created_at,
+        title: item.title || item.content?.split('\n')[0] || (item.source === 'diary' ? '日记' : '记事'),
+        snippet,
+        source: item.source,
+      };
+    });
+  } catch (e) {
+    console.error('getLifeTextureDetailedData failed:', e);
     return [];
   }
 };
@@ -713,7 +786,7 @@ export {
   importCardToBoard,
   createBoardNote, getBoardNotes,
   updateBoardNote, deleteBoardNote,
-  getGoalBoard, getAllGoalBoardIds, getOrCreateGoalBoard, getOrCreateProjectBoard,
+  getGoalBoard, getAllGoalBoardIds, getOrCreatePlanningBoard, getOrCreateGoalBoard, getOrCreateProjectBoard,
   getOrCreateCategoryBoard, getOrCreateUncategorizedBoard, getCategoryBoardItems,
   getCategoryIdByBoardId,
   updateItemBoardPosition, ensureItemBoardPositions,

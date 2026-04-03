@@ -164,7 +164,7 @@ export const getBoardLinks = async (boardId) => {
     // 使用 SQL IN 子句过滤，避免全表扫描
     const placeholders = boardCardIds.map(() => '?').join(',');
     return await db.getAllAsync(
-      `SELECT source_id, target_id, label FROM links
+      `SELECT source_id, target_id, label, source_port, target_port FROM links
        WHERE source_id IN (${placeholders}) AND target_id IN (${placeholders})`,
       ...boardCardIds, ...boardCardIds
     );
@@ -230,6 +230,16 @@ export const updateBoardGroupSize = async (groupId, width, height) => {
     return true;
   } catch (e) {
     console.error("updateBoardGroupSize failed:", e);
+    return false;
+  }
+};
+
+export const updateBoardGroupTitle = async (groupId, title) => {
+  try {
+    await db.runAsync("UPDATE board_groups SET title = ? WHERE id = ?", title, groupId);
+    return true;
+  } catch (e) {
+    console.error("updateBoardGroupTitle failed:", e);
     return false;
   }
 };
@@ -427,6 +437,30 @@ export const getAllGoalBoardIds = async () => {
   } catch (e) {
     console.error("getAllGoalBoardIds failed:", e);
     return [];
+  }
+};
+
+/**
+ * 获取或创建「统一规划白板」单例
+ * 用 status='__planning_board__' 作为永久标识（同 __diary_pile__ 模式）
+ */
+export const getOrCreatePlanningBoard = async () => {
+  try {
+    const existing = await db.getFirstAsync(
+      "SELECT id, title, type FROM thoughts WHERE type = 'board' AND status = '__planning_board__' AND deleted_at IS NULL"
+    );
+    if (existing) return existing;
+
+    const boardId = 'whole-plan';
+    const now = Date.now();
+    await db.runAsync(
+      "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, 'board', '__planning_board__', ?, ?)",
+      boardId, '规划空间', now, now
+    );
+    return { id: boardId, title: '规划空间', type: 'board' };
+  } catch (e) {
+    console.error("getOrCreatePlanningBoard failed:", e);
+    return null;
   }
 };
 
@@ -671,7 +705,7 @@ export const getCategoryBoardItems = async (categoryId) => {
     const allCatIds = [categoryId, ...descendantIds];
     const placeholders = allCatIds.map(() => '?').join(',');
     return await db.getAllAsync(
-      `SELECT * FROM items WHERE category_id IN (${placeholders}) ORDER BY created_at ASC`,
+      `SELECT * FROM items WHERE category_id IN (${placeholders}) AND (deleted_at IS NULL) ORDER BY created_at ASC`,
       ...allCatIds
     );
   } catch (e) {
@@ -692,6 +726,7 @@ export const getUncategorizedBoardItems = async (maxAgeDays = null) => {
        WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
          AND i.parent_id IS NULL
          AND (i.status IS NULL OR i.status != '告别')
+         AND i.deleted_at IS NULL
          ${hasCutoff ? 'AND i.created_at > ?' : ''}
        ORDER BY i.created_at ASC`;
     return hasCutoff
@@ -765,6 +800,23 @@ export const updateItemBoardPosition = async (itemId, x, y) => {
 };
 
 /**
+ * 从白板移除实体（投影层操作）— 只清空坐标，不删除 items 表记录
+ * 对应规划全景的 removePlanFromBoard，遵循「白板是投影，列表是真相」铁律
+ */
+export const removeItemFromBoard = async (itemId) => {
+  try {
+    await db.runAsync(
+      "UPDATE items SET board_x = NULL, board_y = NULL WHERE id = ?",
+      itemId
+    );
+    return true;
+  } catch (e) {
+    console.error("removeItemFromBoard failed:", e);
+    return false;
+  }
+};
+
+/**
  * 为没有坐标的实体自动分配网格位置 — 放入对应子分类的分组框内
  */
 export const ensureItemBoardPositions = async (categoryId) => {
@@ -774,7 +826,7 @@ export const ensureItemBoardPositions = async (categoryId) => {
     const placeholders = allCatIds.map(() => '?').join(',');
 
     const items = await db.getAllAsync(
-      `SELECT id, category_id FROM items WHERE category_id IN (${placeholders}) AND (board_x IS NULL OR board_y IS NULL) ORDER BY created_at ASC`,
+      `SELECT id, category_id FROM items WHERE category_id IN (${placeholders}) AND (board_x IS NULL OR board_y IS NULL OR (board_x = 0 AND board_y = 0)) ORDER BY created_at ASC`,
       ...allCatIds
     );
     if (items.length === 0) return true;
@@ -856,81 +908,91 @@ export const ensureItemBoardPositions = async (categoryId) => {
 };
 
 /**
- * 为二级分类自动创建白板分组框
- * 每个子分类对应一个 board_group，实体自动分配到对应分组框内
+ * 递归为所有层级的子分类创建白板分组框
+ * 每个子分类（无论几级）对应一个 board_group，实体分配到对应框内
  */
 export const ensureSubcategoryGroups = async (boardId, parentCategoryId) => {
-  try {
+  // 布局参数
+  const GROUP_W = 520;
+  const GROUP_H = 400;
+  const GAP_X = 60;
+  const GAP_Y = 60;
+  const COLS = 2;
+  const START_X = 900;
+  const START_Y = 1300;
+  const CARD_COLS = 3;
+  const CARD_GAP_X = 170;
+  const CARD_GAP_Y = 200;
+  const CARD_PADDING_X = 30;
+  const CARD_PADDING_Y = 50;
+
+  // 位置计数器 — 跨递归层级共享，保证每个框有独立位置
+  let groupIndex = 0;
+
+  // 递归处理子分类（DFS）
+  const processCategory = async (catId) => {
     const subcategories = await db.getAllAsync(
       "SELECT id, title FROM categories WHERE parent_id = ? ORDER BY display_order ASC",
-      parentCategoryId
+      catId
     );
-    if (subcategories.length === 0) return;
 
-    // 分组框布局参数
-    const GROUP_W = 520;
-    const GROUP_H = 400;
-    const GAP_X = 60;
-    const GAP_Y = 60;
-    const COLS = 2;
-    const START_X = 900;
-    const START_Y = 1300;
-    // 卡片布局参数（框内）
-    const CARD_COLS = 3;
-    const CARD_GAP_X = 170;
-    const CARD_GAP_Y = 200;
-    const CARD_PADDING_X = 30;
-    const CARD_PADDING_Y = 50;
-
-    for (let i = 0; i < subcategories.length; i++) {
-      const sub = subcategories[i];
-
-      // 检查是否已有对应分组框
+    for (const sub of subcategories) {
+      // 已存在分组框 → 跳过（幂等），但仍递归其子分类
       const existingGroup = await db.getFirstAsync(
         "SELECT id FROM board_groups WHERE board_id = ? AND category_id = ?",
         boardId, sub.id
       );
-      if (existingGroup) continue; // 已存在，跳过
 
-      // 计算分组框位置
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
-      const gx = START_X + col * (GROUP_W + GAP_X);
-      const gy = START_Y + row * (GROUP_H + GAP_Y);
+      if (!existingGroup) {
+        // 计算该框的位置
+        const col = groupIndex % COLS;
+        const row = Math.floor(groupIndex / COLS);
+        const gx = START_X + col * (GROUP_W + GAP_X);
+        const gy = START_Y + row * (GROUP_H + GAP_Y);
 
-      // 创建分组框（带 category_id）
-      const groupId = 'sg_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-      await db.runAsync(
-        "INSERT INTO board_groups (id, board_id, title, x, y, width, height, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        groupId, boardId, sub.title, gx, gy, GROUP_W, GROUP_H, sub.id, Date.now()
-      );
-
-      // 将该子分类的实体卡片分配坐标到框内
-      const items = await db.getAllAsync(
-        "SELECT id FROM items WHERE category_id = ? ORDER BY created_at ASC",
-        sub.id
-      );
-      for (let j = 0; j < items.length; j++) {
-        const cx = gx + CARD_PADDING_X + (j % CARD_COLS) * CARD_GAP_X;
-        const cy = gy + CARD_PADDING_Y + Math.floor(j / CARD_COLS) * CARD_GAP_Y;
+        // 创建分组框
+        const groupId = 'sg_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
         await db.runAsync(
-          "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
-          cx, cy, items[j].id
+          "INSERT INTO board_groups (id, board_id, title, x, y, width, height, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          groupId, boardId, sub.title, gx, gy, GROUP_W, GROUP_H, sub.id, Date.now()
         );
-      }
 
-      // 动态调整框高度以适应实体数量
-      if (items.length > 0) {
-        const rowsNeeded = Math.ceil(items.length / CARD_COLS);
-        const neededH = CARD_PADDING_Y + rowsNeeded * CARD_GAP_Y + 30;
-        if (neededH > GROUP_H) {
+        // 分配该子分类实体坐标（排除软删除）
+        const items = await db.getAllAsync(
+          "SELECT id FROM items WHERE category_id = ? AND deleted_at IS NULL ORDER BY created_at ASC",
+          sub.id
+        );
+        for (let j = 0; j < items.length; j++) {
+          const cx = gx + CARD_PADDING_X + (j % CARD_COLS) * CARD_GAP_X;
+          const cy = gy + CARD_PADDING_Y + Math.floor(j / CARD_COLS) * CARD_GAP_Y;
           await db.runAsync(
-            "UPDATE board_groups SET height = ? WHERE id = ?",
-            neededH, groupId
+            "UPDATE items SET board_x = ?, board_y = ? WHERE id = ?",
+            cx, cy, items[j].id
           );
         }
+
+        // 动态调整框高度
+        if (items.length > 0) {
+          const rowsNeeded = Math.ceil(items.length / CARD_COLS);
+          const neededH = CARD_PADDING_Y + rowsNeeded * CARD_GAP_Y + 30;
+          if (neededH > GROUP_H) {
+            await db.runAsync(
+              "UPDATE board_groups SET height = ? WHERE id = ?",
+              neededH, groupId
+            );
+          }
+        }
+
+        groupIndex++;
       }
+
+      // ★ 递归：无论框是否新建，都继续处理其子分类 (N 级支持)
+      await processCategory(sub.id);
     }
+  };
+
+  try {
+    await processCategory(parentCategoryId);
   } catch (e) {
     console.error("ensureSubcategoryGroups failed:", e);
   }

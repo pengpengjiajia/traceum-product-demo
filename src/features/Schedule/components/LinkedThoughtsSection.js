@@ -10,194 +10,26 @@
  */
 
 import React, { useState, useCallback, useRef } from 'react';
-import { View, Text, ScrollView, Modal, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, ScrollView, Modal, Dimensions } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
 import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import PileDiffuserOverlay from './CardDiffuserOverlay';
+
+import WhiteboardPreview from '@engines/whiteboard/WhiteboardPreview';
 
 
 import styles from './DaseinView.styles';
 
-// ── 白板迷你缩略图 ──
+// ── 白板迷你缩略图布局常量 ──
 const { width: SCREEN_W } = Dimensions.get('window');
-const THUMB_W = SCREEN_W - 72; // SCREEN_W - 40(page padding) - 32(card padding)
+const PARENT_PAD = 24;              // 父容器 paddingHorizontal
+const THUMB_W = SCREEN_W - PARENT_PAD * 2;   // 可用宽度（去掉父 padding）
 const THUMB_H = 160;
-const MINI_CARD_W = 170;
 
-const MiniWhiteboard = React.memo(({ children, onPress, onLongPress, onCardPress, title, ac }) => {
-    const allCards = children || [];
-    if (allCards.length === 0) return null;
 
-    // 为每张卡片分配坐标 + 预估高度
-    const cards = allCards.map((c, idx) => {
-        const preview = (c.content || '').replace(/<[^>]*>/g, '').replace(/[#*\n]/g, ' ').trim().slice(0, 60);
-        let rawX, rawY;
-        if (c.board_x != null && c.board_y != null) {
-            rawX = c.board_x; rawY = c.board_y;
-        } else {
-            const col = idx % 3;
-            const row = Math.floor(idx / 3);
-            rawX = col * 200; rawY = row * 180;
-        }
-        // 预估卡片高度
-        let h = 70;
-        if (preview.length > 30) h += 18;
-        if (preview.length > 60) h += 14;
-        if (c.date) h += 14;
-        return { ...c, _x: rawX, _y: rawY, _h: h, _preview: preview };
-    });
-
-    // bounding box
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const c of cards) {
-        if (c._x < minX) minX = c._x;
-        if (c._y < minY) minY = c._y;
-        if (c._x + MINI_CARD_W > maxX) maxX = c._x + MINI_CARD_W;
-        if (c._y + c._h > maxY) maxY = c._y + c._h;
-    }
-    const pad = 20;
-    const contentW = (maxX - minX) + pad * 2;
-    const contentH = (maxY - minY) + pad * 2;
-    const scale = Math.min(THUMB_W / contentW, THUMB_H / contentH, 0.6);
-    const offsetX = (THUMB_W - contentW * scale) / 2;
-    const offsetY = (THUMB_H - contentH * scale) / 2;
-
-    const isDark = ac.isDark;
-
-    return (
-        <Bounceable onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
-            {/* 第3层：氛围光 */}
-            <View style={{
-                width: THUMB_W, height: THUMB_H, borderRadius: 20, borderCurve: 'continuous',
-                alignSelf: 'center', backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
-                shadowColor: isDark ? '#000' : '#1C1C1E',
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: isDark ? 0.09 : 0.018,
-                shadowRadius: 7.5,
-                elevation: 1,
-            }}>
-            {/* 第2层：弥散光 */}
-            <View style={{
-                flex: 1, borderRadius: 20, borderCurve: 'continuous',
-                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
-                shadowColor: isDark ? '#000' : '#1C1C1E',
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: isDark ? 0.12 : 0.024,
-                shadowRadius: 3.6,
-                elevation: 2,
-            }}>
-            {/* 第1层：本影 + 内容裁切 */}
-            <View style={{
-                flex: 1, borderRadius: 20, borderCurve: 'continuous',
-                overflow: 'hidden',
-                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(150,150,150,0.12)',
-                shadowColor: isDark ? '#000' : '#1C1C1E',
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: isDark ? 0.3 : 0.06,
-                shadowRadius: 8,
-                elevation: 3,
-            }}>
-                <View style={[StyleSheet.absoluteFill, {
-                    borderTopWidth: StyleSheet.hairlineWidth * 2,
-                    borderTopColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.8)',
-                    zIndex: 99,
-                }]} pointerEvents="none" />
-
-                {/* 卡片：点击进入卡片详情 */}
-                {cards.map(c => {
-                    const screenX = (c._x - minX + pad) * scale + offsetX;
-                    const screenY = (c._y - minY + pad) * scale + offsetY;
-                    const w = MINI_CARD_W * scale;
-                    const h = c._h * scale;
-                    return (
-                        <Bounceable
-                            key={c.id}
-                           
-                            onPress={() => onCardPress?.(c)}
-                            style={{
-                                position: 'absolute', left: screenX, top: screenY,
-                                width: w, height: h,
-                                backgroundColor: isDark ? '#3A3A3C' : '#FFFFFF',
-                                borderRadius: 8 * scale,
-                                borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.02)',
-                                overflow: 'hidden',
-                                shadowColor: '#000',
-                                shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: isDark ? 0.2 : 0.05,
-                                shadowRadius: 6,
-                                elevation: 2,
-                            }}
-                        >
-                            <View style={{ padding: 6 * scale }}>
-                                <Text style={{
-                                    fontSize: 10 * scale, fontWeight: '700',
-                                    color: isDark ? '#E5E5EA' : '#1C1C1E', lineHeight: 14 * scale,
-                                    letterSpacing: -0.2,
-                                }} numberOfLines={2}>{c.title || '无标题想法'}</Text>
-                                {c._preview ? (
-                                    <Text style={{
-                                        fontSize: 8.5 * scale, color: isDark ? '#8E8E93' : '#636366',
-                                        lineHeight: 12 * scale, marginTop: 2 * scale,
-                                    }} numberOfLines={2}>{c._preview}</Text>
-                                ) : null}
-                            </View>
-                        </Bounceable>
-                    );
-                })}
-                {/* 左上角标题 — 悬浮胶囊 */}
-                {title ? (
-                    <View style={{
-                        position: 'absolute', top: 10, left: 12, zIndex: 10,
-                        backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.95)',
-                        borderRadius: 999,
-                        paddingHorizontal: 12, paddingVertical: 5,
-                        borderWidth: StyleSheet.hairlineWidth,
-                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.8)',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 4 },
-                        shadowOpacity: 0.06,
-                        shadowRadius: 10,
-                        elevation: 3,
-                    }}>
-                        <Text style={{
-                            fontSize: 11, fontWeight: '600',
-                            color: isDark ? '#E5E5EA' : '#2C2C2E', letterSpacing: 0.1,
-                        }} numberOfLines={1}>{title}</Text>
-                    </View>
-                ) : null}
-                {/* 底部计数胶囊 */}
-                <View style={{
-                    position: 'absolute', bottom: 10, right: 12,
-                    backgroundColor: isDark ? 'rgba(60,60,67,0.85)' : 'rgba(255,255,255,0.92)',
-                    borderRadius: 999,
-                    paddingHorizontal: 10, paddingVertical: 4,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.06,
-                    shadowRadius: 6,
-                    elevation: 2,
-                }}>
-                    <Text style={{
-                        fontSize: 10, color: isDark ? '#AEAEB2' : '#3A3A3C', fontWeight: '600',
-                        letterSpacing: 0.2,
-                    }}>
-                        {allCards.length} 卡片
-                    </Text>
-                </View>
-            </View>
-            </View>
-            </View>
-        </Bounceable>
-    );
-});
-MiniWhiteboard.displayName = 'MiniWhiteboard';
 
 const LinkedThoughtsSection = React.memo(({
     linkedThoughts,
@@ -348,20 +180,17 @@ const LinkedThoughtsSection = React.memo(({
                 const validPiles = pinnedPiles.filter(p => (p.recentChildren || []).length > 0);
                 if (validPiles.length === 0) return null;
                 const GAP = 16;
-                const pageW = THUMB_W + GAP;
                 return validPiles.length === 1 ? (
                     <View
                         ref={getContainerRef(validPiles[0].id)}
                         collapsable={false}
                         style={{ marginTop: 8, alignItems: 'center' }}
                     >
-                        <MiniWhiteboard
-                            children={validPiles[0].recentChildren}
+                        <WhiteboardPreview
+                            cards={validPiles[0].recentChildren || []}
+                            groups={[]}
+                            boardTitle={validPiles[0].title || '白板'}
                             onPress={() => handleOpenPile(validPiles[0])}
-                            onLongPress={() => handleLongPressWhiteboard(validPiles[0], validPiles)}
-                            onCardPress={handleOpenCard}
-                            title={validPiles[0].title}
-                            ac={ac}
                         />
                     </View>
                 ) : (
@@ -369,28 +198,28 @@ const LinkedThoughtsSection = React.memo(({
                         horizontal
                         pagingEnabled
                         showsHorizontalScrollIndicator={false}
-                        style={{ marginTop: 8, marginRight: -GAP }}
+                        style={{ marginTop: 8, marginHorizontal: -PARENT_PAD }}
+                        contentContainerStyle={{ paddingLeft: PARENT_PAD, paddingRight: PARENT_PAD - GAP }}
                     >
                         {validPiles.map((pile) => (
                             <View
                                 key={pile.id}
                                 ref={getContainerRef(pile.id)}
                                 collapsable={false}
-                                style={{ width: pageW, paddingRight: GAP }}
+                                style={{ width: THUMB_W, marginRight: GAP }}
                             >
-                                <MiniWhiteboard
-                                    children={pile.recentChildren}
+                                <WhiteboardPreview
+                                    cards={pile.recentChildren || []}
+                                    groups={[]}
+                                    boardTitle={pile.title || '白板'}
                                     onPress={() => handleOpenPile(pile)}
-                                    onLongPress={() => handleLongPressWhiteboard(pile, validPiles)}
-                                    onCardPress={handleOpenCard}
-                                    title={pile.title}
-                                    ac={ac}
                                 />
                             </View>
                         ))}
                     </ScrollView>
                 );
             })()}
+
 
             {/* ====== 堆选择器 Modal ====== */}
             <Modal
@@ -448,7 +277,8 @@ const LinkedThoughtsSection = React.memo(({
                 </Bounceable>
             </Modal>
 
-            {/* ====== 白板扩散器 — 长按弹出，从右飞入 ====== */}
+            {/* ====== 白板扩散器 — 长按弹出，从右飞入 (未实现组件，暂时屏蔽避免崩溃) ====== */}
+            {/*
             <PileDiffuserOverlay
                 visible={diffuserVisible}
                 piles={diffuserPiles}
@@ -464,6 +294,7 @@ const LinkedThoughtsSection = React.memo(({
                 }}
                 isDark={ac.isDark}
             />
+            */}
         </>
     );
 });

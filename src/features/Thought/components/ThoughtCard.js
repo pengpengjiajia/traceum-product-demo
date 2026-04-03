@@ -17,14 +17,7 @@ import { getSoulAttribute } from '@shared/theme/constants';
 import Bounceable from '@shared/components/ui/Bounceable';
 import styles from './ThoughtCard.styles';
 
-// --- 图钉组件 ---
-const PushPin = React.memo(({ color = '#E53935' }) => (
-    <View style={styles.pinWrap}>
-        <View style={styles.pinNeedle} />
-        <View style={styles.pinShadow} />
-        <View style={[styles.pinHead, { backgroundColor: color }]} />
-    </View>
-));
+import PushPin from '@shared/components/ui/PushPin';
 
 function ThoughtCard({
     item,
@@ -33,6 +26,7 @@ function ThoughtCard({
     selectedThoughtIds,
     setSelectedThoughtIds,
     setIsSelectionMode,
+    setIsEditing,
     startEditing,
     navigation,
     pileSourcePosition,  // legacy — 保留 prop 避免调用方报错
@@ -84,6 +78,8 @@ function ThoughtCard({
 
         return (
             <Animated.View ref={cardRef} style={animStyle}>
+              <View style={styles.pileShadow3}>
+               <View style={styles.pileShadow2}>
                 <Bounceable
                     ref={pileCardRef}
                     key={item.id}
@@ -125,6 +121,7 @@ function ThoughtCard({
                     onLongPress={() => {
                         if (isSelectionMode) return;
                         setIsSelectionMode(true);
+                        setIsEditing?.(true);
                         setSelectedThoughtIds(new Set([item.id]));
                     }}
                 >
@@ -145,11 +142,7 @@ function ThoughtCard({
                             );
                         })}
 
-                    {item.is_pinned === 1 && (
-                        <View style={styles.pinOverlayPile}>
-                            <PushPin />
-                        </View>
-                    )}
+
                     {isSelectionMode && (
                         <View style={styles.selectionOverlay}>
                             <Ionicons
@@ -163,7 +156,7 @@ function ThoughtCard({
                     <View
                         style={[styles.pileCardInner, {
                             backgroundColor: COLORS.card,
-                            borderColor: isBoard ? 'rgba(99,102,241,0.12)' : 'rgba(0,0,0,0.03)',
+                            borderColor: 'rgba(0,0,0,0.03)',
                         }]}
                     >
 
@@ -173,20 +166,23 @@ function ThoughtCard({
                                     style={{
                                         fontSize: 16, fontFamily: 'NotoSerifSC_700Bold',
                                     color: COLORS.primaryText, lineHeight: 23,
-                                        paddingRight: item.is_pinned === 1 ? 16 : 0,
+                                        flex: 1,
                                     }}
                                 >
                                     {item.title}
                                 </Text>
+                                {item.is_pinned === 1 && (
+                                    <Ionicons name="pin" size={15} color="#3C3C43" style={styles.pinInline} />
+                                )}
                             </View>
                             <View style={styles.pileFooter}>
                                 <View style={[styles.pileIconWrap, {
-                                    backgroundColor: (isBoard ? '#6366F1' : isBook ? '#D97706' : COLORS.accent) + '15',
+                                    backgroundColor: 'rgba(60,60,67,0.06)',
                                 }]}>
                                     <Ionicons
                                         name={isBoard ? 'easel-outline' : isBook ? 'book-outline' : 'layers'}
                                         size={14}
-                                        color={isBoard ? '#6366F1' : isBook ? '#D97706' : COLORS.accent}
+                                        color={'#3C3C43'}
                                     />
                                 </View>
                                 {count > 0 && (
@@ -200,6 +196,8 @@ function ThoughtCard({
                         </View>
                     </View>
                 </Bounceable>
+               </View>
+              </View>
             </Animated.View>
         );
     }
@@ -212,11 +210,13 @@ function ThoughtCard({
 
     return (
         <Animated.View ref={cardRef} style={animStyle}>
+          <View style={styles.thoughtShadow3}>
+           <View style={styles.thoughtShadow2}>
             <Bounceable
                 key={item.id}
                 scaleTo={0.96}
-                haptic={false}
-                style={[styles.thoughtCard, { backgroundColor: bgColor }]}
+                haptic={true}
+                contentStyle={[styles.thoughtCard, { backgroundColor: bgColor }]}
                 onPress={() => {
                     if (isSelectionMode) {
                         const newSet = new Set(selectedThoughtIds);
@@ -230,6 +230,7 @@ function ThoughtCard({
                 onLongPress={() => {
                     if (isSelectionMode) return;
                     setIsSelectionMode(true);
+                    setIsEditing?.(true);
                     setSelectedThoughtIds(new Set([item.id]));
                 }}
             >
@@ -243,11 +244,7 @@ function ThoughtCard({
                     </View>
                 )}
 
-                {item.is_pinned === 1 && (
-                    <View style={styles.pinOverlayThought}>
-                        <PushPin />
-                    </View>
-                )}
+
 
                 {item.images && Array.isArray(item.images) && item.images.length > 0 && (
                     <Image
@@ -279,10 +276,13 @@ function ThoughtCard({
                     <View style={styles.titleRow}>
                         <Text style={[styles.thoughtTitle, {
                             color: textPrimaryColor,
-                            paddingRight: item.is_pinned === 1 ? 16 : 0,
+                            flex: 1,
                         }]}>
                             {item.title || '无题'}
                         </Text>
+                        {item.is_pinned === 1 && (
+                            <Ionicons name="pin" size={15} color="#3C3C43" style={styles.pinInline} />
+                        )}
                     </View>
 
                     {item.content ? (
@@ -323,6 +323,8 @@ function ThoughtCard({
                     )}
                 </View>
             </Bounceable>
+           </View>
+          </View>
         </Animated.View>
     );
 }

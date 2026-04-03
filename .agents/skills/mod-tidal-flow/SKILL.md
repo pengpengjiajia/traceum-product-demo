@@ -1,226 +1,355 @@
 ---
 name: mod-tidal-flow
-description: 涉及潮汐流行动列表、意识指针、或当下页面行动渲染时必须参照
+description: 涉及当下行动模块（时间轴 / 行动 / 意识指针）修改时必须参照
 ---
 
-# 潮汐流 (TidalFlow)
+# 当下行动模块
 
-> **定位**：当下页的核心行动渲染区块 — 不只是「你今天做了什么」，还回答「你今天在成为谁」。
->
-> **哲学锚点**：`product_philosophy.md` §3.4 四层感知 — 「陪你走完从**被活过去**到**被看见了**的那段路」
->
-> 📖 详细设计哲学与技术约束见 `TidalFlowSection.js` 文件头部 docblock。
+> 当下页的核心区块。**时间轴、行动、指针**三者围绕时间有机统一。
 
-## 组件树 (Component Tree)
-
-### 当下页 (DaseinView → TidalFlowSection)
+## UI 视图
 
 ```
-常量:
-  BAR_INSET = 18                   ← actionRow.paddingVertical(14) + bar.marginVertical(4)
-  POINTER_PADDING = 24px           ← 指针可延伸的缓冲区域
-  Ma(gap) = 2 + 8·log₂(gap+1)     ← 间距压缩公式, cap 32px
-
-<ScrollView vertical>
-  === [DaseinView 主容器] ===
-
-  <DawnHeader>                                                 ← 晨曦区（Header）
-    [当下 ▾]                                                    点击切换到「朝向」视角
-    [⏳ 专注] [📖 日记] [+] [⚙️]                                工具按钮行
-  </DawnHeader>
-
-  <TimeRiver                                                   ← 时间河流嵌入
-    streamData / focusDailyData / moodDailyData / lifeTextureData
-    onDayPress → 切换 selectedDate
-    → 详见 mod-time-river 组件树
-  />
-
-  <View position=relative, overflow=visible>                   ← 行动容器（⛔ 必须 relative）
-
-    === Layer 1: 行动卡片（底层）===
-    {sortedActions}.map → <TidalEnergyRow                      ← 按 start_time 排序
-      onLayout → 记录 {y, h} → layoutMapRef                      布局测量
-      间距 = Ma(gapMinutes)                                       动态间距
-    >
-      <View row padding={14}>                                  ← actionRow
-        <View col w=50>                                        ← 左侧时间列
-          <Text>{start_time}</Text>
-          <Text>{duration}m</Text>
-        </View>
-        <View w=4 marginVertical=4                             ← 灵魂色竖条
-          bg={getSoulAttribute(color_type).color}                 ⛔ 不硬编码
-          h = percent(logged / target)                            能量填充
-        />
-        <View col flex=1>                                      ← 右侧信息
-          <Text>{action.title}</Text>
-          <Text>{🎯 project.title}</Text>
-        </View>
-        → 左滑: 暴露快捷打卡/取消按钮
-        → 点击: 打开 ActionDetailModal
-      </View>
-    </TidalEnergyRow>
-
-    === Layer 2: 横向时间指针（覆盖层，所有日期）===
-    <Animated.View                                             ← ⛔ 必须在行动容器内部
-      position = absolute
-      top = pointerY (Animated.Value)
-      left = 0, right = 0
-      zIndex = 100   
-    >
-      <View row alignItems=center>
-        <View 圆点                                              ← 聚光灯 glow（无外环）
-          w=8 h=8 borderRadius=4
-          bg=gold, shadowColor=gold
-        />
-        <View flex=1 h=1 bg=gold />                            ← 金色横线
-        <View 时间药丸 paddingH=8 paddingV=4 borderRadius=12>   ← 右端
-          <Text>{nowStr 或 dragTimeStr}</Text>
-        </View>
-      </View>
-    </Animated.View>
-
-    指针定位函数:
-      timeToY(mins)        → 行动内线性插值, 间隙Ma压缩, 行动前/后钳位色条边缘
-      yToTimeMins(y)       → 逆映射（拖拽用）
-      getPointerBounds()   → {minY, maxY} = 行动区域 ± POINTER_PADDING
-
-    今天 vs 其他天:
-      今天:  top=timeToY(nowMins), 松手→弹回+MomentBubble, 点击→打开日记
-      其他天: top=固定在第一个行动顶部, 松手→仅弹回, 点击→无操作
-
-    色条对齐公式:
-      色条顶部 = layout.y + BAR_INSET = 开始时间
-      色条底部 = layout.y + layout.height - BAR_INSET = 结束时间
-
-  </View>
-
-  <MomentBubble />                                             ← 指针松手后的气泡
-  
-  {isDusk && <Text>黄昏终章：今天，什么留下了？</Text>}           ← 点击打开日记
-
-  <LinkedThoughtsSection>                                       ← 最近沉思 + 白板缩略图
-    <WhiteboardPreview cards={...} onPress={...} />
-  </LinkedThoughtsSection>
-
-</ScrollView>
+┌────────────────────────────────────┐
+│  当下 ⏳              📖 日记   +   │ ← DawnHeader
+│  ┈┈┈ TimeRiver 曲线 ┈┈┈┈┈┈┈┈┈┈   │ ← mod-time-river
+│                                    │
+│  时间列   轴列    内容列            │
+│  52px    20px    flex              │
+│                                    │
+│  06:35   ● 5px   日出              │ ← 自然标记（装饰）
+│           ┊                        │ ← 间隙（Ma 压缩）
+│  09:00   ● 8px   ┌──────────────┐ │
+│   2h      │      │ 读书  ████░  │ │ ← 行动卡片
+│           │      └──────────────┘ │
+│           ┊ 9h                    │ ← 间隙（标注时长）
+│  18:00   ● 8px   ┌──────────────┐ │
+│   1h      │      │ 哑铃  ██░░░  │ │ ← 行动卡片
+│           │      └──────────────┘ │
+│  18:30   ● 5px   日落              │ ← 自然标记（装饰）
+│           ┊→透明                   │ ← 尾部留白（动态高度）
+│                                    │
+│  ────────●─── 14:30 ──────         │ ← 意识指针（absolute 覆盖层）
+│                                    │
+│  💬 MomentBubble                   │
+│  黄昏终章                           │
+│  📎 关联想法                        │
+└────────────────────────────────────┘
 ```
 
-#### 自动定位 vs 拖拽边界
+---
 
-| | 自动定位 (`timeToY`) | 拖拽边界 (`getPointerBounds`) |
+## 时间轴
+
+### 视觉
+
+三种分段类型，均不参与坐标映射：
+
+| 分段 | 渲染 | 高度 |
+|------|------|------|
+| 自然标记 | ●5px + 极淡色 + 标签 | 固定 |
+| 间隙 | ┊1.5px #E0E0E4 虚线 + 白底时长标注 | Ma 公式 |
+| 尾部留白 | ┊虚线→透明淡出 | `min(100, 20+h×16)` px |
+
+**Ma 间距公式**：`spacing = 2 + 8·log₂(gap+1)`，cap 32px
+`0min→2px | 30min→~18px | 60min→~24px | 120min+→32px`
+
+**间隙压缩哲学**：没有行动的时间 = 没有「存在」的时间 → Ma 压缩正确。指针在 32px 间隙中滑过 11 小时，这本身就是在表达「这段时间没有被规划」。禁止为指针精度而展开间隙。
+
+自然标记颜色：日出 #E8E0D0 / 日落 #D8D0E4
+
+**轴点照亮**（指针驱动，意识是一束光）：
+
+| 轴点与指针关系 | ●状态 | opacity |
+|---------------|-------|--------|
+| 已过（mins < pointerMins） | ● 实心亮起 | 1.0 |
+| 正在（指针在此行动时间段内） | ◉ 外圈光晕脉冲 `scale 1↔1.4, 2s` | 1.0 |
+| 未到（mins > pointerMins） | ○ 暗淡等待 | 0.35 |
+
+自然标记同理：日出已过→暖色亮起，日落已过→柔紫亮起。
+间隙中无行动「正在」→ 无脉冲，只有已过/未到。
+
+### 操作逻辑
+
+**自然标记（点击）** 🔮 规划：
+1. 点击日出/日落 → 展开面板，显示附近自然光线时刻
+2. 用户选择锚点（朝霞/蓝调/晚霞）+ 命名 + 设前后范围
+3. 确定 → 时间轴渲染极淡氛围底色
+
+自然光线时刻（从日出/日落偏移）：
+
+| 时刻 | 计算 | 默认 |
+|------|------|:---:|
+| 朝霞 | sunrise - 30min | 隐藏 |
+| 蓝调(昏) | sunset - 30min | 隐藏 |
+| 晚霞 | sunset + 20min | 隐藏 |
+
+时间氛围数据：`{ anchor: 'sunset', offsetBefore: 60, offsetAfter: 60, label: '冥想时间' }`
+
+**间隙（长按）** 🔮 规划：
+1. 长按 ≥500ms → haptic (selectionAsync)
+2. 计算长按位置对应时间（间隙内线性插值）
+3. 打开 ActionDetail，start_time 预填
+
+约束：≥15min 间隙才响应，触控区 ≥44px
+
+### 技术细节
+
+- 日出/日落通过 `getSunTimes(month)` 按月查表，禁止 GPS
+- 三列 Token：`TIME_W=52, AXIS_W=20, TIME_PR=12, CONTENT_PL=12`
+- 间隙段：虚线 1.5px #E0E0E4，禁止实线
+- 行动段：●8px 灵魂色 + 2px 实线渐变淡出，禁止灰色
+
+---
+
+## 行动
+
+### 视觉
+
+TimelineNode type="action" 三列布局：
+
+| 左列 | 轴列 | 右列 |
+|------|------|------|
+| `18:00` (tabular-nums) | ●8px 灵魂色 | ActionContent（标题 + 能量条） |
+| `1h` (持续时间) | │2px 灵魂色 | |
+
+颜色用 `getSoulAttribute(color_type).color`，禁止硬编码。
+
+**卡片照亮响应**（跟随指针状态，克制表达）：
+
+| 卡片与指针关系 | 视觉 |
+|---------------|------|
+| 已过 | 正常渲染（完整色彩，过去是确定的事实） |
+| 正在（指针在此行动时间段内） | 正常渲染 + 极淡灵魂色底部阴影 |
+| 未到 | **opacity 0.7**（未来是模糊的） |
+
+### 操作逻辑
+
+| 手势 | 行为 |
+|------|------|
+| 点击 | 打开 ActionDetailModal |
+| 右滑（未打卡） | 能量条填充 → 松手打卡 + 情绪选择器 |
+| 右滑（已打卡） | ratio ≥ 0.9 进入取消区 → 松手取消 |
+| 长按+左滑 | 聚光灯重现 → 左滑 > 60px 取消打卡 |
+
+过滤规则：仅渲染 `start_time` 非空 + `timeEnabled=true` 的行动。
+
+### 技术细节
+
+**坐标映射**（行动是唯一的映射锚点）：
+
+每个行动 onLayout 注册 `{id, y, h, startMins, endMins}`。
+
+| 函数 | 入→出 | 用途 |
+|------|-------|------|
+| `timeToY(mins)` | 分钟→Y(px) | 行动内线性插值；间隙 Ma 压缩；后行动区→午夜 |
+| `yToTimeMins(y)` | Y(px)→分钟 | 拖拽逆映射，含 padding 外推 |
+| `getPointerBounds()` | →{minY, maxY} | 拖拽边界含 ±POINTER_PADDING(24px) |
+| `findZoneForMins(mins)` | 分钟→zoneId | 边界穿越触觉反馈判定 |
+
+后行动区：`postEndMins = 1439`（午夜），基于 `last.endMins` 计算。
+
+**自动定位 vs 拖拽边界**：
+
+| | 自动 (`timeToY`) | 拖拽 (`getPointerBounds`) |
 |---|---|---|
-| 行动前 | 钳位到色条顶部（不延伸） | 延伸 -POINTER_PADDING |
-| 行动后 | 钳位到色条底部（不延伸） | 延伸 +POINTER_PADDING |
-| 意义 | 指针不会溢出到白板区 | 拖拽时有柔和的缓冲感 |
+| 行动前 | 钳位色条顶部 | 延伸 -POINTER_PADDING |
+| 行动后 | 钳位色条底部 | 延伸 +POINTER_PADDING |
 
-#### 实现函数
-
-| 函数 | 入 → 出 | 用途 |
-|------|---------|------|
-| `timeToY(mins)` | 分钟 → Y(px) | 行动内线性插值；间隙 Ma 压缩；行动前/后延伸到 padding |
-| `yToTimeMins(y)` | Y(px) → 分钟 | 拖拽时精确逆映射，含 padding 区 0:00~23:59 外推 |
-| `getPointerBounds()` | → {minY, maxY} | 拖拽边界含 ±POINTER_PADDING(24px)，防卡边 |
-| `findZoneForMins(mins)` | 分钟 → zoneId | 边界穿越触觉反馈判定 |
-
-#### 边界与边缘案例
+**边缘案例**：
 
 | 场景 | 行为 |
 |------|------|
-| 当前时间 < 第一个行动开始 | 指针钳位在色条顶部，不延伸 |
-| 当前时间 > 最后行动结束 | 指针钳位在色条底部，不溢出到白板区 |
-| 行动间隙 0 分钟 | Ma spacing = 2px，指针快速穿越 |
-| 行动间隙 120+ 分钟 | Ma spacing cap 32px + 标注，指针仍快速穿越 |
-| 拖拽超出 padding | 钳位到 bounds.minY / bounds.maxY |
-| 拖拽时间显示 | `yToTimeMins` 实时逆映射，rAF 节流 |
-| 非今天指针 | 固定在第一个行动顶部，可拖拽探索时间线 |
+| 当前时间 < 第一个行动 | 指针钳位色条顶部 |
+| 当前时间 > 最后行动结束 | 沿后行动区线性移动至午夜 |
+| 行动间隙 0min | Ma = 2px，快速穿越 |
+| 行动间隙 120min+ | Ma cap 32px + 标注 |
+| 拖拽超出 padding | 钳位 bounds |
+| 非今天 | 固定第一行动顶部，可拖拽探索 |
+| 无定时行动 | 指针不渲染 (pointerY = null) |
 
-## 操作映射 (Interaction Map)
+---
 
-### Header 与全局工具
-- **[标题「当下」]**：点击切换到「朝向」视角（按愿景分组），`toggle viewMode`
-- **[⏳ 专注]**：点击打开专注计时器
-- **[📖 日记]**：点击打开沉思日记面板（BottomSheet + DiarySheetContent）
-- **[+]**：快速添加新行动
-- **[⚙️ 设置]**：点击触发堆选择器（Pile Picker）更换灵感堆
+## 意识指针
 
-### 定时行动卡片 (TidalEnergyRow)
-- **[点击卡片任意处]**：打开 ActionDetailModal 编辑行动详情
-- **[左滑卡片]**：暴露快捷打卡/取消按钮
-- **[点击能量条空白处]**：打开打卡完成度选择器（`DurationPickerModal`）
+### 视觉
 
-### 意识指针 (NowPointerOverlay)
-- **[上下拖拽指针]**：指针跟手移动，时间实时更新 (`PanResponder`)，所有日期都可拖
-- **[拖过行动边界]**：轻触觉反馈 `selectionAsync`（所有日期）
-- **[松手 (拖拽后)]**：`Animated.spring` 弹回；今天弹出 `MomentBubble`，其他天仅弹回
-- **[直接点击 (未拖拽)]**：今天打开日记 `onDiaryPress()`，其他天无操作
-- **[渲染条件]**：`pointerY !== null`（所有日期，只要有定时行动）
+`position: absolute` 覆盖层：圆点在左 → 横线居中 → 时间药丸在右。
+`POINTER_PADDING = 24px`，`BAR_INSET = 18`。
 
-### 行动过滤（四象限模型）
-> 参见 `mod-action-detail` §四象限行动类型模型
+指针是光源，自身不被照亮。保持现有表达。
 
-- **时间线（TidalEnergyRow）仅渲染 `start_time` 非空的行动**
-- `timeEnabled=false` 的行动（纯待办 / 不定时习惯）不出现在时间河流中
-- 不定时习惯仍然出现在打卡列表中（只是不占时间线位置）
+### 操作逻辑
 
-
-### 终章反馈区
-- **[黄昏终章文字]**：当且仅当 `isDusk=true`。点击打开日记。
-
-## 間 (Ma) — 动态间距公式
-
-```
-spacing = 2 + 8 · log₂(gap + 1)    // 对数感知，cap 32px
-0min → 2px | 30min → ~18px | 60min → ~24px | 120min+ → 32px
-```
-
-这也是「间隙飞快流动」的实现：行动间隙在视觉上被压缩，
-一个 2 小时的空闲只占 32px，而一个 1 小时的行动可能占 60px+。
-
-## 关键文件
-
-| 文件 | 职责 |
+| 模式 | 行为 |
 |------|------|
-| `Schedule/components/TidalFlowSection.js` | 主体（含 timeToY/yToTimeMins/指针系统） |
-| `Schedule/components/TidalEnergyRow.js` | 单个行动卡片行 |
-| `Schedule/components/MomentBubble.js` | 指针松手后的气泡 |
-| `Schedule/components/DaseinView.js` | 父容器，传入行动数据 |
-| `Schedule/components/DaseinView.styles.js` | 所有样式定义 |
-| `Schedule/components/DawnHeader.js` | 晨曦区域 |
-| `Schedule/components/LinkedThoughtsSection.js` | 关联想法 + 白板缩略图 |
-| `Schedule/components/DiarySheetContent.js` | 日记底部弹出内容 |
+| 自动 | `pointerY = timeToY(当前时间)` |
+| 拖拽 | 跟手，穿越行动边界时 haptic (selectionAsync) |
+| 松手 | 弹回 → 今天弹出 MomentBubble / 其他天仅弹回 |
+| 点击 | 今天打开日记 / 其他天无操作 |
+
+MomentBubble 扩展（🔮 规划）：`[记录想法] [添加行动] [标记氛围]`
+
+### 技术细节
+
+**照亮判定函数**：`getNodeState(nodeMins, pointerMins, actionStartMins?, actionEndMins?)` → `'past' | 'active' | 'future'`
+- 行动节点：`pointerMins ∈ [startMins, endMins]` → `active`
+- 自然标记/间隙边界：`nodeMins < pointerMins` → `past`
+- 间隙中无 `active`，只有 `past` / `future`
+
+**TimeRiver 联动**：`exploreTimeMins` 驱动指针位置 + 药丸文字 + 标题切换 + **照亮状态更新**，松手时同时还原。
+
+⚠️ `exploreTimeMins` 必须在 `titleAnim useEffect` 依赖数组中。
+
+---
+
+## 三组件联动
+
+### 时间真相源
+
+```
+effectiveMins = isDragging   ? yToTimeMins(dragY)
+              : exploreTimeMins ?? currentTimeMins
+```
+
+**唯一值**。指针位置、照亮状态、时间标签三者都从这一个值派生。不存在三套独立状态。
+
+### 数据流
+
+```
+effectiveMins
+  ├─→ timeToY(effectiveMins)  →  pointerY         （指针位置）
+  ├─→ getNodeState(*, effectiveMins)  →  各节点 illuminationState
+  │     ├─ sunrise:  'past' | 'future'
+  │     ├─ action_A: 'past' | 'active' | 'future'
+  │     ├─ sunset:   'past' | 'future'
+  │     └─ action_B: 'past' | 'active' | 'future'
+  └─→ formatTime(effectiveMins)  →  药丸文字        （时间标签）
+```
+
+### 非今天的照亮行为
+
+| 场景 | 照亮 | 理由 |
+|------|------|------|
+| 今天（自动） | 正常三态 | 意识在流动 |
+| 今天（拖拽/探索） | 随 effectiveMins 变 | 主动探索 |
+| 非今天（初始） | **全部 opacity 1.0，无照亮分区** | 那天没有活的意识 |
+| 非今天（拖拽探索） | **随拖拽位置照亮** | 用户在回顾那天 |
+
+### 架构决策
+
+| 决策 | 选择 | 理由 |
+|------|------|------|
+| 照亮状态谁算？ | **父组件算好，prop 传入** | 只差一层，Context 无额外收益且增加调试难度 |
+| 状态过渡动画？ | **无。直接 snap** | 自动模式切换在视线焦点处（自然）；探索模式快速滑动，动画会拖泥带水 |
+| active 脉冲光晕？ | `state==='active'` 时渲染 Animated.View | 持续动画（表达正在），不是过渡动画 |
+
+### TimeRiver 探索联动链
+
+```
+用户长按 TimeRiver 拖拽
+  → onExploreTime(mins)
+  → effectiveMins = exploreTimeMins
+  → pointerY 移动 + 照亮状态全部重算 + 药丸文字更新
+
+用户松手
+  → onExploreTime(null)
+  → effectiveMins = currentTimeMins
+  → 全部还原
+```
+
+---
+
+## 组件树与文件
+
+```
+<ScrollView>
+  <DawnHeader />
+  <TimeRiver />
+  <View style={position: relative}>      ← ⛔ 必须 relative
+    [时间轴分段: sunrise → gaps → actions → sunset → trailing]
+    <NowPointerOverlay />                 ← ⛔ 必须在此容器内
+  </View>
+  <MomentBubble />
+  <LinkedThoughtsSection />
+</ScrollView>
+```
+
+### 目标目录
+
+```
+breathing-timeline/
+├── BreathingTimeline.constants.js   设计 Token
+├── TimelineNode.js                  三列节点 × N 形态
+├── ActionContent.js                 行动内容
+├── NowPointerOverlay.js             意识指针
+└── usePointerSystem.js              指针数学 + 手势
+```
+
+提取优先级：P0 usePointerSystem → P1 NowPointerOverlay → P2 TimelineNode → P3 constants
+
+### 关键文件
+
+| 文件 | 职责 | 状态 |
+|------|------|------|
+| `TidalFlowSection.js` | 主编排（含指针，待拆） | ~1200行 |
+| `TidalEnergyRow.js` | 行动卡片 + 轴线段 | 现存 |
+| `MomentBubble.js` | 指针松手气泡 | 现存 |
+| `DaseinView.js` | 父容器 | 现存 |
+| `sunTimes.js` | 日出日落查表 | 现存 |
+
+### 技术决策
+
+| 决策 | 理由 |
+|------|------|
+| FlexBox 行模型 | 够用；absolute 有首帧闪烁 |
+| 不用 SVG/Canvas | 依赖重，映射复杂 |
+| TimelineNode children slot | 行动内容作为 children 传入 |
+| 保留 TidalEnergyRow | 朝向视角/不定时行动仍需 |
+
+---
 
 ## 铁律
 
-| 等级 | 铁律 | 约束 | 来源 |
-|------|------|------|------|
-| 🔴 P0 | **指针父容器** | 指针 `position: absolute` 必须在行动容器 `position: relative` **内部** | ← 指针放兄弟节点导致 top 偏移 |
-| 🔴 P0 | **Ref-Sync** | PanResponder 回调中读 props/state 必须通过 ref 同步 | ← 闭包读到旧 state，指针跳位 |
-| 🔴 P0 | **单一指针** | 禁止同时渲染多个指针实例 | ← 独立日记指针 + 浮动指针并存导致冲突 |
-| 🟡 P1 | **灵魂色着色** | 使用 `getSoulAttribute(color_type).color`，不硬编码 | ← 多次直接写 `#FF9500` |
-| 🟡 P1 | **指针方向** | 圆点在左，横线居中，时间药丸在右 | ← 曾放反导致视觉错乱 |
-| 🟡 P1 | **POINTER_PADDING** | = 24px，指针可在行动区域外延伸，防止卡边 | ← 指针手势无法触达第一个/最后一个行动边缘 |
-| 🟡 P1 | **BAR_INSET 同步** | 修改 `actionRow.paddingVertical` 或 `bar.marginVertical` 后必须同步更新 `BAR_INSET=18` | ← 色条位置偏移 |
-| 🟢 P2 | **能量条** | 背景填充宽度 = 当前记录分钟 / 目标分钟 | ← 百分比公式 |
-
-## 已知优化方向
-
-1. **布局测量批量化** — `onLayout` 单独触发 `setLayoutVersion` 导致多次 re-render，可用 rAF 批量
-2. **指针动画化** — 当前离散跳位(每分钟)，可用 `Animated.timing` 平滑滑动
-3. **拖拽 rAF 合并** — `pointerDragY.setValue` 仍同步，已足够流畅但可进一步优化
-
-## 交叉引用
-
-| 场景 | 参照 Skill |
-|------|-----------|
-| 修改当下页整体编排 / 弹窗逻辑 | `mod-schedule-homepage` |
-| 修改 TimeRiver 组件 | `mod-time-river` |
-| 涉及拖拽手势（指针） | `sys-gesture-principles` |
-| 涉及 UI 样式 | `sys-ui-design` |
+| 级 | 铁律 | 约束 | 来源 |
+|----|------|------|------|
+| 🔴 | **行动=唯一映射锚点** | 自然标记不参与 timeToY/yToTimeMins | ← 跨日落指针卡死 |
+| 🔴 | **后行动映射至午夜** | `postEndMins=1439`，基于 `last.endMins` | ← 深夜 clamp |
+| 🔴 | **指针在行动容器内** | absolute 在 relative 内部 | ← top 偏移 |
+| 🔴 | **Ref-Sync** | PanResponder 回调通过 ref 读 state | ← 闭包跳位 |
+| 🔴 | **Token 唯一性** | 三列尺寸/颜色引用 AXIS，禁止魔数 | ← 对齐崩溃 |
+| 🟡 | **灵魂色着色** | `getSoulAttribute(color_type).color` | ← 硬编码 |
+| 🟡 | **BAR_INSET=18** | 改 padding/margin 必须同步 | ← 色条偏移 |
+| 🟡 | **后行动动态空间** | `min(100, 20+h×16)` px | ← 固定20px不动 |
+| 🟡 | **自然标记近似法** | getSunTimes(month) 查表，禁止 GPS | ← 权限摩擦 |
+| 🟡 | **间隙最小触控** | ≥15min + 触控区 ≥44px | ← 误触 |
+| 🟡 | **轴线样式** | 行动段灵魂色●8px；间隙段虚线1.5px | ← 打破整体 |
+| 🟡 | **自然标记左列对齐** | 时间在 timeCol，标签在 contentCol | ← 视觉统一 |
+| 🟡 | **指针方向** | 圆点左、横线中、药丸右 | ← 曾放反 |
+| 🟡 | **间隙不展开** | Ma 压缩即哲学，禁止为指针精度展开间隙 | ← 无行动=无存在 |
+| 🟡 | **effectiveMins 单源** | 指针位置/照亮/标签都从一个值派生 | ← 状态分裂 |
+| 🟡 | **照亮无过渡动画** | 状态变化直接 snap，禁止 fade | ← 探索模式拖泥带水 |
 
 ## 核查清单
 
-- [ ] 🔴 指针是行动容器的 absolute 子级（非兄弟节点）？
-- [ ] 🔴 PanResponder 回调用 ref 而非闭包读 state？
-- [ ] 🔴 只有一个指针实例？
-- [ ] 🟡 行动卡片颜色用了 `getSoulAttribute` 而非硬编码？
-- [ ] 🟡 修改 padding/margin 后同步更新 `BAR_INSET`？
+- [ ] 🔴 坐标映射只用行动（自然标记不参与）？
+- [ ] 🔴 `postEndMins=1439`，基于 `last.endMins`？
+- [ ] 🔴 指针在 relative 容器内部？
+- [ ] 🔴 PanResponder 用 ref？
+- [ ] 🔴 AXIS Token，无魔数？
+- [ ] 🟡 灵魂色，非硬编码？
+- [ ] 🟡 BAR_INSET 同步？
+- [ ] 🟡 后行动空间动态？
+- [ ] 🟡 轴线样式对？指针方向对？
+- [ ] 🟡 effectiveMins 是唯一时间真相源？
+- [ ] 🟡 照亮状态父组件算好 prop 传入？
+
+## 交叉引用
+
+| 场景 | Skill |
+|------|-------|
+| 当下页编排 / 弹窗 | `mod-schedule-homepage` |
+| TimeRiver | `mod-time-river` |
+| 回调转发 | `mod-schedule-homepage` §跨模块数据流 |
+| 拖拽手势 | `sys-gesture-principles` |
+| UI 样式 | `sys-ui-design` |

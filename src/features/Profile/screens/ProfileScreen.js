@@ -230,6 +230,11 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             icon="cloud-download-outline"
             title="恢复数据 (Import)"
             onPress={handleImport}
+          />
+          <MenuItem
+            icon="trash-outline"
+            title="回收站"
+            onPress={() => navigation.navigate('RecycleBin')}
             isLast={true}
           />
         </View>

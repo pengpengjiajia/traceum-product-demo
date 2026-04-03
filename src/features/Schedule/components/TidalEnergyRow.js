@@ -49,7 +49,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
     const ac = useAdaptiveColors('schedule');
 
     const {
-        fillWidth, fillOpacity, isDragging, displayMinutes,
+        fillWidth, fillOpacity, isDragging, displayMinutes, isInCancelZone,
         showMoodPicker, moodFade, handleMoodSelect,
         panHandlers, onRowLayout,
     } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
@@ -65,8 +65,8 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                     <View style={styles.timeCol}>
                         {hasTime ? (
                             <>
-                        <Text style={[styles.timeText, { color: ac.text2 }]}>{action.start_time}</Text>
-                                {duration && <Text style={[styles.durationText, { color: ac.text3 }]}>{duration}</Text>}
+                                <Text style={[styles.timeText, { color: ac.text2 }]}>{action.start_time}</Text>
+                                {duration && <Text style={[styles.durationText, { color: ac?.isDark ? '#5c5c60' : '#999999' }]}>{duration}</Text>}
                             </>
                         ) : (
                             <Text style={styles.timeDot}>·</Text>
@@ -89,11 +89,15 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                         { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
                           shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
                     ]} />
-                    {isDragging && displayMinutes > 0 && (
+                    {isDragging && (isInCancelZone ? (
+                        <View style={styles.minutesOverlay}>
+                            <Text style={[styles.minutesText, { color: '#FF3B30' }]}>取消</Text>
+                        </View>
+                    ) : displayMinutes > 0 ? (
                         <View style={styles.minutesOverlay}>
                             <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
                         </View>
-                    )}
+                    ) : null)}
 
                 </View>
             </View>
@@ -114,7 +118,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
 // ── 潮汐流行动行（时间轴 + 能量条）──
 // 指针已提升到 TidalFlowSection，本组件不再渲染指针
 const TidalEnergyRow = React.memo(({
-    action, isPast, isCurrent, showTimelineTop, showTimelineBottom,
+    action, illuminationState = 'past', showTimelineTop, showTimelineBottom,
     onPress, onEnergyFill, calcDuration, selectedDate, onScrollLock, onCancelCheckIn,
     linkedThoughts, onThoughtPress,
     onPointerLayout, // 回报 layout 给父级用于指针定位
@@ -125,7 +129,7 @@ const TidalEnergyRow = React.memo(({
     const ac = useAdaptiveColors('schedule');
 
     const {
-        fillWidth, fillOpacity, isDragging, displayMinutes,
+        fillWidth, fillOpacity, isDragging, displayMinutes, isInCancelZone,
         showMoodPicker, moodFade, handleMoodSelect,
         panHandlers, onRowLayout,
     } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
@@ -136,44 +140,85 @@ const TidalEnergyRow = React.memo(({
         onPointerLayout?.(action.id, e.nativeEvent.layout);
     }, [onRowLayout, onPointerLayout, action.id]);
 
+    // ★ 照亮样式：未到 → dim 0.7；正在 → 正常 + 灵魂色底阴影；已过 → 正常
+    const cardOpacity = illuminationState === 'future' ? 0.7 : 1.0;
+    const isActive = illuminationState === 'active';
+    const isDotHidden = isActive; // active 状态下圆点隐藏，由指针接管
+
     // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
     const nativeGesture = useMemo(() => Gesture.Native(), []);
 
     return (
-        <View style={(isPast && !isCurrent) ? styles.pastOpacity : undefined} onLayout={onCardLayout}>
-            {/* 外层包裹：position relative 让指针可以 absolute 定位 */}
-            <View style={{ position: 'relative', overflow: 'visible' }}>
+        <View style={{ opacity: cardOpacity }} onLayout={onCardLayout}>
+            {/* active 状态：灵魂色底部极淡阴影 */}
+            <View style={[
+                { position: 'relative', overflow: 'visible' },
+                isActive && { shadowColor: color, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 8 }
+            ]}>
                 {/* 行动卡片主体（承载 energy swipe 手势） */}
                 <GestureDetector gesture={nativeGesture}>
                 <View
                     style={[
                         styles.actionRow,
                         { position: 'relative', overflow: 'visible' },
-                        // 当前行动不再单独高亮 — 意识指针已指示当前时间
                     ]}
                     {...panHandlers}
                 >
-                    {/* 时间文字 */}
+                    {/* ── 左列：时间 ── */}
                     <View style={styles.timeCol}>
-                        <Text style={styles.timeText}>{action.start_time}</Text>
-                        {duration && <Text style={styles.durationText}>{duration}</Text>}
+                        {action.start_time ? (
+                            <>
+                                <Text style={styles.timeText}>{action.start_time}</Text>
+                                {duration && <Text style={styles.durationText}>{duration}</Text>}
+                            </>
+                        ) : (
+                            <Text style={styles.timeDot}>·</Text>
+                        )}
                     </View>
 
-                    {/* 灵魂线 — 情绪呼吸：打卡后的情绪值调节色彩明暗 */}
-                    <View style={[styles.bar, {
-                        backgroundColor: color,
-                        opacity: action._mood != null
-                            ? [0, 0.3, 0.55, 0.8, 1.0][action._mood] || 1
-                            : 1,
-                        shadowColor: color,
-                        shadowOffset: { width: 0, height: 0 },
-                        shadowOpacity: 0.6,
-                        shadowRadius: 8,
-                        elevation: 4,
-                    }]} />
+                    {/* ── 中列：呼吸感轴线 (The Breathing Axis) ── */}
+                    {action.start_time ? (
+                        <View style={{
+                            width: 20,
+                            alignSelf: 'stretch',
+                            alignItems: 'center',
+                            justifyContent: 'flex-start',
+                            paddingTop: 6,
+                            position: 'relative',
+                            overflow: 'visible',
+                        }}>
+                            {/* 灵魂色实线段（绝对定位，从圆点向下延伸） */}
+                            <View style={{
+                                position: 'absolute',
+                                top: 14, // 圆点中心(6+4) 下方开始
+                                bottom: 0,
+                                width: 2,
+                                borderRadius: 1,
+                                backgroundColor: color,
+                                opacity: 0.5,
+                            }} />
+                            {/* 灵魂色圆点（8px 实心） — active 状态透明，由指针接管 */}
+                            <View style={{
+                                width: 8, height: 8, borderRadius: 4,
+                                backgroundColor: isDotHidden ? 'transparent' : color,
+                                zIndex: 2,
+                            }} />
+                        </View>
+                    ) : (
+                        <View style={{
+                            width: 18, height: 18, borderRadius: 9,
+                            borderWidth: 1.5,
+                            borderColor: checked ? '#C7C7CC' : '#D1D1D6',
+                            backgroundColor: checked ? '#F2F2F7' : 'transparent',
+                            alignItems: 'center', justifyContent: 'center',
+                            marginLeft: 1,
+                        }}>
+                            {checked && <Ionicons name="checkmark" size={12} color="#AEAEB2" />}
+                        </View>
+                    )}
 
-                    {/* 内容 */}
-                    <View style={[styles.actionBody, { zIndex: 2 }]}>
+                    {/* ── 右列：内容 ── */}
+                    <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 12 }]}>
                         <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
                             {action.title}
                         </Text>
@@ -191,12 +236,16 @@ const TidalEnergyRow = React.memo(({
                           shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
                     ]} />
 
-                    {/* 拖拽时显示分钟数 */}
-                    {isDragging && displayMinutes > 0 && (
+                    {/* 拖拽时显示分钟数 / 取消区显示"取消" */}
+                    {isDragging && (isInCancelZone ? (
+                        <View style={styles.minutesOverlay}>
+                            <Text style={[styles.minutesText, { color: '#FF3B30' }]}>取消</Text>
+                        </View>
+                    ) : displayMinutes > 0 ? (
                         <View style={styles.minutesOverlay}>
                             <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
                         </View>
-                    )}
+                    ) : null)}
                 </View>
                 </GestureDetector>
             </View>

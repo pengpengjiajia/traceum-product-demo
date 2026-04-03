@@ -12,7 +12,7 @@ import React, { useRef } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Svg, Defs, Pattern, Rect, Circle } from 'react-native-svg';
+import { Svg, Defs, Pattern, Rect, Circle, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import { CARD_W } from './cards/WhiteboardCard';
 
@@ -48,6 +48,99 @@ export const GridLines = React.memo(() => (
         <Rect x="0" y="0" width={CANVAS_SIZE} height={CANVAS_SIZE} fill="url(#dotGrid)" />
     </Svg>
 ));
+
+const PAD = 30; // SVG padding around path bounding box
+
+// ===== 曲线辅助函数（仅在 SVG 本地坐标系使用）=====
+function localCurvePath(x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const isH = Math.abs(dx) > Math.abs(dy);
+    const off = Math.min(Math.max(Math.abs(isH ? dx : dy) * 0.4, 40), 200);
+    let cx1, cy1, cx2, cy2;
+    if (isH) { cx1 = x1 + (dx > 0 ? off : -off); cy1 = y1; cx2 = x2 - (dx > 0 ? off : -off); cy2 = y2; }
+    else { cx1 = x1; cy1 = y1 + (dy > 0 ? off : -off); cx2 = x2; cy2 = y2 - (dy > 0 ? off : -off); }
+    return { d: `M${x1},${y1} C${cx1},${cy1} ${cx2},${cy2} ${x2},${y2}`, cx2, cy2 };
+}
+
+function localArrow(x2, y2, cx2, cy2) {
+    const tdx = x2 - cx2, tdy = y2 - cy2;
+    const len = Math.hypot(tdx, tdy);
+    if (len < 1) return '0,0 0,0 0,0';
+    const size = 7, ux = tdx / len, uy = tdy / len, px = -uy, py = ux;
+    return `${x2},${y2} ${x2 - ux * size + px * size * 0.5},${y2 - uy * size + py * size * 0.5} ${x2 - ux * size - px * size * 0.5},${y2 - uy * size - py * size * 0.5}`;
+}
+
+/**
+ * LinkCurve — 单条连线，独立小 SVG（仅覆盖自身 bounding box）
+ * React.memo：pts 不变时完全不重渲染
+ */
+export const LinkCurve = React.memo(({ cl }) => {
+    const { pts, label, lineColor } = cl;
+    if (!pts) return null;
+
+    // bounding box（画布坐标系）
+    const minX = Math.min(pts.x1, pts.x2) - PAD;
+    const minY = Math.min(pts.y1, pts.y2) - PAD;
+    const svgW = Math.abs(pts.x2 - pts.x1) + PAD * 2;
+    const svgH = Math.abs(pts.y2 - pts.y1) + PAD * 2;
+
+    // 转到 SVG 本地坐标
+    const lx1 = pts.x1 - minX, ly1 = pts.y1 - minY;
+    const lx2 = pts.x2 - minX, ly2 = pts.y2 - minY;
+    const { d, cx2, cy2 } = localCurvePath(lx1, ly1, lx2, ly2);
+    const arrow = localArrow(lx2, ly2, cx2, cy2);
+    const midLx = (lx1 + lx2) / 2, midLy = (ly1 + ly2) / 2;
+    const color = lineColor || '#8E9AAF';
+
+    return (
+        <Svg
+            width={svgW}
+            height={svgH}
+            style={{ position: 'absolute', left: minX, top: minY, overflow: 'visible' }}
+            pointerEvents="none"
+        >
+            <Path d={d} stroke={color + '50'} strokeWidth={2} fill="none" />
+            <Polygon points={arrow} fill={color + '70'} />
+            {label ? (
+                <SvgText x={midLx} y={midLy - 6} textAnchor="middle" fontSize={11} fontWeight="600" fill={color}>
+                    {label}
+                </SvgText>
+            ) : null}
+        </Svg>
+    );
+}, (prev, next) => {
+    // 仅当坐标或颜色变化时才重渲染
+    const p = prev.cl, n = next.cl;
+    return p.pts?.x1 === n.pts?.x1 && p.pts?.y1 === n.pts?.y1 &&
+           p.pts?.x2 === n.pts?.x2 && p.pts?.y2 === n.pts?.y2 &&
+           p.label === n.label && p.lineColor === n.lineColor;
+});
+
+/**
+ * TempLinkCurve — 拖拽创建连线时的预览虚线
+ */
+export const TempLinkCurve = ({ fromX, fromY, toX, toY }) => {
+    const minX = Math.min(fromX, toX) - PAD;
+    const minY = Math.min(fromY, toY) - PAD;
+    const svgW = Math.abs(toX - fromX) + PAD * 2;
+    const svgH = Math.abs(toY - fromY) + PAD * 2;
+    const lx1 = fromX - minX, ly1 = fromY - minY;
+    const lx2 = toX - minX, ly2 = toY - minY;
+    const { d, cx2, cy2 } = localCurvePath(lx1, ly1, lx2, ly2);
+    const arrow = localArrow(lx2, ly2, cx2, cy2);
+
+    return (
+        <Svg
+            width={svgW}
+            height={svgH}
+            style={{ position: 'absolute', left: minX, top: minY, overflow: 'visible' }}
+            pointerEvents="none"
+        >
+            <Path d={d} stroke="#6366F1" strokeWidth={1.5} strokeDasharray="6,4" fill="none" />
+            <Polygon points={arrow} fill="#6366F1" />
+        </Svg>
+    );
+};
 
 
 // ===== 连线端点可拖拽组件 =====

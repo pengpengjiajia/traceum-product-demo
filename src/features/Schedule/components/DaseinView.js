@@ -36,7 +36,7 @@ import * as Haptics from 'expo-haptics';
 
 import ProgressRing from '@shared/components/ui/ProgressRing';
 
-import { saveFocusSession, getThoughtsAndDiariesByDate, getActionLinkedThoughts, createActionThought, createMoment } from '@shared/database';
+import { saveFocusSession, getThoughtsAndDiariesByDate, getActionLinkedThoughts, createActionThought, createMoment, saveDiaryToThoughtsPile, syncMentionLinks } from '@shared/database';
 import { getDiaryHint } from '../utils/diaryHintEngine';
 import TimeRiver from '@shared/components/charts/TimeRiver';
 import WhiteboardPreview from '@shared/components/ui/WhiteboardPreview';
@@ -46,7 +46,7 @@ import SettingsOverlay from './SettingsOverlay';
 import DurationPickerModal from './DurationPickerModal';
 
 import BottomSheet from '@shared/components/ui/BottomSheet';
-import DiarySheetContent from './DiarySheetContent';
+// DiarySheetContent removed — diary now opens BioDetailScreen directly (modal from bottom)
 import LinkedThoughtsSection from './LinkedThoughtsSection';
 
 import useDaseinData from '../hooks/useDaseinData';
@@ -62,8 +62,43 @@ import TidalFlowSection from './TidalFlowSection';
 import useOverlayGesture from '../hooks/useOverlayGesture';
 
 
+// ── 通用六层高斯模糊玻璃卡片（悬浮） ──
+const DaseinGlassCard = React.memo(({ children, ac, style }) => (
+    <View style={[{
+        borderRadius: 24, borderCurve: 'continuous',
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.018, shadowRadius: 7.5, elevation: 1,
+    }, style]}>
+        <View style={{
+            borderRadius: 24, borderCurve: 'continuous',
+            shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.024, shadowRadius: 3.6,
+        }}>
+            <View style={{
+                borderRadius: 24, borderCurve: 'continuous',
+                shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
+            }}>
+                <View style={[StyleSheet.absoluteFill, { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' }]}>
+                    <BlurView intensity={ac?.isDark ? 60 : 35} tint={ac?.isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: ac?.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.45)' }]} />
+                </View>
+                <View style={[StyleSheet.absoluteFill, {
+                    borderRadius: 24, borderCurve: 'continuous',
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: ac?.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
+                    borderBottomColor: ac?.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
+                    borderTopWidth: StyleSheet.hairlineWidth * 2,
+                    borderTopColor: ac?.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
+                }]} pointerEvents="none" />
+                {children}
+            </View>
+        </View>
+    </View>
+));
+
 // ── 规划全景卡片（React.memo 避免无用重渲染）──
-const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, nextAction, progress, progressPercent, boardCards, goalBoard, onPress, onBoardPress, panoramaEntryStyles, styles }) => (
+const PanoramaGoalCard = React.memo(({ goal, goalTitle, color, currentStage, projectCount, nextAction, progress, progressPercent, boardCards, goalBoard, onPress, onBoardPress, panoramaEntryStyles, styles }) => (
     <Bounceable
         onPress={() => onPress(goal, 'goal')}
         scaleTo={0.97}
@@ -137,6 +172,7 @@ const PanoramaGoalCard = React.memo(({ goal, color, currentStage, projectCount, 
                     board_y: c.board_y ?? 0,
                 }))}
                 groups={[]}
+                boardTitle={goalTitle || goal?.title || '白板'}
                 onPress={() => onBoardPress?.(goal)}
             />
         ) : (
@@ -219,8 +255,7 @@ const DaseinView = ({
     graphData,
 }) => {
     const ac = useAdaptiveColors('schedule');
-    // --- 日记卡片展开动画 ---
-    const diaryCardRef = useRef(null);
+    // --- (已废弃：日记卡片展开动画) ---
 
 
     // =============================================
@@ -236,6 +271,11 @@ const DaseinView = ({
     }, []);
     const isSelectedToday = selectedDate === todayStr;
 
+    // ★ 时间河流 × 指针同步：0~1 表示一天内的时间进度
+    const [timeProgress, setTimeProgress] = useState(null);
+    const [exploreTimeMins, setExploreTimeMins] = useState(null); // 探索模式时间（分钟），非探索时为 null
+
+
     const isCheckedOnDate = useCallback((id, dateStr) => habitLogs[id]?.has(dateStr) || false, [habitLogs]);
     const isCheckedToday = useCallback((id) => isCheckedOnDate(id, todayStr), [isCheckedOnDate, todayStr]);
 
@@ -245,7 +285,7 @@ const DaseinView = ({
         allPiles, focusMinutes, focusCount, todayFocusSessions,
         todayDiary, standaloneProjects, standaloneHabits,
         goals, goalColorMap, allTabsMemo, selectedActions,
-        allCheckInLogs, focusDisplay, focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, goalBoardsMap, lingxiText,
+        allCheckInLogs, focusDisplay, focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap, lingxiText,
         getGoalStats, getActiveActions,
         handleFullRefresh, loadFocusStats, loadFocusHistory, loadStreamData,
         loadAllPilesForPicker, handleTogglePilePin,
@@ -257,7 +297,10 @@ const DaseinView = ({
     const [selectedGroupTab, setSelectedGroupTab] = useState(0);
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
     const [scrollEnabled, setScrollEnabled] = useState(true);
-    const [viewMode, setViewMode] = useState('now'); // 'now' | 'dasein'
+    const [isDaseinView, setIsDaseinView] = useState(false);
+    const handleToggleDaseinView = useCallback(() => {
+        setIsDaseinView(v => !v);
+    }, []);
 
     // ── 纹理标记 · 悬浮预览卡片 ──
     const [texturePreview, setTexturePreview] = useState(null);
@@ -339,15 +382,19 @@ const DaseinView = ({
         onRefresh?.();
     }, [loadFocusStats, onRefresh]);
 
-    // 日期格式化
-    const dateHeader = useMemo(() => {
+    // ── 动态状态机：探索模式下的标题标签 ──
+    const exploreLabel = useMemo(() => {
+        // SKILL L198: 未探索 OR 探索日期===今天 → 均显示「当下」
+        if (exploreTimeMins === null) return null;
+        if (selectedDate === todayStr) return null;  // 今天探索：仍是「当下」
+        
         const d = new Date(selectedDate + 'T00:00:00');
         const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
         const m = d.getMonth() + 1;
         const day = d.getDate();
         const w = weekdays[d.getDay()];
-        return { day, weekday: `星期${w}`, month: `${m}月` };
-    }, [selectedDate]);
+        return `${m}月${day}日 周${w}`;
+    }, [selectedDate, todayStr, exploreTimeMins]);
 
     // ---- 仪表盘预计算（避免 JSX 内 .filter/.reduce）----
     const checkedCount = useMemo(
@@ -405,6 +452,7 @@ const DaseinView = ({
             return {
                 id: tab.id,
                 goal: tab.goalData,
+                goalTitle: tab.title || tab.goalData?.title || '',
                 color,
                 currentStage: currentStage ? { title: currentStage.item.title } : null,
                 projectCount,
@@ -469,12 +517,54 @@ const DaseinView = ({
         loadFocusHistory();
     }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory, habitLogs]);
 
-    // ── 日记入口：使用跨平台底部弹出卡片 ──
-    const [diarySheetVisible, setDiarySheetVisible] = useState(false);
-    const diaryContentRef = useRef(null);
+    // ── 时间锚定日记入口：携带当前意识指针时间进入编辑器 ──
     const handleDiaryPress = useCallback(() => {
-        setDiarySheetVisible(true);
-    }, []);
+        const d = new Date(selectedDate + 'T00:00:00');
+        const m = d.getMonth() + 1;
+        const day = d.getDate();
+        
+        // 捕获意识游标时间（Time Anchor）
+        let generatedTitle = '';
+        if (exploreTimeMins !== null) {
+            const h = Math.floor(exploreTimeMins / 60);
+            const min = exploreTimeMins % 60;
+            const hm = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+            generatedTitle = `${m}月${day}日 ${hm} 的想法`;
+        } else {
+            // 未探索河流时，如果是今天，用物理当下时间；否则只用日期
+            if (selectedDate === todayStr) {
+                const now = new Date();
+                const hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+                generatedTitle = `${m}月${day}日 ${hm} 的想法`;
+            } else {
+                generatedTitle = `${m}月${day}日 的想法`;
+            }
+        }
+
+        const diaryTitle = todayDiary?.title || generatedTitle;
+
+        navigation.navigate('DiaryDetail', {
+            bioItem: todayDiary || { title: diaryTitle, date: selectedDate },
+            defaultTitle: diaryTitle,
+            onSave: async (item) => {
+                const curContent = item.content || '';
+                const savedId = await saveDiaryToThoughtsPile({
+                    id: item.id || null, // 传入存在 id 即为更新，null 为新建
+                    title: item.title || diaryTitle,
+                    content: curContent,
+                    date: selectedDate,
+                    images: item.images || [],
+                });
+                if (savedId) {
+                    await syncMentionLinks(savedId, 'thought', curContent);
+                    loadSelectedDiary();
+                    onRefresh?.();
+                    return savedId;
+                }
+                return null;
+            },
+        });
+    }, [todayDiary, selectedDate, navigation, loadSelectedDiary, onRefresh, exploreTimeMins, todayStr]);
 
     // ── 此刻记录（意识光标拖拽后触发）──
     const handleMomentRecord = useCallback(async (data) => {
@@ -563,122 +653,49 @@ const DaseinView = ({
                 removeClippedSubviews={true}
             >
 
-                {/* ====== 综合概览卡片 · 六层弥散阴影高斯模糊标准 ====== */}
-                {/* 第3层阴影（最远·氛围光） */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    marginBottom: 24, // 替代 overviewCard 的 marginBottom
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.018,
-                    shadowRadius: 7.5,
-                    elevation: 1,
-                }}>
-                {/* 第2层阴影（中层·弥散） */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.024,
-                    shadowRadius: 3.6,
-                }}>
-                {/* 第1层（本影）+ 内容容器 */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 0 }, // 纯粹悬浮
-                    shadowOpacity: 0.06, // 规范上限
-                    shadowRadius: 8,
-                    elevation: 3,
-                }}>
-                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    overflow: 'hidden',
-                    borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: ac.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
-                    borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
-                }}>
-                    <BlurView 
-                        intensity={ac.isDark ? 60 : 35} 
-                        tint={ac.isDark ? 'dark' : 'default'} 
-                        style={StyleSheet.absoluteFill} 
-                    />
-                    <View style={[StyleSheet.absoluteFill, { 
-                        backgroundColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.45)' 
-                    }]} />
-                    <View style={[StyleSheet.absoluteFill, {
-                        borderTopWidth: StyleSheet.hairlineWidth * 2,
-                        borderTopColor: ac.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
-                        borderBottomWidth: StyleSheet.hairlineWidth,
-                        borderBottomColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
-                        borderLeftColor: 'transparent',
-                        borderRightColor: 'transparent',
-                    }]} pointerEvents="none" />
-                    
-                    <View style={{ paddingTop: 16, paddingBottom: 4 }}>
-                    {/* ====== 超简极致高级顶部栏 ====== */}
-                    <View style={styles.headerBar}>
-                        <View style={styles.headerBaselineRow}>
-                            <Text style={[styles.headerMonth, { color: ac.text1 }]}>
-                                {parseInt(dateHeader.month, 10)}
-                            </Text>
-                            <Text style={[styles.headerMonthUnit, { color: ac.text1 }]}>
-                                月
-                            </Text>
-                            <Text style={[styles.headerMonthEng, { color: ac.text2 }]}>
-                                {new Date(selectedDate).toLocaleString('en-US', { month: 'short' })}
-                            </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                            <Bounceable onPress={onSwitchToAction} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                                <Ionicons name="calendar-outline" size={22} color={ac.isDark ? '#AEAEB2' : '#3C3C43'} />
-                            </Bounceable>
-                        </View>
-                    </View>
 
-                    <DawnHeader
-                        selectedActions={selectedActions}
-                        checkedCount={checkedCount}
-                        todayStr={todayStr}
-                        isCheckedToday={isCheckedToday}
-                        streamDailyData={streamDailyData}
-                        selectedDate={selectedDate}
-                        lingxiText={lingxiText}
-                        ac={ac}
-                    />
 
-                    {/* ====== 时间河流（合并周历 + 趋势 → 一体化 DateRiver） ====== */}
-                    <TimeRiver
-                        weekNav
-                        selectedDate={selectedDate}
-                        streamData={streamDailyData}
-                        focusDailyData={focusDailyData}
-                        moodDailyData={moodDailyData}
-                        lifeTextureData={lifeTextureData}
-                        height={100}
-                        onDayPress={(dateStr) => setSelectedDate(dateStr)}
-                        onPress={() => navigation?.navigate('EnergyArcDetail', { focusDailyData, focusEmaDailyData, moodDailyData })}
-                        onStatPress={(type) => {
-                            if (type === 'focus') handleStartFocus();
-                            else if (type === 'action') onSwitchToAction?.();
-                        }}
-                        onTexturePress={async (date, type) => {
-                            const data = await getThoughtsAndDiariesByDate(date);
-                            if (data.thoughts.length > 0 || data.diaries.length > 0) {
-                                setTexturePreview({ date, ...data });
-                            }
-                        }}
-                    />
+                {/* ====== 卡片 1: 纯粹的河流画（无标题、无装饰） ====== */}
+                <DaseinGlassCard ac={ac} style={{ marginBottom: 16 }}>
+                    <View style={{ paddingTop: 8, paddingBottom: 4 }}>
+                        <TimeRiver
+                            weekNav
+                            selectedDate={selectedDate}
+                            streamData={streamDailyData}
+                            focusDailyData={focusDailyData}
+                            moodDailyData={moodDailyData}
+                            lifeTextureData={lifeTextureData}
+                            textureDetailedData={lifeTextureDetailedData}
+                            height={120}
+                            timeProgress={isSelectedToday ? timeProgress : null}
+                            onDayPress={(dateStr) => setSelectedDate(dateStr)}
+                            onPress={() => navigation.push('EnergyArcDetail', {
+                                streamDailyData,
+                                focusDailyData,
+                                focusEmaDailyData,
+                                moodDailyData,
+                                lifeTextureData,
+                                lifeTextureDetailedData,
+                            })}
+                            onScrollLock={wrappedScrollLock}
+                            onExploreTime={setExploreTimeMins}
+                            onPearlPress={(pearl) => {
+                                if (!pearl?.id) return;
+                                navigation?.navigate('BioDetail', {
+                                    bioItem: { id: pearl.id, title: pearl.title, date: pearl.date, source: pearl.source },
+                                    onSave: null,
+                                    onDelete: null,
+                                });
+                            }}
+                            onTexturePress={async (date, type) => {
+                                const data = await getThoughtsAndDiariesByDate(date);
+                                if (data.thoughts.length > 0 || data.diaries.length > 0) {
+                                    setTexturePreview({ date, ...data });
+                                }
+                            }}
+                        />
                     </View>
-                </View>
-                </View>
-                </View>
-                </View>
+                </DaseinGlassCard>
 
                 {/* ── 纹理标记 · 悬浮预览卡片 ── */}
                 {texturePreview && (
@@ -782,117 +799,61 @@ const DaseinView = ({
                     </Bounceable>
                 )}
 
-                {/* ====== 当下 + 最近沉思 · 统一卡片 · 六层弥散阴影高斯模糊标准 ====== */}
-                {/* 第3层阴影（最远·氛围光） */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.018,
-                    shadowRadius: 7.5,
-                    elevation: 1,
-                }}>
-                {/* 第2层阴影（中层·弥散） */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.024,
-                    shadowRadius: 3.6,
-                }}>
-                {/* 第1层（本影）+ 内容容器 */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    marginBottom: 12,
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 1 }, // 纯粹悬浮
-                    shadowOpacity: 0.03, // 极限压缩
-                    shadowRadius: 3,
-                    elevation: 3,
-                }}>
-                {/* 内容层 (overflow: hidden → 裁切 BlurView) */}
-                <View style={{
-                    borderRadius: 24,
-                    borderCurve: 'continuous',
-                    overflow: 'hidden',
-                    borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: ac.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
-                    borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
-                }}>
-                    <BlurView 
-                        intensity={ac.isDark ? 60 : 25} 
-                        tint={ac.isDark ? 'dark' : 'default'} 
-                        style={StyleSheet.absoluteFill} 
+                {/* ====== 当下存在（潮汐行动流）— 直接流在页面上，无画框 ====== */}
+                <View style={{ paddingTop: 16, paddingBottom: 16 }}>
+                    <TidalFlowSection
+                        selectedActions={selectedActions}
+                        timedActions={timedActions}
+                        untimedActions={untimedActions}
+                        selectedDate={selectedDate}
+                        todayStr={todayStr}
+                        nowStr={nowStr}
+                        exploreTimeMins={exploreTimeMins}
+                        exploreLabel={exploreLabel}
+                        todayDiary={todayDiary}
+                        diaryHintText={diaryHintText}
+                        isSelectedToday={isSelectedToday}
+                        actionThoughtsMap={actionThoughtsMap}
+                        lingxiText={lingxiText}
+                        onOpenPlanDetail={onOpenPlanDetail}
+                        onEnergyFill={handleEnergyFill}
+                        calcDuration={calcDuration}
+                        onScrollLock={wrappedScrollLock}
+                        onCancelCheckIn={handleCancelCheckIn}
+                        onDiaryPress={handleDiaryPress}
+                        onThoughtPress={handleThoughtPress}
+                        onMomentRecord={handleMomentRecord}
+                        onStartFocus={handleStartFocus}
+                        onAdd={onAdd}
+                        onPileSettings={handlePileSettings}
+                        isDaseinView={isDaseinView}
+                        onToggleDaseinView={handleToggleDaseinView}
+                        onNavigatePlanning={() => navigation.navigate('PlanPanorama')}
+                        onTimeProgressChange={setTimeProgress}
+                        renderAction={renderAction}
+                        ac={ac}
                     />
-                    <View style={[StyleSheet.absoluteFill, { 
-                        backgroundColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.15)' 
-                    }]} />
-                    <View style={[StyleSheet.absoluteFill, {
-                        borderTopWidth: StyleSheet.hairlineWidth * 2,
-                        borderTopColor: ac.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.7)',
-                        borderBottomWidth: StyleSheet.hairlineWidth,
-                        borderBottomColor: ac.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.05)',
-                        borderLeftColor: 'transparent',
-                        borderRightColor: 'transparent',
-                    }]} pointerEvents="none" />
-                    
-                    <View style={{ paddingTop: 16, paddingBottom: 12, paddingHorizontal: 16 }}>
-                {/* ====== 当下区块 · 手指活动区 ====== */}
-                <TidalFlowSection
-                    selectedActions={selectedActions}
-                    timedActions={timedActions}
-                    untimedActions={untimedActions}
-                    selectedDate={selectedDate}
-                    todayStr={todayStr}
-                    nowStr={nowStr}
-                    todayDiary={todayDiary}
-                    diaryHintText={diaryHintText}
-                    isSelectedToday={isSelectedToday}
-                    actionThoughtsMap={actionThoughtsMap}
-                    onOpenPlanDetail={onOpenPlanDetail}
-                    onEnergyFill={handleEnergyFill}
-                    calcDuration={calcDuration}
-                    onScrollLock={wrappedScrollLock}
-                    onCancelCheckIn={handleCancelCheckIn}
-                    onDiaryPress={handleDiaryPress}
-                    onThoughtPress={handleThoughtPress}
-                    onMomentRecord={handleMomentRecord}
-                    onStartFocus={handleStartFocus}
-                    onAdd={onAdd}
-                    onPileSettings={handlePileSettings}
-                    onViewChange={setViewMode}
-                    onNavigatePlanning={() => navigation.navigate('PlanPanorama')}
-                    renderAction={renderAction}
-                    ac={ac}
-                />
 
-
-                {/* ── 关联想法 + 白板缩略图：只在「当下」视角显示 ── */}
-                {viewMode !== 'dasein' && (
-                <LinkedThoughtsSection
-                    linkedThoughts={linkedThoughts}
-                    pinnedPiles={pinnedPiles}
-                    selectedPileIdx={selectedPileIdx}
-                    setSelectedPileIdx={setSelectedPileIdx}
-                    showPilePicker={showPilePicker}
-                    setShowPilePicker={setShowPilePicker}
-                    allPiles={allPiles}
-                    navigation={navigation}
-                    onLoadLinkedThoughts={loadLinkedThoughts}
-                    onLoadPinnedPiles={loadPinnedPiles}
-                    onLoadAllPilesForPicker={loadAllPilesForPicker}
-                    onTogglePilePin={handleTogglePilePin}
-                    untimedTitles={untimedTitlesMemo}
-                />
-                )}
-
-                </View>
-                </View>
-                </View>
-                </View>
+                    {/* ── 关联想法 + 白板缩略图：只在「当下」视角显示 ── */}
+                    {!isDaseinView && (
+                    <>
+                        <LinkedThoughtsSection
+                            linkedThoughts={linkedThoughts}
+                            pinnedPiles={pinnedPiles}
+                            selectedPileIdx={selectedPileIdx}
+                            setSelectedPileIdx={setSelectedPileIdx}
+                            showPilePicker={showPilePicker}
+                            setShowPilePicker={setShowPilePicker}
+                            allPiles={allPiles}
+                            navigation={navigation}
+                            onLoadLinkedThoughts={loadLinkedThoughts}
+                            onLoadPinnedPiles={loadPinnedPiles}
+                            onLoadAllPilesForPicker={loadAllPilesForPicker}
+                            onTogglePilePin={handleTogglePilePin}
+                            untimedTitles={untimedTitlesMemo}
+                        />
+                    </>
+                    )}
                 </View>
 
 
@@ -935,24 +896,7 @@ const DaseinView = ({
                 onComplete={handleDurationComplete}
             />
 
-            {/* ====== 跨平台日记底部弹出卡片 ====== */}
-            <BottomSheet
-                visible={diarySheetVisible}
-                onClose={() => setDiarySheetVisible(false)}
-                onBeforeClose={() => diaryContentRef.current?.saveNow()}
-            >
-                <DiarySheetContent
-                    ref={diaryContentRef}
-                    todayDiary={todayDiary}
-                    selectedDate={selectedDate}
-                    dateHeader={dateHeader}
-                    onSaved={() => {
-                        loadSelectedDiary();
-                        onRefresh?.();
-                    }}
-                    onClose={() => setDiarySheetVisible(false)}
-                />
-            </BottomSheet>
+            {/* 日记已直接由 navigation.navigate('BioDetail') 从底部弹出，无需额外 overlay */}
 
         </View>
     );

@@ -126,7 +126,7 @@ const TreeNode = memo(({
 
                 {/* 置顶标记 */}
                 {node.is_pinned ? (
-                    <Ionicons name="pin" size={12} color="#FF3B30" style={{ marginLeft: 4 }} />
+                    <Ionicons name="pin" size={12} color="#3C3C43" style={{ marginLeft: 4 }} />
                 ) : null}
             </Bounceable>
 

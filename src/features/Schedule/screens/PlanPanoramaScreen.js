@@ -17,7 +17,7 @@
 
 import React, { useCallback, useMemo, useEffect, useState } from 'react';
 import {
-    View, ScrollView, StyleSheet, Text,
+    View, ScrollView, StyleSheet, Text, Alert,
     LayoutAnimation, UIManager, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +32,7 @@ import ActionDetailModal from '../components/ActionDetailModal';
 import {
     linkHabitToItem, getHabitLinkedItems,
     updatePlanDetails, updatePlanStartDate, syncMentionLinks,
+    insertPlan, getOrCreatePlanningBoard,
 } from '@shared/database';
 
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
@@ -46,7 +47,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
     const insets = useSafeAreaInsets();
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-    const scheduleData = useScheduleData(() => {});
+    const scheduleData = useScheduleData(() => { });
     const { plans, habitLogs, loadPlans, loadHabitLogs } = scheduleData;
 
     const isCheckedToday = useCallback(
@@ -82,6 +83,21 @@ const PlanPanoramaScreen = ({ navigation }) => {
         setViewMode(prev => prev === 'list' ? 'gantt' : 'list');
     }, []);
 
+    // ── 新增目标 ──
+    const handleAddGoal = useCallback(() => {
+        Alert.prompt('新增长期目标', '输入目标名称：', [
+            { text: '取消', style: 'cancel' },
+            {
+                text: '创建', onPress: async (name) => {
+                    if (name && name.trim()) {
+                        await insertPlan('goal', name.trim(), null, null, null);
+                        loadPlans();
+                    }
+                }
+            },
+        ], 'plain-text', '');
+    }, [loadPlans]);
+
     // ── 弹窗状态（在页面内展开） ──
     const [selectedPlan, setSelectedPlan] = useState(null);
     const [selectedProject, setSelectedProject] = useState(null);
@@ -100,6 +116,14 @@ const PlanPanoramaScreen = ({ navigation }) => {
             setIsHabitDetailVisible(true);
         }
     }, []);
+
+    // ── 打开统一规划白板 ──
+    const handleOpenPlanningBoard = useCallback(async () => {
+        const board = await getOrCreatePlanningBoard();
+        if (board?.id) {
+            navigation.navigate('Whiteboard', { board, boardType: 'panorama' });
+        }
+    }, [navigation]);
 
     // ── 计算目标状态 ──
     const getGoalStatus = useCallback((tab) => {
@@ -161,20 +185,36 @@ const PlanPanoramaScreen = ({ navigation }) => {
 
     return (
         <View style={[s.container, { paddingBottom: insets.bottom }]}>
-            {/* ── 标题行 + 视图切换 ── */}
-            <View style={[s.titleRow, { paddingTop: insets.top + 12 }]}>
+            {/* ── 标题行 + 视图切换 + 添加 ── */}
+            <View style={[s.titleRow, { paddingTop: 12 }]}>
                 <Text style={s.pageTitle}>长期目标</Text>
-                <Bounceable
-                    onPress={toggleViewMode}
-                    scaleTo={0.9}
-                    contentStyle={s.viewToggle}
-                >
-                    <Ionicons
-                        name={viewMode === 'list' ? 'bar-chart-outline' : 'list-outline'}
-                        size={20}
-                        color={ac.text1}
-                    />
-                </Bounceable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Bounceable
+                        onPress={handleOpenPlanningBoard}
+                        scaleTo={0.9}
+                        contentStyle={s.viewToggle}
+                    >
+                        <Ionicons name="map-outline" size={20} color={ac.text1} />
+                    </Bounceable>
+                    <Bounceable
+                        onPress={toggleViewMode}
+                        scaleTo={0.9}
+                        contentStyle={s.viewToggle}
+                    >
+                        <Ionicons
+                            name={viewMode === 'list' ? 'bar-chart-outline' : 'list-outline'}
+                            size={20}
+                            color={ac.text1}
+                        />
+                    </Bounceable>
+                    <Bounceable
+                        onPress={handleAddGoal}
+                        scaleTo={0.9}
+                        contentStyle={s.viewToggle}
+                    >
+                        <Ionicons name="add" size={22} color={ac.text1} />
+                    </Bounceable>
+                </View>
             </View>
 
             {viewMode === 'gantt' ? (
@@ -200,11 +240,11 @@ const PlanPanoramaScreen = ({ navigation }) => {
                                     <Bounceable
                                         onPress={() => onOpenPlanDetail(goal, 'goal')}
                                         scaleTo={0.98}
-                                        contentStyle={s.goalHeader}
+                                        contentStyle={s.goalTitleRow}
                                     >
-                                        <Text style={s.goalTitle}>{goal.title}</Text>
+                                        <Text style={s.goalTitle} numberOfLines={2}>{goal.title}</Text>
                                         <View style={[s.statusBadge, {
-                                            backgroundColor: status === '执行中' ? color + '25' : ac.divider,
+                                            backgroundColor: status === '执行中' ? color + '20' : 'rgba(60,60,67,0.06)',
                                         }]}>
                                             <Text style={[s.statusText, {
                                                 color: status === '执行中' ? color : ac.text2,
@@ -221,7 +261,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
                                                 <Bounceable
                                                     contentStyle={s.stageHeader}
                                                     onPress={() => toggleStage(stage.id)}
-                                                   
+
                                                 >
                                                     <Text style={s.stageTitle}>
                                                         阶段 {String(si + 1).padStart(2, '0')}: {stage.title}
@@ -423,7 +463,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
                         setIsHabitDetailVisible(true);
                     }, 100);
                 }}
-                onAddHabit={() => {}}
+                onAddHabit={() => { }}
             />
 
             <ActionDetailModal
@@ -520,7 +560,8 @@ const getStyles = (ac) => StyleSheet.create({
     },
 
     // ── 目标标题行 ──
-    goalHeader: {
+    goalTitleRow: {
+        flex: 1,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
