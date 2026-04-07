@@ -112,8 +112,8 @@ export const STATUS_MAP = {
     icon: 'checkmark-circle-outline',
     color: '#90A4AE',
     label: '归档',
-    bg: '#F5F5F5',
-    border: '#E0E0E0',
+    bg: '#F4F5F9',
+    border: '#E5E5EA',
   },
   diary: {
     icon: 'book-outline',

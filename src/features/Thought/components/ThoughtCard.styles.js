@@ -15,7 +15,7 @@ const styles = StyleSheet.create({
     pinNeedle: {
         position: 'absolute', bottom: 3, left: 11,
         width: 2, height: 10,
-        backgroundColor: '#90A4AE',
+        backgroundColor: '#8E8E93',
         borderBottomLeftRadius: 1, borderBottomRightRadius: 1,
     },
     pinShadow: {
@@ -32,39 +32,58 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2, shadowRadius: 1, elevation: 2,
     },
 
-    // Pile/Book/Board card — 三层弥散阴影
-    pileShadow3: {
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
-        borderRadius: 20, borderCurve: 'continuous',
+    // Pile/Book/Board card — 单层阴影（与 ItemCard 统一）
+    // 堆叠容器：相对定位，允许背景卡片介出边界
+    pileStackWrapper: {
+        position: 'relative',
+        overflow: 'visible',
     },
-    pileShadow2: {
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
-        borderRadius: 20, borderCurve: 'continuous',
+    // 背景纸卡：绝对定位，无阴影，有 Rim Light 边框，长相同主卡简单旋出
+    pileStackLayer: {
+        position: 'absolute',
+        backgroundColor: '#FFFFFF',
+        borderRadius: 20,
+        borderCurve: 'continuous',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderTopColor: 'rgba(255,255,255,0.7)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
     },
-    pileCardOuter: { marginBottom: 12, marginTop: 4, marginLeft: 4, marginRight: 4 },
+    pileCardOuter: {
+        marginTop: 4, marginLeft: 4, marginRight: 4,
+        // 仅控制布局，不承载阴影（阴影在 contentStyle 里，同 thoughtCard）
+    },
+    // Bounceable contentStyle：完全对齐 thoughtCard 的视觉规范
+    pileCardContent: {
+        borderRadius: 20,
+        borderCurve: 'continuous',
+        // 阴影在 contentStyle（无 overflow:hidden，不会被裁切）
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+        // Rim Light 边框
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderTopColor: 'rgba(255,255,255,0.7)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
+        // 注意：无 overflow: 'hidden' — 堆卡片没有图片，不需要裁切
+    },
     stackLayer: {
+        // 散页效果：仅负责视觉露角，无需自身投影
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: '#FAFAF8', borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(150,150,150,0.12)',
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06, shadowRadius: 3, elevation: 2,
+        backgroundColor: '#FFFFFF', borderRadius: 20,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(150,150,150,0.12)',
+        borderTopColor: 'rgba(255,255,255,0.7)',
+        borderBottomColor: 'rgba(0,0,0,0.04)',
+        borderCurve: 'continuous',
     },
-
 
     selectionOverlay: { position: 'absolute', top: 8, right: 8, zIndex: 10 },
     pileCardInner: {
+        // 仅保留为兼容性备用（已不使用）
         borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(150,150,150,0.12)',
-        borderBottomColor: 'rgba(0,0,0,0.04)',
-        borderCurve: 'continuous',
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06, shadowRadius: 3, elevation: 4,
-        overflow: 'hidden',
     },
-    pileImage: { width: '100%', height: 100, backgroundColor: '#F5F3F0' },
+    pileImage: { width: '100%', height: 100, backgroundColor: '#F4F5F9' },
     cardPad16: { padding: 14 },
     pileTitleWrap: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
     pileFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
@@ -74,45 +93,46 @@ const styles = StyleSheet.create({
     },
     pileCountBadge: { paddingHorizontal: 8, paddingVertical: 2, backgroundColor: 'rgba(0,0,0,0.04)', borderRadius: 8 },
 
-    // Thought card — 三层弥散阴影
-    thoughtShadow3: {
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
-        borderRadius: 20, borderCurve: 'continuous',
-        marginBottom: 12,
-    },
-    thoughtShadow2: {
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
-        borderRadius: 20, borderCurve: 'continuous',
-    },
+    // Thought card — 单层阴影（与 ItemCard 统一）
     thoughtCard: {
         borderRadius: 20,
         borderCurve: 'continuous',
-        shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
+        marginBottom: 12,
+        // L1 单层阴影
+        shadowColor: '#000000', shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+        // Rim Light：顶亮底暗
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: 'rgba(150,150,150,0.12)',
+        borderTopColor: 'rgba(255,255,255,0.7)',
         borderBottomColor: 'rgba(0,0,0,0.04)',
     },
     thoughtImage: {
         width: '100%', height: 120,
         borderTopLeftRadius: 20, borderTopRightRadius: 20,
-        backgroundColor: '#F5F3F0',
+        backgroundColor: '#F4F5F9',
     },
-    colorStrip: {
-        height: 3, borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    // Tag chip — 中性灰色标签（替代灵魂色）
+    tagChip: {
+        alignSelf: 'flex-start',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 10,
+        backgroundColor: 'rgba(60,60,67,0.07)',
+        marginBottom: 7,
     },
-    colorLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-    colorLabelDot: { width: 8, height: 8, borderRadius: 4, marginRight: 5 },
-    colorLabelText: { fontSize: 10, fontWeight: '500', letterSpacing: 0.3 },
+    tagChipText: {
+        fontSize: 10,
+        fontWeight: '500',
+        color: '#8E8E93',
+        letterSpacing: 0.3,
+    },
     titleRow: {
         flexDirection: 'row', alignItems: 'flex-start',
         marginBottom: 6,
     },
     thoughtTitle: {
-        flex: 1, fontSize: 16, fontFamily: 'NotoSerifSC_700Bold',
-        lineHeight: 23, letterSpacing: 0.1,
+        flex: 1, fontSize: 15,         lineHeight: 21, letterSpacing: 0.1,
     },
     thoughtContent: { fontSize: 13, lineHeight: 20, marginBottom: 10, opacity: 0.65 },
     metaRow: { flexDirection: 'row', alignItems: 'center', opacity: 0.5 },

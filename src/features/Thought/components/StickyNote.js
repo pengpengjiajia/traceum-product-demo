@@ -121,7 +121,7 @@ const StickyNote = ({
 const styles = StyleSheet.create({
     note: {
         position: 'absolute', width: NOTE_W, minHeight: NOTE_H,
-        borderRadius: 12, padding: 14,
+        borderRadius: 20, padding: 14,
         shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.04, shadowRadius: 8,
     },
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.12, shadowRadius: 16,
         shadowOffset: { width: 0, height: 8 },
     },
-    noteText: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
+    noteText: { fontSize: 15, lineHeight: 22, fontWeight: '500' },
 });
 
 export default StickyNote;

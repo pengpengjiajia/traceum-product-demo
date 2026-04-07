@@ -72,13 +72,13 @@ const EntityWhiteboardCard = ({
             >
                 {/* ── 第3层：氛围光 ── */}
                 <View style={[styles.shadowLayer3, {
-                    shadowColor: selected ? '#F59E0B' : (ac.shadow || '#000'),
+                    shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
                     shadowOpacity: elevated ? 0.06 : (selected ? 0.08 : 0.02),
                     shadowRadius: elevated ? 30 : (selected ? 16 : 10),
                 }]} />
                 {/* ── 第2层：弥散光 ── */}
                 <View style={[styles.shadowLayer2, {
-                    shadowColor: selected ? '#F59E0B' : (ac.shadow || '#000'),
+                    shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
                     shadowOpacity: elevated ? 0.08 : (selected ? 0.06 : 0.03),
                     shadowRadius: elevated ? 12 : (selected ? 6 : 4),
                 }]} />
@@ -86,9 +86,9 @@ const EntityWhiteboardCard = ({
                 <View style={[
                     styles.card,
                     { backgroundColor: ac.cardBg, borderColor: ac.cardBorder },
-                    selected && { borderColor: 'rgba(245, 158, 11, 0.6)', borderWidth: 1.5 },
+                    selected && { borderColor: 'rgba(0, 122, 255, 0.6)', borderWidth: 1.5 },
                     {
-                        shadowColor: selected ? '#F59E0B' : (ac.shadow || '#000'),
+                        shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
                         shadowOpacity: elevated ? 0.12 : (selected ? 0.08 : 0.05),
                         shadowRadius: elevated ? 6 : 2,
                     },
@@ -139,6 +139,7 @@ const EntityWhiteboardCard = ({
                     onPortDragMove={onPortDragMove}
                     onPortDragEnd={onPortDragEnd}
                     setScrollEnabled={setScrollEnabled}
+                    zoomScaleRef={zoomScaleRef}
                 />
             ))}
         </>
@@ -147,19 +148,19 @@ const EntityWhiteboardCard = ({
 
 const getStatusColor = (status) => {
     switch (status) {
-        case '正在使用': return { backgroundColor: 'rgba(52, 199, 89, 0.1)' };
+        case '正在使用': return { backgroundColor: 'rgba(28, 28, 30, 0.06)' };
         case '已告别': return { backgroundColor: 'rgba(142, 142, 147, 0.1)' };
-        case '冷却期': return { backgroundColor: 'rgba(255, 149, 0, 0.1)' };
-        default: return { backgroundColor: 'rgba(99, 102, 241, 0.08)' };
+        case '冷却期': return { backgroundColor: 'rgba(142, 142, 147, 0.08)' };
+        default: return { backgroundColor: 'rgba(0, 122, 255, 0.08)' };
     }
 };
 
 const getStatusTextColor = (status) => {
     switch (status) {
-        case '正在使用': return { color: '#34C759' };
+        case '正在使用': return { color: '#1C1C1E' };
         case '已告别': return { color: '#8E8E93' };
-        case '冷却期': return { color: '#FF9500' };
-        default: return { color: '#6366F1' };
+        case '冷却期': return { color: '#8E8E93' };
+        default: return { color: '#007AFF' };
     }
 };
 
@@ -184,21 +185,21 @@ const styles = StyleSheet.create({
     // 第3层：氛围光（绝对定位，铺满外壳）
     shadowLayer3: {
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         backgroundColor: '#fff',
         shadowOffset: { width: 0, height: 0 },
     },
     // 第2层：弥散光
     shadowLayer2: {
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         backgroundColor: '#fff',
         shadowOffset: { width: 0, height: 0 },
     },
     // 第1层：本影 + 内容容器
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         shadowOffset: { width: 0, height: 0 },
         elevation: 4,
         borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     placeholderText: { fontSize: 28 },
     info: { padding: 10 },
-    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 13, lineHeight: 18, marginBottom: 3 },
+    title: { fontSize: 13, lineHeight: 18, marginBottom: 3 },
     subtitle: { fontSize: 10, marginBottom: 4 },
     statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 2 },
     statusText: { fontSize: 9, fontWeight: '600' },

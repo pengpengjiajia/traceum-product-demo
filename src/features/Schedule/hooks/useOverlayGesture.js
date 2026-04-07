@@ -274,6 +274,8 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
 
         if (graphOpen || graphAnimating.current || settingsOpen || settingsAnimating.current) return;
         if (pullDownActive.current) return;
+        // ★ 子组件正在拖拽（如时间指针）时，忽略 scroll 事件，防止误触设置页
+        if (scrollLockedByChildRef.current) return;
 
         // ★ 同步 scrollLocked 状态（子组件通过 onScrollLock 设置 scrollEnabled=false）
         // 此处不能直接读 scrollEnabled state（闭包问题），通过 scroll 事件间接判断
@@ -325,6 +327,8 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
 
     // ── 松手决策（仅 iOS bounce + 设置上滑）──
     const handleScrollEndDrag = useCallback((e) => {
+        // ★ 子组件正在拖拽时，不做松手决策
+        if (scrollLockedByChildRef.current) return;
         const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
         const offsetY = contentOffset.y;
 

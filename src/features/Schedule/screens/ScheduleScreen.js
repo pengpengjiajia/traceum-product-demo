@@ -6,7 +6,6 @@ import {
   StatusBar,
   Alert,
   Dimensions,
-  Animated,
   InteractionManager,
 } from "react-native";
 import { Image } from 'expo-image';
@@ -30,7 +29,6 @@ import {
   updatePlanSchedule,
 } from "@shared/database";
 import ActionDetailModal from "../components/ActionDetailModal";
-import ActionCalendarOverlay from "../components/ActionCalendarOverlay";
 import ScheduleModals from "../components/ScheduleModals";
 
 import { useTheme } from "@shared/context/ThemeContext";
@@ -53,38 +51,12 @@ export default function ScheduleScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
 
   const [mainView, setMainView] = useState("dasein"); // kept for compatibility
-  const [actionSubView, setActionSubView] = useState("calendar"); // 'calendar' | 'week' | 'month'
   const [searchVisible, setSearchVisible] = useState(false);
-  const [showActionOverlay, setShowActionOverlay] = useState(false);
-  const overlayAnim = useRef(new Animated.Value(0)).current;
   const pagerRef = useRef(null);
   const pendingTimersRef = useRef([]);  // P0: 收集所有 setTimeout id，unmount 时统一清理
   useEffect(() => () => pendingTimersRef.current.forEach(clearTimeout), []);
   const [diaries, setDiaries] = useState([]);
   const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
-
-  // Action overlay animation
-  const openActionOverlay = useCallback(() => {
-    overlayAnim.setValue(0);
-    setShowActionOverlay(true);
-    Animated.spring(overlayAnim, {
-      toValue: 1,
-      useNativeDriver: true,
-      damping: 16,
-      stiffness: 120,
-      mass: 0.8,
-    }).start();
-  }, []);
-
-  const closeActionOverlay = useCallback(() => {
-    Animated.spring(overlayAnim, {
-      toValue: 0,
-      useNativeDriver: true,
-      damping: 22,
-      stiffness: 100,
-      mass: 0.8,
-    }).start(() => setShowActionOverlay(false));
-  }, []);
 
   // The effective view mode passed to ScheduleView (always dasein now)
   const effectiveViewMode = 'dasein';
@@ -315,9 +287,7 @@ export default function ScheduleScreen({ navigation, route }) {
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码）
   const { handleCreateHabitSubmit } = usePlanActions({
-    goalMilestones: {},
     loadPlans,
-    loadGoalMilestones: () => { },
     upgradeSourceHabit,
     setUpgradeSourceHabit,
   });
@@ -470,7 +440,7 @@ export default function ScheduleScreen({ navigation, route }) {
 
 
   return (
-    <View style={{ flex: 1, backgroundColor: ac.isDark ? '#1C1C1E' : (scheduleWallpaperUri ? '#F2F2F7' : wallpaper.colors[0]) }}>
+    <View style={{ flex: 1, backgroundColor: ac.isDark ? '#1C1C1E' : (scheduleWallpaperUri ? '#F4F5F9' : wallpaper.colors[0]) }}>
       {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
       {scheduleWallpaperUri ? (
         <>
@@ -488,7 +458,7 @@ export default function ScheduleScreen({ navigation, route }) {
       ) : (
         <>
           <LinearGradient
-            colors={ac.isDark ? ['#1C1C1E', '#2C2C2E', '#1C1C1E'] : wallpaper.colors}
+            colors={ac.isDark ? ['#1C1C1E', '#1C1C1E', '#1C1C1E'] : wallpaper.colors}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -503,63 +473,27 @@ export default function ScheduleScreen({ navigation, route }) {
       <StatusBar barStyle={ac.bar} />
 
       {/* Background scale-down effect (iOS style) */}
-      <Animated.View style={{
-        flex: 1,
-        paddingTop: insets.top,
-        transform: showActionOverlay ? [{
-          scale: overlayAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [1, 0.92],
-          }),
-        }] : [],
-        borderRadius: showActionOverlay ? overlayAnim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, 20],
-        }) : 0,
-        overflow: 'hidden',
-      }}>
+      <View style={{ flex: 1, paddingTop: insets.top }}>
         <ScheduleView
           viewMode={effectiveViewMode}
-          actionSubView={actionSubView}
-          onChangeSubView={setActionSubView}
           scheduleData={scheduleData}
           onOpenCreateHabit={handleOpenHabitCreator}
           onOpenPlanDetail={handleOpenPlanDetail}
           onCreateAction={handleCreateAction}
           onEventTimeUpdate={handleEventTimeUpdate}
-          onSwitchToAction={openActionOverlay}
           navigation={navigation}
           COLORS={COLORS}
           isDarkBg={ac.isDark}
           graphData={graphData}
           onSearch={() => setSearchVisible(true)}
-          onAdd={() => {
-            // 直接新增行动，默认当前整点
-            const now = new Date();
-            const hour = now.getHours().toString().padStart(2, '0');
-            const startTime = `${hour}:00`;
+          onAdd={(opts) => {
+            // 支持从指针胶囊传入时间（记录行动/安排行动），否则默认当前整点
+            const startTime = opts?.startTime || `${new Date().getHours().toString().padStart(2, '0')}:00`;
             handleCreateAction(startTime);
           }}
         />
-      </Animated.View>
+      </View>
 
-      {/* ====== Action Calendar Overlay ====== */}
-      {showActionOverlay && (
-        <ActionCalendarOverlay
-          overlayAnim={overlayAnim}
-          insets={insets}
-          actionSubView={actionSubView}
-          onChangeSubView={setActionSubView}
-          scheduleData={scheduleData}
-          onOpenCreateHabit={handleOpenHabitCreator}
-          onOpenPlanDetail={handleOpenPlanDetail}
-          onCreateAction={handleCreateAction}
-          onEventTimeUpdate={handleEventTimeUpdate}
-          onClose={closeActionOverlay}
-          navigation={navigation}
-          COLORS={COLORS}
-        />
-      )}
 
       <ScheduleModals
         isHabitDetailVisible={isHabitDetailVisible}

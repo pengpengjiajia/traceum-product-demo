@@ -148,20 +148,69 @@ plans 表（单表多态）:
 
 > ⚠️ **核心架构哲学：列表是真相源，白板是投影层**
 >
-> - **列表（Plans/Stages 表）= Source of Truth**：所有目标/阶段/项目/行动的增删改查，必须在列表层完成。数据真实性由列表保证。
-> - **白板（board_x/board_y/links）= Visualization Layer**：白板是对列表数据的空间化投影，每次进入白板会自动同步（ensureGoalBoardLayout / ensureGoalProjectLinks）。
-> - **白板操作不影响列表数据**：在白板内删除一张卡片，只是从白板移除（`board_x=NULL`），Plans 表的项目记录不受影响，随时可通过「导入」重新添加到白板。
-> - **新增即自动投影**：在列表新增 Project 后，下次进入 goal board 会自动出现该卡片（坐标分配）并自动连接归属线（Goal→Project 细灰连线），无需手动操作。
+> - **列表（Plans/Stages 表）= Source of Truth**：所有目标/阶段/项目/行动的增删改查，必须在列表层完成。
+> - **白板（board_x/board_y/links）= Visualization Layer**：白板是对列表数据的空间化投影。
+> - **白板操作不影响列表数据**：在白板内删除卡片只清空 `board_x=NULL`，Plans 表记录不受影响。
+> - **新增即自动投影**：在列表新增 Project 后，下次进入 goal board 自动出现并连线。
 
-- **[全览列表 (List View)]**：以缩进结构展示 `所有目标 → 阶段 → 项目 → 行动`。是目标系统的信息骨架，用于快速查阅和管理层级。
-- **[全景白板 (Unified Board)]**：`PlanPanoramaScreen` 顶部唯一按钮进入的统一画布。核心视觉与结构定义：
-  - **`Goal` (卡片节点)**：目标反转为**悬浮的节点卡片**（非框），具象化为大字体+带灵魂色底色的实体卡片，作为关系网络的锚点，支持跨目标连线。
-  - **`Stage` (分组框容器)**：当前活跃阶段呈现为 `BoardGroupFrame`（分组框），位于其所属 Goal 卡片的视觉下方。
-  - **`Project` (子卡片)**：作为 `PlanWhiteboardCard` 直接放置在 Stage 分组框内部，左侧保留 2px 灵魂色边线标示归属。
-  - **`Action` (内嵌列表)**：行动**绝对不**作为独立白板节点。以「细灵魂色竖线 + 行动标题文字」形式列在 Project 卡片内部，**全部展示，无截断，无状态标志（只有文字）**，只读不可拖拽。视觉参照：仓库 ItemCard 的子项展示样式。
-  - **唯一核心价值**：用连线展示跨目标的依赖、促进、资源竞争关系——这是列表视图永远做不到的事。
-  - **Goal→Project 自动归属连线**：每次进入 goal board，系统自动 upsert `link_origin='auto_goal_project'` 的连线，从 Goal 卡片指向其下所有 Project 卡片。视觉：`strokeWidth=1.5, rgba(180,180,190,0.45)`（柔灰细线，背景结构线）。用户手动连线保持 `strokeWidth=2, soulColor`（重点突出）。编辑模式下自动连线不可点击/删除。
-- **[单目标深度白板 (Deep Board)]**：从目标详情的 `[✨ 思考与规划]` 钻取进入。定位为该目标的自由思考草稿本，无结构数据约束。
+#### ① 列表视图（List View）— 当前架构（2026-04-05 重构）
+
+```
+[PlanPanoramaScreen — 列表视角]
+
+  ┌─ GoalCard ─────────────────────────────────────┐
+  │ ║ (灵魂色竖条)  目标标题          [状态徽章]  │
+  │                                                │
+  │  ┌─ StageFrame ─────────────────────────────┐  │
+  │  │ 阶段名（小型灰色标签，全大写）          │  │
+  │  │                                          │  │
+  │  │  ┌─ ProjectCard ─────────────────────┐  │  │
+  │  │  │ 项目标题                  进度% │  │  │
+  │  │  │ ─────────────────────────────────│  │  │
+  │  │  │ · 行动1（只读，截断省略号）       │  │  │
+  │  │  │ · 行动2                          │  │  │
+  │  │  └──────────────────────────────────┘  │  │
+  │  │                                          │  │
+  │  │  ┌─ ProjectCard ─────────────────────┐  │  │
+  │  │  │ ...                              │  │  │
+  │  │  └──────────────────────────────────┘  │  │
+  │  └──────────────────────────────────────────┘  │
+  └──────────────────────────────────────────────────┘
+```
+
+**关键设计决策**（D1–2026-04-05）：
+- **Stage = 时间框容器**：描边圆角框（`borderWidth:1, borderColor: soulColor+'35'`），不可折叠，不可点击，只起视觉分组作用。
+- **Project = 内嵌行动卡片**：背景卡片，右侧显示进度百分比；下方用分隔线 + 行动 dot 列表内嵌所有行动。
+- **Action = 只读内嵌**：细圆点 + 文字，`numberOfLines={1}`，点击项目卡片（不是行动本身）进入项目详情。
+- **不允许出现的前缀**：禁止 `项目:`、`阶段01:`、`行动:` 等文字前缀（之前的废弃做法），直接显示标题。
+
+#### ② 甘特视图（Gantt View）— 当前架构（2026-04-05 重构）
+
+层级：**Goal → Project → Action**（Stage 不作为甘特行）
+
+```
+[左侧标签列 LABEL_W=140]    [右侧横向滚动时间轴 DAY_W=5px]
+
+● 整合所学知识              ████████████████████ (Goal 条)
+  完成个人记录软件           ████████████ (Project 条)
+  · 开发功能 V1              ████ (Action 条)
+  · 优化性能                 ████
+● 拥有健康的身体             ████████████████████
+  2026 健身计划              ████████
+  · 哑铃塑型                 ████
+  · 外环跑步                 ████
+                             ↑ 今日红线
+```
+
+**关键设计决策**（D2–2026-04-05）：
+- **Stage 不成行**：阶段信息仅体现在左列标签的缩进结构，不在甘特区域渲染。
+- **无日期 item 渲染 45 天色带**：从今日起向右延伸 45 × 5px = 225px，`opacity * 0.55`（弱于有日期 item），边缘淡出。取代之前不可见的 6px 小圆点。
+- **有日期 item**：精确日期条，`opacity = 0.80/0.65/0.45`（goal/project/action）。
+- **时间窗口固定**：始终以今日为中心，前 3 个月 + 后 6 个月，`onLayout` 自动滚动到今日位置。
+- **行高差异化**：goal:42 / project:36 / action:28，视觉层次清晰。
+
+- **[全景白板 (Unified Board)]**：`PlanPanoramaScreen` 顶部 🗺️ 按钮进入的统一画布（当前功能待完善，UI 入口保留）。
+- **[单目标深度白板 (Deep Board)]**：从目标详情的 `[✨ 思考与规划]` 钻取进入，自由思考草稿本。
 
 > **职责说明**：全景白板解决「跨目标战略关联」，TidalFlow 解决「今日执行」，单目标白板解决「目标内发散思考」。三者职责不重叠。
 
@@ -172,7 +221,8 @@ plans 表（单表多态）:
 | `Schedule/components/VisionDetailModal.js` | 目标详情（~614 行） |
 | `Schedule/components/PlanDetailModal.js` | 项目列表详情（~529 行） |
 | `Schedule/components/ProjectDetailModal.js` | 独立项目详情（~704 行）— 进度条/行动列表/根想法 |
-| `Schedule/screens/PlanPanoramaScreen.js` | 规划全景 |
+| `Schedule/components/GanttChart.js` | 甘特图 — 左列固定标签（Goal/Project/Action 三层，Stage 不成行） + 右列横向时间轴；无日期 item 渲染45天色带，有日期显示精确条；被 PlanPanoramaScreen 调用 |
+| `Schedule/screens/PlanPanoramaScreen.js` | 规划全景 — 列表/甘特双视角；列表视角：Stage 描边框容器 + Project 内嵌行动卡片 |
 | `Schedule/components/ScheduleView.js` | 规划 tab 主视图 |
 | `shared/hooks/usePlanActions.js` | 创建/更新/删除 plan 的共享逻辑 |
 | `shared/components/shared/ContextPicker.js` | 上下文选择器 |
@@ -183,13 +233,16 @@ plans 表（单表多态）:
 |------|------|------|------|
 | 🔴 P0 | **灵魂色传递** | 目标色向下继承（阶段/项目/行动），不各自独立着色 | ← 子级丢失父级颜色 |
 | 🟡 P1 | **一卡到底** | 所有章节在同一张白卡中，`borderRadius: 16` | ← 设计规范 |
-| 🟡 P1 | **全景去重** | `stage.actions` 和 `getActiveActions(proj.id)` 不重复渲染（用 Set 去重） | ← 行动重复显示 |
+| 🟡 P1 | **全景去重** | `getActiveActions(proj.id)` 不重复渲染（stage.actions 废弃，全走 proj 查询） | ← 行动重复显示 |
 | 🟡 P1 | **根想法追溯** | 项目可追溯 `root_thought_id` → 点击跳转 BioDetail | ← 种植溯源 |
-| 🟢 P2 | **目标白板唯一入口** | 全景白板入口仅在 `PlanPanoramaScreen` 顶部；`VisionDetailModal` 不再有白板入口，改为想法模板 | ← 2026-04-03 决策 |
-| 🔴 P0 | **Action 不独立上白板** | 全景白板中 Action 绝对不作为独立卡片节点，只内嵌在 Project 卡片内为只读列表 | ← Action 是执行层，属于 TidalFlow 而非白板 |
-| 🔴 P0 | **列表是真相源，白板是投影** | Plans/Stages 表是唯一真相。白板操作（删除卡片）不影响列表数据；新增 Project 后下次进入白板自动投影 | ← 2026-03-29 架构决策 |
-| 🔴 P0 | **Goal→Project 自动归属连线** | 每次进入 goal board 必须 upsert `link_origin='auto_goal_project'` 连线（幂等）；连线可见（细灰线），编辑模式不可点击删除 | ← 2026-03-29 设计决策 |
+| 🟢 P2 | **目标白板唯一入口** | 全景白板入口仅在 `PlanPanoramaScreen` 顶部 🗺️ 按钮；`VisionDetailModal` 不再有白板入口 | ← 2026-04-03 决策 |
+| 🔴 P0 | **Action 不独立上白板** | 全景白板中 Action 绝对不作为独立卡片节点，只内嵌在 Project 卡片内为只读列表 | ← Action 是执行层 |
+| 🔴 P0 | **列表是真相源，白板是投影** | Plans/Stages 表是唯一真相。白板操作（删除卡片）不影响列表数据 | ← 2026-03-29 架构决策 |
+| 🔴 P0 | **Goal→Project 自动归属连线** | 每次进入 goal board 必须 upsert `link_origin='auto_goal_project'` 连线（幂等）；细灰线，编辑模式不可点击删除 | ← 2026-03-29 设计决策 |
 | 🟡 P1 | **自动连线 vs 手动连线视觉区分** | auto 线：`strokeWidth=1.5, rgba(180,180,190,0.45)`；手动线：`strokeWidth=2, soulColor` | ← 避免背景线抢主戏 |
+| 🔴 P0 | **全景 Stage 禁止成行** | 列表视图：Stage = 描边框容器（装项目），不可折叠，不可点击；甘特视图：Stage 完全不渲染为行 | ← 2026-04-05 重构决策 |
+| 🔴 P0 | **Action 内嵌 Project 卡片** | 列表视图中 Action 只作为 ProjectCard 内部的只读 dot+文字列表，禁止作为独立行渲染 | ← 2026-04-05 重构决策 |
+| 🟡 P1 | **甘特无日期 item = 45 天色带** | 无 start/end date 的 item 从今日起渲染 45 天宽的半透明色带，禁止用不可见的 6px 小圆点 | ← 2026-04-05，圆点不可见 |
 
 ## 交叉引用
 

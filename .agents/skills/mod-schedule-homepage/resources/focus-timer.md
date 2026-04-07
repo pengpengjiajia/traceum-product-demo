@@ -1,0 +1,31 @@
+# 专注计时器 (FocusTimer)
+
+> **定位**：全屏沉浸式专注工具 — 正计时/倒计时/番茄钟/补录，关联行动自动打卡。
+> **文件**：`Schedule/components/FocusTimer.js` + `FocusWheelPicker.js` + `RetroactiveForm.js`
+
+## 四种计时模式
+
+| 模式 | 设置阶段 | 计时阶段 |
+|------|---------|---------|
+| stopwatch（正计时） | 显示 ∞ 图标 | 已过时间，手动结束 |
+| countdown（倒计时） | WheelPicker 选分钟 | 剩余时间，归零自动结束 |
+| pomodoro（番茄钟） | 预设卡片（25+5×4 等） | work/rest 自动切换 |
+| retroactive（补录） | 填写 start/end 时间 | 无计时，直接保存 |
+
+## 保存逻辑
+
+```
+saveFocusSession(actionId, durationSec, targetSec, mode, note, date?)
+→ 写入 focus_sessions 表
+→ onCheckIn(actionId, today, minutes, 'min') 自动打卡
+→ onComplete() 通知父组件刷新
+```
+
+## 铁律
+
+| 级 | 铁律 | 约束 | 来源 |
+|----|------|------|------|
+| 🔴 | **最小 60 秒** | 不足 1 分钟不记录 focus_session | ← 防 0 秒垃圾数据 |
+| 🟡 | **灵魂色** | 主题色从 `getSoulAttribute(action.color_type).color` 获取 | ← 禁硬编码颜色 |
+| 🟡 | **番茄钟累计** | 只累计 work 阶段秒数，rest 不计入 `totalWorkSecondsRef` | ← 统计偏差 |
+| 🟡 | **补录日期** | 允许选择过去日期，直接计算时长差值 | ← 补录需求 |

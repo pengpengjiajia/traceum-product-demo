@@ -67,7 +67,7 @@ const WhiteboardCard = ({
 
     // 双状态阴影（P0 规范）
     const shadowStyle = selected
-        ? { shadowColor: '#6366F1', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.45, shadowRadius: 18 }
+        ? { shadowColor: '#007AFF', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.45, shadowRadius: 18 }
         : elevated
             ? { shadowColor: '#1C1C1E', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20 }
             : { shadowColor: '#1C1C1E', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.09, shadowRadius: 8 };
@@ -80,7 +80,7 @@ const WhiteboardCard = ({
                 style={[
                     styles.cardOuter,
                     shadowStyle,
-                    highlighted && { borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(99,102,241,0.3)' },
+                    highlighted && { borderRadius: 20, borderWidth: 1.5, borderColor: 'rgba(99,102,241,0.3)' },
                     { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
                 ]}
             >
@@ -132,6 +132,7 @@ const WhiteboardCard = ({
                     onPortDragMove={onPortDragMove}
                     onPortDragEnd={onPortDragEnd}
                     setScrollEnabled={setScrollEnabled}
+                    zoomScaleRef={zoomScaleRef}
                 />
             ))}
         </>
@@ -142,12 +143,12 @@ const styles = StyleSheet.create({
     // 外层：overflow:visible，shadow 载体
     cardOuter: {
         position: 'absolute', width: CARD_W, minHeight: CARD_H_MIN,
-        borderRadius: 16,
+        borderRadius: 20,
         elevation: 4,
     },
     // 内层：overflow:hidden，裁切 BlurView
     cardInner: {
-        borderRadius: 16,
+        borderRadius: 20,
         overflow: 'hidden',
         minHeight: CARD_H_MIN,
         borderWidth: StyleSheet.hairlineWidth,
@@ -155,8 +156,8 @@ const styles = StyleSheet.create({
     },
     bar: { height: 4, width: '100%' },
     body: { padding: 14 },
-    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 15, lineHeight: 22, marginBottom: 4 },
-    preview: { fontSize: 12, lineHeight: 17, marginBottom: 6 },
+    title: { fontSize: 15, lineHeight: 22, marginBottom: 4 },
+    preview: { fontSize: 13, lineHeight: 17, marginBottom: 6 },
     date: { fontSize: 10, marginTop: 4 },
 });
 

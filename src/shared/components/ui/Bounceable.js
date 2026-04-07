@@ -68,9 +68,8 @@ const Bounceable = React.memo(React.forwardRef(({
             onPressOut={animatePressOut}
             disabled={disabled}
             hitSlop={hitSlop}
-            style={style}
         >
-            <Animated.View style={[contentStyle, { transform: [{ scale }] }]}>
+            <Animated.View style={[style, contentStyle, { transform: [{ scale }] }]}>
                 {children}
             </Animated.View>
         </Pressable>

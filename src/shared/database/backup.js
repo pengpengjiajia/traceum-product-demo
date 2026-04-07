@@ -1,4 +1,4 @@
-import { db } from "./core";
+import { db, initDatabase } from "./core";
 import * as FileSystem from "expo-file-system/legacy";
 
 // 导入时需要的列检查辅助函数（与 core.js initDatabase 内部逻辑一致）
@@ -39,7 +39,6 @@ export const exportDataAsJSON = async () => {
     const tagWeights = await db.getAllAsync("SELECT * FROM tag_weights");
     const boardGroups = await db.getAllAsync("SELECT * FROM board_groups");
     const boardNotes = await db.getAllAsync("SELECT * FROM board_notes");
-    const goalMilestones = await db.getAllAsync("SELECT * FROM goal_milestones");
 
     // Export Images (Base64) - Only small ones or critical ones?
     // Actually, for a full backup, we should try to export images.
@@ -167,7 +166,6 @@ export const exportDataAsJSON = async () => {
         tagWeights,
         boardGroups,
         boardNotes,
-        goalMilestones,
         imagesBase64,
       },
     };
@@ -181,6 +179,9 @@ export const exportDataAsJSON = async () => {
 
 export const importDataFromJSON = async (jsonString) => {
   try {
+    // 确保所有表存在（新安装 / Dev Build 首次运行时表可能尚未创建）
+    await initDatabase();
+
     const parsed = JSON.parse(jsonString);
     if (!parsed || !parsed.data) throw new Error("Invalid backup file");
 
@@ -208,7 +209,6 @@ export const importDataFromJSON = async (jsonString) => {
       tagWeights = [],
       boardGroups = [],
       boardNotes = [],
-      goalMilestones = [],
       imagesBase64 = {},
     } = parsed.data;
 
@@ -314,7 +314,6 @@ export const importDataFromJSON = async (jsonString) => {
         "tag_weights",
         "board_groups",
         "board_notes",
-        "goal_milestones",
       ];
 
       for (const table of tables) {
@@ -327,16 +326,29 @@ export const importDataFromJSON = async (jsonString) => {
       await addColumnIfNotExists("plans", "date", "TEXT");
       await addColumnIfNotExists("plans", "images", "TEXT");
 
-      // 4. Insert new data
+      // 4. Insert new data（只插入表中实际存在的列，兼容新旧 schema）
+      const tableColumnsCache = {};
+      const getTableColumns = async (table) => {
+        if (tableColumnsCache[table]) return tableColumnsCache[table];
+        const info = await db.getAllAsync(`PRAGMA table_info(${table})`);
+        const cols = new Set(info.map((r) => r.name));
+        tableColumnsCache[table] = cols;
+        return cols;
+      };
+
       const insertBatch = async (table, rows) => {
         if (!rows || rows.length === 0) return;
-        // Dynamically build insert statement based on keys of the first row
-        const columns = Object.keys(rows[0]);
+        const tableCols = await getTableColumns(table);
+        // 只保留表中存在的列，丢弃备份里多余的列
+        const allKeys = Object.keys(rows[0]);
+        const columns = allKeys.filter((k) => tableCols.has(k));
+        if (columns.length === 0) return;
         const placeholders = `(${columns.map(() => "?").join(", ")})`;
-        const sql = `INSERT INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
+        const sql = `INSERT OR REPLACE INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
 
         for (const row of rows) {
-          await db.runAsync(sql, ...Object.values(row));
+          const values = columns.map((c) => row[c] ?? null);
+          await db.runAsync(sql, ...values);
         }
       };
 
@@ -363,7 +375,6 @@ export const importDataFromJSON = async (jsonString) => {
       await insertBatch("tag_weights", tagWeights);
       await insertBatch("board_groups", boardGroups);
       await insertBatch("board_notes", boardNotes);
-      await insertBatch("goal_milestones", goalMilestones);
     });
 
     return true;

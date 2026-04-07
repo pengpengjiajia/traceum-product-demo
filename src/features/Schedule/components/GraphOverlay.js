@@ -171,12 +171,11 @@ const GraphOverlay = ({
 
             {/* 浮动关闭按钮 */}
             {visible && (
-                <Bounceable
-                    onPress={handleClose}
-                    style={[s.closeBtn, { top: insets.top + 36, right: 16 }]}
-                >
-                    <Ionicons name="chevron-up" size={18} color="#6B7280" />
-                </Bounceable>
+                <View style={[s.closeBtnWrap, { top: insets.top + 36, right: 16 }]} pointerEvents="box-none">
+                    <Bounceable onPress={handleClose} style={s.closeBtn}>
+                        <Ionicons name="chevron-up" size={18} color="#6B7280" />
+                    </Bounceable>
+                </View>
             )}
         </Animated.View>
     );
@@ -187,11 +186,13 @@ const s = StyleSheet.create({
         position: 'absolute',
         zIndex: 100,
     },
-    closeBtn: {
+    closeBtnWrap: {
         position: 'absolute',
+    },
+    closeBtn: {
         width: 32,
         height: 32,
-        borderRadius: 16,
+        borderRadius: 20,
         backgroundColor: 'rgba(237, 237, 239, 0.85)',
         alignItems: 'center',
         justifyContent: 'center',

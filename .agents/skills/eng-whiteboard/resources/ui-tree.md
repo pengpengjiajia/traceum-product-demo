@@ -1,0 +1,118 @@
+# 白板组件树与坐标规范
+
+## WhiteboardScreen 组件树
+
+```
+常量:
+  MIN_SCALE = 0.3    MAX_SCALE = 3.0    GRID_SNAP = 20px
+  CARD_SIZE = { w: 180, h: 120 }
+  GROUP_FRAME_PADDING = 20px
+
+<StatusBar translucent backgroundColor="transparent" />
+
+<View style={root} flex=1 fullscreen bg=pageBg>
+  <LinearGradient absoluteFill pageBg→cardBg→pageBg />
+
+  === 顶部浮层导航（绝对定位，zIndex=100，pointerEvents=box-none） ===
+  <View position=absolute top=insets.top left=0 right=0
+        paddingHorizontal=16 paddingTop=0>
+    <HeaderPill w=38 h=38 borderRadius=19 continuous>← 返回（正圆）
+      <Ionicons chevron-back size=24 />
+    </HeaderPill>
+    <HeaderPill h=38 borderRadius=19 continuous>     ← 白板标题（胶囊）
+      <Ionicons boardIcon size=15 color=#6366F1 />
+      <Text NotoSerifSC_700Bold size=14>{title}</Text>
+    </HeaderPill>
+    <HeaderPill h=38 minW=38 borderRadius=19 continuous> ← 操作区（默认正圆，选中后展开）
+      <EditModeButton size=34 iconSize=20 />
+      {editMode && ≥2张 → albums-outline size=22}
+      {editMode && >0张 → trash-outline size=22}
+    </HeaderPill>
+  </View>
+
+  === HeaderPill 内部材质（BlurView 三层）===
+  外层 View: borderRadius=H/2, borderCurve=continuous
+             shadow color=#000 offset(0,2) opacity=0.05 radius=6
+  内层 View: overflow=hidden, borderRadius=H/2, borderCurve=continuous
+             border=hairline rgba(120,120,120,0.18)
+    BlurView intensity=35 tint=light absoluteFill
+    View absoluteFill bg=cardBg opacity=0.25   ← 保留轮廓感；禁止>0.5
+
+  <GestureDetector gesture={Simultaneous(Pan, Pinch)}>
+    <Animated.View transform=[translateX, translateY, scale]>
+      <SVG dots />                       点阵网格
+      <SVG>{links → bezier Path}</SVG>   连线层
+      {groupFrames → GroupFrame}         分组框层
+      {cards → WhiteboardCard}           卡片层（tap/longPress/drag）
+    </Animated.View>
+  </GestureDetector>
+
+</View>
+```
+
+## WhiteboardPreview 缩略图组件树
+
+> **渲染策略：屏幕坐标映射 + 全尺寸卡片绕左上角 scale**
+> 每张卡片以全尺寸（CARD_W=170, fontSize=15, padding=14）渲染，
+> 通过 transform 从左上角等比缩小，clipWrapper 负责裁剪。
+
+```
+<Bounceable onPress={onPress}>                                外层整体点击 → 进入白板
+  <clipInner overflow=hidden>                                 点阵背景容器
+    <DotGrid />                                               SVG 点阵
+    {vg}.map -> <groupFrame position=absolute />              分组框(屏幕坐标)
+    {vc}.map ->
+      <Pressable position=absolute left=sx top=sy w=sw h=sh>  ← 整体点击(onCardPress已删除)
+        <clipWrapper w=sw h=sh overflow=hidden>               ⚠ overflow:hidden 放这里（直接父级）
+          <fullSizeCard                                       ⚠ 全尺寸卡片：
+            position=absolute top=0 left=0                   ⚠ 必须绝对定位 + top/left=0
+            width=CARD_W                                      ⚠ 固定宽度
+            height=origH                                      ⚠ 必须固定高度！
+            transform=[
+              translateX = -CARD_W/2*(1-scale),              ⚠ 抵消 RN 默认中心缩放偏移
+              translateY = -origH/2*(1-scale),               ⚠ 使锚点变为左上角(0,0)
+              scale
+            ]
+          >
+            <colorBar h=4 />
+            <View p=14>
+              <Text fontSize=15 NotoSerifSC_700Bold>{title}</Text>
+              <Text fontSize=13 gray>{preview}</Text>
+              <Text fontSize=10 lightGray>{date}</Text>
+            </View>
+          </fullSizeCard>
+        </clipWrapper>
+      </Pressable>
+  </clipInner>
+  <badge bottomRight>N 张卡片</badge>
+</Bounceable>
+```
+
+## 坐标变换公式
+
+```
+scale   = min(CONTAINER_W / contentW, PREVIEW_H / contentH, 0.6)
+sx      = (board_x - minX + pad) * scale + offsetX
+sy      = (board_y - minY + pad) * scale + offsetY
+sw      = CARD_W * scale
+sh      = estimateCardHeight(card) * scale
+origH   = estimateCardHeight(card)    ← 用于 transform 计算
+offsetX = (CONTAINER_W - contentW * scale) / 2
+```
+
+## Canvas 居中与 Pinch 公式
+
+```js
+// Canvas 居中（scale 旋转原点 = 屏幕中心）
+position: 'absolute'
+left: W/2 - CANVAS_HALF
+top: H/2 - CANVAS_HALF
+
+// jumpTo
+panX = (CANVAS_HALF - cx) * scale
+
+// Pinch（正确公式）
+ratio = newScale / startScale
+newPanX = startPanX * ratio + (focal_screen_x - W/2) * (1 - ratio)
+// 注意：错误版本缺少 startPanX 项（2026-04-04 踩坑）
+```

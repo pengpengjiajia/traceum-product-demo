@@ -55,16 +55,19 @@
 |------|------|
 | 删除叶子标题 | 删除该标题 + 其下所有内容 |
 | 删除父级标题 | **递归删除**所有子孙标题及内容 |
-| 系统标签（未分类、全部想法、日记本、规划空间） | `noDelete: true`，不可删除 |
+| 仓库「未分类」(`__all__`) | `noDelete: true`，系统注入，@提及实体落点，不可删 |
+| 日记本 | `noDelete: true`，规划页日记外部注入，不可删 |
+| 想法「未分类」(`cat_thought_uncategorized`) | **可删除**，与普通自定义分类一致 |
 
 ---
 
-## 默认存储位置
+### 默认存储位置
 
 | 场景 | 默认存储目标 | 实现方式 |
 |------|-------------|----------|
-| 想法编辑器中 @提及新建实体 | 仓库「未分类」 | `category_id = NULL`（`__all__` 虚拟节点显示 `category_id IS NULL` 的实体） |
+| 想法编辑器中 @提及新建实体 | 仓库「未分类」 | `category_id = 'cat_warehouse_uncategorized'` |
 | 新建日记 | 想法「日记」的最深子级第一个标题；若无子级则存入日记本身 | — |
+| 新建想法（未分类下 FAB） | `parent_id = 'cat_thought_uncategorized'`（不写 null）| `ThoughtsScreen.handleAddThought` |
 
 > ⚠️ **禁止**在 `getOrCreateNode` 中查找「第一个叶子分类」赋予新实体 — 会导致实体出现在错误分类且在未分类中不可见（2026-03-28 bug）。
 
@@ -72,16 +75,31 @@
 
 ## 「未分类」标题特殊规则
 
-「未分类」是系统初始建立的默认标题，地位与其他标题**完全一致**，但有两条特殊限制：
+### 仓库页（Home）— 已真实化（2026-04-04）
 
-| 行为 | 说明 |
-|------|------|
-| ✅ 可以添加二级子标题 | 与普通标题完全相同 |
-| ✅ 子标题下可继续添加更深层级 | 与普通标题完全相同 |
-| ❌ **不能被删除** | `noDelete: true`，系统标签，永久存在 |
-| ❌ 标题名称不可修改 | 始终为「未分类」 |
+| 属性 | 值 |
+|------|-----|
+| DB 实体 | `categories` 表真实记录，`id = 'cat_warehouse_uncategorized'` |
+| 导出常量 | `WAREHOUSE_UNCATEGORIZED_ID` from `@shared/database` |
+| domain | `'warehouse'`，`display_order = -1`（永远排首位）|
+| 删除 | `deleteCategory` 内部 guard，不可删除 |
+| 名称修改 | `handlePillRename` 对此 ID 提前返回，不可改名 |
+| 内容查询 | `getCategoriesWithItems` 中 `category_id = 'cat_warehouse_uncategorized'` |
+| `noDelete` | `buildTree` 内命中 `cat.id === WAREHOUSE_UNCATEGORIZED_ID` 时设 `noDelete: true` |
 
-> 实现标记：`getCategoriesWithItems` 返回的节点中带 `noDelete: true`，编辑模式 UI 道具栏读到此属性时必须隐藏删除按钮。
+### 想法页（Thought）— 已真实化（2026-04-04）
+
+| 属性 | 值 |
+|------|-----|
+| DB 实体 | `categories` 表真实记录，`id = 'cat_thought_uncategorized'` |
+| 导出常量 | `THOUGHT_UNCATEGORIZED_ID` from `@shared/database` |
+| domain | `'thought'`，`display_order = -1`（永远排首位）|
+| 删除 | 可删除，与其他自定义分类完全一致（调用 `deleteCategory`）|
+| 名称修改 | `handlePillRename` 对此 ID 提前返回，不可改名 |
+| 内容查询 | `displayItems` 走内存过滤：`parent_id IS NULL` 散落想法（历史数据兼容）|
+| 新增想法 | `handleAddThought` 识别 `isSystemTab` → `parentId = null`（不写分类 ID）|
+
+> 铁律：`initDatabase` seed 此记录（幂等）；`purgeLegacyDirtyData` 清洗逻辑排除此 ID，禁止误删。
 
 ---
 
@@ -93,4 +111,8 @@
 | 🔴 P0 | `+` 仅在编辑模式出现，且永远只有一个 |
 | 🔴 P0 | 创建首个子标题时必须触发父级内容自动迁移 |
 | 🔴 P0 | 内容只能存储在叶子节点，非叶子节点禁止直接添加 |
-| 🔴 P0 | **FAB（右下角 `+`）仅在「非编辑模式」且「叶子分类选中」时可见** — 处于编辑/选择模式时、未选中任何分类、或选中的分类有子栏（非叶子）时，FAB 必须强制隐藏。仓库和想法页面统一此规则 |
+| 🔴 P0 | FAB 仅在「非编辑模式」且「叶子分类选中」时可见 |
+| 🔴 P0 | `purgeLegacyDirtyData` 禁止删除 title=未分类 的 categories 记录，须排除 `id='cat_thought_uncategorized'` |
+| 🔴 P0 | 仓库首个子标题迁移用 `migrateItemsBetweenCategories(parentId, newId)`；想法页用 `migrateLooseThoughtsToCategory` / `migrateThoughtsBetweenCategories` |
+| 🔴 P0 | `insertSubCategory` 返回 `{ id, nextOrder }`，调用方必须解构。`nextOrder===0` 表示首个子标题，这时必须触发内容迁移 |
+| 🟡 P1 | 想法页「未分类」可被用户删除，App 重启后 seed 自动恢复 |

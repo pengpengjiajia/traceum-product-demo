@@ -39,23 +39,23 @@ const GROUPS = [
         items: [
             { id: 'bold', label: 'B', type: 'wrap', syntax: '**', color: '#1C1C1E', fontWeight: '900', fontSize: 15 },
             { id: 'italic', label: 'I', type: 'wrap', syntax: '*', color: '#48484A', fontWeight: '600', fontStyle: 'italic', fontSize: 15 },
-            { id: 'strikethrough', label: 'S', type: 'wrap', syntax: '~~', color: '#8E8E93', fontWeight: '600', textDecorationLine: 'line-through', fontSize: 14 },
+            { id: 'strikethrough', label: 'S', type: 'wrap', syntax: '~~', color: '#8E8E93', fontWeight: '600', textDecorationLine: 'line-through', fontSize: 15 },
         ],
     },
     {
         id: 'lists',
         items: [
-            { id: 'unorderedList', icon: 'list-outline', type: 'prefix', syntax: '- ', color: '#636366' },
-            { id: 'orderedList', label: '1.', type: 'prefix', syntax: '1. ', color: '#636366', fontWeight: '700', fontSize: 13 },
-            { id: 'taskList', icon: 'checkbox-outline', type: 'prefix', syntax: '- [ ] ', color: '#636366' },
+            { id: 'unorderedList', icon: 'list-outline', type: 'prefix', syntax: '- ', color: '#8E8E93' },
+            { id: 'orderedList', label: '1.', type: 'prefix', syntax: '1. ', color: '#8E8E93', fontWeight: '700', fontSize: 13 },
+            { id: 'taskList', icon: 'checkbox-outline', type: 'prefix', syntax: '- [ ] ', color: '#8E8E93' },
         ],
     },
     {
         id: 'extras',
         items: [
             { id: 'blockquote', icon: 'chatbox-outline', type: 'prefix', syntax: '> ', color: '#8E8E93' },
-            { id: 'code', icon: 'code-slash-outline', type: 'wrap', syntax: '`', color: '#AF52DE' },
-            { id: 'mention', label: '@', type: 'insert', syntax: '@', color: '#007AFF', fontWeight: '800', fontSize: 16 },
+            { id: 'code', icon: 'code-slash-outline', type: 'wrap', syntax: '`', color: '#3C3C43' },
+            { id: 'mention', label: '@', type: 'insert', syntax: '@', color: '#007AFF', fontWeight: '800', fontSize: 17 },
             { id: 'divider', icon: 'remove-outline', type: 'insert', syntax: '\n---\n', color: '#8E8E93' },
         ],
     },
@@ -314,11 +314,11 @@ const MarkdownToolbar = ({
                             </ScrollView>
                             {/* 确认 ✓ */}
                             <Bounceable
-                                style={[s.sttActionBtn, { backgroundColor: 'rgba(52,199,89,0.12)' }]}
+                                style={[s.sttActionBtn, { backgroundColor: 'rgba(60,60,67,0.08)' }]}
                                 onPress={handleConfirmStt}
                                
                             >
-                                <Ionicons name="checkmark" size={18} color="#34C759" />
+                                <Ionicons name="checkmark" size={18} color="#3C3C43" />
                             </Bounceable>
                             {/* 取消 ✕ */}
                             <Bounceable
@@ -404,7 +404,7 @@ const MarkdownToolbar = ({
                                         onPress={() => onPickImage(selection)}
                                        
                                     >
-                                        <Ionicons name="image-outline" size={18} color="#34C759" />
+                                        <Ionicons name="image-outline" size={18} color="#3C3C43" />
                                     </Bounceable>
                                 )}
                                 <Bounceable
@@ -497,7 +497,7 @@ const s = StyleSheet.create({
     sttActionBtn: {
         width: 30,
         height: 30,
-        borderRadius: 15,
+        borderRadius: 20,
         justifyContent: 'center',
         alignItems: 'center',
         flexShrink: 0,

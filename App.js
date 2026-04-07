@@ -13,14 +13,11 @@ import React, { useState, useEffect } from 'react';
 import { LogBox } from 'react-native';
 import * as Font from 'expo-font';
 
-// 忽略已知安全的警告：
-LogBox.ignoreLogs([
-  'Non-serializable values were found in the navigation state',
-]);
+// 忽略所有警告提示条（仅开发模式显示，生产包不受影响）
+LogBox.ignoreAllLogs();
 
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import { WallpaperProvider } from '@shared/context/WallpaperContext';
-import ErrorBoundary from '@shared/components/ui/ErrorBoundary';
 import AppNavigator from './src/navigation/AppNavigator';
 
 // --- 全局字体设置 ---
@@ -39,12 +36,10 @@ export default function App() {
   if (!fontsLoaded) return null;
 
   return (
-    <ErrorBoundary>
-      <ThemeProvider>
-        <WallpaperProvider>
-          <AppNavigator />
-        </WallpaperProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
+    <ThemeProvider>
+      <WallpaperProvider>
+        <AppNavigator />
+      </WallpaperProvider>
+    </ThemeProvider>
   );
 }

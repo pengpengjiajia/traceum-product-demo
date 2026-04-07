@@ -105,8 +105,6 @@ export const updatePlanStatus = async (id, status) => {
 };
 
 
-
-
 export const updatePlanTitle = async (id, title) => {
     await db.runAsync(
         "UPDATE plans SET title = ?, updated_at = ? WHERE id = ?",
@@ -174,8 +172,6 @@ export const updatePlanLocation = async (id, location) => {
 };
 
 
-
-
 export const deletePlan = async (id) => {
     try {
         const now = Date.now();
@@ -201,7 +197,6 @@ export const deletePlan = async (id) => {
 export const getPlanById = async (id) => {
     return await db.getFirstAsync("SELECT * FROM plans WHERE id = ?", id);
 };
-
 
 
 export const updatePlanSchedule = async (id, scheduleData) => {
@@ -243,35 +238,4 @@ export const getAllPlans = async () => {
         return [];
     }
 };
-
-
-
-
-/**
- * 通用实体删除 — 委托到各表的专用级联删除函数
- * P0 铁律：绝不裸 DELETE，必须级联清理子表
- */
-export const deleteEntity = async (table, id) => {
-    try {
-        // 对有子表的核心表，委托到专用删除函数（确保级联清理）
-        if (table === "plans") {
-            await deletePlan(id);
-            return true;
-        }
-        // items 和 thoughts 的级联删除需从各自模块导入
-        // 此处仅处理无子表的简单表
-        const simpleTables = [
-            "stages", "habit_logs", "thought_logs",
-            "links", "diaries",
-        ];
-        if (!simpleTables.includes(table)) {
-            console.warn(`deleteEntity: 表 '${table}' 需使用专用删除函数（deleteItem/deleteThought/deleteCategory），拒绝裸删除`);
-            return false;
-        }
-        await db.runAsync(`DELETE FROM ${table} WHERE id = ?`, id);
-        return true;
-    } catch (e) {
-        console.error(`deleteEntity failed (${table}, ${id}):`, e);
-        return false;
-    }
-};
+;

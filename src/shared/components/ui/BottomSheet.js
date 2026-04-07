@@ -199,7 +199,7 @@ export default function BottomSheet({
                     style={[
                         st.card,
                         {
-                            backgroundColor: ac.isDark ? '#2C2C2E' : '#FFFFFF',
+                            backgroundColor: ac.isDark ? '#1C1C1E' : '#FFFFFF',
                             maxHeight: SCREEN_HEIGHT - (insets.top || 20) - 20,
                             paddingBottom: keyboardHeight > 0 ? 8 : (insets.bottom || 16),
                             transform: [{ translateY: slideAnim }],
@@ -210,7 +210,7 @@ export default function BottomSheet({
                     {/* 抓取手柄 */}
                     {showGrabber && (
                         <View style={st.grabberWrap}>
-                            <View style={[st.grabber, { backgroundColor: ac.isDark ? '#48484A' : '#D1D1D6' }]} />
+                            <View style={[st.grabber, { backgroundColor: ac.isDark ? '#48484A' : '#E5E5EA' }]} />
                         </View>
                     )}
 
@@ -251,6 +251,6 @@ const st = StyleSheet.create({
         width: 36,
         height: 5,
         borderRadius: 2.5,
-        backgroundColor: '#D1D1D6',
+        backgroundColor: '#E5E5EA',
     },
 });

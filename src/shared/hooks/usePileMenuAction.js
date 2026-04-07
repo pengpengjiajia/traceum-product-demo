@@ -4,8 +4,6 @@ const usePileMenuAction = ({
     currentPile,
     navigation,
     updateThought,
-    upgradePileToBook,
-    downgradeBookToPile,
     loadThoughts,
     setShowPilePlanPicker,
 }) => {

@@ -334,7 +334,7 @@ const FocusTimer = ({
             : `第 ${currentSet}/${POMODORO_PRESETS[pomodoroPreset].sets} 组 · 休息`)
         : null;
 
-    const themeColor = getSoulAttribute(selectedAction?.color_type || habit?.color_type || 'health')?.color || '#6366F1';
+    const themeColor = getSoulAttribute(selectedAction?.color_type || habit?.color_type || 'health')?.color || '#007AFF';
 
     if (!visible) return null;
 
@@ -445,7 +445,7 @@ const FocusTimer = ({
                                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.actionScroll}>
                                     {availableActions.map(action => {
                                         const isSelected = selectedAction?.id === action.id;
-                                        const color = getSoulAttribute(action.color_type)?.color || '#6366F1';
+                                        const color = getSoulAttribute(action.color_type)?.color || '#007AFF';
                                         return (
                                             <Bounceable
                                                 key={action.id}
@@ -464,7 +464,7 @@ const FocusTimer = ({
                                                     isSelected && { color: '#FFF' },
                                                 ]} numberOfLines={1}>{action.title}</Text>
                                                 {action._isChecked && (
-                                                    <Ionicons name="checkmark-circle" size={14} color="#34C759" style={{ marginLeft: 4 }} />
+                                                    <Ionicons name="checkmark-circle" size={14} color="#3C3C43" style={{ marginLeft: 4 }} />
                                                 )}
                                             </Bounceable>
                                         );
@@ -513,7 +513,7 @@ const FocusTimer = ({
     // =============================================
     return (
         <Modal visible={visible} animationType="fade" presentationStyle="fullScreen">
-            <View style={{ flex: 1, backgroundColor: '#FAFBFC' }}>
+            <View style={{ flex: 1, backgroundColor: '#F4F5F9' }}>
                 <SafeAreaView style={s.runRoot}>
                 {/* Header */}
                 <View style={s.runHeader}>
@@ -585,7 +585,7 @@ const FocusTimer = ({
                         {isRunning && (
                             <View style={s.runControls}>
                                 <Bounceable
-                                    style={[s.ctrlBtn, { backgroundColor: '#FF9500' }]}
+                                    style={[s.ctrlBtn, { backgroundColor: '#1C1C1E' }]}
                                     onPress={pauseTimer}
                                 >
                                     <Ionicons name="pause" size={24} color="#FFF" />
@@ -593,7 +593,7 @@ const FocusTimer = ({
                                 </Bounceable>
                                 {mode === 'stopwatch' && (
                                     <Bounceable
-                                        style={[s.ctrlBtn, { backgroundColor: '#34C759' }]}
+                                        style={[s.ctrlBtn, { backgroundColor: '#3C3C43' }]}
                                         onPress={finishSession}
                                     >
                                         <Ionicons name="checkmark" size={24} color="#FFF" />
@@ -629,7 +629,7 @@ const FocusTimer = ({
                                     <Text style={s.ctrlBtnText}>继续</Text>
                                 </Bounceable>
                                 <Bounceable
-                                    style={[s.ctrlBtn, { backgroundColor: '#34C759' }]}
+                                    style={[s.ctrlBtn, { backgroundColor: '#3C3C43' }]}
                                     onPress={finishSession}
                                 >
                                     <Ionicons name="checkmark" size={24} color="#FFF" />

@@ -29,7 +29,7 @@ const MOVE_CANCEL = 5;
 export default function useCardDrag({
     initialX = 0,
     initialY = 0,
-    zoomScaleRef,
+    zoomScaleRef,         // Reanimated SharedValue — 读 .value 获取当前 scale
     onDragEnd,
     onDragMove,
     onPress,
@@ -53,7 +53,7 @@ export default function useCardDrag({
     const onDragMoveRef = useRef(onDragMove); onDragMoveRef.current = onDragMove;
     const setScrollEnabledRef = useRef(setScrollEnabled);
     setScrollEnabledRef.current = setScrollEnabled;
-    const zoomRef = useRef(zoomScaleRef);    zoomRef.current = zoomScaleRef;
+    // zoomScaleRef 是稳定的 SharedValue 对象，无需包在 ref 里
     const editModeRef = useRef(editMode);    editModeRef.current = editMode;
     const itemIdRef = useRef(itemId);        itemIdRef.current = itemId;
 
@@ -137,8 +137,8 @@ export default function useCardDrag({
                     return;
                 }
                 didMove.current = true;
-                clearTimeout(longPressActionTimer.current); // 移动了就取消长按回调
-                const z = zoomRef.current?.current || 1;
+                clearTimeout(longPressActionTimer.current);
+                const z = zoomScaleRef?.value ?? 1;
                 const nx = startPos.current.x + gs.dx / z;
                 const ny = startPos.current.y + gs.dy / z;
                 posRef.current = { x: nx, y: ny };
@@ -149,12 +149,11 @@ export default function useCardDrag({
                 clearTimeout(longPressTimer.current);
                 clearTimeout(longPressActionTimer.current);
                 if (longPressHandled.current) {
-                    // 长按已处理，取消拖拽
                     if (isDragging.current) deactivateDrag();
                     return;
                 }
                 if (isDragging.current) {
-                    const z = zoomRef.current?.current || 1;
+                    const z = zoomScaleRef?.value ?? 1;
                     const fx = startPos.current.x + gs.dx / z;
                     const fy = startPos.current.y + gs.dy / z;
                     posRef.current = { x: fx, y: fy };

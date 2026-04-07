@@ -84,7 +84,7 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
         >
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                style={[s.root, { backgroundColor: ac.isDark ? '#1C1C1E' : '#F9F9F9' }]}
+                style={[s.root, { backgroundColor: ac.isDark ? '#1C1C1E' : '#F4F5F9' }]}
             >
                 <PageSheetHeader
                     onClose={handleDismiss}
@@ -96,7 +96,7 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
                     }
                     rightLabel="记录"
                     rightOnPress={handleSubmit}
-                    backgroundColor={ac.isDark ? '#1C1C1E' : '#F9F9F9'}
+                    backgroundColor={ac.isDark ? '#1C1C1E' : '#F4F5F9'}
                 />
 
                 {/* ── 情绪选择 ── */}
@@ -120,12 +120,12 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
                 </View>
 
                 {/* ── 文字输入 ── */}
-                <View style={[s.inputWrap, { backgroundColor: ac.isDark ? '#2C2C2E' : '#FFF' }]}>
+                <View style={[s.inputWrap, { backgroundColor: ac.isDark ? '#1C1C1E' : '#FFF' }]}>
                     <TextInput
                         ref={inputRef}
                         style={[s.textInput, { color: ac.text1 }]}
                         placeholder="此刻有什么浮现了…"
-                        placeholderTextColor={ac.isDark ? '#636366' : 'rgba(0,0,0,0.25)'}
+                        placeholderTextColor={ac.isDark ? '#8E8E93' : 'rgba(0,0,0,0.25)'}
                         value={text}
                         onChangeText={setText}
                         onSubmitEditing={handleSubmit}
@@ -181,7 +181,7 @@ const s = StyleSheet.create({
         paddingHorizontal: 4,
     },
     cancelText: {
-        fontSize: 16,
+        fontSize: 17,
     },
     timeBadge: {
         backgroundColor: 'rgba(0,122,255,0.08)',
@@ -190,7 +190,7 @@ const s = StyleSheet.create({
         borderRadius: 8,
     },
     timeLabel: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '700',
         color: '#007AFF',
         fontVariant: ['tabular-nums'],
@@ -198,7 +198,7 @@ const s = StyleSheet.create({
     sendBtn: {
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 16,
+        borderRadius: 20,
     },
     sendText: {
         fontSize: 15,
@@ -215,7 +215,7 @@ const s = StyleSheet.create({
     moodBtn: {
         width: 44,
         height: 44,
-        borderRadius: 16,
+        borderRadius: 20,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -228,7 +228,7 @@ const s = StyleSheet.create({
     // ── 输入 ──
     inputWrap: {
         marginHorizontal: 20,
-        borderRadius: 16,
+        borderRadius: 20,
         paddingHorizontal: 16,
         paddingVertical: 12,
         minHeight: 100,
@@ -251,7 +251,7 @@ const s = StyleSheet.create({
     toolBtn: {
         width: 40,
         height: 40,
-        borderRadius: 16,
+        borderRadius: 20,
         backgroundColor: 'rgba(0,122,255,0.08)',
         alignItems: 'center',
         justifyContent: 'center',

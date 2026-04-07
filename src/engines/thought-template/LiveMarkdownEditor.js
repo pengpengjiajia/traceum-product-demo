@@ -336,33 +336,44 @@ const LiveMarkdownEditor = ({
 // 样式
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 铁律：styledChildren 所有行类型必须使用相同的 fontSize + lineHeight
+// native TextInput 按这两个值布局光标；若 styledChildren 行高不一致
+// 会产生 Y 轴累积偏移，导致光标与视觉文字错位（"当前行看不到" bug）
+// 视觉区分仅允许：fontWeight / color / fontStyle / letterSpacing
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const BASE_FONT_SIZE = 17;
+const BASE_LINE_HEIGHT = 24;
+
 const md = StyleSheet.create({
     h1: {
-        fontSize: 26,
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
         fontWeight: '800',
-        color: '#1A1A1A',
-        lineHeight: 34,
+        color: '#1C1C1E',
+        letterSpacing: -0.3,
     },
     h2: {
-        fontSize: 22,
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
         fontWeight: '700',
-        color: '#1A1A1A',
-        lineHeight: 30,
+        color: '#1C1C1E',
+        letterSpacing: -0.2,
     },
     h3: {
-        fontSize: 19,
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
         fontWeight: '600',
-        color: '#1A1A1A',
-        lineHeight: 26,
+        color: '#1C1C1E',
     },
     paragraph: {
-        fontSize: 17,
-        lineHeight: 24,
-        color: '#4A4A4A',
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
+        color: '#1C1C1E',
     },
     bold: {
         fontWeight: '700',
-        color: '#1A1A1A',
+        color: '#1C1C1E',
     },
     italic: {
         fontStyle: 'italic',
@@ -376,15 +387,15 @@ const md = StyleSheet.create({
         fontWeight: '500',
     },
     blockquote: {
-        fontSize: 17,
-        lineHeight: 24,
-        color: '#6B7280',
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
+        color: '#8E8E93',
         fontStyle: 'italic',
     },
     listItem: {
-        fontSize: 17,
-        lineHeight: 24,
-        color: '#4A4A4A',
+        fontSize: BASE_FONT_SIZE,
+        lineHeight: BASE_LINE_HEIGHT,
+        color: '#1C1C1E',
     },
 });
 
@@ -393,20 +404,20 @@ const s = StyleSheet.create({
     textInput: {
         fontSize: 17,
         lineHeight: 24,
-        color: '#4A4A4A',
+        color: '#1C1C1E',
         minHeight: 20,
     },
     imageWrap: {
         marginVertical: 6,
-        borderRadius: 12,
+        borderRadius: 20,
         overflow: 'hidden',
-        backgroundColor: '#F5F5F5',
+        backgroundColor: '#F4F5F9',
         alignSelf: 'center',
     },
     image: {
         width: IMAGE_WIDTH,
         height: IMAGE_HEIGHT,
-        borderRadius: 12,
+        borderRadius: 20,
     },
 });
 

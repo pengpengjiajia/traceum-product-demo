@@ -254,8 +254,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: 6,
         marginBottom: 12, paddingHorizontal: 4,
     },
-    tipText: { fontSize: 12, lineHeight: 17, flex: 1 },
-    card: { borderRadius: 12, overflow: 'hidden' },
+    tipText: { fontSize: 13, lineHeight: 17, flex: 1 },
+    card: { borderRadius: 20, overflow: 'hidden' },
 
     // ── 紧凑行 ──
     row: {
@@ -265,11 +265,11 @@ const styles = StyleSheet.create({
     dot: { width: 20, height: 20, borderRadius: 10 },
     label: { fontSize: 15, fontWeight: '600', marginLeft: 12, width: 48 },
     miniBar: {
-        flex: 1, height: 4, borderRadius: 2, backgroundColor: '#F0F0F0',
+        flex: 1, height: 4, borderRadius: 2, backgroundColor: '#F4F5F9',
         marginHorizontal: 12, overflow: 'hidden',
     },
     miniBarFill: { height: '100%', borderRadius: 2 },
-    percent: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], width: 30, textAlign: 'right' },
+    percent: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], width: 30, textAlign: 'right' },
 
     // ── 展开编辑区 ──
     expandArea: {
@@ -281,14 +281,14 @@ const styles = StyleSheet.create({
     },
     editLabel: { fontSize: 13, width: 36 },
     editInput: {
-        flex: 1, fontSize: 14, fontWeight: '500',
+        flex: 1, fontSize: 15, fontWeight: '500',
         borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
     },
     slider: { flex: 1, height: 32 },
     sliderVal: { fontSize: 13, fontWeight: '700', width: 42, textAlign: 'right', fontVariant: ['tabular-nums'] },
     palette: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, flex: 1 },
     colorCircle: {
-        width: 26, height: 26, borderRadius: 12,
+        width: 26, height: 26, borderRadius: 20,
         alignItems: 'center', justifyContent: 'center',
     },
     colorCircleActive: {
@@ -296,9 +296,9 @@ const styles = StyleSheet.create({
         shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.25, shadowRadius: 3,
     },
     formula: {
-        borderRadius: 12, padding: 14, marginTop: 16, alignItems: 'center',
+        borderRadius: 20, padding: 14, marginTop: 16, alignItems: 'center',
     },
-    formulaText: { fontSize: 12, fontFamily: 'Menlo', fontWeight: '500' },
+    formulaText: { fontSize: 13, fontFamily: 'Menlo', fontWeight: '500' },
 });
 
 export default TagWeightsScreen;

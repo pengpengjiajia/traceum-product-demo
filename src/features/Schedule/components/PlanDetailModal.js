@@ -8,10 +8,10 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllGoals, updateProjectStage, getOrCreateGoalBoard, getOrCreateProjectBoard, getRootThought, syncMentionLinks } from '@shared/database';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
-import ContextPicker from '@shared/components/shared/ContextPicker';
-import HabitItem from '@shared/components/shared/HabitItem';
+import ContextPicker from '@shared/components/domain/ContextPicker';
+import HabitItem from '@shared/components/domain/HabitItem';
 import { getSoulAttribute } from '@shared/theme/constants';
-import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import ColorLabelPicker from '@shared/components/domain/ColorLabelPicker';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { width } = Dimensions.get('window');
@@ -22,17 +22,12 @@ const PlanDetailModal = ({
     plan,
     linkedHabits = [],
     linkedProjects = [],
-    milestones = [],
     onUpdate,
     onDelete,
     onAddHabit,
     onAddProject,
     onCheckInHabit,
     onHabitPress,
-    onAddMilestone,
-    onEditMilestone,
-    onToggleMilestone,
-    onDeleteMilestone,
     isCreateMode = false,
     onCreate,
     onUpgradeHabit
@@ -191,16 +186,12 @@ const PlanDetailModal = ({
     if (!plan) return null;
     const isProject = plan.type === 'project';
 
-    // Stats
-    const milestoneList = milestones.filter(m => m.type !== 'checklist');
-    const totalMilestones = milestoneList.length;
-    const completedMilestones = milestoneList.filter(m => m.is_completed).length;
-    const progressPercent = totalMilestones > 0 ? Math.round((completedMilestones / totalMilestones) * 100) / 100 * 100 : 0;
-
+    // Stats — 进度条基于行动完成数
     const visibleHabits = linkedHabits.filter(h => h.status !== 'done');
     const archivedHabits = linkedHabits.filter(h => h.status === 'done');
     const activeHabits = visibleHabits.length;
     const checkedHabits = visibleHabits.filter(h => h.isCheckedToday).length;
+    const progressPercent = activeHabits > 0 ? Math.round((checkedHabits / activeHabits) * 100) : 0;
 
     // Date Range String
     const startStr = startDate ? startDate.replace(/-/g, '.') : '';
@@ -250,8 +241,8 @@ const PlanDetailModal = ({
                     {isEditing ? (
                         <TextInput
                             style={{
-                                fontSize: 24, fontWeight: '800', color: ac.text1,
-                                textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                                fontSize: 20, fontWeight: '600', color: ac.text1,
+                                textAlign: 'center', letterSpacing: -0.3, lineHeight: 28,
                                 marginBottom: 12, padding: 0,
                             }}
                             value={title} onChangeText={setTitle} autoFocus
@@ -259,8 +250,8 @@ const PlanDetailModal = ({
                         />
                     ) : (
                         <Text style={{
-                            fontSize: 24, fontWeight: '800', color: ac.text1,
-                            textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                            fontSize: 20, fontWeight: '600', color: ac.text1,
+                            textAlign: 'center', letterSpacing: -0.3, lineHeight: 28,
                             marginBottom: 12,
                         }}>
                             {title}
@@ -294,12 +285,12 @@ const PlanDetailModal = ({
                             style={{
                                 flexDirection: 'row', alignItems: 'center', alignSelf: 'center',
                                 marginBottom: 16, paddingHorizontal: 12, paddingVertical: 6,
-                                backgroundColor: 'rgba(76,175,80,0.1)', borderRadius: 12,
+                                backgroundColor: 'rgba(76,175,80,0.1)', borderRadius: 20,
                                 borderWidth: 1, borderColor: 'rgba(76,175,80,0.15)',
                             }}
                         >
                             <Text style={{ fontSize: 13, marginRight: 4 }}>🌱</Text>
-                            <Text style={{ fontSize: 13, color: '#4CAF50', fontWeight: '600' }}>根</Text>
+                            <Text style={{ fontSize: 13, color: '#3C3C43', fontWeight: '600' }}>根</Text>
                             <Text style={{ fontSize: 13, color: ac.text2, marginLeft: 4 }} numberOfLines={1}>
                                 {rootThought.title || '未命名想法'}
                             </Text>
@@ -317,10 +308,10 @@ const PlanDetailModal = ({
                         >
                             <View style={styles.thoughtsHeader}>
                                 <Ionicons name={plan.parent_id ? "map-outline" : "sparkles"} size={14} color={plan.parent_id ? "#6366F1" : "#D97706"} style={{ marginRight: 6 }} />
-                                <Text style={[styles.thoughtsTitle, plan.parent_id && { color: '#6366F1' }]}>思考与规划</Text>
+                                <Text style={[styles.thoughtsTitle, plan.parent_id && { color: '#007AFF' }]}>思考与规划</Text>
                                 <Ionicons name="chevron-forward" size={14} color={ac.text3} style={{ marginLeft: 'auto' }} />
                             </View>
-                            <Text style={[styles.thoughtsContent, plan.parent_id && { color: '#6366F1', opacity: 0.6 }]} numberOfLines={1}>
+                            <Text style={[styles.thoughtsContent, plan.parent_id && { color: '#007AFF', opacity: 0.6 }]} numberOfLines={1}>
                                 {plan.parent_id
                                     ? `进入「${currentGoal?.title || '目标'}」规划白板 →`
                                     : '进入项目白板 →'}
@@ -396,7 +387,7 @@ const PlanDetailModal = ({
                                     style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}
                                     onPress={() => setIsHistoryVisible(!isHistoryVisible)}
                                 >
-                                    <Text style={{ fontSize: 12, fontWeight: '600', color: ac.text2 }}>
+                                    <Text style={{ fontSize: 13, fontWeight: '600', color: ac.text2 }}>
                                         已完结 ({archivedHabits.length})
                                     </Text>
                                     <Ionicons name={isHistoryVisible ? "chevron-up" : "chevron-down"} size={16} color={ac.text3} />
@@ -487,25 +478,25 @@ const getStyles = (ac) => StyleSheet.create({
     content: { flex: 1, paddingHorizontal: 20 },
 
     // Premium Card
-    card: { backgroundColor: ac.cardBg, borderRadius: 16, padding: 20, marginBottom: 20, shadowColor: ac.shadow, shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    card: { backgroundColor: ac.cardBg, borderRadius: 20, padding: 20, marginBottom: 20, shadowColor: ac.shadow, shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
 
     breadcrumbRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, opacity: 0.8 },
     breadcrumbText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
 
     titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-    projectTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.5 },
-    inputTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, borderBottomWidth: 1, borderBottomColor: ac.cardBorder },
+    projectTitle: { fontSize: 20, fontWeight: '600', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.3 },
+    inputTitle: { fontSize: 20, fontWeight: '600', color: ac.text1, flex: 1, borderBottomWidth: 1, borderBottomColor: ac.cardBorder },
 
     // Thoughts Section (inside card)
-    thoughtsContainer: { backgroundColor: ac.glassBg, borderRadius: 12, padding: 14 },
+    thoughtsContainer: { backgroundColor: ac.glassBg, borderRadius: 20, padding: 14 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     thoughtsTitle: { fontSize: 13, fontWeight: '700', color: '#D97706' },
     thoughtsContent: { fontSize: 15, color: ac.text2, lineHeight: 24, fontWeight: '400' },
 
     // Date Section
     dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    iconBox: { width: 36, height: 36, borderRadius: 12, backgroundColor: ac.divider, alignItems: 'center', justifyContent: 'center' },
-    dateTextMain: { fontSize: 16, fontWeight: '600', color: ac.text1, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: -0.5 },
+    iconBox: { width: 36, height: 36, borderRadius: 20, backgroundColor: ac.divider, alignItems: 'center', justifyContent: 'center' },
+    dateTextMain: { fontSize: 17, fontWeight: '600', color: ac.text1, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: -0.5 },
 
     divider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 16 },
 
@@ -516,10 +507,10 @@ const getStyles = (ac) => StyleSheet.create({
 
     sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: '600', marginBottom: 8 },
     planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: ac.text1, marginLeft: 8 },
+    planSectionTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: ac.text1, marginLeft: 8 },
 
-    habitCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 16, padding: 12, marginBottom: 10 },
-    habitTitle: { fontSize: 16, fontWeight: '600', color: ac.text1 },
+    habitCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: ac.glassBg, borderRadius: 20, padding: 12, marginBottom: 10 },
+    habitTitle: { fontSize: 17, fontWeight: '600', color: ac.text1 },
 
     emptyState: { alignItems: 'center', padding: 20 },
     emptyText: { fontSize: 15, fontWeight: '600', color: ac.text3, marginBottom: 4 },

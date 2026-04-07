@@ -198,14 +198,14 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                         height: 36,
                         justifyContent: 'center',
                         alignItems: 'center',
-                        backgroundColor: isSelected ? '#FF6B6B' : isToday ? 'rgba(255,107,107,0.12)' : 'transparent',
+                        backgroundColor: isSelected ? '#FF3B30' : isToday ? 'rgba(255,107,107,0.12)' : 'transparent',
                         borderRadius: 20,
                     }}
                 >
                     <Text style={{
                         fontSize: 15,
                         fontWeight: isToday || isSelected ? 'bold' : 'normal',
-                        color: isSelected ? '#FFF' : isToday ? '#FF6B6B' : ac.text1,
+                        color: isSelected ? '#FFF' : isToday ? '#FF3B30' : ac.text1,
                     }}>
                         {day}
                     </Text>
@@ -307,7 +307,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                             <Text style={{
                                                 fontSize: 17,
                                                 fontWeight: pickerYear === year ? '700' : '400',
-                                                color: pickerYear === year ? '#FF6B6B' : ac.text1,
+                                                color: pickerYear === year ? '#FF3B30' : ac.text1,
                                             }}>{year}年</Text>
                                         </Bounceable>
                                     ))}
@@ -331,7 +331,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                             <Text style={{
                                                 fontSize: 17,
                                                 fontWeight: pickerMonth === month ? '700' : '400',
-                                                color: pickerMonth === month ? '#FF6B6B' : ac.text1,
+                                                color: pickerMonth === month ? '#FF3B30' : ac.text1,
                                             }}>{month + 1}月</Text>
                                         </Bounceable>
                                     ))}
@@ -344,10 +344,10 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
                                 }}
                                 style={{
                                     alignSelf: 'center', paddingHorizontal: 32, paddingVertical: 8,
-                                    backgroundColor: '#FF6B6B', borderRadius: 16, marginTop: 6,
+                                    backgroundColor: '#FF3B30', borderRadius: 20, marginTop: 6,
                                 }}
                             >
-                                <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '600' }}>确定</Text>
+                                <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>确定</Text>
                             </Bounceable>
                         </View>
                     ) : (
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     container: {
         width: 320,
         backgroundColor: '#FFF',
-        borderRadius: 24,
+        borderRadius: 20,
         padding: 20,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 8 },
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
         elevation: 8,
     },
     title: {
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '700',
         color: '#1C1C1E',
         marginBottom: 14,
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     monthTitle: {
         fontSize: 17,
         fontWeight: '700',
-        color: '#FF6B6B',
+        color: '#FF3B30',
     },
     weekHeader: {
         flexDirection: 'row',
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     weekDayText: {
         flex: 1,
         textAlign: 'center',
-        fontSize: 12,
+        fontSize: 13,
         color: '#8E8E93',
         fontWeight: '500',
     },

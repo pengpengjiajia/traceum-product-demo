@@ -22,7 +22,7 @@ export const getPortPositions = (w, h = CARD_H_DEFAULT) => ({
     right: { x: w, y: h / 2 },
 });
 
-const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled }) => {
+const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled, zoomScaleRef }) => {
     const ac = useAdaptiveColors('thoughts');
     const absX = cardX + portX;
     const absY = cardY + portY;
@@ -30,8 +30,8 @@ const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, on
     const posRef = useRef({ absX, absY });
     posRef.current = { absX, absY };
 
-    const cbRef = useRef({ onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled });
-    cbRef.current = { onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled };
+    const cbRef = useRef({ onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled, zoomScaleRef });
+    cbRef.current = { onPortDragStart, onPortDragMove, onPortDragEnd, setScrollEnabled, zoomScaleRef };
 
     const pan = useRef(
         PanResponder.create({
@@ -48,12 +48,14 @@ const PortDot = ({ cardId, side, cardX, cardY, portX, portY, onPortDragStart, on
             },
             onPanResponderMove: (_, gs) => {
                 const { absX: ax, absY: ay } = posRef.current;
-                cbRef.current.onPortDragMove?.(ax + gs.dx, ay + gs.dy);
+                const z = cbRef.current.zoomScaleRef?.current || 1;
+                cbRef.current.onPortDragMove?.(ax + gs.dx / z, ay + gs.dy / z);
             },
             onPanResponderRelease: (_, gs) => {
                 const { absX: ax, absY: ay } = posRef.current;
+                const z = cbRef.current.zoomScaleRef?.current || 1;
                 cbRef.current.setScrollEnabled?.(true);
-                cbRef.current.onPortDragEnd?.(ax + gs.dx, ay + gs.dy);
+                cbRef.current.onPortDragEnd?.(ax + gs.dx / z, ay + gs.dy / z);
             },
             onPanResponderTerminate: () => {
                 const { absX: ax, absY: ay } = posRef.current;

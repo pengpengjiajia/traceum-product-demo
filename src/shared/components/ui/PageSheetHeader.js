@@ -95,7 +95,7 @@ const st = StyleSheet.create({
         alignItems: 'center',
     },
     closeLabel: {
-        fontSize: 16,
+        fontSize: 17,
     },
     title: {
         fontSize: 17,
@@ -109,7 +109,7 @@ const st = StyleSheet.create({
     rightBtn: {
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 16,
+        borderRadius: 20,
     },
     rightLabel: {
         fontSize: 15,

@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
         letterSpacing: -0.3,
     },
     valText: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '700',
         color: '#007AFF',
         fontVariant: ['tabular-nums'],

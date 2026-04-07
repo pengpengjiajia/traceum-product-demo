@@ -33,6 +33,9 @@ description: 涉及仓库/实体系统修改时必须参照
 | `Museum/screens/MuseumScreen.js` | 旧物博物馆（直查 SQL: `WHERE status='告别'`） |
 | `Museum/screens/MuseumDetailScreen.js` | 告别档案（复古风） |
 | `Museum/hooks/useItemLifecycle.js` | 告别/迭代全量生命周期 + `StackActions.pop` 跨 Tab 导航 |
+| `Museum/hooks/useItemNotes.js` | 实体小记（combinedNotes / iterationLinks / mentionedDiaries）|
+| `Museum/hooks/useItemTemplate.js` | 模板系统（customFields / fieldTemplates / detailTemplates）CRUD — **2026-04-05 从主文件拆出** |
+| `Museum/hooks/useItemModalPicker.js` | 瞬态 Modal 状态（OptionPicker / 日历 / 图片裁剪）— **2026-04-05 从主文件拆出** |
 | `shared/database/items.js` | `getItem` / `updateItem` / `iterateItem` |
 | `shared/database/categories.js` | `getCategoriesWithItems`（树遍历，含 Stack children 聚合） |
 | `Schedule/hooks/useOverlayGesture.js` | 图谱节点点击 → 实体/想法导航（水合 + onSave 注入） |

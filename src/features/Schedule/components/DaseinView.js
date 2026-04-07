@@ -10,7 +10,6 @@
  * 2. 晨曦区域（一日之形 + 智能晨语）
  * 3. 当下区块（行动列表·第一眼 = 你的存在）
  * 4. 时间河流（向下滚动 = 从做走向看）
- * 5. 灵犀提示
  * 6. 最近沉思
  * 7. 规划入口
  *
@@ -36,10 +35,10 @@ import * as Haptics from 'expo-haptics';
 
 import ProgressRing from '@shared/components/ui/ProgressRing';
 
-import { saveFocusSession, getThoughtsAndDiariesByDate, getActionLinkedThoughts, createActionThought, createMoment, saveDiaryToThoughtsPile, syncMentionLinks } from '@shared/database';
+import { getThoughtsAndDiariesByDate } from '@shared/database';
 import { getDiaryHint } from '../utils/diaryHintEngine';
 import TimeRiver from '@shared/components/charts/TimeRiver';
-import WhiteboardPreview from '@shared/components/ui/WhiteboardPreview';
+import WhiteboardPreview from '@engines/whiteboard/WhiteboardPreview';
 
 import GraphOverlay from './GraphOverlay';
 import SettingsOverlay from './SettingsOverlay';
@@ -50,6 +49,7 @@ import BottomSheet from '@shared/components/ui/BottomSheet';
 import LinkedThoughtsSection from './LinkedThoughtsSection';
 
 import useDaseinData from '../hooks/useDaseinData';
+import useDaseinHandlers from '../hooks/useDaseinHandlers';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
@@ -65,26 +65,26 @@ import useOverlayGesture from '../hooks/useOverlayGesture';
 // ── 通用六层高斯模糊玻璃卡片（悬浮） ──
 const DaseinGlassCard = React.memo(({ children, ac, style }) => (
     <View style={[{
-        borderRadius: 24, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
         shadowOpacity: 0.018, shadowRadius: 7.5, elevation: 1,
     }, style]}>
         <View style={{
-            borderRadius: 24, borderCurve: 'continuous',
+            borderRadius: 20, borderCurve: 'continuous',
             shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
             shadowOpacity: 0.024, shadowRadius: 3.6,
         }}>
             <View style={{
-                borderRadius: 24, borderCurve: 'continuous',
+                borderRadius: 20, borderCurve: 'continuous',
                 shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
                 shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
             }}>
-                <View style={[StyleSheet.absoluteFill, { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' }]}>
+                <View style={[StyleSheet.absoluteFill, { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' }]}>
                     <BlurView intensity={ac?.isDark ? 60 : 35} tint={ac?.isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
                     <View style={[StyleSheet.absoluteFill, { backgroundColor: ac?.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.45)' }]} />
                 </View>
                 <View style={[StyleSheet.absoluteFill, {
-                    borderRadius: 24, borderCurve: 'continuous',
+                    borderRadius: 20, borderCurve: 'continuous',
                     borderWidth: StyleSheet.hairlineWidth,
                     borderColor: ac?.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(150,150,150,0.12)',
                     borderBottomColor: ac?.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.04)',
@@ -106,7 +106,7 @@ const PanoramaGoalCard = React.memo(({ goal, goalTitle, color, currentStage, pro
     >
         {/* 第3层：氛围光 */}
         <View style={{
-            borderRadius: 16, borderCurve: 'continuous',
+            borderRadius: 20, borderCurve: 'continuous',
             backgroundColor: '#fff',
             shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
             shadowOpacity: 0.018, shadowRadius: 7.5,
@@ -114,7 +114,7 @@ const PanoramaGoalCard = React.memo(({ goal, goalTitle, color, currentStage, pro
         }}>
         {/* 第2层：弥散光 */}
         <View style={{
-            borderRadius: 16, borderCurve: 'continuous',
+            borderRadius: 20, borderCurve: 'continuous',
             backgroundColor: '#fff',
             shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
             shadowOpacity: 0.024, shadowRadius: 3.6,
@@ -181,7 +181,7 @@ const PanoramaGoalCard = React.memo(({ goal, goalTitle, color, currentStage, pro
                 scaleTo={0.95}
                 contentStyle={{
                     height: 100,
-                    borderRadius: 12,
+                    borderRadius: 20,
                     backgroundColor: 'rgba(240,241,245,0.7)',
                     marginTop: 10,
                     justifyContent: 'center',
@@ -244,7 +244,6 @@ const DaseinView = ({
     onOpenPlanDetail,
     onOpenCreateHabit,
     onCheckIn,
-    onSwitchToAction,
     onCreateAction,
     onEventTimeUpdate,
     navigation,
@@ -284,56 +283,60 @@ const DaseinView = ({
         stagesMap, showPilePicker, setShowPilePicker,
         allPiles, focusMinutes, focusCount, todayFocusSessions,
         todayDiary, standaloneProjects, standaloneHabits,
+        todayThoughts,
         goals, goalColorMap, allTabsMemo, selectedActions,
-        allCheckInLogs, focusDisplay, focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap, lingxiText,
+        allCheckInLogs, focusDisplay, focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap,
         getGoalStats, getActiveActions,
         handleFullRefresh, loadFocusStats, loadFocusHistory, loadStreamData,
         loadAllPilesForPicker, handleTogglePilePin,
-        loadLinkedThoughts, loadPinnedPiles, loadSelectedDiary,
+        loadLinkedThoughts, loadPinnedPiles, loadSelectedDiary, loadTodayThoughts,
     } = useDaseinData({ plans, habitLogs, habitMoods, selectedDate, todayStr, isCheckedToday, onRefresh });
 
+    // ---- 潮汐流预计算（必须在 useDaseinHandlers 之前，因 handleCapsuleCapture 依赖 timedActions）----
+    const { timedActions, untimedActions } = useMemo(() => ({
+        timedActions: selectedActions.filter(a => a.start_time),
+        untimedActions: selectedActions.filter(a => !a.start_time),
+    }), [selectedActions]);
+
+    // =============================================
+    // 事件处理（来自 useDaseinHandlers Hook）
+    // =============================================
+    const {
+        todayMoments, loadTodayMoments,
+        handleViewMoment, handleCapsuleCapture, handleMomentRecord,
+        actionThoughtsMap, loadActionThoughts, handleThoughtPress,
+        showFocusTimer, durationPickerVisible, pendingCheckIn, setPendingCheckIn,
+        handleStartFocus, handleCloseFocusTimer, handleFocusComplete,
+        handleCheckIn, handleCancelCheckIn, handleEnergyFill,
+        handleDurationClose, handleDurationComplete,
+        handleDiaryPress,
+    } = useDaseinHandlers({
+        navigation,
+        selectedDate,
+        todayStr,
+        timedActions,
+        exploreTimeMins,
+        habitLogs,
+        todayDiary,
+        onCheckIn,
+        onRefresh,
+        loadFocusStats,
+        loadFocusHistory,
+        loadSelectedDiary,
+    });
+
     // ---- UI 状态 ----
-    const [showFocusTimer, setShowFocusTimer] = useState(false);
     const [selectedGroupTab, setSelectedGroupTab] = useState(0);
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
     const [scrollEnabled, setScrollEnabled] = useState(true);
     const [isDaseinView, setIsDaseinView] = useState(false);
     const handleToggleDaseinView = useCallback(() => {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
         setIsDaseinView(v => !v);
     }, []);
 
     // ── 纹理标记 · 悬浮预览卡片 ──
     const [texturePreview, setTexturePreview] = useState(null);
-
-    // ── 行动关联想法 ──
-    const [actionThoughtsMap, setActionThoughtsMap] = useState({});
-    const loadActionThoughts = useCallback(async () => {
-        try {
-            const map = await getActionLinkedThoughts(selectedDate);
-            setActionThoughtsMap(map);
-        } catch (e) {
-            console.error('加载行动关联想法失败:', e);
-        }
-    }, [selectedDate]);
-    useEffect(() => { loadActionThoughts(); }, [selectedDate]);
-    useFocusEffect(useCallback(() => { loadActionThoughts(); }, [loadActionThoughts]));
-
-    const handleThoughtPress = useCallback(async (target, mode) => {
-        if (mode === 'create') {
-            const newThought = await createActionThought(target.id, selectedDate);
-            if (newThought) {
-                navigation?.navigate('ActionThoughtDetail', {
-                    bioItem: newThought,
-                    onSave: () => loadActionThoughts(),
-                });
-            }
-        } else {
-            navigation?.navigate('ActionThoughtDetail', {
-                bioItem: target,
-                onSave: () => loadActionThoughts(),
-            });
-        }
-    }, [selectedDate, navigation, loadActionThoughts]);
 
     // ── 每分钟更新的时间字符串（驱动时间指针移动）──
     const [nowStr, setNowStr] = useState(() => {
@@ -373,15 +376,6 @@ const DaseinView = ({
         navigation,
     });
 
-    const handleCloseFocusTimer = useCallback(() => {
-        setShowFocusTimer(false);
-    }, []);
-
-    const handleFocusComplete = useCallback(() => {
-        loadFocusStats();
-        onRefresh?.();
-    }, [loadFocusStats, onRefresh]);
-
     // ── 动态状态机：探索模式下的标题标签 ──
     const exploreLabel = useMemo(() => {
         // SKILL L198: 未探索 OR 探索日期===今天 → 均显示「当下」
@@ -419,11 +413,6 @@ const DaseinView = ({
         return Object.values(map);
     }, [selectedActions]);
 
-    // ---- 潮汐流预计算（避免 JSX 内 .filter）----
-    const { timedActions, untimedActions } = useMemo(() => ({
-        timedActions: selectedActions.filter(a => a.start_time),
-        untimedActions: selectedActions.filter(a => !a.start_time),
-    }), [selectedActions]);
 
     const untimedTitlesMemo = useMemo(() =>
         untimedActions.map(a => a.title).filter(Boolean),
@@ -485,103 +474,6 @@ const DaseinView = ({
     // =============================================
     // 渲染：行动条目（useCallback 缓存）
     // =============================================
-    const handleStartFocus = useCallback(() => {
-        setShowFocusTimer(true);
-    }, []);
-
-    // ── 打卡完成度选择器状态 ──
-    const [durationPickerVisible, setDurationPickerVisible] = useState(false);
-    const [pendingCheckIn, setPendingCheckIn] = useState(null);
-
-    const handleCheckIn = useCallback(async (actionId) => {
-        const result = await onCheckIn(actionId, selectedDate);
-        loadFocusStats();
-    }, [onCheckIn, selectedDate, loadFocusStats]);
-
-    // ── 取消打卡（点击 ✅ 触发）──
-    const handleCancelCheckIn = useCallback(async (action) => {
-        await onCheckIn(action.id, selectedDate);
-        loadFocusStats();
-        loadFocusHistory();
-    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory]);
-
-    // ── 能量条：拖拽释放时直接保存 FocusSession + 打卡 ──
-    const handleEnergyFill = useCallback(async (actionId, minutes) => {
-        const dateStr = selectedDate || new Date().toISOString().split('T')[0];
-        const isAlreadyChecked = habitLogs[actionId]?.has(dateStr);
-        if (!isAlreadyChecked) {
-            await onCheckIn(actionId, dateStr);
-        }
-        await saveFocusSession(actionId, minutes * 60, null, 'checkin', null, dateStr);
-        loadFocusStats();
-        loadFocusHistory();
-    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory, habitLogs]);
-
-    // ── 时间锚定日记入口：携带当前意识指针时间进入编辑器 ──
-    const handleDiaryPress = useCallback(() => {
-        const d = new Date(selectedDate + 'T00:00:00');
-        const m = d.getMonth() + 1;
-        const day = d.getDate();
-        
-        // 捕获意识游标时间（Time Anchor）
-        let generatedTitle = '';
-        if (exploreTimeMins !== null) {
-            const h = Math.floor(exploreTimeMins / 60);
-            const min = exploreTimeMins % 60;
-            const hm = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
-            generatedTitle = `${m}月${day}日 ${hm} 的想法`;
-        } else {
-            // 未探索河流时，如果是今天，用物理当下时间；否则只用日期
-            if (selectedDate === todayStr) {
-                const now = new Date();
-                const hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-                generatedTitle = `${m}月${day}日 ${hm} 的想法`;
-            } else {
-                generatedTitle = `${m}月${day}日 的想法`;
-            }
-        }
-
-        const diaryTitle = todayDiary?.title || generatedTitle;
-
-        navigation.navigate('DiaryDetail', {
-            bioItem: todayDiary || { title: diaryTitle, date: selectedDate },
-            defaultTitle: diaryTitle,
-            onSave: async (item) => {
-                const curContent = item.content || '';
-                const savedId = await saveDiaryToThoughtsPile({
-                    id: item.id || null, // 传入存在 id 即为更新，null 为新建
-                    title: item.title || diaryTitle,
-                    content: curContent,
-                    date: selectedDate,
-                    images: item.images || [],
-                });
-                if (savedId) {
-                    await syncMentionLinks(savedId, 'thought', curContent);
-                    loadSelectedDiary();
-                    onRefresh?.();
-                    return savedId;
-                }
-                return null;
-            },
-        });
-    }, [todayDiary, selectedDate, navigation, loadSelectedDiary, onRefresh, exploreTimeMins, todayStr]);
-
-    // ── 此刻记录（意识光标拖拽后触发）──
-    const handleMomentRecord = useCallback(async (data) => {
-        try {
-            await createMoment({
-                content: data.content,
-                timePoint: data.timePoint,
-                mood: data.mood,
-                date: selectedDate,
-                actionId: data.actionId,
-                images: data.images,
-            });
-        } catch (e) {
-            console.error('创建此刻失败:', e);
-        }
-    }, [selectedDate]);
-
     // ── 日记提示语（呼吸式，§3.4 ❸ 邀请层）──
     const currentActionTitle = useMemo(() => {
         if (selectedDate !== todayStr) return null;
@@ -605,19 +497,6 @@ const DaseinView = ({
         avgMood,
         thoughtCount,
     }), [checkedCount, focusMinutes, currentActionTitle, avgMood, thoughtCount]);
-
-    const handleDurationClose = useCallback(() => {
-        setDurationPickerVisible(false);
-        setPendingCheckIn(null);
-        loadFocusStats();
-    }, [loadFocusStats]);
-
-    const handleDurationComplete = useCallback(() => {
-        setDurationPickerVisible(false);
-        setPendingCheckIn(null);
-        loadFocusStats();
-        loadFocusHistory();
-    }, [loadFocusStats, loadFocusHistory]);
 
     const renderAction = useCallback((action) => (
         <ActionRow
@@ -704,7 +583,7 @@ const DaseinView = ({
                         onPress={() => setTexturePreview(null)}
                         style={{
                             backgroundColor: '#FEFEFE',
-                            borderRadius: 16,
+                            borderRadius: 20,
                             marginTop: 6,
                             marginHorizontal: 4,
                             paddingVertical: 12,
@@ -719,7 +598,7 @@ const DaseinView = ({
                         }}
                     >
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <Text style={{ fontSize: 12, fontWeight: '600', color: '#8E8E93' }}>
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: '#8E8E93' }}>
                                 {texturePreview.date}
                             </Text>
                             <Text style={{ fontSize: 11, color: '#C7C7CC' }}>轻触关闭</Text>
@@ -752,7 +631,7 @@ const DaseinView = ({
                                         }} />
                                         <Text
                                             numberOfLines={1}
-                                            style={{ fontSize: 14, color: '#1C1C1E', flex: 1 }}
+                                            style={{ fontSize: 15, color: '#1C1C1E', flex: 1 }}
                                         >
                                             {t.title || '无题'}
                                         </Text>
@@ -783,12 +662,12 @@ const DaseinView = ({
                                     >
                                         <View style={{
                                             width: 6, height: 6, borderRadius: 3,
-                                            backgroundColor: '#FF9F0A',
+                                            backgroundColor: '#8E8E93',
                                             marginRight: 8,
                                         }} />
                                         <Text
                                             numberOfLines={1}
-                                            style={{ fontSize: 14, color: '#1C1C1E', flex: 1 }}
+                                            style={{ fontSize: 15, color: '#1C1C1E', flex: 1 }}
                                         >
                                             {d.title || '无题日记'}
                                         </Text>
@@ -811,16 +690,19 @@ const DaseinView = ({
                         exploreTimeMins={exploreTimeMins}
                         exploreLabel={exploreLabel}
                         todayDiary={todayDiary}
+                        todayThoughts={todayThoughts}
                         diaryHintText={diaryHintText}
                         isSelectedToday={isSelectedToday}
                         actionThoughtsMap={actionThoughtsMap}
-                        lingxiText={lingxiText}
+
                         onOpenPlanDetail={onOpenPlanDetail}
                         onEnergyFill={handleEnergyFill}
                         calcDuration={calcDuration}
                         onScrollLock={wrappedScrollLock}
                         onCancelCheckIn={handleCancelCheckIn}
                         onDiaryPress={handleDiaryPress}
+                        onDiarySaved={() => { loadSelectedDiary(); loadTodayThoughts(); }}
+                        onThoughtSaved={() => loadTodayThoughts()}
                         onThoughtPress={handleThoughtPress}
                         onMomentRecord={handleMomentRecord}
                         onStartFocus={handleStartFocus}
@@ -832,28 +714,13 @@ const DaseinView = ({
                         onTimeProgressChange={setTimeProgress}
                         renderAction={renderAction}
                         ac={ac}
+                        todayMoments={todayMoments}
+                        onViewMoment={handleViewMoment}
+                        onCapsuleCapture={handleCapsuleCapture}
                     />
 
-                    {/* ── 关联想法 + 白板缩略图：只在「当下」视角显示 ── */}
-                    {!isDaseinView && (
-                    <>
-                        <LinkedThoughtsSection
-                            linkedThoughts={linkedThoughts}
-                            pinnedPiles={pinnedPiles}
-                            selectedPileIdx={selectedPileIdx}
-                            setSelectedPileIdx={setSelectedPileIdx}
-                            showPilePicker={showPilePicker}
-                            setShowPilePicker={setShowPilePicker}
-                            allPiles={allPiles}
-                            navigation={navigation}
-                            onLoadLinkedThoughts={loadLinkedThoughts}
-                            onLoadPinnedPiles={loadPinnedPiles}
-                            onLoadAllPilesForPicker={loadAllPilesForPicker}
-                            onTogglePilePin={handleTogglePilePin}
-                            untimedTitles={untimedTitlesMemo}
-                        />
-                    </>
-                    )}
+
+
                 </View>
 
 
@@ -861,6 +728,7 @@ const DaseinView = ({
 
                 <View style={styles.heightSpacer100} />
             </ScrollView>
+
 
             {/* ====== 专注计时器 Modal ====== */}
             <FocusTimer

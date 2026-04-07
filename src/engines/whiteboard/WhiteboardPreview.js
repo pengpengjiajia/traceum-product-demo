@@ -117,7 +117,7 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
     const cardBg = isDark ? '#3A3A3C' : '#FFFFFF';
     const titleColor = isDark ? '#E5E5EA' : '#1C1C1E';
     const previewColor = '#8E8E93';
-    const dateColor = isDark ? '#636366' : '#AEAEB2';
+    const dateColor = isDark ? '#8E8E93' : '#8E8E93';
     const shadowOpacity = isDark ? 0.15 : 0.07;
 
     return (
@@ -137,9 +137,9 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
             }}
             contentStyle={{
                 flex: 1,
-                borderRadius: 24,
+                borderRadius: 20,
                 // 背景色和圆角放在内层（随卡片缩放），告别“灵肉分离”的白色底壳
-                backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+                backgroundColor: isDark ? '#1C1C1E' : '#FFFFFF',
             }}
         >
             <View 
@@ -147,9 +147,9 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                 rasterizationScale={PixelRatio.get()}
                 style={{
                 flex: 1,
-                borderRadius: 24,
+                borderRadius: 20,
                 overflow: 'hidden',
-                backgroundColor: isDark ? '#2C2C2E' : '#F8F9FA',
+                backgroundColor: isDark ? '#1C1C1E' : '#F8F9FA',
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: 'rgba(150,150,150,0.12)',
             }}>
@@ -233,8 +233,7 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                                         <Text
                                             numberOfLines={2}
                                             style={{
-                                                fontFamily: 'NotoSerifSC_700Bold',
-                                                fontSize: 15,
+                                                                                                fontSize: 15,
                                                 lineHeight: 22,
                                                 color: titleColor,
                                                 marginBottom: 4,
@@ -282,10 +281,10 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                 shadowRadius: 8,
                 elevation: 3,
             }}>
-                <Ionicons name="easel-outline" size={11} color={isDark ? '#AEAEB2' : '#8E8E93'} />
+                <Ionicons name="easel-outline" size={11} color={isDark ? '#8E8E93' : '#8E8E93'} />
                 <Text style={{
                     fontSize: 10,
-                    color: isDark ? '#AEAEB2' : '#636366',
+                    color: isDark ? '#8E8E93' : '#8E8E93',
                     fontWeight: '600',
                     letterSpacing: 0.2,
                 }} numberOfLines={1}>{boardTitle}</Text>

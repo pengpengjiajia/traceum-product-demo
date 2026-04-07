@@ -30,8 +30,8 @@ import BottomSheet from '@shared/components/ui/BottomSheet';
 import Bounceable from '@shared/components/ui/Bounceable';
 
 const TABS = [
-    { key: 'thought', label: '想法', icon: 'bulb-outline', color: '#6366F1' },
-    { key: 'entity', label: '实体', icon: 'cube-outline', color: '#F59E0B' },
+    { key: 'thought', label: '想法', icon: 'bulb-outline', color: '#007AFF' },
+    { key: 'entity', label: '实体', icon: 'cube-outline', color: '#1C1C1E' },
     { key: 'goal', label: '目标', icon: 'flag-outline', color: '#8B5CF6' },
     { key: 'project', label: '项目', icon: 'layers-outline', color: '#3B82F6' },
     { key: 'action', label: '行动', icon: 'flash-outline', color: '#10B981' },
@@ -191,7 +191,7 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
                         <Ionicons
                             name={tab.icon}
                             size={16}
-                            color={activeTab === tab.key ? tab.color : '#9CA3AF'}
+                            color={activeTab === tab.key ? tab.color : '#8E8E93'}
                         />
                         <Text style={[
                             styles.tabLabel,
@@ -204,7 +204,7 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
             </View>
 
             {/* 搜索框 */}
-            <View style={[styles.searchBar, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F2F2F7' }]}>
+            <View style={[styles.searchBar, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9' }]}>
                 <Ionicons name="search" size={18} color="#9CA3AF" style={{ marginRight: 8 }} />
                 <TextInput
                     ref={inputRef}
@@ -238,14 +238,14 @@ const ImportCardModal = ({ visible, onClose, boardId, existingCardIds = [], onIm
                     return (
                         <Bounceable
                             onPress={() => handleSelect(item)}
-                            contentStyle={[styles.resultItem, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F2F2F7' }]}
+                            contentStyle={[styles.resultItem, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9' }]}
                         >
-                            <View style={[styles.typeDot, { backgroundColor: currentTab?.color || '#6366F1' }]} />
+                            <View style={[styles.typeDot, { backgroundColor: currentTab?.color || '#007AFF' }]} />
                             <View style={styles.flex1}>
                                 <Text style={[styles.resultTitle, { color: ac.text1 }]} numberOfLines={1}>{info.title}</Text>
                                 {info.preview ? <Text style={[styles.resultPreview, { color: ac.text3 }]} numberOfLines={1}>{info.preview}</Text> : null}
                             </View>
-                            <Ionicons name="add-circle-outline" size={22} color={currentTab?.color || '#6366F1'} />
+                            <Ionicons name="add-circle-outline" size={22} color={currentTab?.color || '#007AFF'} />
                         </Bounceable>
                     );
                 }}
@@ -267,11 +267,11 @@ const styles = StyleSheet.create({
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
         paddingVertical: 8, borderRadius: 8, gap: 4,
     },
-    tabLabel: { fontSize: 12, color: '#9CA3AF' },
+    tabLabel: { fontSize: 13, color: '#8E8E93' },
     searchBar: {
         flexDirection: 'row', alignItems: 'center',
         marginHorizontal: 16, marginBottom: 10,
-        borderRadius: 16, paddingHorizontal: 12, height: 42,
+        borderRadius: 20, paddingHorizontal: 12, height: 42,
     },
     searchInput: { flex: 1, fontSize: 15 },
     resultItem: {
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     typeDot: { width: 6, height: 6, borderRadius: 3 },
     resultTitle: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
     resultPreview: { fontSize: 13 },
-    empty: { textAlign: 'center', color: '#9CA3AF', marginTop: 40, fontSize: 14 },
+    empty: { textAlign: 'center', color: '#8E8E93', marginTop: 40, fontSize: 15 },
     flex1: { flex: 1 },
     listContainer: { flex: 1 },
     listContent: { paddingBottom: 20 },

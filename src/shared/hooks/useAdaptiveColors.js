@@ -31,10 +31,10 @@ export default function useAdaptiveColors(page) {
         isDark,
 
         // ── 文字 ──
-        text1: isDark ? '#F5F5F7' : '#1C1C1E',     // 主标题
-        text2: isDark ? '#AEAEB2' : '#8E8E93',     // 次级灰
-        text3: isDark ? '#636366' : '#C7C7CC',     // 三级提示
-        text4: isDark ? '#48484A' : '#D1D1D6',     // 最弱占位
+        text1: isDark ? '#F4F5F9' : '#1C1C1E',     // 主标题
+        text2: isDark ? '#8E8E93' : '#8E8E93',     // 次级灰
+        text3: isDark ? '#8E8E93' : '#C7C7CC',     // 三级提示
+        text4: isDark ? '#48484A' : '#E5E5EA',     // 最弱占位
 
         // ── 卡片 / 表面 ──
         cardBg: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
@@ -52,12 +52,12 @@ export default function useAdaptiveColors(page) {
 
         // ── 图标 ──
         icon1: isDark ? '#E5E5EA' : '#3C3C43',     // 主图标
-        icon2: isDark ? '#8E8E93' : '#AEAEB2',     // 次级图标
+        icon2: isDark ? '#8E8E93' : '#8E8E93',     // 次级图标
 
         // ── 页面背景 ──
         pageBg: isDark ? '#1C1C1E' : '#F4F5F9',
-        modalBg: isDark ? '#2C2C2E' : '#FFFFFF',
-        inputBg: isDark ? '#3A3A3C' : '#F2F2F7',
-        sectionBg: isDark ? '#1C1C1E' : '#F9F9F9',
+        modalBg: isDark ? '#1C1C1E' : '#FFFFFF',
+        inputBg: isDark ? '#3A3A3C' : '#F4F5F9',
+        sectionBg: isDark ? '#1C1C1E' : '#F4F5F9',
     }), [isDark]);
 }

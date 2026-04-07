@@ -42,17 +42,17 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   headerTitleRoot: {
-    fontSize: 36,
-    fontFamily: 'NotoSerifSC_700Bold',
+    fontSize: 25,
+    fontWeight: '600',
     color: '#1C1C1E',
-    letterSpacing: -0.5,
+    letterSpacing: 0,
     flexShrink: 1,
   },
   headerTitlePile: {
-    fontSize: 26,
-    fontFamily: 'NotoSerifSC_700Bold',
+    fontSize: 25,
+    fontWeight: '600',
     color: '#1C1C1E',
-    letterSpacing: -0.5,
+    letterSpacing: 0,
     flexShrink: 1,
   },
   headerActions: {
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     backgroundColor: 'rgba(0,0,0,0.04)',
-    borderRadius: 12,
+    borderRadius: 20,
   },
   planTagText: {
     fontSize: 11,

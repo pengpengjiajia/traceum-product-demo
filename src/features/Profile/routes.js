@@ -1,18 +1,12 @@
-import StatisticsScreen from './screens/StatisticsScreen';
-import DataManagementScreen from './screens/DataManagementScreen';
+import DataCenterScreen from './screens/DataCenterScreen';
 import TagWeightsScreen from './screens/TagWeightsScreen';
 import SedimentedItemsScreen from './screens/SedimentedItemsScreen';
 import RecycleBinScreen from './screens/RecycleBinScreen';
 
 export const profileRoutes = [
     {
-        name: "Statistics",
-        component: StatisticsScreen,
-        options: { headerShown: false }
-    },
-    {
-        name: "DataManagement",
-        component: DataManagementScreen,
+        name: "DataCenter",
+        component: DataCenterScreen,
         options: { headerShown: false }
     },
     {
@@ -31,3 +25,4 @@ export const profileRoutes = [
         options: { headerShown: false }
     },
 ];
+

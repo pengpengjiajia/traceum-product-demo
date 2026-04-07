@@ -22,13 +22,16 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { View, Text, Animated } from 'react-native';
+import { View, Text, Animated, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import useEnergySwipe from '../hooks/useEnergySwipe';
 import Bounceable from '@shared/components/ui/Bounceable';
 import styles, { tidalStyles, thoughtInlineStyles } from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import {
+    RAIL_W, RAIL_DOT_TOP, RAIL_DOT_SIZE,
+} from './breathing-timeline/BreathingTimeline.constants';
 
 const MOOD_OPTIONS = [
     { value: 1, emoji: '😣', label: '吃力' },
@@ -40,11 +43,11 @@ const MOOD_OPTIONS = [
 
 
 // ── 通用行动行（无时间轴版本）──
-export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration, selectedDate, onEnergyFill, onScrollLock, onCancelCheckIn }) => {
+export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate, onEnergyFill, onScrollLock, onCancelCheckIn }) => {
     const checked = action._isChecked;
     const color = action._soul?.color || '#007AFF';
     const hasTime = action.start_time;
-    const duration = calcDuration(action.start_time, action.end_time);
+
     const tagLabel = action._contextText || '';
     const ac = useAdaptiveColors('schedule');
 
@@ -66,14 +69,12 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
                         {hasTime ? (
                             <>
                                 <Text style={[styles.timeText, { color: ac.text2 }]}>{action.start_time}</Text>
-                                {duration && <Text style={[styles.durationText, { color: ac?.isDark ? '#5c5c60' : '#999999' }]}>{duration}</Text>}
                             </>
                         ) : (
                             <Text style={styles.timeDot}>·</Text>
                         )}
                     </View>
-                    <View style={[styles.bar, { backgroundColor: color, shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 8, elevation: 4 }]} />
-                    <View style={[styles.actionBody, { zIndex: 2 }]}>
+                    <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 12 }]}>
                         <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
                             {action.title}
                         </Text>
@@ -118,14 +119,14 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, calcDuration,
 // ── 潮汐流行动行（时间轴 + 能量条）──
 // 指针已提升到 TidalFlowSection，本组件不再渲染指针
 const TidalEnergyRow = React.memo(({
-    action, illuminationState = 'past', showTimelineTop, showTimelineBottom,
-    onPress, onEnergyFill, calcDuration, selectedDate, onScrollLock, onCancelCheckIn,
+    action, showTimelineTop, showTimelineBottom,
+    onPress, onEnergyFill, selectedDate, onScrollLock, onCancelCheckIn,
     linkedThoughts, onThoughtPress,
-    onPointerLayout, // 回报 layout 给父级用于指针定位
+    onPointerLayout,
 }) => {
     const color = action._soul?.color || '#007AFF';
     const checked = action._isChecked;
-    const duration = calcDuration(action.start_time, action.end_time);
+
     const ac = useAdaptiveColors('schedule');
 
     const {
@@ -134,107 +135,115 @@ const TidalEnergyRow = React.memo(({
         panHandlers, onRowLayout,
     } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
 
-    // ── 行高测量（回报给父级用于指针定位） ──
-    const onCardLayout = useCallback((e) => {
+    // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
+    const nativeGesture = useMemo(() => Gesture.Native(), []);
+
+    // ── 行高测量：必须放在最外层 View，才能得到相对于容器的正确 y ──
+    const onOuterLayout = useCallback((e) => {
         onRowLayout?.(e);
         onPointerLayout?.(action.id, e.nativeEvent.layout);
     }, [onRowLayout, onPointerLayout, action.id]);
 
-    // ★ 照亮样式：未到 → dim 0.7；正在 → 正常 + 灵魂色底阴影；已过 → 正常
-    const cardOpacity = illuminationState === 'future' ? 0.7 : 1.0;
-    const isActive = illuminationState === 'active';
-    const isDotHidden = isActive; // active 状态下圆点隐藏，由指针接管
-
-    // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
-    const nativeGesture = useMemo(() => Gesture.Native(), []);
-
     return (
-        <View style={{ opacity: cardOpacity }} onLayout={onCardLayout}>
-            {/* active 状态：灵魂色底部极淡阴影 */}
-            <View style={[
-                { position: 'relative', overflow: 'visible' },
-                isActive && { shadowColor: color, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 8 }
-            ]}>
-                {/* 行动卡片主体（承载 energy swipe 手势） */}
-                <GestureDetector gesture={nativeGesture}>
-                <View
-                    style={[
-                        styles.actionRow,
-                        { position: 'relative', overflow: 'visible' },
-                    ]}
-                    {...panHandlers}
-                >
-                    {/* ── 左列：时间 ── */}
-                    <View style={styles.timeCol}>
+        <View onLayout={onOuterLayout}>
+            <GestureDetector gesture={nativeGesture}>
+            <View
+                style={[
+                    styles.actionRow,
+                    { overflow: 'visible' },
+                ]}
+                {...panHandlers}
+            >
+                    {/* ── Rail 列：时间 + 轴线合并（RAIL_W=44px）── */}
+                    <View style={{
+                        width: RAIL_W,
+                        alignSelf: 'stretch',
+                        position: 'relative',
+                        overflow: 'visible',
+                    }}>
                         {action.start_time ? (
                             <>
-                                <Text style={styles.timeText}>{action.start_time}</Text>
-                                {duration && <Text style={styles.durationText}>{duration}</Text>}
+                                {/* 时间文字：顶部对齐圆点 */}
+                                <View style={{ position: 'absolute', top: RAIL_DOT_TOP, left: 0, right: 14 }}>
+                                    <Text style={[styles.timeText, { textAlign: 'right' }]}>
+                                        {action.start_time}
+                                    </Text>
+
+                                </View>
+                                {/* ── 时间轴线：弥散光 + 核线 ── */}
+                                <View style={{
+                                    position: 'absolute',
+                                    top: 0, bottom: 0, right: 1,
+                                    width: 6, borderRadius: 3,
+                                    backgroundColor: '#9E9A94', opacity: 0.12,
+                                }} />
+                                <View style={{
+                                    position: 'absolute',
+                                    top: 0, bottom: 0, right: 3,
+                                    width: 1.5, borderRadius: 1,
+                                    backgroundColor: '#8A8680', opacity: 0.7,
+                                }} />
+                                {/* 行动起点圆点 */}
+                                <View style={{
+                                    position: 'absolute',
+                                    top: RAIL_DOT_TOP, right: 0,
+                                    width: RAIL_DOT_SIZE, height: RAIL_DOT_SIZE,
+                                    borderRadius: RAIL_DOT_SIZE / 2,
+                                    backgroundColor: color,
+                                    zIndex: 2,
+                                }} />
                             </>
                         ) : (
-                            <Text style={styles.timeDot}>·</Text>
+                            <View style={{
+                                position: 'absolute',
+                                top: 8,
+                                right: 0,
+                                width: 18,
+                                height: 18,
+                                borderRadius: 9,
+                                borderWidth: 1.5,
+                                borderColor: checked ? '#C7C7CC' : '#E5E5EA',
+                                backgroundColor: checked ? '#F4F5F9' : 'transparent',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}>
+                                {checked && <Ionicons name="checkmark" size={12} color="#AEAEB2" />}
+                            </View>
                         )}
                     </View>
 
-                    {/* ── 中列：呼吸感轴线 (The Breathing Axis) ── */}
-                    {action.start_time ? (
-                        <View style={{
-                            width: 20,
-                            alignSelf: 'stretch',
-                            alignItems: 'center',
-                            justifyContent: 'flex-start',
-                            paddingTop: 6,
-                            position: 'relative',
-                            overflow: 'visible',
-                        }}>
-                            {/* 灵魂色实线段（绝对定位，从圆点向下延伸） */}
-                            <View style={{
-                                position: 'absolute',
-                                top: 14, // 圆点中心(6+4) 下方开始
-                                bottom: 0,
-                                width: 2,
-                                borderRadius: 1,
-                                backgroundColor: color,
-                                opacity: 0.5,
-                            }} />
-                            {/* 灵魂色圆点（8px 实心） — active 状态透明，由指针接管 */}
-                            <View style={{
-                                width: 8, height: 8, borderRadius: 4,
-                                backgroundColor: isDotHidden ? 'transparent' : color,
-                                zIndex: 2,
-                            }} />
-                        </View>
-                    ) : (
-                        <View style={{
-                            width: 18, height: 18, borderRadius: 9,
-                            borderWidth: 1.5,
-                            borderColor: checked ? '#C7C7CC' : '#D1D1D6',
-                            backgroundColor: checked ? '#F2F2F7' : 'transparent',
-                            alignItems: 'center', justifyContent: 'center',
-                            marginLeft: 1,
-                        }}>
-                            {checked && <Ionicons name="checkmark" size={12} color="#AEAEB2" />}
-                        </View>
-                    )}
 
-                    {/* ── 右列：内容 ── */}
-                    <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 12 }]}>
-                        <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
-                            {action.title}
-                        </Text>
-                        {action._contextText ? (
-                            <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
-                                <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{action._contextText}</Text>
-                            </View>
-                        ) : null}
+                    {/* ── 右列：独立的行动卡片与能量条 ── */}
+                    <View style={[
+                        styles.actionCard,
+                        { position: 'relative' }
+                    ]}>
+                        {/* 文本与标签内容区 */}
+                        <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 0 }]}>
+                            <Text 
+                                style={[
+                                    styles.actionTitle, 
+                                    { color: ac.text1 }, 
+                                    checked && styles.actionTitleDone
+                                ]} 
+                                numberOfLines={1}
+                            >
+                                {action.title}
+                            </Text>
+                            {action._contextText ? (
+                                <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
+                                    <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{action._contextText}</Text>
+                                </View>
+                            ) : null}
+                        </View>
+
+                        {/* ★ 能量条填充层 — 移入卡片内，紧贴内壁 */}
+                        <Animated.View style={[
+                            styles.energyFillBase,
+                            { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
+                              shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
+                        ]} />
                     </View>
-
-                    {/* ★ 能量条填充层 — 打破边界的舞台光 */}
-                    <Animated.View style={[
-                        styles.energyFillBase,
-                        { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
-                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
-                    ]} />
 
                     {/* 拖拽时显示分钟数 / 取消区显示"取消" */}
                     {isDragging && (isInCancelZone ? (
@@ -247,8 +256,7 @@ const TidalEnergyRow = React.memo(({
                         </View>
                     ) : null)}
                 </View>
-                </GestureDetector>
-            </View>
+            </GestureDetector>
             {showMoodPicker && (
                 <Animated.View style={[styles.moodPickerRow, { opacity: moodFade }]}>
                     {MOOD_OPTIONS.map(m => (

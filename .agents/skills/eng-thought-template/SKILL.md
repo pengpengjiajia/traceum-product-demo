@@ -70,13 +70,13 @@ const AutocompleteInput = ({
 
 | key | icon | label | color |
 |-----|------|-------|-------|
-| thought | bulb-outline | 想法 | #FF9500 |
-| item | cube-outline | 实体 | #bdbdc1 |
-| goal | flag-outline | 长期目标 | #FF3B30 |
-| project | folder-outline | 项目 | #007AFF |
-| habit | flash-outline | 行动 | #34C759 |
+| thought | bulb-outline | 想法 | #3C3C43 |
+| item | cube-outline | 实体 | #3C3C43 |
+| goal | flag-outline | 长期目标 | #3C3C43 |
+| project | folder-outline | 项目 | #3C3C43 |
+| habit | flash-outline | 行动 | #3C3C43 |
 | stage | git-branch-outline | 阶段 | #8E8E93 |
-| category | albums-outline | 分类 | #AF52DE |
+| category | albums-outline | 分类 | #8E8E93 |
 
 **mentionState 协议**：
 ```js

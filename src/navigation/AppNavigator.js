@@ -21,7 +21,7 @@ import { TabBarVisibilityProvider, useTabBarVisibility } from '@shared/context/T
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 // Tab 页面（3 个主 Tab）
-import HomeScreen from '@features/Home/screens/HomeScreen';
+import HomeScreen from '@features/Warehouse/screens/HomeScreen';
 import ThoughtsScreen from '@features/Thought/screens/ThoughtsScreen';
 import ScheduleScreen from '@features/Schedule/screens/ScheduleScreen';
 import ProfileScreen from '@features/Profile/screens/ProfileScreen';
@@ -29,7 +29,7 @@ import PlanPanoramaScreen from '@features/Schedule/screens/PlanPanoramaScreen';
 import EnergyArcDetailScreen from '@features/Schedule/screens/EnergyArcDetailScreen';
 
 // Feature 路由配置
-import { museumRoutes } from '@features/Museum/routes';
+import { museumRoutes } from '@features/Warehouse/routes';
 import { thoughtRoutes } from '@features/Thought/routes';
 import { profileRoutes } from '@features/Profile/routes';
 import Bounceable from '@shared/components/ui/Bounceable';
@@ -50,7 +50,7 @@ const TAB_CONFIG = {
     Thoughts: {
         icon: 'bulb',
         iconOutline: 'bulb-outline',
-        color: '#F59E0B',
+        color: '#1C1C1E',
     },
     Schedule: {
         icon: 'calendar',
@@ -124,9 +124,9 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                                     };
 
                                     const activeColor = ac.isDark
-                                        ? (config.color === '#1C1C1E' ? '#F5F5F7' : config.color)
+                                        ? (config.color === '#1C1C1E' ? '#F4F5F9' : config.color)
                                         : config.color;
-                                    const inactiveColor = ac.isDark ? '#636366' : '#9CA3AF';
+                                    const inactiveColor = ac.isDark ? '#8E8E93' : '#8E8E93';
 
                                     return (
                                         <CapsuleTabItem
@@ -191,7 +191,7 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
                     size={26}
                     color={color}
                     style={
-                        isFocused && color === '#F59E0B'
+                        isFocused && color === '#1C1C1E'
                             ? {
                                 textShadowColor: 'rgba(245, 158, 11, 0.5)',
                                 textShadowOffset: { width: 0, height: 0 },
@@ -215,7 +215,7 @@ const capsuleStyles = StyleSheet.create({
     },
     // 第3层：氛围光
     shadowLayer3: {
-        borderRadius: 24,
+        borderRadius: 20,
         borderCurve: 'continuous',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 0 },
@@ -224,7 +224,7 @@ const capsuleStyles = StyleSheet.create({
     },
     // 第2层：弥散光
     shadowLayer2: {
-        borderRadius: 24,
+        borderRadius: 20,
         borderCurve: 'continuous',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 0 },
@@ -233,7 +233,7 @@ const capsuleStyles = StyleSheet.create({
     },
     // 第1层：本影 + 内容
     capsule: {
-        borderRadius: 24,
+        borderRadius: 20,
         borderCurve: 'continuous',
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,

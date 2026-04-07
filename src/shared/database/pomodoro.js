@@ -254,3 +254,46 @@ export const getGoalStreamDailyByRange = async (goalId, startDate, endDate) => {
         return [];
     }
 };
+
+/**
+ * 「行动」Tab 统计数据
+ * 返回累计专注时长（分钟）、Top5 行动分布、近6月月度趋势
+ */
+export const getFocusStats = async () => {
+    try {
+        const [totalRow, topActions, monthlyRows] = await Promise.all([
+            // 累计专注总秒数
+            db.getFirstAsync(
+                `SELECT COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions`
+            ),
+            // Top 5 行动专注分布（按总时长）
+            db.getAllAsync(
+                `SELECT p.title, p.color_type,
+                        CAST(SUM(fs.duration) AS REAL) / 60.0 as minutes
+                 FROM focus_sessions fs
+                 LEFT JOIN plans p ON fs.plan_id = p.id
+                 WHERE p.title IS NOT NULL
+                 GROUP BY fs.plan_id
+                 ORDER BY minutes DESC
+                 LIMIT 5`
+            ),
+            // 近6月月度专注趋势（分钟）
+            db.getAllAsync(
+                `SELECT strftime('%Y-%m', date) as month,
+                        CAST(SUM(duration) AS REAL) / 60.0 as minutes
+                 FROM focus_sessions
+                 WHERE date >= date('now', '-6 months')
+                 GROUP BY month ORDER BY month ASC`
+            ),
+        ]);
+
+        return {
+            totalMinutes: Math.round((totalRow?.totalSeconds || 0) / 60),
+            topActions: topActions.map(r => ({ ...r, minutes: Math.round(r.minutes) })),
+            monthlyTrend: monthlyRows.map(r => ({ ...r, minutes: Math.round(r.minutes) })),
+        };
+    } catch (e) {
+        console.error('getFocusStats failed:', e);
+        return null;
+    }
+};

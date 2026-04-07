@@ -96,7 +96,7 @@ export default function DialogModal({
                         st.card,
                         {
                             width,
-                            backgroundColor: ac.isDark ? '#2C2C2E' : '#FFFFFF',
+                            backgroundColor: ac.isDark ? '#1C1C1E' : '#FFFFFF',
                             transform: [{ scale: scaleAnim }],
                             opacity: fadeAnim,
                         },
@@ -120,7 +120,7 @@ const st = StyleSheet.create({
         alignItems: 'center',
     },
     card: {
-        borderRadius: 24,
+        borderRadius: 20,
         paddingHorizontal: 24,
         paddingVertical: 28,
         shadowColor: '#000',

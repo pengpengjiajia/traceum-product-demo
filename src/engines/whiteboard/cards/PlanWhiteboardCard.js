@@ -139,14 +139,14 @@ const PlanWhiteboardCard = ({
                     {isGoal && (
                         <View style={[StyleSheet.absoluteFillObject, {
                             backgroundColor: soulColor + '1F',
-                            borderRadius: 16,
+                            borderRadius: 20,
                         }]} />
                     )}
                     {/* Project: 极淡灵魂色底板（4%） */}
                     {isProject && (
                         <View style={[StyleSheet.absoluteFillObject, {
                             backgroundColor: soulColor + '0A',
-                            borderRadius: 16,
+                            borderRadius: 20,
                         }]} />
                     )}
 
@@ -218,6 +218,7 @@ const PlanWhiteboardCard = ({
                     onPortDragMove={onPortDragMove}
                     onPortDragEnd={onPortDragEnd}
                     setScrollEnabled={setScrollEnabled}
+                    zoomScaleRef={zoomScaleRef}
                 />
             ))}
         </>
@@ -230,19 +231,19 @@ const styles = StyleSheet.create({
     },
     shadowLayer3: {
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         backgroundColor: '#fff',
         shadowOffset: { width: 0, height: 0 },
     },
     shadowLayer2: {
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         backgroundColor: '#fff',
         shadowOffset: { width: 0, height: 0 },
     },
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         shadowOffset: { width: 0, height: 0 },
         elevation: 4,
         borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
     typePillText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
     // Project/Habit: 默认灰色标签
     typeLabel: { fontSize: 10, fontWeight: '600', color: '#8E8E93', marginBottom: 4, letterSpacing: 0.3 },
-    title: { fontFamily: 'NotoSerifSC_700Bold', fontSize: 14, lineHeight: 20, marginBottom: 4 },
+    title: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
     contentPreview: { fontSize: 11, lineHeight: 15, marginBottom: 6 },
     progressBar: { height: 3, borderRadius: 1.5, marginBottom: 6, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 1.5 },
@@ -279,7 +280,7 @@ const styles = StyleSheet.create({
     // Inner Bevel
     innerBevel: {
         ...StyleSheet.absoluteFillObject,
-        borderRadius: 16, borderCurve: 'continuous',
+        borderRadius: 20, borderCurve: 'continuous',
         borderTopWidth: StyleSheet.hairlineWidth * 2,
         borderTopColor: 'rgba(255,255,255,0.7)',
         borderBottomWidth: StyleSheet.hairlineWidth,

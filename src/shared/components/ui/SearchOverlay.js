@@ -140,7 +140,7 @@ const SearchOverlay = ({
                                 style={{
                                     paddingHorizontal: 14,
                                     paddingVertical: 6,
-                                    borderRadius: 16,
+                                    borderRadius: 20,
                                     backgroundColor: activeFilter === f.value ? '#007AFF' : '#EFEFF0',
                                 }}
                             >
@@ -222,13 +222,13 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         backgroundColor: "#EFEFF0",
-        borderRadius: 12,
+        borderRadius: 20,
         paddingHorizontal: 12,
         height: 40,
     },
     input: {
         flex: 1,
-        fontSize: 16,
+        fontSize: 17,
         color: "#1C1C1E",
         // system font (no fontFamily needed)
         padding: 0,
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
     },
     cancelText: {
-        fontSize: 16,
+        fontSize: 17,
         color: "#007AFF",
         // system font (no fontFamily needed)
     },

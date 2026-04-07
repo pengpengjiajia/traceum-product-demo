@@ -6,6 +6,7 @@
 
 import { db } from "@shared/database/core";
 import { insertThought } from "@shared/database/thoughts";
+import { THOUGHT_UNCATEGORIZED_ID } from "@shared/database/categories";
 
 export const getOrCreateNode = async (title, type = "thought") => {
   try {
@@ -22,26 +23,25 @@ export const getOrCreateNode = async (title, type = "thought") => {
 
       // 2. 确定存储位置：优先放入「未分类」下的第一个叶子子标题
       //    层级规则：内容只存叶子节点
-      //    - 若「未分类」(__all__) 有子标题 → 用第一个叶子子标题的真实 category_id
+      //    - 若「未分类」有子标题 → 用第一个叶子子标题的真实 category_id
       //    - 若「未分类」无子标题（本身是叶子）→ category_id = NULL
       let targetCategoryId = null;
 
-      // 查询 __all__ 下的第一个叶子子标题（有 parent_id='__all__' 且无孙级标题）
+      // 查询「未分类」下的第一个叶子子标题
       const firstLeafChild = await db.getFirstAsync(
         `SELECT c.* FROM categories c
-         WHERE c.parent_id = '__all__'
+         WHERE c.parent_id = ?
            AND NOT EXISTS (
              SELECT 1 FROM categories child WHERE child.parent_id = c.id
            )
          ORDER BY c.display_order ASC
-         LIMIT 1`
+         LIMIT 1`,
+        THOUGHT_UNCATEGORIZED_ID,
       );
 
       if (firstLeafChild) {
-        // 未分类有子标题 → 放入第一个叶子子标题
         targetCategoryId = firstLeafChild.id;
       }
-      // else: 未分类自身是叶子 → targetCategoryId 保持 null
 
       const itemId = Date.now().toString();
       const dateStr = new Date().toISOString().split("T")[0];
@@ -113,7 +113,7 @@ export const getAllNodes = async (parentId) => {
 
     if (parentId !== undefined) {
       if (parentId === null) {
-        query += ` WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL
+        query += ` WHERE (parent_id IS NULL OR parent_id = '' OR parent_id = 'cat_thought_uncategorized') AND deleted_at IS NULL
           AND title IS NOT NULL AND TRIM(title) != '' AND title != '\u65e0\u9898' AND title != '\u672a\u5206\u7c7b' AND title != '.'
           AND NOT EXISTS (
             SELECT 1 FROM links l
@@ -136,7 +136,7 @@ export const getAllNodes = async (parentId) => {
 
     // 2. Fetch Diaries (Treat as Nodes)
     let dNodes = [];
-    if (parentId === undefined || parentId === null) {
+    if (parentId === undefined || parentId === null || parentId === 'cat_thought_uncategorized') {
       const diaries = await db.getAllAsync("SELECT * FROM diaries");
       dNodes = diaries.map((d) => ({
         id: String(d.id),

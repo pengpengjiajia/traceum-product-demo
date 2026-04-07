@@ -3,12 +3,13 @@
  *
  * 从 TimeRiver.js 抽离：
  *   - 日期窗口 (dateWindow)
- *   - 曲线坐标 (dayBars → realPts → realPath)
- *   - 弹性河岸 (EMA → bandPath)
- *   - 情绪分段 (moodMap → dayArcSegments)
+ *   - 曲线坐标 (dayBars → curvePoints → realPts)
+ *   - 弹性河岸 (EMA → upperPts / lowerPts)
  *   - 寄生珠 (textureDetailedData → textureHitTargets)
  *   - 呼吸光点 (activeDot)
  *   - 趋势文案 (trendText)
+ *
+ * v2: Skia 迁移 — 移除 SVG path string 生成，改为输出坐标数组
  */
 
 import { useMemo } from 'react';
@@ -18,17 +19,13 @@ const pad = (n) => String(n).padStart(2, '0');
 const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /**
- * Catmull-Rom → 高精度平滑曲线
+ * 从稀疏控制点 → 密集插值点（Catmull-Rom → Cubic Bezier 插值）
+ * 用于探索游标 Y 坐标查询、寄生珠 Y 坐标计算
  */
-const computeBezierPath = (pts, segments = 12) => {
-    if (!pts || pts.length < 2) return { path: '', pts: pts || [], segs: [] };
-    const resultPts = [pts[0]];
+const interpolatePoints = (pts, segments = 12) => {
+    if (!pts || pts.length < 2) return pts || [];
+    const result = [pts[0]];
     const T = 0.18;
-    const maxY = Math.max(...pts.map(p => p.y));
-    const minY = Math.min(...pts.map(p => p.y));
-
-    let fullPath = `M${pts[0].x},${pts[0].y}`;
-    const bezierSegs = [];
 
     for (let i = 0; i < pts.length - 1; i++) {
         const p0 = pts[Math.max(i - 1, 0)];
@@ -37,48 +34,26 @@ const computeBezierPath = (pts, segments = 12) => {
         const p3 = pts[Math.min(i + 2, pts.length - 1)];
 
         const cp1x = p1.x + (p2.x - p0.x) * T;
-        let cp1y = p1.y + (p2.y - p0.y) * T;
+        const cp1y = p1.y + (p2.y - p0.y) * T;
         const cp2x = p2.x - (p3.x - p1.x) * T;
-        let cp2y = p2.y - (p3.y - p1.y) * T;
-
-        cp1y = Math.min(Math.max(cp1y, minY), maxY);
-        cp2y = Math.min(Math.max(cp2y, minY), maxY);
-
-        const segmentPath = `M${p1.x},${p1.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
-        fullPath += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
-
-        bezierSegs.push({
-            startIdx: i,
-            path: segmentPath,
-        });
+        const cp2y = p2.y - (p3.y - p1.y) * T;
 
         for (let j = 1; j <= segments; j++) {
             const t = j / segments;
             const mt = 1 - t;
-            const x = mt * mt * mt * p1.x + 3 * mt * mt * t * cp1x + 3 * mt * t * t * cp2x + t * t * t * p2.x;
-            const y = mt * mt * mt * p1.y + 3 * mt * mt * t * cp1y + 3 * mt * t * t * cp2y + t * t * t * p2.y;
-            resultPts.push({ x, y });
+            const x = mt*mt*mt*p1.x + 3*mt*mt*t*cp1x + 3*mt*t*t*cp2x + t*t*t*p2.x;
+            const y = mt*mt*mt*p1.y + 3*mt*mt*t*cp1y + 3*mt*t*t*cp2y + t*t*t*p2.y;
+            result.push({ x, y });
         }
     }
-    return { path: fullPath, pts: resultPts, segs: bezierSegs };
-};
-
-const buildLinearPath = (pts) => {
-    if (!pts || pts.length < 2) return '';
-    let d = `M${pts[0].x},${pts[0].y}`;
-    for (let i = 1; i < pts.length; i++) {
-        d += ` L${pts[i].x},${pts[i].y}`;
-    }
-    return d;
+    return result;
 };
 
 /**
  * 共享工具：在曲线上插值 Y 坐标
- * 消除 TimeRiver 中三处重复的插值逻辑
  */
 export const interpolateYOnCurve = (pts, x) => {
     if (!pts || pts.length < 2) return null;
-    // Clamp x to curve bounds
     const clampedX = Math.max(pts[0].x, Math.min(x, pts[pts.length - 1].x));
     for (let i = 0; i < pts.length - 1; i++) {
         if (pts[i].x <= clampedX && pts[i + 1].x >= clampedX) {
@@ -143,8 +118,8 @@ export default function useTimeRiverData({
 
     // ── Aggregate stream + mood data → curves ──
     const {
-        dayBars, realPts, realPath, bezierSegs,
-        bandPath, upperStrokePath, lowerStrokePath,
+        dayBars, curvePoints, realPts,
+        upperPts, lowerPts,
         hasData, leftEmaValue, leftEmaY,
     } = useMemo(() => {
         // Stream data by date
@@ -201,16 +176,18 @@ export default function useTimeRiverData({
 
         const segments = days <= 14 ? 8 : days <= 30 ? 6 : 4;
 
-        // Build real-value curve
+        // Build curve control points (sparse)
         const pastBars = bars.filter(b => !b.isFuture);
-        const sparseReal = pastBars.map((bar, i) => {
+        const sparse = pastBars.map((bar, i) => {
             let cx = PAD_X + colOffset + i * stepX;
             if (isWeekNavActive && bar.isToday && timeProgress !== null) {
                 cx = PAD_X + i * colW + Math.min(Math.max(timeProgress, 0), 1) * colW;
             }
             return { x: cx, y: mapY(bar.totalMin), v: bar.totalMin };
         });
-        const bezierReal = computeBezierPath(sparseReal, segments);
+
+        // Dense interpolated points (for explore Y lookup + pearl positioning)
+        const dense = interpolatePoints(sparse, segments);
 
         // ── 弹性河岸 ──
         const globalMean = bars.reduce((s, b) => s + b.totalMin, 0) / bars.length || 0;
@@ -253,59 +230,20 @@ export default function useTimeRiverData({
             sparseUpper.push({ x, y: Math.max(mapY(finalUpper), PAD_TOP) });
             sparseLower.push({ x, y: Math.min(mapY(finalLower), BOTTOM_Y) });
         }
-        const bezierUpper = computeBezierPath(sparseUpper, segments);
-        const bezierLower = computeBezierPath(sparseLower, segments);
-        const smoothUpper = bezierUpper.pts;
-        const smoothLower = bezierLower.pts;
-
-        const upperPolyPath = buildLinearPath(smoothUpper);
-        const lowerPolyPath = smoothLower.length >= 2
-            ? `L${smoothLower.map(p => `${p.x},${p.y}`).reverse().join(' L')}`
-            : '';
-        const bandPathStr = upperPolyPath && lowerPolyPath
-            ? `${upperPolyPath} ${lowerPolyPath} Z`
-            : '';
-
-        const upperStrokePathStr = upperPolyPath;
-        const lowerStrokePathStr = buildLinearPath(smoothLower);
 
         const anyData = bars.some(b => b.totalMin > 0);
 
         return {
             dayBars: bars,
-            realPts: bezierReal.pts,
-            realPath: bezierReal.path,
-            bezierSegs: bezierReal.segs,
-            bandPath: bandPathStr,
-            upperStrokePath: upperStrokePathStr,
-            lowerStrokePath: lowerStrokePathStr,
+            curvePoints: sparse,
+            realPts: dense,
+            upperPts: sparseUpper,
+            lowerPts: sparseLower,
             hasData: anyData,
             leftEmaValue: emaValues.length > 0 ? emaValues[0] : 0,
             leftEmaY: emaValues.length > 0 ? mapY(emaValues[0]) : BASELINE_Y,
         };
     }, [streamData, moodDailyData, dateWindow, CHART_H, BOTTOM_Y, stepX, days, PAD_X, colOffset, PAD_TOP, height, timeProgress, colW, isWeekNavActive]);
-
-    // ── 情绪驱动的线段分割 ──
-    const dayArcSegments = useMemo(() => {
-        if (!bezierSegs || bezierSegs.length === 0) return [];
-
-        const moodToOpacity = (mood) => {
-            if (mood == null) return 0.35;
-            if (mood >= 4) return 1.00;
-            if (mood >= 3) return 0.75;
-            if (mood >= 2) return 0.50;
-            return 0.25;
-        };
-
-        return bezierSegs.map((seg) => {
-            const pastBars = dayBars.filter(b => !b.isFuture);
-            const bar = pastBars[seg.startIdx + 1] || pastBars[seg.startIdx];
-            return {
-                path: seg.path,
-                opacity: moodToOpacity(bar?.mood),
-            };
-        });
-    }, [bezierSegs, dayBars]);
 
     // ── 寄生珠 ──
     const textureHitTargets = useMemo(() => {
@@ -324,7 +262,6 @@ export default function useTimeRiverData({
             const totalW = (dateWindow.length - 1) * stepX;
             const cx = PAD_X + colOffset + progress * totalW;
 
-            // 寄生珠：通过 interpolateYOnCurve 找到曲线在该 X 处的 Y
             const cy = interpolateYOnCurve(realPts, cx) ?? BOTTOM_Y;
             targets.push({ ...item, x: cx, y: cy });
         });
@@ -375,16 +312,13 @@ export default function useTimeRiverData({
         coords,
         dateWindow,
         dayBars,
+        curvePoints,
         realPts,
-        realPath,
-        bezierSegs,
-        bandPath,
-        upperStrokePath,
-        lowerStrokePath,
+        upperPts,
+        lowerPts,
         hasData,
         leftEmaValue,
         leftEmaY,
-        dayArcSegments,
         textureHitTargets,
         activeDot,
         trendText,

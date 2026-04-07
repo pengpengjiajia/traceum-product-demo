@@ -110,7 +110,7 @@ const wheelStyles = StyleSheet.create({
         right: 0,
         height: ITEM_HEIGHT,
         backgroundColor: 'rgba(0,0,0,0.05)',
-        borderRadius: 12,
+        borderRadius: 20,
         zIndex: 1,
     },
     item: {

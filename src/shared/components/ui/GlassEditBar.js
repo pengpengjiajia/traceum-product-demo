@@ -178,6 +178,6 @@ const styles = StyleSheet.create({
 // 导出复用常量供调用方使用
 export const EDIT_BAR_BTN = { alignItems: 'center', paddingHorizontal: 16 };
 export const EDIT_BAR_DIVIDER = { width: 1, height: 28, backgroundColor: 'rgba(0,0,0,0.08)' };
-export const EDIT_BAR_TEXT = { fontSize: 12, fontWeight: '600', marginTop: 2 };
+export const EDIT_BAR_TEXT = { fontSize: 13, fontWeight: '600', marginTop: 2 };
 
 export default GlassEditBar;

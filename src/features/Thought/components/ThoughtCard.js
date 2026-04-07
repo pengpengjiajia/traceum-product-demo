@@ -31,7 +31,6 @@ function ThoughtCard({
     navigation,
     pileSourcePosition,  // legacy — 保留 prop 避免调用方报错
     enterAnimIndex,      // number | undefined — 入场交错索引
-    onBookOpen,          // (book, layout) => void — 册点击回调
 
 }) {
     // 堆内子卡片 stagger fade-up 入场
@@ -66,24 +65,41 @@ function ThoughtCard({
     // --- 堆点击时测量自身坐标 ---
     const pileCardRef = useRef(null);
 
-    // --- 1. PILE / BOOK / BOARD 渲染 ---
-    if (item.type === 'pile' || item.type === 'book' || item.type === 'board') {
-        const isBook = item.type === 'book';
+    // --- 1. PILE / BOARD 渲染 ---
+    if (item.type === 'pile' || item.type === 'board') {
         const isBoard = item.type === 'board';
         const count = item.child_count || 0;
-        const layerCount = Math.min(Math.max(count, 0), 3);
-        const seed = (item.id || '')
-            .split('')
-            .reduce((acc, char) => acc + char.charCodeAt(0), 0);
+        // 最多显示 2 张背景纸（3+ 张视觉过重）
+        const layerCount = isBoard ? 0 : Math.min(count, 2);
+        const PEEK = 5; // px, 每层背景卡从主卡底部探出的高度
 
         return (
             <Animated.View ref={cardRef} style={animStyle}>
-              <View style={styles.pileShadow3}>
-               <View style={styles.pileShadow2}>
+              {/* 堆叠容器：给底部探出区域预留空间 */}
+              <View style={[styles.pileStackWrapper, {
+                  marginBottom: 12 + layerCount * PEEK,
+              }]}>
+                {/* 背景纸卡 — 先渲染在主卡后面（JSX 顺序决定 z-order）
+                    关键：left:4/right:4/top:4 精确对齐 pileCardOuter 的 margin，
+                    strip 与主卡等宽，完全藏在主卡后面，只有 bottom:-PEEK 部分露出 */}
+                {layerCount >= 2 && (
+                    <View style={[styles.pileStackLayer, {
+                        left: 4, right: 4, top: 4,
+                        bottom: -(PEEK * 2),
+                    }]} />
+                )}
+                {layerCount >= 1 && (
+                    <View style={[styles.pileStackLayer, {
+                        left: 4, right: 4, top: 4,
+                        bottom: -PEEK,
+                    }]} />
+                )}
+                {/* 主卡 — 后渲染 = 自动浮在背景纸之上 */}
                 <Bounceable
                     ref={pileCardRef}
                     key={item.id}
                     style={styles.pileCardOuter}
+                    contentStyle={[styles.pileCardContent, { backgroundColor: COLORS.card }]}
                     onPress={() => {
                         if (isSelectionMode) {
                             const newSet = new Set(selectedThoughtIds);
@@ -92,7 +108,6 @@ function ThoughtCard({
                             setSelectedThoughtIds(newSet);
                             return;
                         }
-                        // board: 直接导航到白板
                         if (isBoard) {
                             navigation.navigate({
                                 name: 'Whiteboard',
@@ -104,45 +119,14 @@ function ThoughtCard({
                             });
                             return;
                         }
-                        // book: 测量位置 → 触发翻书动画
-                        if (isBook) {
-                            if (onBookOpen && pileCardRef.current) {
-                                pileCardRef.current.measureInWindow((bx, by, bw, bh) => {
-                                    onBookOpen(item, { x: bx, y: by, width: bw, height: bh });
-                                });
-                            } else {
-                                navigation.push('ThoughtPile', { pile: item });
-                            }
-                            return;
-                        }
-                        // pile: 标准 iOS push + 内容交错淡入
                         navigation.push('ThoughtPile', { pile: item });
                     }}
                     onLongPress={() => {
                         if (isSelectionMode) return;
                         setIsSelectionMode(true);
-                        setIsEditing?.(true);
                         setSelectedThoughtIds(new Set([item.id]));
                     }}
                 >
-                    {/* 动态背景堆叠层 — 仅堆(pile)才有，册/白板不要 */}
-                    {!isBook && !isBoard && layerCount > 0 &&
-                        Array.from({ length: layerCount }).map((_, index) => {
-                            const i = index + 1;
-                            const rotate = ((seed + i * 13) % 11) - 5 + 'deg';
-                            const tx = ((seed + i * 7) % 5) - 2;
-                            const ty = ((seed + i * 11) % 5) - 2;
-                            return (
-                                <View
-                                    key={`stack-${index}`}
-                                    style={[styles.stackLayer, {
-                                        transform: [{ rotate }, { translateX: tx }, { translateY: ty }],
-                                    }]}
-                                />
-                            );
-                        })}
-
-
                     {isSelectionMode && (
                         <View style={styles.selectionOverlay}>
                             <Ionicons
@@ -152,51 +136,27 @@ function ThoughtCard({
                             />
                         </View>
                     )}
-
-                    <View
-                        style={[styles.pileCardInner, {
-                            backgroundColor: COLORS.card,
-                            borderColor: 'rgba(0,0,0,0.03)',
-                        }]}
-                    >
-
-                        <View style={styles.cardPad16}>
-                            <View style={styles.pileTitleWrap}>
-                                <Text
-                                    style={{
-                                        fontSize: 16, fontFamily: 'NotoSerifSC_700Bold',
-                                    color: COLORS.primaryText, lineHeight: 23,
-                                        flex: 1,
-                                    }}
-                                >
-                                    {item.title}
+                    <View style={styles.cardPad16}>
+                        <View style={styles.pileTitleWrap}>
+                            <Text style={{
+                                fontSize: 15, color: COLORS.primaryText, lineHeight: 20,
+                                flex: 1,
+                            }}>
+                                {item.title}
+                            </Text>
+                            {item.is_pinned === 1 && (
+                                <Ionicons name="pin" size={15} color="#3C3C43" style={styles.pinInline} />
+                            )}
+                        </View>
+                        <View style={[styles.pileFooter, { justifyContent: 'flex-end' }]}>
+                            {count > 0 && (
+                                <Text style={{ fontSize: 10, color: '#8E8E93', letterSpacing: 0.2 }}>
+                                    {count} 项
                                 </Text>
-                                {item.is_pinned === 1 && (
-                                    <Ionicons name="pin" size={15} color="#3C3C43" style={styles.pinInline} />
-                                )}
-                            </View>
-                            <View style={styles.pileFooter}>
-                                <View style={[styles.pileIconWrap, {
-                                    backgroundColor: 'rgba(60,60,67,0.06)',
-                                }]}>
-                                    <Ionicons
-                                        name={isBoard ? 'easel-outline' : isBook ? 'book-outline' : 'layers'}
-                                        size={14}
-                                        color={'#3C3C43'}
-                                    />
-                                </View>
-                                {count > 0 && (
-                                    <View style={styles.pileCountBadge}>
-                                        <Text style={[styles.colorLabelText, { color: COLORS.secondaryText }]}>
-                                            {count} 项
-                                        </Text>
-                                    </View>
-                                )}
-                            </View>
+                            )}
                         </View>
                     </View>
                 </Bounceable>
-               </View>
               </View>
             </Animated.View>
         );
@@ -204,15 +164,13 @@ function ThoughtCard({
 
     // --- 2. 普通想法/日记渲染 ---
     const bgColor = '#FFFFFF';
-    const textPrimaryColor = '#1A1A1A';
-    const textSecondaryColor = '#4A4A4A';
+    const textPrimaryColor = '#1C1C1E';
+    const textSecondaryColor = '#1C1C1E';
     const metaTextColor = COLORS.secondaryText;
 
     return (
         <Animated.View ref={cardRef} style={animStyle}>
-          <View style={styles.thoughtShadow3}>
-           <View style={styles.thoughtShadow2}>
-            <Bounceable
+          <Bounceable
                 key={item.id}
                 scaleTo={0.96}
                 haptic={true}
@@ -230,7 +188,6 @@ function ThoughtCard({
                 onLongPress={() => {
                     if (isSelectionMode) return;
                     setIsSelectionMode(true);
-                    setIsEditing?.(true);
                     setSelectedThoughtIds(new Set([item.id]));
                 }}
             >
@@ -254,21 +211,14 @@ function ThoughtCard({
                     />
                 )}
 
-                {item.color && !(item.images && Array.isArray(item.images) && item.images.length > 0) && (
-                    <View style={[styles.colorStrip, {
-                        backgroundColor: getSoulAttribute(item.color).color,
-                    }]} />
-                )}
+
 
                 <View style={styles.cardPad16}>
                     {item.color && (() => {
                         const attr = getSoulAttribute(item.color);
                         return (
-                            <View style={styles.colorLabelRow}>
-                                <View style={[styles.colorLabelDot, { backgroundColor: attr.color }]} />
-                                <Text style={[styles.colorLabelText, { color: attr.color }]}>
-                                    {attr.label}
-                                </Text>
+                            <View style={styles.tagChip}>
+                                <Text style={styles.tagChipText}>{attr.label}</Text>
                             </View>
                         );
                     })()}
@@ -323,8 +273,6 @@ function ThoughtCard({
                     )}
                 </View>
             </Bounceable>
-           </View>
-          </View>
         </Animated.View>
     );
 }

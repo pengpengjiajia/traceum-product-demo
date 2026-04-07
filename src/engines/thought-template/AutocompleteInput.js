@@ -16,13 +16,13 @@ import { searchNodes, getOrCreateNode } from '@shared/database';
 // ==================== 类型配置 ====================
 // 定义各实体类型的图标、标签和颜色
 const TYPE_CONFIG = {
-    thought: { icon: 'bulb-outline', label: '想法', color: '#FF9500' },
-    item: { icon: 'cube-outline', label: '实体', color: '#bdbdc1ff' },
-    goal: { icon: 'flag-outline', label: '长期目标', color: '#FF3B30' },
-    project: { icon: 'folder-outline', label: '项目', color: '#007AFF' },
-    habit: { icon: 'flash-outline', label: '行动', color: '#34C759' },
+    thought: { icon: 'bulb-outline', label: '想法', color: '#3C3C43' },
+    item: { icon: 'cube-outline', label: '实体', color: '#3C3C43' },
+    goal: { icon: 'flag-outline', label: '长期目标', color: '#3C3C43' },
+    project: { icon: 'folder-outline', label: '项目', color: '#3C3C43' },
+    habit: { icon: 'flash-outline', label: '行动', color: '#3C3C43' },
     stage: { icon: 'git-branch-outline', label: '阶段', color: '#8E8E93' },
-    category: { icon: 'albums-outline', label: '分类', color: '#AF52DE' },
+    category: { icon: 'albums-outline', label: '分类', color: '#8E8E93' },
 };
 
 // ==================== 默认空状态 ====================

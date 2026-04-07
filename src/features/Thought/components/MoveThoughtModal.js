@@ -99,9 +99,9 @@ const MoveThoughtModal = ({
                         {currentPileId && (
                             <Bounceable
                                 onPress={() => onMove(null)}
-                                contentStyle={[styles.itemRow, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F9F9F9' }]}
+                                contentStyle={[styles.itemRow, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]}
                             >
-                                <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F0F0F0' }]}>
+                                <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9' }]}>
                                     <Ionicons name="home" size={20} color={ac.text2} />
                                 </View>
                                 <Text style={[styles.itemTitle, { color: ac.text1 }]}>移出到仓库 (根目录)</Text>
@@ -111,16 +111,16 @@ const MoveThoughtModal = ({
                         {/* New Pile */}
                         <Bounceable
                             onPress={handleCreateNewPile}
-                            contentStyle={[styles.itemRow, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F9F9F9' }]}
+                            contentStyle={[styles.itemRow, { borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]}
                         >
-                            <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(99,211,136,0.12)' : '#E8F5E9' }]}>
+                            <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(99,211,136,0.12)' : 'rgba(60,60,67,0.08)' }]}>
                                 <Ionicons name="add" size={22} color="#4CAF50" />
                             </View>
-                            <Text style={[styles.itemTitle, { color: '#4CAF50' }]}>新建想法堆...</Text>
+                            <Text style={[styles.itemTitle, { color: '#3C3C43' }]}>新建想法堆...</Text>
                         </Bounceable>
 
                         {/* Divider */}
-                        <View style={[styles.divider, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F9F9F9' }]} />
+                        <View style={[styles.divider, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]} />
                         <Text style={[styles.sectionHeader, { color: ac.text3 }]}>现有想法堆</Text>
 
                         {/* Piles List */}
@@ -131,7 +131,7 @@ const MoveThoughtModal = ({
                                 <Bounceable
                                     key={pile.id}
                                     onPress={() => onMove(pile.id)}
-                                    contentStyle={[styles.itemRow, { paddingLeft: 20 + (pile.level * 24), borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F9F9F9' }]}
+                                    contentStyle={[styles.itemRow, { paddingLeft: 20 + (pile.level * 24), borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]}
                                 >
                                     <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(255,152,0,0.12)' : '#FFF3E0', width: 32, height: 32 }]}>
                                         <Ionicons name="layers" size={16} color="#FF9800" />
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
         marginRight: 12,
     },
     itemTitle: {
-        fontSize: 16,
+        fontSize: 17,
         flex: 1,
     },
     divider: {
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         color: '#CCC',
         marginTop: 20,
-        fontSize: 14,
+        fontSize: 15,
     }
 });
 

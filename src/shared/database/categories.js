@@ -1,6 +1,15 @@
 import { db } from "./core";
 import { generateId } from "@shared/utils/idGen";
 
+/** 想法页「未分类」分类的固定 ID，与 DB seed 一致 */
+export const THOUGHT_UNCATEGORIZED_ID = 'cat_thought_uncategorized';
+
+/** 想法页「日记本」分类的固定 ID，与 DB seed 一致 */
+export const THOUGHT_DIARY_ID = 'cat_thought_diary';
+
+/** 仓库页「未分类」分类的固定 ID，与 DB seed 一致，不可删除 */
+export const WAREHOUSE_UNCATEGORIZED_ID = 'cat_warehouse_uncategorized';
+
 export const getCategoriesWithItems = async () => {
   try {
     // 1. Get All Categories
@@ -42,6 +51,7 @@ export const getCategoriesWithItems = async () => {
         .sort((a, b) => (a.display_order || 0) - (b.display_order || 0)) // Sort by display_order
         .map((cat) => ({
           ...cat,
+          noDelete: cat.id === WAREHOUSE_UNCATEGORIZED_ID,
           // 1. Direct Items for this category
           items: topLevelItems.filter((i) => i.category_id === cat.id),
           // 2. Recursive Children
@@ -51,23 +61,9 @@ export const getCategoriesWithItems = async () => {
 
     const structuredCategories = buildTree(categories, topLevelItems, null);
 
-    // 5. 注入「未分类」虚拟节点 — 与其他一级分类地位完全对等
-    //    items: category_id IS NULL 的实体
-    //    children: parent_id = '__all__' 的子分类（允许未分类拥有子标题）
-    const uncategorizedItems = topLevelItems.filter(i => !i.category_id || i.category_id === null);
-    const uncategorizedChildren = buildTree(categories, topLevelItems, '__all__');
-    const uncategorizedNode = {
-      id: '__all__',
-      title: '未分类',
-      type: 'single',
-      domain: 'warehouse',
-      display_order: -1, // 永远排在最前
-      noDelete: true,     // 系统标签不可删除
-      items: uncategorizedItems,
-      children: uncategorizedChildren,
-    };
-
-    return [uncategorizedNode, ...structuredCategories];
+    // 「未分类」已是 categories 表的真实记录（cat_warehouse_uncategorized）
+    // buildTree 会自然地将其排在首位（display_order = -1），无需注入虚拟节点
+    return structuredCategories;
   } catch (e) {
     console.error("Error fetching data:", e);
     return [];
@@ -97,31 +93,27 @@ export const insertSubCategory = async (parentId, title, subtitle) => {
   );
   const nextOrder = (maxResult?.maxOrder ?? -1) + 1;
 
-  let parentDomain;
-  if (parentId === '__all__') {
-    parentDomain = 'thought';
-  } else {
-    const parentCat = await db.getFirstAsync(
-      "SELECT domain FROM categories WHERE id = ?",
-      parentId,
-    );
-    parentDomain = parentCat?.domain || 'warehouse';
-  }
+  // 从 DB 读取父级 domain（warehouse / thought）
+  const parentCat = await db.getFirstAsync(
+    "SELECT domain FROM categories WHERE id = ?", parentId,
+  );
+  const parentDomain = parentCat?.domain || 'warehouse';
 
   await db.runAsync(
     "INSERT INTO categories (id, title, subtitle, parent_id, type, display_order, domain) VALUES (?, ?, ?, ?, ?, ?, ?)",
     id, title, subtitle, parentId, "sub", nextOrder, parentDomain,
   );
 
-  return id;
+  return { id, nextOrder };
 };
 
 /**
- * 迁移散落想法到指定分类（parent_id IS NULL → targetId）
+ * 迁移「未分类」下的想法到目标分类
+ * 覆盖两个路径：cat_thought_uncategorized （正常） + IS NULL（乐观兼容少量老数据）
  */
 export const migrateLooseThoughtsToCategory = async (targetCategoryId) => {
   const result = await db.runAsync(
-    "UPDATE thoughts SET parent_id = ? WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL AND COALESCE(status, '') != '__diary_pile__' AND COALESCE(type, 'thought') IN ('thought', 'pile')",
+    "UPDATE thoughts SET parent_id = ? WHERE (parent_id = 'cat_thought_uncategorized' OR parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL AND COALESCE(type, 'thought') IN ('thought', 'pile')",
     targetCategoryId,
   );
   console.log('[migrateLooseThoughts] changes=', result?.changes);
@@ -140,6 +132,19 @@ export const migrateThoughtsBetweenCategories = async (fromCategoryId, toCategor
   return result?.changes || 0;
 };
 
+/**
+ * 迁移仓库实体从一个分类到另一个（fromId → toId）
+ * 与想法页的 migrateThoughtsBetweenCategories 对称
+ */
+export const migrateItemsBetweenCategories = async (fromCategoryId, toCategoryId) => {
+  const result = await db.runAsync(
+    "UPDATE items SET category_id = ? WHERE category_id = ? AND deleted_at IS NULL AND parent_id IS NULL",
+    toCategoryId, fromCategoryId,
+  );
+  console.log('[migrateItems] changes=', result?.changes);
+  return result?.changes || 0;
+};
+
 export const updateCategoryTitle = async (id, title, subtitle = null) => {
   if (subtitle !== null) {
     await db.runAsync(
@@ -155,8 +160,10 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
 };
 
 
-
 export const deleteCategory = async (id) => {
+  // 不可删除的系统分类
+  if (id === THOUGHT_DIARY_ID) return false;
+  if (id === WAREHOUSE_UNCATEGORIZED_ID) return false;
   try {
     await db.withTransactionAsync(async () => {
       // ── 递归收集所有子孙分类 ID ──
@@ -191,10 +198,10 @@ export const deleteCategory = async (id) => {
             "SELECT parent_id FROM categories WHERE id = ?", cId
           );
           const parentCatId = thisCat?.parent_id || null;
-          if (parentCatId === '__all__' || !parentCatId) {
-            // 归还到未分类（parent_id = NULL）
+          if (parentCatId === WAREHOUSE_UNCATEGORIZED_ID || parentCatId === THOUGHT_UNCATEGORIZED_ID || !parentCatId) {
+            // 归还到未分类
             await db.runAsync(
-              "UPDATE thoughts SET parent_id = NULL WHERE parent_id = ? AND deleted_at IS NULL",
+              "UPDATE thoughts SET parent_id = 'cat_thought_uncategorized' WHERE parent_id = ? AND deleted_at IS NULL",
               cId
             );
           } else {
@@ -229,33 +236,7 @@ export const deleteCategory = async (id) => {
     return false;
   }
 };
-
-/**
- * 删除「未分类」容器（__all__ 虚拟节点）
- * 1. 递归物理删除所有 parent_id='__all__' 的子分类（其内容进回收站）
- * 2. 软删除 parent_id IS NULL 的散落想法（进回收站）
- */
-export const deleteUnclassifiedCategory = async () => {
-  try {
-    const now = Date.now();
-    // 1. 递归删除 __all__ 下的所有子分类
-    const subCats = await db.getAllAsync(
-      "SELECT id FROM categories WHERE parent_id = '__all__'"
-    );
-    for (const cat of subCats) {
-      await deleteCategory(cat.id);
-    }
-    // 2. 软删除散落想法（排除日记本堆自身）
-    await db.runAsync(
-      "UPDATE thoughts SET deleted_at = ? WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL AND status != '__diary_pile__'",
-      now,
-    );
-    return true;
-  } catch (e) {
-    console.error('deleteUnclassifiedCategory failed:', e);
-    return false;
-  }
-};
+;
 
 export const createStack = async (categoryId, stackItem, childrenIds) => {
   await db.withTransactionAsync(async () => {
@@ -288,7 +269,6 @@ export const createStack = async (categoryId, stackItem, childrenIds) => {
 };
 
 export const moveItem = async (itemId, targetCategoryId) => {
-  // 1. Get Max Order in target category
   const maxOrderResult = targetCategoryId
     ? await db.getFirstAsync(
         "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
@@ -301,12 +281,9 @@ export const moveItem = async (itemId, targetCategoryId) => {
 
   await db.runAsync(
     "UPDATE items SET category_id = ?, parent_id = NULL, display_order = ? WHERE id = ?",
-    targetCategoryId,
-    nextOrder,
-    itemId,
+    targetCategoryId, nextOrder, itemId,
   );
 };
-
 
 
 export const getAllCategories = async (domain = 'warehouse') => {
@@ -319,8 +296,6 @@ export const getAllCategories = async (domain = 'warehouse') => {
     return [];
   }
 };
-
-
 
 
 export const reorderCategories = async (orderedIds) => {

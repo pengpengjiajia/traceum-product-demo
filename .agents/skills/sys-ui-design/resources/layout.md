@@ -1,44 +1,48 @@
 # 布局规范
 
-## 圆角 4 档（🔴 P0）
+## 圆角（只有 1 个值）
 
-| 档 | 值 | 用在 |
-|---|---|---|
-| full | `height/2` | 胶囊 Pill、FAB、圆形按钮 |
-| xl | **24** | GlassCard、Detail Modal、弹窗主体、浮层 |
-| md | **16** | 内嵌卡片、菜单、Tag、输入框、缩略图、detailBlock |
-| sm | **12** | Badge、色块、segment 内按钮、小图标容器 |
+```
+borderRadius: 20   ←  一切矩形容器统一
+```
 
-> ❌ 禁止中间值：6/8/9/10/11/13/14/15/18/20/28/32
-> ✅ 比以前更圆 —— 旧的 12 档全部升至 16，旧的 8 档升至 12
+| 元素尺寸 | 效果 |
+|---------|------|
+| 大容器 (380×200) | 优雅圆角矩形（20/200 = 10%） |
+| 中按钮 (100×50) | 柔软近胶囊（20/50 = 40%） |
+| 小标签 (60×32) | 自动变胶囊（20/32 > 50%） |
 
-**嵌套公式**：内层 r = 外层 r − padding（如 r:20 − p:8 = 内 r:12）
+> ✅ 引用 `RADIUS.standard` from `designTokens.js`，禁止硬编码
+> ✅ `borderCurve: 'continuous'`（Apple 超椭圆）
+> ⚠️ 唯一例外：iOS formSheet 顶角 `24`（系统强制）
 
-**overflow**：阴影溢出用 `visible`，裁切子内容用 `hidden`，两者都要 → 双层
+## 悬浮 3 层
+
+| 层级 | 名称 | 阴影参数 | 材质 | 典型组件 |
+|------|------|---------|------|---------|
+| **L0** | 平面 | 无 | 无 | 列表行、section 分区、行内文字 |
+| **L1** | 浮卡 | `shadowColor: #000, opacity: 0.06, radius: 8, offset: {0,0}` | 白底 + hairline 边框 | ItemCard、OverviewCard、区块卡片 |
+| **L2** | 悬浮 | 三层弥散阴影 + BlurView + Rim Light | 毛玻璃 | Pill、FAB、Tab Bar、GlassEditBar |
+
+> L2 详细实现见 `material.md`
 
 ## 间距
 
 | 位置 | 值 |
-|------|-----|
+|------|---|
 | 容器水平 | `marginHorizontal: 16` |
 | 列表行垂直 | `paddingVertical: ≥ 16` |
 | 详情页水平 | `paddingHorizontal: 16–20` |
 
-### 🚨 顶部导航栏 / Header 高度防坍塌铁律
-- **病征**：在进行“裸图标（Bare Icon）”重构时，去除了原有的 36px 灰色药丸底色容器。此时若为了视觉对齐给旁边的 38px 大标题加上 `includeFontPadding: false`，会导致系统字体的物理上下边界被切除，引发整个 Flex 容器高度**急剧坍塌（缩水超过 15px+）**。
-- **强制规避**：
-  1. **绝对禁止** 在顶部大字号标题（如 `WarehouseHeader`、`ThoughtsScreen` 的“仓库/想法”）使用 `includeFontPadding: false` 和试图消除负边距的 Hack。
-  2. 必须保留 Android/iOS 系统字体的自带行高白边，依靠大字体原生的包裹高度来自然撑开顶部的呼吸感和排版比例。
-
-## 页面层级
-
-| | 一级大厅 | 二级详情 |
-|---|---|---|
-| 背景 | LinearGradient + 毛玻璃 | 纯色 |
-| 容器 | GlassCard `r:24` | 一卡到底 `r:20` |
-| 分组标题 | 卡片**外** `13px #8E8E93` | 卡片内 |
-
 ## 图标
 
-- 裸图标：`<Ionicons color="#3C3C43" />` 不包色块（Dashboard 大入口除外）
+- 裸图标：`<Ionicons color="#3C3C43" />` 不包色块
 - 图标克制：删掉还能理解 → 不该有
+
+## 铁律
+
+| 级别 | 铁律 | 约束 |
+|------|------|------|
+| 🔴 | **圆角统一 20** | 矩形一律 `20`（`RADIUS.standard`），无例外 |
+| 🔴 | **禁止 includeFontPadding: false** | 用于大标题时会导致 Flex 容器高度坍塌 |
+| 🔴 | **overflow 分层** | 阴影溢出用 `visible`，裁切子内容用 `hidden`，两者都要 → 双层 View |

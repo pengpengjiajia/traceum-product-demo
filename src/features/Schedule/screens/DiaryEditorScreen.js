@@ -131,12 +131,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
                 );
               },
             )}
-            {mentionState.suggestions?.length === 0 &&
-              mentionState.query?.length > 0 && (
-                <View style={s.emptyHint}>
-                  <Text style={s.emptyText}>没有找到匹配的内容</Text>
-                </View>
-              )}
+
           </ScrollView>
         </View>
       )}
@@ -147,8 +142,8 @@ export default function DiaryEditorScreen({ route, navigation }) {
           {toolbarContent.type === 'create' ? (
             <View style={s.createRow}>
               <Bounceable style={[s.toolbarBtn, { flex: 1, marginRight: 8 }]} onPress={handleCreateNewThought}>
-                <Ionicons name="add-circle" size={20} color="#FF9500" />
-                <Text style={[s.toolbarBtnText, { color: '#FF9500' }]} numberOfLines={1}>
+                <Ionicons name="add-circle" size={20} color="#1C1C1E" />
+                <Text style={[s.toolbarBtnText, { color: '#1C1C1E' }]} numberOfLines={1}>
                   新建想法: "{toolbarContent.query}"
                 </Text>
               </Bounceable>
@@ -161,8 +156,8 @@ export default function DiaryEditorScreen({ route, navigation }) {
             </View>
           ) : toolbarContent.type === 'jump' ? (
             <Bounceable style={s.toolbarBtn} onPress={() => handleJumpToEntity(toolbarContent.query)}>
-              <Ionicons name="arrow-forward-circle" size={22} color="#34C759" />
-              <Text style={[s.toolbarBtnText, { color: '#34C759' }]}>
+              <Ionicons name="arrow-forward-circle" size={22} color="#3C3C43" />
+              <Text style={[s.toolbarBtnText, { color: '#3C3C43' }]}>
                 跳转到: "{toolbarContent.query}"
               </Text>
             </Bounceable>
@@ -213,8 +208,8 @@ const s = StyleSheet.create({
     paddingBottom: 20,
   },
   titleInput: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 25,
+    fontWeight: '600',
     color: '#1C1C1E',
     paddingVertical: 10,
     marginBottom: 5,
@@ -226,7 +221,7 @@ const s = StyleSheet.create({
   editorInput: {
     fontSize: 17,
     lineHeight: 24,
-    color: '#4A4A4A',
+    color: '#1C1C1E',
     flex: 1,
     minHeight: 100,
   },
@@ -246,10 +241,10 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: '#F9F9FB',
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: '#F4F5F9',
   },
   groupTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
   },
@@ -257,20 +252,13 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: '#F4F5F9',
   },
   suggestionText: {
     fontSize: 15,
     color: '#333',
   },
-  emptyHint: {
-    padding: 16,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 14,
-    color: '#999',
-  },
+
   // @提及工具栏
   toolbarContentRow: {
     flexDirection: 'row',

@@ -223,7 +223,7 @@ export default function ScheduleModals({
                         onPress={() => handleOpenPlanDetail(item, item.type)}
                         style={{
                             backgroundColor: ac.cardBg,
-                            borderRadius: 16,
+                            borderRadius: 20,
                             padding: 16,
                             marginBottom: 10,
                             marginHorizontal: 4,
@@ -243,19 +243,19 @@ export default function ScheduleModals({
                                     height: 8,
                                     borderRadius: 4,
                                     backgroundColor:
-                                        item.type === 'goal' ? '#FF9500' :
+                                        item.type === 'goal' ? '#1C1C1E' :
                                             item.type === 'project' ? '#007AFF' :
-                                                item.type === 'habit' ? '#34C759' : ac.text3,
+                                                item.type === 'habit' ? '#3C3C43' : ac.text3,
                                     marginRight: 8,
                                 }}
                             />
-                            <Text style={{ fontSize: 12, color: ac.text3 }}>
+                            <Text style={{ fontSize: 13, color: ac.text3 }}>
                                 {item.type === 'goal' ? '目标' : item.type === 'project' ? '项目' : item.type === 'habit' ? '行动' : item.type}
                             </Text>
                         </View>
                         <Text
                             style={{
-                                fontSize: 16,
+                                fontSize: 17,
                                 fontWeight: '600',
                                 color: ac.text1,
                                 marginBottom: 4,

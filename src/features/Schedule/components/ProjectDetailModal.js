@@ -5,18 +5,18 @@ import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { updateProjectStatus, updateProjectStage, getHabitsByProject, checkInHabit, getPlanById, getStageById, checkIsHabitDoneToday, getHabitLogs, getUnlinkedHabits, updatePlanParent, updatePlanStartDate, updatePlanEndDate, deleteProject } from '@shared/database';
-import HabitItem from '@shared/components/shared/HabitItem';
+import HabitItem from '@shared/components/domain/HabitItem';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
-import ContextPicker from '@shared/components/shared/ContextPicker';
+import ContextPicker from '@shared/components/domain/ContextPicker';
 import { calculateStreak } from '../utils/actionHelpers';
 import { getSoulAttribute } from '@shared/theme/constants';
-import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import ColorLabelPicker from '@shared/components/domain/ColorLabelPicker';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const STATUS_MAP = {
-    'todo': { label: '待开始', color: '#8E8E93', bg: '#F2F2F7', icon: 'hourglass-outline' },
+    'todo': { label: '待开始', color: '#8E8E93', bg: '#F4F5F9', icon: 'hourglass-outline' },
     'in_progress': { label: '进行中', color: '#007AFF', bg: '#E3F2FD', icon: 'play-circle-outline' },
-    'done': { label: '已完成', color: '#34C759', bg: '#E8F5E9', icon: 'checkmark-circle-outline' }
+    'done': { label: '已完成', color: '#3C3C43', bg: 'rgba(60,60,67,0.08)', icon: 'checkmark-circle-outline' }
 };
 
 const ProjectDetailModal = ({
@@ -368,8 +368,8 @@ const ProjectDetailModal = ({
                     {/* Title + Status */}
                     <View style={{ alignItems: 'center', marginBottom: 6 }}>
                         <Text style={{
-                            fontSize: 24, fontWeight: '800', color: ac.text1,
-                            textAlign: 'center', letterSpacing: -0.3, lineHeight: 32,
+                            fontSize: 20, fontWeight: '600', color: ac.text1,
+                            textAlign: 'center', letterSpacing: -0.3, lineHeight: 28,
                         }}>
                             {project.title}
                         </Text>
@@ -610,7 +610,7 @@ const getStyles = (ac) => StyleSheet.create({
     // Premium Card - 统一与主页面卡片样式
     card: {
         backgroundColor: ac.cardBg,
-        borderRadius: 24,
+        borderRadius: 20,
         padding: 16,
         marginBottom: 16,
         shadowColor: ac.shadow,
@@ -626,22 +626,22 @@ const getStyles = (ac) => StyleSheet.create({
     breadcrumbText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500', letterSpacing: 0.2 },
 
     titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    projectTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.5 },
+    projectTitle: { fontSize: 20, fontWeight: '600', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.3 },
 
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
-    statusText: { fontSize: 12, fontWeight: '700' },
+    statusText: { fontSize: 13, fontWeight: '700' },
 
-    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 12, padding: 14 },
+    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 20, padding: 14 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
     thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
 
     // Date Section
     dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-    iconBox: { width: 36, height: 36, backgroundColor: ac.divider, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+    iconBox: { width: 36, height: 36, backgroundColor: ac.divider, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
     dateTextMain: { fontSize: 15, fontWeight: '600' }, // Standard font
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    timeBadgeText: { fontSize: 12, fontWeight: '700' },
+    timeBadgeText: { fontSize: 13, fontWeight: '700' },
 
     divider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 16 },
 
@@ -649,13 +649,13 @@ const getStyles = (ac) => StyleSheet.create({
     percentText: { fontSize: 18, color: ac.text1, fontWeight: '700' },
     progressBarBg: { height: 10, backgroundColor: ac.divider, borderRadius: 5, overflow: 'hidden', marginTop: 4, marginBottom: 8 },
     progressBarFill: { height: '100%', borderRadius: 5 },
-    progressDetailText: { fontSize: 12, color: ac.text3, textAlign: 'right' },
+    progressDetailText: { fontSize: 13, color: ac.text3, textAlign: 'right' },
 
     sectionHeader: { fontSize: 20, fontWeight: '700', color: ac.text1 },
-    countBadge: { marginLeft: 8, backgroundColor: ac.divider, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
-    countText: { fontSize: 12, fontWeight: '700', color: ac.text3 },
+    countBadge: { marginLeft: 8, backgroundColor: ac.divider, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20 },
+    countText: { fontSize: 13, fontWeight: '700', color: ac.text3 },
     planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: ac.text1, marginLeft: 8 },
+    planSectionTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: ac.text1, marginLeft: 8 },
 
     emptyContainer: { alignItems: 'center', paddingVertical: 40 },
     emptyText: { color: ac.text3, fontSize: 15, fontWeight: '500' },
@@ -686,15 +686,15 @@ const getStyles = (ac) => StyleSheet.create({
         padding: 20,
     },
     editModalTitle: {
-        fontSize: 22,
-        fontWeight: '700',
+        fontSize: 20,
+        fontWeight: '600',
         color: ac.text1,
         marginBottom: 16,
         paddingVertical: 10,
     },
     editModalDescription: {
         flex: 1,
-        fontSize: 16,
+        fontSize: 17,
         lineHeight: 24,
         color: ac.text2,
         textAlignVertical: 'top',

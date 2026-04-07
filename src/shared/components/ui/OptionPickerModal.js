@@ -49,7 +49,7 @@ export default function OptionPickerModal({
             <View style={{ alignItems: "center", marginBottom: 16, paddingHorizontal: 20 }}>
                 <Text
                     style={{
-                        fontSize: 16,
+                        fontSize: 17,
                         fontWeight: "700",
                         color: ac.text1,
                         letterSpacing: 0.3,
@@ -77,13 +77,13 @@ export default function OptionPickerModal({
                         style={{
                             fontSize: 15,
                             color: ac.text1,
-                            backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F5F5F7',
-                            borderRadius: 12,
+                            backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9',
+                            borderRadius: 20,
                             paddingHorizontal: 16,
                             paddingVertical: 12,
                         }}
                         placeholder={inputPlaceholder}
-                        placeholderTextColor={ac.isDark ? '#636366' : '#C7C7CC'}
+                        placeholderTextColor={ac.isDark ? '#8E8E93' : '#C7C7CC'}
                         value={inputValue}
                         onChangeText={onInputChange}
                         autoFocus
@@ -102,7 +102,7 @@ export default function OptionPickerModal({
                         }}
                         contentStyle={{
                             backgroundColor: ac.isDark ? '#FFFFFF' : '#1C1C1E',
-                            borderRadius: 16,
+                            borderRadius: 20,
                             paddingVertical: 14,
                             alignItems: "center",
                             marginTop: 10,
@@ -131,12 +131,12 @@ export default function OptionPickerModal({
                                 alignItems: "center",
                                 paddingVertical: 14,
                                 paddingHorizontal: 16,
-                                backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F5F5F7',
-                                borderRadius: 16,
+                                backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9',
+                                borderRadius: 20,
                             }}
                         >
                             {opt.icon ? (
-                                <Text style={{ fontSize: 16, marginRight: 10 }}>
+                                <Text style={{ fontSize: 17, marginRight: 10 }}>
                                     {opt.icon}
                                 </Text>
                             ) : null}
@@ -163,7 +163,7 @@ export default function OptionPickerModal({
                     alignItems: "center",
                 }}
             >
-                <Text style={{ fontSize: 14, color: ac.text3 }}>取消</Text>
+                <Text style={{ fontSize: 15, color: ac.text3 }}>取消</Text>
             </Bounceable>
         </BottomSheet>
     );

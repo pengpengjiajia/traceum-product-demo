@@ -144,13 +144,13 @@ export const TempLinkCurve = ({ fromX, fromY, toX, toY }) => {
 
 
 // ===== 连线端点可拖拽组件 =====
-export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEnabled, setTempLine, tempLineRef, onReconnect, onDelete }) => {
+export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setScrollEnabled, setTempLine, tempLineRef, onReconnect, onDelete, zoomScaleRef }) => {
     const ac = useAdaptiveColors('thoughts');
     const posRef = useRef({ x, y });
     posRef.current = { x, y };
 
-    const cbRef = useRef({ onReconnect, onDelete, setScrollEnabled, setTempLine });
-    cbRef.current = { onReconnect, onDelete, setScrollEnabled, setTempLine };
+    const cbRef = useRef({ onReconnect, onDelete, setScrollEnabled, setTempLine, zoomScaleRef });
+    cbRef.current = { onReconnect, onDelete, setScrollEnabled, setTempLine, zoomScaleRef };
 
     const linkRef = useRef(link);
     linkRef.current = link;
@@ -172,13 +172,15 @@ export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setSc
             },
             onPanResponderMove: (_, gs) => {
                 const { x: px, y: py } = posRef.current;
-                const cur = { ...tempLineRef.current, toX: px + gs.dx, toY: py + gs.dy };
+                const z = cbRef.current.zoomScaleRef?.current || 1;
+                const cur = { ...tempLineRef.current, toX: px + gs.dx / z, toY: py + gs.dy / z };
                 tempLineRef.current = cur;
                 cbRef.current.setTempLine({ ...cur });
             },
             onPanResponderRelease: (_, gs) => {
                 const { x: px, y: py } = posRef.current;
-                const dropX = px + gs.dx, dropY = py + gs.dy;
+                const z = cbRef.current.zoomScaleRef?.current || 1;
+                const dropX = px + gs.dx / z, dropY = py + gs.dy / z;
                 cbRef.current.setScrollEnabled?.(true);
                 cbRef.current.setTempLine(null);
                 tempLineRef.current = null;
@@ -222,7 +224,7 @@ const epStyles = StyleSheet.create({
     },
     dot: {
         width: 12, height: 12, borderRadius: 6,
-        backgroundColor: '#6366F1',
+        backgroundColor: '#007AFF',
         borderWidth: 2,
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.2, shadowRadius: 3,

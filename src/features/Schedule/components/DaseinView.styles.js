@@ -12,7 +12,7 @@ const styles = StyleSheet.create({
 
     // ===== 综合概览卡片 (Overview Card) =====
     overviewCard: {
-        borderRadius: 24,
+        borderRadius: 20,
         paddingTop: 16,
         paddingBottom: 4,
         paddingHorizontal: 0,
@@ -36,11 +36,10 @@ const styles = StyleSheet.create({
         paddingHorizontal: 0,
     },
     sectionTitle: {
-        fontSize: 24,
-        fontFamily: 'NotoSerifSC_700Bold',
-        fontWeight: '800',
-        color: '#111111',
-        letterSpacing: -0.3,
+        fontSize: 25,
+        fontWeight: '600',
+        color: '#1C1C1E',
+        letterSpacing: 0,
     },
     // ===== 面包屑 =====
     seeAll: {
@@ -57,40 +56,62 @@ const styles = StyleSheet.create({
         borderBottomColor: 'rgba(0, 0, 0, 0.06)',
     },
 
-    // ── 行动整体容器（内层，不再独立成卡片 — 由外层 当下卡片 统一包裹） ──
+    // ── 行动整体容器：柔白大气层面板，创造时间流的深度感 ──
     actionsContainer: {
         overflow: 'visible',
-        paddingVertical: 4,
+        paddingVertical: 12,
     },
 
     // ── 行动行（容器内的列表项，无独立阴影/边框） ──
+    actionRowBounceable: {
+        marginBottom: 0,
+    },
     actionRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 14,
-        paddingLeft: 0,  // 左对齐 24px 神圣基准线
-        paddingRight: 14,
+        alignItems: 'stretch',
+        minHeight: 48,
+        position: 'relative',
         overflow: 'visible',
+    },
+
+    // ── 行动卡片（实体悬浮架构：取代全局白板的新焦点容器） ──
+    actionCard: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingTop: 9,       // ACTION_DOT_CENTER(20) - title_lineHeight/2(11) = 9 → 标题中心对齐圆点
+        paddingBottom: 12,
+        paddingLeft: 12,
+        paddingRight: 8,
+        borderRadius: 20,
+    },
+    actionCardActive: {
+        backgroundColor: '#FFFFFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        elevation: 4,
     },
 
     // ── 行动之间的分割线 ──
     actionDivider: {
         height: StyleSheet.hairlineWidth,
         backgroundColor: 'rgba(0,0,0,0.06)',
-        marginLeft: 52,  // 对齐 timeCol 宽度
+        marginLeft: 44,  // RAIL_W
         marginRight: 0,
     },
     timeCol: {
-        width: 52,
+        width: 44,  // RAIL_W（时间文字 + 轴线合并列）
         alignItems: 'flex-end',
-        paddingRight: 12,
+        paddingRight: 8,
     },
     timeText: {
-        fontSize: 11,
+        fontSize: 10,
         fontWeight: '600',
         color: '#8E8E93',
         fontVariant: ['tabular-nums'],
-        letterSpacing: -0.3,
+        letterSpacing: -0.2,
     },
     durationText: {
         fontSize: 10,
@@ -101,7 +122,7 @@ const styles = StyleSheet.create({
     },
     timeDot: {
         fontSize: 18,
-        color: '#D1D1D6',
+        color: '#E5E5EA',
         lineHeight: 20,
     },
 
@@ -122,7 +143,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     actionTitle: {
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '600',
         color: '#1C1C1E',
         lineHeight: 22,
@@ -156,20 +177,20 @@ const styles = StyleSheet.create({
     thoughtDot: {
         width: 28,
         height: 28,
-        borderRadius: 14,
+        borderRadius: 20,
         backgroundColor: 'rgba(0, 122, 255, 0.10)',
         alignItems: 'center',
         justifyContent: 'center',
     },
     thoughtTitle: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '500',
-        color: '#111111',
+        color: '#1C1C1E',
         flex: 1,
         marginRight: 8,
     },
     thoughtSub: {
-        fontSize: 12,
+        fontSize: 13,
         color: '#8E8E93',
         marginTop: 2,
         lineHeight: 16,
@@ -182,7 +203,7 @@ const styles = StyleSheet.create({
         paddingVertical: 24,
         paddingHorizontal: 20,
         backgroundColor: 'rgba(255,255,255,0.4)',
-        borderRadius: 24,
+        borderRadius: 20,
         borderWidth: 1.5,
         borderColor: 'rgba(0,0,0,0.06)',
         borderStyle: 'dashed',
@@ -199,19 +220,19 @@ const styles = StyleSheet.create({
     emptyTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#111111',
+        color: '#1C1C1E',
         marginBottom: 8,
         letterSpacing: 0.5,
     },
     emptySubtitle: {
-        fontSize: 14,
+        fontSize: 15,
         color: '#8E8E93',
         lineHeight: 20,
         textAlign: 'center',
         marginBottom: 24,
     },
     emptyCtaBtn: {
-        backgroundColor: '#111111',
+        backgroundColor: '#1C1C1E',
         paddingHorizontal: 24,
         paddingVertical: 12,
         borderRadius: 20,
@@ -228,7 +249,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 14,
         paddingVertical: 7,
-        borderRadius: 14,
+        borderRadius: 20,
         backgroundColor: 'rgba(255,255,255,0.45)',
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: 'rgba(255,255,255,0.6)',
@@ -291,14 +312,14 @@ const styles = StyleSheet.create({
         width: 36,
         height: 4,
         borderRadius: 2,
-        backgroundColor: '#D1D5DB',
+        backgroundColor: '#E5E5EA',
         alignSelf: 'center',
         marginBottom: 16,
     },
     pickerTitle: {
         fontSize: 17,
         fontWeight: '700',
-        color: '#111111',
+        color: '#1C1C1E',
         marginBottom: 4,
     },
     pickerSub: {
@@ -318,7 +339,7 @@ const styles = StyleSheet.create({
         height: 22,
         borderRadius: 6,
         borderWidth: 1.5,
-        borderColor: '#D1D5DB',
+        borderColor: '#E5E5EA',
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -335,16 +356,16 @@ const styles = StyleSheet.create({
     pickerRowTitle: {
         fontSize: 15,
         fontWeight: '500',
-        color: '#111111',
+        color: '#1C1C1E',
     },
     pickerRowCount: {
-        fontSize: 12,
+        fontSize: 13,
         color: '#8E8E93',
         marginTop: 2,
     },
     pickerDone: {
         backgroundColor: '#007AFF',
-        borderRadius: 12,
+        borderRadius: 20,
         paddingVertical: 13,
         alignItems: 'center',
         marginTop: 16,
@@ -356,7 +377,7 @@ const styles = StyleSheet.create({
         elevation: 4,
     },
     pickerDoneText: {
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '700',
         color: '#FFF',
     },
@@ -377,7 +398,7 @@ const styles = StyleSheet.create({
     goalTitle: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#111111',
+        color: '#1C1C1E',
         letterSpacing: -0.2,
     },
 
@@ -410,8 +431,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16, paddingTop: 0, paddingBottom: 8,
     },
     headerBaselineRow: { flexDirection: 'row', alignItems: 'baseline' },
-    headerMonth: { fontSize: 38, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', letterSpacing: -1, includeFontPadding: false },
-    headerMonthUnit: { fontSize: 15, fontFamily: 'NotoSerifSC_700Bold', color: '#1C1C1E', marginLeft: 2, marginBottom: 4 },
+    headerMonth: { fontSize: 25, fontWeight: '600', color: '#1C1C1E', letterSpacing: 0, includeFontPadding: false },
+    headerMonthUnit: { fontSize: 15, color: '#1C1C1E', marginLeft: 2, marginBottom: 4 },
     headerMonthEng: { fontSize: 11, fontWeight: '700', color: '#A1A1A6', marginLeft: 6, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 4 },
 
     // 晨曦区域（一日之形 + 语句）
@@ -467,7 +488,7 @@ const styles = StyleSheet.create({
     // Panorama goal card (next-action)
     nextActionRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, opacity: 0.8 },
     nextActionDot: { width: 4, height: 4, borderRadius: 2, marginRight: 6 },
-    nextActionText: { fontSize: 11, color: '#636366', flex: 1 },
+    nextActionText: { fontSize: 11, color: '#8E8E93', flex: 1 },
     progressRingWrap: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
     progressRingLabel: { position: 'absolute', fontSize: 10, fontWeight: '700', fontVariant: ['tabular-nums'] },
     stageIconMr3: { marginRight: 3 },
@@ -482,17 +503,17 @@ const styles = StyleSheet.create({
     ltBodyFlex: { flex: 1, marginLeft: 10 },
     ltSettingsBtn: { marginLeft: 'auto', paddingLeft: 8, paddingRight: 0 },
     ltPickerScroll: { maxHeight: 360 },
-    ltPickerEmpty: { textAlign: 'center', color: '#8E8E93', paddingVertical: 30, fontSize: 14 },
+    ltPickerEmpty: { textAlign: 'center', color: '#8E8E93', paddingVertical: 30, fontSize: 15 },
     ltPickerBodyWrap: { flex: 1, marginLeft: 10 },
 
     // ── 提取的内联样式（P0 性能优化）──
     rowCenter: { flexDirection: 'row', alignItems: 'center', flex: 1 },
     energyFillBase: {
-        position: 'absolute', left: 0, top: 0, bottom: 0,
-        borderRadius: 14, zIndex: 0,
+        ...StyleSheet.absoluteFillObject,
+        borderRadius: 20,
     },
     minutesOverlay: { position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center', zIndex: 3 },
-    minutesText: { fontSize: 16, fontWeight: '700', letterSpacing: -0.3 },
+    minutesText: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
     pastOpacity: { opacity: 0.7 },
     flexSpacer: { flex: 1 },
     panoramaEmptyText: { fontSize: 11, color: '#C7C7CC', marginTop: 4 },
@@ -505,112 +526,18 @@ export const tidalStyles = StyleSheet.create({
     timelineCol: { width: 16, alignItems: 'center', alignSelf: 'stretch' },
     timelineLineTop: { flex: 1, width: 1, backgroundColor: '#E5E5EA', alignSelf: 'center' },
     timelineLineBottom: { flex: 1, width: 1, backgroundColor: '#E5E5EA', alignSelf: 'center' },
-    timelineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D1D1D6' },
+    timelineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E5E5EA' },
 
-    maGapText: { fontSize: 9, color: '#D1D1D6', letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
-    // ── 灵犀轻语（融入时间轴） ──
-    lingxiWhisper: {
-        flexDirection: 'row',
-        alignItems: 'stretch',
-        paddingVertical: 8,
-        paddingRight: 8,
-    },
-    lingxiWhisperText: {
-        flex: 1,
-        fontSize: 11,
-        color: '#AEAEB2',
-        fontFamily: 'NotoSerifSC_700Bold',
-        lineHeight: 16,
-        letterSpacing: 0.2,
-    },
+    maGapText: { fontSize: 9, color: '#E5E5EA', letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
 
-    nowOverlayRow: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        flexDirection: 'row',   // 圆点在左，线居中，药丸在右
-        alignItems: 'center',
-        // 圆点对齐铁律： timeCol(52) + axisCol中心(10) - dotRadius(7) = 55px
-        paddingLeft: 55,
-        height: 36,
-        marginTop: -18,
-        zIndex: 10,
-        overflow: 'visible',
-    },
-    nowOverlayLine: {
-        flex: 1,
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: 'rgba(240, 184, 64, 0.4)', // 灵魂色金黄，克制透明度
-        marginLeft: -4, // 稍微嵌入圆点
-        // 聚光灯光晕 — shadowColor = backgroundColor（铁律）
-        shadowColor: '#F0B840',
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.6,
-        shadowRadius: 4,
-        elevation: 2,
-    },
-    nowPillWrapper: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderRadius: 14,
-        overflow: 'hidden',
-        // 内发光 Rim Light: 顶部白边，底部暗边
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: 'rgba(255, 255, 255, 0.6)',
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(0, 0, 0, 0.05)',
-        borderLeftWidth: StyleSheet.hairlineWidth,
-        borderLeftColor: 'rgba(255, 255, 255, 0.2)',
-        borderRightWidth: StyleSheet.hairlineWidth,
-        borderRightColor: 'rgba(255, 255, 255, 0.2)',
-    },
-    nowPillInner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        backgroundColor: 'rgba(255,255,255,0.15)', // 洗底
-    },
-    nowPillTime: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: '#D4960A',
-        fontVariant: ['tabular-nums'],
-        letterSpacing: 0.3,
-    },
-    nowPillDiaryText: {
-        fontSize: 11,
-        fontWeight: '600',
-        color: '#D4960A',
-        marginLeft: 6,
-    },
-    nowPillDiaryHint: {
-        fontSize: 11,
-        fontWeight: '500',
-        color: '#D4960A',
-        opacity: 0.7,
-        fontStyle: 'italic',
-        marginLeft: 6,
-    },
-    // 发光的时间轴断点 — Breathing Dot (6px 实心 + 14px 呼吸光晕)
-    nowDotGlowOuter: {
-        width: 14,
-        height: 14,
-        borderRadius: 7,
-        backgroundColor: 'rgba(240, 184, 64, 0.3)', // 光晕
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    nowDotGlowInner: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-        backgroundColor: '#F0B840',
-        shadowColor: '#F0B840',
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.8,
-        shadowRadius: 6,
-    },
+
+    // ★ 2026-04-06 针线重构存档：
+    // nowOverlayRow / nowOverlayLine / nowPillWrapper / nowPillInner /
+    // nowPillTime / nowPillDiaryText / nowPillDiaryHint /
+    // nowDotGlowOuter / nowDotGlowInner
+    // 全部废弃 — 指针已重构为「三层针线」架构。
+    // 所有针线样式现内联于 NowPointerOverlay.js 的 StyleSheet.create。
+    // 此处不再保留具体样式定义，避免维护时混淆。
 });
 
 // ── 打卡完成度选择器样式 ──
@@ -621,18 +548,18 @@ export const durationStyles = StyleSheet.create({
     label: { fontSize: 13, fontWeight: '500', color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginBottom: 4 },
     valueRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', marginBottom: 32 },
     valueNum: { fontSize: 56, fontWeight: '700', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-    valueUnit: { fontSize: 16, fontWeight: '500', color: 'rgba(255,255,255,0.5)', marginLeft: 6 },
+    valueUnit: { fontSize: 17, fontWeight: '500', color: 'rgba(255,255,255,0.5)', marginLeft: 6 },
     sliderContainer: { height: 48, justifyContent: 'center', marginBottom: 36, position: 'relative' },
     sliderTrackBg: { position: 'absolute', top: 22, left: 0, right: 0, height: 4, backgroundColor: '#3A3A3C', borderRadius: 2 },
     sliderFill: { position: 'absolute', top: 22, left: 0, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2 },
     sliderThumb: { position: 'absolute', top: 14, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', marginLeft: -10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 4 },
-    confirmBtn: { height: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 16, backgroundColor: '#FFFFFF' },
-    confirmBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
+    confirmBtn: { height: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 20, backgroundColor: '#FFFFFF' },
+    confirmBtnText: { fontSize: 17, fontWeight: '700', color: '#000000' },
 });
 
 // ── 规划全景入口样式 ──
 export const panoramaEntryStyles = StyleSheet.create({
-    goalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.65)', borderRadius: 16, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.65)', marginBottom: 8, paddingVertical: 16, paddingRight: 14, overflow: 'hidden' },
+    goalCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.65)', borderRadius: 20, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.65)', marginBottom: 8, paddingVertical: 16, paddingRight: 14, overflow: 'hidden' },
     goalAccent: { width: 4, height: 36, borderTopRightRadius: 4, borderBottomRightRadius: 4, marginRight: 14 },
     goalBody: { flex: 1 },
     goalTitle: { fontSize: 17, fontWeight: '700', color: '#1C1C1E', letterSpacing: -0.3, marginBottom: 5 },
@@ -648,14 +575,14 @@ export const thoughtInlineStyles = StyleSheet.create({
     thoughtRow: {
         flexDirection: 'row', alignItems: 'center', paddingVertical: 6,
     },
-    thoughtIcon: { fontSize: 14, marginRight: 6 },
+    thoughtIcon: { fontSize: 15, marginRight: 6 },
     thoughtTime: { fontSize: 11, color: '#8E8E93', marginRight: 8, fontVariant: ['tabular-nums'] },
-    thoughtTitle: { fontSize: 14, fontWeight: '500', color: '#1C1C1E', flex: 1 },
+    thoughtTitle: { fontSize: 15, fontWeight: '500', color: '#1C1C1E', flex: 1 },
     promptRow: {
         flexDirection: 'row', alignItems: 'center', paddingVertical: 10,
         marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.06)',
     },
-    promptIcon: { fontSize: 14, marginRight: 6 },
+    promptIcon: { fontSize: 15, marginRight: 6 },
     promptText: { fontSize: 13, color: '#8E8E93', fontWeight: '500' },
 });
 

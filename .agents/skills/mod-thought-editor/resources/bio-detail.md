@@ -24,7 +24,7 @@
 
     {mentionState.showSuggestions && suggestions.length > 0 && <View>  ← @建议面板(键盘上方)
       {groupedSuggestions}.map → 分组列表
-        TYPE_CONFIG: thought(#FF9500) item(#bdbdc1) goal(#FF3B30) ...
+        TYPE_CONFIG: 统一 #3C3C43 图标灰（无彩色区分）
       ❗️ 禁止在此面板内显示「没有找到匹配内容」文字
     </View>}
 

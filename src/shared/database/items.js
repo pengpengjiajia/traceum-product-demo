@@ -92,8 +92,6 @@ export const updateItem = async (item) => {
 };
 
 
-
-
 export const deleteItem = async (id) => {
   try {
     const now = Date.now();
@@ -286,7 +284,6 @@ export const updateFieldTemplate = async (id, title, presetTags = []) => {
 };
 
 
-
 // --- 详情模板 CRUD (Detail Templates) ---
 // 获取所有详情模板
 export const getDetailTemplates = async () => {
@@ -330,69 +327,7 @@ export const insertDetailTemplate = async (
 export const deleteDetailTemplate = async (id) => {
   await db.runAsync("DELETE FROM detail_templates WHERE id = ?", id);
 };
-
-export const getStatisticsData = async () => {
-  try {
-    // 1. Basic Counts — 排除软删除
-    const totalItemsResult = await db.getFirstAsync(
-      "SELECT COUNT(*) as count FROM items WHERE deleted_at IS NULL",
-    );
-    const totalDiariesResult = await db.getFirstAsync(
-      "SELECT COUNT(*) as count FROM diaries",
-    );
-
-    // 2. Status Distribution — 排除软删除
-    const statusResult = await db.getAllAsync(`
-            SELECT status, COUNT(*) as count 
-            FROM items 
-            WHERE status IS NOT NULL AND deleted_at IS NULL
-            GROUP BY status
-        `);
-
-    // 3. Category Breakdown — 排除软删除
-    const categoryResult = await db.getAllAsync(`
-            SELECT c.title, COUNT(i.id) as count
-            FROM items i
-            JOIN categories c ON i.category_id = c.id
-            WHERE i.deleted_at IS NULL
-            GROUP BY c.title
-            ORDER BY count DESC
-        `);
-
-    // 4. Top Mentions in Diaries — 排除软删除实体
-    const mentionsResult = await db.getAllAsync(`
-            SELECT i.title, COUNT(dm.diary_id) as count
-            FROM diary_mentions dm
-            JOIN items i ON dm.item_id = i.id
-            WHERE i.deleted_at IS NULL
-            GROUP BY i.title
-            ORDER BY count DESC
-            LIMIT 5
-        `);
-
-    // 5. Total Asset Value — 排除软删除
-    const items = await db.getAllAsync(
-      "SELECT price FROM items WHERE price IS NOT NULL AND deleted_at IS NULL",
-    );
-    let totalValue = 0;
-    items.forEach((i) => {
-      const num = parseFloat(i.price.replace(/[^0-9.]/g, ""));
-      if (!isNaN(num)) totalValue += num;
-    });
-
-    return {
-      totalItems: totalItemsResult?.count || 0,
-      totalDiaries: totalDiariesResult?.count || 0,
-      totalValue: totalValue,
-      statusDistribution: statusResult,
-      categoryBreakdown: categoryResult,
-      topMentions: mentionsResult,
-    };
-  } catch (e) {
-    console.error("Error getting stats:", e);
-    return null;
-  }
-};
+;
 
 export const getMentionsByItemId = async (itemId) => {
   try {
@@ -563,18 +498,7 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
     return null;
   }
 };
-
-// --- Plans System Functions ---
-
-export const getAllItemsRaw = async () => {
-  try {
-    // Raw fetch without tree structure
-    return await db.getAllAsync("SELECT * FROM items WHERE deleted_at IS NULL ORDER BY created_at DESC");
-  } catch (e) {
-    console.error("getAllItemsRaw failed:", e);
-    return [];
-  }
-};
+;
 
 // --- 实体迭代关联查询 ---
 // 获取一个实体的前任和继任（通过 links 表中 item→item 链接）
@@ -602,10 +526,6 @@ export const getItemIterationLinks = async (itemId) => {
     return { predecessor: null, successor: null };
   }
 };
-
-
-
-
 
 
 // --- 已沉淀实体 (Sedimented Items) ---
@@ -643,64 +563,8 @@ export const restoreSedimentedItem = async (itemId) => {
     Date.now(), itemId
   );
 };
-
-// --- 月度新增趋势 (Monthly Item Trend, last 12 months) ---
-export const getMonthlyItemTrend = async () => {
-  try {
-    const rows = await db.getAllAsync(`
-      SELECT
-        strftime('%Y-%m', datetime(created_at / 1000, 'unixepoch')) as month,
-        COUNT(*) as count
-      FROM items
-      WHERE created_at > ?
-      GROUP BY month
-      ORDER BY month ASC`,
-      Date.now() - 365 * 24 * 60 * 60 * 1000,
-    );
-    // Fill missing months with 0
-    const result = [];
-    const now = new Date();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const found = rows.find(r => r.month === key);
-      result.push({ month: key, label: `${d.getMonth() + 1}月`, count: found?.count || 0 });
-    }
-    return result;
-  } catch (e) {
-    console.error("getMonthlyItemTrend failed:", e);
-    return [];
-  }
-};
-
-// --- 分类消费分析 (Spending by Category) ---
-export const getSpendingByCategory = async () => {
-  try {
-    const items = await db.getAllAsync(`
-      SELECT c.title as category, i.price
-      FROM items i
-      JOIN categories c ON i.category_id = c.id
-      WHERE i.price IS NOT NULL AND i.price != ''`
-    );
-    const map = {};
-    let total = 0;
-    items.forEach(item => {
-      const num = parseFloat(item.price.replace(/[^0-9.]/g, ''));
-      if (!isNaN(num) && num > 0) {
-        map[item.category] = (map[item.category] || 0) + num;
-        total += num;
-      }
-    });
-    const result = Object.entries(map)
-      .map(([category, amount]) => ({ category, amount: Math.round(amount * 100) / 100 }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 8);
-    return { categories: result, total: Math.round(total * 100) / 100 };
-  } catch (e) {
-    console.error("getSpendingByCategory failed:", e);
-    return { categories: [], total: 0 };
-  }
-};
+;
+;
 
 /**
  * 批量获取实体最新小记
@@ -739,3 +603,110 @@ export const getLatestItemNotes = async (itemIds) => {
   }
 };
 
+/**
+ * 「拥有」Tab 统计数据
+ *
+ * 返回：
+ *  - totalItems / farewellCount
+ *  - totalValue（JS侧解析 price 文本累加）
+ *  - dailyCost = Σ(price_i / max(days_held_i, 1))，即每日摊销总成本
+ *  - avgHoldingDays（所有在手物品平均持有天数）
+ *  - dustyCount / dustyValue / dustyValuePct / avgDustyDays
+ *  - oldestItem { title, days }
+ *  - monthlyTrend
+ */
+export const getItemStats = async () => {
+  try {
+    const now = Date.now();
+
+    const [allInHandRows, dustyStatsRow, farewellRow, trendRows, oldestItem] = await Promise.all([
+      // 所有在手物品：price + created_at + status + dusty_date
+      db.getAllAsync(
+        `SELECT price, created_at, status, dusty_date
+         FROM items
+         WHERE deleted_at IS NULL AND status != '告别'`
+      ),
+      // 冷落期统计：平均已蒙尘天数
+      db.getFirstAsync(
+        `SELECT COUNT(*) as count,
+                AVG(julianday('now') - julianday(dusty_date)) as avgDustyDays
+         FROM items
+         WHERE deleted_at IS NULL AND status = '冷落期' AND dusty_date IS NOT NULL`
+      ),
+      // 告别总数
+      db.getFirstAsync(
+        `SELECT COUNT(*) as count FROM items WHERE status = '告别' AND deleted_at IS NULL`
+      ),
+      // 近6月月度新增趋势
+      db.getAllAsync(
+        `SELECT strftime('%Y-%m', datetime(created_at/1000, 'unixepoch', 'localtime')) as month,
+                COUNT(*) as count
+         FROM items
+         WHERE created_at >= ? AND deleted_at IS NULL
+         GROUP BY month ORDER BY month ASC`,
+        [now - 180 * 24 * 60 * 60 * 1000]
+      ),
+      // 持有最久的在手物品
+      db.getFirstAsync(
+        `SELECT title, created_at FROM items
+         WHERE deleted_at IS NULL AND status != '告别' AND title IS NOT NULL
+         ORDER BY created_at ASC LIMIT 1`
+      ),
+    ]);
+
+    // JS 侧聚合计算
+    let totalValue = 0;
+    let dailyCostSum = 0;
+    let dailyCostCount = 0;
+    let totalHoldingDays = 0;
+    let dustyCount = 0;
+    let dustyValue = 0;
+
+    allInHandRows.forEach(r => {
+      const p = parseFloat(String(r.price || '').replace(/[^0-9.]/g, ''));
+      const days = Math.max((now - (r.created_at || now)) / 86400000, 1);
+
+      totalHoldingDays += days;
+
+      if (!isNaN(p) && p > 0) {
+        totalValue += p;
+        // 核心公式：Σ(price / days_held) — 每日摊销之和
+        dailyCostSum += p / days;
+        dailyCostCount++;
+      }
+
+      if (r.status === '冷落期') {
+        dustyCount++;
+        if (!isNaN(p) && p > 0) dustyValue += p;
+      }
+    });
+
+    return {
+      totalItems: allInHandRows.length,
+      totalValue,
+      // 日均摊销：保留1位小数；无价格数据时为0
+      dailyCost: dailyCostCount > 0 ? Math.round(dailyCostSum * 10) / 10 : 0,
+      dailyCostItemCount: dailyCostCount,
+      // 平均持有天数（全部在手物品）
+      avgHoldingDays: allInHandRows.length > 0
+        ? Math.round(totalHoldingDays / allInHandRows.length) : 0,
+      // 蒙尘
+      dustyCount,
+      dustyValue: Math.round(dustyValue),
+      dustyValuePct: totalValue > 0 && dustyValue > 0
+        ? Math.round((dustyValue / totalValue) * 100) : 0,
+      avgDustyDays: Math.round(dustyStatsRow?.avgDustyDays || 0),
+      // 告别
+      farewellCount: farewellRow?.count || 0,
+      // 陪伴最久
+      oldestItem: oldestItem
+        ? { title: oldestItem.title, days: Math.round((now - oldestItem.created_at) / 86400000) }
+        : null,
+      // 趋势
+      monthlyTrend: trendRows,
+    };
+  } catch (e) {
+    console.error('getItemStats failed:', e);
+    return null;
+  }
+};

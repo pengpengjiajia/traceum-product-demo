@@ -127,7 +127,7 @@ engines/graph/
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
 - 环形布局：goal/category 居中 → stage/project 第二环 → item/thought 外环
-- 节点颜色：item/category=橙色、thought=灰色、habit/goal/stage/project=蓝色
+- 节点颜色：统一 #3C3C43 图标灰（无彩色区分，通过图标形状识别类型）
 - 节点点击通过 `postMessage` 回传给 RN
 - 数据注入：`useEffect([graphDataJson])` → `injectJavaScript` → `initGraph()`
 

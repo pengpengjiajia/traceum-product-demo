@@ -12,7 +12,7 @@
  *   iconColor  — 图标颜色（默认 '#3C3C43'）
  *   style      — 外层容器样式覆盖
  *   active     — 激活态（高亮背景色）
- *   activeColor — 激活态背景色（默认 '#6366F1'）
+ *   activeColor — 激活态背景色（默认 '#007AFF'）
  */
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
@@ -29,7 +29,7 @@ const GlassIconButton = React.memo(({
     iconColor,
     style,
     active = false,
-    activeColor = '#6366F1',
+    activeColor = '#007AFF',
 }) => {
     const { isWallpaperDark } = useWallpaper();
     const radius = size / 2;

@@ -16,7 +16,6 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from "@expo/vector-icons";
 
 import useThoughtInput from '@shared/hooks/useThoughtInput';
-import BookOpenOverlay from '../components/BookOpenOverlay';
 
 
 import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
@@ -38,14 +37,11 @@ import {
   createThoughtPile,
   updateThoughtsParent,
   toggleThoughtPin,
-  upgradePileToBook,
-  downgradeBookToPile,
   getLinkedPlansForThought,
-  getThoughtTree,
   getAllCategoryBoards,
+  THOUGHT_UNCATEGORIZED_ID,
 } from "@shared/database";
 import ThoughtCard from "../components/ThoughtCard";
-import ThoughtTreeView from "../components/ThoughtTreeView";
 import ThoughtsModals from "../components/ThoughtsModals";
 import usePileMenuAction from "@shared/hooks/usePileMenuAction";
 import PilePlanPickerModal from "../components/PilePlanPickerModal";
@@ -60,8 +56,8 @@ import GlassIconButton from '@shared/components/ui/GlassAddButton';
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import Bounceable from '@shared/components/ui/Bounceable';
 import GlassEditBar, { EDIT_BAR_BTN, EDIT_BAR_DIVIDER, EDIT_BAR_TEXT } from '@shared/components/ui/GlassEditBar';
-import DraggablePillRow from '@features/Home/components/DraggablePillRow';
-import WarehouseHeader from '@features/Home/components/WarehouseHeader';
+import DraggablePillRow from '@features/Warehouse/components/DraggablePillRow';
+import WarehouseHeader from '@features/Warehouse/components/WarehouseHeader';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
 
@@ -111,9 +107,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     else tabBarVis?.show();
   }, [isSelectionMode, searchVisible, tabBarVis]);
 
-  const [viewMode, setViewMode] = useState('card'); // 'card' | 'tree'
   const [categoryBoards, setCategoryBoards] = useState([]);
-  const [treeData, setTreeData] = useState([]);
 
   // Modal State — Plan Form（提取到共享 Hook）
   const planForm = usePlanFormState();
@@ -123,15 +117,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     upgradeSourceHabit, setUpgradeSourceHabit,
   } = planForm;
 
-
-  // ===== 翻书动画状态 =====
-  const [bookOverlay, setBookOverlay] = useState({ visible: false, book: null, layout: null, mode: 'expand' });
-  const bookDataRef = useRef(null);
-
-  const handleBookOpen = useCallback((book, layout) => {
-    bookDataRef.current = { book, layout };
-    setBookOverlay({ visible: true, book, layout, mode: 'expand' });
-  }, []);
 
   // Plan & Project State (must be before useThoughtBooklets which needs `plans`)
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -159,7 +144,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   let cardAnimCounter = 0;
 
   // ─── 3 本常驻册子（提取至 useThoughtBooklets hook） ───
-  // 必须在 handleBookTransitionEnd 之前调用（handleBookTransitionEnd 使用 setActiveDrawerTab / loadTabContent）
   const initialBookletTab = route.params?.bookletTab || null;
   const isInsideBooklet = !!initialBookletTab;
   const {
@@ -187,15 +171,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     navigation, initialBookletTab,
     onDataChanged: loadThoughts,
   });
-
-  const handleBookTransitionEnd = useCallback(() => {
-    const data = bookDataRef.current;
-    setBookOverlay({ visible: false, book: null, layout: null, mode: 'expand' });
-    if (data?.book) {
-      navigation.push('ThoughtPile', { pile: data.book, bookPosition: data.layout });
-    }
-    bookDataRef.current = null;
-  }, [navigation]);
 
   // Pile linked plans
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
@@ -237,8 +212,9 @@ export default function ThoughtsScreen({ navigation, route }) {
         loadCategoryBoards(),
       ]);
       // 刷新当前分类标签下的内容（否则从编辑器返回后新想法不会出现）
+      // 注意：「未分类」内容由 displayItems 从 thoughts 内存过滤，无需 loadTabContent
       const currentTab = activeDrawerTabRef.current;
-      if (currentTab && currentTab !== '__all__') {
+      if (currentTab && currentTab !== THOUGHT_UNCATEGORIZED_ID) {
         loadTabContent(currentTab);
       }
     });
@@ -279,72 +255,22 @@ export default function ThoughtsScreen({ navigation, route }) {
     const pile = route.params?.pile;
     const parentId = pile ? pile.id : null;
 
-    if (!parentId) {
-      try {
-        const { db } = require('@shared/database/core');
-
-        // === 诊断：查看 ALL categories（不限 domain） ===
-        const allCats = await db.getAllAsync(`SELECT id, title, domain, parent_id FROM categories`);
-        console.log('[DIAG] ALL categories=', allCats.length, allCats.map(c => ({ id: c.id, title: c.title, domain: c.domain, parent_id: c.parent_id })));
-
-        // === 核心修复：找到 parent_id='__all__' 但不是有效想法子分类的幽灵分类 ===
-        // 这些是被 UI 删除但未从 DB 清理的分类
-        const ghostCats = await db.getAllAsync(
-          `SELECT id, title FROM categories WHERE parent_id = '__all__'`
-        );
-        if (ghostCats.length > 0) {
-          console.log('[GHOST] 发现 __all__ 子分类=', ghostCats.map(c => c.title));
-          for (const gc of ghostCats) {
-            // 将指向此分类的想法释放到根级
-            const moved = await db.runAsync(
-              `UPDATE thoughts SET parent_id = NULL WHERE parent_id = ?`, gc.id
-            );
-            console.log(`[FIX] 分类 "${gc.title}" (${gc.id}): 释放 ${moved?.changes} 条想法`);
-            // 删除幽灵分类
-            await db.runAsync(`DELETE FROM categories WHERE id = ?`, gc.id);
-            console.log(`[FIX] 已删除幽灵分类 "${gc.title}"`);
-          }
-        }
-
-        // === 修复 board 不该有分类 parent_id ===
-        const fix2 = await db.runAsync(
-          `UPDATE thoughts SET parent_id = NULL
-           WHERE type = 'board'
-             AND parent_id IS NOT NULL
-             AND parent_id != ''
-             AND parent_id IN (SELECT id FROM categories)`
-        );
-        if (fix2?.changes > 0) console.log('[FIX2] board 归位=', fix2.changes);
-
-        const rootCount = await db.getFirstAsync(
-          `SELECT COUNT(*) as cnt FROM thoughts WHERE (parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL`
-        );
-        console.log('[DIAG-AFTER] root level 想法数=', rootCount?.cnt);
-
-      } catch (e) {
-        console.warn('fixOrphanedThoughts:', e);
-      }
-    }
-
     const data = await getAllNodes(parentId);
-    setThoughts(data);
+    // 铁律：board 类型（实体白板/规划白板）禁止出现在想法瀑布流
+    // 实体白板在仓库首页访问，规划白板在 PlanPanoramaScreen 访问
+    // 想法堆白板通过堆详情页的白板按钮进入，不作独立卡片
+    setThoughts(data.filter(item => item.type !== 'board'));
 
-    // 树视图数据（仅根页面加载完整树）
-    if (!parentId) {
-      const tree = await getThoughtTree();
-      setTreeData(tree);
-    }
   }, [route.params?.pile]);
   loadThoughtsRef.current = loadThoughts;
 
 
 
 
+
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
   const { handleCreateHabitSubmit } = usePlanActions({
-    goalMilestones: {},
     loadPlans,
-    loadGoalMilestones: () => { },
     upgradeSourceHabit,
     setUpgradeSourceHabit,
   });
@@ -392,10 +318,10 @@ export default function ThoughtsScreen({ navigation, route }) {
   };
 
   const handleAddThought = () => {
-    // 判断当前分类上下文：自定义分类 → 传 parentId，系统标签 → 不传
-    const isSystemTab = !activeDrawerTab || activeDrawerTab === '__all__';
-    const isBuiltinPile = currentPile; // 堆内页面由 pile.id 控制 parent
-    const parentId = isSystemTab ? null
+    // 判断当前分类上下文：「未分类」→ THOUGHT_UNCATEGORIZED_ID；其他 → 当前选中分类
+    const isSystemTab = !activeDrawerTab || activeDrawerTab === THOUGHT_UNCATEGORIZED_ID;
+    const isBuiltinPile = currentPile;
+    const parentId = isSystemTab ? THOUGHT_UNCATEGORIZED_ID
       : isBuiltinPile ? currentPile.id
       : activeDrawerTab;
 
@@ -532,7 +458,6 @@ export default function ThoughtsScreen({ navigation, route }) {
         navigation={navigation}
         pileSourcePosition={pileSourcePosition}
         enterAnimIndex={animIndex}
-        onBookOpen={handleBookOpen}
 
       />
     );
@@ -542,7 +467,6 @@ export default function ThoughtsScreen({ navigation, route }) {
 
   const handleMenuPress = usePileMenuAction({
     currentPile, navigation, updateThought,
-    upgradePileToBook, downgradeBookToPile,
     loadThoughts, setShowPilePlanPicker,
   });
 
@@ -634,7 +558,7 @@ export default function ThoughtsScreen({ navigation, route }) {
                     numberOfLines={1}
                   >
                     {currentPile
-                      ? (currentPile.type === 'book' ? '📖 ' : '') + currentPile.title
+                      ? currentPile.title
                       : isInsideBooklet
                         ? (route.params?.bookletTitle || '想法')
                         : '想法'}
@@ -749,46 +673,8 @@ export default function ThoughtsScreen({ navigation, route }) {
               </View>
             )}
 
-            {/* Tree View */}
-            {viewMode === 'tree' && !currentPile && (
-              <ThoughtTreeView
-                treeData={treeData}
-                isSelectionMode={isSelectionMode}
-                selectedThoughtIds={selectedThoughtIds}
-                onPressThought={(node) => {
-                  if (isSelectionMode) {
-                    setSelectedThoughtIds(prev => {
-                      const next = new Set(prev);
-                      if (next.has(node.id)) {
-                        next.delete(node.id);
-                      } else {
-                        next.add(node.id);
-                      }
-                      // 不自动退出选择模式 — 仅主动点 ✓ 才退出
-                      return next;
-                    });
-                  } else {
-                    const item = thoughts.find(t => t.id === node.id) || node;
-                    startEditing(item);
-                  }
-                }}
-                onPressPile={(pile) => {
-                  navigation.push('ThoughtPile', { pile });
-                }}
-                onLongPressThought={(node) => {
-                  setSelectedThoughtIds(prev => {
-                    const next = new Set(prev);
-                    next.add(node.id);
-                    return next;
-                  });
-                  setIsSelectionMode(true);
-                  setIsEditing(true);
-                }}
-              />
-            )}
-
             {/* ── Masonry two-column layout ── */}
-            {viewMode === 'card' && (() => {
+            {(() => {
               const items = displayItems;
               const leftCol = [];
               const rightCol = [];
@@ -864,16 +750,6 @@ export default function ThoughtsScreen({ navigation, route }) {
             setShowPilePlanPicker(false);
           }
         }}
-      />
-
-      {/* 翻书动画 Overlay */}
-      <BookOpenOverlay
-        visible={bookOverlay.visible}
-        book={bookOverlay.book}
-        sourceLayout={bookOverlay.layout}
-        onTransitionEnd={handleBookTransitionEnd}
-        onCollapseEnd={() => setBookOverlay(prev => ({ ...prev, visible: false }))}
-        mode={bookOverlay.mode}
       />
 
 

@@ -5,7 +5,7 @@ import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { Ionicons } from '@expo/vector-icons';
 import TimeRiver from '@shared/components/charts/TimeRiver';
 import { getSoulAttribute } from '@shared/theme/constants';
-import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import ColorLabelPicker from '@shared/components/domain/ColorLabelPicker';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useVisionDetail from '../hooks/useVisionDetail';
 
@@ -168,7 +168,7 @@ const VisionDetailModal = ({
                                     height={90}
                                 />
                             ) : (
-                                <Text style={{ fontSize: 12, color: '#C7C7CC', textAlign: 'center', paddingVertical: 16 }}>
+                                <Text style={{ fontSize: 13, color: '#C7C7CC', textAlign: 'center', paddingVertical: 16 }}>
                                     暂无专注记录
                                 </Text>
                             )}
@@ -200,11 +200,11 @@ const VisionDetailModal = ({
                                 const projects = stageProjects[stage.id] || [];
                                 const today = new Date().toISOString().split('T')[0];
 
-                                let statusColor = '#D1D1D6';
+                                let statusColor = '#E5E5EA';
                                 let statusIcon = 'time-outline';
                                 if (stage.start_date && stage.start_date <= today) {
                                     if (stage.end_date && stage.end_date < today) {
-                                        statusColor = '#34C759';
+                                        statusColor = '#3C3C43';
                                         statusIcon = 'checkmark-circle';
                                     } else {
                                         statusColor = '#3C3C43';
@@ -315,7 +315,7 @@ const getStyles = (ac) => StyleSheet.create({
     // Premium Card - 统一样式
     card: {
         backgroundColor: ac.cardBg,
-        borderRadius: 24,
+        borderRadius: 20,
         padding: 16,
         marginBottom: 16,
         shadowColor: ac.shadow,
@@ -355,34 +355,34 @@ const getStyles = (ac) => StyleSheet.create({
 
     // ── Title ──
     titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    goalTitle: { fontSize: 24, fontWeight: '700', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.5 },
+    goalTitle: { fontSize: 20, fontWeight: '600', color: ac.text1, flex: 1, marginRight: 10, letterSpacing: -0.3 },
 
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
-    statusText: { fontSize: 12, fontWeight: '700' },
+    statusText: { fontSize: 13, fontWeight: '700' },
 
-    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 12, padding: 14 },
+    thoughtsContainer: { backgroundColor: '#FFF9F0', borderRadius: 20, padding: 14 },
     thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     thoughtsTitle: { fontSize: 13, color: '#DC863B', fontWeight: '700' },
     thoughtsContent: { fontSize: 15, color: '#5A4A42', lineHeight: 24 },
 
     // Date Section
     dateSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-    iconBox: { width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+    iconBox: { width: 36, height: 36, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
     dateTextMain: { fontSize: 15, fontWeight: '600' },
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    timeBadgeText: { fontSize: 12, fontWeight: '700' },
+    timeBadgeText: { fontSize: 13, fontWeight: '700' },
 
     sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: '600' },
     percentText: { fontSize: 18, color: ac.text1, fontWeight: '700' },
     progressBarBg: { height: 10, backgroundColor: ac.divider, borderRadius: 5, overflow: 'hidden', marginTop: 4, marginBottom: 8 },
     progressBarFill: { height: '100%', borderRadius: 5 },
-    progressDetailText: { fontSize: 12, color: ac.text3, textAlign: 'right' },
+    progressDetailText: { fontSize: 13, color: ac.text3, textAlign: 'right' },
 
     sectionHeader: { fontSize: 20, fontWeight: '700', color: ac.text1 },
-    countBadge: { marginLeft: 8, backgroundColor: ac.divider, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
-    countText: { fontSize: 12, fontWeight: '700', color: ac.text3 },
+    countBadge: { marginLeft: 8, backgroundColor: ac.divider, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20 },
+    countText: { fontSize: 13, fontWeight: '700', color: ac.text3 },
     planSectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-    planSectionTitle: { flex: 1, fontSize: 16, fontWeight: '700', marginLeft: 8 },
+    planSectionTitle: { flex: 1, fontSize: 17, fontWeight: '700', marginLeft: 8 },
 
     emptyContainer: { alignItems: 'center', paddingVertical: 40 },
     emptyText: { fontSize: 15, fontWeight: '500' },
@@ -400,7 +400,7 @@ const getStyles = (ac) => StyleSheet.create({
     // sectionLabel: {
     //     fontSize: 13,
     //     fontWeight: '600',
-    //     color: '#6B7280',
+    //     color: '#8E8E93',
     // },
 
     // ── Thoughts ──
@@ -408,8 +408,8 @@ const getStyles = (ac) => StyleSheet.create({
     // thoughtsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
     thoughtsIcon: { width: 24, height: 24, borderRadius: 8, backgroundColor: '#FFB84D', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
     thoughtsLabel: { fontSize: 15, color: ac.text1, fontWeight: '600' },
-    thoughtsBody: { fontSize: 14, color: ac.text2, lineHeight: 22 },
-    thumbImg: { width: 52, height: 52, borderRadius: 12, marginRight: 8, backgroundColor: ac.divider },
+    thoughtsBody: { fontSize: 15, color: ac.text2, lineHeight: 22 },
+    thumbImg: { width: 52, height: 52, borderRadius: 20, marginRight: 8, backgroundColor: ac.divider },
 
     // ── Stage ──
     stageHeader: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
@@ -421,7 +421,7 @@ const getStyles = (ac) => StyleSheet.create({
     projectRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ac.cardBorder },
     projectIconWrap: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: ac.divider },
     projectInfo: { flex: 1, marginHorizontal: 12 },
-    projectTitle: { fontSize: 14, fontWeight: '600', color: ac.text1 },
+    projectTitle: { fontSize: 15, fontWeight: '600', color: ac.text1 },
     progressRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
     progressBg: { flex: 1, height: 3, backgroundColor: ac.cardBorder, borderRadius: 2, overflow: 'hidden', marginRight: 8 },
     progressFill: { height: '100%', borderRadius: 2, backgroundColor: ac.text1 },
@@ -433,24 +433,24 @@ const getStyles = (ac) => StyleSheet.create({
 
     // ── Empty ──
     emptyHint: { fontSize: 13, color: ac.text3, textAlign: 'center', paddingVertical: 14 },
-    emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 16, borderWidth: 1.5, borderColor: ac.cardBorder, borderStyle: 'dashed', marginBottom: 16 },
+    emptyStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: 20, borderWidth: 1.5, borderColor: ac.cardBorder, borderStyle: 'dashed', marginBottom: 16 },
     emptyStageText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: '500' },
 
     // ── Root Thought ──
     rootThoughtCard: {
         backgroundColor: ac.divider,
-        borderRadius: 12,
+        borderRadius: 20,
         padding: 12,
         marginBottom: 4,
     },
     rootThoughtTitle: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '600',
         color: ac.text1,
         marginBottom: 4,
     },
     rootThoughtSnippet: {
-        fontSize: 12,
+        fontSize: 13,
         color: ac.text3,
         lineHeight: 18,
     },

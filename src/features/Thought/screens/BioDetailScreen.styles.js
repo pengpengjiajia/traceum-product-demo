@@ -9,9 +9,9 @@ const { width } = Dimensions.get('window');
 export const COLORS = {
   background: '#F7F5F2',
   paper: '#FFF',
-  primaryText: '#4A4A4A',
-  secondaryText: '#8D9EA5',
-  accent: '#9AADBC',
+  primaryText: '#1C1C1E',
+  secondaryText: '#8E8E93',
+  accent: '#8E8E93',
   highlight: '#D9C8B0',
 };
 
@@ -19,23 +19,23 @@ export const COLORS = {
 // 精致的阅读体验：温暖色调 + 层次分明的排版
 const markdownStyles = StyleSheet.create({
   body: {
-    fontSize: 16,
+    fontSize: 17,
     lineHeight: 28,
     color: "#3C3C43",
     letterSpacing: 0.2,
   },
   // ── 标题 ──
   heading1: {
-    fontSize: 28,
-    fontWeight: "800",
+    fontSize: 25,
+    fontWeight: "600",
     color: "#1C1C1E",
     marginTop: 24,
     marginBottom: 10,
-    letterSpacing: -0.5,
+    letterSpacing: 0,
   },
   heading2: {
-    fontSize: 22,
-    fontWeight: "700",
+    fontSize: 20,
+    fontWeight: "600",
     color: "#1C1C1E",
     marginTop: 20,
     marginBottom: 8,
@@ -78,7 +78,7 @@ const markdownStyles = StyleSheet.create({
   code_inline: {
     backgroundColor: "#F2EFF8",
     color: "#7C3AED",
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     paddingHorizontal: 7,
     paddingVertical: 3,
@@ -89,7 +89,7 @@ const markdownStyles = StyleSheet.create({
   code_block: {
     backgroundColor: "#1E1E2E",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 20,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     fontSize: 13,
     lineHeight: 21,
@@ -99,7 +99,7 @@ const markdownStyles = StyleSheet.create({
   fence: {
     backgroundColor: "#1E1E2E",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 20,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     fontSize: 13,
     lineHeight: 21,
@@ -116,7 +116,7 @@ const markdownStyles = StyleSheet.create({
     marginVertical: 6,
   },
   bullet_list_icon: {
-    fontSize: 16,
+    fontSize: 17,
     lineHeight: 28,
     marginRight: 10,
     color: "#C8B89A",
@@ -153,7 +153,7 @@ const markdownStyles = StyleSheet.create({
   image: {
     width: width - 40,
     height: 220,
-    borderRadius: 12,
+    borderRadius: 20,
     marginVertical: 8,
   },
 });
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   addBlockText: {
-    fontSize: 16,
+    fontSize: 17,
     color: "#C7C7CC",
   },
   header: {
@@ -195,16 +195,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF",
   },
   headerCancel: {
-    fontSize: 16,
+    fontSize: 17,
     color: COLORS.primaryText,
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "bold",
     color: COLORS.primaryText,
   },
   headerPublish: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "bold",
     color: COLORS.highlight,
   },
@@ -215,8 +215,7 @@ const styles = StyleSheet.create({
   },
   titleInput: {
     fontSize: 24,
-    fontFamily: "NotoSerifSC_700Bold",
-    color: COLORS.primaryText,
+        color: COLORS.primaryText,
     paddingVertical: 10,
     marginBottom: 5,
   },
@@ -228,7 +227,7 @@ const styles = StyleSheet.create({
   },
   contentInput: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 17,
     lineHeight: 24,
     color: COLORS.primaryText,
     textAlignVertical: "top",
@@ -253,7 +252,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#F0F0F0",
   },
   groupTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     marginLeft: 6,
   },
@@ -272,7 +271,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: 15,
     color: "#999",
   },
   // 键盘工具栏
@@ -334,13 +333,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     width: 20,
     height: 20,
-    borderRadius: 12,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },
   removeBtnText: {
     color: "#FFF",
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "bold",
     marginTop: -2,
   },
@@ -361,10 +360,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#F7F7F9",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: 20,
   },
   dateText: {
-    fontSize: 14,
+    fontSize: 15,
     color: COLORS.primaryText,
     fontWeight: "500",
     marginLeft: 4,
@@ -377,7 +376,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   backlinksHeader: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
     color: COLORS.secondaryText,
     marginBottom: 10,
@@ -392,12 +391,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   backlinkTitle: {
-    fontSize: 14,
+    fontSize: 15,
     color: "#333",
     fontWeight: "500",
   },
   backlinkDate: {
-    fontSize: 12,
+    fontSize: 13,
     color: "#999",
     marginTop: 2,
   },
@@ -412,7 +411,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   iterationHeaderText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
     color: "#8D9EA5",
     marginLeft: 6,
@@ -429,7 +428,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#FF9500",
+    backgroundColor: "#1C1C1E",
     marginTop: 4,
   },
   timelineLine: {
@@ -441,7 +440,7 @@ const styles = StyleSheet.create({
   iterationContent: {
     flex: 1,
     backgroundColor: "#FAFAF8",
-    borderRadius: 12,
+    borderRadius: 20,
     padding: 14,
     marginLeft: 8,
     marginBottom: 12,
@@ -455,13 +454,13 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   iterationDate: {
-    fontSize: 12,
+    fontSize: 13,
     color: "#8D9EA5",
     fontWeight: "500",
   },
   iterationVersion: {
     fontSize: 11,
-    color: "#FF9500",
+    color: "#1C1C1E",
     fontWeight: "700",
     backgroundColor: "#FFF5E6",
     paddingHorizontal: 8,
@@ -475,7 +474,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   iterationText: {
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 20,
     color: "#6B6B6B",
   },
@@ -506,12 +505,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF5E6",
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: 20,
   },
   iterationDetailBadgeText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#FF9500",
+    color: "#1C1C1E",
   },
   iterationDetailScroll: {
     flex: 1,
@@ -519,14 +518,14 @@ const styles = StyleSheet.create({
     paddingTop: 20,
   },
   iterationDetailTitle: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 20,
+    fontWeight: "600",
     color: "#333",
     marginBottom: 16,
-    lineHeight: 32,
+    lineHeight: 28,
   },
   iterationDetailText: {
-    fontSize: 16,
+    fontSize: 17,
     lineHeight: 26,
     color: "#4A4A4A",
   },
@@ -543,7 +542,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iterationDetailImageWrap: {
-    borderRadius: 12,
+    borderRadius: 20,
     overflow: "hidden",
   },
   iterationDetailImage: {
@@ -590,7 +589,7 @@ const styles = StyleSheet.create({
   },
   miniGraphTitle: {
     fontSize: 20,
-    fontWeight: "700",
+    fontWeight: "600",
     color: COLORS.primaryText,
   },
   emptyGraphContainer: {
@@ -600,7 +599,7 @@ const styles = StyleSheet.create({
     paddingBottom: 100,
   },
   emptyGraphText: {
-    fontSize: 16,
+    fontSize: 17,
     color: "#999",
     marginTop: 16,
   },
@@ -641,7 +640,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 15,
     fontWeight: '600',
-    color: '#8D9EA5',
+    color: '#8E8E93',
   },
 
   // ── 浮动毛玻璃胶囊条（Safari 风格） ──
@@ -667,9 +666,9 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   fbLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '500',
-    color: '#8D9EA5',
+    color: '#8E8E93',
   },
   fbDot: {
     width: 14,
@@ -681,20 +680,20 @@ const styles = StyleSheet.create({
 
   // Color label
   colorLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingVertical: 6 },
-  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, borderWidth: 1 },
+  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
   colorLabelDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
   colorLabelText: { fontSize: 13, fontWeight: '500' },
   colorLabelChevron: { marginLeft: 4 },
-  colorToolDot: { width: 20, height: 20, borderRadius: 12, borderWidth: 2, borderColor: '#FFF' },
+  colorToolDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#FFF' },
 
   // Backlink icon
   backlinkIcon: { marginRight: 8 },
 
   // Planted plans
   plantedContainer: { marginHorizontal: 16, marginTop: 16, padding: 12, backgroundColor: '#F0FFF4', borderRadius: 10 },
-  plantedHeader: { fontSize: 14, fontWeight: '600', color: '#2E7D32', marginBottom: 8 },
+  plantedHeader: { fontSize: 15, fontWeight: '600', color: '#2E7D32', marginBottom: 8 },
   plantedItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  plantedText: { fontSize: 13, color: '#4A4A4A' },
+  plantedText: { fontSize: 13, color: '#1C1C1E' },
 
   // Bottom sheet modal (shared by color picker / plant menu)
   cpOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
@@ -704,10 +703,10 @@ const styles = StyleSheet.create({
   pmTitle: { fontSize: 17, fontWeight: '700', color: '#2E7D32', marginBottom: 16, textAlign: 'center' },
   pmRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: '#EEE' },
   pmRowLast: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  pmLabel: { fontSize: 16, color: '#4A4A4A', marginLeft: 12 },
+  pmLabel: { fontSize: 17, color: '#1C1C1E', marginLeft: 12 },
   pmHint: { fontSize: 13, color: '#999', marginLeft: 'auto' },
-  pmCancelBtn: { marginTop: 12, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 10 },
-  pmCancelText: { fontSize: 16, color: '#999' },
+  pmCancelBtn: { marginTop: 12, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F4F5F9', borderRadius: 10 },
+  pmCancelText: { fontSize: 17, color: '#999' },
 });
 
 export default styles;

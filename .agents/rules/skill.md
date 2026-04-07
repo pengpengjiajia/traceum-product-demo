@@ -1,6 +1,5 @@
 ---
 trigger: always_on
-glob:
 description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 ---
 
@@ -8,23 +7,6 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 
 **SKILL = 产品唯一真相源。** 探讨时依赖它理解现状，开发后必须同步回写。
 
-
-
-## AI 行为准则（始终生效，不受模态影响）
-
-1. **零废话**：不吹捧，直接输出架构分析、实现路径或影响域评估。
-2. **防御性思考**：以架构师视角审视边界条件、Race Condition、减熵哲学，主动指出问题。
-3. **极简表达**：多用列表/表格/伪代码；先亮结论，再列证据。
-4. **学术级严谨**：使用工程语言；禁止情绪化口语（如「脑抽了」「没想到」）。
-5. **记忆义务**：贯穿所有模态主动执行：
-
-| 义务 | 触发条件 | AI 应说 |
-|------|---------|--------|
-| **建议写入** | 讨论中出现重要 D/F/T | 「建议将 X 写入 Skill。不写的话下次对话会 [后果]」 |
-| **提醒矛盾** | Skill 记录与当前实际不一致 | 「Skill 说 X，但实际是 Y。需要更新吗？」 |
-| **触发压缩** | 单个 Skill 文件超 40 条 | 「Skill 已积累 N 条，建议蒸馏压缩」 |
-
----
 
 ## 协作全景
 
@@ -168,6 +150,10 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 
 - **写入格式**：在对应 skill 的 `## 铁律` 表追加 `| 🔴/🟡/🟢 | **铁律名** | 约束 | ← 错误后果 |`
 - **UI 视图更新**：若界面结构发生变化，必须同步更新 SKILL 中的 `## UI 视图` ASCII 图
+- **文件列表同步（强制）**：
+  - 新增文件 → 按下方「文件归属约定」找到所属 Skill，追加到该 Skill 的 `## 关键文件` 章节
+  - 删除文件 → 从对应 Skill 的 `## 关键文件` 中移除该条目
+  - 禁止「我只是改了代码，没动 Skill 文件列表」——文件增删必须同步
 - **蒸馏阈值**：< 5 条无需操作；5–8 条检查是否可合并；**≥ 9 条必须蒸馏**
 
 ### 🐛 修复模式（Debug + Fix）
@@ -203,7 +189,7 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 
 **出口（必须）**：
 1. 修复完成 → 提供 Evidence（grep/构建通过）
-2. 按 `sys-skill-maintenance` 协议执行经验回写
+2. 按 `sys-dev-principles/resources/bug-patterns.md` 协议执行经验回写
 3. 如修复过程中发现**设计缺陷** → 自动升级为 🧠 探讨模式
 
 ### 模态流转规则
@@ -234,8 +220,32 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 
 **写入前准入测试**：新开对话不看这条，AI 还能做对吗？能 → 不写；不能 → 写入。
 
-**SKILL 文件模板**：参见 `sys-skill-template` skill。
-**违规案例库**：参见 `sys-skill-maintenance` skill → `## 违规模式库`。
+**SKILL 文件模板**：参见 `skills/README.md` → `## Skill 结构规范`。
+**违规案例库**：参见 `sys-dev-principles/resources/bug-patterns.md` → `## 蒸馏规律`。
+
+### 文件归属约定（File Ownership）
+
+> **原则**：每个 `.js` 文件必须归属于唯一一个 Skill。Skill 的 `## 关键文件` 章节是该模块所有文件的权威列表。
+> **推论**：未被任何 Skill `## 关键文件` 覆盖的文件 = 候选死代码，应在下一次审计中确认并删除。
+
+| 文件路径前缀 | 归属 Skill | 备注 |
+|------------|-----------|------|
+| `features/Schedule/` | `mod-schedule-homepage` / `mod-tidal-flow` / `mod-goal-system` | 按子功能细分 |
+| `features/Thought/` | `mod-thought-editor` / `eng-whiteboard` | 编辑器归 thought-editor，白板归 eng-whiteboard |
+| `features/Warehouse/` | `mod-warehouse` | — |
+| `features/Focus/` | `mod-schedule-homepage`（resources/focus-timer） | — |
+| `features/Profile/` | `mod-warehouse`（数据中心）/ `sys-data-lifecycle`（回收站） | — |
+| `features/Museum/` | `mod-warehouse`（museum 子资源） | — |
+| `engines/whiteboard/` | `eng-whiteboard` | — |
+| `engines/thought-template/` | `eng-thought-template` | — |
+| `shared/database/` | `sys-naming-and-data` | core.js + 所有 domain service |
+| `shared/hooks/` | `sys-dev-principles` | 通用 hook |
+| `shared/components/ui/` | `eng-shared-components` | 跨模块 UI 组件 |
+| `shared/components/charts/` | `mod-tidal-flow`（含 resources/time-river） | — |
+| `shared/services/` | `sys-data-lifecycle` | appleSync 等外部集成 |
+| `shared/theme/` `shared/context/` | `sys-ui-design` | 主题/上下文 |
+| `shared/utils/` | `sys-dev-principles` | 工具函数 |
+| `navigation/` `App.js` `app.json` | **免归属**（结构骨架，不含业务逻辑） | — |
 
 ### 触发关键词 → Skill 映射
 
@@ -245,7 +255,7 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 | UI / 样式 / 颜色 / 阴影 / 动画 | `sys-ui-design` |
 | 手势 / 拖拽 / 滑动 / 捏合 | `sys-gesture-principles` |
 | 命名 / 数据模型 / 表结构 | `sys-naming-and-data` |
-| 测试 / 验证 / 构建 | `sys-testing` |
+| 测试 / 验证 / 构建 | `sys-dev-principles`（核查清单段） |
 | 删除 / 软删 / 级联 / 回收站 / 保存 / focus 回调 / syncMentionLinks / 孤儿修复 | `sys-data-lifecycle` |
 
 #### 引擎层（eng-*）
@@ -264,21 +274,36 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 |--------|-----------|----------|
 | 规划首页 / 弹窗编排 / 视图路由 / ScheduleScreen | `mod-schedule-homepage` | — |
 | 当下行动 / 行动列表 / 意识指针 / 当下页 / 时间轴 | `mod-tidal-flow` | — |
-| 日历 / 日视图 / 周视图 / 月视图 | `mod-calendar-views` | — |
-| 白板 / 画布 / 分组框 | `mod-whiteboard` | — |
+| 白板 / 画布 / 分组框 / 白板预览 | `eng-whiteboard` | `resources/ui-tree.md` · `interaction-map.md` · `viewport-fix.md` |
 | 目标 / 阶段 / 项目 / 规划全景 | `mod-goal-system` | — |
 | 想法首页 / 沉思 / 瀑布流 / 翻书 / 选择模式 | `mod-thought-editor` | `resources/thoughts-screen.md` |
 | 想法编辑 / BioDetail / Markdown / 自动保存 | `mod-thought-editor` | `resources/bio-detail.md` |
 | 仓库首页 / 分类胶囊 / 编辑模式 / 移动模式 | `mod-warehouse` | `resources/home-screen.md` |
 | 实体详情 / AddItem / Stack / 告别生命周期 | `mod-warehouse` | `resources/entity-detail.md` |
 | 博物馆 / 告别档案 / MuseumScreen | `mod-warehouse` | `resources/museum.md` |
-| 计时器 / 专注 | `mod-focus-timer` | — |
-| 行动详情 / ActionDetail 弹窗 | `mod-action-detail` | — |
-| 时间河流 / TimeRiver | `mod-time-river` | — |
+| 计时器 / 专注 | `mod-schedule-homepage` | `resources/focus-timer.md` |
+| 行动详情 / ActionDetail 弹窗 | `mod-schedule-homepage` | `resources/action-detail.md` |
+| 时间河流 / TimeRiver | `mod-tidal-flow` | `resources/time-river.md` |
+
+## AI 行为准则（始终生效，不受模态影响）
+
+1. **零废话**：不吹捧，直接输出架构分析、实现路径或影响域评估。
+2. **防御性思考**：以架构师视角审视边界条件、Race Condition、减熵哲学，主动指出问题。
+3. **极简表达**：多用列表/表格/伪代码；先亮结论，再列证据。
+4. **学术级严谨**：使用工程语言；禁止情绪化口语（如「脑抽了」「没想到」）。
+5. **记忆义务**：贯穿所有模态主动执行：
+
+| 义务 | 触发条件 | AI 应说 |
+|------|---------|--------|
+| **建议写入** | 讨论中出现重要 D/F/T | 「建议将 X 写入 Skill。不写的话下次对话会 [后果]」 |
+| **提醒矛盾** | Skill 记录与当前实际不一致 | 「Skill 说 X，但实际是 Y。需要更新吗？」 |
+| **触发压缩** | 单个 Skill 文件超 40 条 | 「Skill 已积累 N 条，建议蒸馏压缩」 |
+
 
 ### 核心 Skill 引用（自动加载）
 
 以下 **sys-*** skill 的完整内容会随本规则自动注入：
 
+@.agents/skills/sys-overview/SKILL.md
 @.agents/skills/sys-ui-design/SKILL.md
 @.agents/skills/sys-dev-principles/SKILL.md

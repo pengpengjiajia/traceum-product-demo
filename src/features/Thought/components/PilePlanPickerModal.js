@@ -37,7 +37,7 @@ const PilePlanPickerModal = ({
                             onPress={() => onLinkPlan(p)}
                             contentStyle={[styles.item, {
                                 opacity: isAlreadyLinked ? 0.4 : 1,
-                                borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F0F0F0',
+                                borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9',
                             }]}
                         >
                             <Text style={{ fontSize: 20, marginRight: 10 }}>{icon}</Text>
@@ -47,7 +47,7 @@ const PilePlanPickerModal = ({
                                     {typeName}{isAlreadyLinked ? ' · 已关联' : ''}
                                 </Text>
                             </View>
-                            {isAlreadyLinked && <Ionicons name="checkmark-circle" size={20} color="#34C759" />}
+                            {isAlreadyLinked && <Ionicons name="checkmark-circle" size={20} color="#3C3C43" />}
                         </Bounceable>
                     );
                 })}
@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     },
     emptyText: {
         textAlign: 'center',
-        fontSize: 14,
+        fontSize: 15,
         paddingVertical: 20,
     },
     item: {
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     itemMeta: {
-        fontSize: 12,
+        fontSize: 13,
         marginTop: 2,
     },
     cancelBtn: {

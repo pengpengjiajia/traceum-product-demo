@@ -5,12 +5,12 @@ import PageSheetHeader from '@shared/components/ui/PageSheetHeader';
 import { Image } from 'expo-image';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import ColorLabelPicker from '@shared/components/shared/ColorLabelPicker';
+import ColorLabelPicker from '@shared/components/domain/ColorLabelPicker';
 import CustomCalendarModal from '@shared/components/ui/CustomCalendarModal';
 import WheelPicker, { HOURS, MINUTES } from '@shared/components/ui/WheelPicker';
 
 import { getSoulAttribute } from '@shared/theme/constants';
-import ContextPicker from '@shared/components/shared/ContextPicker';
+import ContextPicker from '@shared/components/domain/ContextPicker';
 import { updatePlanFrequency, updatePlanUnit, updateHabitItemUnit, updatePlanSchedule, updatePlanParent, updatePlanLocation } from '@shared/database';
 import { getStyles } from './ActionDetailModal.styles';
 import useActionDetail from '../hooks/useActionDetail';
@@ -257,7 +257,7 @@ const ActionDetailModal = ({
                                             onUpdate && onUpdate();
                                         }
                                     }}
-                                    trackColor={{ false: ac.divider, true: '#34C759' }}
+                                    trackColor={{ false: ac.divider, true: '#3C3C43' }}
                                     thumbColor="#FFF"
                                     style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
                                 />
@@ -297,7 +297,7 @@ const ActionDetailModal = ({
                                             }
                                         }
                                     }}
-                                    trackColor={{ false: ac.divider, true: '#34C759' }}
+                                    trackColor={{ false: ac.divider, true: '#3C3C43' }}
                                     thumbColor="#FFF"
                                     style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
                                 />

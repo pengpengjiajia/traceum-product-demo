@@ -55,7 +55,7 @@ const s = StyleSheet.create({
         paddingHorizontal: 14,
     },
     modeTabText: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '500',
         color: 'rgba(0,0,0,0.35)',
     },
@@ -86,7 +86,7 @@ const s = StyleSheet.create({
     wheelUnit: {
         fontSize: 18,
         fontWeight: '500',
-        color: '#6366F1',
+        color: '#007AFF',
         marginLeft: 12,
     },
 
@@ -110,14 +110,14 @@ const s = StyleSheet.create({
     pomodoroCard: {
         borderWidth: 1,
         borderColor: 'rgba(0,0,0,0.08)',
-        borderRadius: 12,
+        borderRadius: 20,
         paddingHorizontal: 14,
         paddingVertical: 12,
         minWidth: 100,
         alignItems: 'center',
     },
     pomodoroCardTitle: {
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '700',
         color: '#1C1C1E',
         marginBottom: 2,
@@ -162,13 +162,13 @@ const s = StyleSheet.create({
         marginRight: 8,
     },
     actionChipText: {
-        fontSize: 14,
+        fontSize: 15,
         color: 'rgba(0,0,0,0.6)',
         fontWeight: '500',
         maxWidth: 120,
     },
     noActionHint: {
-        fontSize: 14,
+        fontSize: 15,
         color: 'rgba(0,0,0,0.3)',
         textAlign: 'center',
         paddingVertical: 12,
@@ -181,11 +181,11 @@ const s = StyleSheet.create({
         justifyContent: 'center',
         marginHorizontal: 20,
         paddingVertical: 14,
-        borderRadius: 24,
+        borderRadius: 20,
         gap: 6,
     },
     startBtnText: {
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '700',
         color: '#FFF',
     },
@@ -193,7 +193,7 @@ const s = StyleSheet.create({
     // ===== 计时界面 =====
     runRoot: {
         flex: 1,
-        backgroundColor: '#FAFBFC',
+        backgroundColor: '#F4F5F9',
     },
     runHeader: {
         flexDirection: 'row',
@@ -247,7 +247,7 @@ const s = StyleSheet.create({
         letterSpacing: 2,
     },
     timeLabel: {
-        fontSize: 14,
+        fontSize: 15,
         color: '#999',
         marginTop: 4,
     },
@@ -266,7 +266,7 @@ const s = StyleSheet.create({
     },
     noteInput: {
         backgroundColor: '#FFF',
-        borderRadius: 12,
+        borderRadius: 20,
         padding: 14,
         fontSize: 15,
         color: '#333',
@@ -277,13 +277,13 @@ const s = StyleSheet.create({
     },
     saveBtn: {
         marginTop: 16,
-        borderRadius: 12,
+        borderRadius: 20,
         paddingVertical: 14,
         alignItems: 'center',
     },
     saveBtnText: {
         color: '#FFF',
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '600',
     },
 
@@ -315,7 +315,7 @@ const s = StyleSheet.create({
     },
     ctrlBtnText: {
         color: '#FFF',
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '500',
     },
 });

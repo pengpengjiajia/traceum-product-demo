@@ -10,16 +10,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import Markdown from "react-native-markdown-display";
-import AutocompleteInput, { TYPE_CONFIG } from "@shared/components/ui/AutocompleteInput";
-import LiveMarkdownEditor from "@shared/components/ui/LiveMarkdownEditor";
-import MarkdownToolbar from "@shared/components/ui/MarkdownToolbar";
+import AutocompleteInput, { TYPE_CONFIG } from "@engines/thought-template/AutocompleteInput";
+import LiveMarkdownEditor from "@engines/thought-template/LiveMarkdownEditor";
+import MarkdownToolbar from "@engines/thought-template/MarkdownToolbar";
 import { getSoulAttribute } from "@shared/theme/constants";
-import ColorLabelPicker from "@shared/components/shared/ColorLabelPicker";
+import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import GraphView from "@shared/components/charts/GraphView";
 import styles, { COLORS, markdownStyles } from "./BioDetailScreen.styles";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
-import useBioEditor from "../hooks/useBioEditor";
+import useBioEditor from "@engines/thought-template/useBioEditor";
 
 const { width } = Dimensions.get("window");
 
@@ -234,7 +234,7 @@ export default function BioDetailScreen({ route, navigation }) {
                             style={{
                               width: width - 40,
                               height: 220,
-                              borderRadius: 12,
+                              borderRadius: 20,
                               marginVertical: 8,
                             }}
                             contentFit="cover"

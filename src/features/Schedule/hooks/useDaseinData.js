@@ -23,6 +23,7 @@ import {
     getUnlinkedHabits,
     getDiaries,
     getTodayDiaryFromPile,
+    getThoughtsAndDiariesByDate,
     getLifeTextureDailyData,
     getLifeTextureDetailedData,
     getGoalBoard,
@@ -32,7 +33,7 @@ import {
 import { getStagesByGoal } from '@shared/database/plans/stages';
 import { getSoulAttribute } from '@shared/theme/constants';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
-import { discoverLingxi } from '@shared/services/lingxiEngine';
+
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 
 // ── 活跃条目过滤 ──
@@ -60,7 +61,8 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const [lifeTextureData, setLifeTextureData] = useState([]); // [{ date, thoughts, diaries }] past 30 days
     const [lifeTextureDetailedData, setLifeTextureDetailedData] = useState([]); // [{ id, date, created_at, title, source }] past 30 days
     const [goalBoardsMap, setGoalBoardsMap] = useState({}); // { goalId: { board, cards } }
-    const [lingxiText, setLingxiText] = useState(null); // { id, text } | null
+    const [todayThoughts, setTodayThoughts] = useState([]); // 当日想法（非日记）
+
 
     // =============================================
     // 数据加载器
@@ -126,6 +128,15 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             setTodayDiary(diary || null);
         } catch (e) {
             console.error('加载日记失败:', e);
+        }
+    }, [selectedDate]);
+
+    const loadTodayThoughts = useCallback(async () => {
+        try {
+            const { thoughts } = await getThoughtsAndDiariesByDate(selectedDate);
+            setTodayThoughts(thoughts);
+        } catch (e) {
+            console.error('加载今日想法失败:', e);
         }
     }, [selectedDate]);
 
@@ -225,14 +236,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         }
     }, [plans]);
 
-    const loadLingxi = useCallback(async () => {
-        try {
-            const result = await discoverLingxi();
-            setLingxiText(result);
-        } catch (e) {
-            console.error('灵犀发现失败:', e);
-        }
-    }, []);
+
 
     // =============================================
     // 生命周期
@@ -249,12 +253,15 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             loadSelectedDiary();
             loadStages();
             loadGoalBoards();
-            loadLingxi();
+
         });
         return () => handle.cancel();
     }, [plans]);
 
-    useEffect(() => { loadSelectedDiary(); }, [selectedDate]);
+    useEffect(() => {
+        loadSelectedDiary();
+        loadTodayThoughts();
+    }, [selectedDate]);
 
     const handleFullRefresh = useCallback(async () => {
         await onRefresh?.();
@@ -266,9 +273,10 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             loadStreamData(),
             loadStandalone(),
             loadSelectedDiary(),
+            loadTodayThoughts(),
             loadStages(),
         ]);
-    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadFocusHistory, loadStreamData, loadStandalone, loadSelectedDiary, loadStages]);
+    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadFocusHistory, loadStreamData, loadStandalone, loadSelectedDiary, loadTodayThoughts, loadStages]);
 
     // =============================================
     // 计算数据（useMemo）
@@ -424,16 +432,17 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         stagesMap, showPilePicker, setShowPilePicker,
         allPiles, focusMinutes, focusCount, todayFocusSessions,
         todayDiary, standaloneProjects, standaloneHabits,
+        todayThoughts,
         // 计算数据
         goals, goalColorMap, allTabsMemo, selectedActions,
         allCheckInLogs, focusDisplay, childrenByParent,
-        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap, lingxiText,
+        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap,
         // 工具函数
         getGoalStats, getActiveActions, getActiveProjects,
         // 加载器
         handleFullRefresh, loadLinkedThoughts, loadFocusStats, loadFocusHistory, loadStreamData, loadLifeTexture,
         loadAllPilesForPicker, handleTogglePilePin, loadPinnedPiles,
-        loadSelectedDiary,
+        loadSelectedDiary, loadTodayThoughts,
     };
 };
 

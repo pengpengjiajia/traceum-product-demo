@@ -9,7 +9,7 @@
 import React, { useRef, useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, PanResponder,
-    Animated, Dimensions,
+    Animated, Dimensions, Easing,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@shared/context/ThemeContext';
@@ -69,11 +69,22 @@ const GraphTimeline = ({
         const next = !collapsed;
         setCollapsed(next);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        Animated.spring(expandAnim, {
-            toValue: next ? 0 : 1,
-            useNativeDriver: true,
-            damping: 22, stiffness: 200, // 更有弹性的动画
-        }).start();
+        if (next) {
+            // 收起：快速干脆，无回弹
+            Animated.timing(expandAnim, {
+                toValue: 0,
+                duration: 200,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }).start();
+        } else {
+            // 展开：弹性自然
+            Animated.spring(expandAnim, {
+                toValue: 1,
+                useNativeDriver: true,
+                damping: 22, stiffness: 200,
+            }).start();
+        }
     }, [collapsed]);
 
     const timeToPx = useCallback((t) => ((t - minTime) / span) * TRACK_W, [minTime, span]);

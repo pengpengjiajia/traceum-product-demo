@@ -73,7 +73,7 @@ const glassStyles = StyleSheet.create({
     },
     card: {
         flex: 1,
-        borderRadius: 22,
+        borderRadius: 20,
         overflow: 'hidden',
         // Rim Light — 边缘高光
         borderWidth: StyleSheet.hairlineWidth,

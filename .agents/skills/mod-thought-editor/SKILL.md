@@ -44,13 +44,14 @@ description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作�
   → [日记本] 被选中：[子堆α]  [子堆β]  [+]
 ```
 
-| 胶囊标题 | 来源 | 可删 | 存储介质 |
-|---------|------|------|---------|
-| 未分类 | 添加按钮 | ✅ | 虚拟 `__all__`，内容靠 `parent_id IS NULL` |
-| 自定义分类 | 添加按钮 | ✅ | `categories` 表 `domain='thought'` |
-| 日记本 | 添加按钮 | ❌ noDelete | `thoughts.status='__diary_pile__'` |
+| 胶囊标题 | 来源 | 可删 | 可改名 | 可加子标题 | 存储介质 |
+|---------|------|------|--------|-----------|----------|
+| 未分类 | 系统 seed | ✅ | ❌ | ✅ | `categories` 表，`id='cat_thought_uncategorized'` |
+| 自定义分类 | 添加按钮 | ✅ | ✅ | ✅ | `categories` 表 `domain='thought'` |
+| 日记本 | 规划页日记注入 | ❌仅顶层 | ✅ | ✅ | `categories` 表，`id='cat_thought_diary'`，`noDelete=true` |
 
-> 区别只有一个：日记本不可删除，其余均可删除。三者地位完全平等。
+> **铁律：日记本仅「顶层删除」受限（`deleteCategory` 内部 guard 返回 false），其余操作（改名、添加/删除/排序子标题）与其他标题完全一致。**
+> 所有分类（含日记本）统一走 `categories` CRUD：`updateCategoryTitle` / `insertSubCategory` / `reorderCategories`。无任何双路径。
 
 ## 关键文件
 
@@ -58,6 +59,7 @@ description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作�
 |------|------|
 | `src/features/Thought/screens/ThoughtsScreen.js` | 沉思主页（~915 行） |
 | `src/features/Thought/screens/BioDetailScreen.js` | 统一编辑器 |
+| `src/features/Schedule/screens/DiaryEditorScreen.js` | 日记专属编辑器（formSheet 弹出，iOS InputAccessoryView 键盘贴合）— 语义属于想法系统，由 `Thought/routes.js` 注册，兲用 `useBioEditor + LiveMarkdownEditor + MarkdownToolbar` |
 | `src/features/Thought/hooks/useThoughtBooklets.js` | 胶囊行数据管理：日记本（外部注入）+ 未分类/自定义分类（内部等价，N 级子栏）|
 | `src/features/Thought/components/ThoughtCard.js` | 单张想法卡片 |
 | `src/features/Thought/components/BookOpenOverlay.js` | 翻书动画 |
@@ -80,8 +82,12 @@ description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作�
 | GlassEditBar isVisible 仅绑定 isSelectionMode | `eng-shared-components` |
 | @提及创建实体到叶子分类 | `mod-warehouse/resources/category-hierarchy.md` |
 | **🔴 禁止恢复「规划空间」tab** | 想法页面系统标签只保留「未分类/日记本」；Goal 管理入口在「日历→全景」；想法→目标升级路径由 BioDetail「🌱 种植」机制覆盖，无需专属 tab（2026-03-29）|
+| **🔴 getAllNodes 结果必须过滤 `type='board'`** | `ThoughtsScreen.loadThoughts` 取到数据后必须 `.filter(item => item.type !== 'board')`。实体白板（boardType='warehouse'）和规划白板（boardType='goal'）只在仓库首页 / PlanPanoramaScreen 访问，绝不在想法瀑布流显示。想法堆白板通过堆详情页的白板图标按钮进入，不作独立卡片（2026-04-07）|
 | **🔴 禁止添加「速记/收藏」等预置册子** | 旧设计曾有 3 本常驻册子（日记本/速记/收藏），现已简化为「未分类+日记本」2 个固定胶囊，融入胶囊行（2026-03-30）|
-| **🔴 未分类子栏一致性** | 未分类 (`__all__`) 与其他一级分类地位完全相同，支持 N 级子栏。子栏以 `parent_id='__all__'` 存储在 categories 表。首个子栏添加时自动迁移 `parent_id IS NULL` 的散落想法。有子栏时变非叶子（内容清空、添加按钮隐藏）。硬编码 `return true` 的特判已移除（2026-03-30）|
+| **🔴 未分类子栏一致性** | 未分类 (`cat_thought_uncategorized`) 与其他一级分类地位完全相同，支持 N 级子栏。子栏以 `parent_id='cat_thought_uncategorized'` 存储在 categories 表。首个子栏添加时自动迁移 `parent_id IS NULL` 的散落想法。有子栏时变非叶子（内容清空、FAB 隐藏）。|
+| **🔴 新建想法必须写 THOUGHT_UNCATEGORIZED_ID** | `ThoughtsScreen.handleAddThought` 在「未分类」下：`parentId = THOUGHT_UNCATEGORIZED_ID`（不写 null）。写 null 导致 `displayItems` 过滤 `parent_id === THOUGHT_UNCATEGORIZED_ID` 无法匹配 → 内容空白（2026-04-04 踩坑）。|
+| **🔴 getAllNodes(null) 三路径** | `nodeOps.getAllNodes(null)` 的 WHERE 条件必须包含三路径：`parent_id IS NULL OR parent_id = '' OR parent_id = 'cat_thought_uncategorized'`。历史数据有 IS NULL，迁移后有 cat_thought_uncategorized，缺一都会出现空白（2026-04-04 踩坑）。|
+| **🔴 DiaryEditorScreen @mention 空状态 Bug** | `DiaryEditorScreen.js` 第 134-139 行：无匹配时显示「没有找到匹配的内容」文字，违反 `eng-thought-template` 铁律。正确做法：无匹配时直接展示「新建想法」「新建实体」按鈕，禁止展示空状态文字 |
 
 ## 核查清单
 
@@ -91,6 +97,8 @@ description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作�
 - [ ] 🔴 focus 回调同时刷新了 `loadTabContent(activeDrawerTabRef.current)`？
 - [ ] 🔴 孤儿修复 SQL 同时排除了 `thoughts` 和 `categories` 两张表？
 - [ ] 🔴 DraggablePillRow 修改前确认影响范围（`eng-shared-components`）？
+- [ ] 🔴 新建想法时 `parentId` 是 `THOUGHT_UNCATEGORIZED_ID` 而非 null？
+- [ ] 🔴 `getAllNodes(null)` WHERE 包含三路径（IS NULL / '' / cat_thought_uncategorized）？
 - [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
 - [ ] 🟡 翻书动画用了 `measureInWindow`？
 - [ ] 🟡 壁纸使用 `thoughtsWallpaperUri` 而非共享壁纸？
@@ -104,3 +112,4 @@ description: 涉及想法编辑器、BioDetail、沉思主页、或批量操作�
 | 涉及 UI 颜色/字体/动画 | `sys-ui-design` |
 | 统一分类层级系统 | `mod-warehouse/resources/category-hierarchy.md` |
 | 共享胶囊行/编辑栏组件 | `eng-shared-components` |
+| **🔴 日记本统一架构（2026-04-04）** | 日记本容器已从 `thoughts.status='__diary_pile__'` 完全迁移至 `categories` 表 `id='cat_thought_diary'`（domain='thought'）。新日记内容写入 `thoughts.parent_id=<叶子分类 id>`（由 `getFirstLeafDiaryCategory()` 定位）。`useThoughtBooklets` 无任何 diary 特殊分支，全部走统一 categories CRUD。`deleteCategory('cat_thought_diary')` 内部 guard 直接返回 false。|

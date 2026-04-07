@@ -36,8 +36,8 @@ export const WALLPAPERS = [
     { id: 'mint_fresh', name: '薄荷', colors: ['#E0F7FA', '#E8F5E9', '#C8E6C9'] },
     { id: 'dream_purple', name: '梦幻紫', colors: ['#F3E5F5', '#E8DAEF', '#D1C4E9'] },
     { id: 'deep_ocean', name: '星空', colors: ['#E8EAF6', '#C5CAE9', '#9FA8DA'] },
-    { id: 'pure_white', name: '纯白', colors: ['#FFFFFF', '#F9F9F9', '#F2F2F7'] },
-    { id: 'dark_charcoal', name: '深邃', colors: ['#1C1C1E', '#2C2C2E', '#3A3A3C'] },
+    { id: 'pure_white', name: '纯白', colors: ['#FFFFFF', '#F4F5F9', '#F4F5F9'] },
+    { id: 'dark_charcoal', name: '深邃', colors: ['#1C1C1E', '#1C1C1E', '#3A3A3C'] },
 ];
 
 export const WallpaperContext = createContext(null);

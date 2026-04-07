@@ -67,8 +67,6 @@ export const getDiaries = async () => {
 };
 
 
-
-
 export const deleteDiary = async (id) => {
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM diaries WHERE id = ?", [id]);
@@ -131,20 +129,7 @@ export const updateThought = async (
     id,
   );
 };
-
-/**
- * 仅重命名想法/堆/册（不影响 content/images/date/color 等字段）
- */
-export const renameThought = async (id, newTitle) => {
-  const now = Date.now();
-  await db.runAsync(
-    "UPDATE thoughts SET title = ?, updated_at = ? WHERE id = ?",
-    newTitle,
-    now,
-    id,
-  );
-};
-
+;
 
 
 // 迭代归档：将当前版本的标题+内容存入 thought_logs（通用，支持 thoughts/plans/items/stages）
@@ -189,7 +174,6 @@ export const addThoughtLog = async (
 };
 
 
-
 export const createThoughtPile = async (title) => {
   const id = generateId();
   const now = Date.now();
@@ -205,103 +189,59 @@ export const createThoughtPile = async (title) => {
 };
 
 /**
- * 获取或创建"日记本"堆 —— 用 status='__diary_pile__' 作为永久标识
- * 即使用户改名，也能通过此标识找到
+ * 获取日记本分类下第一个叶子子分类 ID
+ * 叶子：无子分类的 category；若日记本下无子分类返回 cat_thought_diary 本身
  */
-export const getOrCreateDiaryPile = async () => {
-  try {
-    // 尝试找到已存在的日记本堆
-    const existing = await db.getFirstAsync(
-      "SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'"
+const getFirstLeafDiaryCategory = async () => {
+  const findFirstLeaf = async (parentId) => {
+    const firstChild = await db.getFirstAsync(
+      "SELECT id FROM categories WHERE parent_id = ? AND domain = 'thought' ORDER BY display_order ASC LIMIT 1",
+      parentId
     );
-    if (existing) return existing.id;
-
-    // 不存在则创建
-    const id = generateId();
-    const now = Date.now();
-    await db.runAsync(
-      "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      id,
-      "日记本",
-      "pile",
-      "__diary_pile__",
-      now,
-      now,
-    );
-    return id;
-  } catch (e) {
-    console.error("getOrCreateDiaryPile failed:", e);
-    return null;
-  }
+    if (!firstChild) return parentId;
+    return findFirstLeaf(firstChild.id);
+  };
+  return findFirstLeaf('cat_thought_diary');
 };
 
 /**
- * 递归找到日记本堆下最深层级的第一个子 pile（叶节点）
- * 如果没有子 pile，返回 pileId 本身
- */
-const findDeepestFirstChildPile = async (pileId) => {
-  const firstChild = await db.getFirstAsync(
-    "SELECT id FROM thoughts WHERE parent_id = ? AND type = 'pile' ORDER BY created_at ASC LIMIT 1",
-    pileId
-  );
-  if (!firstChild) return pileId; // 没有子 pile，当前就是叶节点
-  return findDeepestFirstChildPile(firstChild.id);
-};
-
-/**
- * 保存日记条目到想法堆 —— 自动关联到"日记本"堆的最深子 pile
- * 如果 thoughtId 已存在则更新，否则插入新想法
+ * 保存日记条目到日记分类中
+ * 自动关联到 cat_thought_diary 第一个叶子子分类
  */
 export const saveDiaryToThoughtsPile = async (diaryItem) => {
   try {
     const { id, title, content, date, images = [], color } = diaryItem;
     const hasContent = content && content.trim().length > 0;
 
-    // ── 空内容守卫 ──
-    // 已有记录但内容被清空 → 删除该日记
     if (!hasContent && id) {
-      const existing = await db.getFirstAsync(
-        "SELECT id FROM thoughts WHERE id = ?", id
-      );
+      const existing = await db.getFirstAsync("SELECT id FROM thoughts WHERE id = ?", id);
       if (existing) {
         await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
         await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
       }
       return null;
     }
-    // 新日记且无内容 → 直接跳过，不落库
     if (!hasContent) return null;
 
-    const pileId = await getOrCreateDiaryPile();
-    if (!pileId) throw new Error("无法创建日记本堆");
-
-    // 找到最深层级的第一个子 pile，日记统一存储到这里
-    const targetPileId = await findDeepestFirstChildPile(pileId);
-
+    const targetCatId = await getFirstLeafDiaryCategory();
     const imagesJson = JSON.stringify(images);
     const now = Date.now();
 
     if (id) {
-      // 查找已存在的想法记录
-      const existing = await db.getFirstAsync(
-        "SELECT id FROM thoughts WHERE id = ?", id
-      );
+      const existing = await db.getFirstAsync("SELECT id FROM thoughts WHERE id = ?", id);
       if (existing) {
-        // 更新已有想法（parent_id 指向最深子 pile）
         await db.runAsync(
           "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, color = ?, parent_id = ?, updated_at = ? WHERE id = ?",
-          title, content, date, imagesJson, color || null, targetPileId, now, id
+          title, content, date, imagesJson, color || null, targetCatId, now, id
         );
         return id;
       }
     }
 
-    // 插入新想法，关联到最深子 pile
     const newId = id || now.toString();
     await db.runAsync(
       "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      newId, title || "无题", content, date, imagesJson,
-      "seed", "thought", targetPileId, color || null, now, now
+      newId, title || '无题', content, date, imagesJson, "seed", "thought", targetCatId, color || null, now, now
     );
     return newId;
   } catch (e) {
@@ -315,14 +255,14 @@ export const saveDiaryToThoughtsPile = async (diaryItem) => {
  */
 export const getTodayDiaryFromPile = async (dateStr) => {
   try {
-    const pile = await db.getFirstAsync(
-      "SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'"
-    );
-    if (!pile) return null;
-
+    // 查找日记本分类下当天的日记条目
     const diary = await db.getFirstAsync(
-      "SELECT * FROM thoughts WHERE parent_id = ? AND date = ? ORDER BY updated_at DESC",
-      pile.id, dateStr
+      `SELECT t.* FROM thoughts t
+       JOIN categories c ON t.parent_id = c.id
+       WHERE (c.id = 'cat_thought_diary' OR c.parent_id = 'cat_thought_diary')
+         AND t.date = ? AND t.type = 'thought' AND t.deleted_at IS NULL
+       ORDER BY t.updated_at DESC LIMIT 1`,
+      dateStr
     );
     return diary || null;
   } catch (e) {
@@ -412,24 +352,7 @@ export const getThought = async (id) => {
     return null;
   }
 };
-
-
-
-
-export const getAllThoughts = async () => {
-  try {
-    const result = await db.getAllAsync(
-      "SELECT * FROM thoughts WHERE deleted_at IS NULL ORDER BY created_at DESC",
-    );
-    return result.map((r) => ({
-      ...r,
-      images: r.images ? JSON.parse(r.images) : [],
-    }));
-  } catch (e) {
-    console.error("getAllThoughts failed:", e);
-    return [];
-  }
-};
+;
 
 export const searchThoughts = async (query) => {
   if (!query || query.trim() === "") {
@@ -488,8 +411,6 @@ export const getThoughtsLinkedToPlans = async () => {
 };
 
 
-
-
 /**
  * 获取所有固定（is_pinned=1）的非日记想法堆及其最近子想法
  */
@@ -501,9 +422,8 @@ export const getPinnedPilesWithChildren = async () => {
              MAX(child.updated_at) AS latest_update
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE (pile.type = 'pile' OR pile.type = 'book' OR pile.type = 'board')
+      WHERE (pile.type = 'pile' OR pile.type = 'board')
         AND pile.is_pinned = 1
-        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
         AND pile.deleted_at IS NULL
       GROUP BY pile.id
       ORDER BY latest_update DESC
@@ -536,8 +456,7 @@ export const getAllNonDiaryPiles = async () => {
              COUNT(child.id) AS child_count
       FROM thoughts pile
       LEFT JOIN thoughts child ON child.parent_id = pile.id
-      WHERE (pile.type = 'pile' OR pile.type = 'book')
-        AND (pile.status IS NULL OR pile.status != '__diary_pile__')
+      WHERE pile.type = 'pile'
       GROUP BY pile.id
       ORDER BY pile.is_pinned DESC, pile.updated_at DESC
     `);
@@ -555,28 +474,28 @@ export const getAllNonDiaryPiles = async () => {
  */
 export const getLifeTextureDailyData = async (startDate, endDate) => {
   try {
-    // 想法：按 date 字段分组计数（排除日记堆子项）
+    // 想法：按 date 字段分组计数（排除日记分类子项）
     const thoughtRows = await db.getAllAsync(`
-      SELECT date, COUNT(*) as cnt
-      FROM thoughts
-      WHERE date >= ? AND date <= ?
-        AND type = 'thought'
-        AND (status IS NULL OR status != '__diary_pile__')
-        AND parent_id NOT IN (
-          SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'
+      SELECT t.date, COUNT(*) as cnt
+      FROM thoughts t
+      WHERE t.date >= ? AND t.date <= ?
+        AND t.type = 'thought' AND t.deleted_at IS NULL
+        AND t.parent_id NOT IN (
+          SELECT id FROM categories WHERE id = 'cat_thought_diary'
+          UNION SELECT id FROM categories WHERE parent_id = 'cat_thought_diary'
         )
-      GROUP BY date
+      GROUP BY t.date
     `, startDate, endDate);
 
-    // 日记：来自 diaries 表 + thoughts 表中的日记堆子项
+    // 日记：来自 diaries 表 + 日记分类子项
     const diaryRows = await db.getAllAsync(`
       SELECT date, COUNT(*) as cnt FROM (
         SELECT date FROM diaries WHERE date >= ? AND date <= ?
         UNION ALL
         SELECT t.date FROM thoughts t
-        JOIN thoughts pile ON t.parent_id = pile.id
-        WHERE pile.type = 'pile' AND pile.status = '__diary_pile__'
-          AND t.date >= ? AND t.date <= ?
+        JOIN categories c ON t.parent_id = c.id
+        WHERE (c.id = 'cat_thought_diary' OR c.parent_id = 'cat_thought_diary')
+          AND t.date >= ? AND t.date <= ? AND t.deleted_at IS NULL
       ) GROUP BY date
     `, startDate, endDate, startDate, endDate);
 
@@ -603,27 +522,27 @@ export const getLifeTextureDailyData = async (startDate, endDate) => {
  */
 export const getLifeTextureDetailedData = async (startDate, endDate) => {
   try {
-    // 想法记录（排除日记堆子项）
+    // 想法记录（排除日记分类子项）
     const thoughts = await db.getAllAsync(`
-      SELECT id, date, created_at, title, content, 'thought' as source
-      FROM thoughts
-      WHERE date >= ? AND date <= ?
-        AND type = 'thought'
-        AND (status IS NULL OR status != '__diary_pile__')
-        AND parent_id NOT IN (
-          SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'
+      SELECT t.id, t.date, t.created_at, t.title, t.content, 'thought' as source
+      FROM thoughts t
+      WHERE t.date >= ? AND t.date <= ?
+        AND t.type = 'thought' AND t.deleted_at IS NULL
+        AND t.parent_id NOT IN (
+          SELECT id FROM categories WHERE id = 'cat_thought_diary'
+          UNION SELECT id FROM categories WHERE parent_id = 'cat_thought_diary'
         )
     `, startDate, endDate);
 
-    // 日记记录（diaries表 + 日记堆子项）
+    // 日记记录（diaries表 + 日记分类子项）
     const diaries = await db.getAllAsync(`
       SELECT id, date, created_at, title, content, 'diary' as source FROM diaries
       WHERE date >= ? AND date <= ?
       UNION ALL
       SELECT t.id, t.date, t.created_at, t.title, t.content, 'diary' as source FROM thoughts t
-      JOIN thoughts pile ON t.parent_id = pile.id
-      WHERE pile.type = 'pile' AND pile.status = '__diary_pile__'
-        AND t.date >= ? AND t.date <= ?
+      JOIN categories c ON t.parent_id = c.id
+      WHERE (c.id = 'cat_thought_diary' OR c.parent_id = 'cat_thought_diary')
+        AND t.date >= ? AND t.date <= ? AND t.deleted_at IS NULL
     `, startDate, endDate, startDate, endDate);
 
     const combined = [...thoughts, ...diaries];
@@ -656,31 +575,28 @@ export const getLifeTextureDetailedData = async (startDate, endDate) => {
  */
 export const getThoughtsAndDiariesByDate = async (dateStr) => {
   try {
-    // 想法（排除日记堆子项）
+    // 想法（排除日记分类子项）
     const thoughts = await db.getAllAsync(`
-      SELECT id, title, content, date, images, color, created_at
-      FROM thoughts
-      WHERE date = ?
-        AND type = 'thought'
-        AND (status IS NULL OR status != '__diary_pile__')
-        AND (parent_id IS NULL OR parent_id NOT IN (
-          SELECT id FROM thoughts WHERE type = 'pile' AND status = '__diary_pile__'
-        ))
-      ORDER BY created_at DESC
-      LIMIT 5
+      SELECT t.id, t.title, t.content, t.date, t.images, t.color, t.created_at
+      FROM thoughts t
+      WHERE t.date = ? AND t.type = 'thought' AND t.deleted_at IS NULL
+        AND t.parent_id NOT IN (
+          SELECT id FROM categories WHERE id = 'cat_thought_diary'
+          UNION SELECT id FROM categories WHERE parent_id = 'cat_thought_diary'
+        )
+      ORDER BY t.created_at DESC LIMIT 5
     `, dateStr);
 
-    // 日记（diaries 表 + 日记堆子项）
+    // 日记（diaries 表 + 日记分类子项）
     const diaries = await db.getAllAsync(`
       SELECT id, title, content, date, images, 'diary_table' as source FROM diaries
       WHERE date = ?
       UNION ALL
       SELECT t.id, t.title, t.content, t.date, t.images, 'diary_pile' as source FROM thoughts t
-      JOIN thoughts pile ON t.parent_id = pile.id
-      WHERE pile.type = 'pile' AND pile.status = '__diary_pile__'
-        AND t.date = ?
-      ORDER BY date DESC
-      LIMIT 5
+      JOIN categories c ON t.parent_id = c.id
+      WHERE (c.id = 'cat_thought_diary' OR c.parent_id = 'cat_thought_diary')
+        AND t.date = ? AND t.deleted_at IS NULL
+      ORDER BY date DESC LIMIT 5
     `, dateStr, dateStr);
 
     return {
@@ -776,7 +692,6 @@ export const createActionThought = async (actionId, dateStr) => {
 // 册/白板/规划白板功能 → 已提取到 boardOperations.js
 // ==============================
 export {
-  downgradeBookToPile,
   ensureBoardPositions, downgradeBoardToPile,
   updateBoardPosition,
   getBoardLinks, getBoardChildren,
@@ -796,3 +711,46 @@ export {
   cleanupSubcategoryBoards,
 } from './boardOperations';
 
+/**
+ * 「创作」Tab 统计数据
+ * 返回想法总数（按类型）、迭代归档次数、近6月月度产出趋势
+ */
+export const getThoughtStats = async () => {
+  try {
+    const [typeRows, totalRow, iterationRow, monthlyRows] = await Promise.all([
+      // 按 type 分组计数（排除软删除）
+      db.getAllAsync(
+        `SELECT type, COUNT(*) as count FROM thoughts
+         WHERE deleted_at IS NULL
+         GROUP BY type ORDER BY count DESC`
+      ),
+      // 总数
+      db.getFirstAsync(
+        `SELECT COUNT(*) as count FROM thoughts WHERE deleted_at IS NULL`
+      ),
+      // 迭代归档总次数
+      db.getFirstAsync(
+        `SELECT COUNT(*) as count FROM thought_logs`
+      ),
+      // 近6月月度新增（按 created_at 毫秒时间戳）
+      db.getAllAsync(
+        `SELECT strftime('%Y-%m', datetime(created_at/1000, 'unixepoch', 'localtime')) as month,
+                COUNT(*) as count
+         FROM thoughts
+         WHERE created_at >= ? AND deleted_at IS NULL
+         GROUP BY month ORDER BY month ASC`,
+        [Date.now() - 180 * 24 * 60 * 60 * 1000]
+      ),
+    ]);
+
+    return {
+      total: totalRow?.count || 0,
+      byType: typeRows,
+      iterationCount: iterationRow?.count || 0,
+      monthlyTrend: monthlyRows,
+    };
+  } catch (e) {
+    console.error('getThoughtStats failed:', e);
+    return null;
+  }
+};

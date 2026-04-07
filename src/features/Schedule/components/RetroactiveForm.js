@@ -121,7 +121,7 @@ const retroStyles = StyleSheet.create({
     dateArrow: {
         width: 32,
         height: 32,
-        borderRadius: 16,
+        borderRadius: 20,
         backgroundColor: 'rgba(255,255,255,0.08)',
         justifyContent: 'center',
         alignItems: 'center',
@@ -143,13 +143,13 @@ const retroStyles = StyleSheet.create({
     card: {
         flex: 1,
         backgroundColor: 'rgba(255,255,255,0.06)',
-        borderRadius: 16,
+        borderRadius: 20,
         paddingVertical: 10,
         paddingHorizontal: 8,
         alignItems: 'center',
     },
     cardLabel: {
-        fontSize: 12,
+        fontSize: 13,
         color: 'rgba(255,255,255,0.4)',
         fontWeight: '500',
         marginBottom: 6,
