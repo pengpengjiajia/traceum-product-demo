@@ -1,0 +1,94 @@
+# 白板双端合同
+
+日期：2026-04-24
+
+## 统一目标
+
+白板在 iOS 和 Android 上必须是同一个产品，而不是“功能相近的两套实现”。
+
+这份合同固定 4 件事：
+
+1. 头部结构一致：左返回，中标题胶囊，右编辑模式入口。
+2. 卡片外壳一致：thought / entity / plan 共用一套表面、描边和阴影合同。
+3. 背景身份一致：点阵背景双端都可见，不能一端存在一端消失。
+4. 几何规则一致：命中、连线、定位、初始视口统一走一套 helper。
+5. iOS 手势体验以原生 `UIScrollView` 缩放为母版，Android 在 adapter 层贴齐，不反向牺牲 iOS。
+
+## 视觉合同
+
+### 头部
+
+- 左侧是统一圆形返回按钮。
+- 中间是白板真实标题胶囊。
+- 右侧只有一个编辑模式入口；不能再额外长出第二个 `+`。
+- 非编辑态点击右侧按钮只进入编辑模式，显示连接端口和编辑工具；禁止把它改成新增菜单。
+
+### 卡片
+
+- `WhiteboardCard`、`EntityWhiteboardCard`、`PlanWhiteboardCard` 必须共用 `whiteboardCardChrome.js`。
+- 白板卡片属于内容层，不使用平台分叉的实时模糊。
+- 双端统一使用静态 `surface + wash + rim` 壳层。
+- 选中态高亮、空闲阴影、圆角半径都由共享 helper 控制。
+
+### 背景
+
+- 点阵背景是白板的视觉身份，双端必须都能看到。
+- 允许实现层做性能降级，但不能直接变成空白背景。
+- 网格实现不得再使用单个超大 `Svg` 直接覆盖整张白板；大画布必须分块平铺，否则 Android 会在绘制阶段触发超大 bitmap 崩溃。
+- 背景长按是新增入口；如果保留，必须双端一致并复用同一组新增动作，不能混入编辑模式开关。
+
+## 交互合同
+
+### 新增与编辑
+
+- 白板新增能力统一收口到同一组动作，不允许页面里再长第二套业务链路。
+- 动作入口统一调用 `useWhiteboardRadialMenu.js` 暴露的 `runAction`。
+- 空白区长按若保留，双端都应弹出圆形径向菜单；它是新增/导入/便签/图片动作入口，不能变成 Android 或 iOS 的独占主入口。
+- 编辑模式必须由右侧编辑按钮进入；进入后显示连接端口、连线端点和选中/分组/删除工具。
+
+### 画布手势
+
+- 白板必须支持空白区单指双轴平移，不能退回“只能上下滑”的单轴实现。
+- 白板必须支持双指缩放；iOS 使用原生 `ScrollView pinchGestureEnabled`，Android 使用共享 `translate + scale` 手势基座。
+- iOS 母版禁止为了 Android 手写 PanResponder pinch 而牺牲自然缩放焦点、惯性和长按卡片拖动。
+- Android 双指缩放焦点必须先从 root-view `page` 坐标折回 viewport 局部坐标，再参与 `translate + scale` 公式；禁止直接拿 `pageX/pageY` 与局部 `translate` 混算，也禁止再额外引入窗口绝对偏移形成第二套坐标基准。
+- `WhiteboardScreen` 继续只 import `useCanvasGesture` 这一个统一接口；若手势实现需要分平台，必须只下沉到 `useCanvasGesture.ios.js / useCanvasGesture.android.js`，不能把平台差异抬回页面编排层。
+- `jumpTo()`、`getViewportCenter()`、空白区拖动、双指缩放必须通过同一套 hook API 暴露；实现层可按平台分别维护 native scroll offset 或 transform ref。
+- iOS 使用原生 `ScrollView` 缩放时，仍必须通过 `backgroundPanHandlers` 保留空白长按添加；移动超过阈值必须取消长按并允许 ScrollView 接管。
+- 空白区手势宿主必须是整张 canvas 根层；如果把背景手势藏在被内容层完全覆盖的下层 sibling，Android 会直接退化成“白板看得见但几乎没功能”。
+- 如果单指平移和双指 pinch 使用两套 responder，单指 responder 在 `touches.length > 1` 时必须立刻让位并停止写 `translate`；禁止 pinch 与 pan 同时写同一套 transform。
+
+### 几何规则
+
+- `whiteboardGeometry.js` 是卡片几何真相源。
+- 连线命中、拖拽落点、分组框包围、定位中心、初始视口都必须复用它。
+- 禁止在各 hook / component 里继续写死 thought-only 宽高常量。
+
+### 定位
+
+- “回到内容中心” 和“首次进入白板”必须基于同一套 bounds 计算。
+- 定位结果应落在真实内容区域，而不是随平台漂到左上角空白处。
+
+## 真机验收清单
+
+1. 打开白板后，标题正确显示真实对象名。
+2. iOS 和 Android 都能看到点阵背景。
+3. 头部右上角只有一个编辑入口，没有第二个 `+`。
+4. 空白区可以双向拖动画布，Android 不再只有纵向滚动。
+5. 双指缩放在 iOS 和 Android 上都能工作。
+6. 长按空白区的新建卡片 / 新建便签会落在长按位置附近，不会跑到屏幕外。
+7. 导入 thought / entity / project 后，卡片能正常出现并可点击。
+8. 拖拽 thought、entity、plan 三类卡片后，位置会持久化。
+9. 连线在三类卡片之间都能稳定命中，不会吸到错误边界。
+10. 混合选中不同类型卡片后，分组框能完整包裹内容。
+11. 点击“回到内容中心”会回到真实内容区域。
+12. 重进页面后，布局、标题和操作入口不发生平台分叉。
+
+## 工程门
+
+- `npm run audit:whiteboard-contract`
+  - 检查头部编辑入口、卡片外壳、背景新增菜单收口、几何 helper 复用、文档索引是否仍然对齐。
+- `npm run audit:whiteboard-open`
+  - 检查白板运行时基础读取链路没有坏掉。
+- `npm run health:android`
+  - Android 收口回归时必须带上白板合同门，防止修 Android 时把 iOS 白板重新带偏。

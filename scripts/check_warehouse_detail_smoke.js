@@ -1,0 +1,289 @@
+const {
+  applyCurrentSchema,
+  applyMigrationColumnGuards,
+  createTempDb,
+  ensureSqliteBinary,
+  execSql,
+  queryFirst,
+  queryRows,
+  readSource,
+  removeTempDb,
+} = require("./lib/sqliteRuntimeHarness");
+
+const addItemScreenSource = readSource("src/features/Warehouse/screens/AddItemScreen.js");
+const addItemControllerSource = readSource(
+  "src/features/Warehouse/hooks/useAddItemScreenController.js",
+);
+const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
+const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
+const itemLogsSource = readSource("src/shared/database/items/itemLogs.js");
+const planLinksSource = readSource("src/shared/database/plans/links.js");
+const graphMentionsSource = readSource("src/shared/database/graphMentions.js");
+
+const failures = [];
+
+const requireInSource = (source, snippet, label) => {
+  if (!source.includes(snippet)) {
+    failures.push(label);
+  }
+};
+
+[
+  "getItemLogs(item.id),",
+  "getItemHabitDetails(item.id),",
+  "setAutoLogs(logs || []);",
+  "setHabitDetails(details || []);",
+  'navigation.addListener("beforeRemove"',
+  'persistImageUri(uri, "farewell")',
+].forEach((snippet) => {
+  if (
+    !addItemScreenSource.includes(snippet) &&
+    !addItemControllerSource.includes(snippet)
+  ) {
+    failures.push(`Warehouse detail flow missing smoke snippet: ${snippet}`);
+  }
+});
+
+[
+  "SELECT * FROM items WHERE id = ? AND deleted_at IS NULL",
+  "mapItemRecord(item)",
+].forEach((snippet) =>
+  requireInSource(
+    itemQueriesSource,
+    snippet,
+    `itemQueries.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "JSON.stringify(item.basicProperties || [])",
+  "resolveItemImage(item, currentItem.image || null)",
+  "category_id = ?, uncategorized_since = ?, updated_at = ?",
+].forEach((snippet) =>
+  requireInSource(
+    itemCrudSource,
+    snippet,
+    `itemCrud.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "action_type IS NULL OR action_type NOT IN ('use', 'action_checkin')",
+  "ORDER BY date DESC, created_at DESC",
+].forEach((snippet) =>
+  requireInSource(
+    itemLogsSource,
+    snippet,
+    `itemLogs.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "COALESCE(hi.unit, p.unit_template) as unit",
+  "SELECT date, value, COALESCE(unit, ?) as unit",
+].forEach((snippet) =>
+  requireInSource(
+    planLinksSource,
+    snippet,
+    `plans/links.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "WHERE l.target_id = ? AND l.target_type = 'item'",
+  "AND l.link_origin = 'manual'",
+].forEach((snippet) =>
+  requireInSource(
+    graphMentionsSource,
+    snippet,
+    `graphMentions.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+const safeParseJson = (value, fallback) => {
+  if (!value) {
+    return fallback;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+};
+
+try {
+  ensureSqliteBinary();
+
+  const { dir, dbPath } = createTempDb("app-warehouse-detail");
+  try {
+    applyCurrentSchema(dbPath);
+    applyMigrationColumnGuards(dbPath);
+
+    execSql(
+      dbPath,
+      `
+      INSERT INTO categories (id, title, parent_id, created_at, display_order, domain)
+      VALUES ('cat_runtime_detail', '运行中实体', NULL, 1700000200000, 0, 'warehouse');
+
+      INSERT INTO items (
+        id, category_id, title, subtitle, image, biography, created_at, updated_at,
+        purchase_tags, expected_tags, custom_fields, basic_properties, uncategorized_since
+      )
+      VALUES (
+        'item_runtime_detail',
+        'cat_runtime_detail',
+        '运行中实体',
+        '细节稳定',
+        'file:///persisted/entity-cover.jpg',
+        '[]',
+        1700000200001,
+        1700000200001,
+        '[]',
+        '[]',
+        '[{"id":"field_runtime","title":"观察","content":"持续使用","tags":["稳定"]}]',
+        '[{"id":"prop_runtime_date","label":"开始使用","value":"2026-04-18","type":"date"}]',
+        1700000200001
+      );
+
+      INSERT INTO item_logs (id, item_id, action_type, content, date, created_at)
+      VALUES
+        ('log_runtime_note', 'item_runtime_detail', NULL, '正常备注', '2026-04-18', 1700000200002),
+        ('log_runtime_use', 'item_runtime_detail', 'use', '应被过滤', '2026-04-18', 1700000200003);
+
+      INSERT INTO plans (id, type, title, status, created_at, unit_template, frequency_type)
+      VALUES ('habit_runtime_detail', 'habit', '跑步', 'todo', 1700000200004, '次', 'daily');
+
+      INSERT INTO habit_items (id, habit_id, item_id, created_at, unit)
+      VALUES ('hi_runtime_detail', 'habit_runtime_detail', 'item_runtime_detail', 1700000200005, 'km');
+
+      INSERT INTO habit_logs (id, plan_id, date, created_at, value, unit)
+      VALUES
+        ('hl_runtime_1', 'habit_runtime_detail', '2026-04-17', 1700000200006, '3.0', 'km'),
+        ('hl_runtime_2', 'habit_runtime_detail', '2026-04-18', 1700000200007, '4.5', 'km');
+
+      INSERT INTO thoughts (id, title, content, date, created_at, updated_at, type)
+      VALUES ('thought_runtime_manual_note', '实体小记', '手动记录仍可打开', '2026-04-18', 1700000200008, 1700000200008, 'thought');
+
+      INSERT INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at)
+      VALUES (
+        'lnk_runtime_manual_note',
+        'thought_runtime_manual_note',
+        'thought',
+        'item_runtime_detail',
+        'item',
+        'manual',
+        1700000200009
+      );
+      `,
+    );
+
+    const rawItem = queryFirst(
+      dbPath,
+      "SELECT * FROM items WHERE id = 'item_runtime_detail' AND deleted_at IS NULL",
+    );
+    const mappedItem = rawItem
+      ? {
+          ...rawItem,
+          customFields: safeParseJson(rawItem.custom_fields, []),
+          basicProperties: safeParseJson(rawItem.basic_properties, []),
+        }
+      : null;
+
+    const visibleLogs = queryRows(
+      dbPath,
+      `
+      SELECT id, content
+        FROM item_logs
+       WHERE item_id = 'item_runtime_detail'
+         AND (action_type IS NULL OR action_type NOT IN ('use', 'action_checkin'))
+       ORDER BY date DESC, created_at DESC
+      `,
+    );
+
+    const habitRows = queryRows(
+      dbPath,
+      `
+      SELECT p.id, p.title, p.color_type, COALESCE(hi.unit, p.unit_template) as unit
+        FROM plans p
+        INNER JOIN habit_items hi ON hi.habit_id = p.id
+       WHERE hi.item_id = 'item_runtime_detail'
+      `,
+    );
+    const habitLogs = queryRows(
+      dbPath,
+      `
+      SELECT date, value, COALESCE(unit, '次') as unit
+        FROM habit_logs
+       WHERE plan_id = 'habit_runtime_detail'
+       ORDER BY date DESC
+      `,
+    );
+    const totalValue = habitLogs.reduce(
+      (sum, row) => sum + (parseFloat(row.value) || 0),
+      0,
+    );
+
+    const manualNotes = queryRows(
+      dbPath,
+      `
+      SELECT t.id, t.title, t.content
+        FROM links l
+        JOIN thoughts t ON l.source_id = t.id
+       WHERE l.target_id = 'item_runtime_detail'
+         AND l.target_type = 'item'
+         AND l.link_origin = 'manual'
+         AND t.deleted_at IS NULL
+       ORDER BY t.created_at DESC
+      `,
+    );
+
+    if (
+      !mappedItem ||
+      mappedItem.title !== "运行中实体" ||
+      mappedItem.image !== "file:///persisted/entity-cover.jpg" ||
+      mappedItem.customFields.length !== 1 ||
+      mappedItem.basicProperties.length !== 1
+    ) {
+      failures.push(`warehouse detail item hydrate mismatch (${JSON.stringify(mappedItem)})`);
+    }
+
+    if (visibleLogs.length !== 1 || visibleLogs[0].id !== "log_runtime_note") {
+      failures.push(`warehouse detail logs mismatch (${JSON.stringify(visibleLogs)})`);
+    }
+
+    if (
+      habitRows.length !== 1 ||
+      habitRows[0].id !== "habit_runtime_detail" ||
+      habitRows[0].unit !== "km" ||
+      habitLogs.length !== 2 ||
+      Math.round(totalValue * 10) / 10 !== 7.5
+    ) {
+      failures.push(
+        `warehouse detail habit detail mismatch (${JSON.stringify({
+          habitRows,
+          habitLogs,
+          totalValue,
+        })})`,
+      );
+    }
+
+    if (manualNotes.length !== 1 || manualNotes[0].id !== "thought_runtime_manual_note") {
+      failures.push(`warehouse detail manual notes mismatch (${JSON.stringify(manualNotes)})`);
+    }
+  } finally {
+    removeTempDb(dir);
+  }
+} catch (error) {
+  failures.push(error.message);
+}
+
+if (failures.length > 0) {
+  console.error("Warehouse detail smoke failed.");
+  failures.forEach((failure) => console.error(failure));
+  process.exit(1);
+}
+
+console.log(
+  "Warehouse detail smoke OK: item hydrate, filtered logs, linked habit aggregation, and manual note queries remain readable from SQLite runtime fixtures.",
+);

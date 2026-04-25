@@ -31,7 +31,13 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
+      ],
+      "package": "com.luopengjia.memorywarehouse"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -52,7 +58,6 @@
         }
       ],
       "expo-sqlite",
-      "expo-font",
       [
         "expo-speech-recognition",
         {

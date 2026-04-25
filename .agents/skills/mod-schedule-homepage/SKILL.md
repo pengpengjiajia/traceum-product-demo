@@ -42,7 +42,7 @@ ProjectDetail.onAddHabit    → 关闭 → setTimeout(100ms) → 打开创建弹
 TimeRiver → DaseinView → TidalFlow（禁止两个子模块直接互调）
 
 TimeRiver 长按探索  → onDayPress(dateStr) → setSelectedDate → TidalFlow 重渲染
-TimeRiver 探索滑动  → onExploreTime(mins) → setExploreTimeMins → TidalFlow 指针跟随
+TimeRiver 探索滑动  → onExploreTime(mins) → setExploreTimeMins → TidalFlow 指针跟随（只影响指针/胶囊，不影响行动排版）
 TimeRiver 探索松手  → onExploreTime(null) → 指针弹回自然时间
 TimeRiver 空白轻触  → onPress() → push('EnergyArcDetail', {...})
 ```
@@ -74,6 +74,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 | T4 | toggleDaseinView 内 LayoutAnimation | **禁止**。两次 LayoutAnimation 叠加 |
 | T5 | exploreTimeMins 不在 titleAnim 依赖数组 | **禁止**。titleAnimNow 永远空白 |
 | T6 | 标题添加 ` ▾` 等额外符号 | **禁止**。只有「当下」「朝向」「日期」 |
+| T7 | `DaseinViewContent` / `useOverlayGesture` 内直接写 `Platform.OS` | **禁止**。bounce / pull 语义必须读取共享 capability |
 
 ## 铁律
 
@@ -82,7 +83,9 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 | 🔴 | **弹窗跳转延迟** | 先关闭 → setTimeout(100ms) → 再打开 | ← iOS Modal 层叠冲突 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
 | 🔴 | **DaseinView 中间人** | TimeRiver↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
+| 🔴 | **探索状态不下沉到行动排版** | `exploreTimeMins` 只能作为指针/标题/胶囊上下文输入，禁止传入行动布局算法 | ← 时间指针推动行动 |
 | 🔴 | **探索松手原子性** | 松手同时发 onDayPress + onExploreTime(null) | ← 指针残留 |
+| 🔴 | **当下页平台差异只走共享 capability** | `DaseinViewContent` 的 `bounces` 与 `useOverlayGesture` 的 pull 模式只能读取 `platformCapabilities`，禁止再写 `Platform.OS` | ← 修 Android 伤 iOS |
 | 🟡 | **编排层不渲染** | ScheduleScreen 只放壁纸 + ScheduleView + ScheduleModals | ← 耦合 |
 | 🟡 | **route.params 一次性消费** | 读取后立即 setParams 清空 | ← 返回重复打开 |
 
@@ -97,18 +100,18 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 
 | 文件 | 职责 |
 |------|------|
-| `Schedule/screens/ScheduleScreen.js` | 编排层 |
-| `Schedule/components/ScheduleView.js` | 视图路由 + 行动过滤 |
-| `Schedule/components/ScheduleModals.js` | 5 个 Modal 编排 |
-| `Schedule/components/DaseinView.js` | 当下页主视图 |
-| `Schedule/components/ActionDetailModal.js` | 行动详情弹窗 |
-| `Schedule/components/FocusTimer.js` | 专注计时器 |
-| `Schedule/hooks/useScheduleData.js` | plans/logs/moods CRUD |
-| `Schedule/hooks/useDaseinData.js` | 当下页数据加载 |
-| `Schedule/hooks/useDaseinHandlers.js` | 当下页事件处理 |
-| `Schedule/hooks/useActionDetail.js` | 行动详情状态机 |
-| `Schedule/hooks/useVisionDetail.js` | 目标详情状态管理 |
-| `shared/hooks/usePlanNavigation.js` | 弹窗路由分发 |
+| `src/features/Schedule/screens/ScheduleScreen.js` | 编排层 |
+| `src/features/Schedule/components/ScheduleView.js` | 视图路由 + 行动过滤 |
+| `src/features/Schedule/components/ScheduleModals.js` | 5 个 Modal 编排 |
+| `src/features/Schedule/components/DaseinView.js` | 当下页主视图 |
+| `src/features/Schedule/components/ActionDetailModal.js` | 行动详情弹窗 |
+| `src/features/Schedule/components/FocusTimer.js` | 专注计时器 |
+| `src/features/Schedule/hooks/useScheduleData.js` | plans/logs/moods CRUD |
+| `src/features/Schedule/hooks/useDaseinData.js` | 当下页数据加载 |
+| `src/features/Schedule/hooks/useDaseinHandlers.js` | 当下页事件处理 |
+| `src/features/Schedule/hooks/useActionDetail.ts` | 行动详情状态机 |
+| `src/features/Schedule/hooks/useVisionDetail.ts` | 目标详情状态管理 |
+| `src/shared/hooks/usePlanNavigation.ts` | 弹窗路由分发 |
 
 ## 交叉引用
 

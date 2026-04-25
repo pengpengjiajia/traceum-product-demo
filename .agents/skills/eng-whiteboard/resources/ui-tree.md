@@ -24,7 +24,7 @@
       <Text NotoSerifSC_700Bold size=14>{title}</Text>
     </HeaderPill>
     <HeaderPill h=38 minW=38 borderRadius=19 continuous> ← 操作区（默认正圆，选中后展开）
-      <EditModeButton size=34 iconSize=20 />
+      <EditModeButton size=34 iconSize=20 />              ← 非编辑态=进入编辑模式（显示端口/连线/选中工具）
       {editMode && ≥2张 → albums-outline size=22}
       {editMode && >0张 → trash-outline size=22}
     </HeaderPill>
@@ -38,14 +38,14 @@
     BlurView intensity=35 tint=light absoluteFill
     View absoluteFill bg=cardBg opacity=0.25   ← 保留轮廓感；禁止>0.5
 
-  <GestureDetector gesture={Simultaneous(Pan, Pinch)}>
-    <Animated.View transform=[translateX, translateY, scale]>
-      <SVG dots />                       点阵网格
+  <PanResponder-driven ScrollView>
+    <Animated/View transform=[translateX, translateY, scale]>
+      <SVG dots />                       点阵网格（双端都必须可见）
       <SVG>{links → bezier Path}</SVG>   连线层
       {groupFrames → GroupFrame}         分组框层
-      {cards → WhiteboardCard}           卡片层（tap/longPress/drag）
-    </Animated.View>
-  </GestureDetector>
+      {cards → WhiteboardCard}           卡片层（静态 surface + wash；不是实时 Blur）
+    </Animated/View>
+  </PanResponder-driven ScrollView>
 
 </View>
 ```

@@ -1,22 +1,45 @@
 # 呼吸感轴线 (The Breathing Axis)
 
-> 父 SKILL：`mod-tidal-flow/SKILL.md` 架构分层
+> 父 SKILL：`../SKILL.md` 架构分层
 > 设计原型：`design-prototype/breathing-timeline.html`
 
 ## 架构定位
 
-呼吸感轴线是「当下」模块的**底层 Layer 0** — 它是一条有节奏的垂直生命线，从日出到日落贯穿整个时间结构。行动和指针都"活在"这条轴线之上。
+呼吸感轴线是「当下」模块的**底层 Layer 0** — 它是一条有节奏的垂直生命线，从日出前短缓冲到 23:59 贯穿清醒日结构。行动和指针都"活在"这条轴线之上。
 
 ```
 AXIS = 宇宙时间结构（不管你做不做事它都在）
   │
-  ├── sunrise  ← 一天的起始锚点
+  ├── dawn-buffer ← 日出前短缓冲（不是凌晨睡眠）
+  ├── sunrise     ← 自然锚点，视觉上必须靠上
   ├── action   ← 人的意志施加在时间上
   ├── gap      ← 时间的留白（不是空白，是呼吸）
   ├── action
   ├── sunset   ← 一天的终止锚点
-  └── dusk     ← 日落后的黄昏氛围
+  ├── dusk     ← 日落后的黄昏氛围
+  └── 23:59       ← 清醒日河床终点
 ```
+
+## 坐标真相源
+
+- Rail 先存在，行动不负责撑开时间轴。
+- `getAwakeDayTimeRange(sunriseMins)` 生成清醒日窗口：`sunrise - 60min → 23:59`。
+- `dayTimeToY(mins, height, range)` 是唯一时间 → Y 映射：凌晨睡眠时间不吃掉主轴空间，日出必须落在上方区域。
+- `dayYToTime(y, height, range)` 是拖拽唯一逆映射；禁止用行动行布局反推时间。
+- 行动行使用 `position:absolute` 投影到 `dayTimeToY(start_time) - ACTION_DOT_CENTER`。
+- `buildAnchors` 只服务边界触感，不再参与坐标计算。
+- 无行动 / 无定时行动也必须渲染完整 Rail，并接入同一套指针拖拽手势。
+
+## 投影可读层
+
+真实时间和文字可读性是两层：
+
+- `dotY = dayTimeToY(start_time, height, range)` 是行动的真实时间点，圆点必须落在这里。
+- 行动标题不是坐标真相源，只是投影标签；必须通过密集点避让算法得到 `labelTop`。
+- 当多个行动在视觉上靠得太近，圆点可以真实靠近，但标题必须按最小行距堆叠。
+- 当行动点靠近 NowPointer，标题要避开胶囊和金线；指针是当下真相源，不能被行动标题压住。
+- 当左侧时间标签会相互挤压，只保留簇内必要标签；被隐藏的时间应在对应标题旁补充。
+- 禁止把完整行动列表行直接贴在 dotY 上；定时行动必须使用“真实点 + 避让标签 + 轻连接线”的投影结构。
 
 ## 设计 Token
 
@@ -80,11 +103,10 @@ export const AXIS = {
 
 | 元素 | 规格 |
 |------|------|
-| 虚线 | width=0, borderLeftWidth=1.5, #E0E0E4, borderStyle='dashed' |
-| 间隙标注 | fontSize=9, #D1D1D6, tabular-nums, 白底居中压在虚线上 |
-| 显示阈值 | gapMinutes ≥ 60 才显示标注文字 |
-| 标注格式 | ≥120min → `{N}h`, <120min → `{N}min` |
-| 高度 | maSpacing(gapMinutes)，标注行最低 24px |
+| Rail | 静态双层线贯穿清醒日画布 |
+| 间隙 | 不额外生成 spacer，不显示时长文字 |
+| 留白 | 由 `dayTimeToY` 的日内映射自然形成 |
+| 交互 | 拖拽指针经过留白时通过 `dayYToTime` 还原时间 |
 
 ## 日出日落锚点
 
@@ -143,7 +165,7 @@ const SUN_TABLE = [
 |------|------|------|
 | `shared/utils/sunTimes.js` | ✅ 已创建 | getSunTimes 工具函数 |
 | `TidalEnergyRow.js` | ✅ 已改造 | 轴线行动段（●+线）替代旧 bar+timeline |
-| `TidalFlowSection.js` | ✅ 已改造 | 日出/间隙虚线/日落/渐隐 |
+| `TidalFlowSection.js` | ✅ 已改造 | 区块编排 + 指针状态机 |
 | `DaseinView.styles.js` | ✅ 已改造 | timeCol 52, 指针对齐 55 |
 | `breathing-timeline/BreathingTimeline.constants.js` | 🔲 待创建 | Token 化 |
 | `breathing-timeline/TimelineNode.js` | 🔲 待创建 | 统一 5 种节点 |
@@ -155,6 +177,9 @@ const SUN_TABLE = [
 | 等级 | 铁律 | 约束 |
 |------|------|------|
 | 🔴 P0 | **Token 唯一性** | 三列宽度/颜色/尺寸引用 AXIS Token，禁止硬编码魔数 |
+| 🔴 P0 | **Rail 先于行动** | 禁止再用 spacer / 列表高度撑出时间轴 |
+| 🔴 P0 | **日内映射唯一** | 指针、行动、自然标记、Moment 必须共用 `dayTimeToY` |
+| 🔴 P0 | **文字层必须避让** | 定时行动文字必须经过碰撞排版，禁止与指针、时间标签或其他标题重叠 |
 | 🟡 P1 | **三列宽度同步** | timeCol/axisCol/contentCol 修改须全文 grep 确认所有引用 |
 | 🟡 P1 | **灵魂色圆点** | 禁止灰色或固定色（`isCurrent` 时除外，由指针接管） |
 | 🟡 P1 | **间隙虚线居中** | 用 `alignItems: 'center'` 精确对齐 axisCol 中心 |

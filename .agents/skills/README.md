@@ -10,12 +10,25 @@ eng-*  = 引擎层约束（修改可复用基础设施时触发）
 mod-*  = 模块规范（只在修改对应模块时加载）
 ```
 
+## 健康标准
+
+- Skill 体系的健康定义、引用语法、owner 规则见 `HEALTH.md`
+- 只要 `.agents/skills` 有变更，必须运行 `npm run validate:skills`
+- `README + 各 SKILL.md` 是路由层真相源，数量、引用、关键文件必须与仓库一致
+
+## 功能开发第一原则
+
+- 先对齐：先确认理解与用户描述一致，再开始开发
+- 只做所求：对齐后只开发用户明确要求的那个功能，不扩散影响其他功能
+- 未明确处走系统规范：需求未说明的字号、字重、圆角、图标尺寸、阴影层级等，自动回落到 `sys-ui-design`
+
 ## 何时触发哪个 Skill
 
 ```
 问：这次改了什么？
   ├─ 任何代码 → sys-dev-principles（索引 + 核查清单）
   ├─ 涉及 UI/样式 → + sys-ui-design
+  ├─ 涉及 Android/iOS/Platform.OS/双端一致性 → + sys-platform-layering
   ├─ 涉及手势/拖拽 → + sys-gesture-principles
   ├─ 涉及数据库/命名 → + sys-naming-and-data
   ├─ 涉及删除/保存/级联 → + sys-data-lifecycle
@@ -34,7 +47,7 @@ mod-*  = 模块规范（只在修改对应模块时加载）
 | `GlassEditBar` | 仓库首页 + 想法页 | `mod-warehouse` + `mod-thought-editor` |
 | `ItemCard` | 仓库首页 | `mod-warehouse` |
 
-**检查步骤**：修改前先 `grep -r "组件名" src/ --include="*.js" -l` 确认影响范围。
+**检查步骤**：修改前先 `rg -l --glob '*.js' "组件名" src/` 确认影响范围。
 详细组件 API 和铁律见 `eng-shared-components/SKILL.md`。
 
 ## Skill 结构规范
@@ -66,15 +79,17 @@ skill-name/
 > - **能** → 不写（代码里已体现，写进来是废纸）
 > - **不能** → 写入（项目决策理由、踩坑铁律、设计取舍）
 
-## Skill 清单（15 个）
+## Skill 清单（18 个）
 
-### 系统级 (sys-*) — 7 个
+### 系统级 (sys-*) — 9 个
 
 | Skill | 触发条件 | 自动注入 |
 |-------|---------|---------|
 | `sys-overview` | **每次对话冷启动** — 全局架构地图 | ✅ |
 | `sys-dev-principles` | 任何代码修改 | ✅ |
 | `sys-ui-design` | UI/样式修改 | ✅ |
+| `sys-navigation-shell` | AppNavigator / MainTabs / 底部 TabBar / 主导航壳视觉或交互 | — |
+| `sys-platform-layering` | Android/iOS 差异、Platform.OS、`.ios/.android`、双端一致性、平台构建 | — |
 | `sys-product-context` | 新功能设计 | — |
 | `sys-naming-and-data` | 数据库/命名 | — |
 | `sys-data-lifecycle` | 删除/保存/级联/回收站 | — |
@@ -89,7 +104,7 @@ skill-name/
 | `eng-relationship-graph` | 图谱/链接/@提及同步 | — |
 | `eng-shared-components` | Bounceable/DraggablePillRow/GlassEditBar/ItemCard | — |
 
-### 模块级 (mod-*) — 4 个
+### 模块级 (mod-*) — 5 个
 
 | Skill | 触发条件 | resources/ |
 |-------|---------|-----------|
@@ -98,3 +113,17 @@ skill-name/
 | `mod-thought-editor` | 想法页/BioDetail | thoughts-screen · bio-detail |
 | `mod-warehouse` | 仓库/实体系统 | home-screen · entity-detail · museum |
 | `mod-goal-system` | 目标/阶段/项目层级 | — |
+
+## 健康闸门
+
+```bash
+npm run validate:skills
+```
+
+当前 gate 会校验：
+
+- skill 总数是否和 README 一致
+- 所有 skill id 是否真实存在
+- 所有 markdown cross-ref 是否可解析
+- 顶层 `SKILL.md` 的关键源码路径是否可命中真实文件
+- `.agents/skills` 下是否混入垃圾文件

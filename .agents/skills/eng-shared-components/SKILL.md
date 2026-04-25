@@ -1,6 +1,7 @@
 ---
 name: eng-shared-components
 description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共享组件修改时必须参照
+depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 ---
 
 # 共享 UI 组件 (Shared Components)
@@ -8,15 +9,36 @@ description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共�
 > **核心约定**：本 skill 中的每个组件同时被 **多个模块** 使用。
 > 修改前必须 `grep -r "组件名" src/ --include="*.js" -l` 确认全部使用方。
 > **禁止只改一处就声称完成。**
+>
+> **平台约束**：凡是改 `GlassAddButton` / `FloatingGlassPill` / `GlassEditBar` / `GlassCard` 的 Android fallback、dense blur、双圈、脏边、材质差异，必须同时加载 `sys-platform-layering`。平台降级只能收在共享组件里，不能各页面自己补丁。
 
 ## 影响范围速查表
 
 | 组件 | 文件 | 使用模块 |
 |------|------|---------|
-| `Bounceable` | `shared/components/ui/Bounceable.js` | **全局** |
-| `DraggablePillRow` | `features/Home/components/DraggablePillRow.js` | mod-warehouse, mod-thought-editor |
-| `GlassEditBar` | `features/Home/components/GlassEditBar.js` | mod-warehouse, mod-thought-editor |
-| `ItemCard` | `features/Home/components/ItemCard.js` | mod-warehouse |
+| `Bounceable` | `src/shared/components/ui/Bounceable.js` | **全局** |
+| `GlassAddButton` | `src/shared/components/ui/GlassAddButton.js` | mod-warehouse, mod-thought-editor, eng-whiteboard |
+| `FloatingGlassPill` | `src/shared/components/ui/FloatingGlassPill.js` | eng-whiteboard |
+| `ToolbarIconButton` | `src/shared/components/ui/ToolbarIconButton.js` | mod-warehouse, mod-thought-editor |
+| `InlineIconButton` | `src/shared/components/ui/InlineIconButton.js` | mod-warehouse, mod-thought-editor, mod-tidal-flow |
+| `MetaBadge` | `src/shared/components/ui/MetaBadge.js` | mod-goal-system, mod-schedule-homepage |
+| `SectionHeaderRow` | `src/shared/components/ui/SectionHeaderRow.js` | mod-warehouse, mod-goal-system, mod-thought-editor |
+| `DisclosureRow` | `src/shared/components/ui/DisclosureRow.js` | mod-warehouse, mod-goal-system |
+| `EmptyStateBlock` | `src/shared/components/ui/EmptyStateBlock.js` | mod-warehouse, mod-goal-system, mod-tidal-flow, profile |
+| `InlineCreateAction` | `src/shared/components/ui/InlineCreateAction.js` | mod-warehouse, mod-goal-system |
+| `CustomCalendarModal` | `src/shared/components/ui/CustomCalendarModal.js` | mod-warehouse, mod-thought-editor, mod-goal-system, mod-schedule-homepage |
+| `DraggablePillRow` | `src/features/Warehouse/components/DraggablePillRow.js` | mod-warehouse, mod-thought-editor |
+| `GlassEditBar` | `src/shared/components/ui/GlassEditBar.js` | mod-warehouse, mod-thought-editor |
+| `GlassCard` | `src/shared/components/ui/GlassCard.js` | mod-warehouse, mod-tidal-flow, schedule detail |
+| `ItemCard` | `src/features/Warehouse/components/ItemCard.js` | mod-warehouse |
+
+### 共享材质壳层的平台入口合同
+
+- `GlassAddButton`、`FloatingGlassPill`、`GlassEditBar`、`GlassCard` 统一保持根路径 import 不变
+- 结构与 token 真相只允许放在 `*.shared.js`
+- iOS / Android 差异只允许下沉到同名 `*.ios.js` / `*.android.js`
+- `*.shared.js` 禁止 direct `Platform.OS`
+- 页面和 feature 层禁止再补第二套 `BlurView + wash + border`
 
 ## Bounceable 铁律
 
@@ -28,20 +50,138 @@ description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共�
 
 ## DraggablePillRow 铁律
 
+### Visual Contract
+
+| 状态 | 高度 | 背景 / 边框 | 阴影 | 文字 |
+|------|------|-------------|------|------|
+| `inactive` | `32` | 极淡灰体块 + 柔和 `1px` 结构边界；禁止裸字悬空，也禁止硬线框 | L0 | `13px` / `500` / `textSecondary` |
+| `selected` | `32` | 接近实体状态选中态的白色软浮卡；干净白面 + 顶部微亮边 + 底部轻压边 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于 spotlight | `13px` / `600` / `textPrimary` |
+| `spotlight` | `32` | 完整灵魂色；默认移除普通边框 | L2 `0.35`（灵魂色） | `13px` / `600` / 跟随内容对比色 |
+| 尺寸铁律 | `32` | 圆角必须等于高度 / 2 | 不允许自造第二套胶囊比例 | 不允许使用 `14px` |
+
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **moveMode 不拦截点击** | `moveMode=true` 禁止 `pointerEvents='none'`，触摸事件必须穿透到 Pressable |
 | 🔴 | **moveMode 无灰显** | `moveMode=true` 禁止修改 opacity |
 | 🔴 | **编辑与移动互斥** | PanResponder 拖拽排序仅在 `isEditing && !moveMode` 时挂载 |
+| 🔴 | **胶囊固定 32** | 高度必须固定 `32`，圆角 = `16` |
+| 🔴 | **inactive 不是裸字** | 未选中胶囊必须有极淡实体底和可见但克制的 `1px` 结构边界，禁止只留文字漂在页面上 |
+| 🔴 | **平面胶囊禁用玻璃 bevel** | 分类/过滤/模板切换胶囊禁止使用 `BlurView` 或顶部白亮边；否则浅色主题会像“没填满” |
+| 🔴 | **平面胶囊不用插值涂层** | 视觉状态必须直接切换 `inactive / selected / spotlight` 样式，不要用 `Animated.interpolate()` 给背景或边框做伪过渡 |
+| 🔴 | **普通选中态不再染灰** | 仓库 / 想法 / 模板切换等普通 selected 胶囊必须读取 `PILL.selectedFill*` 白色软浮卡 token；禁止回到黑色/灵魂色 alpha 灰底 |
+| 🔴 | **普通选中态必须有实体状态级阴影感** | 普通 selected 胶囊必须读取 `PILL.shadowSelectedLayers`，形成接近实体状态按钮的三层黑色弥散；禁止退回 `SHADOW.light` 导致选中态发平 |
+| 🔴 | **编辑角标走 InlineIconButton 合同** | 分类胶囊右上角的重命名/删除角标属于内容内小图标动作，默认复用 `InlineIconButton`；不要在 feature 层手写一颗 20px 的 `BlurView` 小玻璃 |
 | 🟡 | **activeId 控制高亮** | 组件内部不做选中逻辑，只做渲染 |
+| 🔴 | **selected 与 spotlight 分离** | 普通选中态不得默认升级成高亮悬浮态；只有系统高光胶囊才能使用 L2 |
+| 🔴 | **胶囊文字 13** | 文字统一 `13px / 500`，禁止回到 `14px` 孤岛字号 |
 
 ## GlassEditBar 铁律
 
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **isVisible 仅绑定编辑模式** | 严格绑定 isEditing，禁叠加 selectedIds.size > 0 |
+| 🔴 | **材质参数只读 GLASS_CONTROL** | Blur / wash / border 统一来自 `src/shared/theme/designTokens.js` 的 `GLASS_CONTROL`；禁止页面内另写第二套 `25/40`、局部强度调节或复制一份编辑栏材质 |
 | 🔴 | **操作后不退出编辑** | 置顶/移动/删除后清空 selectedIds 但不退出编辑模式 |
 | 🟡 | **移动模式重置** | 退出编辑时同时重置 isMoveMode + moveTargetCatId |
+
+## GlassCard 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **GlassCard 参数只读 GLASS** | `BlurView`、surface、wash、rim light 必须统一来自 `src/shared/theme/designTokens.js` 的 `GLASS` token；禁止继续读旧 `WallpaperContext.glassIntensity` 或页面里硬写 `25/40` |
+| 🔴 | **亮暗档位只跟壁纸** | `GlassCard` 和它的 feature 变体只允许按 `useWallpaper().isWallpaperDark` 或等价的页面明暗态选择 light/dark 档 |
+| 🔴 | **feature 变体不复制第二套材质** | `DaseinGlassCard` 这类局部变体可以保留自己的结构差异，但必须继续读取同一套 `GLASS` token，不能复制独立的 wash / border / blur 常量 |
+
+## GlassAddButton 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **圆形玻璃控件必须复用** | 页面级加号、白板定位、白板返回等 `36–52` 的圆形毛玻璃工具按钮必须复用 `GlassAddButton`，禁止页面内重复手写 `BlurView + wash + border` |
+| 🔴 | **只服务悬浮覆盖场景** | 只有覆盖内容的圆形按钮才允许接入 `GlassAddButton`；首页/列表页顶部裸工具图标不要误用成毛玻璃 |
+| 🔴 | **单一圆面** | 结构只允许 `BlurView + Glass Wash + Rim Light + icon`，禁止叠 `Inner Bevel` 或顶部白亮边 |
+| 🔴 | **L2 三层阴影收在 shared** | `GlassAddButton.shared.js` 必须使用 L2 三层弥散阴影（氛围光 / 弥散光 / 本影）；禁止 feature 页面给单个玻璃按钮补局部阴影 |
+| 🔴 | **玻璃参数唯一来源** | `GlassAddButton` 的 blur / surface / wash / border 统一来自 `GLASS_CONTROL`；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择。当前不存在 `WallpaperContext.glassIntensity` 用户入口 |
+| 🔴 | **shared/ios/android 三段分层** | 圆形玻璃按钮的结构真相放 `GlassAddButton.shared.js`；dense blur 只在 `GlassAddButton.ios.js` 注入；Android 只允许单面 fallback 壳层 |
+| 🔴 | **Android 不准硬上 dense blur** | 安卓端若出现双圈、内缩边或糊边，必须在共享组件内退化为 `single-surface fallback`（同源 token 的单层材质面），禁止在页面局部再叠第二个圆或单独修一页 |
+| 🟡 | **尺寸通过 size prop 收口** | 默认圆形工具为 `36`；BioDetail 阅读详情顶部返回/更多为 `40`；FAB 可到 `52`。尺寸变化只通过 `size/iconSize`，不要页面手写圆面样式 |
+| 🟡 | **行为参数透传** | 命中区、触感、禁用态、图标偏移通过 props 透传，不要为细节差异复制一份组件 |
+
+## FloatingGlassPill 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **浮动玻璃胶囊必须复用** | 白板顶部标题胶囊、白板工具胶囊等浮动玻璃胶囊必须复用 `FloatingGlassPill`，禁止页面内再手写一套 BlurView 胶囊 |
+| 🔴 | **白板标题胶囊是真值源** | 浮动胶囊高度固定 `38`、圆角固定 `19`、描边使用更清楚的结构边界；它不同于 `DraggablePillRow` 的 32 高平面切换胶囊 |
+| 🔴 | **浮动胶囊参数同源** | `FloatingGlassPill` 统一读取 `FLOATING_PILL` token；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择，禁止页内再造独立强度开关 |
+| 🔴 | **shared/ios/android 三段分层** | 浮动玻璃胶囊的结构真相放 `FloatingGlassPill.shared.js`；iOS dense blur 与 Android fallback 分别停留在各自平台入口 |
+| 🔴 | **Android 胶囊同样单面退化** | 安卓端浮动胶囊若材质层叠产生双轮廓，只能在 `FloatingGlassPill` 内退化为单层材质面；禁止白板、详情页各写一套平台特判 |
+
+## ToolbarIconButton 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **首页头部工具图标走裸图标合同** | 仓库首页、想法首页及类似列表页顶部动作按钮必须使用 `ToolbarIconButton` 或同等 `36 hit area + 22 icon` 的裸图标按钮，不包毛玻璃 |
+| 🔴 | **不能冒充悬浮玻璃按钮** | 这类按钮只负责点击范围与对齐，不负责材质感；禁止给它临时加边框、淡底或 blur |
+| 🔴 | **详情 modal 头部也走这套** | `PageSheetHeader`（历史命名保留）及其右上角更多按钮同样属于裸图标合同，不属于悬浮毛玻璃合同 |
+| 🔴 | **modal / bottom sheet 头部也优先走这套** | 局部弹层、bottom sheet、全屏 modal 的返回 / 关闭 / 更多按钮，只要不是覆盖内容的玻璃悬浮按钮，默认都先使用 `ToolbarIconButton` |
+| 🔴 | **全景页头部动作也走这套** | `PlanPanoramaScreen`、仓库详情等页面顶部的地图 / 视图切换 / 保存 / 返回，只要不覆盖内容，都按裸图标合同处理 |
+
+## InlineIconButton 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **内容内小图标动作必须复用** | 搜索清空、字段删除、图片移除、折叠箭头、时间步进箭头等内容内部的 icon-only 动作默认使用 `InlineIconButton` |
+| 🔴 | **默认尺寸固定** | 常规态容器 `28`、图标 `18`；紧凑销毁态允许缩到 `20 / 12`，但仍通过同一组件传参实现 |
+| 🔴 | **允许轻底色，不许变成第五类按钮** | 需要极淡底色或红色销毁圆点时，通过 `backgroundColor / border` 轻调；禁止页面手写新的 icon-only 结构 |
+| 🔴 | **不能冒充头部或玻璃按钮** | 顶部 header / modal 头部动作用 `ToolbarIconButton`；覆盖内容的浮动圆按钮用 `GlassAddButton`；不要混用 |
+
+## MetaBadge 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **头部中心小徽章必须复用** | 目标 / 项目 / 行动 / 详情 modal 中心语义徽章统一走 `MetaBadge`，禁止页内再手写一套 `icon + 11px 文字 + 细描边` |
+| 🔴 | **只承载元信息，不承载主操作** | 它只用于颜色标签、类型标签、轻量状态 badge；不要拿来冒充主 CTA 或切换胶囊 |
+| 🔴 | **字级固定** | `11px / 600 / letterSpacing 1.2`，前后图标分别用 `10 / 12` 附近的系统值 |
+
+## SectionHeaderRow 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **内容分区标题必须复用** | 卡片内标题行、区块标题行、列表上方小节标题默认使用 `SectionHeaderRow`，不要每页重写一套 `View row + Text + 右侧按钮` |
+| 🔴 | **右侧只放轻操作** | `right` 只能放 `InlineIconButton`、`ToolbarIconButton`、计数或“全部 →”等轻量补充，不承载大按钮 |
+| 🔴 | **可点击标题行也走同一骨架** | 需要整行点击时使用 `SectionHeaderRow.onPress`，不要再额外包一层自造标题结构 |
+
+## DisclosureRow 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **关联/折叠/跳转行必须复用** | 目标归属、展开折叠、详情跳转等“标题 + chevron”行统一用 `DisclosureRow` |
+| 🔴 | **箭头语义唯一** | 普通跳转用 `chevron-forward`；折叠态只允许 `expanded → up/down`，禁止页面内混出另一套箭头规则 |
+| 🔴 | **别退回手写面包屑行** | 需要加图标、subtitle、右侧 slot 都在这个骨架内做，不要回到裸 `Bounceable + Ionicons + Text` |
+
+## EmptyStateBlock 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **空状态统一结构** | icon / title / hint 的层级与间距统一走 `EmptyStateBlock`，禁止每页重新手调 `marginTop`、`opacity`、`paddingHorizontal` |
+| 🔴 | **允许无图标小空态** | 卡片内的小空态可以不传 icon，但仍使用同一组件；不要退回单独一行灰字 |
+| 🔴 | **文字层级固定** | title = 15px 主文，hint = 13px 次文；局部弱化只改颜色和字重，不改结构 |
+
+## InlineCreateAction 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **加号 + 文案创建入口必须复用** | “添加数据项 / 添加区块 / 添加阶段 / 添加项目 / 添加状态”这类入口统一走 `InlineCreateAction` |
+| 🔴 | **只允许 bare / dashed 两态** | 常规行内新增用 `bare`；大块占位式新增用 `dashed`；禁止页内再造第三套加号入口 |
+| 🔴 | **不要冒充头部按钮** | 它服务内容区新增，不服务 header icon-only 按钮，也不服务悬浮玻璃按钮 |
+
+## CustomCalendarModal 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **日期选择只用三列滚轮** | 年 / 月 / 日 三个垂直滚轮是唯一日期选择 UI；禁止恢复月历网格、星期标题、左右滑月或年月二级选择器 |
+| 🔴 | **接口不变** | 继续接收 `visible / onClose / onDateSelect / selectedDate / title`，并通过 `onDateSelect("YYYY-MM-DD")` 提交；调用方不感知内部 UI |
+| 🔴 | **合法日期自动收敛** | 年/月变化后 day 必须 clamp 到该月最大天数，避免 2 月 31 日这类无效日期 |
 
 ## ItemCard 铁律
 
@@ -63,6 +203,7 @@ description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共�
 
 | 场景 | 参照 Skill |
 |------|-----------|
-| 仓库首页使用 DraggablePillRow | `mod-warehouse/resources/home-screen.md` |
-| 想法页使用 DraggablePillRow | `mod-thought-editor/resources/thoughts-screen.md` |
+| 仓库首页使用 DraggablePillRow | `../mod-warehouse/resources/home-screen.md` |
+| 想法页使用 DraggablePillRow | `../mod-thought-editor/resources/thoughts-screen.md` |
 | UI 样式规范 | `sys-ui-design` |
+| 共享材质壳层的 Android / iOS 分层与 fallback | `sys-platform-layering` |

@@ -1,12 +1,15 @@
 ---
 name: eng-whiteboard
 description: 涉及白板画布或白板卡片组件修改时必须参照
+depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys-ui-design]
 ---
 
 # 白板引擎 (Whiteboard)
 
 > **定位**：自由空间画布 — 引擎层（cards/hooks/preview）+ 产品层（WhiteboardScreen 编排）合一。
-> 源码: `engines/whiteboard/`（引擎）+ `Thought/screens/WhiteboardScreen.js`（编排）
+> 源码: `src/engines/whiteboard/`（引擎）+ `src/features/Thought/screens/WhiteboardScreen.js`（编排）
+>
+> **平台约束**：凡是涉及 Android / iOS 手势差异、`.ios/.android` 分文件、头部双端一致性、背景降级、点阵性能、定位漂移，必须同时加载 `sys-platform-layering`，先判 shared / adapter / platform-file 边界，再动代码。
 
 ## 三种白板类型
 
@@ -25,11 +28,24 @@ description: 涉及白板画布或白板卡片组件修改时必须参照
 | 级 | 铁律 | 约束 | 来源 |
 |----|------|------|------|
 | 🔴 | **board 绝不出现在想法瀑布流** | `ThoughtsScreen` 必须过滤 `type='board'` | ← 2026-04-07 |
-| 🔴 | **单向映射：列表为真相源** | 源端删→白板自动消失（软删 `deleted_at`+查询过滤）；白板删只清 `board_x=NULL` 不影响源端 | ← 2026-04-07 |
+| 🔴 | **白板想法双身份闭环** | 白板内新建的想法是“白板私有卡”：`thoughts.parent_id=<boardId>`，只存活在该白板，不进入想法首页/全局搜索；导入已有想法是“投影映射”：源想法保留原 `parent_id`，白板坐标写 `board_thought_items(board_id, thought_id, x, y)`，白板删除只删映射行不删源 | ← 2026-04-25 |
+| 🔴 | **单向映射：源端为真相源** | 导入卡源端删→白板自动消失（软删 `deleted_at`+查询过滤）；白板删只清映射，不影响源端。实体/规划投影同理，不得把源数据改归属到白板 | ← 2026-04-07 / 2026-04-25 |
 | 🔴 | **Canvas 手势：PanResponder + Ref** | 平移/Pinch 用 PanResponder(JS线程)；位置用 ref 追踪仅手势结束 setState；禁止 RNGH GestureDetector | ← PanResponder 竞争 |
-| 🔴 | **全屏沉浸 + HeaderPill** | root View 禁 paddingTop；StatusBar translucent；HeaderPill 三胶囊 h=38 | ← 画布截断 |
+| 🔴 | **全屏沉浸 + HeaderPill** | root View 禁 paddingTop；StatusBar translucent；中间标题与右侧动作胶囊统一复用 `FloatingGlassPill`，高度固定 `38` | ← 画布截断 |
+| 🔴 | **白板标题必须是真实对象名** | thought 白板显示 `pile.title`；warehouse 白板显示分类标题/“未分类”；禁止再写死“仓库白板”这类泛标题 | ← 2026-04-20 Android 白板空壳排查 |
+| 🔴 | **白板头部不长第二个新增图标** | 白板右上角操作区不得额外长出独立 `+` 图标；若需要承载新增能力，应复用既有右侧动作入口承接菜单，不能破坏 iOS 基准头部结构 | ← 2026-04-20 头部对齐修正 |
+| 🔴 | **右上角编辑入口不得改成新增入口** | 白板右侧 `EditModeButton` 的普通态只负责进入编辑模式；编辑模式语义是显示连接端口、连线端点、选中/分组/删除工具。禁止把该按钮接到 quick add / action sheet | ← 2026-04-25 旧功能回归固化 |
+| 🔴 | **背景长按只能是添加入口** | 空白区长按若保留，双端必须一致，并且只能复用同一 `runAction` 新增链路，允许以径向菜单呈现；禁止把“进入编辑”混入空白长按菜单 | ← 2026-04-21 / 2026-04-25 |
+| 🔴 | **新增动作统一走 action hook** | 白板页的“添加想法卡片 / 便签 / 图片 / 相机 / 导入”统一从 `useWhiteboardRadialMenu.js` 暴露的 `runAction` 进入；该文件同时维护径向菜单状态，但不得把业务动作散回页面里各自手写 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **空白长按径向菜单必须包含添加想法卡片** | `boardType='thought'` 的空白区长按必须弹出径向菜单，并至少包含“添加想法卡片”动作；该动作在当前视口/长按坐标附近创建 thought card，禁止退化成只显示编辑入口或无业务功能的菜单 | ← 2026-04-25 旧功能回归固化 |
+| 🔴 | **白板双端合同必须过工程门** | 改白板头部、卡片外壳、几何 helper、背景菜单、定位逻辑后，至少跑 `npm run audit:whiteboard-contract`；改 Android 收口时必须让它进入 `health:android`，否则不算真正完成双端统一 | ← 2026-04-20 合同固化 |
+| 🔴 | **圆形工具按钮走共享 GlassAddButton** | 返回按钮、定位按钮等 `36–52` 圆形毛玻璃控件必须复用 `src/shared/components/ui/GlassAddButton.js`；白板页禁止再手写一套 BlurView 小圆按钮 | ← 2026-04-17 |
+| 🔴 | **白板头部尺寸收口** | 左右圆形玻璃按钮统一 `36 × 36`；中间标题胶囊和右侧动作胶囊统一 `38` 高，禁止白板再长出 34 / 38 / 40 混搭按钮 | ← 2026-04-17 |
+| 🔴 | **panorama 白板走 schedule 视觉语义** | `boardType='panorama'` 时，配色 / 卡片语气 / 分组框语气必须与规划全景一致，禁止继续沿用 thought 白板的紫色或棕色语气 | ← 2026-04-18 UI0 |
+| 🔴 | **panorama 摘要下沉到底部状态浮层** | 全景白板的规模摘要与缩放状态优先放在底部定位浮层，不再挤占头部第二颗摘要胶囊 | ← 2026-04-18 UI0 |
+| 🟡 | **panorama 定位 = 回到内容中心** | 统一规划白板的 locate 动作应回到内容中心，而不是跳到左上角边界 | ← 2026-04-18 UI0 |
 | 🔴 | **WhiteboardPreview 渲染三铁律** | ①禁内联骨架版 ②`overflow:hidden`必须是 fullSizeCard 直接父级 ③fullSizeCard 写死 `position:absolute,top:0,left:0` | ← 白屏 |
-| 🔴 | **视口修复四层防御** | contentOffset→onLayout→梯度setTimeout→健康检查。**详见** `resources/viewport-fix.md` | ← iOS scrollTo 被吞 |
+| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但仍必须把空白长按添加挂回画布。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 |
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
@@ -47,9 +63,19 @@ description: 涉及白板画布或白板卡片组件修改时必须参照
 | 🔴 | **拖拽期间连线冻结** | `handleDragMove` 仅更新 `cardPosMap.current`，禁止 setState/setLinksVersion | ← iOS 崩溃 |
 | 🔴 | **拖拽结束强制刷新** | `handleDragEnd` 末尾必须 `setLinksVersion(v=>v+1)` | ← 连线不吸附 |
 | 🔴 | **per-link 独立小 SVG** | 每条连线独立 `<Svg>`(仅覆盖 bounding box) + React.memo，禁全画布 absoluteFill | ← CAShapeLayer 竞争崩溃 |
+| 🔴 | **点阵背景性能降级必须视觉等价** | `GridLines` 允许因平台性能做实现级降级，但降级后也必须保留白板点阵视觉身份；禁止直接返回 `null` 让 Android 变成另一套空白背景。当前实现不得再用单个超大 `Svg` 铺满整张白板，否则会在 Android 上触发 `Canvas: trying to draw too large bitmap`；必须走分块平铺的小 `Svg` 网格 | ← 2026-04-21 Android 白板崩溃修复 |
+| 🔴 | **二维画布禁止退回单轴 ScrollView** | 白板必须支持空白区单指双轴平移；如果实现里又只剩一层普通 `ScrollView`，Android 会天然退化成只能上下滑，视为直接破坏双端合同。空白区手势宿主必须是整张 canvas 根层，内容覆盖层只能 `pointerEvents="box-none"`，禁止再把背景手势藏到被 3000×3000 内容层完全压住的下层 sibling | ← 2026-04-21 Android 白板只能纵向滑动 |
+| 🔴 | **viewport center 必须与 transform 同步** | 所有“在当前视口中心新增卡片/便签”的逻辑都依赖 `getViewportCenter()`；因此 `jumpTo()`、空白区拖动、双指缩放后的 `translate/scale` 必须同步回写内部 ref，不能只更新视觉层，否则用户点击 `+` 或长按新增后卡片会被创建到屏幕外，看起来像“没有功能” | ← 2026-04-21 Android 白板新增错位 |
 | 🔴 | **useMemo 禁止副作用 DB 写** | `computedLinks` useMemo 纯计算无 DB 操作 | ← 触发写入风暴 |
 | 🔴 | **re-export 同步** | 向 WhiteboardSubComponents 添加新组件时同步更新 re-export 列表 | ← import undefined |
 | 🔴 | **setLinksVersion 节流≥60ms** | 连线版本号更新需节流 | ← 高频 SVG 更新崩溃 |
+| 🔴 | **WhiteboardCard 基础材质读共享 token** | `WhiteboardCard` 的基础 surface / wash / rim 参数必须读取共享 `GLASS` token；白板独特语气只允许放在覆盖层，不要在卡片里继续手写第二套材质参数 | ← 白板材质分叉 |
+| 🔴 | **白板内容卡片双端共用静态表面合同** | 白板卡片属于内容层，不是系统悬浮控件；thought/entity/plan 卡片都必须优先使用静态 `surface + wash + rim` 合同，禁止 iOS 继续用实时 BlurView 而 Android 退化成另一套视觉，从产品上制造双端分叉 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **三类卡片共用同一外壳 helper** | `WhiteboardCard` / `EntityWhiteboardCard` / `PlanWhiteboardCard` 的选中边框、基础阴影、surface/wash 统一走 `src/engines/whiteboard/cards/whiteboardCardChrome.js`；业务差异只能写在内容层，不得再各自发明壳子 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **白板几何统一走 geometry helper** | 连线命中、分组框包围、定位回中、初始视口锚点都必须复用 `src/engines/whiteboard/whiteboardGeometry.js`；禁止在 hook / subcomponent 内继续写死 `CARD_W=170` 这类 thought-only 假设 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
+| 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
+| 🟡 | **Stage 分组框轻结构化** | 带 `stage_id` 的规划分组框必须使用轻结构边界和中性标题，不沿用仓库/想法白板的旧棕色框语气 | ← 2026-04-18 UI0 |
 | 🟡 | **boardTitle 来源** | 必须用 `pile.title`，禁 `goalBoard?.title` 或 `goal.title` | ← 2026-03-29 踩坑 |
 | 🟡 | **WhiteboardPreview 矢量缩放** | 被 Bounceable 包裹时必须 `shouldRasterizeIOS={true}` + `rasterizationScale={PixelRatio.get()}` | ← 文字锯齿 |
 
@@ -65,18 +91,27 @@ description: 涉及白板画布或白板卡片组件修改时必须参照
 
 | 文件 | 职责 |
 |------|------|
-| `Thought/screens/WhiteboardScreen.js` | 全屏白板主体 |
-| `Thought/components/BoardGroupFrame.js` | 分组框组件 |
-| `engines/whiteboard/cards/WhiteboardCard.js` | 想法卡片 |
-| `engines/whiteboard/cards/EntityWhiteboardCard.js` | 实体卡片 |
-| `engines/whiteboard/cards/PlanWhiteboardCard.js` | 规划卡片 |
-| `engines/whiteboard/cards/PortDot.js` | 连接端口点 |
-| `engines/whiteboard/hooks/useCardDrag.js` | 卡片拖拽 hook |
-| `engines/whiteboard/hooks/useWhiteboardLinks.js` | 连线计算 hook |
-| `engines/whiteboard/hooks/useWhiteboardRadialMenu.js` | 径向菜单 hook |
-| `engines/whiteboard/WhiteboardPreview.js` | 缩略图预览 |
-| `engines/whiteboard/WhiteboardSubComponents.js` | 网格线+端口+菜单 |
-| `Schedule/components/LinkedThoughtsSection.js` | 沉淀区（消费 WhiteboardPreview） |
+| `src/features/Thought/screens/WhiteboardScreen.js` | 全屏白板主体 |
+| `src/features/Thought/components/BoardGroupFrame.js` | 分组框组件 |
+| `src/engines/whiteboard/cards/WhiteboardCard.js` | 想法卡片 |
+| `src/engines/whiteboard/cards/EntityWhiteboardCard.js` | 实体卡片 |
+| `src/engines/whiteboard/cards/PlanWhiteboardCard.js` | 规划卡片 |
+| `src/engines/whiteboard/cards/PortDot.js` | 连接端口点 |
+| `src/engines/whiteboard/hooks/useCardDrag.js` | 卡片拖拽 hook |
+| `src/engines/whiteboard/hooks/useWhiteboardLinks.js` | 连线计算 hook |
+| `src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js` | 径向菜单 hook |
+| `src/engines/whiteboard/hooks/useCanvasGesture.shared.js` | 白板手势共享基座（统一 API / transform 真相源） |
+| `src/engines/whiteboard/hooks/useCanvasGesture.ios.js` | iOS 白板手势平台入口 |
+| `src/engines/whiteboard/hooks/useCanvasGesture.android.js` | Android 白板手势平台入口 |
+| `src/engines/whiteboard/whiteboardGeometry.js` | 白板几何真相源（宽高/命中/视口/包围） |
+| `src/engines/whiteboard/cards/whiteboardCardChrome.js` | 白板卡片统一外壳（surface / wash / rim / shadow） |
+| `src/engines/whiteboard/WhiteboardPreview.js` | 缩略图预览 |
+| `src/engines/whiteboard/WhiteboardSubComponents.js` | 网格线+端口+菜单 |
+| `src/shared/database/board/boardThoughts.js` | 想法白板私有卡/导入投影映射数据闭环 |
+| `src/shared/database/schema/databaseDdl.js` | `board_thought_items` 投影表结构 |
+| `src/features/Schedule/components/LinkedThoughtsSection.js` | 沉淀区（消费 WhiteboardPreview） |
+| `scripts/check_whiteboard_contract.js` | 白板双端合同工程门 |
+| `docs/whiteboard_dual_platform_contract.md` | 白板双端合同文档 |
 
 ## 交叉引用
 
@@ -84,3 +119,4 @@ description: 涉及白板画布或白板卡片组件修改时必须参照
 |------|-----------|
 | 连线数据 createLink/deleteLink | `eng-relationship-graph` |
 | 拖拽手势原则 | `sys-gesture-principles` |
+| 白板双端分层 / `.ios/.android` / 平台边界 | `sys-platform-layering` |

@@ -1,7 +1,7 @@
 # 仓库首页 (HomeScreen)
 
-> 文件：`src/features/Home/screens/HomeScreen.js`
-> 相关：`Home/hooks/useHomeData.js` · `Home/hooks/useCategoryOps.js` · `Home/components/DraggablePillRow.js`
+> 文件：`src/features/Warehouse/screens/HomeScreen.js`
+> 相关：`src/features/Warehouse/hooks/useHomeData.js` · `src/features/Warehouse/hooks/useCategoryOps.js` · `src/features/Warehouse/components/DraggablePillRow.js`
 
 ## 组件树
 
@@ -28,6 +28,7 @@
 | 自定义分类 | ✅ |
 
 > 所有标题地位完全平等，均支持多级子标题。区别只有一个：未分类不可删除。
+> 视觉合同：仓库分类胶囊统一复用 `DraggablePillRow` 共享合同。未选中态必须保留“极淡体块 + 柔和结构边界”，普通选中态必须是与实体状态按钮同源的白色软浮卡 + 三层黑色弥散阴影，禁止退回裸字、灰色染色选中块或发平弱阴影。
 
 ## 分类层级系统（N 级）
 
@@ -46,7 +47,7 @@
 
 ## 编辑模式 (GlassEditBar)
 
-> 共享组件规范见 `eng-shared-components/SKILL.md`。
+> 共享组件规范见 `../../eng-shared-components/SKILL.md`。
 
 | 按钮 | 行为 |
 |------|------|

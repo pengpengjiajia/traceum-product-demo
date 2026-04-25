@@ -14,7 +14,7 @@ borderRadius: 20   ←  一切矩形容器统一
 
 > ✅ 引用 `RADIUS.standard` from `designTokens.js`，禁止硬编码
 > ✅ `borderCurve: 'continuous'`（Apple 超椭圆）
-> ⚠️ 唯一例外：iOS formSheet 顶角 `24`（系统强制）
+> ✅ 详情弹层不再依赖 iOS formSheet 圆角例外
 
 ## 悬浮 3 层
 
@@ -22,7 +22,7 @@ borderRadius: 20   ←  一切矩形容器统一
 |------|------|---------|------|---------|
 | **L0** | 平面 | 无 | 无 | 列表行、section 分区、行内文字 |
 | **L1** | 浮卡 | `shadowColor: #000, opacity: 0.06, radius: 8, offset: {0,0}` | 白底 + hairline 边框 | ItemCard、OverviewCard、区块卡片 |
-| **L2** | 悬浮 | 三层弥散阴影 + BlurView + Rim Light | 毛玻璃 | Pill、FAB、Tab Bar、GlassEditBar |
+| **L2** | 悬浮 | 三层弥散阴影 + BlurView + Rim Light | 毛玻璃 | 系统高光胶囊、FAB、Tab Bar、GlassEditBar |
 
 > L2 详细实现见 `material.md`
 
@@ -36,7 +36,8 @@ borderRadius: 20   ←  一切矩形容器统一
 
 ## 图标
 
-- 裸图标：`<Ionicons color="#3C3C43" />` 不包色块
+- 顶部/标题栏裸图标：`size={22}`，`<Ionicons color="#3C3C43" />`，不包色块
+- 圆形毛玻璃控件内图标：`size={20}`，控件直径固定 `36`
 - 图标克制：删掉还能理解 → 不该有
 
 ## 铁律

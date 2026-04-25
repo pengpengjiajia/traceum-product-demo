@@ -9,22 +9,23 @@ description: 涉及图谱数据查询、@提及链接同步、或可视化图谱
 >
 > **哲学锚点**：`product_philosophy.md` §2.6 图谱 — 「图谱不是一个功能页面。图谱是 App 的**操作系统**」
 >
-> 源码位于 `engines/graph/`，通过 `@shared/database` barrel re-export。
+> 当前源码位于 `src/shared/database/graphNodes.js`、`src/shared/database/graphMentions.js`、`src/shared/database/graphData.js` 与 `src/shared/database/links.js`，通过 `@shared/database` barrel re-export。
 
 ## 子模块
 
 ```text
-engines/graph/
-├── nodeOps.js      (233行) — 节点 CRUD
-├── linkCrud.js     (106行) — 链接 CRUD
-├── mentionSync.js  (215行) — @提及同步 + 反向链接 + 实体小记查询
-├── graphBuilder.js (505行) — 图谱数据构建 + 时间范围
-└── index.js        — barrel export
+shared/database/
+├── graphNodes.js    — 节点 CRUD
+├── links.js         — 链接 CRUD
+├── graphMentions.js — @提及同步 + 反向链接 + 实体小记查询
+├── graphData.js     — 图谱数据构建 + 时间范围
+├── graph.js         — 图谱 barrel export
+└── index.js         — 全局数据库 barrel export
 ```
 
 ## API 速查表
 
-### nodeOps.js — 节点操作
+### graphNodes.js — 节点操作
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -36,7 +37,7 @@ engines/graph/
 
 `searchNodes` 做 UNION 搜索：thoughts + items + plans + stages + categories，LIMIT 20。
 
-### linkCrud.js — 链接操作
+### links.js — 链接操作
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -50,7 +51,7 @@ engines/graph/
 | `getAllLinksFromSource` | `(sourceId)` → link[] | mentionSync（仅内部使用） |
 | `deleteLink` | `(sourceId, targetId, targetType, linkOrigin=null)` | mentionSync（传 'mention'）, useWhiteboardLinks |
 
-### mentionSync.js — @提及同步
+### graphMentions.js — @提及同步
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -74,7 +75,7 @@ engines/graph/
 
 > ⛔ **铁律**：只清理 `link_origin='mention'` 的链接。种植链接（`plant`）、手动链接（`manual`）、白板连线（`whiteboard`）不受影响。
 
-### graphBuilder.js — 图谱构建
+### graphData.js — 图谱构建
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -174,7 +175,7 @@ engines/graph/
 | 🟡 P1 | **safeSelect 防护** | `getGraphData`/`getGraphTimeRange` 对每个表独立 try-catch，缺 `created_at` 列不崩溃 | ← 旧数据库兼容 |
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
 | 🔴 P0 | **图谱节点导航必先水合** | `handleGraphNodePress` 跳转 AddItem/BioDetail 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `SELECT * FROM thoughts`）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
-| 🔴 P0 | **@mention 创建 item → 未分类层级路由** | `getOrCreateNode(title,'item')` 必须求「未分类」下的第一个叶子子标题：有则用其真实 ID；无则（未分类自身是叶子）用 `category_id = NULL`。禁止直接用任意其他叶子分类 | ← 2026-03-28 |
+| 🔴 P0 | **@mention 创建 item → 仓库未分类根记录** | `getOrCreateNode(title,'item')` 必须直接写入仓库系统「未分类」真实记录 `category_id = 'cat_warehouse_uncategorized'`，并记录 `uncategorized_since = Date.now()`；禁止再下钻到子分类，也禁止写 `NULL` | ← 2026-04-17 |
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
 | 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
 
@@ -183,18 +184,18 @@ engines/graph/
 | 场景 | 参照 Skill |
 |------|-----------| 
 | 修改 @提及后的用户界面交互 | `mod-thought-editor` |
-| 修改白板连线 UI | `mod-whiteboard` / `eng-whiteboard` |
-| 修改图谱可视化页面 | `mod-thought-editor`（ThoughtsScreen GraphView） |
+| 修改白板连线 UI | `eng-whiteboard` |
+| 修改图谱可视化页面 | `mod-thought-editor`（BioDetailScreen GraphView） |
 | 修改图谱下拉手势 | `sys-gesture-principles`（useOverlayGesture 阈值/弹簧参数） |
 
 ## 关键文件
 
 | 文件 | 职责 |
 |------|------|
-| `engines/graph/nodeOps.js` | 节点 CRUD（跨 thoughts + items 表） |
-| `engines/graph/linkCrud.js` | 链接 CRUD |
-| `engines/graph/mentionSync.js` | @提及同步 + 反向链接 |
-| `engines/graph/graphBuilder.js` | 全量图谱数据 + 时间范围查询 + BFS 展开 + 想法树 |
+| `shared/database/graphNodes.js` | 节点 CRUD（跨 thoughts + items 表） |
+| `shared/database/links.js` | 链接 CRUD |
+| `shared/database/graphMentions.js` | @提及同步 + 反向链接 |
+| `shared/database/graphData.js` | 全量图谱数据 + 时间范围查询 + BFS 展开 + 想法树 |
 | `shared/database/graph.js` | re-export proxy（3 行） |
 | `shared/database/index.js` | barrel export 入口 |
 | `shared/components/charts/GraphView.js` | D3 Canvas 力导向图可视化 |

@@ -5,8 +5,9 @@ description: 涉及当下行动模块（时间轴 / 行动 / 意识指针 / 当�
 
 # 当下行动模块
 
-> **时间指针是核心真相源**。Rail 时间轴匹配指针，行动卡片匹配时间轴。
-> 三者通过 `ACTION_DOT_CENTER = 20` 这一唯一常数锁定对齐。
+> **Rail 时间轴是行动布局真相源；时间指针是上层意识 UI。**
+> 指针可以读取 `effectiveMins` 并覆盖在 Rail 上，但绝不能反向推动行动卡片或投影文字层移动。
+> 行动圆点、指针刻痕通过 `ACTION_DOT_CENTER = 20` 这一唯一常数锁定对齐。
 
 ## 四个子模块
 
@@ -35,14 +36,23 @@ description: 涉及当下行动模块（时间轴 / 行动 / 意识指针 / 当�
 
 | 函数 | 逻辑 |
 |------|------|
-| `timeToY(mins)` | anchor.y + ACTION_DOT_CENTER + 行动间线性插值 |
-| `yToTimeMins(y)` | 二分搜索逆映射（15次迭代），禁手写逆 |
+| `dayTimeToY(mins, height, range)` | 日出前短缓冲 → 23:59 映射到完整 Rail 高度，凌晨睡眠不占主轴；行动只是投影节点 |
+| `dayYToTime(y, height)` | `dayTimeToY` 的直接逆映射，拖拽时间必须从这里来 |
+| `buildAnchors(actions, layouts)` | 仅用于跨越行动边界的触感，不再作为坐标真相源 |
 | `getNodeState(start, effective, end)` | → past/active/future，仅用于指针胶囊 |
+
+### 投影排版层
+
+- **真实时间点和文字可读层必须分离**：行动圆点、自然标记、Moment、指针继续严格落在 `dayTimeToY`；行动标题/标签是投影文字层，必须经过避让排版。
+- 密集时间点（如 18:00/18:30/18:50）只允许圆点真实聚集，文字不得叠在一起；必须用最小行距堆叠，并用轻连接线表达“文字属于哪个真实点”。
+- 时间指针是上层 overlay：指针胶囊/金线移动时不得参与 `packProjectedActionRows`，不得改变行动标题/标签的 `labelTop`；若发生遮挡，只能调整指针视觉层（透明度、长度、zIndex），不能移动行动。
+- Rail 左侧时间标签在密集点中只保留必要标签；隐藏的时间必须在投影文字层中补充，避免左列数字互压。
+- 禁止把完整 `TidalEnergyRow` 直接 absolute 到时间点上作为定时行动渲染；定时行动应使用专门的投影组件，未定时行动才使用普通行动行。
 
 ### 时间真相源
 
 ```
-effectiveMins = isDragging ? yToTimeMins(dragY)
+effectiveMins = isDragging ? dayYToTime(dragY, railHeight)
               : exploreTimeMins ?? currentTimeMins
 ```
 
@@ -67,6 +77,20 @@ effectiveMins = isDragging ? yToTimeMins(dragY)
 - 日记：`cat_thought_diary` 分类下的 thought，debounce 1.5s 保存
 - 想法：普通 `type='thought'`，快速输入行
 - `isDiaryView=true` 时完全替换行动列表区域
+- DayRecordCard 日记 Tab：iOS 工具栏必须贴键盘顶部；空内容不落空日记；选中文本时只出现一个轻量「摘成想法」动作，不弹重型二次面板；右上角是“完成提交”勾，不是取消关闭 X
+- DayRecordCard 的“空内容”判断必须走共享 helper（`hasMeaningfulMarkdownContent`），禁止本地再写 `trim().length > 0`；纯 Markdown scaffold（如 `##`、`- [ ]`、`---`）只算空壳，不得落库
+- DayRecordCard 显式点击“完成提交”后，卸载 cleanup 只能做兜底，不能再次 flush 同一份内容；否则会出现二次保存、二次刷新和键盘/焦点闪动
+- `DayRecordCard` / `MomentBubble` 若需要 `KeyboardAvoidingView` 平台差异，必须读取 `@shared/platform/platformCapabilities`，禁止组件内继续写 `Platform.OS`
+
+## 当下卡片与日内河床
+
+- 首页「当下」卡片不是普通列表卡片，而是**今日时间画布**：时间轴有基础高度下限；定时行动越多，Rail 按行动密度继续增长，长到超过首屏时交给页面纵向滚动。
+- 时间轴不是由行动列表和 spacer 撑出来的：**Rail 先存在，行动、自然标记、moment、指针统一投影到 Rail**。
+- 行动之间的时间间隔必须有真实高度：定时行动圆点始终通过 `dayTimeToY` 映射到 Rail；行动多到当前首屏高度无法保持最小可读间距时，只允许扩展 Rail 高度并交给页面滚动，禁止把定时行动压成普通列表。
+- 今天没有行动时，**仍然渲染整日 Rail、自然标记、当前指针和轻提示**；禁止用居中空态卡替换时间轴，禁止让 Rail 因无记录而消失。
+- 有行动但没有定时行动时，仍渲染空河床，并把未定时行动放在下方；禁止把“未排进时间轴”误写成“没有行动”。
+- 空河床也必须接入同一个指针手势：用户可以把指针拖到任意时间点，再记录想法或安排行动。
+- 空河床提示是轻提醒，不是压力文案；允许“记录想法 / 安排行动”两个上下文入口，但 CTA 材质必须使用共享 token，禁止局部手写玻璃色值。
 
 ## 铁律
 
@@ -76,7 +100,7 @@ effectiveMins = isDragging ? yToTimeMins(dragY)
 | 2 | 🔴 | **onLayout 在最外层 View** | 注册在 TidalEnergyRow 最外层。layout.y 相对直接父容器 | 指针偏高 |
 | 3 | 🔴 | **指针 marginTop = -18** | height:36, marginTop:-18 垂直居中，禁改 | 偏高/偏低 |
 | 4 | 🔴 | **自然标记 absolute** | 日出/落 position:absolute，禁嵌入 flex 行 | 坐标分裂 |
-| 5 | 🔴 | **行动 = 唯一映射锚点** | 自然标记不参与 timeToY | 指针卡死 |
+| 5 | 🔴 | **Rail = 唯一映射锚点** | 行动/自然标记/moment/指针全部通过 `dayTimeToY` 投影到清醒日 Rail；行动布局只做触感锚点 | 时间轴被列表撑坏 |
 | 6 | 🔴 | **effectiveMins 单源** | 指针/标签/胶囊全从一个值派生 | 三套状态 |
 | 7 | 🔴 | **getNodeState 仅用于胶囊** | 禁用于行动卡片样式 | 胶囊错误 |
 | 8 | 🔴 | **Ref-Sync** | PanResponder 回调通过 ref 读 state | 闭包跳位 |
@@ -88,7 +112,7 @@ effectiveMins = isDragging ? yToTimeMins(dragY)
 | 14 | 🔴 | **Rim Highlight = 渐变内嵌** | 白色高光混入主针线渐变，禁外起独立高光层 | D1.B |
 | 15 | 🔴 | **今天/非今天 UI 一致** | 指针无动画区分 | D2.B |
 | 16 | 🔴 | **拖拽 setState 150ms 节流** | setDragTimeStr 节流。指针视觉 Animated 不受影响 | 掉帧 |
-| 17 | 🔴 | **Ma 压缩 + 对称 spacer** | maSpacing=min(20,4+2.5·log₂(gap+1))。timeToY 终点=1439 | 底部时间不到 23:59 |
+| 17 | 🔴 | **清醒日画布映射** | Rail 起点=日出前短缓冲，终点=23:59；禁止把 00:00 到日出前的睡眠时间完整计入主轴 | 日出被压到中段 / 行动挤在下半屏 |
 | 18 | 🔴 | **Rail = 静态双层线** | 弥散光+核线，全局统一，不随指针变化 | Rail 断裂 |
 | 19 | 🔴 | **行动卡无照亮** | 无 past/active/future 分区，无 opacity 变化 | 圆点消失 |
 | 20 | 🔴 | **间隙无文字标签** | Ma 间隙只有空白+Rail，禁显示时长文字 | 噪音 |
@@ -96,8 +120,16 @@ effectiveMins = isDragging ? yToTimeMins(dragY)
 | 22 | 🔴 | **当下记录 = 四子模块之一** | DayRecordCard 和 Rail/行动/指针平级 | 散乱 |
 | 23 | 🔴 | **两个入口对应 Tab** | notebook→日记；指针「记录」→想法 | 意图混淆 |
 | 24 | 🔴 | **三模块分离** | 指针(usePointerSystem)/映射(timeMapping)/视觉(NowPointerOverlay)/业务(TidalFlowSection) | 上帝hook |
-| 25 | 🔴 | **拖拽 = 跟手指 + 二分搜索** | 视觉跟手指，时间用 yToTime 二分逆。禁手写逆/纯数学 minsPerPx | 时间视觉脱节 |
+| 25 | 🔴 | **拖拽 = 跟手指 + Rail 逆映射** | 视觉跟手指，时间用 `dayYToTime`；禁止根据行动行布局反推时间 | 时间视觉脱节 |
 | 26 | 🟡 | **灵魂色引用 Token** | getSoulAttribute(color_type).color | 色彩不一致 |
+| 27 | 🔴 | **当下模块按钮合同不可混写** | `GraphOverlay` 浮动收起钮用 `GlassAddButton`；`RetroactiveForm` 步进/日期箭头用 `InlineIconButton`；局部 modal 头部关闭/返回用 `ToolbarIconButton` | 再次长出第五类按钮 |
+| 28 | 🔴 | **当下记录的富化只能是上下文增强，不是控件堆叠** | 优先使用 `diaryHintText`、选中摘录、轻反馈；禁止再长出第二排常驻操作区或重型确认弹窗 | 记录器变成小型编辑器面板 |
+| 29 | 🔴 | **当下记录右上角 = 完成提交，不是取消** | 点击勾时必须按真实数据模型提交：日记 → `cat_thought_diary`；想法草稿 → `cat_thought_uncategorized`；两边都空时只收起，不生成记录 | 语义错位 / 数据不入真相源 |
+| 30 | 🔴 | **当下空态 CTA 不手写玻璃色值** | 无行动时的“+ 安排行动”按钮如果需要暗色半透明底，必须读取共享 token（如 `GLASS.surfaceDark`），不要在 `TidalTimelinePane` 本地再写 `rgba(255,255,255,0.15)` 之类孤岛值 | 再长出局部材质分叉 |
+| 31 | 🔴 | **当下记录空内容语义必须共用 helper** | 日记/想法/提交按钮态/卸载兜底四处统一使用 `hasMeaningfulMarkdownContent`，禁止四套判定 | 空壳 Markdown 被误存 |
+| 32 | 🔴 | **显式提交后 cleanup 只兜底不重放** | `DayRecordCard` 点击勾后必须跳过卸载二次 flush；cleanup 只服务于异常离场/系统回收 | 二次落库 / 二次刷新 |
+| 33 | 🔴 | **定时行动 = 真实点 + 稳定文字** | 圆点必须真实落在 `dayTimeToY`；文字层只对行动彼此和自然标签做碰撞避让，禁止把 pointerY / exploreTimeMins 作为行动排版输入 | 时间指针推动行动 |
+| 34 | 🔴 | **指针不驱动行动排版** | TimeRiver 探索、指针拖拽、当前时间跳动只允许改变 NowPointerOverlay / 胶囊状态；不得重排 `ProjectedTimelineAction` | 上层 UI 干扰行为层 |
 
 ## Resources 子文件路由
 
@@ -109,17 +141,23 @@ effectiveMins = isDragging ? yToTimeMins(dragY)
 
 | 文件 | 职责 |
 |------|------|
-| `TidalFlowSection.js` | 编排层 |
-| `TidalEnergyRow.js` | 行动卡片 + Rail 轴线段 |
-| `DayRecordCard.js` | 当下记录面板 |
-| `breathing-timeline/BreathingTimeline.constants.js` | 对齐常数 + 工具函数 |
-| `breathing-timeline/timeMapping.js` | 纯函数映射 |
-| `breathing-timeline/usePointerSystem.js` | 指针位置 + 手势 |
-| `breathing-timeline/NowPointerOverlay.js` | 指针 UI |
-| `DaseinView.js` | 父容器 |
-| `shared/components/charts/TimeRiver.js` | 时间河流渲染 |
-| `shared/components/charts/useTimeRiverData.js` | 时间河流数据 |
-| `shared/components/charts/useTimeRiverExplore.js` | 时间河流交互 |
+| `src/features/Schedule/components/TidalFlowSection.js` | 编排层 |
+| `src/features/Schedule/components/TidalEnergyRow.js` | 行动卡片 + Rail 轴线段 |
+| `src/features/Schedule/components/DayRecordCard.js` | 当下记录面板 |
+| `src/features/Schedule/components/breathing-timeline/BreathingTimeline.constants.js` | 对齐常数 + 工具函数 |
+| `src/features/Schedule/components/breathing-timeline/timeMapping.js` | 纯函数映射 |
+| `src/features/Schedule/components/breathing-timeline/usePointerSystem.js` | 指针位置 + 手势 |
+| `src/features/Schedule/components/breathing-timeline/NowPointerOverlay.js` | 指针 UI |
+| `src/features/Schedule/components/DaseinView.js` | 父容器 |
+| `src/shared/components/charts/TimeRiver.js` | 时间河流渲染 |
+| `src/shared/components/charts/useTimeRiverData.js` | 时间河流数据 |
+| `src/shared/components/charts/useTimeRiverExplore.js` | 时间河流交互 |
+
+## 回归门禁
+
+- `npm run audit:tidal-pointer-layout`
+- `npm run audit:day-record-submit`
+- `npm run audit:day-record-empty-close`
 
 ## 交叉引用
 

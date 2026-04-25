@@ -244,7 +244,7 @@ App 的页面布局不是随意的功能排列——**它是一张存在的地�
     └─────────────────────────────────────────┘
 ```
 
-**第一层：想法模板（原子层）**——每一条记录都是一个可迭代的"活体"：富文本编辑、@提及自动建链、状态演化（seed→growing→blooming→withered）、堆/册归类。这是最细粒度的觉知单元。
+**第一层：想法模板（原子层）**——每一条记录都是一个可迭代的"活体"：富文本编辑、@提及自动建链、状态演化（seed→growing→blooming→withered）、卡片堆归属与分类胶囊归属。这是最细粒度的觉知单元。
 
 **第二层：白板（体系层）**——将一个个想法/实体/规划在无限画布上摆放、分组、连线，构成一个可视化的体系。三种白板形态：
 - **想法堆白板**：自由形态，手动摆放想法卡片，自由连线
@@ -1573,19 +1573,19 @@ Nolen-Hoeksema (1991) 的反刍理论：过度自我关注与抑郁高度相关�
 
 | 功能 | 描述 | 哲学根 | 实现文件 |
 |------|------|--------|---------|
-| 四层目标模型 | 愿景 → 阶段 → 项目 → 行动（习惯），`parent_id` 链路 | §3.1 | `GoalHierarchyTabs`, `PlanDetailModal` |
+| 四层目标模型 | 愿景 → 阶段 → 项目 → 行动（习惯），`parent_id` 链路 | §3.1 | `PlanPanoramaScreen`, `VisionDetailModal`, `PlanDetailModal`, `ProjectDetailModal`, `ActionDetailModal` |
 | 能量条滑动打卡 | 右滑行动行触发能量条填充 + 情绪选择 + 触觉反馈 | §3.3 | `useEnergySwipe` |
 | 能力弧线（EnergyArc）| Catmull-Rom 平滑曲线 + EMA 动态基线 + 金色光点 + 灵魂色呼吸 | §5.1 | `EnergyArc.js` |
 | 时间河流（TimeRiver）| 每日按灵魂色分组的专注柱 + mood 明度调制 + 手势缩放 | §5.2 | `TimeRiver.js` |
-| 日历热力图 | 28 天打卡热力图 + 月视图 | §5 | `CalendarHeatmap`, `EnergyHeatmap` |
-| 周历条（WeekStrip）| 可左右滑动的 7 日选择器 + 日期切换 | §10 | `WeekStrip.js` |
+| 日历热力图 | 28 天打卡热力图 + 月视图 | §5 | **待开发，未进入当前运行时主链路** |
+| 周历条（WeekStrip）| 可左右滑动的 7 日选择器 + 日期切换 | §10 | **旧实现已移除，不属于当前主链路** |
 | 一日之形（DailyShape）| 极坐标有机形状：时间→角度，完成度→花瓣，灵魂色→颜色 | §10.4 ⚡核心 | `DailyShape.js` |
 | 晨曦语句 | 时段感知语句（早晨/下午/黄昏），嵌入数据：灵魂色时长、进度、峰值 | §10.2 | `DaseinView.js` dawnSentence |
 | 黄昏峰值回顾 | 晚 20:00 后晨曦变为当日 mood 最高行动的高光 | §3.4 ❹ | `DaseinView.js` dawnSentence |
 | 日记呼吸提示 | 根据沉默/沉浸/活跃/夜晚动态变化的日记入口文案 | §3.4 ❸ | `DaseinView.js` diaryHintText |
 | 投射层微光 | 当前行动行的灵魂色背景微光（isCurrent && !checked） | §3.4 ❶ | `DaseinView.js` TidalEnergyRow |
 | 愿景连接可见化 | 行动行下方显示 `_contextText`（📂项目 / 🎯愿景）| §3.4 ❷ | `actionHelpers.js` |
-| 灵犀 V1（规则引擎）| 11 种模式发现规则，纯陈述句浮现（行为×情绪×想法×实体×项目×目标）| §11 | `lingxiEngine.js` |
+| 灵犀 V1（规则引擎）| 11 种模式发现规则，纯陈述句浮现（行为×情绪×想法×实体×项目×目标）| §11 | **待开发，未进入当前运行时主链路** |
 | 专注计时器 | 倒计时/正计时 + 补录 + 关联行动 | §3.3 | `FocusTimer.js`, `RetroactiveForm.js` |
 | 日记系统 | 今日日记，Markdown 编辑，关联到想法堆 | §3.4 ❸ | `BioDetailScreen` |
 | 图谱覆盖层 | 力导向图（D3 布局），节点=实体/行动/想法，边=关联 | §2.6 | `GraphOverlay.js`, `GraphView.js` |
@@ -1600,26 +1600,25 @@ Nolen-Hoeksema (1991) 的反刍理论：过度自我关注与抑郁高度相关�
 | 功能 | 描述 | 哲学根 | 实现文件 |
 |------|------|--------|---------|
 | 想法堆（Pile）| 按堆分组的想法，支持钉选、@引用、种植 | §2.3 | `ThoughtsScreen` |
-| 种植机制 | 想法 → 行动/项目/愿景，保留溯源 | §2.4 | `graph.js` plantedThoughts |
-| 白板画布 | 自由画布，卡片拖拽 + 连线 + 分组 | §2.5 | `WhiteboardScreen`, `WhiteboardPanel` |
-| 想法详情 | Markdown 编辑 + 情绪标记 + 图片 + 关联图谱 | §2.3 | `ThoughtDetailScreen`, `BioDetailScreen` |
+| 种植机制 | 想法 → 行动/项目/愿景，保留溯源 | §2.4 | `BioDetailScreen`, `useBioEditor`, `@shared/database` |
+| 白板画布 | 自由画布，卡片拖拽 + 连线 + 分组 | §2.5 | `WhiteboardScreen`, `WhiteboardCanvas` |
+| 想法详情 | Markdown 编辑 + 图片 + 关联图谱 | §2.3 | `BioDetailScreen` |
 
 ### 个人空间（Profile）
 
 | 功能 | 描述 | 哲学根 | 实现文件 |
 |------|------|--------|---------|
 | 灵魂色管理 | 自定义颜色/名称覆盖，调色板选择 | §5 | `TagWeightsScreen` |
-| 数据管理 | 导入/导出 JSON，Apple 日历同步 | §9 | `DataManagementScreen`, `appleSync.js` |
-| 统计概览 | 全局数据统计 | — | `StatisticsScreen` |
-| 主题与壁纸 | 暗色/浅色主题 + 自定义壁纸 | — | `ThemeContext`, `WallpaperContext` |
+| 数据管理 | 导入/导出 JSON，Apple 日历同步 | §9 | `ProfileScreen`, `useProfileSettings`, `appleSync.js` |
+| 统计概览 | 全局数据统计 / 回望 | — | `DataCenterScreen` |
+| 主题与外观 | 暗色/浅色主题 + 全局壁纸上下文（当前 Profile 暂不展示外观/深色模式入口） | — | `ThemeContext`, `WallpaperContext` |
 
 ### 基础设施
 
 | 功能 | 描述 | 实现文件 |
 |------|------|---------|
 | SQLite 本地存储 | 全部数据离线，无需注册，无需登录 | `core.js`, 8+ 数据库模块 |
-| 关联图谱数据库 | `links` 表实现多态关联 | `graph.js`, `linking_patterns` |
+| 关联图谱数据库 | `links` 表实现多态关联 | `src/shared/database/links*`, `eng-relationship-graph` |
 | 自动迁移 | 数据库版本管理 + 自动 schema 升级 | `core.js` migrations |
 | 触觉反馈 | 关键交互（打卡、拖拽）的 Haptics 反馈 | `expo-haptics` |
-| 手势系统 | PanResponder / GestureHandler 双层手势 | `useEnergySwipe`, `WeekStrip` |
-
+| 手势系统 | PanResponder / GestureHandler 双层手势 | `useEnergySwipe`, `useCanvasGesture` |

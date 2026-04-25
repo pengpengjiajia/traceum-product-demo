@@ -8,15 +8,15 @@
 ```
 <SafeAreaView style={root}>
 
-  <壁纸背景层>                                                ← thoughtsWallpaperUri ? Image+BlurView : Gradient+BlurView
+  <全局壁纸背景层>                                            ← 使用 WallpaperContext 全局壁纸 + useAdaptiveColors('thoughts') 派生明暗；不再维护 thoughtsWallpaperUri
 
   <ScrollView>
     <WarehouseHeader                                          ← 根视图 Header（复用仓库组件）
-      title="想法"  [✏编辑]  [🔍搜索]
+      title="想法"  [✏编辑/✓退出]  [🔍搜索]
     />
 
     <DraggablePillRow                                         ← 顶层胶囊（系统标签 + 自定义分类）
-      pills={pillsData}           ← useThoughtBooklets 提供
+      pills={pillsData}           ← useThoughtCategories 提供
       activeId={activeDrawerTab}
       isEditing={isEditing}
       onPress={handlePillPress}
@@ -62,7 +62,7 @@
 | 点击胶囊标题 | 选中 → 展开子标题行、显示该分类内容；再点 → 取消选中 |
 | 点击子标题 | 同上，支持逐级导航，再点取消 |
 | 点击想法卡片 | 进入编辑器 |
-| 点击堆/册卡片 | 翻书动画 → 进入堆内页面 |
+| 点击卡片堆 | 翻书动画 → 进入堆内页面 |
 | 长按想法卡片 | 进入选择模式 |
 | 右下角添加按钮 | 新建想法，自动归属到当前选中的分类 |
 | 搜索按钮 | 打开搜索弹窗 |
@@ -91,6 +91,7 @@
 
 | 按钮 | 行为 | 条件 |
 |------|------|------|
+| 顶部 ✓ | 退出选择/编辑模式并清空选中项 | 选择模式中 |
 | 📌 置顶 | 置顶/取消置顶；日记跳过并提示 | ≥1 项 |
 | 📂 移动 | 打开移动弹窗，选择目标分类 | ≥1 项 |
 | 📑 组合 | 输入堆名，将选中内容合并为一个堆 | ≥2 项 |
@@ -102,24 +103,26 @@
 |------|------|
 | 返回 | 系统返回上一页 |
 | 白板按钮 | 进入该堆的白板视图 |
-| 菜单按钮 | 升级为册 / 降级为堆 / 关联目标 |
+| 菜单按钮 | 关联目标 / 当前堆相关操作（不得再引入“升级为册”旧语义） |
 | 关联目标行 | 显示已关联的目标/项目，长按可取消关联 |
 
 ### 胶囊标题
 
 | 标题 | 来源 | 可删 |
 |------|------|------|
-| 未分类 | 添加按钮 | ✅ |
+| 未分类 | 系统注入 | ❌（外部注入：规划页快速记录想法） |
 | 自定义分类 | 添加按钮 | ✅ |
-| 日记本 | 添加按钮 | ❌ |
+| 日记本 | 系统注入 | ❌（外部注入：规划页日记） |
 
-> 三者地位完全平等，均支持多级子标题。区别只有一个：日记本不可删除。
+> 三者地位完全平等，均支持多级子标题。**可删除性由是否有外部注入源决定**：有外部注入的分类（未分类、日记本）不可删除，无外部注入的自定义分类可删除。
+> 视觉合同：想法页分类胶囊与仓库页同一套 `DraggablePillRow` 合同；未选中态必须有极淡体块和柔和结构边界，普通选中态必须是与实体状态按钮同源的白色软浮卡 + 三层黑色弥散阴影，禁止灰色染色选中块或发平弱阴影。
+> 想法卡片正文预览统一使用 `READING.body`，禁止通过 `opacity`、`secondaryText` 或浅灰色把正文做虚。只有日期、计数、标签这类 meta 信息允许使用灰色。
 
 ### 叶子规则
 
 **有子标题 = 不显示内容 = 添加按钮隐藏。所有标题统一适用。**
 
-- 分类层级规范见 `mod-warehouse/resources/category-hierarchy.md`
+- 分类层级规范见 `../../mod-warehouse/resources/category-hierarchy.md`
 
 ## TreeView 模式
 
@@ -134,9 +137,11 @@
 | 🔴 P0 | **focus 回调双刷新** | `navigation.addListener("focus")` 回调必须同时调用 `loadThoughts()` 和 `loadTabContent(activeDrawerTabRef.current)`（当标签是自定义分类时）。`activeDrawerTab` 必须 Ref-Sync 传入回调避免闭包捕获旧值 |
 | 🔴 P0 | **孤儿修复 SQL 保护 categories** | 所有孤儿修复 SQL（`UPDATE thoughts SET parent_id = NULL WHERE ...`）必须同时排除 `thoughts` 和 `categories` 两张表的 id，否则分类下的想法会在重启后被强制清空 |
 | 🔴 P0 | **GlassEditBar isVisible 仅绑定 isSelectionMode** | 参见 `eng-shared-components` |
+| 🔴 P0 | **选择态头部必须显示 ✓** | 长按卡片进入 `isSelectionMode` 后，首页右上编辑入口必须从 `create-outline` 变为 `checkmark`；点击 ✓ 必须退出 `isSelectionMode` / `isEditing` 并清空选中项，禁止继续显示铅笔或进入另一层编辑状态 |
+| 🔴 P0 | **正文预览不可灰化** | `ThoughtCard` 的正文预览必须使用 `READING.body`；禁止给正文加 `opacity < 1`、`secondaryText` 或其他弱化灰。只有日期/计数/tag 等 meta 可灰 |
 | 🔴 P0 | **置顶图标样式** | 参见 `sys-ui-design` / `eng-shared-components` |
-| 🔴 P0 | **「返回书架」靠 navigation.goBack** | 册子/堆的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑。BookOpenOverlay 仅是动画过渡层，不控制内容渲染 |
-| 🟡 P1 | **壁纸独立** | 沉思页有独立壁纸 (`thoughtsWallpaperUri`)，不共享 Schedule 壁纸 |
+| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 卡片堆 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑。BookOpenOverlay 仅是动画过渡层，不控制内容渲染 |
+| 🟡 P1 | **页面不维护独立壁纸** | 沉思页背景统一来自 `WallpaperContext`；页面级图片壁纸 `thoughtsWallpaperUri` 已移除，禁止恢复双轨 |
 | 🟡 P1 | **翻书动画** | 必须先 `measureInWindow` 获取布局，再展开 BookOpenOverlay，禁止直接 navigate |
 | 🟡 P1 | **添加按钮可见条件** | `!isSelectionMode && !isEditing && isLeafTabSelected`，三条件同时满足才显示 |
 | 🟡 P1 | **堆关联目标行** | `currentPile` 存在时显示关联目标/项目标签行（`pileLinkedPlans`），长按触发 Alert 确认后调用 `deleteLink` |

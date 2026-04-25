@@ -1,0 +1,100 @@
+const fs = require("fs");
+const path = require("path");
+
+const rootDir = process.cwd();
+
+const read = (relativePath) =>
+  fs.readFileSync(path.join(rootDir, relativePath), "utf8");
+
+const projectsSource = read("src/shared/database/plans/projects.ts");
+const recycleBinSource = read("src/shared/database/recycleBin.js");
+const coreSource = read("src/shared/database/core.js");
+const cleanupSource = read("src/shared/database/maintenance/runRecycleCleanup.js");
+const schemaSource = read("src/shared/database/schema/databaseDdl.js");
+const planCrudSource = read("src/shared/database/plans/planCrud.js");
+const planTreeSource = read("src/shared/database/plans/planTree.js");
+
+const missingChecks = [];
+
+const requireInSource = (source, snippet, label) => {
+  if (!source.includes(snippet)) {
+    missingChecks.push(label);
+  }
+};
+
+const requirePattern = (source, pattern, label) => {
+  if (!pattern.test(source)) {
+    missingChecks.push(label);
+  }
+};
+
+requireInSource(
+  projectsSource,
+  'type = "goal" AND deleted_at IS NULL',
+  'projects.ts missing deleted_at filter for goals',
+);
+requirePattern(
+  projectsSource,
+  /type = 'project'\s+AND p\.deleted_at IS NULL/,
+  "projects.ts missing deleted_at filter for getProjectsByGoal",
+);
+requireInSource(
+  projectsSource,
+  'type = "habit" AND deleted_at IS NULL',
+  'projects.ts missing deleted_at filter for unlinked habits',
+);
+requireInSource(
+  projectsSource,
+  'type = "project" AND deleted_at IS NULL',
+  'projects.ts missing deleted_at filter for standalone projects',
+);
+
+[
+  [planCrudSource, "softDeletePlanTree", "deletePlan is not using recursive soft delete"],
+  [projectsSource, "softDeletePlanTree", "deleteProject is not using recursive soft delete"],
+  [recycleBinSource, "restorePlanTree", "recycle restore is not using recursive plan restore"],
+  [recycleBinSource, "hardDeletePlanTree", "recycle permanent delete is not using recursive hard delete"],
+  [cleanupSource, "hardDeletePlanTree", "runRecycleCleanup is not using recursive hard delete"],
+].forEach(([source, snippet, label]) => {
+  requireInSource(source, snippet, label);
+});
+
+[
+  "DELETE FROM habit_logs WHERE plan_id IN",
+  "DELETE FROM plan_logs WHERE plan_id IN",
+  "DELETE FROM focus_sessions WHERE plan_id IN",
+  "DELETE FROM habit_items WHERE habit_id IN",
+  "DELETE FROM goal_milestones WHERE plan_id IN",
+  "DELETE FROM stages WHERE plan_id IN",
+  "DELETE FROM item_logs WHERE related_id IN",
+  "DELETE FROM planning_board_items WHERE plan_id IN",
+  "DELETE FROM board_groups WHERE stage_id IN",
+  "DELETE FROM links WHERE source_id IN",
+  "plan_${id}",
+].forEach((snippet) => {
+  requireInSource(
+    planTreeSource,
+    snippet,
+    `planTree.js missing recursive cleanup: ${snippet}`,
+  );
+});
+
+requireInSource(
+  schemaSource,
+  "CREATE TABLE IF NOT EXISTS planning_board_items",
+  "databaseDdl.js missing planning_board_items table",
+);
+
+requireInSource(
+  coreSource,
+  "runRecycleCleanup",
+  "core.js missing recycle cleanup orchestration",
+);
+
+if (missingChecks.length > 0) {
+  console.error("Planning lifecycle audit failed.");
+  missingChecks.forEach((issue) => console.error(issue));
+  process.exit(1);
+}
+
+console.log("Planning lifecycle OK: filters, soft delete, and cleanup coverage are aligned.");

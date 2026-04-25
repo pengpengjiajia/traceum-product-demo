@@ -18,7 +18,8 @@ depends: []
 | 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji |
 | 种植 | `plantThought()` | `links` (thought→plan) | BioDetail |
 | 堆 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
-| 册 | `booklet` | `thoughts` (type='booklet') | `BookletItem` |
+| 白板想法投影 | `boardThoughtItem`, `board_item_origin` | `board_thought_items` | `WhiteboardCard` |
+| 想法分类胶囊 | `activeDrawerTab`, `selectionPath` | `categories` (`domain='thought'`) | `DraggablePillRow` |
 | 此刻 | `moment` | `thoughts` (type='moment') + `moment_meta` | `MomentBubble` |
 | 愿景 | `goal`, `vision` | `plans` (type='goal') | `VisionDetailModal` |
 | 阶段 | `stage` | `stages` | — |
@@ -67,7 +68,7 @@ depends: []
 
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------|
-| `thoughts` | 想法/堆/册/白板/此刻 | 18 | type, parent_id, board_x/y, board_group_id, deleted_at |
+| `thoughts` | 想法/堆/白板/此刻 | 18 | type, parent_id, board_x/y, board_group_id, deleted_at |
 | `thought_logs` | 想法迭代归档 | 7 | thought_id, title |
 | `moment_meta` | 此刻薄扩展 | 5 | thought_id→thoughts, action_id, mood |
 
@@ -84,6 +85,7 @@ depends: []
 | `plans` | 目标/项目/行动 | 33 | type, parent_id, stage_id, frequency_type, deleted_at |
 | `stages` | 目标阶段 | 10 | plan_id→goal, status, images |
 | `goal_milestones` | 关键行动 | 10 | plan_id→project, type(milestone/beacon) |
+| `planning_board_items` | 规划投影表 | 6 | board_id, plan_id, x, y |
 
 ### 日志系统
 
@@ -101,17 +103,19 @@ depends: []
 | `habit_items` | 行动↔实体关联 | 5 | habit_id, item_id, unit, UNIQUE |
 | `board_groups` | 白板分组框 | 10 | board_id, category_id, stage_id |
 | `board_notes` | 白板便签 | 7 | board_id, color |
+| `board_thought_items` | 想法白板导入投影 | 7 | board_id, thought_id, x/y, board_group_id |
 | `color_labels` | 自定义颜色标签 | 5 | key, color, label |
 | `tag_weights` | 标签能量权重 | 4 | tag_key, weight |
 | `field_templates` | 字段模板（种子） | 4 | — |
 | `detail_templates` | 详情模板（种子） | 5 | — |
+| `migration_meta` | 系统迁移记录 | 2 | 非用户数据；记录 run-once 迁移 key |
 
 ### DEPRECATED
 
 | 表 | 状态 | 说明 |
 |----|------|------|
-| `diaries` | 已迁移 | → thoughts，DDL 保留仅为兼容旧版迁移 |
-| `diary_mentions` | 已被替代 | → links，DDL 保留因部分查询尚未清理 |
+| `diaries` | 已移除运行时依赖 | 历史数据在 migration / backup import 时折叠进 `thoughts` |
+| `diary_mentions` | 已移除运行时依赖 | 历史数据在 backup import 时折叠进 `links` |
 | ~~`nodes`~~ | **已删除** | DDL 已移除，零业务写入 |
 | ~~`plan_resources`~~ | **已删除** | DDL 已移除，零业务写入 |
 
@@ -155,15 +159,20 @@ plans ──┬── habit_logs
         ├── habit_items
         ├── goal_milestones
         ├── stages
+        ├── planning_board_items
+        ├── board_groups(stage_id，经由 stages)
+        ├── item_logs(related_id)
         └── links
+
+规划树级联必须递归处理 `goal → project → habit` 及更深历史层级；`links` 里规划白板连线可能使用 raw plan id，也可能使用 `plan_${id}` 卡片 id，硬删时两者都必须清理。
 
 thoughts ──┬── thought_logs
             ├── moment_meta
+            ├── board_thought_items(thought_id / board_id)
             └── links
 
 items ──┬── item_logs
         ├── habit_items
-        ├── diary_mentions (DEPRECATED)
         └── links
 ```
 
@@ -186,4 +195,3 @@ items ──┬── item_logs
 - [ ] 🔴 link_origin 值在枚举内？
 - [ ] 🟡 `frequency_type` 值在枚举内？
 - [ ] 🟡 行动↔实体关联走 habit_items 而非 links？
-

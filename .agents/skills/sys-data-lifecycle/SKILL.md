@@ -24,6 +24,17 @@ depends: ["sys-naming-and-data"]
 
 ## 2. 数据创建流转 (Creation Flow)
 
+### 空内容判定铁律
+
+```
+保存前必须先问：这是“有意义内容”，还是只有 Markdown 壳子？
+```
+
+- 禁止把 `trim().length > 0` 当作最终落库标准
+- 纯 scaffold 内容（如 `##`、`- [ ]`、`1.`、`---`、单独引用符 `>`）必须视为空
+- 涉及想法/日记保存时，统一走共享 helper：`hasMeaningfulMarkdownContent(...)`
+- “空内容关闭不落库” 和 “已有记录被清空后要删除/回收” 必须基于同一判定，不能一处认为有内容、一处认为没内容
+
 ### 想法 (Thought)
 
 ```
@@ -56,7 +67,7 @@ depends: ["sys-naming-and-data"]
 用户点击 [FAB +]（仓库页面右下角）
     │
     ├── HomeScreen.handleFabPress()
-    │     targetCatId = 最深选中分类的 ID（或 null = 未分类）
+    │     targetCatId = 最深选中分类的 ID（未分类 = 'cat_warehouse_uncategorized'）
     │     navigate('AddItem', {
     │       categoryId: targetCatId,
     │       onSave: (newItem) => ops.handleSaveItem(targetCatId, newItem)
@@ -65,7 +76,7 @@ depends: ["sys-naming-and-data"]
     └── AddItemScreen
           │
           ├── 提取 route.params: { onSave, item, categoryId }
-          │   selectedCategory = item?.category_id || categoryId || null
+          │   selectedCategory = item?.category_id || categoryId || 'cat_warehouse_uncategorized'
           │   所有字段 → state + 同步 ref (Ref-Sync 模式)
           │
           └── beforeRemove 触发 → saveData()
@@ -75,12 +86,12 @@ depends: ["sys-naming-and-data"]
                 │       → useCategoryOps.handleSaveItem(categoryId, newItem)
                 │         → insertItem(categoryId, newItem)
                 │           🔴 内部优先级：finalCategoryId = item.categoryId ?? categoryId
-                │           → INSERT INTO items (..., category_id=finalCategoryId, ...)
+                │           → INSERT INTO items (..., category_id=finalCategoryId, uncategorized_since=进入未分类时刻, ...)
                 │
                 └── !isNew
                       → onSave(updatedItem)
                         → updateItem(updatedItem)
-                          → UPDATE items SET ..., category_id = COALESCE(?, category_id), ...
+                          → UPDATE items SET ..., category_id = ?, uncategorized_since = ?, ...
 ```
 
 ### 规划 (Plan: Goal/Project/Habit)
@@ -132,6 +143,16 @@ const saveNow = useCallback(async () => {
 
 `AddItemScreen` 使用 `isSavingRef` (原子锁) 防止双重保存：告别流程手动调用 `saveData()` 和 `beforeRemove` 自动触发的 `saveData()` 可能竞态。
 
+### 显式提交 vs cleanup 兜底
+
+- 显式点击“完成/提交”后，如果已经成功落库，卸载 cleanup 只能跳过或兜底，不能把同一份草稿再保存一次
+- cleanup 的职责是防异常离场丢数据，不是重放正常提交流程
+- 否则会造成：
+  - 双写数据库
+  - 双次刷新列表
+  - 键盘或焦点闪动
+  - 旧 id / 新 id 状态错位
+
 ---
 
 ## 4. 分类归属流转 (Category Assignment Flow)
@@ -151,6 +172,20 @@ thoughts.parent_id 指向 ─┬─ NULL / ''  → 显示在「未分类」标�
                           └─ categories.id → 自定义分类标签下
 ```
 
+### 白板想法的双身份规则
+
+```
+白板内新建想法 → thoughts.parent_id = <boardId>
+                → 白板私有卡，只在该白板显示
+                → 想法首页 / 全局搜索 / @补全必须排除
+
+导入已有想法   → 源 thoughts.parent_id 不变
+                → board_thought_items(board_id, thought_id, x, y) 保存投影
+                → 白板删除只删投影映射，不删源想法
+```
+
+**铁律**：白板导入绝不能通过 `UPDATE thoughts SET parent_id=<boardId>` 搬走源想法。那会导致原分类丢失，并把“映射删除”误变成“源数据删除”。
+
 **孤儿修复 SQL 必须排除双表**（`core.js` 初始化 + `ThoughtsScreen.loadThoughts`）：
 ```sql
 UPDATE thoughts SET parent_id = NULL
@@ -163,8 +198,8 @@ WHERE parent_id IS NOT NULL AND parent_id != ''
 ### 实体的归属规则
 
 ```
-items.category_id 指向 ─┬─ NULL → 显示在「未分类」标签下
-                         └─ categories.id → 对应分类下
+items.category_id 指向 ─┬─ 'cat_warehouse_uncategorized' → 显示在「未分类」标签下
+                         └─ categories.id                 → 对应分类下
 ```
 
 **insertItem 优先级铁律**：
@@ -251,10 +286,26 @@ activeDrawerTabRef.current = activeDrawerTab;  // 每次 render 同步
 
 | 状态 | 核心定义 | 触发动作 | 代码体现 |
 |------|---------|---------|---------| 
-| **1. 活跃 (Active)** | 正常显示 | 默认创建 | 无软删/沉淀标记 |
-| **2. 沉淀 (Sedimented)** | 未分类实体超过 X 天 | 自动计算 | `category_id IS NULL AND created_at < 切分点` |
-| **3. 回收站 (Soft Deleted)** | 用户删除，30天保护 | 点击删除 | `UPDATE SET deleted_at = Date.now()` |
+| **1. 活跃 (Active)** | 正常显示 | 默认创建 | 无软删标记 |
+| **2. 未分类观察期 (Uncategorized Window)** | 顶层未分类实体等待归类 | 进入仓库未分类 | `category_id='cat_warehouse_uncategorized'` + `uncategorized_since` |
+| **3. 回收站 (Soft Deleted)** | 用户删除或未分类到期，30天保护 | 点击删除 / 自动到期 | `UPDATE SET deleted_at = Date.now()` |
 | **4. 湮灭 (Hard Deleted)** | 彻底物理删除 | 超过30天/手动清空 | `DELETE FROM ...` + 级联清理 |
+
+### 规划树删除合同
+
+- `plans` 是三层树：`goal → project → habit`，但历史数据可能出现更深层级；删除逻辑必须按树递归处理，禁止只处理一层 `parent_id`。
+- 软删除统一走 `softDeletePlanTree(db, rootId)`：目标、项目、行动及更深后代必须一起进入回收站。
+- 回收站恢复统一走 `restorePlanTree(db, rootId)`：恢复目标/项目时必须恢复所有被级联软删的后代。
+- 硬删除统一走 `hardDeletePlanTree(db, rootId)`：必须清理 `habit_logs`、`plan_logs`、`focus_sessions`、`habit_items`、`goal_milestones`、`item_logs`、`planning_board_items`、`stages`、阶段 `board_groups`、以及 raw id / `plan_${id}` / stage id 形式的 `links`。
+- 修改规划删除链路后必须跑 `npm run audit:db-integrity`，防止目标删除后留下孤儿行动或白板死链。
+
+### 数据库生存合同
+
+- 运行时代码禁止删除 SQLite 数据库文件，禁止调用 `deleteDatabase*`，禁止在 `core.js` 初始化阶段做文件级清除。
+- 启动迁移禁止“每次启动都清理用户数据”。历史清理型迁移必须走 `runOnceMigration(db, key, operation)`，并由 `migration_meta` 记录执行状态。
+- `DROP TABLE` 只能用于明确的表结构重建白名单；新增 `DROP TABLE` 前必须全局查引用并补审计。
+- 全表清空只允许出现在“用户主动导入备份”的恢复流程里，且必须先解析并校验备份 payload，再在事务内按 `BACKUP_CLEAR_ORDER` 清理。
+- 任何修改数据库初始化、迁移、恢复、清理逻辑后，必须跑 `npm run audit:db-survival`。
 
 ---
 
@@ -272,6 +323,9 @@ activeDrawerTabRef.current = activeDrawerTab;  // 每次 render 同步
 | 8 | **保存后同步图谱** | 内容保存后必须调用 `syncMentionLinks` | @提及断链 |
 | 9 | **Migration 竞态安全** | `ALTER TABLE` 必须用 `db.execSync` 在最早时机执行 | `no such column` 崩溃 |
 | 10 | **分类删除域感知级联** | `deleteCategory` 必须按 `domain` 区分：`thought` 域 → 软删除子想法（`UPDATE SET deleted_at`）；`warehouse` 域 → 物理删除子实体及关联数据。不区分 = 想法变孤儿落入未分类 | 想法从分类消失后出现在未分类而非回收站 |
+| 11 | **规划树递归删除/恢复** | `goal/project/habit` 删除、恢复、硬删必须走 `softDeletePlanTree` / `restorePlanTree` / `hardDeletePlanTree` | 删除目标后行动孤儿、白板死链、回收站恢复不完整 |
+| 12 | **数据库不得自动消失** | 运行时禁止删 DB 文件；启动清理必须 `runOnceMigration`；恢复清空必须先校验再事务执行 | 用户数据被初始化/迁移/恢复流程误清空 |
+| 13 | **白板导入只建投影** | 导入想法到白板必须写 `board_thought_items`，禁止改源想法 `parent_id`；白板删除导入卡只删映射 | 原分类丢失、源想法被误删 |
 
 ---
 
@@ -286,4 +340,9 @@ activeDrawerTabRef.current = activeDrawerTab;  // 每次 render 同步
 - [ ] 🔴 孤儿修复 SQL 排除了 thoughts 和 categories 双表？
 - [ ] 🔴 内容保存后调用了 `syncMentionLinks`？
 - [ ] 🔴 分类删除是否按 domain 区分了想法软删 vs 实体物理删？
+- [ ] 🔴 规划删除/恢复/硬删是否走了递归 plan tree helper？
+- [ ] 🔴 白板导入想法是否只写 `board_thought_items`，没有改源 `parent_id`？
+- [ ] 🔴 修改规划生命周期后，`npm run audit:db-integrity` 是否通过？
+- [ ] 🔴 修改数据库初始化/迁移/恢复/清理后，`npm run audit:db-survival` 是否通过？
+- [ ] 🔴 触及未分类生命周期后，`npm run audit:uncategorized-item-lifecycle` 与 `npm run audit:uncategorized-restore` 仍然通过？
 - [ ] 🟡 数据库迁移用了同步方式避免竞态？

@@ -4,7 +4,7 @@
 
 **关键文件**：
 - 仓库：`HomeScreen.js` + `useHomeData.js` + `useCategoryOps.js`
-- 想法：`ThoughtsScreen.js` + `useThoughtBooklets.js`
+- 想法：`ThoughtsScreen.js` + `useThoughtCategories.js`
 - 数据库：`categories.js`（`insertCategory` / `insertSubCategory` / `getCategoriesWithItems`）
 
 ---
@@ -55,9 +55,9 @@
 |------|------|
 | 删除叶子标题 | 删除该标题 + 其下所有内容 |
 | 删除父级标题 | **递归删除**所有子孙标题及内容 |
-| 仓库「未分类」(`__all__`) | `noDelete: true`，系统注入，@提及实体落点，不可删 |
-| 日记本 | `noDelete: true`，规划页日记外部注入，不可删 |
-| 想法「未分类」(`cat_thought_uncategorized`) | **可删除**，与普通自定义分类一致 |
+| 仓库「未分类」(`cat_warehouse_uncategorized`) | `noDelete: true`，外部注入（@提及创建实体），不可删 |
+| 想法「未分类」(`cat_thought_uncategorized`) | `noDelete: true`，外部注入（规划页快速记录想法），不可删 |
+| 想法「日记本」(`cat_thought_diary`) | `noDelete: true`，外部注入（规划页日记），不可删 |
 
 ---
 
@@ -94,7 +94,7 @@
 | DB 实体 | `categories` 表真实记录，`id = 'cat_thought_uncategorized'` |
 | 导出常量 | `THOUGHT_UNCATEGORIZED_ID` from `@shared/database` |
 | domain | `'thought'`，`display_order = -1`（永远排首位）|
-| 删除 | 可删除，与其他自定义分类完全一致（调用 `deleteCategory`）|
+| 删除 | `noDelete: true`，有外部注入源（规划页快速记录想法），不可删 |
 | 名称修改 | `handlePillRename` 对此 ID 提前返回，不可改名 |
 | 内容查询 | `displayItems` 走内存过滤：`parent_id IS NULL` 散落想法（历史数据兼容）|
 | 新增想法 | `handleAddThought` 识别 `isSystemTab` → `parentId = null`（不写分类 ID）|
@@ -115,4 +115,4 @@
 | 🔴 P0 | `purgeLegacyDirtyData` 禁止删除 title=未分类 的 categories 记录，须排除 `id='cat_thought_uncategorized'` |
 | 🔴 P0 | 仓库首个子标题迁移用 `migrateItemsBetweenCategories(parentId, newId)`；想法页用 `migrateLooseThoughtsToCategory` / `migrateThoughtsBetweenCategories` |
 | 🔴 P0 | `insertSubCategory` 返回 `{ id, nextOrder }`，调用方必须解构。`nextOrder===0` 表示首个子标题，这时必须触发内容迁移 |
-| 🟡 P1 | 想法页「未分类」可被用户删除，App 重启后 seed 自动恢复 |
+| 🔴 P0 | **可删除性由外部注入决定**：有外部注入源的分类（仓库未分类、想法未分类、日记本）不可删除，`deleteCategory` + `noDelete` 双重守卫 |

@@ -1,26 +1,63 @@
 # 视口修复与仓库白板初始化
 
-## iOS ScrollView 视口修复（四层防御）
+## 统一 transform 视口真相源
 
-> iOS ScrollView 在 `minimumZoomScale < 1` 时，mount 时的 `scrollTo` 可能被静默吞掉，
-> 导致视口停留在 (0,0) 而内容在远处。
+> 2026-04-24 起，iOS 发布窗口恢复原生 `ScrollView + zoomScale` 作为白板母版。
+> Android 仍使用 `Animated.View(transformOrigin: top left)` +
+> `PanResponder` 维护 `translate + scale` 真相源，并通过同一 hook API 贴齐。
 
-### 四层防御体系
+### 现在必须成立的 4 个条件
 
 ```
-第 1 层：contentOffset 属性   — ScrollView prop 直接设置初始偏移
-第 2 层：handleCanvasLayout    — 每次 onLayout 事件强制定位（前 5 次）
-第 3 层：梯度 setTimeout 重试  — 50 / 150 / 300 / 500 / 800ms
-第 4 层：1200ms 健康检查       — 比对 lastScrollOffset vs target，偏差 >100px 强制修复
+第 1 层：handleCanvasLayout       — 记录 viewport 宽高，首帧后统一应用 pending jump
+第 2 层：jumpTo(canvasX, canvasY) — iOS 写 native scroll offset，Android 写 translate + scale ref
+第 3 层：getViewportCenter()      — 从平台视口真相源反推当前中心
+第 4 层：pan / pinch              — 手势实现只留在 useCanvasGesture 平台层，不回流页面编排
 ```
 
 ### 关键 ref
 
 | Ref | 用途 |
 |-----|------|
-| `initialOffsetRef` | 目标偏移（min(cards+groups) - 40px padding） |
-| `lastScrollOffset` | onScroll 事件持续追踪的实际位置 |
-| `scrollRetryCount` | handleCanvasLayout 执行计数器（限 5 次） |
+| `viewportRef` | 当前白板可视区域大小 |
+| `translateXRef / translateYRef` | 当前平移真相源 |
+| `scaleRef` | 当前缩放真相源 |
+| `pendingJumpRef` | layout 完成前暂存的目标中心点 |
+
+> ⚠️ 抽 hook 或重构组件时，**页面层不要知道 iOS offset / Android transform 的差异**。  
+> 一旦平台差异漏回 `WhiteboardScreen`，就会出现“定位正常但新增跑屏外”“修 Android 抽搐 iOS”的回归。
+
+### Pinch 焦点换算铁律
+
+双指缩放时，`touch.pageX/pageY` 是**相对 React root view 的 page 坐标**，而白板的 `translateX / translateY` 是**viewport 局部坐标**。
+
+因此 focal 必须先做这一步：
+
+```js
+localFocalX = pageCenterX - viewportRef.current.x
+localFocalY = pageCenterY - viewportRef.current.y
+```
+
+更稳妥的写法是直接复用统一 helper：
+
+```js
+focalCanvas = getCanvasPointFromPage(pageCenterX, pageCenterY)
+```
+
+> ⚠️ 不能直接拿 `pageX/pageY` 和局部 `translate` 混算，也不要再额外引入 `measureInWindow` 的窗口绝对偏移。  
+> Android 上这会表现成“不是围绕双指中点缩放”，视觉上像缩放中心漂移。
+
+### Responder 让位铁律
+
+空白区单指平移和双指 pinch 如果是两套 responder，单指 responder 在 `touches.length > 1` 时必须立刻停写 transform，并允许双指 responder 接管。
+
+最低要求：
+
+- `backgroundPan` 只响应 `touches.length <= 1`
+- 双指出现时清掉长按计时器
+- 双指期间禁止继续把 `gestureState.dx/dy` 写回 `translate`
+
+> ⚠️ 否则 Android 上会出现“pinch 和 pan 同时写同一套 transform”的抽风现象，即看起来缩放中心不跟双指中点走。
 
 ---
 

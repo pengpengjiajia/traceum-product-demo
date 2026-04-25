@@ -1,44 +1,30 @@
 /**
  * App.js - 应用入口
- * 
+ *
  * 职责：
- * 1. 加载自定义字体（本地 .ttf，仅 NotoSerifSC_700Bold）
- * 2. 设置全局默认字体
- * 3. 包裹 ThemeProvider
- * 4. 渲染 AppNavigator（所有导航逻辑在那边）
- * 
+ * 1. 包裹 ThemeProvider / WallpaperProvider
+ * 2. 等待数据库 schema 初始化完成
+ * 3. 渲染 AppNavigator（所有导航逻辑在那边）
+ * 4. 挂载全局平台弹窗 Host
+ *
  * 这个文件应该始终保持简洁，不超过 50 行。
  */
-import React, { useState, useEffect } from 'react';
-import { LogBox } from 'react-native';
-import * as Font from 'expo-font';
-
-// 忽略所有警告提示条（仅开发模式显示，生产包不受影响）
-LogBox.ignoreAllLogs();
+import React from 'react';
 
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import { WallpaperProvider } from '@shared/context/WallpaperContext';
+import PlatformDialogHost from '@shared/components/ui/PlatformDialogHost';
+import DatabaseReadyGate from './src/app/DatabaseReadyGate';
 import AppNavigator from './src/navigation/AppNavigator';
 
-// --- 全局字体设置 ---
-// 仅加载一个字重的本地 .ttf（~14MB），替代 @expo-google-fonts 整包（8字重 ~112MB）
-// NotoSerifSC_700Bold 仅在需要「命名即觉知」的标题处通过 fontFamily 指定
-
 export default function App() {
-  const [fontsLoaded, setFontsLoaded] = useState(false);
-
-  useEffect(() => {
-    Font.loadAsync({
-      NotoSerifSC_700Bold: require('./assets/fonts/NotoSerifSC_700Bold.ttf'),
-    }).then(() => setFontsLoaded(true));
-  }, []);
-
-  if (!fontsLoaded) return null;
-
   return (
     <ThemeProvider>
       <WallpaperProvider>
-        <AppNavigator />
+        <DatabaseReadyGate>
+          <AppNavigator />
+          <PlatformDialogHost />
+        </DatabaseReadyGate>
       </WallpaperProvider>
     </ThemeProvider>
   );

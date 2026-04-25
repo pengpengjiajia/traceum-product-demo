@@ -40,7 +40,7 @@
 | **任何文件 > 1000 行 → 必须立即拆分** |||
 
 > **已知大 Hook**（聚合状态机，目前不需要拆分）：
-> - `useActionDetail.js` (~500行) — 行动详情全状态
+> - `useActionDetail.ts`（已拆出 helpers/types）— 行动详情全状态
 > - `useDaseinData.js` (~500行) — 当下页全数据加载
 > - `useOverlayGesture.js` (~400行) — 图谱/设置下拉手势
 > - `useEnergySwipe.js` (~330行) — 能量弧滑动

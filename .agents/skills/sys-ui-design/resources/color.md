@@ -48,7 +48,20 @@
 | `divider` | `rgba(0,0,0,0.05)` | 分隔线 |
 | `rimLight` | `rgba(150,150,150,0.12)` | 卡片边框微光 |
 
-> 阴影色统一纯黑 `#000` + 低 opacity（L1: 0.06, L2: 0.1）。
+> 阴影色默认纯黑 `#000`；L1 = `0.06`，L2 常规浮起 = `0.06`，spotlight 高光态 = `0.35` 且改用灵魂色。
+
+### 长文阅读专用色（全局批准）
+
+> 不属于普通操作型页面的 10-token 主色板，但属于全局批准的阅读合同。  
+> 对应代码：`designTokens.js` → `READING`。
+
+| Token | 值 | 用途 |
+|-------|-----|------|
+| `READING.title.color` | `#111111` | 阅读页标题 / 导语 |
+| `READING.body.color` | `#2C2C2E` | 长文正文 |
+| `READING.linkColor` | `#416A9B` | 阅读态内链 / 引用链接 |
+
+> 🔴 规则：只有正文阅读为主的页面可以使用这组颜色，普通列表页 / 表单页 / 卡片页不得滥用。
 
 ---
 
@@ -78,7 +91,7 @@
 
 | 色值群 | 归属模块 | 声明位置 |
 |--------|---------|---------|
-| TimeRiver 图表色 | `mod-time-river` | SKILL.md |
+| TimeRiver 图表色 | `mod-tidal-flow` | SKILL.md |
 | 时间指针渐变 | `mod-tidal-flow` | SKILL.md |
 | 时间轴色温 | `mod-tidal-flow` | SKILL.md |
 | 灵魂色卡（30 色） | `eng-shared-components` | ColorLabelPicker |
@@ -105,7 +118,7 @@
 |------|------|------|
 | 🔴 | **全局色外禁止自创** | 不在上表 → 必须在 mod-* SKILL 声明 |
 | 🔴 | **功能图标一律无色** | 统一 `icon` Token，禁止彩色 |
-| 🔴 | **胶囊默认选中色** | `textPrimary`（纯黑），有灵魂色时跟随 |
+| 🔴 | **胶囊选中色分层** | 普通 selected 态优先 `textPrimary` / 弱化灵魂色；只有 spotlight 态才完整跟随灵魂色 |
 | 🔴 | **卡片背景统一** | 只用 `card` Token，禁止变体 |
 | 🔴 | **画布背景统一** | 只用 `background` Token，禁止变体 |
 | 🔴 | **绿色/橙色已废弃** | 全局禁用 `#34C759` `#FF9500` `#AF52DE` |

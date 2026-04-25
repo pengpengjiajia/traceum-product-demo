@@ -10,9 +10,9 @@ description: 减熵 App 全局架构地图 — 每次对话冷启动的第一个
 ## 导航骨架
 
 ```
-AppNavigator (Stack + Tab)
+AppNavigator (Stack + Tab)                 sys-navigation-shell
 │
-├── MainTabs (Bottom Tab × 3)
+├── MainTabs (Bottom Tab × 3)              sys-navigation-shell
 │   ├── Warehouse Tab → HomeScreen        mod-warehouse
 │   ├── Schedule Tab  → ScheduleScreen    mod-schedule-homepage
 │   └── Thoughts Tab  → ThoughtsScreen    mod-thought-editor
@@ -29,11 +29,11 @@ AppNavigator (Stack + Tab)
 │   └── Whiteboard    → WhiteboardScreen  eng-whiteboard
 │
 └── Modal Screens (在 ScheduleScreen 内)
-    ├── ActionDetailModal (×2: 查看+创建)  → resources/action-detail.md
+    ├── ActionDetailModal (×2: 查看+创建)  → ../mod-schedule-homepage/resources/action-detail.md
     ├── VisionDetailModal                  mod-goal-system
     ├── PlanDetailModal                    mod-goal-system
     ├── ProjectDetailModal                 mod-goal-system
-    └── FocusTimer                         → resources/focus-timer.md
+    └── FocusTimer                         → ../mod-schedule-homepage/resources/focus-timer.md
 ```
 
 ## 引擎消费矩阵
@@ -90,7 +90,6 @@ AppNavigator (Stack + Tab)
 | board_groups / board_notes | eng-whiteboard | eng-whiteboard |
 | habit_logs / habit_items | mod-goal-system | mod-tidal-flow |
 | focus_sessions | resources/focus-timer | mod-tidal-flow |
-| diaries / diary_mentions | mod-tidal-flow | mod-tidal-flow |
 | moment_meta | mod-tidal-flow | mod-tidal-flow(time-river) |
 | color_labels / tag_weights | sys-data-lifecycle | 全局 |
 | field_templates / detail_templates | mod-warehouse | mod-warehouse |
@@ -109,10 +108,32 @@ mod-*  → 写 HOW（产品入口 + 流程决策 + 踩坑） ← 按关键词加
   改 mod-* → 不需要更新 eng-*
 ```
 
+### 平台任务路由
+
+| 工作场景 | 必读 Skill |
+|---------|-----------|
+| Android / iOS 差异、`.ios/.android` 分文件、`Platform.OS`、双端一致性、平台构建 | `sys-platform-layering` |
+| AppNavigator / MainTabs / 底部 TabBar / 主导航壳视觉或交互 | `sys-navigation-shell` |
+| 白板双端手势 / 头部 / 卡片 / 点阵背景 / 定位 | `eng-whiteboard` + `sys-platform-layering` |
+| 毛玻璃 / 圆形按钮 / 悬浮胶囊 / 共享材质 fallback | `eng-shared-components` + `sys-platform-layering` |
+| 键盘附件栏 / DiaryEditor / BioDetail / MarkdownToolbar 双端问题 | `eng-thought-template` + `sys-platform-layering` |
+
+## iOS-first 发布窗口
+
+当前若任务目标是 iOS 先封版 / 先上架，还要额外看两份真相源：
+
+- `docs/ios_release_master_plan.md`
+- `docs/ios_master_surface_contract.md`
+- `docs/screen_naming_contract.md`
+
+- `ios_release_master_plan` 定义主目标和优先级
+- `ios_master_surface_contract` 定义当前 iOS 母页面与悬浮壳层合同
+- `screen_naming_contract` 定义所有界面的正式产品命名
+
 ## 废弃/遗留标记
 
 | 标记 | 状态 |
 |------|------|
-| mod-calendar-views | ❌ 已废弃删除，被 TimeRiver + TidalFlow 替代 |
-| WhiteboardScreen `goal` boardType | ⚠️ 遗留死代码，入口已移除，检测逻辑未清理 |
-| goalBoardQueries.js | ⚠️ 遗留，可在 /code-audit 清理 |
+| calendar-views（旧 skill 名） | ❌ 已废弃删除，被 TimeRiver + TidalFlow 替代 |
+| WhiteboardScreen `legacy_goal` 检测 | ⚠️ 仅保留旧 board_id 重定向兼容，不再是活跃产品路径 |
+| legacyPlanningCompat.ts | ⚠️ 遗留兼容层，仅用于旧目标白板 → 统一规划空间重定向 |

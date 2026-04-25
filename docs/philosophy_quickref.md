@@ -242,7 +242,7 @@ cap = 32px
 | 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji 选择器 |
 | 种植 | `plantThought()` (概念) | `links` (thought → plan) | BioDetail 种植按钮 |
 | 堆 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
-| 册 | `booklet` | `thoughts` (type='booklet') | `BookletItem` |
+| 想法分类胶囊 | `activeDrawerTab`, `selectionPath` | `categories` (`domain='thought'`) | `DraggablePillRow` |
 | 此刻 | `moment` | `thoughts` (type='moment') + `moment_meta` | `MomentBubble` |
 | 愿景 | `goal`, `vision` | `plans` (type='goal') | `VisionDetailModal` |
 | 阶段 | `stage` | `stages` | — |
