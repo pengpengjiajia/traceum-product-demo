@@ -16,11 +16,11 @@
   </Animated.View>
 
   <ScrollView keyboardDismissMode="on-drag" onScroll={handleBodyScroll}>
-    Block Renderer                                            ← 默认全渲染
-      所有 Markdown 块默认渲染
-      点击某一块 → 仅该块切换为源码编辑态
-      其他块继续保持渲染态
-      禁止出现额外的 + / 上下箭头 / 删除块 控件
+    Continuous Live Preview Editor                            ← 整篇连续输入面
+      BioDetailBlockEditor 只挂一个 LiveMarkdownEditor
+      禁止把正文拆成 Markdown 预览块 + activeRange 编辑块
+      点击正文必须交给 TextInput 原生 selection，做到点哪里进哪里
+      禁止在 Markdown 文本块外包 Bounceable 缩放动画
 
     {mentionState.showSuggestions && suggestions.length > 0 && <View>  ← @建议面板(键盘上方)
       {groupedSuggestions}.map → 分组列表
@@ -111,6 +111,7 @@
 | 想法标签 | `thoughts.tag_label` 存标签名；`thoughts.color` 存颜色值。标签与颜色不是一一对应，不能把标签身份编码成“灵魂色” |
 | 顶部按钮尺寸 | 左返回 / 右更多统一 `GlassAddButton size=40`，图标固定 `22`，比普通圆形玻璃控件略粗一点 |
 | 顶部按钮显隐 | 向上滚动阅读时渐出；向下滚动或 `contentOffset.y <= 12` 时快速渐入 |
+| Markdown 输入底座 | BioDetail 使用整篇连续 `LiveMarkdownEditor`；禁止恢复按块 `Markdown + Bounceable` 激活，因为它无法知道块内点击坐标，会导致光标只能进块尾、回车 selection 漂移 |
 
 > 目标不是“做粗做大”，而是让标题、正文、历史卡片形成稳定呼吸。
 > BioDetail 现在是 `READING` 合同的首个基准页面。以后新增长文页，先复用 `designTokens.READING`，再谈局部微调。

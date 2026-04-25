@@ -6,6 +6,7 @@ import {
   thoughtInlineStyles,
   tidalStyles,
 } from "./DaseinView.auxStyles";
+import { RAIL_W } from "./breathing-timeline/BreathingTimeline.constants";
 
 const styles = StyleSheet.create({
   root: {
@@ -106,11 +107,11 @@ const styles = StyleSheet.create({
   actionDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: "rgba(0,0,0,0.06)",
-    marginLeft: 44, // RAIL_W
+    marginLeft: RAIL_W,
     marginRight: 0,
   },
   timeCol: {
-    width: 44, // RAIL_W（时间文字 + 轴线合并列）
+    width: RAIL_W,
     alignItems: "flex-end",
     paddingRight: 8,
   },

@@ -64,40 +64,34 @@ const useBioEditorSource = readSource(
 
 [
   "showStyledPreview={true}",
-  'syntaxVisibility="muted"',
-  "semanticHeadingScale={true}",
-  "HEADING_LINE_REGEX",
-  "resolveActiveEditorStyle",
-  "resolveMarkdownNewlineEdit",
-  "activeSelectionRef",
-  "newlineEdit.selection",
-  "pendingGlobalSelectionRef.current = nextSelection",
-  "renderActiveEditor",
-  "activeEditorKey",
-  "activeEditorKeySeqRef",
-  "setActiveEditorKey(`active_editor_${activeEditorKeySeqRef.current}`)",
-  "blocksBeforeActive",
-  "block.end <= activeRange.start",
-  "blocksAfterActive",
-  "block.start >= activeRange.end",
+  'syntaxVisibility="hidden"',
+  "semanticHeadingScale={false}",
+  "onChangeText={handleChangeText}",
+  "onSelectionStateChange={handleSelectionStateChange}",
+  "methodsRef={methodsRef}",
+  "onFocus={handleFocus}",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     bioDetailBlockEditorSource,
     snippet,
-    `BioDetail block live-preview contract missing snippet: ${snippet}`,
+    `BioDetail continuous live-preview contract missing snippet: ${snippet}`,
   ),
 );
 
 [
-  "renderActiveEditor(`active_${activeRange.start}_${activeRange.end}`)",
-  "key={`active_${activeRange.start}_${activeRange.end}`}",
+  "import Bounceable",
+  "from \"react-native-markdown-display\"",
+  "activeRange",
+  "renderPreviewBlock",
+  "parseBlocks",
+  "resolveMarkdownNewlineEdit",
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
     bioDetailBlockEditorSource,
     snippet,
-    `BioDetail active editor key must not depend on activeRange.end: ${snippet}`,
+    `BioDetail continuous editor must not reintroduce block activation: ${snippet}`,
   ),
 );
 
@@ -135,5 +129,5 @@ const useBioEditorSource = readSource(
 exitIfFailures(
   "Live preview edit smoke",
   failures,
-  "Live preview edit smoke OK: active blocks still use the shared Live Preview pipeline with muted syntax, and multiline input keeps Enter bound to newline instead of blurring the editor bridge.",
+  "Live preview edit smoke OK: BioDetail uses one continuous Live Preview editor, and multiline input keeps Enter bound to newline instead of blurring the editor bridge.",
 );

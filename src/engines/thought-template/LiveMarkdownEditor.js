@@ -506,9 +506,9 @@ const LiveMarkdownEditor = ({
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// 当前块级编辑下，标题行会在 BioDetailBlockEditor 中被隔离成单独 block，
-// 因此 h1/h2/h3 可以安全回到和阅读态一致的字号。
-// 非标题正文仍保持统一正文节奏，避免普通段落编辑时长出第二套度量。
+// LiveMarkdownEditor 仍支持标题语义缩放；BioDetail 的连续编辑入口默认关闭它，
+// 让透明 TextInput 与预览文字保持同一行高，优先保证点按光标和回车稳定。
+// 需要标题缩放的调用方必须确认输入层度量与预览层一致。
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 const BASE_FONT_SIZE = READING.body.fontSize;
 const BASE_LINE_HEIGHT = READING.body.lineHeight;

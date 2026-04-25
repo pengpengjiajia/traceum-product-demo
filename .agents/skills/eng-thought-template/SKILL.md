@@ -187,13 +187,13 @@ const editor = useBioEditor({
 | 🔴 P0 | **多行回车必须继续换行，不得失焦** | `AutocompleteInput` / `LiveMarkdownEditor` 只要是 multiline，就必须在输入桥层固化 `blurOnSubmit={false}` + `returnKeyType="default"` + `submitBehavior="newline"`；禁止把“Android 回车收键盘”问题留给页面层各自补丁 | ← 2026-04-23 |
 | 🔴 P0 | **Markdown 工具栏必须走共享键盘附件合同** | 编辑器工具栏的双端分叉必须收口到 `KeyboardMarkdownAccessory`；iOS 走 `InputAccessoryView`，Android 走键盘上方回退工具栏 | ← Diary / DayRecord / BioDetail 三套逻辑漂移 |
 | 🔴 P0 | **输入桥 shared/ios/android 分层** | `KeyboardMarkdownAccessory.shared.js` 只负责组装 `MarkdownToolbar` 和可见性合同；宿主包装只能出现在 `.ios.js` / `.android.js` | ← 修 Android 误伤 iOS |
-| 🔴 P0 | **块级编辑器回车不得因 block 解析重挂载** | `BioDetailBlockEditor` 的 activeRange 必须独立渲染为一个 `LiveMarkdownEditor`，并只渲染 activeRange 前后的 preview blocks；禁止用解析后 block.start/end 精确相等来决定 active editor 是否存在；active editor 的 React key 只能在“激活新块”时变化，禁止包含 `activeRange.end`，因为输入/回车会改变 end 并导致 TextInput 重挂载 | ← 回车后键盘退出 |
-| 🔴 P0 | **回车续行只有一个真相源** | `- ` / `1. ` / `- [ ] ` / `> ` 的续行必须走 `newlineContinuation.resolveMarkdownNewlineEdit(oldText,nextText,selectionBefore)`，并消费它返回的 `selection`；禁止在 `useBioEditor`、`BioDetailBlockEditor` 或页面层复制 diffPos/patterns 逻辑 | ← 跳行 / 回到上一行 / 光标错位 |
-| 🔴 P0 | **块级编辑器列表续行必须在块内完成** | `BioDetailBlockEditor` 的 active block 按回车时，必须先用共享 helper 在块内解析并更新 activeRange 与 global selection，再交给上层 content；必须维护局部 `activeSelectionRef`，因为仅靠 old/new 文本无法区分“在已有换行前插入新换行”的场景 | ← 列表换行后焦点/内容错位 |
+| 🔴 P0 | **BioDetail 连续编辑面** | `BioDetailBlockEditor` 必须只挂一个整篇 `LiveMarkdownEditor`；禁止恢复 `Markdown preview blocks + activeRange`，因为预览块无法提供块内字符坐标，只能把光标塞到块尾 | ← 点不到目标位置 / 回车 selection 漂移 |
+| 🔴 P0 | **回车续行只有一个真相源** | `- ` / `1. ` / `- [ ] ` / `> ` 的续行必须走 `newlineContinuation.resolveMarkdownNewlineEdit(oldText,nextText,selectionBefore)`，并消费它返回的 `selection`；BioDetail 连续编辑时由 `useBioEditor` 消费，禁止在 `BioDetailBlockEditor` 再复制一套局部续行逻辑 | ← 跳行 / 回到上一行 / 光标错位 |
+| 🔴 P0 | **Markdown 文本块禁止 Bounceable** | BioDetail 正文文本点击必须交给 TextInput 原生 selection；禁止给 Markdown 文本块包按压缩放动画。图片预览仍可保留独立点击/长按语义 | ← 点击缩放干扰编辑感 |
 | 🔴 P0 | **创建后必须清除 mentionState** | `handleCreateNewThought/Entity` 完成后必须调 `setMentionState(null)` 作为保险—键盘收起时 `methodsRef` 可能为 null 导致 Banner 永远不关闭 | ← 2026-03-28 |
 | 🟡 P1 | **Create 按鈕行居中对齐** | `keyboardToolbarBtn` 必须 `justifyContent:'center'`，用 `gap` 控制图标到文字间距，不用 `marginLeft` | ← 两按鈕无法对齐 |
 | 🔴 P0 | **@mention 新建实体→仓库「未分类」** | `handleCreateNewEntity` 创建的 item 必须写入仓库系统「未分类」真实记录（`category_id = 'cat_warehouse_uncategorized'`），并记录 `uncategorized_since = Date.now()`；禁止写 `NULL` 或跳进任意子分类；实现上必须走共享实体入口（`insertItem` / 委托到它的 `getOrCreateNode`），不要在编辑器里再手写一份 `INSERT INTO items` | ← 2026-04-17 / 2026-04-20 |
-| 🔴 P0 | **当前编辑块 = live preview + 弱显语法** | `BioDetailBlockEditor` 激活块不能退回纯裸 `TextInput`；应继续走 `LiveMarkdownEditor`，只把当前块的 Markdown 语法改为 muted 显示。标题行必须单独隔离成独立 block，并显式开启 `semanticHeadingScale`，让 `# / ## / ###` 标记、标题正文、光标高度共用同一套标题度量；整篇编辑器默认保持统一正文度量，禁止把块级标题缩放外溢到 Diary / DayRecord | ← 2026-04-20 / 2026-04-22 |
+| 🔴 P0 | **连续编辑优先光标准确** | BioDetail 整篇编辑默认 `syntaxVisibility="hidden"` + `semanticHeadingScale={false}`，让透明 TextInput 与预览层共用统一正文度量；若要恢复标题缩放，必须先证明点击 selection 与回车不漂移 | ← 2026-04-25 |
 | 🟡 P1 | **MarkdownToolbar 属于键盘系统 chrome 例外** | `MarkdownToolbar` 的外层 BlurView 允许继续使用系统键盘材质（如 `systemChromeMaterial`）；它不是页面悬浮玻璃按钮，也不接 `GLASS_CONTROL` / `GLASS` 合同 | ← 误把键盘条改成页面玻璃 |
 
 ### 滚动压制锁标准写法

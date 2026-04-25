@@ -9,7 +9,7 @@
 // ★ 设计 Token
 // ================================================================
 
-export const RAIL_W        = 44;    // Rail 列（时间+轴线合并，替代 TIME_W+AXIS_W）
+export const RAIL_W        = 36;    // Rail 列（时间+轴线合并，靠左收窄）
 
 // ── 清醒日画布映射 ──
 // Rail 先于行动存在。主轴不把凌晨睡眠完整算进去，而从日出前短缓冲开始。
@@ -25,7 +25,7 @@ export const ACTION_DOT_CENTER   = 20;  // 圆点中心 Y（相对行容器顶�
 export const RAIL_DOT_SIZE       = 8;   // 行动节点圆点直径
 export const RAIL_DOT_RADIUS     = RAIL_DOT_SIZE / 2;            // = 4
 export const RAIL_DOT_TOP        = ACTION_DOT_CENTER - RAIL_DOT_RADIUS;  // = 16 (圆点 top)
-export const RAIL_DOT_CENTER_X   = RAIL_W - RAIL_DOT_RADIUS;    // = 40 (圆点中心 x)
+export const RAIL_DOT_CENTER_X   = RAIL_W - RAIL_DOT_RADIUS;    // = 32 (圆点中心 x)
 export const CARD_PADDING_TOP    = ACTION_DOT_CENTER - 11;       // = 9  (11 = title lineHeight 22 / 2)
 export const CARD_PADDING_BOTTOM = 12;
 export const TIME_TEXT_TOP       = ACTION_DOT_CENTER - RAIL_DOT_RADIUS;  // = 16 (时间文字顶部对齐圆点)
@@ -33,8 +33,8 @@ export const TIME_TEXT_TOP       = ACTION_DOT_CENTER - RAIL_DOT_RADIUS;  // = 16
 // ── NowPointer 对齐 Token（唯一数学来源，禁止魔数）──
 export const NOW_DOT_SIZE    = 14;  // NowPointer 光晕圆（nowDotGlowOuter）直径
 export const NOW_DOT_RADIUS  = NOW_DOT_SIZE / 2;                 // = 7
-export const NOW_DOT_LEFT    = RAIL_DOT_CENTER_X - NOW_DOT_RADIUS;  // = 33 (圆点左边缘 x)
-export const NOW_LINE_START  = RAIL_DOT_CENTER_X + NOW_DOT_RADIUS;  // = 47 (金线起点 x = 圆点右边缘)
+export const NOW_DOT_LEFT    = RAIL_DOT_CENTER_X - NOW_DOT_RADIUS;  // = 25 (圆点左边缘 x)
+export const NOW_LINE_START  = RAIL_DOT_CENTER_X + NOW_DOT_RADIUS;  // = 39 (金线起点 x = 圆点右边缘)
 export const NOW_CONTAINER_H = 36;  // 指针容器高度
 export const NOW_MARGIN_TOP  = -(NOW_CONTAINER_H / 2);           // = -18 (垂直居中基准)
 export const NOW_DOT_TOP     = (NOW_CONTAINER_H - NOW_DOT_SIZE) / 2;  // = 11 (圆点在容器内垂直居中)

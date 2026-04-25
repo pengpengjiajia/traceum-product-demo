@@ -12,7 +12,7 @@ import {
  *
  * ★ 布局架构：三元素串联，不割裂
  *
- *   x=0~40     x=40                x=40+capsule             →right
+ *   x=0~RAIL   Rail center         Rail+capsule             →right
  *   [Rail区]   [刻痕]—[02:34胶囊]—[~~~针线淡出~~~]
  *
  *   - 刻痕：竖向痕迹，x=RAIL_DOT_CENTER_X，标记"针插入Rail"
@@ -35,10 +35,10 @@ const GOLD_TRANSPARENT = "rgba(240, 184, 64, 0.0)";
 // ── 刻痕（Rail 交汇，x 中心=RAIL_DOT_CENTER_X）──
 const NOTCH_W = 1.5;
 const NOTCH_H = 10;
-const NOTCH_LEFT = RAIL_DOT_CENTER_X - NOTCH_W / 2; // = 39.25
+const NOTCH_LEFT = RAIL_DOT_CENTER_X - NOTCH_W / 2;
 
 // ── 内容行（胶囊+针线）起点 = Rail 右侧 ──
-const CONTENT_START = RAIL_DOT_CENTER_X + 6; // = 46，刻痕右侧 6px
+const CONTENT_START = RAIL_DOT_CENTER_X + 6; // 刻痕右侧 6px
 
 const NowPointerOverlay = React.memo(
   ({

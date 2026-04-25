@@ -18,6 +18,54 @@ description: 涉及当下行动模块（时间轴 / 行动 / 意识指针 / 当�
 | 3 | **时间指针（NowPointerOverlay）** | 意识指针，胶囊状态机，拖拽手势 |
 | 4 | **当下记录（DayRecordCard）** | 日记 + 想法双 Tab，点击 notebook 或「记录」触发 |
 
+## 最小稳定模型
+
+> 后续实现必须先守住这个模型，再谈视觉和交互细节。
+
+```
+DaseinView
+  ├─ 只负责日期 / 数据 / 顶层 overlay / nowStr
+  ├─ TimeRiver 只负责日期探索与趋势图
+  └─ TidalFlowSection 只负责在「时间轴」和「当下记录」之间切换
+
+TidalFlowSection
+  ├─ usePointerSystem → effectiveMins / pointerY / drag 手势
+  ├─ capsuleState    → 胶囊文案与点击行为
+  ├─ headerState     → 当下 / 朝向 / 日期探索标题
+  └─ TidalTimelinePane → 纯渲染 Rail + 行动 + 指针
+```
+
+### 单一真相源
+
+| 真相源 | 唯一拥有者 | 禁止 |
+|--------|------------|------|
+| 当前有效时间 `effectiveMins` | `usePointerSystem` | 在 `TidalFlowSection` / `NowPointerOverlay` 重新拼 `nowStr/explore/drag/fallback` |
+| Rail 坐标 | `timeMapping.js` | 根据行动卡 layout 反推坐标 |
+| 行动文字避让 | `packProjectedActionRows` | 读取 pointer / explore / effective time |
+| 胶囊语义 | `capsuleState` | 在 `NowPointerOverlay` 内写业务判断 |
+| 当下记录保存 | `DayRecordCard` 及其 hooks | 在时间轴组件里写保存逻辑 |
+
+## 改动分区门禁
+
+> 每次修改前必须先选择一个分区。除非用户明确要求重构，否则一次只改一个分区；跨分区修改必须在收尾说明原因和影响面。
+
+| 分区 | 可以改 | 默认不能改 | 必跑门禁 |
+|------|--------|------------|----------|
+| Rail 坐标 / 高度 / 左右位置 | `BreathingTimeline.constants.js`, `timeMapping.js`, `TidalTimelinePane.parts.js` 的纯布局函数 | `DayRecordCard`, `TimeRiver`, 数据保存, 胶囊业务 | `npm run audit:tidal-pointer-layout` |
+| 指针拖拽 / 当前时间 | `usePointerSystem.js`, `NowPointerOverlay.js` | 行动排版、未定时行动、日记/想法保存 | `npm run audit:tidal-pointer-layout` |
+| 行动投影 / 文字避让 | `ProjectedTimelineAction.js`, `packProjectedActionRows` | 指针时间、TimeRiver 探索、DayRecord | `npm run audit:tidal-pointer-layout` |
+| 当下记录 | `DayRecordCard.js`, `day-record/*` | Rail 坐标、行动排版、TimeRiver | `npm run audit:day-record-submit && npm run audit:day-record-empty-close` |
+| TimeRiver 探索 | `TimeRiver.js`, `useTimeRiverData.js`, `useTimeRiverExplore.js` | Rail 高度、行动排版、DayRecord 保存 | `npm run audit:tidal-pointer-layout` |
+| 朝向分组 | `TidalDaseinGroupsView.js` 与分组 model | Rail 坐标、指针、记录器 | `npm run audit:tidal-pointer-layout` |
+
+### 禁止的补丁方式
+
+- 禁止为了修一个显示问题，在 `TidalFlowSection` 同时改指针、记录器、TimeRiver、朝向分组。
+- 禁止把“空态”“未定时行动”“今天无行动”写成三套时间轴。
+- 禁止在渲染组件里新增业务真相源；渲染组件只能消费 model。
+- 禁止用局部魔数移动 Rail、指针或行动文字；必须改 token 或纯布局函数。
+- 禁止在 Skill 里继续堆历史修补说明；新规则必须归入上面的分区门禁。
+
 ## 核心对齐架构
 
 ### ACTION_DOT_CENTER = 20（唯一锚点）
@@ -30,7 +78,7 @@ description: 涉及当下行动模块（时间轴 / 行动 / 意识指针 / 当�
 
 **修改对齐 → 只改 ACTION_DOT_CENTER，其余自动派生。**
 
-### X 轴：行动圆点 x=40，指针圆点 x=40，金线起点 x=47
+### X 轴：行动圆点 x=32，指针圆点 x=32，金线起点 x=39
 
 ### 坐标映射
 

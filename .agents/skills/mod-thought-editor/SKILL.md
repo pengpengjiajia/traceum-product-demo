@@ -107,7 +107,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 - [ ] 🔴 新建想法时 `parentId` 是 `THOUGHT_UNCATEGORIZED_ID` 而非 null？
 - [ ] 🔴 `getAllNodes(null)` WHERE 包含三路径（IS NULL / '' / cat_thought_uncategorized）？
 - [ ] 🔴 BioDetail 标签修改是否同步保存 `tag_label`，并避免恢复「设置灵魂色」？
-- [ ] 🔴 涉及块级编辑时 `npm run audit:live-preview-edit` 仍然通过？
+- [ ] 🔴 涉及 BioDetail Markdown 输入底座时 `npm run audit:live-preview-edit` 仍然通过？
 - [ ] 🔴 涉及 BioDetail 标签入口时 `npm run audit:thought-tags` 仍然通过？
 - [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
 - [ ] 🟡 翻书动画用了 `measureInWindow`？

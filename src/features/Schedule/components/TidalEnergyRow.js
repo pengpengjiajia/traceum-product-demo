@@ -199,7 +199,7 @@ const TidalEnergyRow = React.memo(({
                 ]}
                 {...panHandlers}
             >
-                    {/* ── Rail 列：时间 + 轴线合并（RAIL_W=44px）── */}
+                    {/* ── Rail 列：时间 + 轴线合并 ── */}
                     <View style={{
                         width: RAIL_W,
                         alignSelf: 'stretch',
