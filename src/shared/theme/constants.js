@@ -56,6 +56,7 @@ export const loadSoulOverrides = async () => {
  */
 export const getSoulAttribute = (typeStr) => {
   if (!typeStr) return SOUL_COLORS.health;
+  if (typeof typeStr !== 'string') return _LEGACY_FALLBACK;
 
   // 自定义格式: "custom|#HEX|Label"
   if (typeStr.startsWith("custom|")) {
@@ -121,7 +122,10 @@ export const getColorLabelParts = (typeStr) => {
 
 export const normalizeThoughtTagColor = (colorValue) => {
   const parts = getColorLabelParts(colorValue);
-  return parts.color || colorValue || null;
+  if (parts.color) {
+    return parts.color;
+  }
+  return colorValue ? getSoulAttribute(colorValue).color : null;
 };
 
 export const normalizeThoughtTagLabel = (tagLabel, colorValue) => {

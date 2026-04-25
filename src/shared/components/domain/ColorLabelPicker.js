@@ -180,7 +180,9 @@ const ColorLabelPicker = ({
 
   const handleSelectCustom = async (ulKey) => {
     try {
-      const labelRow = userLabels.find((ul) => `custom|${ul.color}|${ul.label}` === ulKey);
+      const labelRow = userLabels.find(
+        (ul) => `custom|${ul.color}|${ul.label}` === ulKey,
+      );
       if (!isCreateMode && planId) {
         await updatePlanColorType(planId, ulKey);
       }
@@ -253,15 +255,17 @@ const ColorLabelPicker = ({
           contentContainerStyle={{ paddingBottom: 8 }}
         >
           <View style={styles.chipWrap}>
-            {!isThoughtTagMode && Object.entries(SOUL_COLORS).map(([key, val]) => (
-              <SpotlightChip
-                key={key}
-                label={val.label}
-                isSelected={currentColorType === key}
-                isDark={ac.isDark}
-                onPress={() => handleSelectPreset(key)}
-              />
-            ))}
+            {!isThoughtTagMode
+              ? Object.entries(SOUL_COLORS).map(([key, val]) => (
+                  <SpotlightChip
+                    key={key}
+                    label={val.label}
+                    isSelected={currentColorType === key}
+                    isDark={ac.isDark}
+                    onPress={() => handleSelectPreset(key)}
+                  />
+                ))
+              : null}
             {userLabels.map((ul) => {
               const ulKey = `custom|${ul.color}|${ul.label}`;
               const isSelected = isThoughtTagMode

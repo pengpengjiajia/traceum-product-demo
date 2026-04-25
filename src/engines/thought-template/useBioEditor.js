@@ -317,12 +317,15 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 if (newBioItem.id) {
                     await updateThought(
                         newBioItem.id, newBioItem.title, newBioItem.content,
-                        newBioItem.date, newBioItem.images, undefined, newBioItem.color || null, newBioItem.tag_label || null,
+                        newBioItem.date, newBioItem.images, undefined,
+                        newBioItem.color || null, newBioItem.tag_label || null,
                     );
                 } else {
                     const thoughtId = await insertThought(
                         newBioItem.title || '无题', newBioItem.content,
-                        newBioItem.date, newBioItem.images, undefined, undefined, parentIdRef.current, newBioItem.color || null, newBioItem.tag_label || null,
+                        newBioItem.date, newBioItem.images, undefined, undefined,
+                        parentIdRef.current, newBioItem.color || null,
+                        newBioItem.tag_label || null,
                     );
                     newBioItem.id = thoughtId;
                     liveIdRef.current = thoughtId;

@@ -169,6 +169,7 @@ const editor = useBioEditor({
 - **种植** — `plantAs(type)` 将想法种植为行动/项目/目标
 - **迭代** — 将当前版本归档到 `thought_logs`，编辑区清空
 - **MiniGraph** — `handleOpenMiniGraph()` → `getNodeWithConnections` → 子图谱
+- **想法标签** — `thoughtTagLabel` 与 `thoughtColor` 分离：`tag_label` 是标签名，`color` 只是标签颜色；保存 payload 必须同时带 `tag_label/tagLabel`
 
 ## 铁律
 
@@ -176,6 +177,7 @@ const editor = useBioEditor({
 |------|------|------|------|
 | 🔴 P0 | **引擎层依赖** | 只 import `@shared/`，不 import `@features/` | ← 引擎是基础设施 |
 | 🔴 P0 | **Ref-Sync** | `saveNowRef`/`contentRef` 确保 cleanup/timer 中使用最新值 | ← 旧闭包丢数据 |
+| 🔴 P0 | **想法标签 Ref-Sync** | `useBioEditor` 的自动保存必须从 `thoughtTagLabelRef` 读取 `tag_label`；禁止只保存 `color`，否则会把“标签”退化回“灵魂色” | ← 2026-04-25 |
 | 🔴 P0 | **滚动压制锁 (Scroll-Press Guard)** | `Bounceable` 在水平 `ScrollView` 内时，**必须**用 `isScrollingRef` 阻断 `onPress` | ← 滑动触发编辑 |
 | 🟡 P1 | **IME 保护** | 列表续号仅在 `diff === '\n'` 且后缀完全匹配时触发 | ← 中文输入误触发 |
 | 🟡 P1 | **mentionState 不可破** | 父组件通过 `onMentionStateChange` 获知状态，不能自行修改 | ← 状态被外部覆盖 |

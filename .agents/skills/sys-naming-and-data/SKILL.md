@@ -14,6 +14,7 @@ depends: []
 | 产品概念 | 代码变量 | 数据库字段/表 | 组件 |
 |---------|---------|-------------|------|
 | 灵魂色 | `soulColor`, `getSoulAttribute()` | `plans.color_type` | `ColorLabelPicker` |
+| 想法标签 | `thoughtTagLabel`, `getThoughtTagAttribute()` | `thoughts.tag_label` + `thoughts.color` | `BioDetail` + `ColorLabelPicker(mode='thoughtTag')` |
 | 打卡 | `onCancelCheckIn()`, `isCheckedToday` | `habit_logs` | `TidalEnergyRow` |
 | 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji |
 | 种植 | `plantThought()` | `links` (thought→plan) | BioDetail |
@@ -68,7 +69,7 @@ depends: []
 
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------|
-| `thoughts` | 想法/堆/白板/此刻 | 18 | type, parent_id, board_x/y, board_group_id, deleted_at |
+| `thoughts` | 想法/堆/白板/此刻 | 19 | tag_label, color, type, parent_id, board_x/y, board_group_id, deleted_at |
 | `thought_logs` | 想法迭代归档 | 7 | thought_id, title |
 | `moment_meta` | 此刻薄扩展 | 5 | thought_id→thoughts, action_id, mood |
 
@@ -150,6 +151,17 @@ depends: []
            → Yes → 新建表 + 外键 + backup + deletePlan 级联
            → No  → JSON 字段（plans.content 或 items.properties）
 ```
+
+## 想法标签 vs 灵魂色
+
+| 项 | 规则 |
+|----|------|
+| `plans.color_type` | 规划/行动的灵魂色语义，可继续使用 `SOUL_COLORS` / `getSoulAttribute()` |
+| `thoughts.tag_label` | 想法标签名，是真正的语义身份 |
+| `thoughts.color` | 想法标签的颜色属性；允许多个不同 `tag_label` 使用同一个颜色 |
+| `color_labels` | 用户维护的标签色板注册表，可复用同色不同名的标签 |
+
+> BioDetail 不再有「设置灵魂色」入口。涉及想法详情标签时，变量名必须使用 `thoughtTagLabel` / `tag_label`，禁止只用 `thoughtColor` 表达标签身份。
 
 ## 🔴 表间级联依赖（删除时必须清理）
 

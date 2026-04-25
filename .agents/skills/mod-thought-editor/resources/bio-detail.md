@@ -11,7 +11,7 @@
   <Animated.View row>                                          ← Header overlay
     [←]                                             [⋯]
     顶部禁止常驻日期 pill
-    ⋯ → ActionSheet: 修改日期 / 种植 / 迭代 / 图谱 / 删除
+    ⋯ → ActionSheet: 修改日期 / 生成迭代 / 种植 / 添加标签 / 图谱 / 删除
     上滑阅读 → 顶部按钮渐出；下滑/回到顶部 → 顶部按钮快速渐入
   </Animated.View>
 
@@ -78,7 +78,8 @@
 | 工具栏 🖼️ 图片 | ImagePicker 选图 → 保存到 FileSystem → 插入路径 |
 | 输入 @ | 触发 `onMentionStateChange` → 进入提及模式（建议面板 + 工具栏） |
 | 左上返回 | `GlassAddButton size=40` 圆形毛玻璃返回按钮，半屏/全屏同一套布局 |
-| ⋯ 菜单 | `GlassAddButton size=40`，ActionSheet: 修改日期 / 种植 / 迭代 / 图谱 / 删除 |
+| ⋯ 菜单 | `GlassAddButton size=40`，ActionSheet: 修改日期 / 生成迭代 / 种植 / 添加标签 / 图谱 / 删除 |
+| 添加标签 | 打开 `ColorLabelPicker mode="thoughtTag"`；写入 `thoughts.tag_label`（语义标签名）+ `thoughts.color`（标签颜色） |
 | 顶部按钮线条 | `iconSize=22`，用于提高返回箭头与更多按钮的光学重量；实体小记复用 BioDetail，因此同样生效 |
 | 上滑阅读 | 顶部按钮 `opacity/translateY` 渐出，隐藏后 `pointerEvents="none"`，避免遮挡标题点击 |
 | 下滑/回到顶部 | 顶部按钮快速渐入，优先恢复返回与更多入口可用性 |
@@ -89,7 +90,8 @@
 |------|------|------|
 | 🔴 P0 | **@mention 同步** | 每次保存内容后必须调用 `syncMentionLinks(id, type, content)` |
 | 🔴 P0 | **滑动 vs 点击隔离** | ScrollView 必须使用 `keyboardDismissMode="on-drag"`，严禁 `"none"`。滑动时只滑动、绝不呼出键盘 |
-| 🔴 P0 | **Ref-Sync 保存** | `saveNow` 必须从 ref 读取所有字段（title/content/images/date/color），禁止直接读 state 闭包 |
+| 🔴 P0 | **Ref-Sync 保存** | `saveNow` 必须从 ref 读取所有字段（title/content/images/date/color/tag_label），禁止直接读 state 闭包 |
+| 🔴 P0 | **想法标签不是灵魂色** | BioDetail 只能暴露「添加/设置标签」，禁止恢复「设置灵魂色」。`tag_label` 是标签语义，`color` 只是该标签的视觉属性；同一颜色允许被多个标签复用 |
 | 🔴 P0 | **@建议面板禁空文案** | 禁止在 @建议面板内显示「没有找到匹配内容」文字 |
 | 🟡 P1 | **想法即 node** | `thoughts` / `nodes` 运行时类型以 `thought | pile | board` 为准；`book/booklet` 仅允许留在迁移兼容语义里 |
 
@@ -106,6 +108,7 @@
 | 迭代卡片正文 | `15 / 24` |
 | 顶部 Header | 只保留左返回 + 右更多，禁止单独常驻日期 pill 或底部操作条回流 |
 | 更多入口 | BioDetail 的日期/种植/迭代/图谱/删除统一收口到右上角 `⋯`，禁止重复挂一排底部工具条 |
+| 想法标签 | `thoughts.tag_label` 存标签名；`thoughts.color` 存颜色值。标签与颜色不是一一对应，不能把标签身份编码成“灵魂色” |
 | 顶部按钮尺寸 | 左返回 / 右更多统一 `GlassAddButton size=40`，图标固定 `22`，比普通圆形玻璃控件略粗一点 |
 | 顶部按钮显隐 | 向上滚动阅读时渐出；向下滚动或 `contentOffset.y <= 12` 时快速渐入 |
 

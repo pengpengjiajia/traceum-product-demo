@@ -10,7 +10,10 @@ import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import GraphView from "@shared/components/charts/GraphView";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
-import { normalizeThoughtTagColor, normalizeThoughtTagLabel } from "@shared/theme/constants";
+import {
+  normalizeThoughtTagColor,
+  normalizeThoughtTagLabel,
+} from "@shared/theme/constants";
 
 import styles, { COLORS } from "../../screens/BioDetailScreen.styles";
 

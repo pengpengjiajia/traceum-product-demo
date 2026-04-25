@@ -176,7 +176,16 @@ const getFirstLeafDiaryCategory = async () => {
 
 export const saveDiaryToThoughtsPile = async (diaryItem) => {
   try {
-    const { id, title, content, date, images = [], color, tag_label: rawTagLabel, tagLabel: camelTagLabel } = diaryItem;
+    const {
+      id,
+      title,
+      content,
+      date,
+      images = [],
+      color,
+      tag_label: rawTagLabel,
+      tagLabel: camelTagLabel,
+    } = diaryItem;
     const tagLabel = rawTagLabel ?? camelTagLabel ?? null;
     const hasContent = hasMeaningfulMarkdownContent(content);
 
