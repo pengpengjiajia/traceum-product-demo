@@ -16,6 +16,7 @@
  */
 
 import { getSoulAttribute } from '@shared/theme/constants';
+import { formatLocalDate } from '@shared/utils/date';
 
 /**
  * 计算连续打卡天数
@@ -27,10 +28,10 @@ export const calculateStreak = (planId, habitLogs) => {
     if (dates.length === 0) return 0;
 
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = formatLocalDate(today);
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    const yesterdayStr = formatLocalDate(yesterday);
 
     if (dates[0] !== todayStr && dates[0] !== yesterdayStr) return 0;
 

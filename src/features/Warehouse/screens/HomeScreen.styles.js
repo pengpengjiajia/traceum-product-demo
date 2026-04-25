@@ -2,14 +2,14 @@
  * HomeScreen.styles.js — 仓库页面样式表
  */
 
-import { StyleSheet } from 'react-native';
+import { StyleSheet } from "react-native";
 
 // 仓库页面颜色常量
 const COLORS = {
-  background: '#F7F5F2',
-  primaryText: '#1C1C1E',
-  secondaryText: '#8E8E93',
-  accent: '#8E8E93',
+  background: "#F7F5F2",
+  primaryText: "#1C1C1E",
+  secondaryText: "#8E8E93",
+  accent: "#8E8E93",
 };
 
 const styles = StyleSheet.create({
@@ -20,20 +20,20 @@ const styles = StyleSheet.create({
   // ── Modal 通用 ──
   modalContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
   modalContent: {
-    width: '85%',
-    backgroundColor: '#FFF',
+    width: "85%",
+    backgroundColor: "#FFF",
     borderRadius: 20,
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "600",
     marginBottom: 5,
     color: COLORS.primaryText,
   },
@@ -43,10 +43,10 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   modalActions: {
-    flexDirection: 'row',
+    flexDirection: "row",
     marginTop: 20,
-    width: '100%',
-    justifyContent: 'space-around',
+    width: "100%",
+    justifyContent: "space-around",
   },
   modalBtnCancel: {
     paddingVertical: 10,
@@ -60,26 +60,26 @@ const styles = StyleSheet.create({
   },
   modalBtnTextInternal: {
     fontSize: 17,
-    fontWeight: '600',
+    fontWeight: "600",
     color: COLORS.secondaryText,
   },
   // ── Stack 创建 Modal 项 ──
   itemSelectRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F5F9',
-    width: '100%',
+    borderBottomColor: "#F4F5F9",
+    width: "100%",
   },
   itemSelected: {
-    backgroundColor: '#F0F4F5',
+    backgroundColor: "#F0F4F5",
   },
   selectThumb: {
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: '#E5E5EA',
+    backgroundColor: "#E5E5EA",
     marginRight: 10,
   },
   selectTitle: {
@@ -93,12 +93,12 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   customMenuContainer: {
-    position: 'absolute',
-    backgroundColor: '#FFF',
+    position: "absolute",
+    backgroundColor: "#FFF",
     borderRadius: 20,
     paddingVertical: 8,
     width: 160,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.15,
     shadowRadius: 16,
@@ -108,36 +108,36 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F5F9',
+    borderBottomColor: "#F4F5F9",
   },
   menuOptionText: {
     fontSize: 17,
     color: COLORS.primaryText,
   },
   menuOptionDestructive: {
-    color: '#E53935',
+    color: "#E53935",
   },
   // ── 移动 Modal 分类列表 ──
   modalCategoryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F5F9',
+    borderBottomColor: "#F4F5F9",
   },
   modalCategoryTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: "600",
     color: COLORS.primaryText,
   },
   modalSubCategoryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 12,
     paddingLeft: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4F5F9',
+    borderBottomColor: "#F4F5F9",
   },
   modalSubCategoryTitle: {
     fontSize: 17,
@@ -154,12 +154,12 @@ const styles = StyleSheet.create({
   },
   // ── 心愿单抽屉 ──
   drawerPanel: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     bottom: 0,
-    backgroundColor: '#FFF',
-    shadowColor: '#000',
+    backgroundColor: "#FFF",
+    shadowColor: "#000",
     shadowOffset: { width: 2, height: 0 },
     shadowOpacity: 0.25,
     shadowRadius: 10,

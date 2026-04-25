@@ -8,15 +8,14 @@
  *   isEditing     boolean
  *   onToggleEdit  () => void
  */
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@shared/context/ThemeContext';
-import Bounceable from '@shared/components/ui/Bounceable';
+import React from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { useTheme } from "@shared/context/ThemeContext";
+import { HOME_TEXT } from "@shared/theme";
+import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 export default function WarehouseHeader({
-  title = '仓库',
-  page,
+  title = "仓库",
   onSearch,
   isEditing,
   onToggleEdit,
@@ -27,36 +26,25 @@ export default function WarehouseHeader({
   return (
     <View style={s.row}>
       {/* 左侧标题 */}
-      <Text style={[s.title, { color: '#1C1C1E' }]}>{title}</Text>
+      <Text style={s.title}>{title}</Text>
 
       {/* 右侧操作区 */}
       <View style={s.actions}>
-        {/* 编辑/完成按钮 */}
-        <Bounceable
+        <ToolbarIconButton
           onPress={onToggleEdit}
-          scaleTo={0.85}
+          icon={isEditing ? "checkmark" : "create-outline"}
+          color={isEditing ? "#1C1C1E" : COLORS.primaryText}
+          style={s.actionBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={[
-            s.editBtn,
-            isEditing && { backgroundColor: 'rgba(108, 92, 231, 0.12)' },
-          ]}
-        >
-          <Ionicons
-            name={isEditing ? 'checkmark' : 'create-outline'}
-            size={22}
-            color={isEditing ? '#1C1C1E' : COLORS.primaryText}
-          />
-        </Bounceable>
+        />
 
-        {/* 搜索按钮 */}
-        <Bounceable
+        <ToolbarIconButton
           onPress={onSearch}
-          scaleTo={0.85}
+          icon="search-outline"
+          color={COLORS.primaryText}
+          style={s.actionBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={s.searchBtn}
-        >
-          <Ionicons name="search-outline" size={22} color={COLORS.primaryText} />
-        </Bounceable>
+        />
       </View>
     </View>
   );
@@ -64,35 +52,27 @@ export default function WarehouseHeader({
 
 const s = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 4,
   },
   title: {
-    fontSize: 25,
-    fontWeight: '600',
-    letterSpacing: 0,
+    fontSize: HOME_TEXT.pageTitle.fontSize,
+    lineHeight: HOME_TEXT.pageTitle.lineHeight,
+    fontWeight: HOME_TEXT.pageTitle.fontWeight,
+    color: HOME_TEXT.pageTitle.color,
+    letterSpacing: HOME_TEXT.pageTitle.letterSpacing,
   },
   actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
-  editBtn: {
+  actionBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

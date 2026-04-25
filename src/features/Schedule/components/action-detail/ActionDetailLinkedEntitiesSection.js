@@ -1,0 +1,150 @@
+import React from "react";
+import { View, Text } from "react-native";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
+
+import Bounceable from "@shared/components/ui/Bounceable";
+import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
+import InlineIconButton from "@shared/components/ui/InlineIconButton";
+import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
+import { updateHabitItemUnit } from "@shared/database";
+import { prompt } from "@shared/services/platformDialogs";
+
+const QUICK_UNITS = ["次", "km", "h", "min", "页", "千米"];
+
+export default function ActionDetailLinkedEntitiesSection({
+  ac,
+  styles,
+  linkedEntityList,
+  isCreateMode,
+  setPickerMode,
+  setShowContextPicker,
+  showUnitPicker,
+  setShowUnitPicker,
+  habit,
+  onUpdate,
+}) {
+  return (
+    <View style={styles.linkedSectionContainer}>
+      <SectionHeaderRow
+        icon="cube"
+        iconSize={18}
+        iconColor={ac.text3}
+        iconStyle={styles.badgeIcon}
+        title={<Text style={styles.cardHeaderTitle}>关联实体</Text>}
+        style={styles.linkedSectionHeader}
+        right={
+          <InlineIconButton
+            onPress={() => {
+              setPickerMode("item");
+              setShowContextPicker(true);
+            }}
+            icon="add-circle"
+            size={24}
+            iconSize={24}
+            color={ac.text3}
+          />
+        }
+      />
+
+      <View>
+        {linkedEntityList.length === 0 ? (
+          <EmptyStateBlock
+            title="暂无关联实体"
+            style={{ paddingVertical: 24, paddingHorizontal: 0 }}
+            titleStyle={[
+              styles.emptyLogText,
+              { marginTop: 0, marginBottom: 0, fontWeight: "400" },
+            ]}
+          />
+        ) : (
+          linkedEntityList.map((item, index) => (
+            <View key={item.id + index}>
+              <View style={styles.linkedItemRow}>
+                <View style={styles.linkedItemIcon}>
+                  {item.image ? (
+                    <Image
+                      source={item.image}
+                      style={{ width: "100%", height: "100%" }}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <Ionicons name="image-outline" size={20} color={ac.text3} />
+                  )}
+                </View>
+                <View style={styles.linkedItemBody}>
+                  <Text style={styles.linkedItemTitle}>{item.title}</Text>
+                  <Bounceable
+                    onPress={() => {
+                      if (isCreateMode) return;
+                      setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
+                    }}
+                  >
+                    <Text style={styles.linkedItemSubtitle}>
+                      📏 单位: {item.link_unit || "次"}
+                    </Text>
+                  </Bounceable>
+                </View>
+                <Bounceable onPress={() => {}}>
+                  <Ionicons name="chevron-forward" size={16} color={ac.text3} />
+                </Bounceable>
+              </View>
+
+              {showUnitPicker === item.id && !isCreateMode && (
+                <View style={styles.unitPickerRow}>
+                  {QUICK_UNITS.map((unit) => (
+                    <Bounceable
+                      key={unit}
+                      style={[styles.unitBtn, item.link_unit === unit && styles.unitBtnActive]}
+                      onPress={() => {
+                        updateHabitItemUnit(habit.id, item.id, unit).then(() => {
+                          onUpdate && onUpdate();
+                          setShowUnitPicker(null);
+                        });
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.unitBtnText,
+                          item.link_unit === unit && styles.unitBtnTextActive,
+                        ]}
+                      >
+                        {unit}
+                      </Text>
+                    </Bounceable>
+                  ))}
+                  <Bounceable
+                    style={styles.unitBtnCustom}
+                    onPress={() => {
+                      prompt(
+                        "自定义单位",
+                        "请输入单位名称",
+                        [
+                          { text: "取消", style: "cancel" },
+                          {
+                            text: "确定",
+                            onPress: async (text) => {
+                              if (text && text.trim()) {
+                                await updateHabitItemUnit(habit.id, item.id, text.trim());
+                                onUpdate && onUpdate();
+                                setShowUnitPicker(null);
+                              }
+                            },
+                          },
+                        ],
+                        "plain-text",
+                        "",
+                      );
+                    }}
+                  >
+                    <Text style={styles.unitBtnCustomText}>+ 自定义</Text>
+                  </Bounceable>
+                </View>
+              )}
+            </View>
+          ))
+        )}
+      </View>
+    </View>
+  );
+}

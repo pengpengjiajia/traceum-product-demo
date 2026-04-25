@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { Alert } from "react-native";
 import { StackActions } from '@react-navigation/native';
 import { addItemLog, getItemLogs, iterateItem } from "@shared/database";
+import { getTodayDate } from "@shared/utils/date";
 
 /**
  * useItemLifecycle
@@ -21,7 +22,6 @@ export function useItemLifecycle({
     setBasicProperties,
     saveData,
     navigation,
-    route,
     onDelete,
     setAutoLogs,
 }) {
@@ -41,7 +41,7 @@ export function useItemLifecycle({
 
         setStatus(newStatus);
 
-        const today = new Date().toISOString().split("T")[0];
+            const today = getTodayDate();
 
         // 点击「冷落期」时，注入「开始落灰」日期数据项
         if (newStatus === "冷落期") {
@@ -64,7 +64,7 @@ export function useItemLifecycle({
 
     // 确认告别（仅告别，不迭代）
     const handleConfirmFarewell = useCallback(async () => {
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayDate();
         
         // 🔴 关键：同步写入 statusRef + basicPropertiesRef
         // React 的 setState 是异步 batch，saveData() 通过 ref 读取数据
@@ -118,7 +118,7 @@ export function useItemLifecycle({
         if (savedId) {
             try {
                 navigation.dispatch(StackActions.pop(1));
-            } catch (e) {
+            } catch (_error) {
                 if (navigation.canGoBack()) navigation.goBack();
             }
             // 确保跳转前预留动画清理时间
@@ -128,7 +128,7 @@ export function useItemLifecycle({
         }
     }, [
         item, farewellReflection, farewellImages, saveData, navigation,
-        setStatus, basicPropertiesRef, setBasicProperties, setAutoLogs,
+        setStatus, statusRef, basicPropertiesRef, setBasicProperties, setAutoLogs,
     ]);
 
     // 告别并迭代：告别旧实体 + 创建继任实体 + 跳转
@@ -138,7 +138,7 @@ export function useItemLifecycle({
         if (statusRef) statusRef.current = "告别";
 
         // 注入告别日期 — 同时写入 ref 和 state
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayDate();
         const alreadyHas = basicPropertiesRef.current.some(
             (p) => p.label === "告别日期",
         );
@@ -187,7 +187,7 @@ export function useItemLifecycle({
             // 迭代完成后跳转到旧物博物馆，陪伴被淘汰的前任实体
             try {
                 navigation.dispatch(StackActions.pop(1));
-            } catch (e) {
+            } catch (_error) {
                 if (navigation.canGoBack()) navigation.goBack();
             }
             setTimeout(() => {
@@ -198,7 +198,7 @@ export function useItemLifecycle({
         }
     }, [
         item, farewellReflection, farewellImages,
-        saveData, setStatus, navigation, route,
+        saveData, setStatus, statusRef, basicPropertiesRef, setBasicProperties, navigation,
     ]);
 
     // 删除实体

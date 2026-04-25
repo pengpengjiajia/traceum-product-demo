@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import {
@@ -120,7 +120,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                 }
             },
         });
-    }, [item, navigation, setBiography]);
+    }, [item, navigation, setBiography, loadNotes]);
 
     // 跳转到编辑小记
     const goToEditBio = useCallback((bioItem) => {
@@ -181,7 +181,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                 setBiography((prev) => prev.filter((b) => b.id !== bioId));
             },
         });
-    }, [item, navigation, setBiography, setAutoLogs]);
+    }, [item, navigation, setBiography, setAutoLogs, loadNotes]);
 
     return {
         mentionedDiaries,

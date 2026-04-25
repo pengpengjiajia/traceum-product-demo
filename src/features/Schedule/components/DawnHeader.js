@@ -10,6 +10,7 @@ import { View, Text } from 'react-native';
 import styles from './DaseinView.styles';
 import DailyShape from '@shared/components/charts/DailyShape';
 import { getSoulAttribute } from '@shared/theme/constants';
+import { formatLocalDate } from '@shared/utils/date';
 
 // ── 分钟格式化 ──
 const fmtMin = (m) => {
@@ -38,7 +39,7 @@ const DawnHeader = React.memo(({
         // 昨天的日期
         const yesterdayD = new Date(todayStr + 'T00:00:00');
         yesterdayD.setDate(yesterdayD.getDate() - 1);
-        const yesterdayStr = yesterdayD.toISOString().slice(0, 10);
+        const yesterdayStr = formatLocalDate(yesterdayD);
 
         // 从 streamDailyData 提取昨天/今天的数据
         const yesterdayStream = streamDailyData.filter(r => r.date === yesterdayStr);
@@ -54,7 +55,7 @@ const DawnHeader = React.memo(({
             if (todayDate.getDay() === 0) {
                 const weekStart = new Date(todayDate);
                 weekStart.setDate(weekStart.getDate() - 6);
-                const weekStartStr = weekStart.toISOString().slice(0, 10);
+                const weekStartStr = formatLocalDate(weekStart);
                 const weekStream = streamDailyData.filter(r => r.date >= weekStartStr && r.date <= todayStr);
                 const weekTotal = weekStream.reduce((s, r) => s + r.minutes, 0);
                 const weekColors = new Set(weekStream.map(r => r.colorType)).size;
@@ -118,5 +119,7 @@ const DawnHeader = React.memo(({
         </View>
     );
 });
+
+DawnHeader.displayName = 'DawnHeader';
 
 export default DawnHeader;

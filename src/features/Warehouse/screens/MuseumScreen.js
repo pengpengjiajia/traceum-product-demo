@@ -1,17 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  Dimensions,
-} from "react-native";
-import { Image } from 'expo-image';
+import { View, Text, StyleSheet, FlatList, Dimensions, Alert } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@shared/context/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
-import * as db from "@shared/database";
-import Bounceable from '@shared/components/ui/Bounceable';
+import { getFarewellMuseumItems } from "@shared/database";
+import Bounceable from "@shared/components/ui/Bounceable";
+import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 const { width } = Dimensions.get("window");
 const COLUMN_COUNT = 3;
@@ -40,18 +35,11 @@ export default function MuseumScreen({ navigation, route }) {
 
   const loadFarewellItems = async () => {
     try {
-      // 直接从数据库中提取所有“告别”状态的实体（包括 Stack 内的子实体）
-      const allFarewell = await db.db.getAllAsync("SELECT * FROM items WHERE status = '告别'");
-      const parsedFarewell = allFarewell.map(item => ({
-        ...item,
-        isStack: !!item.is_stack,
-        biography: item.biography ? JSON.parse(item.biography) : [],
-      }));
-
-      parsedFarewell.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-      setFarewellItems(parsedFarewell);
+      const allFarewell = await getFarewellMuseumItems();
+      setFarewellItems(allFarewell);
     } catch (e) {
       console.error("Failed to load museum items", e);
+      Alert.alert("加载失败", "旧物博物馆暂时无法打开，请稍后再试。");
     }
   };
 
@@ -61,11 +49,7 @@ export default function MuseumScreen({ navigation, route }) {
       onPress={() => navigation.navigate("MuseumDetail", { item })}
     >
       {item.image ? (
-        <Image
-          source={item.image}
-          style={styles.itemImage}
-          contentFit="cover"
-        />
+        <Image source={item.image} style={styles.itemImage} contentFit="cover" />
       ) : (
         <View
           style={[
@@ -77,11 +61,7 @@ export default function MuseumScreen({ navigation, route }) {
             },
           ]}
         >
-          <Ionicons
-            name="image-outline"
-            size={24}
-            color={theme.colors.secondaryText}
-          />
+          <Ionicons name="image-outline" size={24} color={theme.colors.secondaryText} />
         </View>
       )}
 
@@ -99,56 +79,45 @@ export default function MuseumScreen({ navigation, route }) {
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
-      <Ionicons
-        name="albums-outline"
-        size={64}
-        color={theme.colors.secondaryText}
-      />
+      <Ionicons name="albums-outline" size={64} color={theme.colors.secondaryText} />
       <Text style={[styles.emptyText, { color: theme.colors.secondaryText }]}>
         一切仍在身边
       </Text>
-      <Text
-        style={[styles.emptySubText, { color: theme.colors.secondaryText }]}
-      >
+      <Text style={[styles.emptySubText, { color: theme.colors.secondaryText }]}>
         完成使命的实体将永久珍藏于此
       </Text>
     </View>
   );
 
   // 沉浸式 ListHeader：header + 描述，跟随内容一起滚动
-  const renderListHeader = useCallback(() => (
-    <View>
-      {/* Inline Header — 跟随内容一起推出 */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.line }]}>
-        <Bounceable
-          onPress={() => navigation.goBack()}
-          style={styles.backBtn}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
+  const renderListHeader = useCallback(
+    () => (
+      <View>
+        {/* Inline Header — 跟随内容一起推出 */}
+        <View style={[styles.header, { borderBottomColor: theme.colors.line }]}>
+          <ToolbarIconButton
+            onPress={() => navigation.goBack()}
+            icon="chevron-back"
             color={theme.colors.primaryText}
+            iconStyle={{ marginLeft: -2 }}
           />
-        </Bounceable>
-        <Text
-          style={[styles.headerTitle, { color: theme.colors.primaryText }]}
-        >
-          旧物博物馆
-        </Text>
-        <View style={{ width: 40 }} />
-      </View>
+          <Text style={[styles.headerTitle, { color: theme.colors.primaryText }]}>
+            旧物博物馆
+          </Text>
+          <View style={{ width: 36, height: 36 }} />
+        </View>
 
-      {/* 描述 */}
-      <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
-        完成使命的实体，永久珍藏的回忆
-      </Text>
-    </View>
-  ), [theme]);
+        {/* 描述 */}
+        <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
+          完成使命的实体，永久珍藏的回忆
+        </Text>
+      </View>
+    ),
+    [navigation, theme],
+  );
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
         <FlatList
           data={farewellItems}
@@ -180,12 +149,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 0.5,
   },
-  backBtn: {
-    padding: 4,
-  },
   headerTitle: {
     fontSize: 18,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   zoneDesc: {
     textAlign: "center",

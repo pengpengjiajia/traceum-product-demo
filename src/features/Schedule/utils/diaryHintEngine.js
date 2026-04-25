@@ -28,7 +28,6 @@ export function getDiaryHint(ctx) {
         focusMinutes = 0,
         currentActionTitle = null,
         avgMood = null,
-        thoughtCount = 0,
     } = ctx;
 
     // ── 1. 深度沉浸后 + 有当前行动名 → 具名邀请 ──

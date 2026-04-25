@@ -1,0 +1,48 @@
+import { StyleSheet } from "react-native";
+import { PILL } from "@shared/theme";
+
+export const PILL_H = PILL.height;
+export const PILL_GAP = 12;
+
+export const styles = StyleSheet.create({
+  container: {
+    paddingBottom: 8,
+    paddingTop: 4,
+    overflow: "visible",
+  },
+  row: {
+    flexDirection: "row",
+    gap: PILL_GAP,
+    paddingHorizontal: 20,
+  },
+  rowWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: PILL_GAP,
+    paddingHorizontal: 20,
+  },
+  pill: {
+    height: PILL_H,
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: PILL_H / 2,
+    overflow: "hidden",
+    backgroundColor: PILL.inactiveFillLight,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: PILL.inactiveBorderLight,
+  },
+  pillEditing: {},
+  pillText: {
+    fontSize: PILL.textSize,
+    fontWeight: PILL.textWeightInactive,
+    color: "#8E8E93",
+  },
+  deleteBadge: {
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+});

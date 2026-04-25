@@ -11,21 +11,18 @@
  * - GraphTimeline 嵌入顶部（可折叠），useMemo 内存实时过滤
  */
 
-import React, { useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet,
     Animated, Dimensions,
 } from 'react-native';
-import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { BlurView } from 'expo-blur';
 import GraphView from '@shared/components/charts/GraphView';
 import GraphTimeline from '@shared/components/charts/GraphTimeline';
-import { WallpaperContext } from '@shared/context/WallpaperContext';
 import { getGraphTimeRange } from '@shared/database';
-import Bounceable from '@shared/components/ui/Bounceable';
+import GlassIconButton from '@shared/components/ui/GlassAddButton';
+import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -37,9 +34,7 @@ const GraphOverlay = ({
     onNodePress,
 }) => {
     const insets = useSafeAreaInsets();
-    const ctx = useContext(WallpaperContext);
-    const graphWallpaperUri = ctx?.graphWallpaperUri;
-    const glassIntensity = ctx?.glassIntensity ?? 75;
+    const ac = useAdaptiveColors();
 
     // ═══ 时间轴状态 ═══
     const [timeRange, setTimeRange] = useState({ minTime: 0, maxTime: 0 });
@@ -126,22 +121,7 @@ const GraphOverlay = ({
             pointerEvents={visible ? 'auto' : 'none'}
         >
             {/* 默认背景：确保下拉预览时可见 */}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F7F8FC' }]} />
-            {/* 壁纸背景层 */}
-            {graphWallpaperUri && (
-                <>
-                    <Image
-                        source={graphWallpaperUri}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                    />
-                    <BlurView
-                        intensity={glassIntensity}
-                        tint="light"
-                        style={StyleSheet.absoluteFill}
-                    />
-                </>
-            )}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: ac.pageBg }]} />
 
             {/* 图谱填满整个屏幕 — 仅 visible 时渲染，避免 WebView 拦截触摸 */}
             <View style={{ flex: 1 }}>
@@ -150,7 +130,6 @@ const GraphOverlay = ({
                         nodes={displayData.nodes}
                         links={displayData.links}
                         onNodePress={onNodePress}
-                        transparentBg={!!graphWallpaperUri}
                     />
                 )}
             </View>
@@ -172,9 +151,12 @@ const GraphOverlay = ({
             {/* 浮动关闭按钮 */}
             {visible && (
                 <View style={[s.closeBtnWrap, { top: insets.top + 36, right: 16 }]} pointerEvents="box-none">
-                    <Bounceable onPress={handleClose} style={s.closeBtn}>
-                        <Ionicons name="chevron-up" size={18} color="#6B7280" />
-                    </Bounceable>
+                    <GlassIconButton
+                        onPress={handleClose}
+                        icon="chevron-up"
+                        iconColor="#6B7280"
+                        iconSize={18}
+                    />
                 </View>
             )}
         </Animated.View>
@@ -189,15 +171,6 @@ const s = StyleSheet.create({
     closeBtnWrap: {
         position: 'absolute',
     },
-    closeBtn: {
-        width: 32,
-        height: 32,
-        borderRadius: 20,
-        backgroundColor: 'rgba(237, 237, 239, 0.85)',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });
 
 export default React.memo(GraphOverlay);
-

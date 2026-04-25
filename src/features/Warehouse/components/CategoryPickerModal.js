@@ -12,7 +12,6 @@ export default function CategoryPickerModal({ visible, categories, onSelect, onC
             visible={visible}
             animationType="slide"
             onRequestClose={onClose}
-            presentationStyle="pageSheet"
         >
             <View
                 style={{

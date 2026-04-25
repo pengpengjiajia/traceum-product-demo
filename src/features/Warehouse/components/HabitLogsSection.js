@@ -1,153 +1,263 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Bounceable from '@shared/components/ui/Bounceable';
+
+import Bounceable from "@shared/components/ui/Bounceable";
+import { useTheme } from "@shared/context/ThemeContext";
 
 /**
  * HabitLogsSection
  * 行动记录折叠卡片，按习惯分组展示关联的 habit_log 明细。
  */
 export default function HabitLogsSection({
-    habitDetails,
-    showActionLogs,
-    setShowActionLogs,
-    expandedHabit,
-    setExpandedHabit,
+  habitDetails,
+  showActionLogs,
+  setShowActionLogs,
+  expandedHabit,
+  setExpandedHabit,
 }) {
-    if (!habitDetails || habitDetails.length === 0) return null;
+  const { theme } = useTheme();
+  const colors = theme.colors;
 
-    return (
-        <View
-            style={{
-                backgroundColor: "#F8F9FA",
-                borderRadius: 20,
-                marginBottom: 14,
-                overflow: "hidden",
-                borderWidth: 1,
-                borderColor: "#EFEFEF",
-            }}
-        >
-            {/* 文件夹头部 */}
-            <Bounceable
-                onPress={() => setShowActionLogs(!showActionLogs)}
-                style={{ flexDirection: "row", alignItems: "center", padding: 14 }}
-            >
-                <View
-                    style={{
-                        width: 32, height: 32, borderRadius: 8,
-                        backgroundColor: "#E8F5E9",
-                        justifyContent: "center", alignItems: "center",
-                        marginRight: 10,
-                    }}
-                >
-                    <Ionicons name="fitness" size={18} color="#4CAF50" />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: "600", color: "#333" }}>
-                        行动记录
-                    </Text>
-                    <Text style={{ fontSize: 13, color: "#999", marginTop: 2 }}>
-                        {habitDetails.length} 个关联行动
-                        {habitDetails.reduce((acc, h) => {
-                            const s = h.totalValue > 0 ? ` · ${h.totalValue}${h.unit}` : '';
-                            return acc + (acc ? '' : '') + s;
-                        }, '')}
-                    </Text>
-                </View>
-                <Ionicons
-                    name={showActionLogs ? "chevron-up" : "chevron-down"}
-                    size={18}
-                    color="#999"
-                />
-            </Bounceable>
+  if (!habitDetails || habitDetails.length === 0) return null;
 
-            {/* 展开的行动列表 - 按习惯分组 */}
-            {showActionLogs && (
-                <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-                    {habitDetails.map((habit) => (
-                        <View key={habit.habitId} style={{ marginBottom: 8 }}>
-                            {/* 习惯汇总卡片 */}
-                            <Bounceable
-                                onPress={() =>
-                                    setExpandedHabit(expandedHabit === habit.habitId ? null : habit.habitId)
-                                }
-                                style={{
-                                    flexDirection: "row", alignItems: "center",
-                                    backgroundColor: "#FFF", borderRadius: 20, padding: 12,
-                                    borderWidth: 1,
-                                    borderColor: expandedHabit === habit.habitId ? '#4CAF5040' : 'rgba(0,0,0,0.04)',
-                                }}
-                            >
-                                <View style={{
-                                    width: 8, height: 8, borderRadius: 4,
-                                    backgroundColor: '#3C3C43', marginRight: 10,
-                                }} />
-                                <View style={{ flex: 1 }}>
-                                    <Text style={{ fontSize: 15, fontWeight: '600', color: '#333' }}>
-                                        {habit.habitTitle}
-                                    </Text>
-                                    <Text style={{ fontSize: 13, color: '#999', marginTop: 2 }}>
-                                        共 {habit.totalCount} 次
-                                        {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ''}
-                                    </Text>
-                                </View>
-                                <Ionicons
-                                    name={expandedHabit === habit.habitId ? "chevron-up" : "chevron-forward"}
-                                    size={16}
-                                    color="#CCC"
-                                />
-                            </Bounceable>
+  const panelBackground = theme.dark ? colors.card : "#F8F9FA";
+  const rowBackground = colors.card;
+  const folderTint = theme.dark ? "rgba(255,255,255,0.08)" : "#E8F5E9";
+  const folderIcon = theme.dark ? colors.primaryText : "#4CAF50";
+  const activeBorder = theme.dark ? "rgba(255,255,255,0.18)" : "rgba(76,175,80,0.25)";
+  const subtleBorder = colors.line || "rgba(0,0,0,0.04)";
+  const strongDot = theme.dark ? colors.primaryText : "#3C3C43";
+  const valueChipBg = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(60,60,67,0.08)";
+  const emptyCheckColor = theme.dark ? colors.secondaryText : "#CCC";
+  const quietText = colors.secondaryText;
 
-                            {/* 展开的每日明细 */}
-                            {expandedHabit === habit.habitId && habit.logs.length > 0 && (
-                                <View style={{
-                                    marginTop: 4, marginLeft: 18,
-                                    borderLeftWidth: 1.5, borderLeftColor: '#E5E5EA',
-                                    paddingLeft: 12,
-                                }}>
-                                    {habit.logs.slice(0, 30).map((log, idx) => (
-                                        <View
-                                            key={`${log.date}-${idx}`}
-                                            style={{
-                                                flexDirection: 'row', alignItems: 'center',
-                                                paddingVertical: 6,
-                                                borderBottomWidth: idx < habit.logs.length - 1 ? 0.5 : 0,
-                                                borderBottomColor: '#F4F5F9',
-                                            }}
-                                        >
-                                            <View style={{
-                                                width: 6, height: 6, borderRadius: 3,
-                                                backgroundColor: '#3C3C43',
-                                                marginLeft: -15.5, marginRight: 10,
-                                            }} />
-                                            <Text style={{ fontSize: 13, color: '#999', width: 80 }}>
-                                                {log.date}
-                                            </Text>
-                                            {log.value ? (
-                                                <View style={{
-                                                    backgroundColor: 'rgba(60,60,67,0.08)',
-                                                    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8,
-                                                }}>
-                                                    <Text style={{ fontSize: 13, color: '#3C3C43', fontWeight: '600' }}>
-                                                        {log.value} {log.unit}
-                                                    </Text>
-                                                </View>
-                                            ) : (
-                                                <Text style={{ fontSize: 13, color: '#CCC' }}>✓</Text>
-                                            )}
-                                        </View>
-                                    ))}
-                                    {habit.logs.length > 30 && (
-                                        <Text style={{ fontSize: 11, color: '#BBB', paddingVertical: 6, textAlign: 'center' }}>
-                                            仅显示最近 30 条记录
-                                        </Text>
-                                    )}
-                                </View>
-                            )}
-                        </View>
-                    ))}
-                </View>
-            )}
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: panelBackground,
+          borderColor: subtleBorder,
+        },
+      ]}
+    >
+      <Bounceable
+        onPress={() => setShowActionLogs(!showActionLogs)}
+        style={styles.headerRow}
+      >
+        <View style={[styles.folderIconWrap, { backgroundColor: folderTint }]}>
+          <Ionicons name="fitness" size={18} color={folderIcon} />
         </View>
-    );
+
+        <View style={styles.headerTextWrap}>
+          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>行动记录</Text>
+          <Text style={[styles.headerMeta, { color: quietText }]}>
+            {habitDetails.length} 个关联行动
+            {habitDetails.reduce((acc, habit) => {
+              const suffix = habit.totalValue > 0 ? ` · ${habit.totalValue}${habit.unit}` : "";
+              return acc + suffix;
+            }, "")}
+          </Text>
+        </View>
+
+        <Ionicons
+          name={showActionLogs ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={quietText}
+        />
+      </Bounceable>
+
+      {showActionLogs && (
+        <View style={styles.expandedWrap}>
+          {habitDetails.map((habit) => {
+            const isExpanded = expandedHabit === habit.habitId;
+
+            return (
+              <View key={habit.habitId} style={styles.groupWrap}>
+                <Bounceable
+                  onPress={() => setExpandedHabit(isExpanded ? null : habit.habitId)}
+                  style={[
+                    styles.summaryCard,
+                    {
+                      backgroundColor: rowBackground,
+                      borderColor: isExpanded ? activeBorder : subtleBorder,
+                    },
+                  ]}
+                >
+                  <View style={[styles.summaryDot, { backgroundColor: strongDot }]} />
+
+                  <View style={styles.summaryTextWrap}>
+                    <Text style={[styles.summaryTitle, { color: colors.primaryText }]}>
+                      {habit.habitTitle}
+                    </Text>
+                    <Text style={[styles.summaryMeta, { color: quietText }]}>
+                      共 {habit.totalCount} 次
+                      {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ""}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name={isExpanded ? "chevron-up" : "chevron-forward"}
+                    size={16}
+                    color={quietText}
+                  />
+                </Bounceable>
+
+                {isExpanded && habit.logs.length > 0 && (
+                  <View style={[styles.logsWrap, { borderLeftColor: colors.line }]}>
+                    {habit.logs.slice(0, 30).map((log, idx) => (
+                      <View
+                        key={`${log.date}-${idx}`}
+                        style={[
+                          styles.logRow,
+                          {
+                            borderBottomWidth:
+                              idx < Math.min(habit.logs.length, 30) - 1
+                                ? StyleSheet.hairlineWidth
+                                : 0,
+                            borderBottomColor: colors.inputBg || colors.line,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[styles.logBullet, { backgroundColor: strongDot }]}
+                        />
+                        <Text style={[styles.logDate, { color: quietText }]}>{log.date}</Text>
+
+                        {log.value ? (
+                          <View
+                            style={[
+                              styles.valueChip,
+                              { backgroundColor: valueChipBg },
+                            ]}
+                          >
+                            <Text
+                              style={[styles.valueChipText, { color: colors.primaryText }]}
+                            >
+                              {log.value} {log.unit}
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={[styles.valueChipText, { color: emptyCheckColor }]}>
+                            ✓
+                          </Text>
+                        )}
+                      </View>
+                    ))}
+
+                    {habit.logs.length > 30 && (
+                      <Text style={[styles.overflowHint, { color: quietText }]}>
+                        仅显示最近 30 条记录
+                      </Text>
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 20,
+    marginBottom: 14,
+    overflow: "hidden",
+    borderWidth: 1,
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+  },
+  folderIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 10,
+  },
+  headerTextWrap: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  headerMeta: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  expandedWrap: {
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+  },
+  groupWrap: {
+    marginBottom: 8,
+  },
+  summaryCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 20,
+    padding: 12,
+    borderWidth: 1,
+  },
+  summaryDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 10,
+  },
+  summaryTextWrap: {
+    flex: 1,
+  },
+  summaryTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  summaryMeta: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  logsWrap: {
+    marginTop: 4,
+    marginLeft: 18,
+    borderLeftWidth: 1.5,
+    paddingLeft: 12,
+  },
+  logRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 6,
+  },
+  logBullet: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginLeft: -15.5,
+    marginRight: 10,
+  },
+  logDate: {
+    fontSize: 13,
+    width: 80,
+  },
+  valueChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  valueChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  overflowHint: {
+    fontSize: 11,
+    paddingVertical: 6,
+    textAlign: "center",
+  },
+});

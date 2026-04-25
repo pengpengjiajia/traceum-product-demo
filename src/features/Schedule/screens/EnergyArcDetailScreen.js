@@ -1,275 +1,274 @@
 /**
- * EnergyArcDetailScreen — 能量弧线全景页
+ * EnergyArcDetailScreen — 时间河流详情页
  *
- * 对齐 SKILL §1 产品哲学：
- *   - 无 streak / 出勤率 / 红绿灯（不催促、不评判）
- *   - 零展示：无专注的天数直接隐藏
- *   - 颜色统一 RIVER_COLOR (#F5A623)
- *
- * 交互：
- *   - 长按拖拽 → 探索模式（连续游标 + 寄生珠卡片）
- *   - 双指捏合 → 14/30/90 天切换
- *   - 寄生珠点击 → 跳转 BioDetailScreen
+ * 语义：不是统计仪表盘，而是「过去时间的回放」。
  */
 
-import React, { useMemo, useRef, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, Dimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import TimeRiver from '@shared/components/charts/TimeRiver';
-import GlassCard from '@shared/components/ui/GlassCard';
-import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width: SCREEN_W } = Dimensions.get('window');
-const RIVER_COLOR = '#F5A623';
+import EnergyArcTimeline from "@features/Schedule/components/energy-arc-detail/EnergyArcTimeline";
+import {
+  HISTORY_DAYS,
+  RIVER_COLOR,
+  aggregateFocusDaily,
+  aggregateLifeTextureDaily,
+  aggregateStreamDaily,
+  aggregateTextureStreamDaily,
+  buildDateWindow,
+  buildTimelineDays,
+  mergeTextureRows,
+} from "@features/Schedule/components/energy-arc-detail/energyArcTimelineData";
+import TimeRiver from "@shared/components/charts/TimeRiver";
+import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
+import {
+  getFocusSessionsByRange,
+  getMomentsByRange,
+} from "@shared/database";
+import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+
+import { getEnergyArcDetailStyles } from "./EnergyArcDetailScreen.styles";
 
 export default function EnergyArcDetailScreen({ route }) {
-    const { streamDailyData = [], focusDailyData = [], focusEmaDailyData = [], moodDailyData = [], lifeTextureData = [], lifeTextureDetailedData = [] } = route.params || {};
-    const insets = useSafeAreaInsets();
-    const navigation = useNavigation();
-    const ac = useAdaptiveColors('schedule');
-    const styles = useMemo(() => getStyles(ac), [ac]);
+  const {
+    streamDailyData = [],
+    focusDailyData = [],
+    moodDailyData = [],
+    lifeTextureData = [],
+    lifeTextureDetailedData = [],
+  } = route.params || {};
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const ac = useAdaptiveColors("schedule");
+  const styles = useMemo(() => getEnergyArcDetailStyles(ac), [ac]);
+  const scrollViewRef = useRef(null);
+  const dateWindow = useMemo(() => buildDateWindow(HISTORY_DAYS), []);
+  const [history, setHistory] = useState({
+    loading: true,
+    focusSessions: [],
+    moments: [],
+  });
 
-    // ── ScrollView ref: 探索模式时锁定滚动 ──
-    const scrollViewRef = useRef(null);
-    const handleScrollLock = useCallback((locked) => {
-        scrollViewRef.current?.setNativeProps({ scrollEnabled: !locked });
-    }, []);
+  useEffect(() => {
+    let alive = true;
 
-    // ── 寄生珠点击 → 跳转想法/日记详情 ──
-    const handlePearlPress = useCallback((pearl) => {
-        if (!pearl?.id) return;
-        navigation?.navigate('BioDetail', {
-            bioItem: { id: pearl.id, title: pearl.title, date: pearl.date, source: pearl.source },
-            onSave: null,
-            onDelete: null,
-        });
-    }, [navigation]);
+    const loadHistory = async () => {
+      setHistory((prev) => ({ ...prev, loading: true }));
+      const [focusSessions, moments] = await Promise.all([
+        getFocusSessionsByRange(dateWindow.startDate, dateWindow.endDate),
+        getMomentsByRange(dateWindow.startDate, dateWindow.endDate),
+      ]);
 
-    // ── 统计计算（仅日均 + 最高，无 streak/出勤率）──
-    const stats = useMemo(() => {
-        if (!focusDailyData || focusDailyData.length === 0) {
-            return { avg: 0, max: 0, maxDate: '' };
-        }
-
-        const values = focusDailyData.map(d => d.minutes || 0);
-        const activeDays = values.filter(v => v > 0).length;
-        const total = values.reduce((a, b) => a + b, 0);
-        const avg = activeDays > 0 ? Math.round(total / activeDays) : 0;
-        const maxVal = Math.max(...values);
-        const maxItem = focusDailyData.find(d => (d.minutes || 0) === maxVal);
-
-        return {
-            avg,
-            max: maxVal,
-            maxDate: maxItem?.date || '',
-        };
-    }, [focusDailyData]);
-
-    // ── 近期列表（倒序，零展示：过滤掉 0 分钟的天）──
-    const recentDays = useMemo(() => {
-        return [...focusDailyData]
-            .filter(d => (d.minutes || 0) > 0)
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, 30);
-    }, [focusDailyData]);
-
-    const formatDate = (dateStr) => {
-        if (!dateStr) return '';
-        const [, m, d] = dateStr.split('-');
-        return `${parseInt(m)}月${parseInt(d)}日`;
+      if (!alive) return;
+      setHistory({
+        loading: false,
+        focusSessions,
+        moments,
+      });
     };
 
-    const formatMinutes = (min) => {
-        if (min >= 60) {
-            const h = Math.floor(min / 60);
-            const m = min % 60;
-            return m > 0 ? `${h}h ${m}m` : `${h}h`;
-        }
-        return `${min}m`;
+    loadHistory();
+
+    return () => {
+      alive = false;
     };
+  }, [dateWindow.endDate, dateWindow.startDate]);
 
-    return (
-        <View style={[styles.container, { paddingBottom: insets.bottom }]}>
-            <ScrollView
-                ref={scrollViewRef}
-                contentContainerStyle={styles.scrollContent}
-                showsVerticalScrollIndicator={false}
-            >
-                {/* ── 大图表 ── */}
-                <GlassCard style={styles.chartCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                        <Ionicons name="pulse" size={15} color={RIVER_COLOR} style={{ marginRight: 6 }} />
-                        <Text style={styles.chartTitle}>能量弧线全景</Text>
-                    </View>
-                    <Text style={styles.chartSubtitle}>长按并拖拽穿越时光，双指缩放切换跨度</Text>
-                    <TimeRiver
-                        weekNav={false}
-                        days={30}
-                        streamData={streamDailyData}
-                        focusDailyData={focusDailyData}
-                        moodDailyData={moodDailyData}
-                        lifeTextureData={lifeTextureData}
-                        textureDetailedData={lifeTextureDetailedData}
-                        height={180}
-                        compact={false}
-                        onScrollLock={handleScrollLock}
-                        onPearlPress={handlePearlPress}
-                    />
-                </GlassCard>
+  const fallbackFocusDailyData = useMemo(
+    () => aggregateFocusDaily(history.focusSessions),
+    [history.focusSessions],
+  );
+  const fallbackStreamDailyData = useMemo(
+    () => aggregateStreamDaily(history.focusSessions),
+    [history.focusSessions],
+  );
+  const chartTextureDetailedData = useMemo(
+    () => mergeTextureRows(lifeTextureDetailedData, history.moments),
+    [history.moments, lifeTextureDetailedData],
+  );
+  const textureStreamDailyData = useMemo(
+    () => aggregateTextureStreamDaily(chartTextureDetailedData),
+    [chartTextureDetailedData],
+  );
+  const chartFocusDailyData = focusDailyData.length > 0 ? focusDailyData : fallbackFocusDailyData;
+  const actionStreamDailyData =
+    streamDailyData.length > 0 ? streamDailyData : fallbackStreamDailyData;
+  const isRecordOnlyRiver =
+    actionStreamDailyData.length === 0 && textureStreamDailyData.length > 0;
+  const chartStreamDailyData = isRecordOnlyRiver
+    ? textureStreamDailyData
+    : actionStreamDailyData;
+  const fallbackLifeTextureData = useMemo(
+    () => aggregateLifeTextureDaily(chartTextureDetailedData),
+    [chartTextureDetailedData],
+  );
+  const chartLifeTextureData =
+    lifeTextureData.length > 0 ? lifeTextureData : fallbackLifeTextureData;
 
-                {/* ── 统计卡片（仅日均 + 最高，无 streak/出勤率）── */}
-                <View style={styles.statsRow}>
-                    <StatCard
-                        icon="time-outline"
-                        iconColor={RIVER_COLOR}
-                        label="日均专注"
-                        value={formatMinutes(stats.avg)}
-                        styles={styles}
-                    />
-                    <StatCard
-                        icon="trending-up-outline"
-                        iconColor={RIVER_COLOR}
-                        label="最高记录"
-                        value={formatMinutes(stats.max)}
-                        sub={formatDate(stats.maxDate)}
-                        styles={styles}
-                    />
-                </View>
+  const hasOverviewData = useMemo(() => {
+    const hasFocus = chartFocusDailyData.some((day) => (day.minutes || 0) > 0);
+    return hasFocus || chartTextureDetailedData.length > 0;
+  }, [chartFocusDailyData, chartTextureDetailedData.length]);
 
-                {/* ── 每日记录（零展示：只显示有专注的天）── */}
-                {recentDays.length > 0 && (
-                    <View style={styles.listSection}>
-                        <Text style={styles.listTitle}>每日记录</Text>
-                        {recentDays.map((day) => {
-                            const minutes = day.minutes || 0;
-                            const barWidth = stats.max > 0 ? (minutes / stats.max) * 100 : 0;
-                            return (
-                                <View key={day.date} style={styles.dayRow}>
-                                    <Text style={styles.dayDate}>{formatDate(day.date)}</Text>
-                                    <View style={styles.dayBarBg}>
-                                        <View style={[styles.dayBarFill, {
-                                            width: `${Math.max(barWidth, 2)}%`,
-                                            backgroundColor: RIVER_COLOR,
-                                        }]} />
-                                    </View>
-                                    <Text style={styles.dayValue}>
-                                        {formatMinutes(minutes)}
-                                    </Text>
-                                </View>
-                            );
-                        })}
-                    </View>
-                )}
+  const timelineDays = useMemo(() => {
+    return buildTimelineDays({
+      focusSessions: history.focusSessions,
+      moments: history.moments,
+      textureRows: lifeTextureDetailedData,
+    });
+  }, [history.focusSessions, history.moments, lifeTextureDetailedData]);
 
-                <View style={{ height: 40 }} />
-            </ScrollView>
-        </View>
+  const summaryText = useMemo(() => {
+    const recordCount = timelineDays.reduce(
+      (sum, day) => sum + day.entries.filter((entry) => entry.type !== "action").length,
+      0,
     );
+    const actionCount = history.focusSessions.length;
+
+    if (actionCount === 0 && recordCount === 0) return "等待第一滴水";
+    return `${actionCount} 条行动 · ${recordCount} 条记录`;
+  }, [history.focusSessions.length, timelineDays]);
+
+  const handleScrollLock = useCallback((locked) => {
+    scrollViewRef.current?.setNativeProps({ scrollEnabled: !locked });
+  }, []);
+
+  const openBioEntry = useCallback(
+    (entry) => {
+      if (!entry?.id || entry.type === "action") return;
+      navigation?.navigate("BioDetail", {
+        bioItem: {
+          id: entry.id,
+          title: entry.title,
+          date: entry.date,
+          source: entry.source,
+        },
+        onSave: null,
+        onDelete: null,
+      });
+    },
+    [navigation],
+  );
+
+  const handlePearlPress = useCallback(
+    (pearl) => {
+      if (!pearl?.id) return;
+      navigation?.navigate("BioDetail", {
+        bioItem: {
+          id: pearl.id,
+          title: pearl.title,
+          date: pearl.date,
+          source: pearl.source,
+        },
+        onSave: null,
+        onDelete: null,
+      });
+    },
+    [navigation],
+  );
+
+  return (
+    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+      <ScrollView
+        ref={scrollViewRef}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <OverviewCard
+          styles={styles}
+          hasOverviewData={hasOverviewData}
+          isRecordOnlyRiver={isRecordOnlyRiver}
+          chartStreamDailyData={chartStreamDailyData}
+          chartFocusDailyData={chartFocusDailyData}
+          moodDailyData={moodDailyData}
+          lifeTextureData={chartLifeTextureData}
+          lifeTextureDetailedData={chartTextureDetailedData}
+          onScrollLock={handleScrollLock}
+          onPearlPress={handlePearlPress}
+        />
+
+        <EnergyArcTimeline
+          timelineDays={timelineDays}
+          loading={history.loading}
+          summaryText={summaryText}
+          onOpenEntry={openBioEntry}
+          styles={styles}
+          ac={ac}
+        />
+
+        <View style={styles.bottomSpacer} />
+      </ScrollView>
+    </View>
+  );
 }
 
-// ── 统计卡片组件 ──
-const StatCard = ({ icon, iconColor, label, value, sub, styles }) => (
-    <GlassCard style={styles.statCard}>
-        <Ionicons name={icon} size={18} color={iconColor} style={{ marginBottom: 6 }} />
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-        {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
-    </GlassCard>
-);
+function OverviewCard({
+  styles,
+  hasOverviewData,
+  isRecordOnlyRiver,
+  chartStreamDailyData,
+  chartFocusDailyData,
+  moodDailyData,
+  lifeTextureData,
+  lifeTextureDetailedData,
+  onScrollLock,
+  onPearlPress,
+}) {
+  return (
+    <View style={styles.overviewCard}>
+      <View style={styles.cardHeader}>
+        <View style={styles.cardTitleRow}>
+          <Ionicons
+            name="pulse"
+            size={15}
+            color={RIVER_COLOR}
+            style={styles.headerIcon}
+          />
+          <Text style={styles.cardTitle}>流动概览</Text>
+        </View>
+        <Text style={styles.cardMeta}>近 {HISTORY_DAYS} 天</Text>
+      </View>
 
-const getStyles = (ac) => StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: ac.pageBg,
-    },
-    scrollContent: {
-        paddingHorizontal: 16,
-        paddingTop: 12,
-    },
-    chartCard: {
-        marginBottom: 12,
-    },
-    chartTitle: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: ac.text1,
-    },
-    chartSubtitle: {
-        fontSize: 11,
-        color: ac.text3,
-        marginBottom: 12,
-    },
-    statsRow: {
-        flexDirection: 'row',
-        gap: 8,
-        marginBottom: 12,
-    },
-    statCard: {
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 14,
-        paddingHorizontal: 8,
-    },
-    statValue: {
-        fontSize: 20,
-        fontWeight: '800',
-        color: ac.text1,
-        letterSpacing: -0.5,
-    },
-    statLabel: {
-        fontSize: 10,
-        color: ac.text3,
-        fontWeight: '600',
-        marginTop: 2,
-    },
-    statSub: {
-        fontSize: 9,
-        color: ac.text3,
-        marginTop: 2,
-    },
-    listSection: {
-        marginTop: 4,
-    },
-    listTitle: {
-        fontSize: 13,
-        fontWeight: '700',
-        color: ac.text3,
-        letterSpacing: 0.5,
-        marginBottom: 10,
-        paddingHorizontal: 4,
-    },
-    dayRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-    },
-    dayDate: {
-        width: 60,
-        fontSize: 13,
-        color: ac.text2,
-        fontWeight: '500',
-    },
-    dayBarBg: {
-        flex: 1,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
-        marginHorizontal: 10,
-    },
-    dayBarFill: {
-        height: '100%',
-        borderRadius: 2,
-    },
-    dayValue: {
-        width: 48,
-        textAlign: 'right',
-        fontSize: 13,
-        fontWeight: '600',
-        color: ac.text1,
-        fontVariant: ['tabular-nums'],
-    },
-});
+      <Text style={styles.cardSubtitle}>
+        {hasOverviewData
+          ? isRecordOnlyRiver
+            ? "记录形成河道，空白的时间也会自然流过。"
+            : "行动形成河道，想法、日记和此刻沉淀成水滴。"
+          : "完成行动或记录想法后，这里会开始有形。"}
+      </Text>
+
+      {hasOverviewData ? (
+        <TimeRiver
+          weekNav={false}
+          days={HISTORY_DAYS}
+          streamData={chartStreamDailyData}
+          focusDailyData={chartFocusDailyData}
+          moodDailyData={moodDailyData}
+          lifeTextureData={lifeTextureData}
+          textureDetailedData={lifeTextureDetailedData}
+          height={118}
+          compact={false}
+          onScrollLock={onScrollLock}
+          onPearlPress={onPearlPress}
+          showMetricLabels={!isRecordOnlyRiver}
+        />
+      ) : (
+        <View style={styles.emptyOverview}>
+          <EmptyStateBlock
+            icon="water-outline"
+            iconSize={26}
+            iconColor={RIVER_COLOR}
+            title="等待第一滴水"
+            hint="过去 30 天有行动、想法、日记或此刻时，会在这里形成时间河流。"
+            style={styles.emptyBlock}
+            titleStyle={styles.emptyTitle}
+            hintStyle={styles.emptyHint}
+          />
+        </View>
+      )}
+    </View>
+  );
+}

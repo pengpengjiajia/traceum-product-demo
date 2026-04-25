@@ -1,98 +1,82 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  StatusBar,
-  Image,
-  ScrollView,
-  Alert,
-} from "react-native";
-import s from './ThoughtsScreen.styles';
+import React, { useState, useEffect, useRef } from "react";
+import { Alert, StyleSheet, StatusBar } from "react-native";
+import s from "./ThoughtsScreen.styles";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import * as Haptics from 'expo-haptics';
+import useThoughtInput from "@shared/hooks/useThoughtInput";
 
-import { Ionicons } from "@expo/vector-icons";
+import { usePlanNavigation } from "@shared/hooks/usePlanNavigation";
+import { usePlanActions } from "@shared/hooks/usePlanActions";
+import useThoughtCategories from "../hooks/useThoughtCategories";
+import useThoughtsScreenData from "../hooks/useThoughtsScreenData";
+import useThoughtsScreenFocusRefresh from "../hooks/useThoughtsScreenFocusRefresh";
 
-import useThoughtInput from '@shared/hooks/useThoughtInput';
-
-
-import { usePlanNavigation } from '@shared/hooks/usePlanNavigation';
-import { usePlanActions } from '@shared/hooks/usePlanActions';
-import useThoughtBooklets from '../hooks/useThoughtBooklets';
-
-import usePlanFormState from '@shared/hooks/usePlanFormState';
+import usePlanFormState from "@shared/hooks/usePlanFormState";
 import {
-  getDiaries,
-  deleteDiary,
   updateThought,
-  deleteThought,
   createManualLink,
-  deleteLink,
-  getAllNodes,
-  insertPlan,
-  addProject,
-  getHabitLinkedItems,
-  createThoughtPile,
-  updateThoughtsParent,
-  toggleThoughtPin,
-  getLinkedPlansForThought,
-  getAllCategoryBoards,
-  THOUGHT_UNCATEGORIZED_ID,
 } from "@shared/database";
 import ThoughtCard from "../components/ThoughtCard";
 import ThoughtsModals from "../components/ThoughtsModals";
 import usePileMenuAction from "@shared/hooks/usePileMenuAction";
 import PilePlanPickerModal from "../components/PilePlanPickerModal";
-
-
+import ThoughtsSelectionEditBar from "../components/ThoughtsSelectionEditBar";
+import ThoughtsScreenContent from "../components/ThoughtsScreenContent";
 
 import { useTheme } from "@shared/context/ThemeContext";
-import { useWallpaper } from "@shared/context/WallpaperContext";
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
-import GlassIconButton from '@shared/components/ui/GlassAddButton';
+import { LinearGradient } from "expo-linear-gradient";
+import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
-import Bounceable from '@shared/components/ui/Bounceable';
-import GlassEditBar, { EDIT_BAR_BTN, EDIT_BAR_DIVIDER, EDIT_BAR_TEXT } from '@shared/components/ui/GlassEditBar';
-import DraggablePillRow from '@features/Warehouse/components/DraggablePillRow';
-import WarehouseHeader from '@features/Warehouse/components/WarehouseHeader';
-import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import { useTabBarVisibility } from '@shared/context/TabBarVisibilityContext';
-
-
-
-
+import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
+import useThoughtsScreenActions from "../hooks/useThoughtsScreenActions";
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
-  const { wallpaper, thoughtsWallpaperUri, glassIntensity } = useWallpaper();
   const COLORS = theme.colors;
-  const ac = useAdaptiveColors('thought');
+  const ac = useAdaptiveColors("thoughts");
   const tabBarVis = useTabBarVisibility();
-
-  const [diaries, setDiaries] = useState([]);
-  const [thoughts, setThoughts] = useState([]); // Stores 'nodes'
+  const currentPile = route.params?.pile;
   const [isMoveModalVisible, setMoveModalVisible] = useState(false);
-  
+
+  // Plan & Project State (must be before screen data hook)
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
+  const [isPlanDetailVisible, setIsPlanDetailVisible] = useState(false);
+  const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
+  const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
+
+  const {
+    diaries,
+    thoughts,
+    selectedPlanItems,
+    setSelectedPlanItems,
+    loadDiaries,
+    loadCategoryBoards,
+    loadThoughts,
+  } = useThoughtsScreenData({
+    currentPile,
+    isHabitDetailVisible,
+    selectedPlan,
+  });
+
   // --- Shared thought input hook ---
-  // loadThoughts is defined below (L367+); use ref wrapper to avoid temporal dead zone
-  const loadThoughtsRef = useRef(() => { });
+  const loadThoughtsRef = useRef(() => {});
+  loadThoughtsRef.current = loadThoughts;
   const thoughtInput = useThoughtInput({
     navigation,
     loadThoughts: (...args) => loadThoughtsRef.current(...args),
     loadDiaries,
   });
   const {
-    inputText, setInputText,
-    diaryTitle, setDiaryTitle,
-    selectedImages, setSelectedImages,
-    editingDiaryId, setEditingDiaryId,
-    isAddModalVisible, setIsAddModalVisible,
+    setInputText,
+    setDiaryTitle,
+    setSelectedImages,
+    setEditingDiaryId,
+    isAddModalVisible,
+    setIsAddModalVisible,
     startEditing,
   } = thoughtInput;
-
 
   // Selection Mode State
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -107,48 +91,30 @@ export default function ThoughtsScreen({ navigation, route }) {
     else tabBarVis?.show();
   }, [isSelectionMode, searchVisible, tabBarVis]);
 
-  const [categoryBoards, setCategoryBoards] = useState([]);
-
   // Modal State — Plan Form（提取到共享 Hook）
   const planForm = usePlanFormState();
   const {
-    isHabitCreateModalVisible, setIsHabitCreateModalVisible,
-    parentPlanId, setParentPlanId,
-    upgradeSourceHabit, setUpgradeSourceHabit,
+    isHabitCreateModalVisible,
+    setIsHabitCreateModalVisible,
+    parentPlanId,
+    setParentPlanId,
+    upgradeSourceHabit,
+    setUpgradeSourceHabit,
   } = planForm;
 
-
-  // Plan & Project State (must be before useThoughtBooklets which needs `plans`)
-  const [selectedPlan, setSelectedPlan] = useState(null);
-  const [selectedProject, setSelectedProject] = useState(null); // For Standalone Projects
-  const [isPlanDetailVisible, setIsPlanDetailVisible] = useState(false);
-  const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
-  const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
-  const [selectedPlanItems, setSelectedPlanItems] = useState([]); // 关联的实体
-
-  // Schedule Data Hook (must be before useThoughtBooklets which needs `plans`)
+  // Schedule Data Hook
   // 当打卡需要量化输入时，打开详情弹窗让用户填写
   const scheduleData = useScheduleData((plan) => {
     setSelectedPlan(plan);
     setIsHabitDetailVisible(true);
   });
-  const {
-    plans,
-    loadPlans,
-    loadHabitLogs,
-  } = scheduleData;
+  const { plans, loadPlans, loadHabitLogs } = scheduleData;
 
-  // 堆内页面判断（必须在 useThoughtBooklets 之前声明，TDZ 安全）
+  // 堆内页面判断
   const isInsidePile = !!route.params?.pile;
-  const pileSourcePosition = route.params?.pilePosition || null;
   let cardAnimCounter = 0;
-
-  // ─── 3 本常驻册子（提取至 useThoughtBooklets hook） ───
-  const initialBookletTab = route.params?.bookletTab || null;
-  const isInsideBooklet = !!initialBookletTab;
   const {
-    activeDrawerTab, setActiveDrawerTab,
-    allContainers,
+    activeDrawerTab,
     pillsData,
     displayItems,
     isLeafTabSelected,
@@ -166,107 +132,57 @@ export default function ThoughtsScreen({ navigation, route }) {
     handleSubCategoryAdd,
     handleSubCategoryDelete,
     handleSubCategoryReorder,
-  } = useThoughtBooklets({
-    thoughts, plans, categoryBoards, isInsidePile,
-    navigation, initialBookletTab,
+  } = useThoughtCategories({
+    thoughts,
+    isInsidePile,
     onDataChanged: loadThoughts,
   });
 
-  // Pile linked plans
-  const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
-  const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
-
-
-
-
-
-  const loadDiaries = useCallback(async () => {
-    const data = await getDiaries();
-    setDiaries(data);
-  }, []);
-
-
-
-  const loadCategoryBoards = useCallback(async () => {
-    const boards = await getAllCategoryBoards();
-    setCategoryBoards(boards);
-  }, []);
-
-  // ── Ref-Sync activeDrawerTab（focus 回调闭包安全） ──
-  const activeDrawerTabRef = useRef(activeDrawerTab);
-  activeDrawerTabRef.current = activeDrawerTab;
-
-  const lastFocusRef = useRef(0);
-  useEffect(() => {
-    const unsubscribe = navigation.addListener("focus", () => {
-      // 节流：3s 内不重复全量加载（防 Tab 快速切换抖动）
-      const now = Date.now();
-      if (now - lastFocusRef.current < 3000) return;
-      lastFocusRef.current = now;
-
-      Promise.all([
-        loadDiaries(),
-        loadThoughts(),
-        loadPlans(),
-        loadHabitLogs(),
-        loadCategoryBoards(),
-      ]);
-      // 刷新当前分类标签下的内容（否则从编辑器返回后新想法不会出现）
-      // 注意：「未分类」内容由 displayItems 从 thoughts 内存过滤，无需 loadTabContent
-      const currentTab = activeDrawerTabRef.current;
-      if (currentTab && currentTab !== THOUGHT_UNCATEGORIZED_ID) {
-        loadTabContent(currentTab);
-      }
-    });
-    return unsubscribe;
-  }, [
+  const {
+    pileLinkedPlans,
+    showPilePlanPicker,
+    setShowPilePlanPicker,
+    handleCreatePile,
+    handleAddThought,
+    handleBatchDelete,
+    handleBatchPin,
+    handleAddVision,
+    handleAddStandaloneProject,
+    editBarPinLabel,
+    handleThoughtsEditToggle,
+    handleOpenCurrentPileWhiteboard,
+    handleSubPillDeletePrompt,
+    handleSubPillAddPrompt,
+    handleUnlinkPilePlan,
+    loadPileLinkedPlans,
+  } = useThoughtsScreenActions({
     navigation,
+    currentPile,
+    activeDrawerTab,
+    isSelectionMode,
+    selectedThoughtIds,
+    setSelectedThoughtIds,
+    thoughts,
+    setIsSelectionMode,
+    setIsEditing,
+    loadThoughts,
+    loadPlans,
+    setSelectedPlan,
+    setIsVisionDetailVisible,
+    handleSubCategoryDelete,
+    handleSubCategoryAdd,
+  });
+
+  useThoughtsScreenFocusRefresh({
+    navigation,
+    activeDrawerTab,
     loadDiaries,
     loadThoughts,
     loadPlans,
     loadHabitLogs,
     loadCategoryBoards,
     loadTabContent,
-  ]);
-
-  // 当行动详情模态框打开时，加载该行动关联的实体
-  useEffect(() => {
-    if (isHabitDetailVisible && selectedPlan) {
-      const loadLinkedItems = async () => {
-        try {
-          // 使用 getHabitLinkedItems 从 habit_items 表加载，包含 link_unit
-          const items = await getHabitLinkedItems(selectedPlan.id);
-          setSelectedPlanItems(items);
-        } catch (error) {
-          console.error("加载关联实体失败:", error);
-          setSelectedPlanItems([]);
-        }
-      };
-      loadLinkedItems();
-    } else {
-      // 模态框关闭时清空
-      setSelectedPlanItems([]);
-    }
-  }, [isHabitDetailVisible, selectedPlan]);
-
-  // --- Nodes (Thoughts) Logic ---
-  // Unified Load Function
-  const loadThoughts = useCallback(async () => {
-    const pile = route.params?.pile;
-    const parentId = pile ? pile.id : null;
-
-    const data = await getAllNodes(parentId);
-    // 铁律：board 类型（实体白板/规划白板）禁止出现在想法瀑布流
-    // 实体白板在仓库首页访问，规划白板在 PlanPanoramaScreen 访问
-    // 想法堆白板通过堆详情页的白板按钮进入，不作独立卡片
-    setThoughts(data.filter(item => item.type !== 'board'));
-
-  }, [route.params?.pile]);
-  loadThoughtsRef.current = loadThoughts;
-
-
-
-
+  });
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
   const { handleCreateHabitSubmit } = usePlanActions({
@@ -275,148 +191,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     setUpgradeSourceHabit,
   });
 
-  const handleAddStandaloneProject = () => {
-    Alert.prompt("新建项目", "输入项目名称", async (text) => {
-      if (text && text.trim()) {
-        await addProject(null, text.trim(), null); // No Goal, No Stage
-        loadPlans(); // Reload all plans
-      }
-    });
-  };
-
-  // --- Grouping / Piles ---
-  const handleCreatePile = () => {
-    Alert.prompt(
-      "新建想法堆",
-      "请输入想法堆名称",
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "创建",
-          onPress: async (text) => {
-            if (!text || !text.trim()) return;
-            const validName = text.trim();
-            // 1. Create Pile
-            const pileId = await createThoughtPile(validName);
-            // 2. Move Selected Thoughts to Pile
-            const idsToMove = Array.from(selectedThoughtIds);
-            await updateThoughtsParent(idsToMove, pileId);
-
-            // 3. Reset UI — 保持选择模式，仅清空选中项
-            setSelectedThoughtIds(new Set());
-            loadThoughts();
-
-            Alert.alert(
-              "已创建",
-              `成功归档 ${idsToMove.length} 个想法到 "${validName}"`,
-            );
-          },
-        },
-      ],
-      "plain-text",
-    );
-  };
-
-  const handleAddThought = () => {
-    // 判断当前分类上下文：「未分类」→ THOUGHT_UNCATEGORIZED_ID；其他 → 当前选中分类
-    const isSystemTab = !activeDrawerTab || activeDrawerTab === THOUGHT_UNCATEGORIZED_ID;
-    const isBuiltinPile = currentPile;
-    const parentId = isSystemTab ? THOUGHT_UNCATEGORIZED_ID
-      : isBuiltinPile ? currentPile.id
-      : activeDrawerTab;
-
-    navigation.navigate("BioDetail", {
-      bioItem: null,
-      onSave: null,
-      onDelete: null,
-      defaultParentId: parentId,
-    });
-  };
-
-
-
-  const handleBatchDelete = () => {
-    Alert.alert(
-      "确认删除",
-      `将删除选中的 ${selectedThoughtIds.size} 项，无法恢复`,
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: async () => {
-            for (const id of Array.from(selectedThoughtIds)) {
-              const item = thoughts.find((t) => t.id === id);
-              if (item) {
-                if (item.type === "diary") {
-                  await deleteDiary(id);
-                } else {
-                  await deleteThought(id);
-                }
-              }
-            }
-            // 保持选择模式，仅清空选中项
-            setSelectedThoughtIds(new Set());
-            loadThoughts();
-          },
-        },
-      ],
-    );
-  };
-
-  const handleBatchPin = async (isPinned) => {
-    try {
-      const idsToPin = [];
-      let hasDiary = false;
-      for (const id of Array.from(selectedThoughtIds)) {
-        const item = thoughts.find((t) => t.id === id);
-        if (item && item.type === "diary") {
-          hasDiary = true;
-        } else {
-          idsToPin.push(id);
-        }
-      }
-
-      if (idsToPin.length > 0) {
-        await toggleThoughtPin(idsToPin, isPinned);
-      }
-
-      // 保持选择模式，仅清空选中项
-      setSelectedThoughtIds(new Set());
-      
-      loadThoughts();
-
-      if (hasDiary) {
-        Alert.alert("部分操作成功", "日记暂不支持置顶，仅处理了想法。");
-      }
-    } catch (e) {
-      console.error("Pin failed:", e);
-      Alert.alert("操作失败", "出了点小问题，再试一次？");
-    }
-  };
-
-
-
-  const handleAddVision = () => {
-    Alert.prompt("新建长期目标", "输入目标名称", async (text) => {
-      if (text && text.trim()) {
-        const newPlan = await insertPlan(
-          "goal",
-          text.trim(),
-          "",
-          new Date().toISOString().split("T")[0],
-          null, null, 0, "pure", null, null, null,
-        );
-        await loadPlans();
-        if (newPlan) {
-          setSelectedPlan(newPlan);
-          setIsVisionDetailVisible(true);
-        }
-      }
-    });
-  };
-
-  const { handleMentionClick } = usePlanNavigation({
+  usePlanNavigation({
     navigation,
     plans,
     thoughts,
@@ -438,10 +213,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     setEditingDiaryId,
   });
 
-
-
-
-
   const renderThoughtOrPile = (item) => {
     const animIndex = isInsidePile ? cardAnimCounter++ : undefined;
     return (
@@ -456,251 +227,70 @@ export default function ThoughtsScreen({ navigation, route }) {
         setIsEditing={setIsEditing}
         startEditing={startEditing}
         navigation={navigation}
-        pileSourcePosition={pileSourcePosition}
         enterAnimIndex={animIndex}
-
       />
     );
   };
 
-  const currentPile = route.params?.pile;
-
-  const handleMenuPress = usePileMenuAction({
-    currentPile, navigation, updateThought,
-    loadThoughts, setShowPilePlanPicker,
+  usePileMenuAction({
+    currentPile,
+    navigation,
+    updateThought,
+    loadThoughts,
+    setShowPilePlanPicker,
   });
 
-  // 加载堆/册关联的项目/目标
-  const loadPileLinkedPlans = useCallback(async () => {
-    if (currentPile?.id) {
-      const linked = await getLinkedPlansForThought(currentPile.id);
-      setPileLinkedPlans(linked || []);
-    } else {
-      setPileLinkedPlans([]);
-    }
-  }, [currentPile?.id]);
-
-  useEffect(() => { loadPileLinkedPlans(); }, [loadPileLinkedPlans]);
-
-
-
-
-  // ── 编辑栏状态（提取 IIFE → useMemo 避免每帧重算） ──
-  const editBarPinLabel = useMemo(() => {
-    const selectedItems = Array.from(selectedThoughtIds)
-      .map((id) => thoughts.find((t) => t.id === id))
-      .filter(Boolean);
-    return selectedItems.length > 0 && selectedItems.every((t) => t.is_pinned === 1);
-  }, [selectedThoughtIds, thoughts]);
+  const thoughtsGradientColors = ac.isDark
+    ? ["#1C1C1E", "#1C1C1E", "#1C1C1E"]
+    : [ac.pageBg, ac.pageBg, ac.pageBg];
 
   return (
-    <SafeAreaView edges={["top"]} style={s.root}>
-      {/* 壁纸背景 — 有图片壁纸用图片+毛玻璃，否则渐变背景色 */}
-      {thoughtsWallpaperUri ? (
-        <>
-          <Image
-            source={{ uri: thoughtsWallpaperUri }}
-            style={[StyleSheet.absoluteFill, s.wallpaperImage]}
-          />
-          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
-        </>
-      ) : (
-        <>
-          <LinearGradient
-            colors={wallpaper.colors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <BlurView intensity={glassIntensity} tint="light" style={StyleSheet.absoluteFill} />
-        </>
-      )}
-      <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-        <View style={s.contentWrap}>
-        <ScrollView
-          contentContainerStyle={s.scrollContent}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!isDraggingCategory}
-          scrollEventThrottle={16}
-        >
-          <View>
-            {/* ====== Header ====== */}
-            {!currentPile && !isInsideBooklet ? (
-              /* 根视图：复用 WarehouseHeader（编辑 ✓ + 搜索） — 编辑模式下也保持显示 */
-              <WarehouseHeader
-                title="想法"
-                page="thought"
-                onSearch={() => setSearchVisible(true)}
-                isEditing={isEditing}
-                onToggleEdit={() => {
-                  setIsEditing(prev => {
-                    const next = !prev;
-                    if (next) {
-                      setIsSelectionMode(true);
-                    } else {
-                      setIsSelectionMode(false);
-                      setSelectedThoughtIds(new Set());
-                    }
-                    return next;
-                  });
-                }}
-              />
-            ) : (
-              <View style={[s.headerRow, { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 }]}>
-                <View style={s.headerTitleWrap}>
-                  {(currentPile || isInsideBooklet) && (
-                    <Bounceable onPress={() => navigation.goBack()} style={s.backBtn}>
-                      <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
-                    </Bounceable>
-                  )}
-                  <Text
-                    style={(currentPile || isInsideBooklet) ? s.headerTitlePile : s.headerTitleRoot}
-                    numberOfLines={1}
-                  >
-                    {currentPile
-                      ? currentPile.title
-                      : isInsideBooklet
-                        ? (route.params?.bookletTitle || '想法')
-                        : '想法'}
-                  </Text>
-                </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {currentPile ? (
-                    <Bounceable
-                      onPress={() => navigation.navigate({ name: 'Whiteboard', params: { board: currentPile }, key: `wb_${currentPile.id}` })}
-                      scaleTo={0.85}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <Ionicons name="easel-outline" size={24} color={COLORS.primaryText} />
-                    </Bounceable>
-                  ) : (
-                    <View style={s.iconBtnRowSmall} />
-                  )}
-                </View>
-              </View>
-            )}
-
-
-
-            {/* ====== 胶囊分类导航（复用仓库 DraggablePillRow） ====== */}
-            {!isInsidePile && !currentPile && pillsData.length > 0 && (
-              <View style={{ paddingBottom: 10, backgroundColor: 'transparent', zIndex: 10, overflow: 'visible' }}>
-                <DraggablePillRow
-                  pills={pillsData}
-                  activeId={activeDrawerTab}
-                  onPress={handlePillPress}
-                  onReorder={handlePillReorder}
-                  isEditing={isEditing}
-                  onDelete={handlePillDelete}
-                  onAdd={(isEditing && selectionPath.length === 0) ? handlePillAdd : undefined}
-                  onRename={handlePillRename}
-                  onDragStart={() => setIsDraggingCategory(true)}
-                  onDragEnd={() => setIsDraggingCategory(false)}
-                  page="thought"
-                />
-                {/* N 级子栏行（与仓库完全一致） */}
-                {subPillRows
-                  .filter(({ pills }) => isEditing || pills.length > 0)
-                  .map(({ level, pills, selectedId, parentIdForAdd, isAddLevel }) => (
-                  <View key={`sub_row_${level}`}>
-                    <DraggablePillRow
-                      pills={pills}
-                      activeId={selectedId}
-                      onPress={(id) => handleSubPillPress(level, id)}
-                      onReorder={(orderedIds) => handleSubCategoryReorder(orderedIds)}
-                      isEditing={isEditing}
-                      onDelete={(id) => {
-                        const pill = pills.find(p => String(p.id) === String(id));
-                        if (pill) {
-                          Alert.alert('确认删除', `删除子栏「${pill.label}」及其所有内容？此操作不可恢复。`, [
-                            { text: '取消', style: 'cancel' },
-                            { text: '删除', style: 'destructive', onPress: () => handleSubCategoryDelete(id) },
-                          ]);
-                        }
-                      }}
-                      onAdd={(isEditing && isAddLevel) ? () => {
-                        Alert.prompt('新增子栏', '请输入子栏名称：', [
-                          { text: '取消', style: 'cancel' },
-                          {
-                            text: '确定', onPress: (name) => {
-                              if (name && name.trim()) {
-                                handleSubCategoryAdd(parentIdForAdd, name.trim());
-                              }
-                            }
-                          },
-                        ], 'plain-text', '');
-                      } : undefined}
-                      onRename={handlePillRename}
-                      onDragStart={() => setIsDraggingCategory(true)}
-                      onDragEnd={() => setIsDraggingCategory(false)}
-                      page="thought"
-                      style={{ marginTop: 4 }}
-                    />
-                  </View>
-                ))}
-
-              </View>
-            )}
-
-
-
-            {/* 堆/册关联的项目/目标（独立行） */}
-            {currentPile && pileLinkedPlans.length > 0 && (
-                <View style={s.pileLinkedPlansRow}>
-                {pileLinkedPlans.map(p => {
-                  const icon = p.type === 'goal' ? '🎯' : '📋';
-                  return (
-                    <Bounceable
-                      key={p.id}
-                      onLongPress={() => {
-                        Alert.alert('取消关联', `取消与「${p.title}」的关联？`, [
-                          { text: '取消', style: 'cancel' },
-                          {
-                            text: '确定', style: 'destructive', onPress: async () => {
-                              await deleteLink(currentPile.id, String(p.id), p.type);
-                              loadPileLinkedPlans();
-                            }
-                          },
-                        ]);
-                      }}
-                        style={s.planTag}
-                    >
-                                          <Text style={s.planTagText}>{icon} {p.title}</Text>
-                    </Bounceable>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* ── Masonry two-column layout ── */}
-            {(() => {
-              const items = displayItems;
-              const leftCol = [];
-              const rightCol = [];
-              items.forEach((item, i) => {
-                if (i % 2 === 0) leftCol.push(item);
-                else rightCol.push(item);
-              });
-              return (
-                <View style={[s.masonryRow, { paddingHorizontal: 12 }]}>
-                  <View style={s.masonryCol}>
-                    {leftCol.map(item => (
-                      <View key={item.id}>{renderThoughtOrPile(item)}</View>
-                    ))}
-                  </View>
-                  <View style={s.masonryCol}>
-                    {rightCol.map(item => (
-                      <View key={item.id}>{renderThoughtOrPile(item)}</View>
-                    ))}
-                  </View>
-                </View>
-              );
-            })()}
-          </View>
-        </ScrollView>
-
-      </View>
+    <SafeAreaView
+      edges={["top"]}
+      style={[
+        s.root,
+        {
+          backgroundColor: ac.isDark ? "#1C1C1E" : thoughtsGradientColors[0],
+        },
+      ]}
+    >
+      <LinearGradient
+        colors={thoughtsGradientColors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <StatusBar barStyle={ac.bar} />
+      <ThoughtsScreenContent
+        currentPile={currentPile}
+        colors={COLORS}
+        isEditing={isEditing}
+        isSelectionMode={isSelectionMode}
+        onSearch={() => setSearchVisible(true)}
+        onToggleEdit={handleThoughtsEditToggle}
+        onGoBack={() => navigation.goBack()}
+        onOpenCurrentPileWhiteboard={handleOpenCurrentPileWhiteboard}
+        pillsData={pillsData}
+        activeDrawerTab={activeDrawerTab}
+        onPillPress={handlePillPress}
+        onPillReorder={handlePillReorder}
+        onPillDelete={handlePillDelete}
+        onPillAdd={handlePillAdd}
+        onPillRename={handlePillRename}
+        onDragStart={() => setIsDraggingCategory(true)}
+        onDragEnd={() => setIsDraggingCategory(false)}
+        selectionPath={selectionPath}
+        subPillRows={subPillRows}
+        onSubPillPress={handleSubPillPress}
+        onSubPillReorder={handleSubCategoryReorder}
+        onSubPillDeletePrompt={handleSubPillDeletePrompt}
+        onSubPillAddPrompt={handleSubPillAddPrompt}
+        pileLinkedPlans={pileLinkedPlans}
+        onUnlinkPlan={handleUnlinkPilePlan}
+        displayItems={displayItems}
+        renderThoughtOrPile={renderThoughtOrPile}
+        isDraggingCategory={isDraggingCategory}
+      />
 
       <ThoughtsModals
         isHabitDetailVisible={isHabitDetailVisible}
@@ -744,14 +334,18 @@ export default function ThoughtsScreen({ navigation, route }) {
         pileLinkedPlans={pileLinkedPlans}
         currentPileId={currentPile?.id}
         onLinkPlan={async (p) => {
-          if (currentPile?.id) {
-            await createManualLink(currentPile.id, 'thought', String(p.id), p.type);
-            await loadPileLinkedPlans();
-            setShowPilePlanPicker(false);
+          try {
+            if (currentPile?.id) {
+              await createManualLink(currentPile.id, "thought", String(p.id), p.type);
+              await loadPileLinkedPlans();
+              setShowPilePlanPicker(false);
+            }
+          } catch (e) {
+            console.error("[ThoughtsScreen] link plan failed:", e);
+            Alert.alert("关联失败", "想法堆关联规划失败，请稍后重试。");
           }
         }}
       />
-
 
       {/* ╢╢ 浮动添加按钮 (FAB) — 仅「非编辑模式且叶子分类选中」时可见（铁律） ╢╢ */}
       {!isSelectionMode && !isEditing && isLeafTabSelected && (
@@ -764,57 +358,17 @@ export default function ThoughtsScreen({ navigation, route }) {
         />
       )}
 
-    
       {/* ╢╢ 底部编辑聚合栏 (对齐仓库页) ╢╢ */}
-      <GlassEditBar isVisible={isSelectionMode}>
-        <Bounceable 
-          disabled={selectedThoughtIds.size === 0}
-          onPress={() => { if(selectedThoughtIds.size > 0) handleBatchPin(!editBarPinLabel) }} 
-          scaleTo={0.9} 
-          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
-        >
-          <Ionicons name="pin" size={22} color={COLORS.primaryText} />
-          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>{editBarPinLabel ? '取消' : '置顶'}</Text>
-        </Bounceable>
-
-        <View style={EDIT_BAR_DIVIDER} />
-
-        <Bounceable 
-          disabled={selectedThoughtIds.size === 0}
-          onPress={() => { if(selectedThoughtIds.size > 0) setMoveModalVisible(true) }} 
-          scaleTo={0.9} 
-          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
-        >
-          <Ionicons name="folder-open-outline" size={21} color={COLORS.primaryText} />
-          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>移动</Text>
-        </Bounceable>
-
-        <View style={EDIT_BAR_DIVIDER} />
-
-        <Bounceable 
-          disabled={selectedThoughtIds.size < 2}
-          onPress={() => { if(selectedThoughtIds.size >= 2) handleCreatePile() }} 
-          scaleTo={0.9} 
-          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size < 2 ? 0.4 : 1 }]}
-        >
-          <Ionicons name="layers-outline" size={22} color={COLORS.primaryText} />
-          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>组合</Text>
-        </Bounceable>
-
-        <View style={EDIT_BAR_DIVIDER} />
-
-        <Bounceable 
-          disabled={selectedThoughtIds.size === 0}
-          onPress={() => { if(selectedThoughtIds.size > 0) handleBatchDelete() }} 
-          scaleTo={0.9} 
-          contentStyle={[EDIT_BAR_BTN, { opacity: selectedThoughtIds.size === 0 ? 0.4 : 1 }]}
-        >
-          <Ionicons name="trash-outline" size={22} color={COLORS.primaryText} />
-          <Text style={[EDIT_BAR_TEXT, { color: COLORS.primaryText }]}>删除</Text>
-        </Bounceable>
-      </GlassEditBar>
-
+      <ThoughtsSelectionEditBar
+        isVisible={isSelectionMode}
+        selectedCount={selectedThoughtIds.size}
+        isPinnedSelection={editBarPinLabel}
+        colors={COLORS}
+        onTogglePin={() => handleBatchPin(!editBarPinLabel)}
+        onMove={() => setMoveModalVisible(true)}
+        onCreatePile={handleCreatePile}
+        onDelete={handleBatchDelete}
+      />
     </SafeAreaView>
   );
 }
-

@@ -22,12 +22,12 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { View, Text, Animated, StyleSheet } from 'react-native';
+import { View, Text, Animated } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import useEnergySwipe from '../hooks/useEnergySwipe';
 import Bounceable from '@shared/components/ui/Bounceable';
-import styles, { tidalStyles, thoughtInlineStyles } from './DaseinView.styles';
+import styles, { thoughtInlineStyles } from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import {
     RAIL_W, RAIL_DOT_TOP, RAIL_DOT_SIZE,
@@ -47,6 +47,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate,
     const checked = action._isChecked;
     const color = action._soul?.color || '#007AFF';
     const hasTime = action.start_time;
+    const actionTitle = action.title?.trim() || "行动";
 
     const tagLabel = action._contextText || '';
     const ac = useAdaptiveColors('schedule');
@@ -63,7 +64,11 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate,
     return (
         <View style={styles.actionRow}>
             <GestureDetector gesture={nativeGesture}>
-            <View onLayout={onRowLayout} style={[styles.actionRowBounceable, { overflow: 'visible' }]} {...panHandlers}>
+            <View
+                onLayout={onRowLayout}
+                style={[styles.actionRowBounceable, { overflow: 'visible', flex: 1 }]}
+                {...panHandlers}
+            >
                 <View style={styles.rowCenter}>
                     <View style={styles.timeCol}>
                         {hasTime ? (
@@ -74,22 +79,61 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate,
                             <Text style={styles.timeDot}>·</Text>
                         )}
                     </View>
-                    <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 12 }]}>
-                        <Text style={[styles.actionTitle, { color: ac.text1 }, checked && styles.actionTitleDone]} numberOfLines={1}>
-                            {action.title}
-                        </Text>
-                        {tagLabel ? (
-                            <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
-                                <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{tagLabel}</Text>
-                            </View>
-                        ) : null}
+
+                    <View style={[styles.actionCard, { position: "relative", minWidth: 0 }]}>
+                        <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 0 }]}>
+                            <Text
+                                style={[
+                                    styles.actionTitle,
+                                    { color: ac.text1 },
+                                    checked && styles.actionTitleDone,
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {actionTitle}
+                            </Text>
+                            {tagLabel ? (
+                                <View
+                                    style={[
+                                        styles.tag,
+                                        {
+                                            borderColor: ac?.isDark
+                                                ? "rgba(255,255,255,0.1)"
+                                                : "rgba(0,0,0,0.06)",
+                                            backgroundColor: ac?.isDark
+                                                ? "rgba(255,255,255,0.04)"
+                                                : "rgba(0,0,0,0.02)",
+                                        },
+                                    ]}
+                                >
+                                    <Text
+                                        style={[styles.tagLabel, { color: ac?.text3 || "#8E8E93" }]}
+                                        numberOfLines={1}
+                                    >
+                                        {tagLabel}
+                                    </Text>
+                                </View>
+                            ) : null}
+                        </View>
+
+                        {/* ★ 能量条填充层 — 朝向视图也贴在卡片内容区内，不挤压标题宽度 */}
+                        <Animated.View
+                            style={[
+                                styles.energyFillBase,
+                                {
+                                    width: fillWidth,
+                                    opacity: fillOpacity,
+                                    backgroundColor: color + "18",
+                                    shadowColor: color,
+                                    shadowOffset: { width: 0, height: 0 },
+                                    shadowOpacity: 0.35,
+                                    shadowRadius: 14,
+                                    elevation: 6,
+                                },
+                            ]}
+                        />
                     </View>
-                    {/* ★ 能量条填充层 — 打破边界的舞台光 */}
-                    <Animated.View style={[
-                        styles.energyFillBase,
-                        { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
-                          shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
-                    ]} />
+
                     {isDragging && (isInCancelZone ? (
                         <View style={styles.minutesOverlay}>
                             <Text style={[styles.minutesText, { color: '#FF3B30' }]}>取消</Text>
@@ -115,6 +159,7 @@ export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate,
         </View>
     );
 });
+ActionRow.displayName = 'ActionRow';
 
 // ── 潮汐流行动行（时间轴 + 能量条）──
 // 指针已提升到 TidalFlowSection，本组件不再渲染指针
@@ -299,5 +344,6 @@ const TidalEnergyRow = React.memo(({
         </View>
     );
 });
+TidalEnergyRow.displayName = 'TidalEnergyRow';
 
 export default TidalEnergyRow;

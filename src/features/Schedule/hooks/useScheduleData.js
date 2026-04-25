@@ -1,11 +1,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Alert } from 'react-native';
+import { formatLocalDate, getTodayDate } from "@shared/utils/date";
 import {
     getPlans, deletePlan, updatePlanStartDate,
     checkInHabit, removeHabitLog, getAllHabitLogs,
-    addItemLog, getEntityLinks,
     getHabitLinkedItems,
-    saveFocusSession, deleteFocusSessionsByPlanDate,
+    deleteFocusSessionsByPlanDate,
 } from '@shared/database';
 
 
@@ -127,7 +127,7 @@ export const useScheduleData = (onNeedQuantification) => {
                     text: "确定放弃",
                     style: "destructive",
                     onPress: async () => {
-                        const newStartStr = new Date().toISOString().split('T')[0];
+                        const newStartStr = getTodayDate();
                         await updatePlanStartDate(habit.id, newStartStr);
                         loadPlans();
                     }
@@ -156,7 +156,7 @@ export const useScheduleData = (onNeedQuantification) => {
                         const diff = today - overdueD;
 
                         const newStart = new Date(originalStart.getTime() + diff);
-                        const newStartStr = newStart.toISOString().split('T')[0];
+                        const newStartStr = formatLocalDate(newStart);
 
                         await updatePlanStartDate(habit.id, newStartStr);
                         loadPlans();

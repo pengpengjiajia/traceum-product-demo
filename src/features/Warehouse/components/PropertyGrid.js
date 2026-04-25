@@ -1,7 +1,10 @@
 import React from "react";
-import { View, Text, TextInput, Alert } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Alert, View, Text, TextInput } from "react-native";
 import Bounceable from '@shared/components/ui/Bounceable';
+import InlineIconButton from "@shared/components/ui/InlineIconButton";
+import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
+import { prompt } from "@shared/services/platformDialogs";
+import { FONT } from "@shared/theme";
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -45,10 +48,46 @@ export default function PropertyGrid({
                     }),
                 },
                 {
+                    icon: '💴', label: '价格',
+                    onPress: () => {
+                        const hasPriceProp = basicProperties.some((prop) => prop.type === "price");
+                        if (hasPriceProp) {
+                            Alert.alert(
+                                "已存在价格项",
+                                "实体详情里只保留一个价格数据箱，后续会结合日期生成价格相关回望数据。",
+                            );
+                            return;
+                        }
+
+                        openPicker({
+                            title: '添加价格项',
+                            subtitle: '如：入手价、买入价',
+                            showInput: true,
+                            options: [],
+                            inputPlaceholder: '请输入名称',
+                            inputSubmitLabel: '添加',
+                            onInputSubmit: (label) => {
+                                setBasicProperties((prev) => {
+                                    const next = [...prev];
+                                    const dateIdx = next.findIndex((prop) => prop.type === "date");
+                                    const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
+                                    next.splice(insertIdx, 0, {
+                                        id: genId(),
+                                        label,
+                                        value: '',
+                                        type: 'price',
+                                    });
+                                    return next;
+                                });
+                            },
+                        });
+                    },
+                },
+                {
                     icon: '🔢', label: '数字',
                     onPress: () => openPicker({
                         title: '添加数字项',
-                        subtitle: '如：原价、重量、数量',
+                        subtitle: '如：重量、数量、容量',
                         showInput: true,
                         options: [],
                         inputPlaceholder: '请输入名称',
@@ -85,7 +124,7 @@ export default function PropertyGrid({
                         <Bounceable
                             disabled={!isBasicInfoEditing}
                             onPress={() => {
-                                Alert.prompt(
+                                prompt(
                                     "重命名信息",
                                     "请输入新的信息名称（如品牌、尺码等）",
                                     [
@@ -110,14 +149,16 @@ export default function PropertyGrid({
                         </Bounceable>
 
                         {isBasicInfoEditing && (
-                            <Bounceable
-                                style={{ marginLeft: 6 }}
+                            <InlineIconButton
+                                style={{ marginLeft: 4 }}
                                 onPress={() => {
                                     setBasicProperties(basicProperties.filter((_, i) => i !== index));
                                 }}
-                            >
-                                <Ionicons name="close-circle" size={14} color="#FF6B6B" />
-                            </Bounceable>
+                                icon="close-circle"
+                                size={20}
+                                iconSize={14}
+                                color="#FF6B6B"
+                            />
                         )}
                     </View>
 
@@ -129,7 +170,7 @@ export default function PropertyGrid({
                         >
                             <Text
                                 style={{
-                                    fontSize: prop.value ? 20 : 16,
+                                    fontSize: prop.value ? FONT.h3 : FONT.body,
                                     fontWeight: prop.value ? undefined : "400",
                                     color: prop.value ? COLORS.primaryText : COLORS.secondaryText,
                                 }}
@@ -188,20 +229,22 @@ export default function PropertyGrid({
 
             {/* 添加数据项按钮（仅编辑模式） */}
             {isBasicInfoEditing && (
-                <Bounceable
-                    style={{ width: "48%", marginBottom: 20, justifyContent: "center" }}
+                <InlineCreateAction
                     onPress={handleAddProperty}
-                >
-                    <View style={{ flexDirection: "row", alignItems: "center", opacity: 0.6 }}>
-                        <Ionicons
-                            name="add-circle-outline"
-                            size={16}
-                            color={COLORS.primary}
-                            style={{ marginRight: 4 }}
-                        />
-                        <Text style={{ fontSize: 13, color: COLORS.primary }}>添加数据项</Text>
-                    </View>
-                </Bounceable>
+                    label="添加数据项"
+                    icon="add-circle-outline"
+                    color={COLORS.primary}
+                    style={{
+                        width: "50%",
+                        minWidth: 120,
+                        marginBottom: 20,
+                        justifyContent: "center",
+                        flexWrap: "nowrap",
+                    }}
+                    textStyle={{ fontSize: FONT.caption, flexShrink: 0 }}
+                    iconSize={15}
+                    numberOfLines={1}
+                />
             )}
         </View>
     );

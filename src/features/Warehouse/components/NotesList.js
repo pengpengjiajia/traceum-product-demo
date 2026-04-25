@@ -1,8 +1,8 @@
 import React from "react";
-import { View, Text, ScrollView } from "react-native";
-import { Image } from 'expo-image';
-import { Ionicons } from "@expo/vector-icons";
-import Bounceable from '@shared/components/ui/Bounceable';
+import { StyleSheet, View, Text, ScrollView } from "react-native";
+import { Image } from "expo-image";
+import Bounceable from "@shared/components/ui/Bounceable";
+import { HOME_TEXT, READING } from "@shared/theme";
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -17,8 +17,8 @@ const COLORS = {
 export default function NotesList({ combinedNotes, onEditNote }) {
     if (combinedNotes.length === 0) {
         return (
-            <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                <Text style={{ fontSize: 15, color: COLORS.secondaryText }}>
+            <View style={styles.empty}>
+                <Text style={styles.emptyText}>
                     留白，也是一种记录
                 </Text>
             </View>
@@ -30,55 +30,43 @@ export default function NotesList({ combinedNotes, onEditNote }) {
             {combinedNotes.map((noteItem) => (
                 <Bounceable
                     key={noteItem.id}
-                    style={{
-                        padding: 12,
-                        backgroundColor: "#FFF",
-                        borderRadius: 20,
-                        marginBottom: 10,
-                        borderWidth: 1,
-                        borderColor: "#EEE",
-                        shadowColor: "#000",
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.05,
-                        shadowRadius: 2,
-                        elevation: 1,
-                    }}
+                    style={styles.card}
                     onPress={() => onEditNote(noteItem)}
                 >
-                    <View style={{ flexDirection: "row" }}>
+                    <View style={styles.cardRow}>
                         {/* Content Column */}
-                        <View style={{ flex: 1 }}>
+                        <View style={styles.contentColumn}>
                             {/* Header Row: Title / Date */}
-                            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
-                                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                            <View style={styles.headerRow}>
+                                <View style={styles.titleRow}>
                                     <Text
-                                        style={{ fontSize: 15, fontWeight: "600", color: COLORS.primaryText, marginRight: 6 }}
+                                        style={styles.titleText}
                                         numberOfLines={1}
                                     >
                                         {noteItem.title || "实体小记"}
                                     </Text>
                                     {noteItem.source === "auto" && (
-                                        <View style={{ backgroundColor: "#F0F0F0", paddingHorizontal: 4, borderRadius: 3 }}>
-                                            <Text style={{ fontSize: 10, color: "#999" }}>自动</Text>
+                                        <View style={styles.autoBadge}>
+                                            <Text style={styles.autoBadgeText}>自动</Text>
                                         </View>
                                     )}
                                 </View>
-                                <Text style={{ fontSize: 13, color: COLORS.secondaryText }}>{noteItem.date}</Text>
+                                <Text style={styles.dateText}>{noteItem.date}</Text>
                             </View>
 
                             {/* Content */}
-                            <Text style={{ fontSize: 15, color: "#666", lineHeight: 20 }} numberOfLines={3}>
+                            <Text style={styles.bodyText} numberOfLines={3}>
                                 {noteItem.content}
                             </Text>
 
                             {/* Images */}
                             {noteItem.images && Array.isArray(noteItem.images) && noteItem.images.length > 0 && (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imagesRow}>
                                     {noteItem.images.map((img, idx) => (
                                         <Image
                                             key={idx}
                                             source={img}
-                                            style={{ width: 60, height: 60, borderRadius: 8, marginRight: 8, backgroundColor: "#FAFAFA" }}
+                                            style={styles.thumbnail}
                                             contentFit="cover"
                                         />
                                     ))}
@@ -91,3 +79,88 @@ export default function NotesList({ combinedNotes, onEditNote }) {
         </>
     );
 }
+
+const styles = StyleSheet.create({
+    empty: {
+        alignItems: "center",
+        paddingVertical: 30,
+    },
+    emptyText: {
+        ...HOME_TEXT.caption,
+        color: COLORS.secondaryText,
+    },
+    card: {
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        backgroundColor: "#FFF",
+        borderRadius: 20,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: "#EEE",
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+        elevation: 1,
+    },
+    cardRow: {
+        flexDirection: "row",
+    },
+    contentColumn: {
+        flex: 1,
+    },
+    headerRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        marginBottom: 5,
+    },
+    titleRow: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        marginRight: 10,
+    },
+    titleText: {
+        fontSize: 13,
+        lineHeight: 18,
+        fontWeight: "600",
+        color: COLORS.primaryText,
+        letterSpacing: 0,
+        marginRight: 6,
+        flexShrink: 1,
+    },
+    dateText: {
+        ...HOME_TEXT.caption,
+        color: COLORS.secondaryText,
+        fontVariant: ["tabular-nums"],
+    },
+    bodyText: {
+        fontSize: 13,
+        lineHeight: 21,
+        fontWeight: "500",
+        color: READING.body.color,
+        letterSpacing: 0,
+    },
+    autoBadge: {
+        backgroundColor: "#F0F0F0",
+        paddingHorizontal: 4,
+        borderRadius: 3,
+    },
+    autoBadgeText: {
+        fontSize: 10,
+        lineHeight: 14,
+        fontWeight: "500",
+        color: COLORS.secondaryText,
+        letterSpacing: 0.2,
+    },
+    imagesRow: {
+        marginTop: 8,
+    },
+    thumbnail: {
+        width: 60,
+        height: 60,
+        borderRadius: 8,
+        marginRight: 8,
+        backgroundColor: "#FAFAFA",
+    },
+});

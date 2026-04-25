@@ -1,162 +1,23 @@
-/**
- * BioDetailScreen.styles.js — 想法详情页样式表
- * 从 BioDetailScreen.js 提取
- */
-import { StyleSheet, Dimensions, Platform } from 'react-native';
+import { StyleSheet, Dimensions } from "react-native";
+import { COLOR, READING } from "@shared/theme";
+import markdownStyles from "./BioDetailScreen.markdownStyles";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
+const PREVIEW_IMAGE_WIDTH = 335;
+const PREVIEW_IMAGE_HEIGHT = 220;
+const DETAIL_TOP_BAR_SIZE = 40;
+export const BIO_DETAIL_TOP_BAR_ICON_SIZE = 22;
+const DETAIL_TOP_BAR_GAP = 8;
+const DETAIL_TOP_BAR_CLEARANCE = DETAIL_TOP_BAR_SIZE + DETAIL_TOP_BAR_GAP;
 
 export const COLORS = {
-  background: '#F7F5F2',
-  paper: '#FFF',
-  primaryText: '#1C1C1E',
-  secondaryText: '#8E8E93',
-  accent: '#8E8E93',
-  highlight: '#D9C8B0',
+  background: "#F8F8F6",
+  paper: "#FFF",
+  primaryText: COLOR.textPrimary,
+  secondaryText: COLOR.textSecondary,
+  accent: COLOR.textSecondary,
+  highlight: "#D6C8B4",
 };
-
-// ==================== Markdown 渲染样式 ====================
-// 精致的阅读体验：温暖色调 + 层次分明的排版
-const markdownStyles = StyleSheet.create({
-  body: {
-    fontSize: 17,
-    lineHeight: 28,
-    color: "#3C3C43",
-    letterSpacing: 0.2,
-  },
-  // ── 标题 ──
-  heading1: {
-    fontSize: 25,
-    fontWeight: "600",
-    color: "#1C1C1E",
-    marginTop: 24,
-    marginBottom: 10,
-    letterSpacing: 0,
-  },
-  heading2: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "#1C1C1E",
-    marginTop: 20,
-    marginBottom: 8,
-    letterSpacing: -0.3,
-  },
-  heading3: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#2C2C2E",
-    marginTop: 16,
-    marginBottom: 6,
-    letterSpacing: -0.1,
-  },
-  // ── 行内样式 ──
-  strong: {
-    fontWeight: "700",
-    color: "#1C1C1E",
-  },
-  em: {
-    fontStyle: "italic",
-    color: "#48484A",
-  },
-  s: {
-    textDecorationLine: "line-through",
-    color: "#AEAEB2",
-  },
-  // ── 引用 ──
-  blockquote: {
-    backgroundColor: "#FAF8F5",
-    borderLeftWidth: 4,
-    borderLeftColor: "#C8B89A",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginVertical: 12,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#EDE8E0",
-  },
-  // ── 代码 ──
-  code_inline: {
-    backgroundColor: "#F2EFF8",
-    color: "#7C3AED",
-    fontSize: 15,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 5,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E4DFF2",
-  },
-  code_block: {
-    backgroundColor: "#1E1E2E",
-    padding: 16,
-    borderRadius: 20,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    fontSize: 13,
-    lineHeight: 21,
-    color: "#CDD6F4",
-    marginVertical: 12,
-  },
-  fence: {
-    backgroundColor: "#1E1E2E",
-    padding: 16,
-    borderRadius: 20,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    fontSize: 13,
-    lineHeight: 21,
-    color: "#CDD6F4",
-    marginVertical: 12,
-  },
-  // ── 列表 ──
-  list_item: {
-    flexDirection: "row",
-    marginVertical: 4,
-    alignItems: "flex-start",
-  },
-  bullet_list: {
-    marginVertical: 6,
-  },
-  bullet_list_icon: {
-    fontSize: 17,
-    lineHeight: 28,
-    marginRight: 10,
-    color: "#C8B89A",
-    fontWeight: "700",
-  },
-  ordered_list: {
-    marginVertical: 6,
-  },
-  ordered_list_icon: {
-    fontSize: 15,
-    lineHeight: 28,
-    marginRight: 10,
-    color: "#9AADBC",
-    fontWeight: "600",
-  },
-  // ── 分割线 ──
-  hr: {
-    backgroundColor: "#E8E0D6",
-    height: 1.5,
-    marginVertical: 20,
-    borderRadius: 1,
-  },
-  // ── 链接 ──
-  link: {
-    color: "#007AFF",
-    textDecorationLine: "none",
-    fontWeight: "500",
-  },
-  // ── 段落 ──
-  paragraph: {
-    marginVertical: 6,
-  },
-  // ── 内联图片 ──
-  image: {
-    width: width - 40,
-    height: 220,
-    borderRadius: 20,
-    marginVertical: 8,
-  },
-});
 
 const styles = StyleSheet.create({
   container: {
@@ -164,26 +25,41 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF",
   },
   editorContainer: {
-    marginTop: 10,
+    marginTop: 12,
     minHeight: 40,
     paddingBottom: 8,
-    width: '100%',
+    width: "100%",
   },
   editorInput: {
-    fontSize: 17,
-    lineHeight: 24,
-    color: "#4A4A4A",
+    fontSize: READING.body.fontSize,
+    fontWeight: READING.body.fontWeight,
+    lineHeight: READING.body.lineHeight,
+    color: READING.body.color,
     minHeight: 60,
-    width: '100%',
+    width: "100%",
   },
-  addBlockArea: {
-    minHeight: 80,
-    justifyContent: "flex-start",
-    paddingTop: 12,
+  editorPreviewBlock: {
+    minHeight: 28,
   },
-  addBlockText: {
-    fontSize: 17,
-    color: "#C7C7CC",
+  editorActiveBlock: {
+    minHeight: 40,
+  },
+  editorEmptyTapArea: {
+    minHeight: 120,
+  },
+  editorImageBlock: {
+    width: PREVIEW_IMAGE_WIDTH,
+    height: PREVIEW_IMAGE_HEIGHT,
+    borderRadius: 20,
+    overflow: "hidden",
+    marginVertical: 8,
+    alignSelf: "center",
+    backgroundColor: "#F4F5F9",
+  },
+  editorImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 20,
   },
   header: {
     flexDirection: "row",
@@ -200,24 +76,27 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontWeight: "bold",
+    fontWeight: "600",
     color: COLORS.primaryText,
   },
   headerPublish: {
     fontSize: 17,
-    fontWeight: "bold",
+    fontWeight: "600",
     color: COLORS.highlight,
   },
   scrollContainer: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingHorizontal: 24,
+    paddingTop: 0,
   },
   titleInput: {
-    fontSize: 24,
-        color: COLORS.primaryText,
-    paddingVertical: 10,
-    marginBottom: 5,
+    fontSize: READING.title.fontSize,
+    lineHeight: READING.title.lineHeight,
+    fontWeight: READING.title.fontWeight,
+    color: READING.title.color,
+    letterSpacing: READING.title.letterSpacing,
+    paddingVertical: 6,
+    marginBottom: 10,
   },
   readOnlyTitle: {
     color: COLORS.secondaryText,
@@ -228,7 +107,8 @@ const styles = StyleSheet.create({
   contentInput: {
     flex: 1,
     fontSize: 17,
-    lineHeight: 24,
+    fontWeight: "500",
+    lineHeight: 26,
     color: COLORS.primaryText,
     textAlignVertical: "top",
     minHeight: 150,
@@ -281,9 +161,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingVertical: 8,
     paddingHorizontal: 16,
-    backgroundColor: "#F2F2F7",
-    borderTopWidth: 0.5,
-    borderTopColor: "rgba(60,60,67,0.12)",
+    backgroundColor: "#F7F7F5",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(60,60,67,0.10)",
   },
   toolbarCreateRow: {
     flexDirection: "row",
@@ -301,8 +181,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flex: 1,
-    gap: 5,
-    paddingVertical: 6,
+    gap: 6,
+    paddingVertical: 8,
   },
   keyboardToolbarText: {
     fontSize: 13,
@@ -340,7 +220,7 @@ const styles = StyleSheet.create({
   removeBtnText: {
     color: "#FFF",
     fontSize: 15,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginTop: -2,
   },
   toolbar: {
@@ -376,8 +256,8 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   backlinksHeader: {
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "500",
     color: COLORS.secondaryText,
     marginBottom: 10,
   },
@@ -392,18 +272,18 @@ const styles = StyleSheet.create({
   },
   backlinkTitle: {
     fontSize: 15,
-    color: "#333",
+    color: "#1C1C1E",
     fontWeight: "500",
   },
   backlinkDate: {
-    fontSize: 13,
-    color: "#999",
+    fontSize: 11,
+    color: "#8E8E93",
     marginTop: 2,
   },
   // 迭代历史样式
   iterationContainer: {
-    marginTop: 24,
-    marginBottom: 20,
+    marginTop: 32,
+    marginBottom: 24,
   },
   iterationHeader: {
     flexDirection: "row",
@@ -411,9 +291,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   iterationHeaderText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#8D9EA5",
+    fontSize: 13,
+    fontWeight: "500",
+    color: "#8E8E93",
     marginLeft: 6,
   },
   iterationCard: {
@@ -425,27 +305,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   timelineDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: "#1C1C1E",
-    marginTop: 4,
+    marginTop: 6,
   },
   timelineLine: {
-    width: 2,
+    width: 1.5,
     flex: 1,
-    backgroundColor: "#F0E6D6",
-    marginTop: 4,
+    backgroundColor: "#E8E5DE",
+    marginTop: 6,
   },
   iterationContent: {
     flex: 1,
-    backgroundColor: "#FAFAF8",
+    backgroundColor: "#FFFFFF",
     borderRadius: 20,
-    padding: 14,
-    marginLeft: 8,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#F0EDE8",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 15,
+    marginLeft: 10,
+    marginBottom: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(60,60,67,0.12)",
   },
   iterationMeta: {
     flexDirection: "row",
@@ -455,28 +337,29 @@ const styles = StyleSheet.create({
   },
   iterationDate: {
     fontSize: 13,
-    color: "#8D9EA5",
+    color: "#8E9AA6",
     fontWeight: "500",
   },
   iterationVersion: {
     fontSize: 11,
     color: "#1C1C1E",
-    fontWeight: "700",
+    fontWeight: "600",
     backgroundColor: "#FFF5E6",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
   },
   iterationTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#4A4A4A",
-    marginBottom: 4,
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "600",
+    color: "#1C1C1E",
+    marginBottom: 6,
   },
   iterationText: {
     fontSize: 15,
-    lineHeight: 20,
-    color: "#6B6B6B",
+    lineHeight: 24,
+    color: "#565C66",
   },
   iterationImages: {
     marginTop: 8,
@@ -509,7 +392,7 @@ const styles = StyleSheet.create({
   },
   iterationDetailBadgeText: {
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "600",
     color: "#1C1C1E",
   },
   iterationDetailScroll: {
@@ -520,14 +403,15 @@ const styles = StyleSheet.create({
   iterationDetailTitle: {
     fontSize: 20,
     fontWeight: "600",
-    color: "#333",
+    color: "#1C1C1E",
     marginBottom: 16,
-    lineHeight: 28,
+    lineHeight: 30,
   },
   iterationDetailText: {
-    fontSize: 17,
+    fontSize: 15,
+    fontWeight: "500",
     lineHeight: 26,
-    color: "#4A4A4A",
+    color: "#1C1C1E",
   },
   iterationDetailEmpty: {
     fontSize: 15,
@@ -613,100 +497,105 @@ const styles = StyleSheet.create({
 
   // Layout
   flex1: { flex: 1 },
-  scrollPadBottom: { paddingBottom: 10, flexGrow: 1 },
-  scrollPadBottomBar: { paddingBottom: 64, flexGrow: 1 },
+  scrollPadTop: {
+    paddingTop: DETAIL_TOP_BAR_CLEARANCE,
+    paddingBottom: 10,
+    flexGrow: 1,
+  },
   heightSpacer40: { height: 40 },
   minHeight120: { minHeight: 120 },
   suggestionsScroll: { maxHeight: 180 },
-  toolbarCreateRow: { flexDirection: 'row', flex: 1 },
-
-  // ── 全屏 Header（上拉全屏后渐入） ──
-  fullscreenHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingTop: 4,
-    paddingBottom: 8,
-    backgroundColor: '#FFF',
+  detailTopBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 100,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  headerBackBtn: {
-    padding: 10,
+  detailTopBarBackIcon: {
+    marginLeft: -2,
   },
-  headerMenuBtn: {
-    padding: 10,
-  },
-  headerDateLabel: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#8E8E93',
-  },
-
-  // ── 浮动毛玻璃胶囊条（Safari 风格） ──
-  floatingBar: {
-    // position, left, right, bottom are moved to the wrapper
-    borderRadius: 28, // height is expected to be 56
-    // padding for content should allow for floating layout
-  },
-  floatingBarContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-    gap: 4,
-  },
-  fbBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    gap: 5,
-  },
-  fbLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#8E8E93',
-  },
-  fbDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-  },
-  toolBarSpacer: { flex: 1 },
-  deleteBtn: { padding: 8 },
 
   // Color label
-  colorLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingVertical: 6 },
-  colorLabelPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
+  colorLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+    paddingVertical: 6,
+  },
+  colorLabelPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
   colorLabelDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
-  colorLabelText: { fontSize: 13, fontWeight: '500' },
+  colorLabelText: { fontSize: 13, fontWeight: "500" },
   colorLabelChevron: { marginLeft: 4 },
-  colorToolDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#FFF' },
+  colorToolDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#FFF",
+  },
 
   // Backlink icon
   backlinkIcon: { marginRight: 8 },
 
   // Planted plans
-  plantedContainer: { marginHorizontal: 16, marginTop: 16, padding: 12, backgroundColor: '#F0FFF4', borderRadius: 10 },
-  plantedHeader: { fontSize: 15, fontWeight: '600', color: '#2E7D32', marginBottom: 8 },
-  plantedItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  plantedText: { fontSize: 13, color: '#1C1C1E' },
+  plantedContainer: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 12,
+    backgroundColor: "#F0FFF4",
+    borderRadius: 10,
+  },
+  plantedHeader: { fontSize: 15, fontWeight: "600", color: "#2E7D32", marginBottom: 8 },
+  plantedItem: { flexDirection: "row", alignItems: "center", paddingVertical: 4 },
+  plantedText: { fontSize: 13, color: "#1C1C1E" },
 
   // Bottom sheet modal (shared by color picker / plant menu)
-  cpOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  cpSheet: { backgroundColor: '#FFF', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: 34, paddingTop: 20, paddingHorizontal: 20 },
+  cpOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  cpSheet: {
+    backgroundColor: "#FFF",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingBottom: 34,
+    paddingTop: 20,
+    paddingHorizontal: 20,
+  },
 
   // Plant menu modal
-  pmTitle: { fontSize: 17, fontWeight: '700', color: '#2E7D32', marginBottom: 16, textAlign: 'center' },
-  pmRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: '#EEE' },
-  pmRowLast: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  pmLabel: { fontSize: 17, color: '#1C1C1E', marginLeft: 12 },
-  pmHint: { fontSize: 13, color: '#999', marginLeft: 'auto' },
-  pmCancelBtn: { marginTop: 12, paddingVertical: 12, alignItems: 'center', backgroundColor: '#F4F5F9', borderRadius: 10 },
-  pmCancelText: { fontSize: 17, color: '#999' },
+  pmTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#2E7D32",
+    marginBottom: 16,
+    textAlign: "center",
+  },
+  pmRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: "#EEE",
+  },
+  pmRowLast: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
+  pmLabel: { fontSize: 17, color: "#1C1C1E", marginLeft: 12 },
+  pmHint: { fontSize: 13, color: "#999", marginLeft: "auto" },
+  pmCancelBtn: {
+    marginTop: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "#F4F5F9",
+    borderRadius: 10,
+  },
+  pmCancelText: { fontSize: 17, color: "#999" },
 });
 
 export default styles;

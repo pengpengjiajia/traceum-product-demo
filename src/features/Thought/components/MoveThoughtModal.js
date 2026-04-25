@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { insertThought, getAllPiles } from '@shared/database';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import BottomSheet from '@shared/components/ui/BottomSheet';
 import Bounceable from '@shared/components/ui/Bounceable';
+import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { prompt } from "@shared/services/platformDialogs";
+import { getTodayDate } from "@shared/utils/date";
 
 const MoveThoughtModal = ({
     visible,
@@ -17,13 +20,7 @@ const MoveThoughtModal = ({
     const [loading, setLoading] = useState(false);
     const ac = useAdaptiveColors('schedule');
 
-    useEffect(() => {
-        if (visible) {
-            loadPiles();
-        }
-    }, [visible]);
-
-    const loadPiles = async () => {
+    const loadPiles = useCallback(async () => {
         setLoading(true);
         try {
             const result = await getAllPiles();
@@ -45,10 +42,16 @@ const MoveThoughtModal = ({
         } finally {
             setLoading(false);
         }
-    };
+    }, [currentPileId, excludeIds]);
+
+    useEffect(() => {
+        if (visible) {
+            loadPiles();
+        }
+    }, [visible, loadPiles]);
 
     const handleCreateNewPile = () => {
-        Alert.prompt(
+        prompt(
             "新建想法堆",
             "请输入想法堆名称",
             [
@@ -61,7 +64,7 @@ const MoveThoughtModal = ({
                             const newPileId = await insertThought(
                                 name.trim(),
                                 "",
-                                new Date().toISOString().split('T')[0],
+                                getTodayDate(),
                                 [],
                                 'seed',
                                 'pile',
@@ -84,9 +87,7 @@ const MoveThoughtModal = ({
             {/* Header */}
             <View style={styles.header}>
                 <Text style={[styles.title, { color: ac.text1 }]}>移动到...</Text>
-                <Bounceable onPress={onClose} contentStyle={styles.closeBtn}>
-                    <Ionicons name="close" size={24} color={ac.text3} />
-                </Bounceable>
+                <ToolbarIconButton onPress={onClose} icon="close" color={ac.text3} />
             </View>
 
             {/* Content */}
@@ -160,9 +161,6 @@ const styles = StyleSheet.create({
     title: {
         fontSize: 18,
         fontWeight: 'bold',
-    },
-    closeBtn: {
-        padding: 4,
     },
     list: {
         flex: 1,

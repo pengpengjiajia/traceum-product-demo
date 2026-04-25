@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { updateThought, syncMentionLinks } from '@shared/database';
 import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
+import SectionHeaderRow from '@shared/components/ui/SectionHeaderRow';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 import WhiteboardPreview from '@engines/whiteboard/WhiteboardPreview';
@@ -27,10 +28,6 @@ import styles from './DaseinView.styles';
 const { width: SCREEN_W } = Dimensions.get('window');
 const PARENT_PAD = 24;              // 父容器 paddingHorizontal
 const THUMB_W = SCREEN_W - PARENT_PAD * 2;   // 可用宽度（去掉父 padding）
-const THUMB_H = 160;
-
-
-
 const LinkedThoughtsSection = React.memo(({
     linkedThoughts,
     pinnedPiles,
@@ -46,13 +43,10 @@ const LinkedThoughtsSection = React.memo(({
     onTogglePilePin,
     untimedTitles = [],
 }) => {
-    const ac = useAdaptiveColors('schedule');
-    const selectedPile = pinnedPiles[selectedPileIdx] || null;
-
-    // ── 扩散器状态 ──
-    const [diffuserVisible, setDiffuserVisible] = useState(false);
-    const [diffuserPiles, setDiffuserPiles] = useState([]);
-    const [originRect, setOriginRect] = useState(null);
+    useAdaptiveColors('schedule');
+    const [, setDiffuserVisible] = useState(false);
+    const [, setDiffuserPiles] = useState([]);
+    const [, setOriginRect] = useState(null);
 
     // 每个白板一个测量 ref
     const containerRefs = useRef({});
@@ -61,7 +55,7 @@ const LinkedThoughtsSection = React.memo(({
         return containerRefs.current[pileId];
     };
 
-    // 打开白板/堆/册（单击）
+    // 打开白板/卡片堆（单击）
     const handleOpenPile = (pile) => {
         if (!pile) return;
         navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
@@ -76,6 +70,7 @@ const LinkedThoughtsSection = React.memo(({
                 await updateThought(
                     savedItem.id, savedItem.title, savedItem.content,
                     savedItem.date, savedItem.images, undefined, savedItem.color || null,
+                    savedItem.tag_label ?? savedItem.tagLabel ?? null,
                 );
                 await syncMentionLinks(savedItem.id, 'thought', savedItem.content || '');
                 onLoadPinnedPiles?.();
@@ -103,6 +98,9 @@ const LinkedThoughtsSection = React.memo(({
         }
     }, []);
 
+    void handleOpenCard;
+    void handleLongPressWhiteboard;
+
 
 
 
@@ -116,16 +114,23 @@ const LinkedThoughtsSection = React.memo(({
             {/* ========== 涌现 · 关联想法 ========== */}
             {linkedThoughts.length > 0 && (
                 <>
-                    <View style={styles.sectionHeader}>
-                        <Ionicons name="link" size={13} color="#3C3C43" style={styles.ltIconMr5} />
-                        <Text style={styles.sectionLabel}>关联想法</Text>
-                        <Bounceable
-                            onPress={() => navigation?.navigate('Thoughts')}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                            <Text style={styles.seeAll}>全部 →</Text>
-                        </Bounceable>
-                    </View>
+                    <SectionHeaderRow
+                        icon="link"
+                        iconSize={13}
+                        iconColor="#3C3C43"
+                        iconStyle={styles.ltIconMr5}
+                        title="关联想法"
+                        titleStyle={styles.sectionLabel}
+                        style={styles.sectionHeader}
+                        right={
+                            <Bounceable
+                                onPress={() => navigation?.navigate('Thoughts')}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Text style={styles.seeAll}>全部 →</Text>
+                            </Bounceable>
+                        }
+                    />
                     <GlassCard>
                         {linkedThoughts.map((group) => (
                             <View key={group.planId} style={styles.ltGroupPadY}>
@@ -148,6 +153,7 @@ const LinkedThoughtsSection = React.memo(({
                                                 await updateThought(
                                                     savedItem.id, savedItem.title, savedItem.content,
                                                     savedItem.date, savedItem.images, undefined, savedItem.color || null,
+                                                    savedItem.tag_label ?? savedItem.tagLabel ?? null,
                                                 );
                                                 await syncMentionLinks(savedItem.id, 'thought', savedItem.content || '');
                                                 onLoadLinkedThoughts();

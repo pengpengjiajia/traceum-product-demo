@@ -1,0 +1,543 @@
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Alert, LayoutAnimation } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+
+import {
+  getCategoriesWithItems,
+  getItemHabitDetails,
+  getItemLogs,
+  updateItem as updateItemDB,
+} from "@shared/database";
+import { formatLocalDate } from "@shared/utils/date";
+import { persistImageUri } from "@shared/utils/persistImageUris";
+
+import StatusSection from "../components/StatusSection";
+import { useItemTemplate } from "./useItemTemplate";
+import { useItemModalPicker } from "./useItemModalPicker";
+import { useItemLifecycle } from "./useItemLifecycle";
+import { useItemNotes } from "./useItemNotes";
+
+const buildBasicProperties = (item) => {
+  if (item?.basicProperties && item.basicProperties.length > 0) {
+    const props = item.basicProperties.map((p) => ({
+      ...p,
+      type: p.type || "text",
+    }));
+    const nextProps = [...props];
+
+    const hasDateProp = nextProps.some((p) => p.type === "date");
+    if (!hasDateProp && item.date) {
+      nextProps.unshift({
+        id: "prop_date_compat",
+        label: "开始使用",
+        value: item.date,
+        type: "date",
+      });
+    }
+
+    const hasPriceProp = nextProps.some((p) => p.type === "price");
+    if (!hasPriceProp && item.price) {
+      const dateIdx = nextProps.findIndex((p) => p.type === "date");
+      const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
+      nextProps.splice(insertIdx, 0, {
+        id: "prop_price_compat",
+        label: "价格",
+        value: String(item.price),
+        type: "price",
+      });
+    }
+
+    return nextProps;
+  }
+
+  return [
+    {
+      id: "prop_date_default",
+      label: "开始使用",
+      value: item?.date || "",
+      type: "date",
+    },
+  ];
+};
+
+const getInitialImage = (item) =>
+  item?.image ?? item?.image_uri ?? item?.imageUri ?? null;
+
+export default function useAddItemScreenController({
+  item,
+  categoryId,
+  isStack,
+  initialStatus,
+  onSave,
+  onDelete,
+  navigation,
+  route,
+}) {
+  const [stackChildren, setStackChildren] = useState(item?.children || []);
+  const [deletedChildIds, setDeletedChildIds] = useState([]);
+  const stackChildrenRef = useRef(stackChildren);
+  const deletedChildIdsRef = useRef(deletedChildIds);
+
+  useEffect(() => {
+    stackChildrenRef.current = stackChildren;
+  }, [stackChildren]);
+
+  useEffect(() => {
+    deletedChildIdsRef.current = deletedChildIds;
+  }, [deletedChildIds]);
+
+  const handleUpdateChild = useCallback(async (updatedChild) => {
+    if (updatedChild.status === "告别") {
+      setStackChildren((prev) => prev.filter((c) => c.id !== updatedChild.id));
+    } else {
+      setStackChildren((prev) =>
+        prev.map((c) => (c.id === updatedChild.id ? updatedChild : c)),
+      );
+    }
+
+    try {
+      await updateItemDB(updatedChild);
+    } catch (e) {
+      console.error("[AddItem] updateChild failed:", e);
+    }
+  }, []);
+
+  const handleRemoveChild = useCallback((childId) => {
+    setStackChildren((prev) => prev.filter((c) => c.id !== childId));
+    setDeletedChildIds((prev) => [...prev, childId]);
+  }, []);
+
+  const [isBasicInfoExpanded, setIsBasicInfoExpanded] = useState(!item);
+  const [isBasicInfoEditing, setIsBasicInfoEditing] = useState(false);
+  const [name, setName] = useState(item?.title || "");
+  const [subtitle, setSubtitle] = useState(item?.subtitle || "");
+  const [image, setImage] = useState(() => getInitialImage(item));
+  const [basicProperties, setBasicProperties] = useState(() => buildBasicProperties(item));
+  const [status, setStatus] = useState(item?.status || null);
+  const [categories, setCategories] = useState([]);
+  const [isCategoryPickerVisible, setCategoryPickerVisible] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState(
+    item?.category_id || categoryId || null,
+  );
+  const [biography, setBiography] = useState(item?.biography || []);
+  const [autoLogs, setAutoLogs] = useState([]);
+  const [habitDetails, setHabitDetails] = useState([]);
+  const [showActionLogs, setShowActionLogs] = useState(false);
+  const [expandedHabit, setExpandedHabit] = useState(null);
+  const [coolingOffDate, setCoolingOffDate] = useState(item?.cooling_off_date || null);
+  const [isCoolingOffEnabled, setIsCoolingOffEnabled] = useState(
+    !!item?.cooling_off_date,
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadCategories = async () => {
+      try {
+        const cats = await getCategoriesWithItems();
+        if (!isCancelled) {
+          setCategories(cats || []);
+        }
+      } catch (e) {
+        console.error("[AddItem] loadCategories failed:", e);
+        if (!isCancelled) {
+          setCategories([]);
+          Alert.alert("加载失败", "分类数据暂时无法读取，请稍后再试。");
+        }
+      }
+    };
+
+    void loadCategories();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadItemRelations = async () => {
+      if (!item?.id) {
+        if (!isCancelled) {
+          setAutoLogs([]);
+          setHabitDetails([]);
+        }
+        return;
+      }
+
+      try {
+        const [logs, details] = await Promise.all([
+          getItemLogs(item.id),
+          getItemHabitDetails(item.id),
+        ]);
+        if (!isCancelled) {
+          setAutoLogs(logs || []);
+          setHabitDetails(details || []);
+        }
+      } catch (e) {
+        console.error("[AddItem] loadItemRelations failed:", e);
+        if (!isCancelled) {
+          setAutoLogs([]);
+          setHabitDetails([]);
+          Alert.alert("加载失败", "实体关联记录暂时无法读取，请稍后再试。");
+        }
+      }
+    };
+
+    void loadItemRelations();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [item?.id]);
+
+  const handleSetCoolingOff = useCallback((days) => {
+    if (days === 0) {
+      setCoolingOffDate(null);
+      return;
+    }
+    const targetDate = new Date();
+    targetDate.setDate(targetDate.getDate() + days);
+    setCoolingOffDate(formatLocalDate(targetDate));
+  }, []);
+
+  const {
+    pickerVisible,
+    pickerConfig,
+    setPickerConfig,
+    pickerInputValue,
+    setPickerInputValue,
+    openPicker,
+    closePicker,
+    isCalendarVisible,
+    openCalendar,
+    handleDateSelect,
+    closeCalendar,
+    selectedDateValue,
+    isCropModalVisible,
+    tempImageUri,
+    openCropModal,
+    closeCropModal,
+  } = useItemModalPicker({ basicProperties, setBasicProperties });
+
+  const setPickerVisible = useCallback(
+    (visible) => {
+      if (visible) {
+        openPicker({});
+        return;
+      }
+      closePicker();
+    },
+    [closePicker, openPicker],
+  );
+
+  const {
+    customFields,
+    setCustomFields,
+    fieldTemplates,
+    setFieldTemplates,
+    detailTemplates,
+    setDetailTemplates,
+    activeTemplateName,
+    setActiveTemplateName,
+    handleUpdateField,
+    handleDeleteField,
+    handleDeleteTag,
+    handleOpenAddBlock,
+    getDetailTemplates,
+    insertDetailTemplate,
+    deleteDetailTemplate,
+    insertFieldTemplate,
+    getFieldTemplates,
+  } = useItemTemplate({ item, openPicker });
+
+  const nameRef = useRef(name);
+  const subtitleRef = useRef(subtitle);
+  const subtitleInputRef = useRef(null);
+  const statusRef = useRef(status);
+  const biographyRef = useRef(biography);
+  const imageRef = useRef(image);
+  const customFieldsRef = useRef(customFields);
+  const basicPropertiesRef = useRef(basicProperties);
+  const selectedCategoryRef = useRef(selectedCategory);
+  const onSaveRef = useRef(onSave);
+
+  useEffect(() => {
+    nameRef.current = name;
+    subtitleRef.current = subtitle;
+    statusRef.current = status;
+    biographyRef.current = biography;
+    selectedCategoryRef.current = selectedCategory;
+    imageRef.current = image;
+    customFieldsRef.current = customFields;
+    basicPropertiesRef.current = basicProperties;
+    onSaveRef.current = onSave;
+  });
+
+  const isSavingRef = useRef(false);
+
+  const saveData = useCallback(async () => {
+    if (isSavingRef.current) return item?.id;
+    isSavingRef.current = true;
+
+    try {
+      const currentName = nameRef.current?.trim();
+      if (!currentName) return null;
+
+      const newItem = {
+        id: item?.id,
+        title: currentName,
+        subtitle: subtitleRef.current,
+        image: imageRef.current,
+        date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
+        price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
+        status: statusRef.current,
+        biography: biographyRef.current,
+        customFields: customFieldsRef.current,
+        basicProperties: basicPropertiesRef.current,
+        purchaseReason: "",
+        expectedValue: "",
+        purchaseTags: [],
+        expectedTags: [],
+        cooling_off_date: isCoolingOffEnabled ? coolingOffDate : null,
+        categoryId: selectedCategoryRef.current,
+        ...(isStack
+          ? {
+              isStack: true,
+              children: stackChildrenRef.current,
+              _deletedChildIds: deletedChildIdsRef.current,
+            }
+          : {}),
+      };
+
+      if (onSaveRef.current) {
+        const returnedId = await onSaveRef.current(newItem);
+        if (returnedId) newItem.id = returnedId;
+      }
+
+      return newItem.id;
+    } catch (e) {
+      console.error("[AddItem] saveData failed:", e);
+      return null;
+    } finally {
+      setTimeout(() => {
+        isSavingRef.current = false;
+      }, 300);
+    }
+  }, [coolingOffDate, isCoolingOffEnabled, isStack, item?.id]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", () => {
+      void saveData();
+    });
+    return unsubscribe;
+  }, [navigation, saveData]);
+
+  const handleAddImage = useCallback(
+    (onPicked) => {
+      const handleResult = async (uri) => {
+        try {
+          if (onPicked) {
+            const persistedUri = await persistImageUri(uri, "farewell");
+            onPicked(persistedUri);
+            return;
+          }
+
+          openCropModal(uri);
+        } catch (error) {
+          console.error("[AddItem] persist picked image failed:", error);
+          Alert.alert("保存失败", "图片暂时没有保存到应用内部，请稍后再试。");
+        }
+      };
+
+      Alert.alert("上传照片", "请选择方式", [
+        {
+          text: "拍摄",
+          onPress: async () => {
+            const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+            if (permissionResult.granted === false) {
+              Alert.alert("需要权限", "请允许访问相机以拍摄照片");
+              return;
+            }
+            const result = await ImagePicker.launchCameraAsync({
+              allowsEditing: false,
+              quality: 0.8,
+            });
+            const pickedUri = result.assets?.[0]?.uri;
+            if (!result.canceled && pickedUri) {
+              void handleResult(pickedUri);
+            }
+          },
+        },
+        {
+          text: "从相册选择",
+          onPress: async () => {
+            const result = await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+              allowsEditing: false,
+              quality: 0.8,
+            });
+            const pickedUri = result.assets?.[0]?.uri;
+            if (!result.canceled && pickedUri) {
+              void handleResult(pickedUri);
+            }
+          },
+        },
+        { text: "取消", style: "cancel" },
+      ]);
+    },
+    [openCropModal],
+  );
+
+  const toggleBasicInfo = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsBasicInfoExpanded((prev) => !prev);
+  }, []);
+
+  const {
+    showFarewellModal,
+    farewellReflection,
+    setFarewellReflection,
+    farewellImages,
+    setFarewellImages,
+    handleStatusChange,
+    handleConfirmFarewell,
+    handleFarewellAndIterate,
+    handleDelete,
+    cancelFarewell,
+  } = useItemLifecycle({
+    item,
+    status,
+    setStatus,
+    statusRef,
+    basicPropertiesRef,
+    setBasicProperties,
+    saveData,
+    navigation,
+    onDelete,
+    setAutoLogs,
+  });
+
+  const { mentionedDiaries, iterationLinks, combinedNotes, goToAddBio, goToEditBio } =
+    useItemNotes({
+      item,
+      biography,
+      setBiography,
+      autoLogs,
+      setAutoLogs,
+      navigation,
+    });
+
+  const renderStatusSection = useCallback(
+    () => (
+      <StatusSection
+        status={status}
+        initialStatus={initialStatus}
+        isBasicInfoEditing={isBasicInfoEditing}
+        handleDelete={handleDelete}
+        handleStatusChange={handleStatusChange}
+        basicProperties={basicProperties}
+        setBasicProperties={setBasicProperties}
+        setCategoryPickerVisible={setCategoryPickerVisible}
+        setStatus={setStatus}
+      />
+    ),
+    [
+      basicProperties,
+      handleDelete,
+      handleStatusChange,
+      initialStatus,
+      isBasicInfoEditing,
+      setBasicProperties,
+      status,
+    ],
+  );
+
+  return {
+    stackChildren,
+    handleUpdateChild,
+    handleRemoveChild,
+    isBasicInfoExpanded,
+    isBasicInfoEditing,
+    setIsBasicInfoEditing,
+    name,
+    setName,
+    subtitle,
+    setSubtitle,
+    image,
+    setImage,
+    basicProperties,
+    setBasicProperties,
+    status,
+    setStatus,
+    categories,
+    isCategoryPickerVisible,
+    setCategoryPickerVisible,
+    selectedCategory,
+    setSelectedCategory,
+    autoLogs,
+    habitDetails,
+    showActionLogs,
+    setShowActionLogs,
+    expandedHabit,
+    setExpandedHabit,
+    isCoolingOffEnabled,
+    setIsCoolingOffEnabled,
+    coolingOffDate,
+    setCoolingOffDate,
+    handleSetCoolingOff,
+    pickerVisible,
+    pickerConfig,
+    setPickerConfig,
+    pickerInputValue,
+    setPickerInputValue,
+    openPicker,
+    closePicker,
+    setPickerVisible,
+    isCalendarVisible,
+    openCalendar,
+    handleDateSelect,
+    closeCalendar,
+    selectedDateValue,
+    isCropModalVisible,
+    tempImageUri,
+    closeCropModal,
+    detailTemplates,
+    setDetailTemplates,
+    activeTemplateName,
+    setActiveTemplateName,
+    customFields,
+    setCustomFields,
+    fieldTemplates,
+    setFieldTemplates,
+    handleUpdateField,
+    handleDeleteField,
+    handleDeleteTag,
+    handleOpenAddBlock,
+    getDetailTemplates,
+    insertDetailTemplate,
+    deleteDetailTemplate,
+    insertFieldTemplate,
+    getFieldTemplates,
+    nameRef,
+    subtitleInputRef,
+    handleAddImage,
+    toggleBasicInfo,
+    showFarewellModal,
+    farewellReflection,
+    setFarewellReflection,
+    farewellImages,
+    setFarewellImages,
+    handleConfirmFarewell,
+    handleFarewellAndIterate,
+    handleDelete,
+    cancelFarewell,
+    mentionedDiaries,
+    iterationLinks,
+    combinedNotes,
+    goToAddBio,
+    goToEditBio,
+    renderStatusSection,
+  };
+}

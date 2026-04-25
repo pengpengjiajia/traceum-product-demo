@@ -48,14 +48,14 @@ export function useCategoryOps({ categories, loadData, navigation }) {
         await loadData();
     };
 
-    const handleAddSubColumn = async (parentId, customTitle) => {
+    const handleAddSubColumn = useCallback(async (parentId, customTitle) => {
         const { id: newId, nextOrder } = await insertSubCategory(parentId, customTitle || "新子栏", "描述");
         // 首个子标题：自动将父级实体迁移到新子标题（与想法页首个子标题逻辑对称）
         if (nextOrder === 0) {
             await migrateItemsBetweenCategories(parentId, newId);
         }
         await loadData();
-    };
+    }, [loadData]);
 
     // Item CRUD
     const handleSaveItem = useCallback(async (categoryId, itemToSave) => {
@@ -152,7 +152,7 @@ export function useCategoryOps({ categories, loadData, navigation }) {
 
     const handleSubCategoryAdd = useCallback(async (parentId, customTitle) => {
         await handleAddSubColumn(parentId, customTitle);
-    }, []);
+    }, [handleAddSubColumn]);
 
     // Menu actions
     const handleMenuAction = (action) => {

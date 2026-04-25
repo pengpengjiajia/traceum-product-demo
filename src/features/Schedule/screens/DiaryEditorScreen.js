@@ -1,23 +1,23 @@
 /**
- * DiaryEditorScreen — 专为 formSheet 设计的轻量日记编辑器
+ * DiaryEditorScreen — 跨平台 modal 详情页中的轻量日记编辑器
  *
  * 复用引擎层：useBioEditor + LiveMarkdownEditor + MarkdownToolbar
- * 不使用 KeyboardAvoidingView（formSheet 自带键盘避让）
- * 使用 iOS 原生 InputAccessoryView 将工具栏贴在键盘顶部
+ * 通过共享 KeyboardMarkdownAccessory 收口双端键盘工具栏
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
   View, Text, TextInput, ScrollView, StyleSheet,
-  Keyboard, Platform, InputAccessoryView,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LiveMarkdownEditor from '@engines/thought-template/LiveMarkdownEditor';
-import MarkdownToolbar from '@engines/thought-template/MarkdownToolbar';
 import { TYPE_CONFIG } from '@engines/thought-template/AutocompleteInput';
 import useBioEditor from '@engines/thought-template/useBioEditor';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
+import KeyboardMarkdownAccessory from '@shared/components/ui/KeyboardMarkdownAccessory';
+import { supportsKeyboardAccessory } from '@shared/platform/platformCapabilities';
 
 const ACCESSORY_ID = 'diaryEditorAccessory';
 
@@ -28,11 +28,11 @@ export default function DiaryEditorScreen({ route, navigation }) {
   } = route.params || {};
 
   const {
-    title, setTitle, content, setContent,
+    title, setTitle, content,
     mentionState, setMentionState,
-    keyboardVisible, setKeyboardVisible,
+    keyboardVisible,
+    setKeyboardVisible,
     contentSelection, setContentSelection,
-    isEditMode, setIsEditMode,
     methodsRef,
     handleTextChange, handleUndo, handleRedo,
     canUndo, canRedo,
@@ -52,7 +52,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
     const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
     const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
     return () => { showSub.remove(); hideSub.remove(); };
-  }, []);
+  }, [setKeyboardVisible]);
 
   // 页面离开时保存
   useEffect(() => {
@@ -78,7 +78,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
           placeholderTextColor="#C7C7CC"
           value={title}
           onChangeText={setTitle}
-          inputAccessoryViewID={ACCESSORY_ID}
+          inputAccessoryViewID={supportsKeyboardAccessory ? ACCESSORY_ID : undefined}
         />
 
         {/* 编辑器 */}
@@ -93,7 +93,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
             placeholder="点击此处开始编写..."
             placeholderTextColor="#C7C7CC"
             autoFocus={true}
-            inputAccessoryViewID={ACCESSORY_ID}
+            inputAccessoryViewID={supportsKeyboardAccessory ? ACCESSORY_ID : undefined}
           />
         </View>
       </ScrollView>
@@ -165,30 +165,28 @@ export default function DiaryEditorScreen({ route, navigation }) {
         </View>
       )}
 
-      {/* ━━ iOS InputAccessoryView：MarkdownToolbar 原生贴在键盘顶部 ━━ */}
-      {Platform.OS === 'ios' && (
-        <InputAccessoryView nativeID={ACCESSORY_ID}>
-          <MarkdownToolbar
-            value={content}
-            selection={contentSelection}
-            onChangeText={handleTextChange}
-            onSelectionUpdate={(newSel) => {
-              setContentSelection(newSel);
-              if (methodsRef.current?.setSelection) {
-                methodsRef.current.setSelection(newSel);
-              }
-              if (methodsRef.current?.focus) {
-                methodsRef.current.focus();
-              }
-            }}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onPickImage={pickInlineImage}
-          />
-        </InputAccessoryView>
-      )}
+      <KeyboardMarkdownAccessory
+        enabled={true}
+        keyboardVisible={keyboardVisible}
+        iosAccessoryId={ACCESSORY_ID}
+        value={content}
+        selection={contentSelection}
+        onChangeText={handleTextChange}
+        onSelectionUpdate={(newSel) => {
+          setContentSelection(newSel);
+          if (methodsRef.current?.setSelection) {
+            methodsRef.current.setSelection(newSel);
+          }
+          if (methodsRef.current?.focus) {
+            methodsRef.current.focus();
+          }
+        }}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onPickImage={pickInlineImage}
+      />
     </SafeAreaView>
   );
 }

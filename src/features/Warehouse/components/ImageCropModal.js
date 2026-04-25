@@ -27,7 +27,6 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
         initialDistance: 0,
     });
 
-    const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
     const [initialRenderSize, setInitialRenderSize] = useState({
         width: cropSize, height: cropSize,
     });
@@ -35,7 +34,6 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
     useEffect(() => {
         if (imageUri) {
             Image.getSize(imageUri, (w, h) => {
-                setImageSize({ width: w, height: h });
                 const aspectRatio = w / h;
                 let initW = cropSize;
                 let initH = cropSize;
@@ -58,7 +56,7 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
                 };
             });
         }
-    }, [imageUri]);
+    }, [cropSize, imageUri, scale, translateX, translateY]);
 
     const calcDistance = (x1, y1, x2, y2) => {
         const dx = x1 - x2;

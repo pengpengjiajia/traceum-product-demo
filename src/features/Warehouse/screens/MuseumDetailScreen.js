@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import React, { useRef } from "react";
 import {
   View,
   Text,
@@ -9,12 +9,12 @@ import {
   Animated,
   Alert,
 } from "react-native";
-import { Image } from 'expo-image';
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { updateItem, getMentionsByItemId, getItemLogs } from "@shared/database";
 import { calculateItemMetrics } from "@shared/utils/itemHelper";
-import Bounceable from '@shared/components/ui/Bounceable';
+import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 const { width } = Dimensions.get("window");
 
@@ -35,22 +35,22 @@ export default function MuseumDetailScreen({ route, navigation }) {
       duration: 1000,
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [fadeAnim]);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      loadMentions();
-    }, [item.id]),
-  );
-
-  const [usageLogs, setUsageLogs] = React.useState([]);
-
-  const loadMentions = async () => {
+  const loadMentions = React.useCallback(async () => {
     const data = await getMentionsByItemId(item.id);
     const logs = await getItemLogs(item.id);
     setLinkedDiaries(data);
     setUsageLogs(logs);
-  };
+  }, [item.id]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadMentions();
+    }, [loadMentions]),
+  );
+
+  const [usageLogs, setUsageLogs] = React.useState([]);
 
   // Combine legacy bio and new linked diaries
   const timelineEvents = React.useMemo(() => {
@@ -115,16 +115,19 @@ export default function MuseumDetailScreen({ route, navigation }) {
 
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.header}>
-          <Bounceable
+          <ToolbarIconButton
             onPress={() => navigation.goBack()}
+            icon="close"
+            color="#5D4037"
             style={styles.backButton}
-          >
-            <Ionicons name="close" size={28} color="#5D4037" />
-          </Bounceable>
+          />
           <Text style={styles.headerTitle}>档案记录</Text>
-          <Bounceable onPress={handleRestore} style={styles.menuButton}>
-            <Ionicons name="ellipsis-horizontal" size={24} color="#5D4037" />
-          </Bounceable>
+          <ToolbarIconButton
+            onPress={handleRestore}
+            icon="ellipsis-horizontal"
+            color="#5D4037"
+            style={styles.menuButton}
+          />
         </View>
 
         <ScrollView
@@ -219,8 +222,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
                       return usageLogs.filter((log) => {
                         const logDate = new Date(log.date);
                         return (
-                          logDate.getFullYear() === year &&
-                          logDate.getMonth() === month
+                          logDate.getFullYear() === year && logDate.getMonth() === month
                         );
                       }).length;
                     })()}
@@ -235,9 +237,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
           <View style={styles.diarySection}>
             <Text style={styles.diaryHeader}>—— 记忆碎片 ——</Text>
             {timelineEvents.length === 0 ? (
-              <Text style={styles.diaryText}>
-                这段记忆随风而去了，没有留下文字...
-              </Text>
+              <Text style={styles.diaryText}>这段记忆随风而去了，没有留下文字...</Text>
             ) : (
               timelineEvents.map((bio, index) => (
                 <View key={index} style={styles.diaryEntry}>
@@ -311,10 +311,12 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   backButton: {
-    padding: 5,
+    width: 36,
+    height: 36,
   },
   menuButton: {
-    padding: 5,
+    width: 36,
+    height: 36,
   },
   headerTitle: {
     fontSize: 18,
@@ -509,7 +511,7 @@ const styles = StyleSheet.create({
   },
   usageStatNumber: {
     fontSize: 32,
-    fontWeight: "800",
+    fontWeight: "600",
     color: "#5D4037",
   },
   usageStatLabel: {

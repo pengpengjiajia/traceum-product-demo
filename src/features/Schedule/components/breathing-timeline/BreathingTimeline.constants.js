@@ -11,6 +11,14 @@
 
 export const RAIL_W        = 44;    // Rail 列（时间+轴线合并，替代 TIME_W+AXIS_W）
 
+// ── 清醒日画布映射 ──
+// Rail 先于行动存在。主轴不把凌晨睡眠完整算进去，而从日出前短缓冲开始。
+export const DAY_START_MINS = 0;
+export const DAY_END_MINS = 1439;
+export const DAY_PRE_SUNRISE_BUFFER_MINS = 60;
+export const DAY_CANVAS_TOP_INSET = 28;
+export const DAY_CANVAS_BOTTOM_INSET = 28;
+
 // ── 对齐锚点（唯一数学来源，禁止魔数）──
 // 行动圆点中心、意识指针圆点、卡片标题中心 — 三者 Y 必须等于此常数
 export const ACTION_DOT_CENTER   = 20;  // 圆点中心 Y（相对行容器顶部）
@@ -71,20 +79,4 @@ export const getEndMins = (action) => {
 };
 
 
-// ================================================================
-// ★ 间距公式（Ma 间距）
-// ================================================================
-
-/**
- * 间隙 gapMins → 渲染高度 px
- * spacing = 4 + 2.5·log₂(gap+1)，cap 20px
- * 0min→4px | 15min→14px | 30min→16px | 60min→19px | 120min+→20px
- * 哲学：无行动 = 无存在，长间隙激进压缩
- */
-export const maSpacing = (gapMins) => {
-    if (gapMins <= 0) return 4;
-    return Math.min(20, 4 + 2.5 * Math.log2(gapMins + 1));
-};
-
-
-// ★ yToTimeMins / getPointerBounds / getNodeState 已删除 → timeMapping.js 接管映射，胶囊状态内联在 TidalFlowSection
+// ★ getPointerBounds / getNodeState 已删除 → timeMapping.js 接管映射，胶囊状态内联在 TidalFlowSection

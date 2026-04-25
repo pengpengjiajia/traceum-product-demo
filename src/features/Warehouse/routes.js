@@ -2,26 +2,34 @@ import AddItemScreen from './screens/AddItemScreen';
 import StackDetailScreen from './screens/StackDetailScreen';
 import MuseumScreen from './screens/MuseumScreen';
 import MuseumDetailScreen from './screens/MuseumDetailScreen';
+import { getScreenProductName } from '@shared/navigation/screenNames';
 
 export const museumRoutes = [
     {
         name: "AddItem",
         component: AddItemScreen,
-        options: { title: "添加实体详情" }
+        options: { title: getScreenProductName("AddItem") }
     },
     {
         name: "StackDetail",
         component: StackDetailScreen,
-        options: { title: "Stack" }
+        options: { title: getScreenProductName("StackDetail") }
     },
     {
         name: "Museum",
         component: MuseumScreen,
-        options: { headerShown: false }
+        options: {
+            title: getScreenProductName("Museum"),
+            headerShown: false,
+        }
     },
     {
         name: "MuseumDetail",
         component: MuseumDetailScreen,
-        options: { presentation: "card", headerShown: false }
+        options: {
+            title: getScreenProductName("MuseumDetail"),
+            presentation: "card",
+            headerShown: false,
+        }
     }
 ];

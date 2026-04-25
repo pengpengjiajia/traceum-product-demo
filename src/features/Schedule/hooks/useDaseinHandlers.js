@@ -20,7 +20,8 @@ import {
     updateThought,
     insertMomentMeta,
 } from '@shared/database';
-import { syncMentionLinks } from '@engines/graph/mentionSync';
+import { syncMentionLinks } from "@shared/database";
+import { getTodayDate } from "@shared/utils/date";
 
 const useDaseinHandlers = ({
     navigation,
@@ -46,7 +47,7 @@ const useDaseinHandlers = ({
         setTodayMoments(moments);
     }, [selectedDate]);
 
-    useEffect(() => { loadTodayMoments(); }, [selectedDate]);
+    useEffect(() => { loadTodayMoments(); }, [loadTodayMoments]);
     useFocusEffect(useCallback(() => { loadTodayMoments(); }, [loadTodayMoments]));
 
     // 查看已有时间胶囊想法（导航到 BioDetail 编辑）
@@ -130,7 +131,7 @@ const useDaseinHandlers = ({
         }
     }, [selectedDate]);
 
-    useEffect(() => { loadActionThoughts(); }, [selectedDate]);
+    useEffect(() => { loadActionThoughts(); }, [loadActionThoughts]);
     useFocusEffect(useCallback(() => { loadActionThoughts(); }, [loadActionThoughts]));
 
     const handleThoughtPress = useCallback(async (target, mode) => {
@@ -182,7 +183,7 @@ const useDaseinHandlers = ({
     }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory]);
 
     const handleEnergyFill = useCallback(async (actionId, minutes) => {
-        const dateStr = selectedDate || new Date().toISOString().split('T')[0];
+        const dateStr = selectedDate || getTodayDate();
         const isAlreadyChecked = habitLogs[actionId]?.has(dateStr);
         if (!isAlreadyChecked) {
             await onCheckIn(actionId, dateStr);

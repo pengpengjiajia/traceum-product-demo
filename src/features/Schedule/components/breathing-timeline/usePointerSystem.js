@@ -3,9 +3,9 @@
  *
  * 职责边界（仅这些，不多不少）：
  *   1. effectiveMins — 当前有效时间（拖拽 > 探索 > 当前时间）
- *   2. pointerY — 指针 Y 坐标（= timeToY(effectiveMins)）
- *   3. PanResponder — 拖拽手势（跟手指 + yToTime 二分搜索）
- *   4. 布局追踪 — 收集行动 onLayout，构建映射锚点
+ *   2. pointerY — 指针 Y 坐标（= dayTimeToY(effectiveMins, awakeDayRange)）
+ *   3. PanResponder — 拖拽手势（跟手指 + dayYToTime 逆映射）
+ *   4. 布局追踪 — 收集行动 onLayout，仅用于边界触感
  *
  * 不在这里的东西（归属别处）：
  *   - displayTime / capsuleLabel → TidalFlowSection
@@ -19,15 +19,17 @@ import { Animated, PanResponder } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
     DRAG_THRESHOLD,
-    toMins, toTimeStr, getEndMins,
+    toMins, toTimeStr,
 } from './BreathingTimeline.constants';
-import { buildAnchors, timeToY, yToTime } from './timeMapping';
+import { buildAnchors, dayTimeToY, dayYToTime } from './timeMapping';
 
 export default function usePointerSystem({
     timedActions,
     nowStr,
     isToday,
     exploreTimeMins,
+    timelineHeight,
+    timeRange,
     onScrollLock,
     onPointerTap,
     onTimeProgressChange,
@@ -46,14 +48,13 @@ export default function usePointerSystem({
 
     // ================================================================
     // ★ effectiveMins — 唯一时间真相源
-    //   优先级：拖拽 > TimeRiver 探索 > 当前时间 > 第一个行动
+    //   优先级：拖拽 > TimeRiver 探索 > 当前时间
     // ================================================================
     const effectiveMins = useMemo(() => {
         if (dragTimeStr) return toMins(dragTimeStr);
         if (exploreTimeMins != null) return exploreTimeMins;
-        if (isToday) return toMins(nowStr);
-        return timedActions.length > 0 ? toMins(timedActions[0].start_time) : 0;
-    }, [dragTimeStr, exploreTimeMins, isToday, nowStr, timedActions]);
+        return toMins(nowStr);
+    }, [dragTimeStr, exploreTimeMins, nowStr]);
 
 
 
@@ -61,13 +62,20 @@ export default function usePointerSystem({
     // ★ 布局追踪
     // ================================================================
     const actionLayoutsRef = useRef({});
-    const containerHeightRef = useRef(0);
+    const containerHeightRef = useRef(timelineHeight || 0);
     const [layoutVersion, setLayoutVersion] = useState(0);
 
     const handleContainerLayout = useCallback((e) => {
         containerHeightRef.current = e.nativeEvent.layout.height;
         if (!isDraggingPointer.current) setLayoutVersion(v => v + 1);
     }, []);
+
+    useEffect(() => {
+        if (timelineHeight && timelineHeight !== containerHeightRef.current) {
+            containerHeightRef.current = timelineHeight;
+            if (!isDraggingPointer.current) setLayoutVersion(v => v + 1);
+        }
+    }, [timelineHeight]);
 
     // 清理旧布局
     const prevTimedIdsRef = useRef('');
@@ -94,8 +102,8 @@ export default function usePointerSystem({
     // ================================================================
     // ★ anchors — 映射锚点（布局就绪时 non-null）
     // ================================================================
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     const anchors = useMemo(() => {
+        void layoutVersion;
         return buildAnchors(timedActions, actionLayoutsRef.current);
     }, [timedActions, layoutVersion]);
 
@@ -104,25 +112,17 @@ export default function usePointerSystem({
     // ================================================================
     const nowMins = useMemo(() => toMins(nowStr), [nowStr]);
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     const pointerY = useMemo(() => {
-        if (!anchors) return null;
-
-        let mins;
-        if (exploreTimeMins != null) {
-            mins = exploreTimeMins;
-        } else if (isToday) {
-            let nm = nowMins;
-            // 跨午夜修正：仅当最后行动 22:00 后结束且当前凌晨时
-            const lastEndMins = Math.max(...anchors.map(a => a.endMins));
-            if (nm < 240 && lastEndMins > 1320) nm += 1440;
-            mins = nm;
-        } else {
-            mins = anchors[0].startMins;
-        }
-
-        return timeToY(mins, anchors, containerHeightRef.current, nowMins);
-    }, [anchors, isToday, nowMins, exploreTimeMins, layoutVersion]);
+        void layoutVersion;
+        const containerH = containerHeightRef.current || timelineHeight || 0;
+        if (!containerH) return null;
+        return dayTimeToY(effectiveMins, containerH, timeRange);
+    }, [
+        effectiveMins,
+        timelineHeight,
+        timeRange,
+        layoutVersion,
+    ]);
 
     const pointerYRef = useRef(0);
     useEffect(() => { pointerYRef.current = pointerY ?? 0; }, [pointerY]);
@@ -130,19 +130,19 @@ export default function usePointerSystem({
     // ================================================================
     // ★ Ref-Sync（PanResponder 闭包需要）— 仅必要的
     // ================================================================
-    const nowStrRef = useRef(nowStr);
     const onScrollLockRef = useRef(onScrollLock);
     const onPointerTapRef = useRef(onPointerTap);
     const onTimeProgressChangeRef = useRef(onTimeProgressChange);
     const anchorsRef = useRef(anchors);
-    useEffect(() => { nowStrRef.current = nowStr; }, [nowStr]);
+    const timeRangeRef = useRef(timeRange);
     useEffect(() => { onScrollLockRef.current = onScrollLock; }, [onScrollLock]);
     useEffect(() => { onPointerTapRef.current = onPointerTap; }, [onPointerTap]);
     useEffect(() => { onTimeProgressChangeRef.current = onTimeProgressChange; }, [onTimeProgressChange]);
     useEffect(() => { anchorsRef.current = anchors; }, [anchors]);
+    useEffect(() => { timeRangeRef.current = timeRange; }, [timeRange]);
 
     // ================================================================
-    // ★ PanResponder — 跟手指 + 二分搜索时间
+    // ★ PanResponder — 跟手指 + 清醒日 Rail 逆映射
     // ================================================================
     const pointerPanResponder = useRef(
         PanResponder.create({
@@ -179,12 +179,9 @@ export default function usePointerSystem({
                 let absY = Math.max(0, Math.min(containerH, baseY + gs.dy));
                 pointerDragY.setValue(absY - baseY);
 
-                // ★ 时间 = yToTime（二分搜索 timeToY 的逆）
+                // ★ 时间 = dayYToTime（清醒日 Rail 的直接逆映射）
                 const currentAnchors = anchorsRef.current;
-                const nm = toMins(nowStrRef.current || '00:00');
-                const mins = currentAnchors
-                    ? yToTime(absY, currentAnchors, containerH, nm)
-                    : nm;
+                const mins = dayYToTime(absY, containerH, timeRangeRef.current);
                 const timeStr = toTimeStr(mins);
 
                 // 触感（跨越行动边界时）
@@ -248,9 +245,9 @@ export default function usePointerSystem({
     // ★ 自动模式：非拖拽时同步 TimeRiver
     useEffect(() => {
         if (!isDraggingPointer.current && isToday) {
-            onTimeProgressChange?.(toMins(nowStr) / 1440);
+            onTimeProgressChange?.(effectiveMins / 1440);
         }
-    }, [nowStr, isToday, onTimeProgressChange]);
+    }, [effectiveMins, isToday, onTimeProgressChange]);
 
     return {
         // 状态

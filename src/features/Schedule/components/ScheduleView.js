@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import DaseinView from './DaseinView';
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
+import { getTodayDate } from "@shared/utils/date";
 
 /**
  * ScheduleView — 规划主视图容器
@@ -33,7 +34,7 @@ const ScheduleView = ({
 
     // 当日统一行动列表（传给 DaseinView）
     const unifiedActions = useMemo(() => {
-        const todayStr = selectedDate || new Date().toISOString().split('T')[0];
+        const todayStr = selectedDate || getTodayDate();
         const habits = plans.filter(p => {
             const isChecked = habitLogs[p.id]?.has(todayStr);
             if (isChecked && p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell') return true;

@@ -44,6 +44,7 @@ const requirePattern = (source, pattern, label) => {
 [
   "deriveLegacyPlanningProjectionRows(",
   'addColumnIfNotExists(db, "plans", "date", "TEXT")',
+  'addColumnIfNotExists(db, "thoughts", "tag_label", "TEXT")',
 ].forEach((snippet) =>
   requireInSource(
     backupSource,

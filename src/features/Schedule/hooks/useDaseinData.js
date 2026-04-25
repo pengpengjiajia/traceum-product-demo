@@ -26,12 +26,10 @@ import {
     getThoughtsAndDiariesByDate,
     getLifeTextureDailyData,
     getLifeTextureDetailedData,
-    getGoalBoard,
-    getOrCreateGoalBoard,
-    getBoardChildren,
 } from '@shared/database';
 import { getStagesByGoal } from '@shared/database/plans/stages';
 import { getSoulAttribute } from '@shared/theme/constants';
+import { formatLocalDate } from '@shared/utils/date';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
 
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
@@ -60,7 +58,6 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const [streamDailyData, setStreamDailyData] = useState([]); // [{ date, colorType, minutes }] past 30 days
     const [lifeTextureData, setLifeTextureData] = useState([]); // [{ date, thoughts, diaries }] past 30 days
     const [lifeTextureDetailedData, setLifeTextureDetailedData] = useState([]); // [{ id, date, created_at, title, source }] past 30 days
-    const [goalBoardsMap, setGoalBoardsMap] = useState({}); // { goalId: { board, cards } }
     const [todayThoughts, setTodayThoughts] = useState([]); // 当日想法（非日记）
 
 
@@ -79,14 +76,18 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const loadStages = useCallback(async () => {
         try {
             const goalItems = plans.filter(p => p.type === 'goal');
-            const results = await Promise.all(
+            const results = await Promise.allSettled(
                 goalItems.map(async (goal) => {
                     const stages = await getStagesByGoal(goal.id);
                     return { goalId: goal.id, stages };
                 })
             );
             const map = {};
-            results.forEach(({ goalId, stages }) => {
+            results.forEach((result) => {
+                if (result.status !== 'fulfilled') {
+                    return;
+                }
+                const { goalId, stages } = result.value;
                 if (stages && stages.length > 0) map[goalId] = stages;
             });
             setStagesMap(map);
@@ -147,7 +148,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             setFocusCount(stats.count);
             const sessions = await getTodayFocusSessionsWithPlan();
             setTodayFocusSessions(sessions);
-        } catch (e) {
+        } catch {
             setFocusMinutes(0);
             setFocusCount(0);
             setTodayFocusSessions([]);
@@ -158,10 +159,10 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         try {
             // 加载过去 28 天，给 EMA 足够的预热期，显示最近 14 天
             const today = new Date();
-            const end = today.toISOString().split('T')[0];
+            const end = formatLocalDate(today);
             const startD = new Date(today);
             startD.setDate(startD.getDate() - 27); // 28 days
-            const start = startD.toISOString().split('T')[0];
+            const start = formatLocalDate(startD);
             const [rows, moodRows] = await Promise.all([
                 getFocusDailyByRange(start, end),
                 getMoodDailyByRange(start, end),
@@ -176,10 +177,10 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const loadStreamData = useCallback(async () => {
         try {
             const today = new Date();
-            const end = today.toISOString().split('T')[0];
+            const end = formatLocalDate(today);
             const startD = new Date(today);
             startD.setDate(startD.getDate() - 29); // 30 days
-            const start = startD.toISOString().split('T')[0];
+            const start = formatLocalDate(startD);
             const rows = await getStreamDailyByRange(start, end);
             setStreamDailyData(rows);
         } catch (e) {
@@ -190,10 +191,10 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const loadLifeTexture = useCallback(async () => {
         try {
             const today = new Date();
-            const end = today.toISOString().split('T')[0];
+            const end = formatLocalDate(today);
             const startD = new Date(today);
             startD.setDate(startD.getDate() - 29);
-            const start = startD.toISOString().split('T')[0];
+            const start = formatLocalDate(startD);
             const [rows, detailedRows] = await Promise.all([
                 getLifeTextureDailyData(start, end),
                 getLifeTextureDetailedData(start, end)
@@ -218,26 +219,6 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         }
     }, []);
 
-    const loadGoalBoards = useCallback(async () => {
-        try {
-            const activeGoals = plans.filter(p => p.type === 'goal' && p.status !== 'done' && p.status !== 'farewell');
-            const map = {};
-            await Promise.all(activeGoals.map(async (g) => {
-                // 自动创建白板（如果不存在）
-                const board = await getOrCreateGoalBoard(g.id, g.title);
-                if (board) {
-                    const children = await getBoardChildren(board.id);
-                    map[g.id] = { board, cards: children };
-                }
-            }));
-            setGoalBoardsMap(map);
-        } catch (e) {
-            console.error('加载目标白板失败:', e);
-        }
-    }, [plans]);
-
-
-
     // =============================================
     // 生命周期
     // =============================================
@@ -252,16 +233,24 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             loadStandalone();
             loadSelectedDiary();
             loadStages();
-            loadGoalBoards();
-
         });
         return () => handle.cancel();
-    }, [plans]);
+    }, [
+        loadFocusHistory,
+        loadFocusStats,
+        loadLifeTexture,
+        loadLinkedThoughts,
+        loadPinnedPiles,
+        loadSelectedDiary,
+        loadStages,
+        loadStandalone,
+        loadStreamData,
+    ]);
 
     useEffect(() => {
         loadSelectedDiary();
         loadTodayThoughts();
-    }, [selectedDate]);
+    }, [loadSelectedDiary, loadTodayThoughts, selectedDate]);
 
     const handleFullRefresh = useCallback(async () => {
         await onRefresh?.();
@@ -325,7 +314,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             map[goal.id] = getSoulAttribute(goal.color_type).color;
         });
         return map;
-    }, [plans, goals]);
+    }, [goals]);
 
     const allTabsMemo = useMemo(() => {
         const tabs = [];
@@ -365,7 +354,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             }
         });
         return tabs;
-    }, [goals, stagesMap, projectsByStage, childrenByParent, goalColorMap, getActiveActions, getActiveProjects]);
+    }, [goals, stagesMap, projectsByStage, childrenByParent, goalColorMap, getActiveActions]);
 
     const getGoalStats = useCallback((goalId) => {
         const projects = getActiveProjects(goalId, false);
@@ -378,7 +367,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             checkedActions += actions.filter(a => isCheckedToday(a.id)).length;
         });
         return { projects: projects.length, totalActions, checkedActions };
-    }, [childrenByParent, isCheckedToday, getActiveProjects, getActiveActions]);
+    }, [isCheckedToday, getActiveProjects, getActiveActions]);
 
     const selectedActions = useMemo(() => {
         const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate));
@@ -436,7 +425,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         // 计算数据
         goals, goalColorMap, allTabsMemo, selectedActions,
         allCheckInLogs, focusDisplay, childrenByParent,
-        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData, goalBoardsMap,
+        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData,
         // 工具函数
         getGoalStats, getActiveActions, getActiveProjects,
         // 加载器

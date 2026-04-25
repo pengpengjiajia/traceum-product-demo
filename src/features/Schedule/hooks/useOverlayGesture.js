@@ -12,10 +12,16 @@
  */
 
 import { useState, useCallback, useMemo, useRef } from 'react';
-import { Animated, PanResponder, Dimensions, Platform } from 'react-native';
+import { Animated, PanResponder, Dimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { getItem, updateItem as updateItemDB } from '@shared/database';
-import { db } from '@shared/database/core';
+import { prefersScrollViewDrivenOverlayPull } from "@shared/platform/platformCapabilities";
+import {
+    getItem,
+    getPlanById,
+    getStageById,
+    getThought,
+    updateItem as updateItemDB,
+} from '@shared/database';
 
 const GRAPH_THRESHOLD = 120;     // ⚠️ 勿改
 const SETTINGS_THRESHOLD = 120;  // ⚠️ 勿改
@@ -55,6 +61,14 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
     const scrollOffsetY = useRef(0);
     const pullDownActive = useRef(false);
 
+    const handleScrollLayout = useCallback((e) => {
+        layoutHeightRef.current = e.nativeEvent.layout.height;
+    }, []);
+
+    const handleScrollContentSizeChange = useCallback((_width, height) => {
+        contentSizeRef.current = height;
+    }, []);
+
     // Ref-Sync（PanResponder 闭包需要最新值）
     const graphOpenRef = useRef(graphOpen);
     graphOpenRef.current = graphOpen;
@@ -89,7 +103,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
             // 想法/日记 → 从 DB 获取完整数据后跳转 BioDetail
             (async () => {
                 try {
-                    const row = await db.getFirstAsync('SELECT * FROM thoughts WHERE id = ?', nodeId);
+                    const row = await getThought(nodeId);
                     const bioItem = row
                         ? { ...row, type: row.type || nodeType }
                         : { id: nodeId, title: node.title, type: nodeType };
@@ -98,7 +112,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                         onSave: null,
                         onDelete: null,
                     });
-                } catch (e) {
+                } catch (_error) {
                     // fallback: 用图谱节点数据直接跳
                     navigation?.navigate('BioDetail', {
                         bioItem: { id: nodeId, title: node.title, type: nodeType },
@@ -138,7 +152,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
             // 规划 → 无论是否在当前列表，直接从 DB 拿完整记录并跳转
             (async () => {
                 try {
-                    const planRow = await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', nodeId);
+                    const planRow = await getPlanById(nodeId);
                     if (planRow) {
                         onOpenPlanDetail?.(planRow, planRow.type);
                     } else {
@@ -154,10 +168,10 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
             // 阶段 → 从 DB 找到 stage，再找对应的 parent_id(plan) 并跳转
             (async () => {
                 try {
-                    const stageRow = await db.getFirstAsync('SELECT * FROM stages WHERE id = ?', nodeId);
+                    const stageRow = await getStageById(nodeId);
                     const planIdToFind = stageRow ? stageRow.plan_id : node.parent_id;
                     if (planIdToFind) {
-                        const parentPlan = await db.getFirstAsync('SELECT * FROM plans WHERE id = ?', planIdToFind);
+                        const parentPlan = await getPlanById(planIdToFind);
                         if (parentPlan) {
                             onOpenPlanDetail?.(parentPlan, parentPlan.type);
                         }
@@ -203,20 +217,56 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         onMoveShouldSetPanResponderCapture: (_, gs) => {
             // ★ iOS 使用 ScrollView 原生 bounce 驱动图谱跟手（与设置页面一致）
             //   PanResponder 捕获会杀掉 bounce，导致跟手失效
-            if (Platform.OS === 'ios') return false;
+            if (prefersScrollViewDrivenOverlayPull) return false;
             if (graphOpenRef.current || settingsOpenRef.current) return false;
             if (graphAnimating.current || settingsAnimating.current) return false;
-            if (scrollOffsetY.current > 1) return false;
+            const bottomDistance =
+                contentSizeRef.current - layoutHeightRef.current - scrollOffsetY.current;
+            const hasScrollMetrics = layoutHeightRef.current > 0 && contentSizeRef.current > 0;
+            const isNearTop = scrollOffsetY.current <= 1;
+            const isNearBottom = hasScrollMetrics && bottomDistance <= 1;
+            const isPullingDownFromTop =
+                isNearTop && gs.dy > 10 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.2;
+            const isPullingUpFromBottom =
+                isNearBottom && gs.dy < -10 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.2;
             // ★ 子组件正在使用手势(如指针拖拽)时，不抢夺
             if (scrollLockedByChildRef.current) return false;
-            return gs.dy > 10 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.2;
+            return isPullingDownFromTop || isPullingUpFromBottom;
         },
         onPanResponderGrant: () => {
             pullDownActive.current = true;
             onScrollLock?.(true);
         },
         onPanResponderMove: (_, gs) => {
+            const bottomDistance =
+                contentSizeRef.current - layoutHeightRef.current - scrollOffsetY.current;
+            const hasScrollMetrics = layoutHeightRef.current > 0 && contentSizeRef.current > 0;
+            const isAtBottom = hasScrollMetrics && bottomDistance <= 1;
+
+            if (gs.dy < 0 && isAtBottom) {
+                const v = Math.max(0, -gs.dy);
+                if (lastDirection.current !== 'settings') {
+                    graphTrackAnim.setValue(0);
+                    graphTrackValue.current = 0;
+                    graphHinted.current = false;
+                }
+                settingsTrackAnim.setValue(v);
+                settingsTrackValue.current = v;
+                if (v > SETTINGS_THRESHOLD && !settingsHinted.current) {
+                    settingsHinted.current = true;
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+                }
+                if (v <= SETTINGS_THRESHOLD) settingsHinted.current = false;
+                lastDirection.current = 'settings';
+                return;
+            }
+
             const v = Math.max(0, gs.dy);
+            if (lastDirection.current !== 'graph') {
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                settingsHinted.current = false;
+            }
             graphTrackAnim.setValue(v);
             graphTrackValue.current = v;
             if (v > GRAPH_THRESHOLD && !graphHinted.current) {
@@ -229,6 +279,39 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         onPanResponderRelease: (_, gs) => {
             pullDownActive.current = false;
             onScrollLock?.(false);
+
+            if (lastDirection.current === 'settings') {
+                const shouldOpenSettings = -gs.dy > SETTINGS_THRESHOLD || -gs.vy > 1.5;
+                if (shouldOpenSettings) {
+                    settingsAnimating.current = true;
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    setSettingsOpen(true);
+                    tabBarVis?.hide();
+                    const currentVal = settingsTrackValue.current;
+                    settingsTrackAnim.setValue(0);
+                    settingsTrackValue.current = 0;
+                    settingsSpringAnim.setValue(currentVal);
+                    Animated.spring(settingsSpringAnim, {
+                        toValue: SCREEN_HEIGHT,
+                        useNativeDriver: false,
+                        speed: 10, bounciness: 4,
+                    }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
+                } else {
+                    settingsAnimating.current = true;
+                    const bounceVal = settingsTrackValue.current;
+                    settingsTrackAnim.setValue(0);
+                    settingsTrackValue.current = 0;
+                    settingsSpringAnim.setValue(bounceVal);
+                    Animated.spring(settingsSpringAnim, {
+                        toValue: 0,
+                        useNativeDriver: false,
+                        speed: 20, bounciness: 0,
+                    }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
+                }
+                settingsHinted.current = false;
+                graphHinted.current = false;
+                return;
+            }
 
             if (gs.dy > GRAPH_THRESHOLD || gs.vy > 1.5) {
                 graphAnimating.current = true;
@@ -261,8 +344,11 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         onPanResponderTerminate: () => {
             pullDownActive.current = false;
             onScrollLock?.(false);
+            settingsHinted.current = false;
+            graphHinted.current = false;
+            lastDirection.current = 'none';
         },
-    }), []);
+    }), [SCREEN_HEIGHT, graphSpringAnim, graphTrackAnim, onScrollLock, settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
     // ── ScrollView 跟手处理 ──
     const handleScroll = useCallback((e) => {
@@ -323,7 +409,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                 lastDirection.current = 'none';
             }
         }
-    }, [graphOpen, settingsOpen]);
+    }, [graphOpen, graphTrackAnim, settingsOpen, settingsTrackAnim]);
 
     // ── 松手决策（仅 iOS bounce + 设置上滑）──
     const handleScrollEndDrag = useCallback((e) => {
@@ -394,7 +480,7 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
             }
             settingsHinted.current = false;
         }
-    }, [graphOpen, settingsOpen]);
+    }, [SCREEN_HEIGHT, graphOpen, graphSpringAnim, graphTrackAnim, settingsOpen, settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
     // ── 返回值：供 DaseinView 消费 ──
     return {
@@ -411,6 +497,8 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         pullDownPan,
         handleScroll,
         handleScrollEndDrag,
+        handleScrollLayout,
+        handleScrollContentSizeChange,
         // ★ 包装后的 scrollLock：子组件锁定时同步 ref，pullDownPan 自动退让
         wrappedScrollLock,
     };

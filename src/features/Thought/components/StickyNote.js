@@ -4,7 +4,7 @@
  */
 
 import React, { useRef, useState, useCallback } from 'react';
-import { View, Text, Animated, PanResponder, StyleSheet } from 'react-native';
+import { Text, Animated, PanResponder, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 const NOTE_W = 140;
@@ -25,6 +25,7 @@ const StickyNote = ({
     onDelete,
     onEdit,
     setScrollEnabled,
+    zoomScaleRef,
 }) => {
     const posRef = useRef({ x: note.x, y: note.y });
     const [posState, setPosState] = useState({ x: note.x, y: note.y });
@@ -73,16 +74,18 @@ const StickyNote = ({
                     return;
                 }
                 didMove.current = true;
-                const nx = startPos.current.x + gs.dx;
-                const ny = startPos.current.y + gs.dy;
+                const z = zoomScaleRef?.current || zoomScaleRef?.value || 1;
+                const nx = startPos.current.x + gs.dx / z;
+                const ny = startPos.current.y + gs.dy / z;
                 posRef.current = { x: nx, y: ny };
                 setPosState({ x: nx, y: ny });
             },
             onPanResponderRelease: (_, gs) => {
                 clearTimeout(longPressTimer.current);
                 if (isDragging.current) {
-                    const fx = startPos.current.x + gs.dx;
-                    const fy = startPos.current.y + gs.dy;
+                    const z = zoomScaleRef?.current || zoomScaleRef?.value || 1;
+                    const fx = startPos.current.x + gs.dx / z;
+                    const fy = startPos.current.y + gs.dy / z;
                     posRef.current = { x: fx, y: fy };
                     setPosState({ x: fx, y: fy });
                     onDragEnd?.(note.id, fx, fy);

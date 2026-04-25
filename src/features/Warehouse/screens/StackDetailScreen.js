@@ -6,22 +6,21 @@ import {
   FlatList,
   TextInput,
   SafeAreaView,
-  Dimensions,
   Alert,
 } from "react-native";
 import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from 'expo-linear-gradient';
 import Bounceable from '@shared/components/ui/Bounceable';
+import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
+import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { updateItem } from '@shared/database';
 
-
-const { width } = Dimensions.get("window");
 const CARD_SIZE = 100;
 const IMAGE_RADIUS = 16;
 
 export default function StackDetailScreen({ route, navigation }) {
-  const { stackItem, onSave, onDelete } = route.params || {};
+  const { stackItem, onSave } = route.params || {};
 
   const [name, setName] = useState(stackItem?.title || "新堆叠");
   const [children, setChildren] = useState(stackItem?.children || []);
@@ -34,20 +33,18 @@ export default function StackDetailScreen({ route, navigation }) {
   React.useEffect(() => { childrenRef.current = children; }, [children]);
 
   // --- Header ---
-  const HeaderTitleInput = React.useMemo(() => {
-    return ({ initialName, onNameChange, placeholder }) => (
-      <TextInput
-        style={{
-          fontSize: 17, fontWeight: "600",
-          color: '#1C1C1E', minWidth: 150, textAlign: "center",
-        }}
-        placeholder={placeholder}
-        defaultValue={initialName}
-        onChangeText={onNameChange}
-        returnKeyType="done"
-      />
-    );
-  }, []);
+  const HeaderTitleInput = ({ initialName, onNameChange, placeholder }) => (
+    <TextInput
+      style={{
+        fontSize: 17, fontWeight: "600",
+        color: '#1C1C1E', minWidth: 150, textAlign: "center",
+      }}
+      placeholder={placeholder}
+      defaultValue={initialName}
+      onChangeText={onNameChange}
+      returnKeyType="done"
+    />
+  );
 
   const handleSave = useCallback(() => {
     const updatedStack = {
@@ -72,12 +69,15 @@ export default function StackDetailScreen({ route, navigation }) {
         />
       ),
       headerRight: () => (
-        <Bounceable onPress={handleSave} style={{ marginRight: 10 }}>
-          <Ionicons name="checkmark" size={24} color="#1C1C1E" />
-        </Bounceable>
+        <ToolbarIconButton
+          onPress={handleSave}
+          icon="checkmark"
+          color="#1C1C1E"
+          style={{ marginRight: 4 }}
+        />
       ),
     });
-  }, [navigation, stackItem?.title]);
+  }, [handleSave, navigation, stackItem?.title]);
 
   // --- Child Handlers ---
   const handleUpdateChild = useCallback(async (updatedChild) => {
@@ -182,10 +182,14 @@ export default function StackDetailScreen({ route, navigation }) {
             />
           </>
         ) : (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="layers-outline" size={48} color="#C4C8CC" />
-            <Text style={styles.emptyText}>堆叠中暂无实体</Text>
-          </View>
+          <EmptyStateBlock
+            icon="layers-outline"
+            iconSize={48}
+            iconColor="#C4C8CC"
+            title="堆叠中暂无实体"
+            style={styles.emptyContainer}
+            titleStyle={[styles.emptyText, { marginTop: 12 }]}
+          />
         )}
       </View>
     </SafeAreaView>

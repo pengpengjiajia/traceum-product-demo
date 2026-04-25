@@ -20,6 +20,7 @@ import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { updateHabitMood } from '@shared/database';
+import { getTodayDate } from "@shared/utils/date";
 
 const THRESHOLD = 10;
 const CANCEL_DISTANCE = 60;
@@ -71,7 +72,7 @@ export default function useEnergySwipe({
 
     const handleMoodSelect = useCallback(async (mood) => {
         if (moodTimer.current) clearTimeout(moodTimer.current);
-        const dateStr = selectedDate || new Date().toISOString().split('T')[0];
+        const dateStr = selectedDate || getTodayDate();
         await updateHabitMood(action.id, dateStr, mood);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         Animated.timing(moodFade, { toValue: 0, duration: 200, useNativeDriver: true })
@@ -289,7 +290,7 @@ export default function useEnergySwipe({
             fillWidth.setValue(0);
             fillOpacity.setValue(1);  // 重置透明度，为下次拖拽做准备
         }
-    }, [checked]);
+    }, [checked, fillOpacity, fillWidth]);
 
     // ── onLayout 回调 ──
     const onRowLayout = useCallback((e) => {

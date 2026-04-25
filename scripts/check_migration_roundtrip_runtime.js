@@ -35,6 +35,7 @@ const requirePattern = (pattern, label) => {
 [
   'addColumnIfNotExists(db, "plans", "date", "TEXT")',
   'addColumnIfNotExists(db, "plans", "images", "TEXT")',
+  'addColumnIfNotExists(db, "thoughts", "tag_label", "TEXT")',
   "deriveLegacyPlanningProjectionRows(",
 ].forEach((snippet) => {
   requireInSource(snippet, `backup.ts missing runtime restore snippet: ${snippet}`);
