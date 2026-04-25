@@ -2,18 +2,41 @@ import { db } from "./core";
 import { generateId } from "@shared/utils/idGen";
 
 /** 想法页「未分类」分类的固定 ID，与 DB seed 一致 */
-export const THOUGHT_UNCATEGORIZED_ID = 'cat_thought_uncategorized';
+export const THOUGHT_UNCATEGORIZED_ID = "cat_thought_uncategorized";
 
 /** 想法页「日记本」分类的固定 ID，与 DB seed 一致 */
-export const THOUGHT_DIARY_ID = 'cat_thought_diary';
+export const THOUGHT_DIARY_ID = "cat_thought_diary";
 
 /** 仓库页「未分类」分类的固定 ID，与 DB seed 一致，不可删除 */
-export const WAREHOUSE_UNCATEGORIZED_ID = 'cat_warehouse_uncategorized';
+export const WAREHOUSE_UNCATEGORIZED_ID = "cat_warehouse_uncategorized";
+
+export const isWarehouseUncategorizedCategory = (categoryId) =>
+  categoryId == null || String(categoryId) === WAREHOUSE_UNCATEGORIZED_ID;
+
+export const normalizeWarehouseCategoryId = (categoryId) =>
+  isWarehouseUncategorizedCategory(categoryId) ? WAREHOUSE_UNCATEGORIZED_ID : categoryId;
+
+export const resolveUncategorizedSince = ({
+  previousCategoryId,
+  previousUncategorizedSince,
+  nextCategoryId,
+  now = Date.now(),
+}) => {
+  if (!isWarehouseUncategorizedCategory(nextCategoryId)) {
+    return null;
+  }
+  if (isWarehouseUncategorizedCategory(previousCategoryId)) {
+    return previousUncategorizedSince || now;
+  }
+  return now;
+};
 
 export const getCategoriesWithItems = async () => {
   try {
     // 1. Get All Categories
-    const categoriesResult = await db.getAllAsync("SELECT * FROM categories WHERE domain = 'warehouse' OR domain IS NULL");
+    const categoriesResult = await db.getAllAsync(
+      "SELECT * FROM categories WHERE domain = 'warehouse' OR domain IS NULL",
+    );
     const categories = [...categoriesResult];
 
     // 2. Get All Items (Ordered by display_order)
@@ -40,9 +63,7 @@ export const getCategoriesWithItems = async () => {
       stack.children = allItems.filter((i) => i.parent_id === stack.id);
     });
 
-    const topLevelItems = [...stackItems, ...regularItems].filter(
-      (i) => !i.parent_id,
-    );
+    const topLevelItems = [...stackItems, ...regularItems].filter((i) => !i.parent_id);
 
     // 4. Structure Categories (Recursive Tree)
     const buildTree = (categories, items, parentId = null) => {
@@ -75,13 +96,18 @@ export const insertCategory = async (title, type = "single", domain = "warehouse
   // 获取该 domain 下的最大 display_order
   const maxResult = await db.getFirstAsync(
     "SELECT MAX(display_order) as maxOrder FROM categories WHERE (domain = ? OR (? = 'warehouse' AND domain IS NULL)) AND parent_id IS NULL",
-    domain, domain,
+    domain,
+    domain,
   );
   const nextOrder = (maxResult?.maxOrder ?? -1) + 1;
   await db.runAsync(
-      "INSERT INTO categories (id, title, type, domain, display_order) VALUES (?, ?, ?, ?, ?)",
-      id, title, type, domain, nextOrder,
-    );
+    "INSERT INTO categories (id, title, type, domain, display_order) VALUES (?, ?, ?, ?, ?)",
+    id,
+    title,
+    type,
+    domain,
+    nextOrder,
+  );
   return id;
 };
 
@@ -95,13 +121,20 @@ export const insertSubCategory = async (parentId, title, subtitle) => {
 
   // 从 DB 读取父级 domain（warehouse / thought）
   const parentCat = await db.getFirstAsync(
-    "SELECT domain FROM categories WHERE id = ?", parentId,
+    "SELECT domain FROM categories WHERE id = ?",
+    parentId,
   );
-  const parentDomain = parentCat?.domain || 'warehouse';
+  const parentDomain = parentCat?.domain || "warehouse";
 
   await db.runAsync(
     "INSERT INTO categories (id, title, subtitle, parent_id, type, display_order, domain) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    id, title, subtitle, parentId, "sub", nextOrder, parentDomain,
+    id,
+    title,
+    subtitle,
+    parentId,
+    "sub",
+    nextOrder,
+    parentDomain,
   );
 
   return { id, nextOrder };
@@ -116,7 +149,6 @@ export const migrateLooseThoughtsToCategory = async (targetCategoryId) => {
     "UPDATE thoughts SET parent_id = ? WHERE (parent_id = 'cat_thought_uncategorized' OR parent_id IS NULL OR parent_id = '') AND deleted_at IS NULL AND COALESCE(type, 'thought') IN ('thought', 'pile')",
     targetCategoryId,
   );
-  console.log('[migrateLooseThoughts] changes=', result?.changes);
   return result?.changes || 0;
 };
 
@@ -126,9 +158,9 @@ export const migrateLooseThoughtsToCategory = async (targetCategoryId) => {
 export const migrateThoughtsBetweenCategories = async (fromCategoryId, toCategoryId) => {
   const result = await db.runAsync(
     "UPDATE thoughts SET parent_id = ? WHERE parent_id = ? AND deleted_at IS NULL",
-    toCategoryId, fromCategoryId,
+    toCategoryId,
+    fromCategoryId,
   );
-  console.log('[migrateThoughts] changes=', result?.changes);
   return result?.changes || 0;
 };
 
@@ -137,11 +169,17 @@ export const migrateThoughtsBetweenCategories = async (fromCategoryId, toCategor
  * 与想法页的 migrateThoughtsBetweenCategories 对称
  */
 export const migrateItemsBetweenCategories = async (fromCategoryId, toCategoryId) => {
+  const targetCategoryId = normalizeWarehouseCategoryId(toCategoryId);
+  const nextUncategorizedSince = resolveUncategorizedSince({
+    previousCategoryId: fromCategoryId,
+    nextCategoryId: targetCategoryId,
+  });
   const result = await db.runAsync(
-    "UPDATE items SET category_id = ? WHERE category_id = ? AND deleted_at IS NULL AND parent_id IS NULL",
-    toCategoryId, fromCategoryId,
+    "UPDATE items SET category_id = ?, uncategorized_since = ? WHERE category_id = ? AND deleted_at IS NULL AND parent_id IS NULL",
+    targetCategoryId,
+    nextUncategorizedSince,
+    fromCategoryId,
   );
-  console.log('[migrateItems] changes=', result?.changes);
   return result?.changes || 0;
 };
 
@@ -149,20 +187,19 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
   if (subtitle !== null) {
     await db.runAsync(
       "UPDATE categories SET title = ?, subtitle = ? WHERE id = ?",
-      title, subtitle, id,
+      title,
+      subtitle,
+      id,
     );
   } else {
-    await db.runAsync(
-      "UPDATE categories SET title = ? WHERE id = ?",
-      title, id,
-    );
+    await db.runAsync("UPDATE categories SET title = ? WHERE id = ?", title, id);
   }
 };
-
 
 export const deleteCategory = async (id) => {
   // 不可删除的系统分类
   if (id === THOUGHT_DIARY_ID) return false;
+  if (id === THOUGHT_UNCATEGORIZED_ID) return false;
   if (id === WAREHOUSE_UNCATEGORIZED_ID) return false;
   try {
     await db.withTransactionAsync(async () => {
@@ -185,40 +222,51 @@ export const deleteCategory = async (id) => {
 
       // ── 判断 domain ──
       const catRow = await db.getFirstAsync(
-        "SELECT domain FROM categories WHERE id = ?", id
+        "SELECT domain FROM categories WHERE id = ?",
+        id,
       );
-      const domain = catRow?.domain || 'warehouse';
-
-      const now = Date.now();
+      const domain = catRow?.domain || "warehouse";
 
       for (const cId of allCategoryIds) {
-        if (domain === 'thought') {
+        if (domain === "thought") {
           // 想法域：将该分类下的想法上移到父级分类（保留内容，不进回收站）
           const thisCat = await db.getFirstAsync(
-            "SELECT parent_id FROM categories WHERE id = ?", cId
+            "SELECT parent_id FROM categories WHERE id = ?",
+            cId,
           );
           const parentCatId = thisCat?.parent_id || null;
-          if (parentCatId === WAREHOUSE_UNCATEGORIZED_ID || parentCatId === THOUGHT_UNCATEGORIZED_ID || !parentCatId) {
+          if (
+            parentCatId === WAREHOUSE_UNCATEGORIZED_ID ||
+            parentCatId === THOUGHT_UNCATEGORIZED_ID ||
+            !parentCatId
+          ) {
             // 归还到未分类
             await db.runAsync(
               "UPDATE thoughts SET parent_id = 'cat_thought_uncategorized' WHERE parent_id = ? AND deleted_at IS NULL",
-              cId
+              cId,
             );
           } else {
             // 归还到上级分类
             await db.runAsync(
               "UPDATE thoughts SET parent_id = ? WHERE parent_id = ? AND deleted_at IS NULL",
-              parentCatId, cId
+              parentCatId,
+              cId,
             );
           }
         } else {
           // 仓库域：物理删除该分类下的实体及其关联数据
-          const items = await db.getAllAsync("SELECT id FROM items WHERE category_id = ?", cId);
+          const items = await db.getAllAsync(
+            "SELECT id FROM items WHERE category_id = ?",
+            cId,
+          );
           for (const item of items) {
-            await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", item.id, item.id);
+            await db.runAsync(
+              "DELETE FROM links WHERE source_id = ? OR target_id = ?",
+              item.id,
+              item.id,
+            );
             await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", item.id);
             await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", item.id);
-            await db.runAsync("DELETE FROM diary_mentions WHERE item_id = ?", item.id);
           }
           await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
         }
@@ -236,16 +284,18 @@ export const deleteCategory = async (id) => {
     return false;
   }
 };
-;
-
 export const createStack = async (categoryId, stackItem, childrenIds) => {
   await db.withTransactionAsync(async () => {
     const bio = JSON.stringify(stackItem.biography || []);
+    const stackCategoryId = normalizeWarehouseCategoryId(categoryId);
+    const uncategorizedSince = resolveUncategorizedSince({
+      nextCategoryId: stackCategoryId,
+    });
     await db.runAsync(
-      `INSERT INTO items (id, category_id, parent_id, title, image, date, price, status, is_stack, biography, created_at, dusty_date) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO items (id, category_id, parent_id, title, image, date, price, status, is_stack, biography, created_at, dusty_date, uncategorized_since)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       stackItem.id,
-      categoryId,
+      stackCategoryId,
       null,
       stackItem.title,
       null,
@@ -256,11 +306,12 @@ export const createStack = async (categoryId, stackItem, childrenIds) => {
       bio,
       Date.now(),
       null,
+      uncategorizedSince,
     );
 
     for (const childId of childrenIds) {
       await db.runAsync(
-        "UPDATE items SET parent_id = ?, category_id = NULL WHERE id = ?",
+        "UPDATE items SET parent_id = ?, category_id = NULL, uncategorized_since = NULL WHERE id = ?",
         stackItem.id,
         childId,
       );
@@ -269,34 +320,54 @@ export const createStack = async (categoryId, stackItem, childrenIds) => {
 };
 
 export const moveItem = async (itemId, targetCategoryId) => {
-  const maxOrderResult = targetCategoryId
-    ? await db.getFirstAsync(
-        "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
-        targetCategoryId,
-      )
-    : await db.getFirstAsync(
-        "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id IS NULL",
-      );
+  const now = Date.now();
+  const normalizedTargetCategoryId = normalizeWarehouseCategoryId(targetCategoryId);
+  const currentItem = await db.getFirstAsync(
+    "SELECT category_id, uncategorized_since FROM items WHERE id = ?",
+    itemId,
+  );
+
+  let maxOrderResult;
+  if (isWarehouseUncategorizedCategory(normalizedTargetCategoryId)) {
+    maxOrderResult = await db.getFirstAsync(
+      "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ? OR category_id IS NULL",
+      WAREHOUSE_UNCATEGORIZED_ID,
+    );
+  } else {
+    maxOrderResult = await db.getFirstAsync(
+      "SELECT MAX(display_order) as maxOrder FROM items WHERE category_id = ?",
+      normalizedTargetCategoryId,
+    );
+  }
   const nextOrder = (maxOrderResult?.maxOrder || 0) + 1;
+  const nextUncategorizedSince = resolveUncategorizedSince({
+    previousCategoryId: currentItem?.category_id,
+    previousUncategorizedSince: currentItem?.uncategorized_since,
+    nextCategoryId: normalizedTargetCategoryId,
+    now,
+  });
 
   await db.runAsync(
-    "UPDATE items SET category_id = ?, parent_id = NULL, display_order = ? WHERE id = ?",
-    targetCategoryId, nextOrder, itemId,
+    "UPDATE items SET category_id = ?, parent_id = NULL, display_order = ?, uncategorized_since = ?, updated_at = ? WHERE id = ?",
+    normalizedTargetCategoryId,
+    nextOrder,
+    nextUncategorizedSince,
+    now,
+    itemId,
   );
 };
 
-
-export const getAllCategories = async (domain = 'warehouse') => {
+export const getAllCategories = async (domain = "warehouse") => {
   try {
     return await db.getAllAsync(
       "SELECT * FROM categories WHERE (domain = ? OR (? = 'warehouse' AND domain IS NULL)) ORDER BY display_order ASC, id ASC",
-      domain, domain,
+      domain,
+      domain,
     );
-} catch (e) {
+  } catch (_error) {
     return [];
   }
 };
-
 
 export const reorderCategories = async (orderedIds) => {
   await db.withTransactionAsync(async () => {
@@ -319,29 +390,31 @@ export const cleanupOrphanedItems = async () => {
     // 找到所有有子栏的分类
     const parents = await db.getAllAsync(
       `SELECT DISTINCT c.id FROM categories c
-       INNER JOIN categories child ON child.parent_id = c.id`
+       INNER JOIN categories child ON child.parent_id = c.id`,
     );
     for (const parent of parents) {
       // 该分类是否有直属实体？
       const items = await db.getAllAsync(
-        "SELECT id FROM items WHERE category_id = ?", parent.id
+        "SELECT id FROM items WHERE category_id = ?",
+        parent.id,
       );
       if (items.length === 0) continue;
 
       // 找第一个子栏（按 display_order）
       const firstChild = await db.getFirstAsync(
         "SELECT id FROM categories WHERE parent_id = ? ORDER BY display_order ASC LIMIT 1",
-        parent.id
+        parent.id,
       );
       if (!firstChild) continue;
 
       // 迁移
       await db.runAsync(
-        "UPDATE items SET category_id = ? WHERE category_id = ?",
-        firstChild.id, parent.id
+        "UPDATE items SET category_id = ?, uncategorized_since = NULL WHERE category_id = ?",
+        firstChild.id,
+        parent.id,
       );
     }
   } catch (e) {
-    console.error('cleanupOrphanedItems failed:', e);
+    console.error("cleanupOrphanedItems failed:", e);
   }
 };

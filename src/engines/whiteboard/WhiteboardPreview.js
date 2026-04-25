@@ -84,8 +84,6 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
         const scale = Math.min(CONTAINER_W / contentW, PREVIEW_H / contentH, 0.6);
         const offsetX = (CONTAINER_W - contentW * scale) / 2;
         const offsetY = (PREVIEW_H - contentH * scale) / 2;
-        console.log('[WBPreview]', { CONTAINER_W, SCREEN_W, contentW, contentH, scale, offsetX, offsetY, minX, minY, maxX, maxY, cardCount: positioned.length });
-
         const vc = positioned.map(c => ({
             id: c.id,
             title: c.title,

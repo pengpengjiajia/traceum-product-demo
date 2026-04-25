@@ -7,3 +7,4 @@ export * from './stages';
 export * from './habits';
 export * from './planLogs';
 export * from './links';
+export * from './appleCalendarSync';

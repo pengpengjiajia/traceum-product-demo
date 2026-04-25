@@ -27,6 +27,7 @@ requireInSource(
 
 [
   'await addColumnIfNotExists(db, "thoughts", "deleted_at", "INTEGER DEFAULT NULL");',
+  'await addColumnIfNotExists(db, "thoughts", "tag_label", "TEXT");',
   'await addColumnIfNotExists(db, "items", "deleted_at", "INTEGER DEFAULT NULL");',
   'await addColumnIfNotExists(db, "plans", "deleted_at", "INTEGER DEFAULT NULL");',
   'await addColumnIfNotExists(db, "items", "uncategorized_since", "INTEGER");',

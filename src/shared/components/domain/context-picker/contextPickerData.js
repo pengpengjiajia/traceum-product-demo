@@ -1,0 +1,156 @@
+import {
+  getActiveItemsForContextPicker,
+  getAllCategories,
+  getAllPlans,
+  getAllStages,
+} from "@shared/database";
+
+const EMPTY_DATA = {
+  visions: [],
+  stages: [],
+  projects: [],
+  actions: [],
+  visionGroups: [],
+  orphanProjects: [],
+  orphanActions: [],
+  items: [],
+  categories: [],
+  inboxItems: [],
+  categoryNodes: [],
+};
+
+const isGoalLikeType = (type) => type === "goal" || type === "vision";
+
+const isArchivedPlan = (plan) => plan.status === "archived";
+const isCompletedPlan = (plan) =>
+  plan.status === "done" || plan.status === "farewell";
+
+const getActivePlans = async () => {
+  const allPlans = await getAllPlans();
+  return allPlans.filter((plan) => !isArchivedPlan(plan) && !isCompletedPlan(plan));
+};
+
+const getActiveItems = async () => getActiveItemsForContextPicker();
+
+const groupBy = (rows, getKey) => {
+  const map = new Map();
+  rows.forEach((row) => {
+    const key = getKey(row);
+    if (!key) return;
+    if (!map.has(key)) {
+      map.set(key, []);
+    }
+    map.get(key).push(row);
+  });
+  return map;
+};
+
+const attachProjectActions = (projects, actionsByProject) =>
+  projects.map((project) => ({
+    ...project,
+    actions: actionsByProject.get(project.id) || [],
+  }));
+
+const buildVisionGroups = ({ visions, stages, projects, actions }) => {
+  const actionsByProject = groupBy(actions, (action) => action.parent_id || null);
+  const projectsByStage = groupBy(projects, (project) => project.stage_id || null);
+  const directProjectsByGoal = groupBy(
+    projects.filter((project) => project.parent_id && !project.stage_id),
+    (project) => project.parent_id,
+  );
+
+  const visionGroups = visions.map((vision) => ({
+    vision,
+    stages: stages
+      .filter((stage) => stage.plan_id === vision.id)
+      .map((stage) => ({
+        stage,
+        projects: attachProjectActions(
+          projectsByStage.get(stage.id) || [],
+          actionsByProject,
+        ),
+      })),
+    directProjects: attachProjectActions(
+      directProjectsByGoal.get(vision.id) || [],
+      actionsByProject,
+    ),
+  }));
+
+  return {
+    visionGroups,
+    orphanProjects: attachProjectActions(
+      projects.filter((project) => !project.parent_id),
+      actionsByProject,
+    ),
+    orphanActions: actions.filter((action) => !action.parent_id),
+  };
+};
+
+const buildCategoryNodes = (categories, items, parentId = null) =>
+  categories
+    .filter((category) => (category.parent_id || null) === parentId)
+    .map((category) => {
+      const childNodes = buildCategoryNodes(categories, items, category.id);
+      const categoryItems = items.filter((item) => item.category_id === category.id);
+      return {
+        ...category,
+        children: childNodes,
+        items: categoryItems,
+      };
+    })
+    .filter((node) => node.children.length > 0 || node.items.length > 0);
+
+const loadContextModeData = async () => {
+  const [allPlans, allStages] = await Promise.all([
+    getActivePlans(),
+    getAllStages(),
+  ]);
+
+  const visions = allPlans.filter((plan) => isGoalLikeType(plan.type));
+  const projects = allPlans.filter((plan) => plan.type === "project");
+  const actions = allPlans.filter((plan) => plan.type === "habit");
+  const { visionGroups, orphanProjects, orphanActions } = buildVisionGroups({
+    visions,
+    stages: allStages,
+    projects,
+    actions,
+  });
+
+  return {
+    ...EMPTY_DATA,
+    visions,
+    stages: allStages,
+    projects,
+    actions,
+    visionGroups,
+    orphanProjects,
+    orphanActions,
+  };
+};
+
+const loadItemModeData = async () => {
+  const [allItems, allCategories] = await Promise.all([
+    getActiveItems(),
+    getAllCategories("warehouse"),
+  ]);
+
+  const categoryIds = new Set(allCategories.map((category) => category.id));
+  const inboxItems = allItems.filter(
+    (item) => !item.category_id || !categoryIds.has(item.category_id),
+  );
+
+  return {
+    ...EMPTY_DATA,
+    items: allItems,
+    categories: allCategories,
+    inboxItems,
+    categoryNodes: buildCategoryNodes(allCategories, allItems),
+  };
+};
+
+export const loadContextPickerData = async ({ mode }) => {
+  if (mode === "item") {
+    return loadItemModeData();
+  }
+  return loadContextModeData();
+};

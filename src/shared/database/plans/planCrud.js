@@ -1,5 +1,6 @@
 import { db } from "../core";
 import { generateId } from "@shared/utils/idGen";
+import { softDeletePlanTree } from "./planTree";
 
 // ==============================
 // 通用 Plan CRUD 操作
@@ -113,7 +114,28 @@ export const updatePlanTitle = async (id, title) => {
 };
 
 
-export const updatePlanDetails = async (id, title, content, startDate, endDate) => {
+export const updatePlanDetails = async (
+    id,
+    title,
+    content,
+    startDate,
+    endDate,
+    images = undefined,
+) => {
+    if (images !== undefined) {
+        await db.runAsync(
+            "UPDATE plans SET title = ?, content = ?, start_date = ?, end_date = ?, images = ?, updated_at = ? WHERE id = ?",
+            title,
+            content,
+            startDate,
+            endDate,
+            images ? JSON.stringify(images) : null,
+            Date.now(),
+            id,
+        );
+        return;
+    }
+
     await db.runAsync(
         "UPDATE plans SET title = ?, content = ?, start_date = ?, end_date = ?, updated_at = ? WHERE id = ?",
         title, content, startDate, endDate, Date.now(), id,
@@ -174,17 +196,8 @@ export const updatePlanLocation = async (id, location) => {
 
 export const deletePlan = async (id) => {
     try {
-        const now = Date.now();
         await db.withTransactionAsync(async () => {
-            // 软删除子 plan
-            const childrenResult = await db.getAllAsync(
-                "SELECT id FROM plans WHERE parent_id = ?", id,
-            );
-            for (const child of childrenResult) {
-                await db.runAsync("UPDATE plans SET deleted_at = ? WHERE id = ?", now, child.id);
-            }
-            // 软删除自身
-            await db.runAsync("UPDATE plans SET deleted_at = ? WHERE id = ?", now, id);
+            await softDeletePlanTree(db, id, Date.now());
         });
         return true;
     } catch (e) {
@@ -195,7 +208,12 @@ export const deletePlan = async (id) => {
 
 // Generic Getters for Deep Linking
 export const getPlanById = async (id) => {
-    return await db.getFirstAsync("SELECT * FROM plans WHERE id = ?", id);
+    try {
+        return await db.getFirstAsync("SELECT * FROM plans WHERE id = ?", id);
+    } catch (e) {
+        console.error("getPlanById failed:", e);
+        return null;
+    }
 };
 
 

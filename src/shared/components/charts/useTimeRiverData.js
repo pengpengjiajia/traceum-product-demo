@@ -177,8 +177,11 @@ export default function useTimeRiverData({
         const segments = days <= 14 ? 8 : days <= 30 ? 6 : 4;
 
         // Build curve control points (sparse)
-        const pastBars = bars.filter(b => !b.isFuture);
-        const sparse = pastBars.map((bar, i) => {
+        // 铁律：河岸与金线共享同一时间地平线。
+        // 首页 7 天视图包含未来两天占位，但曲线和河岸都必须止于今天，
+        // 否则会出现“右侧空河道继续延伸、金线却已经结束”的视觉分裂。
+        const visibleRiverBars = bars.filter(b => !b.isFuture);
+        const sparse = visibleRiverBars.map((bar, i) => {
             let cx = PAD_X + colOffset + i * stepX;
             if (isWeekNavActive && bar.isToday && timeProgress !== null) {
                 cx = PAD_X + i * colW + Math.min(Math.max(timeProgress, 0), 1) * colW;
@@ -190,15 +193,15 @@ export default function useTimeRiverData({
         const dense = interpolatePoints(sparse, segments);
 
         // ── 弹性河岸 ──
-        const globalMean = bars.reduce((s, b) => s + b.totalMin, 0) / bars.length || 0;
+        const globalMean = visibleRiverBars.reduce((s, b) => s + b.totalMin, 0) / visibleRiverBars.length || 0;
         let ema = globalMean;
         const alpha = 2 / (7 + 1);
-        const emaValues = bars.map(b => {
+        const emaValues = visibleRiverBars.map(b => {
             ema = (b.totalMin * alpha) + (ema * (1 - alpha));
             return ema;
         });
 
-        const pureTotalMins = bars.map(b => b.totalMin);
+        const pureTotalMins = visibleRiverBars.map(b => b.totalMin);
         const ENVELOPE_WINDOW = Math.min(7, bars.length);
         const WARMUP_DAYS = 3;
         const MIN_HALF_WIDTH = 15;
@@ -209,7 +212,8 @@ export default function useTimeRiverData({
         const sparseUpper = [];
         const sparseLower = [];
 
-        for (let i = 0; i < bars.length; i++) {
+        for (let i = 0; i < visibleRiverBars.length; i++) {
+            const bar = visibleRiverBars[i];
             const windowStart = Math.max(0, i - ENVELOPE_WINDOW + 1);
             const windowSlice = pureTotalMins.slice(windowStart, i + 1);
             const rollingMax = Math.max(...windowSlice);
@@ -226,19 +230,45 @@ export default function useTimeRiverData({
             const finalUpper = centerEma + (upperMins - centerEma) * warmupScale;
             const finalLower = centerEma + (lowerMins - centerEma) * warmupScale;
 
-            const x = PAD_X + colOffset + i * stepX;
-            sparseUpper.push({ x, y: Math.max(mapY(finalUpper), PAD_TOP) });
-            sparseLower.push({ x, y: Math.min(mapY(finalLower), BOTTOM_Y) });
+            // 河岸表达“稳态范围”，但视觉上仍必须包裹金线本身。
+            const wrappedUpper = Math.max(finalUpper, bar.totalMin + MIN_HALF_WIDTH);
+            const wrappedLower = Math.min(finalLower, Math.max(bar.totalMin - MIN_HALF_WIDTH, 0));
+
+            let x = PAD_X + colOffset + i * stepX;
+            if (isWeekNavActive && bar.isToday && timeProgress !== null) {
+                x = PAD_X + i * colW + Math.min(Math.max(timeProgress, 0), 1) * colW;
+            }
+
+            sparseUpper.push({ x, y: Math.max(mapY(wrappedUpper), PAD_TOP) });
+            sparseLower.push({ x, y: Math.min(mapY(wrappedLower), BOTTOM_Y) });
         }
 
-        const anyData = bars.some(b => b.totalMin > 0);
+        const denseUpper = interpolatePoints(sparseUpper, segments).map((point) => {
+            const curveY = interpolateYOnCurve(dense, point.x);
+            if (curveY == null) return point;
+            return {
+                ...point,
+                y: Math.max(PAD_TOP, Math.min(point.y, curveY - 12)),
+            };
+        });
+
+        const denseLower = interpolatePoints(sparseLower, segments).map((point) => {
+            const curveY = interpolateYOnCurve(dense, point.x);
+            if (curveY == null) return point;
+            return {
+                ...point,
+                y: Math.min(BOTTOM_Y, Math.max(point.y, curveY + 12)),
+            };
+        });
+
+        const anyData = visibleRiverBars.some(b => b.totalMin > 0);
 
         return {
             dayBars: bars,
             curvePoints: sparse,
             realPts: dense,
-            upperPts: sparseUpper,
-            lowerPts: sparseLower,
+            upperPts: denseUpper,
+            lowerPts: denseLower,
             hasData: anyData,
             leftEmaValue: emaValues.length > 0 ? emaValues[0] : 0,
             leftEmaY: emaValues.length > 0 ? mapY(emaValues[0]) : BASELINE_Y,

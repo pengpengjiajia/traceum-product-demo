@@ -5,6 +5,7 @@
  */
 
 import { db } from './core';
+import { hardDeletePlanTree, restorePlanTree } from './plans/planTree';
 
 /**
  * 获取回收站所有条目（跨表 UNION，按删除时间倒序）
@@ -42,7 +43,7 @@ export const restoreRecycleItem = async (sourceTable, id) => {
     } else if (sourceTable === 'items') {
       await db.runAsync('UPDATE items SET deleted_at = NULL WHERE parent_id = ?', id);
     } else if (sourceTable === 'plans') {
-      await db.runAsync('UPDATE plans SET deleted_at = NULL WHERE parent_id = ?', id);
+      await restorePlanTree(db, id);
     }
     return true;
   } catch (e) {
@@ -60,11 +61,13 @@ export const permanentlyDeleteItem = async (sourceTable, id) => {
       await db.withTransactionAsync(async () => {
         await db.runAsync('DELETE FROM board_groups WHERE board_id = ?', id);
         await db.runAsync('DELETE FROM board_notes WHERE board_id = ?', id);
+        await db.runAsync('DELETE FROM board_thought_items WHERE board_id = ? OR thought_id = ?', id, id);
         const children = await db.getAllAsync('SELECT id FROM thoughts WHERE parent_id = ?', id);
         for (const c of children) {
           await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', c.id);
           await db.runAsync('DELETE FROM moment_meta WHERE thought_id = ?', c.id);
           await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', c.id, c.id);
+          await db.runAsync('DELETE FROM board_thought_items WHERE thought_id = ?', c.id);
         }
         await db.runAsync('DELETE FROM thoughts WHERE parent_id = ?', id);
         await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', id);
@@ -77,7 +80,6 @@ export const permanentlyDeleteItem = async (sourceTable, id) => {
         await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', id, id);
         await db.runAsync('DELETE FROM habit_items WHERE item_id = ?', id);
         await db.runAsync('DELETE FROM item_logs WHERE item_id = ?', id);
-        await db.runAsync('DELETE FROM diary_mentions WHERE item_id = ?', id);
         const children = await db.getAllAsync('SELECT id FROM items WHERE parent_id = ?', id);
         for (const c of children) {
           await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', c.id, c.id);
@@ -89,24 +91,7 @@ export const permanentlyDeleteItem = async (sourceTable, id) => {
       });
     } else if (sourceTable === 'plans') {
       await db.withTransactionAsync(async () => {
-        const childPlans = await db.getAllAsync('SELECT id FROM plans WHERE parent_id = ?', id);
-        for (const cp of childPlans) {
-          await db.runAsync('DELETE FROM habit_logs WHERE plan_id = ?', cp.id);
-          await db.runAsync('DELETE FROM plan_logs WHERE plan_id = ?', cp.id);
-          await db.runAsync('DELETE FROM focus_sessions WHERE plan_id = ?', cp.id);
-          await db.runAsync('DELETE FROM habit_items WHERE habit_id = ?', cp.id);
-          await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', cp.id, cp.id);
-          await db.runAsync('DELETE FROM plans WHERE id = ?', cp.id);
-        }
-        await db.runAsync('DELETE FROM habit_logs WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM plan_logs WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM focus_sessions WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM habit_items WHERE habit_id = ?', id);
-        await db.runAsync('DELETE FROM goal_milestones WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM stages WHERE plan_id = ?', id);
-        await db.runAsync('DELETE FROM item_logs WHERE related_id = ?', id);
-        await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', id, id);
-        await db.runAsync('DELETE FROM plans WHERE id = ?', id);
+        await hardDeletePlanTree(db, id);
       });
     }
     return true;

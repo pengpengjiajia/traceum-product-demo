@@ -8,22 +8,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { persistImageUri, persistImageUris } from '@shared/utils/persistImageUris';
+import { getTodayDate } from "@shared/utils/date";
+import {
+    normalizeThoughtTagColor,
+    normalizeThoughtTagLabel,
+} from '@shared/theme/constants';
+import { resolveMarkdownNewlineEdit } from './newlineContinuation';
 import {
     getBacklinks, getOrCreateNode, searchNodes, getNodeWithConnections,
     addThoughtLog, getThoughtLogs, deleteThoughtLog, insertPlan,
     createPlantLink, getLinkedPlansForThought, getCustomColorLabels,
-    addColorLabel, deleteColorLabel,
-    updateThought, insertThought, syncMentionLinks, getThought,
+    updateThought, insertThought, syncMentionLinks, getThought, getItem,
 } from '@shared/database';
 
 export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, defaultParentId, navigation }) {
     // ===== Core State =====
-    const [date, setDate] = useState(bioItem?.date || new Date().toISOString().split('T')[0]);
+    const [date, setDate] = useState(bioItem?.date || getTodayDate());
     const [title, setTitle] = useState(bioItem?.title || defaultTitle || '');
     const [content, setContent] = useState(bioItem?.content || defaultContent || '');
     const [images, setImages] = useState(() => {
         let imgs = bioItem?.images;
-        if (typeof imgs === 'string') { try { imgs = JSON.parse(imgs); } catch (e) { imgs = []; } }
+        if (typeof imgs === 'string') { try { imgs = JSON.parse(imgs); } catch (_error) { imgs = []; } }
         if (!Array.isArray(imgs)) { imgs = bioItem?.image ? [bioItem.image] : []; }
         return imgs;
     });
@@ -32,8 +38,11 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const [plantedPlans, setPlantedPlans] = useState([]);
     const [showPlantMenu, setShowPlantMenu] = useState(false);
 
-    // Color label state
-    const [thoughtColor, setThoughtColor] = useState(bioItem?.color || null);
+    // Thought tag state: tag_label is the semantic label; color is only its visual attribute.
+    const [thoughtColor, setThoughtColor] = useState(() => normalizeThoughtTagColor(bioItem?.color));
+    const [thoughtTagLabel, setThoughtTagLabel] = useState(() =>
+        normalizeThoughtTagLabel(bioItem?.tag_label ?? bioItem?.tagLabel, bioItem?.color),
+    );
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [customColorInput, setCustomColorInput] = useState('');
     const [customLabelInput, setCustomLabelInput] = useState('');
@@ -46,6 +55,8 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
 
     // Editor state
     const [contentSelection, setContentSelection] = useState({ start: 0, end: 0 });
+    const contentSelectionRef = useRef(contentSelection);
+    contentSelectionRef.current = contentSelection;
     const [isEditMode, setIsEditMode] = useState(!content || !content.trim());
     const methodsRef = useRef(null);
 
@@ -67,46 +78,70 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
 
     // ===== Effects =====
     const loadUserLabels = useCallback(async () => {
-        const rows = await getCustomColorLabels();
-        setUserLabels(rows || []);
+        try {
+            const rows = await getCustomColorLabels();
+            setUserLabels(rows || []);
+        } catch (e) {
+            console.error('[useBioEditor] loadUserLabels failed:', e);
+            Alert.alert('加载失败', '颜色标签加载失败，请稍后重试。');
+        }
     }, []);
 
-    useEffect(() => { loadUserLabels(); }, []);
+    useEffect(() => { loadUserLabels(); }, [loadUserLabels]);
 
     // ── 核心：从 DB 重新加载完整数据，确保内容不丢失 ──
     // 部分调用方可能只传了 { id, title }，没有 content/images
     useEffect(() => {
         if (!bioItem?.id) return;
         (async () => {
-            const full = await getThought(bioItem.id);
-            if (!full) return;
-            // 只在初始值为空时回填，避免覆盖调用方特意传入的值
-            if (!title && full.title) setTitle(full.title);
-            if (!content && full.content) {
-                setContent(full.content);
-                setIsEditMode(!full.content.trim());
-            }
-            if (images.length === 0 && full.images) {
-                let parsed = full.images;
-                if (typeof parsed === 'string') {
-                    try { parsed = JSON.parse(parsed); } catch (e) { parsed = []; }
+            try {
+                const full = await getThought(bioItem.id);
+                if (!full) return;
+                // 只在初始值为空时回填，避免覆盖调用方特意传入的值
+                if (!title && full.title) setTitle(full.title);
+                if (!content && full.content) {
+                    setContent(full.content);
+                    setIsEditMode(!full.content.trim());
                 }
-                if (Array.isArray(parsed) && parsed.length > 0) setImages(parsed);
+                if (images.length === 0 && full.images) {
+                    let parsed = full.images;
+                    if (typeof parsed === 'string') {
+                        try { parsed = JSON.parse(parsed); } catch (_error) { parsed = []; }
+                    }
+                    if (Array.isArray(parsed) && parsed.length > 0) setImages(parsed);
+                }
+                if (full.color && !thoughtColor) setThoughtColor(normalizeThoughtTagColor(full.color));
+                if ((full.tag_label || full.color) && !thoughtTagLabel) {
+                    setThoughtTagLabel(normalizeThoughtTagLabel(full.tag_label, full.color));
+                }
+            } catch (e) {
+                console.error('[useBioEditor] initial full load failed:', e);
             }
-            if (full.color && !thoughtColor) setThoughtColor(full.color);
         })();
     }, [bioItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
-        if (bioItem?.id) { getBacklinks(bioItem.id).then(links => setBacklinks(links)); }
+        if (bioItem?.id) {
+            getBacklinks(bioItem.id)
+                .then(links => setBacklinks(links))
+                .catch((e) => console.error('[useBioEditor] load backlinks failed:', e));
+        }
     }, [bioItem?.id]);
 
     useEffect(() => {
-        if (bioItem?.id) { getThoughtLogs(bioItem.id).then(logs => setIterationLogs(logs)); }
+        if (bioItem?.id) {
+            getThoughtLogs(bioItem.id)
+                .then(logs => setIterationLogs(logs))
+                .catch((e) => console.error('[useBioEditor] load thought logs failed:', e));
+        }
     }, [bioItem?.id]);
 
     useEffect(() => {
-        if (bioItem?.id) { getLinkedPlansForThought(bioItem.id).then(plans => setPlantedPlans(plans || [])); }
+        if (bioItem?.id) {
+            getLinkedPlansForThought(bioItem.id)
+                .then(plans => setPlantedPlans(plans || []))
+                .catch((e) => console.error('[useBioEditor] load planted plans failed:', e));
+        }
     }, [bioItem?.id]);
 
     // ===== Editor logic =====
@@ -123,6 +158,8 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     dateRef.current = date;
     const thoughtColorRef = useRef(thoughtColor);
     thoughtColorRef.current = thoughtColor;
+    const thoughtTagLabelRef = useRef(thoughtTagLabel);
+    thoughtTagLabelRef.current = thoughtTagLabel;
     const onSaveRef = useRef(onSave);
     onSaveRef.current = onSave;
     const parentIdRef = useRef(defaultParentId || null);
@@ -139,62 +176,19 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             setCanRedo(false);
         }
 
-        // ── Markdown 列表自动续号 ──
-        // 仅当刚好插入了一个字符（换行符）时触发
-        // 增加 IME 保护：中文输入法组合阶段 diff 不可靠，仅当确认插入 '\n' 时才处理
-        if (newText.length === oldText.length + 1) {
-            // 精确找到差异位置
-            let diffPos = -1;
-            for (let i = 0; i < newText.length; i++) {
-                if (i >= oldText.length || newText[i] !== oldText[i]) {
-                    diffPos = i;
-                    break;
-                }
-            }
-            // 只在差异字符确实是换行符时才触发列表续号
-            // 这可以防止 IME 组合阶段的误触发
-            if (diffPos >= 0 && newText[diffPos] === '\n') {
-                // 同时验证：diffPos 后面的内容与 oldText diffPos 开始的内容一致
-                // 这排除了 IME 替换字符导致的误判
-                const suffixMatch = newText.substring(diffPos + 1) === oldText.substring(diffPos);
-                if (suffixMatch) {
-                    const lineStart = newText.lastIndexOf('\n', diffPos - 1) + 1;
-                    const prevLine = newText.substring(lineStart, diffPos);
-
-                    // 匹配列表/引用前缀（不匹配标题 # 等）
-                    const patterns = [
-                        { regex: /^(\s*)- \[ \] $/, next: null },                              // 空任务列表 → 清除
-                        { regex: /^(\s*)- \[[ x]\] (.+)/, next: (m) => `${m[1]}- [ ] ` },     // 任务列表续行
-                        { regex: /^(\s*)- $/, next: null },                                     // 空无序列表 → 清除
-                        { regex: /^(\s*)- (.+)/, next: (m) => `${m[1]}- ` },                   // 无序列表续行
-                        { regex: /^(\s*)(\d+)\. $/, next: null },                               // 空有序列表 → 清除
-                        { regex: /^(\s*)(\d+)\. (.+)/, next: (m) => `${m[1]}${parseInt(m[2]) + 1}. ` }, // 有序列表续号
-                        { regex: /^(\s*)> $/, next: null },                                     // 空引用 → 清除
-                        { regex: /^(\s*)> (.+)/, next: (m) => `${m[1]}> ` },                   // 引用续行
-                    ];
-
-                    for (const { regex, next } of patterns) {
-                        const match = prevLine.match(regex);
-                        if (match) {
-                            if (next === null) {
-                                // 空列表行：删除前缀，光标留在行首
-                                const cleaned = newText.substring(0, lineStart) + newText.substring(diffPos + 1);
-                                setContent(cleaned);
-                                isUndoRedoActionRef.current = false;
-                                return;
-                            }
-                            const prefix = next(match);
-                            const finalText = newText.substring(0, diffPos + 1) + prefix + newText.substring(diffPos + 1);
-                            setContent(finalText);
-                            isUndoRedoActionRef.current = false;
-                            return;
-                        }
-                    }
-                }
-            }
+        const newlineEdit = resolveMarkdownNewlineEdit(
+            oldText,
+            newText,
+            contentSelectionRef.current,
+        );
+        setContent(newlineEdit.text);
+        if (newlineEdit.selection) {
+            setContentSelection(newlineEdit.selection);
+            setTimeout(() => {
+                methodsRef.current?.setSelection?.(newlineEdit.selection);
+                methodsRef.current?.focus?.();
+            }, 0);
         }
-
-        setContent(newText);
         isUndoRedoActionRef.current = false;
     }, []);
 
@@ -239,7 +233,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         setShowPlantMenu(false);
         if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再种植'); return; }
         try {
-            const today = new Date().toISOString().split('T')[0];
+            const today = getTodayDate();
             const newPlan = await insertPlan(
                 type,                       // type: habit | project | goal
                 title || '未命名想法',       // title
@@ -298,6 +292,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         const curImages = imagesRef.current;
         const curDate = dateRef.current;
         const curColor = thoughtColorRef.current;
+        const curTagLabel = thoughtTagLabelRef.current;
 
         // 空内容不保存
         if (!curContent.trim() && curImages.length === 0 && !curTitle.trim()) return;
@@ -309,6 +304,8 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 title: curTitle, date: curDate, content: curContent, images: curImages,
                 image: curImages[0] || null,
                 color: curColor,
+                tag_label: curTagLabel,
+                tagLabel: curTagLabel,
             };
             if (onSaveRef.current) {
                 const returnedId = await onSaveRef.current(newBioItem);
@@ -320,12 +317,12 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 if (newBioItem.id) {
                     await updateThought(
                         newBioItem.id, newBioItem.title, newBioItem.content,
-                        newBioItem.date, newBioItem.images, undefined, newBioItem.color || null,
+                        newBioItem.date, newBioItem.images, undefined, newBioItem.color || null, newBioItem.tag_label || null,
                     );
                 } else {
                     const thoughtId = await insertThought(
                         newBioItem.title || '无题', newBioItem.content,
-                        newBioItem.date, newBioItem.images, undefined, undefined, parentIdRef.current, newBioItem.color || null,
+                        newBioItem.date, newBioItem.images, undefined, undefined, parentIdRef.current, newBioItem.color || null, newBioItem.tag_label || null,
                     );
                     newBioItem.id = thoughtId;
                     liveIdRef.current = thoughtId;
@@ -358,7 +355,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             saveNowRef.current();
         }, 1500);
         return () => clearTimeout(autoSaveTimer.current);
-    }, [title, content, images, date, thoughtColor]);
+    }, [title, content, images, date, thoughtColor, thoughtTagLabel]);
 
     // 返回：立即保存 + goBack
     const handleGoBack = useCallback(async () => {
@@ -376,8 +373,16 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             selectionLimit: 20 - images.length,
         });
         if (!result.canceled) {
-            const newUris = result.assets.map(asset => asset.uri);
-            setImages(prev => [...prev, ...newUris]);
+            try {
+                const newUris = await persistImageUris(
+                    result.assets.map(asset => asset.uri),
+                    'thought_image',
+                );
+                setImages(prev => [...prev, ...newUris]);
+            } catch (e) {
+                console.error('[useBioEditor] persist picked images failed:', e);
+                Alert.alert('保存失败', '图片暂时没有保存到应用内部，请稍后重试。');
+            }
         }
     }, [images]);
 
@@ -394,7 +399,14 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             allowsMultipleSelection: false,
         });
         if (result.canceled || !result.assets?.length) return;
-        const uri = result.assets[0].uri;
+        let uri = result.assets[0].uri;
+        try {
+            uri = await persistImageUri(uri, 'thought_inline');
+        } catch (e) {
+            console.error('[useBioEditor] persist inline image failed:', e);
+            Alert.alert('插入失败', '图片暂时没有保存到应用内部，请稍后重试。');
+            return;
+        }
         const mdTag = `\n![](${uri})\n`;
         const text = content || '';
         const cursorPos = sel?.start ?? text.length;
@@ -434,54 +446,63 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const handleChangeDate = useCallback(() => setIsCalendarVisible(true), []);
 
     const handleJumpToEntity = useCallback(async (entityTitle) => {
-        const results = await searchNodes(entityTitle);
-        const exactMatch = results.find(r => r.title === entityTitle);
-        if (exactMatch) {
-            if (exactMatch.type === 'thought') {
-                navigation.push('BioDetail', { bioItem: { id: exactMatch.id, title: exactMatch.title }, onSave });
-            } else if (exactMatch.type === 'item') {
-                // 必须从 DB 取完整 item 行，AddItemScreen 需要 { item } 而非 { itemId }
-                const { db } = require('@shared/database/core');
-                const fullItem = await db.getFirstAsync(
-                    'SELECT * FROM items WHERE id = ?', exactMatch.id
-                );
-                if (fullItem) {
-                    // 解析 biography JSON
-                    try { fullItem.biography = fullItem.biography ? JSON.parse(fullItem.biography) : []; } catch { fullItem.biography = []; }
-                    navigation.navigate('AddItem', { item: fullItem });
-                } else {
-                    Alert.alert('提示', `找不到实体 "${entityTitle}" 的数据`);
+        try {
+            const results = await searchNodes(entityTitle);
+            const exactMatch = results.find(r => r.title === entityTitle);
+            if (exactMatch) {
+                if (exactMatch.type === 'thought') {
+                    navigation.push('BioDetail', { bioItem: { id: exactMatch.id, title: exactMatch.title }, onSave });
+                } else if (exactMatch.type === 'item') {
+                    const fullItem = await getItem(exactMatch.id);
+                    if (fullItem) {
+                        navigation.navigate('AddItem', { item: fullItem });
+                    } else {
+                        Alert.alert('提示', `找不到实体 "${entityTitle}" 的数据`);
+                    }
+                } else if (exactMatch.type === 'plan') {
+                    Alert.alert('跳转', `即将跳转到: ${entityTitle}`);
                 }
-            } else if (exactMatch.type === 'plan') {
-                Alert.alert('跳转', `即将跳转到: ${entityTitle}`);
+            } else {
+                Alert.alert('未找到', `没有找到名为"${entityTitle}"的内容`);
             }
-        } else { Alert.alert('未找到', `没有找到名为"${entityTitle}"的内容`); }
+        } catch (e) {
+            console.error('[useBioEditor] handleJumpToEntity failed:', e);
+            Alert.alert('跳转失败', `无法打开 "${entityTitle}"，请稍后重试。`);
+        }
     }, [navigation, onSave]);
 
     const handleCreateNewThought = useCallback(async () => {
         if (!mentionState?.query) return;
-        const newNode = await getOrCreateNode(mentionState.query, 'thought');
-        if (newNode && methodsRef.current) {
-            methodsRef.current.selectNode(newNode);
-        } else {
-            // methodsRef 可能已失效（键盘收起、输入框 unmount），手动清除 mentionState
+        try {
+            const newNode = await getOrCreateNode(mentionState.query, 'thought');
+            if (newNode && methodsRef.current) {
+                methodsRef.current.selectNode(newNode);
+            } else {
+                setMentionState(null);
+            }
             setMentionState(null);
+        } catch (e) {
+            console.error('[useBioEditor] handleCreateNewThought failed:', e);
+            setMentionState(null);
+            Alert.alert('创建失败', '新想法创建失败，请稍后重试。');
         }
-        // 安全兼容：无论和上面哪个分支，都确保 toolbar 关闭
-        setMentionState(null);
     }, [mentionState, setMentionState]);
 
     const handleCreateNewEntity = useCallback(async () => {
         if (!mentionState?.query) return;
-        const newNode = await getOrCreateNode(mentionState.query, 'item');
-        if (newNode && methodsRef.current) {
-            methodsRef.current.selectNode(newNode);
-        } else {
-            // methodsRef 可能已失效（键盘收起、输入框 unmount），手动清除 mentionState
+        try {
+            const newNode = await getOrCreateNode(mentionState.query, 'item');
+            if (newNode && methodsRef.current) {
+                methodsRef.current.selectNode(newNode);
+            } else {
+                setMentionState(null);
+            }
             setMentionState(null);
+        } catch (e) {
+            console.error('[useBioEditor] handleCreateNewEntity failed:', e);
+            setMentionState(null);
+            Alert.alert('创建失败', '新实体创建失败，请稍后重试。');
         }
-        // 安全兼容：无论和上面哪个分支，都确保 toolbar 关闭
-        setMentionState(null);
     }, [mentionState, setMentionState]);
 
     const handleSelectSuggestion = useCallback((item) => {
@@ -509,6 +530,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         images, setImages, backlinks, iterationLogs, setIterationLogs,
         plantedPlans, showPlantMenu, setShowPlantMenu,
         thoughtColor, setThoughtColor,
+        thoughtTagLabel, setThoughtTagLabel,
         showColorPicker, setShowColorPicker,
         customColorInput, setCustomColorInput,
         customLabelInput, setCustomLabelInput,

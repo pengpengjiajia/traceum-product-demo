@@ -51,7 +51,7 @@ const checkCompatibilityFixture = () => {
     applyCurrentSchema(dbPath);
     applyMigrationColumnGuards(dbPath);
 
-    assertColumns(dbPath, "thoughts", ["deleted_at"]);
+    assertColumns(dbPath, "thoughts", ["deleted_at", "tag_label"]);
     assertColumns(dbPath, "items", ["uncategorized_since", "deleted_at"]);
     assertColumns(dbPath, "plans", ["deleted_at"]);
     assertColumns(dbPath, "links", ["source_port", "target_port"]);

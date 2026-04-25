@@ -12,7 +12,9 @@
 import { useState, useRef, useCallback } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { getTodayDate } from "@shared/utils/date";
 import {
+    THOUGHT_UNCATEGORIZED_ID,
     getThought,
     insertThought,
     updateThought,
@@ -27,7 +29,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
     const [diaryTitle, setDiaryTitle] = useState('');
     const [selectedImages, setSelectedImages] = useState([]);
     const [creationDate, setCreationDate] = useState(
-        new Date().toISOString().split('T')[0],
+        getTodayDate(),
     );
 
     // --- 编辑状态 ---
@@ -66,7 +68,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
     // --- 保存（通过 BioDetail 统一编辑器） ---
     const handleSaveFromDetail = useCallback(async (newItem) => {
         try {
-            const dateStr = newItem.date || new Date().toISOString().split('T')[0];
+            const dateStr = newItem.date || getTodayDate();
             let thoughtId = newItem.id;
             const existing = thoughtId ? await getThought(thoughtId) : null;
 
@@ -74,11 +76,18 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
                 await updateThought(
                     newItem.id, newItem.title, newItem.content,
                     dateStr, newItem.images, undefined, newItem.color || null,
+                    newItem.tag_label ?? newItem.tagLabel ?? null,
                 );
             } else {
                 thoughtId = await insertThought(
                     newItem.title || '无题', newItem.content,
-                    dateStr, newItem.images, undefined, undefined, null, newItem.color || null,
+                    dateStr,
+                    newItem.images,
+                    undefined,
+                    undefined,
+                    THOUGHT_UNCATEGORIZED_ID,
+                    newItem.color || null,
+                    newItem.tag_label ?? newItem.tagLabel ?? null,
                 );
             }
 

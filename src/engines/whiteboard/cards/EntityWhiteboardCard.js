@@ -14,6 +14,11 @@ import { Image } from 'expo-image';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useCardDrag from '../hooks/useCardDrag';
 import PortDot, { getPortPositions } from './PortDot';
+import {
+    getWhiteboardCardShadow,
+    getWhiteboardCardSurface,
+    WHITEBOARD_CARD_RADIUS,
+} from "./whiteboardCardChrome";
 
 const CARD_W = 150;
 const CARD_H_MIN = 120;
@@ -38,6 +43,7 @@ const EntityWhiteboardCard = ({
 }) => {
     const ac = useAdaptiveColors('thoughts');
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
+    const { surfaceColor, washColor, borderColor } = getWhiteboardCardSurface(ac);
 
     const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
         initialX, initialY, zoomScaleRef,
@@ -49,6 +55,7 @@ const EntityWhiteboardCard = ({
 
     const hasImage = item.image && item.image.trim().length > 0;
     const statusLabel = item.status || '';
+    const shadowStyle = getWhiteboardCardShadow({ selected, elevated, accentColor: '#007AFF' });
 
     const ports = getPortPositions(CARD_W, cardHeight);
 
@@ -67,32 +74,17 @@ const EntityWhiteboardCard = ({
                 onLayout={handleLayout}
                 style={[
                     styles.cardOuter,
+                    shadowStyle,
                     { left: posState.x, top: posState.y, zIndex: zIdx, transform: [{ scale: scaleAnim }] },
                 ]}
             >
-                {/* ── 第3层：氛围光 ── */}
-                <View style={[styles.shadowLayer3, {
-                    shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
-                    shadowOpacity: elevated ? 0.06 : (selected ? 0.08 : 0.02),
-                    shadowRadius: elevated ? 30 : (selected ? 16 : 10),
-                }]} />
-                {/* ── 第2层：弥散光 ── */}
-                <View style={[styles.shadowLayer2, {
-                    shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
-                    shadowOpacity: elevated ? 0.08 : (selected ? 0.06 : 0.03),
-                    shadowRadius: elevated ? 12 : (selected ? 6 : 4),
-                }]} />
-                {/* ── 第1层：本影 + 内容 ── */}
                 <View style={[
                     styles.card,
-                    { backgroundColor: ac.cardBg, borderColor: ac.cardBorder },
+                    { backgroundColor: surfaceColor, borderColor },
                     selected && { borderColor: 'rgba(0, 122, 255, 0.6)', borderWidth: 1.5 },
-                    {
-                        shadowColor: selected ? '#007AFF' : (ac.shadow || '#000'),
-                        shadowOpacity: elevated ? 0.12 : (selected ? 0.08 : 0.05),
-                        shadowRadius: elevated ? 6 : 2,
-                    },
                 ]}>
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: surfaceColor }]} />
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: washColor }]} />
                     <View style={[styles.imageWrap, { backgroundColor: ac.pageBg }]}>
                         {hasImage ? (
                             <Image source={item.image} style={styles.image} contentFit="contain" />
@@ -164,44 +156,15 @@ const getStatusTextColor = (status) => {
     }
 };
 
-// 去除 Markdown 语法标记，只保留纯文字
-const stripMarkdown = (text) => {
-    if (!text) return '';
-    return text
-        .replace(/#+\s*/g, '')         // 标题
-        .replace(/\*\*(.+?)\*\*/g, '$1') // 粗体
-        .replace(/\*(.+?)\*/g, '$1')    // 斜体
-        .replace(/^[-*+]\s+/gm, '')     // 列表
-        .replace(/@[^\s@]+/g, '')       // @提及
-        .replace(/\[(.+?)\]\(.+?\)/g, '$1') // 链接
-        .trim();
-};
-
 const styles = StyleSheet.create({
     // 外壳：仅负责定位 + 允许阴影溢出
     cardOuter: {
         position: 'absolute', width: CARD_W, overflow: 'visible',
     },
-    // 第3层：氛围光（绝对定位，铺满外壳）
-    shadowLayer3: {
-        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 20, borderCurve: 'continuous',
-        backgroundColor: '#fff',
-        shadowOffset: { width: 0, height: 0 },
-    },
-    // 第2层：弥散光
-    shadowLayer2: {
-        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        borderRadius: 20, borderCurve: 'continuous',
-        backgroundColor: '#fff',
-        shadowOffset: { width: 0, height: 0 },
-    },
     // 第1层：本影 + 内容容器
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,
-        borderRadius: 20, borderCurve: 'continuous',
-        shadowOffset: { width: 0, height: 0 },
-        elevation: 4,
+        borderRadius: WHITEBOARD_CARD_RADIUS, borderCurve: 'continuous',
         borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
     },
     imageWrap: { width: CARD_W, height: CARD_W },

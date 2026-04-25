@@ -1,7 +1,8 @@
 /**
- * PageSheetHeader — pageSheet 模态顶栏
+ * PageSheetHeader — 详情 Modal 顶栏
  *
- * 统一所有 pageSheet Modal 的头部样式：
+ * 历史命名保留，但语义已升级为跨平台详情 Modal 头部。
+ * 统一所有详情 Modal 的头部样式：
  *   左侧关闭 | 中间标题/自定义内容 | 右侧操作（可选）
  *
  * Props:
@@ -19,100 +20,144 @@
  *   borderColor   — 底部分割线颜色（传 'none' 禁用）
  */
 
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import Bounceable from './Bounceable';
+import React from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { TOOLBAR_ICON } from "@shared/theme";
+import Bounceable from "./Bounceable";
+import ToolbarIconButton from "./ToolbarIconButton";
 
 export default function PageSheetHeader({
-    onClose,
-    title,
-    center,
-    closeIcon = 'chevron-down',
-    closeLabel,
-    right,
-    rightLabel,
-    rightOnPress,
-    rightDisabled = false,
-    rightStyle,
-    backgroundColor,
-    borderColor,
+  onClose,
+  title,
+  center,
+  closeIcon = "chevron-down",
+  closeLabel,
+  right,
+  rightLabel,
+  rightOnPress,
+  rightDisabled = false,
+  rightStyle,
+  backgroundColor,
+  borderColor,
 }) {
-    const ac = useAdaptiveColors('schedule');
-    const bg = backgroundColor || ac.modalBg || ac.pageBg;
-    const border = borderColor === 'none' ? 'transparent' : (borderColor || (ac.isDark ? 'rgba(255,255,255,0.06)' : '#E5E5EA'));
+  const ac = useAdaptiveColors("schedule");
+  const insets = useSafeAreaInsets();
+  const bg = backgroundColor || ac.modalBg || ac.pageBg;
+  const border =
+    borderColor === "none"
+      ? "transparent"
+      : borderColor || (ac.isDark ? "rgba(255,255,255,0.06)" : "#E5E5EA");
 
-    return (
-        <View style={[st.header, { backgroundColor: bg, borderBottomColor: border }]}>
-            {/* 左：关闭 */}
-            <Bounceable onPress={onClose} contentStyle={st.closeBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                {closeLabel ? (
-                    <Text style={[st.closeLabel, { color: ac.text3 }]}>{closeLabel}</Text>
-                ) : (
-                    <Ionicons name={closeIcon} size={28} color={ac.text3} />
-                )}
-            </Bounceable>
+  return (
+    <View
+      style={[
+        st.header,
+        {
+          backgroundColor: bg,
+          borderBottomColor: border,
+          paddingTop: Math.max(insets.top, 0) + 4,
+        },
+      ]}
+    >
+      {/* 左：关闭 */}
+      {closeLabel ? (
+        <Bounceable
+          onPress={onClose}
+          contentStyle={st.labelBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        >
+          <Text style={[st.closeLabel, { color: ac.text3 }]}>{closeLabel}</Text>
+        </Bounceable>
+      ) : (
+        <ToolbarIconButton
+          onPress={onClose}
+          icon={closeIcon}
+          color={ac.text3}
+          iconSize={TOOLBAR_ICON.plain}
+          style={st.iconBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        />
+      )}
 
-            {/* 中: 标题或自定义 */}
-            {center || (title ? (
-                <Text style={[st.title, { color: ac.text1 }]} numberOfLines={1}>{title}</Text>
-            ) : (
-                <View style={st.spacer} />
-            ))}
+      {/* 中: 标题或自定义 */}
+      {center ||
+        (title ? (
+          <Text style={[st.title, { color: ac.text1 }]} numberOfLines={1}>
+            {title}
+          </Text>
+        ) : (
+          <View style={st.spacer} />
+        ))}
 
-            {/* 右: 自定义或按钮 */}
-            {right || (rightLabel ? (
-                <Bounceable
-                    onPress={rightOnPress}
-                    disabled={rightDisabled}
-                    contentStyle={[st.rightBtn, { backgroundColor: ac.isDark ? '#FFF' : '#1C1C1E' }, rightStyle]}
-                >
-                    <Text style={[st.rightLabel, { color: ac.isDark ? '#000' : '#FFF', opacity: rightDisabled ? 0.4 : 1 }]}>
-                        {rightLabel}
-                    </Text>
-                </Bounceable>
-            ) : (
-                <View style={st.closeBtn} />
-            ))}
-        </View>
-    );
+      {/* 右: 自定义或按钮 */}
+      {right ||
+        (rightLabel ? (
+          <Bounceable
+            onPress={rightOnPress}
+            disabled={rightDisabled}
+            contentStyle={[
+              st.rightBtn,
+              { backgroundColor: ac.isDark ? "#FFF" : "#1C1C1E" },
+              rightStyle,
+            ]}
+          >
+            <Text
+              style={[
+                st.rightLabel,
+                { color: ac.isDark ? "#000" : "#FFF", opacity: rightDisabled ? 0.4 : 1 },
+              ]}
+            >
+              {rightLabel}
+            </Text>
+          </Bounceable>
+        ) : (
+          <View style={st.iconBtn} />
+        ))}
+    </View>
+  );
 }
 
 const st = StyleSheet.create({
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    closeBtn: {
-        width: 44,
-        height: 44,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    closeLabel: {
-        fontSize: 17,
-    },
-    title: {
-        fontSize: 17,
-        fontWeight: '600',
-        flex: 1,
-        textAlign: 'center',
-    },
-    spacer: {
-        flex: 1,
-    },
-    rightBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
-    },
-    rightLabel: {
-        fontSize: 15,
-        fontWeight: '600',
-    },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 6,
+    minHeight: 48,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+  },
+  labelBtn: {
+    minWidth: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "flex-start",
+  },
+  closeLabel: {
+    fontSize: 17,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: "600",
+    flex: 1,
+    textAlign: "center",
+  },
+  spacer: {
+    flex: 1,
+  },
+  rightBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  rightLabel: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
 });

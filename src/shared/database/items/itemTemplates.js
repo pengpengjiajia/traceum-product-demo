@@ -1,0 +1,78 @@
+import { db } from "../core";
+
+import { safeParseJson } from "./itemShared";
+
+export const getFieldTemplates = async () => {
+  try {
+    const result = await db.getAllAsync(
+      "SELECT * FROM field_templates ORDER BY created_at ASC",
+    );
+    return result.map((template) => ({
+      ...template,
+      presetTags: safeParseJson(template.preset_tags, []),
+    }));
+  } catch (e) {
+    console.error("getFieldTemplates failed:", e);
+    return [];
+  }
+};
+
+export const insertFieldTemplate = async (title, presetTags = []) => {
+  const id =
+    "tpl_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+  await db.runAsync(
+    "INSERT INTO field_templates (id, title, preset_tags, created_at) VALUES (?, ?, ?, ?)",
+    id,
+    title,
+    JSON.stringify(presetTags),
+    Date.now(),
+  );
+  return id;
+};
+
+export const updateFieldTemplate = async (id, title, presetTags = []) => {
+  await db.runAsync(
+    "UPDATE field_templates SET title = ?, preset_tags = ? WHERE id = ?",
+    title,
+    JSON.stringify(presetTags),
+    id,
+  );
+};
+
+export const getDetailTemplates = async () => {
+  try {
+    const result = await db.getAllAsync(
+      "SELECT * FROM detail_templates ORDER BY created_at ASC",
+    );
+    return result.map((template) => ({
+      ...template,
+      infoFields: safeParseJson(template.info_fields, []),
+      customBlocks: safeParseJson(template.custom_blocks, []),
+    }));
+  } catch (e) {
+    console.error("getDetailTemplates failed:", e);
+    return [];
+  }
+};
+
+export const insertDetailTemplate = async (
+  name,
+  infoFields = [],
+  customBlocks = [],
+) => {
+  const id =
+    "dt_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+  await db.runAsync(
+    "INSERT INTO detail_templates (id, name, info_fields, custom_blocks, created_at) VALUES (?, ?, ?, ?, ?)",
+    id,
+    name,
+    JSON.stringify(infoFields),
+    JSON.stringify(customBlocks),
+    Date.now(),
+  );
+  return id;
+};
+
+export const deleteDetailTemplate = async (id) => {
+  await db.runAsync("DELETE FROM detail_templates WHERE id = ?", id);
+};

@@ -1,232 +1,316 @@
 /**
- * useWhiteboardRadialMenu — 白板径向长按菜单逻辑
+ * useWhiteboardRadialMenu — 白板新增动作源 + 径向菜单状态
  *
- * 【职责】
- *   - 径向菜单的状态管理（visible, position, highlighted key）
- *   - 长按识别 + PanResponder（拖选 → 松手执行）
- *   - 菜单动作派发（新卡片、便签、照片、相机、导入）
- *
- * 【Ref-Sync 模式】
- *   PanResponder 通过 useRef(PanResponder.create(...)) 创建，闭包只执行一次。
- *   所有会变化的回调（executeRadialAction, closeRadialMenu, setScrollEnabled）
- *   必须通过 Ref-Sync 传入，否则 PanResponder 永远使用初始闭包。
- *
- * 从 WhiteboardScreen.js 提取，遵循 dev-principles.md 文件大小红线。
+ * 职责拆分：
+ * - `runAction()` 仍然是唯一的业务动作入口
+ * - 长按空白区只负责打开同一组动作的径向呈现，不另起第二套业务逻辑
  */
 
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { Alert, Animated, PanResponder } from 'react-native';
-import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
+import { useRef, useEffect, useCallback, useMemo, useState } from "react";
+import { Alert, Animated, Dimensions } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { persistImageUri } from "@shared/utils/persistImageUris";
+import { prompt } from "@shared/services/platformDialogs";
+import { getTodayDate } from "@shared/utils/date";
 import {
-    insertThought, updateBoardPosition, createBoardNote,
-} from '@shared/database';
+  insertThought,
+  updateBoardPosition,
+  createBoardNote,
+} from "@shared/database";
 
-// 必须与 WhiteboardSubComponents.js 的 RADIAL_ITEMS 保持一致
-const RADIAL_RADIUS = 72;
-const RADIAL_ITEMS = [
-    { key: 'card',   angle:   0 },
-    { key: 'note',   angle:  60 },
-    { key: 'photo',  angle: 120 },
-    { key: 'camera', angle: 180 },
-    { key: 'import', angle: 240 },
-    { key: 'pin',    angle: 300 },
+const CLOSED_MENU = {
+  visible: false,
+  x: 0,
+  y: 0,
+  canvasX: 0,
+  canvasY: 0,
+};
+
+const MENU_SAFE_RADIUS = 124;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const THOUGHT_RADIAL_ITEMS = [
+  { key: "card", icon: "add-circle-outline", label: "卡片", angle: 0 },
+  { key: "note", icon: "document-text-outline", label: "便签", angle: 60 },
+  { key: "photo", icon: "image-outline", label: "照片", angle: 120 },
+  { key: "camera", icon: "camera-outline", label: "拍照", angle: 180 },
+  { key: "import", icon: "search-outline", label: "导入", angle: 240 },
 ];
 
-// 纯函数：命中检测，不依赖任何 state
-function hitTestRadialItem(fX, fY, cX, cY) {
-    const dx = fX - cX, dy = fY - cY;
-    if (Math.sqrt(dx * dx + dy * dy) < 30) return null;
-    for (const item of RADIAL_ITEMS) {
-        const rad = (item.angle * Math.PI) / 180;
-        const ix = Math.cos(rad) * RADIAL_RADIUS, iy = Math.sin(rad) * RADIAL_RADIUS;
-        if (Math.sqrt((dx - ix) ** 2 + (dy - iy) ** 2) < 42) return item.key;
-    }
-    return null;
-}
+const WAREHOUSE_RADIAL_ITEMS = [
+  { key: "import_entity", icon: "cube-outline", label: "导入实体", angle: 30 },
+  { key: "note", icon: "document-text-outline", label: "便签", angle: 150 },
+];
+
+const PANORAMA_RADIAL_ITEMS = [
+  { key: "import_plan", icon: "albums-outline", label: "导入规划卡", angle: 30 },
+  { key: "note", icon: "document-text-outline", label: "便签", angle: 150 },
+];
+
+const getRadialItems = (boardType) => {
+  if (boardType === "warehouse") {
+    return WAREHOUSE_RADIAL_ITEMS;
+  }
+  if (boardType !== "thought") {
+    return PANORAMA_RADIAL_ITEMS;
+  }
+  return THOUGHT_RADIAL_ITEMS;
+};
 
 export default function useWhiteboardRadialMenu({
-    boardId, notesCount, loadCards, loadNotes, setScrollEnabled, setImportVisible,
+  boardId,
+  boardType,
+  notesCount,
+  editMode,
+  loadCards,
+  loadNotes,
+  setScrollEnabled,
+  setImportVisible,
+  setImportInitialTab,
 }) {
-    // ═══ State ═══
-    const [radialMenu, setRadialMenu] = useState({ visible: false, x: 0, y: 0, canvasX: 0, canvasY: 0 });
-    const [highlightedKey, setHighlightedKey] = useState(null);
-    const radialAnim = useRef(new Animated.Value(0)).current;
-    const radialRef = useRef({ visible: false, x: 0, y: 0, canvasX: 0, canvasY: 0, highlighted: null });
-    const longPressTimer = useRef(null);
+  const boardIdRef = useRef(boardId);
+  const notesCountRef = useRef(notesCount);
+  const loadCardsRef = useRef(loadCards);
+  const loadNotesRef = useRef(loadNotes);
+  const setScrollEnabledRef = useRef(setScrollEnabled);
+  const setImportVisibleRef = useRef(setImportVisible);
+  const setImportInitialTabRef = useRef(setImportInitialTab);
+  const editModeRef = useRef(editMode);
+  const radialMenuRef = useRef(CLOSED_MENU);
 
-    // ═══ Ref-Sync：PanResponder 闭包 → Ref 桥接 ═══
-    const boardIdRef = useRef(boardId);
-    const notesCountRef = useRef(notesCount);
-    const loadCardsRef = useRef(loadCards);
-    const loadNotesRef = useRef(loadNotes);
-    const setScrollEnabledRef = useRef(setScrollEnabled);
-    const setImportVisibleRef = useRef(setImportVisible);
+  const [radialMenu, setRadialMenu] = useState(CLOSED_MENU);
+  const radialAnim = useRef(new Animated.Value(0)).current;
 
-    useEffect(() => { boardIdRef.current = boardId; }, [boardId]);
-    useEffect(() => { notesCountRef.current = notesCount; }, [notesCount]);
-    useEffect(() => { loadCardsRef.current = loadCards; }, [loadCards]);
-    useEffect(() => { loadNotesRef.current = loadNotes; }, [loadNotes]);
-    useEffect(() => { setScrollEnabledRef.current = setScrollEnabled; }, [setScrollEnabled]);
-    useEffect(() => { setImportVisibleRef.current = setImportVisible; }, [setImportVisible]);
+  useEffect(() => {
+    boardIdRef.current = boardId;
+  }, [boardId]);
 
-    // ═══ Actions（通过 Ref 读取最新值） ═══
-    const closeRadialMenu = useCallback(() => {
-        Animated.timing(radialAnim, { toValue: 0, duration: 120, useNativeDriver: true })
-            .start(() => { setRadialMenu(m => ({ ...m, visible: false })); radialRef.current.visible = false; });
-        setHighlightedKey(null);
-        radialRef.current.highlighted = null;
-    }, [radialAnim]);
+  useEffect(() => {
+    notesCountRef.current = notesCount;
+  }, [notesCount]);
 
-    // closeRadialMenu 也需要 Ref-Sync（PanResponder.onTerminate 中使用）
-    const closeRef = useRef(closeRadialMenu);
-    useEffect(() => { closeRef.current = closeRadialMenu; }, [closeRadialMenu]);
+  useEffect(() => {
+    loadCardsRef.current = loadCards;
+  }, [loadCards]);
 
-    // 辅助：将图片插入白板为卡片（通过 Ref 读取最新 boardId）
-    const insertImageCard = useCallback(async (imageUri, cx, cy) => {
-        const now = new Date().toISOString().split('T')[0];
-        const id = await insertThought('', '', now, [imageUri], 'seed', 'thought', boardIdRef.current);
-        await updateBoardPosition(id, cx, cy);
-        loadCardsRef.current();
-    }, []); // 无依赖 — 通过 Ref 读取
+  useEffect(() => {
+    loadNotesRef.current = loadNotes;
+  }, [loadNotes]);
 
-    const executeRadialAction = useCallback((key, cx, cy) => {
-        setRadialMenu(m => ({ ...m, visible: false }));
-        radialRef.current.visible = false;
-        setHighlightedKey(null);
-        radialRef.current.highlighted = null;
-        radialAnim.setValue(0);
+  useEffect(() => {
+    setScrollEnabledRef.current = setScrollEnabled;
+  }, [setScrollEnabled]);
 
-        const bid = boardIdRef.current;
+  useEffect(() => {
+    setImportVisibleRef.current = setImportVisible;
+  }, [setImportVisible]);
 
-        const handlers = {
-            card: () => {
-                Alert.prompt('New Card', 'Title', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Add', onPress: async (text) => {
-                        if (!text?.trim()) return;
-                        const now = new Date().toISOString().split('T')[0];
-                        const id = await insertThought(text.trim(), '', now, [], 'seed', 'thought', bid);
-                        await updateBoardPosition(id, cx, cy);
-                        loadCardsRef.current();
-                    }},
-                ], 'plain-text');
-            },
-            note: () => {
-                Alert.prompt('New Note', 'Content', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Add', onPress: async (text) => {
-                        if (!text?.trim()) return;
-                        const colors = ['yellow', 'blue', 'green', 'pink'];
-                        await createBoardNote(bid, text.trim(), cx, cy, colors[notesCountRef.current % colors.length]);
-                        loadNotesRef.current();
-                    }},
-                ], 'plain-text');
-            },
-            import: () => setImportVisibleRef.current(true),
-            pin: () => {
-                // 在当前画布位置放置一个别针便签（固定位置提示）
-                Alert.prompt('添加别针', '别针内容', [
-                    { text: '取消', style: 'cancel' },
-                    { text: '固定', onPress: async (text) => {
-                        if (!text?.trim()) return;
-                        await createBoardNote(bid, text.trim(), cx, cy, 'red');
-                        loadNotesRef.current();
-                    }},
-                ], 'plain-text');
-            },
-            photo: async () => {
-                try {
-                    const result = await ImagePicker.launchImageLibraryAsync({
-                        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                        allowsMultipleSelection: false,
-                        quality: 0.8,
-                    });
-                    if (!result.canceled && result.assets?.[0]?.uri) {
-                        await insertImageCard(result.assets[0].uri, cx, cy);
-                    }
-                } catch (e) {
-                    console.error('[Whiteboard] Pick photo error:', e);
-                }
-            },
-            camera: async () => {
-                try {
-                    const perm = await ImagePicker.requestCameraPermissionsAsync();
-                    if (!perm.granted) {
-                        Alert.alert('需要相机权限', '请在设置中允许访问相机');
-                        return;
-                    }
-                    const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-                    if (!result.canceled && result.assets?.[0]?.uri) {
-                        await insertImageCard(result.assets[0].uri, cx, cy);
-                    }
-                } catch (e) {
-                    console.error('[Whiteboard] Camera error:', e);
-                }
-            },
-        };
+  useEffect(() => {
+    setImportInitialTabRef.current = setImportInitialTab;
+  }, [setImportInitialTab]);
 
-        handlers[key]?.();
-    }, [radialAnim, insertImageCard]); // 依赖极少 — 通过 Ref 读取实际数据
+  useEffect(() => {
+    editModeRef.current = editMode;
+  }, [editMode]);
 
-    // executeRadialAction Ref-Sync
-    const execRef = useRef(executeRadialAction);
-    useEffect(() => { execRef.current = executeRadialAction; }, [executeRadialAction]);
+  const radialItems = useMemo(() => getRadialItems(boardType), [boardType]);
 
-    // ═══ Canvas PanResponder（闭包固定，通过 Ref 读取最新值） ═══
-    const canvasPan = useMemo(() =>
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onStartShouldSetPanResponderCapture: () => false,
-            onMoveShouldSetPanResponder: () => radialRef.current.visible,
-            onMoveShouldSetPanResponderCapture: () => false,
-            onPanResponderTerminationRequest: () => !radialRef.current.visible,
-            onPanResponderGrant: (e) => {
-                const { pageX, pageY, locationX, locationY } = e.nativeEvent;
-                longPressTimer.current = setTimeout(() => {
-                    radialRef.current = { visible: true, x: pageX, y: pageY, canvasX: locationX, canvasY: locationY, highlighted: null };
-                    radialAnim.setValue(0);
-                    setRadialMenu({ visible: true, x: pageX, y: pageY, canvasX: locationX, canvasY: locationY });
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    Animated.spring(radialAnim, { toValue: 1, useNativeDriver: true, damping: 14, stiffness: 180, mass: 0.7 }).start();
-                    setScrollEnabledRef.current(false);
-                }, 400);
-            },
-            onPanResponderMove: (e) => {
-                if (!radialRef.current.visible) {
-                    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+  const insertImageCard = useCallback(async (imageUri, x, y) => {
+    const now = getTodayDate();
+    const id = await insertThought(
+      "",
+      "",
+      now,
+      [imageUri],
+      "seed",
+      "thought",
+      boardIdRef.current,
+    );
+    await updateBoardPosition(id, x, y);
+    loadCardsRef.current?.();
+  }, []);
+
+  const closeRadialMenu = useCallback(() => {
+    setScrollEnabledRef.current?.(true);
+    Animated.timing(radialAnim, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(() => {
+      radialMenuRef.current = CLOSED_MENU;
+      setRadialMenu(CLOSED_MENU);
+    });
+  }, [radialAnim]);
+
+  const runAction = useCallback(
+    (key, x, y) => {
+      const boardIdValue = boardIdRef.current;
+
+      const handlers = {
+        card: () => {
+          prompt(
+            "新建卡片",
+            "输入标题",
+            [
+              { text: "取消", style: "cancel" },
+              {
+                text: "添加",
+                onPress: async (text) => {
+                  if (!text?.trim()) {
                     return;
-                }
-                const { pageX, pageY } = e.nativeEvent;
-                const key = hitTestRadialItem(pageX, pageY, radialRef.current.x, radialRef.current.y);
-                if (key !== radialRef.current.highlighted) {
-                    radialRef.current.highlighted = key;
-                    setHighlightedKey(key);
-                    if (key) Haptics.selectionAsync();
-                }
-            },
-            onPanResponderRelease: () => {
-                if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
-                if (!radialRef.current.visible) return;
-                const { highlighted, canvasX, canvasY } = radialRef.current;
-                setScrollEnabledRef.current(true);
-                if (highlighted) {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    execRef.current(highlighted, canvasX, canvasY);
-                } else {
-                    closeRef.current();
-                }
-            },
-            onPanResponderTerminate: () => {
-                if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
-                setScrollEnabledRef.current(true);
-                if (radialRef.current.visible) closeRef.current();
-            },
-        }),
-    []); // 空依赖 — 通过 Ref 读取一切可变值
+                  }
+                  const now = getTodayDate();
+                  const id = await insertThought(
+                    text.trim(),
+                    "",
+                    now,
+                    [],
+                    "seed",
+                    "thought",
+                    boardIdValue,
+                  );
+                  await updateBoardPosition(id, x, y);
+                  loadCardsRef.current?.();
+                },
+              },
+            ],
+            "plain-text",
+          );
+        },
+        note: () => {
+          prompt(
+            "新建便签",
+            "输入内容",
+            [
+              { text: "取消", style: "cancel" },
+              {
+                text: "添加",
+                onPress: async (text) => {
+                  if (!text?.trim()) {
+                    return;
+                  }
+                  const colors = ["yellow", "blue", "green", "pink"];
+                  await createBoardNote(
+                    boardIdValue,
+                    text.trim(),
+                    x,
+                    y,
+                    colors[notesCountRef.current % colors.length],
+                  );
+                  loadNotesRef.current?.();
+                },
+              },
+            ],
+            "plain-text",
+          );
+        },
+        import: () => {
+          setImportInitialTabRef.current?.("thought");
+          setImportVisibleRef.current?.(true);
+        },
+        import_entity: () => {
+          setImportInitialTabRef.current?.("entity");
+          setImportVisibleRef.current?.(true);
+        },
+        import_plan: () => {
+          setImportInitialTabRef.current?.("project");
+          setImportVisibleRef.current?.(true);
+        },
+        photo: async () => {
+          try {
+            const result = await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+              allowsMultipleSelection: false,
+              quality: 0.8,
+            });
+            if (!result.canceled && result.assets?.[0]?.uri) {
+              const persistedUri = await persistImageUri(
+                result.assets[0].uri,
+                "whiteboard",
+              );
+              await insertImageCard(persistedUri, x, y);
+            }
+          } catch (error) {
+            console.error("[Whiteboard] Pick photo error:", error);
+          }
+        },
+        camera: async () => {
+          try {
+            const perm = await ImagePicker.requestCameraPermissionsAsync();
+            if (!perm.granted) {
+              Alert.alert("需要相机权限", "请在设置中允许访问相机");
+              return;
+            }
+            const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+            if (!result.canceled && result.assets?.[0]?.uri) {
+              const persistedUri = await persistImageUri(
+                result.assets[0].uri,
+                "whiteboard",
+              );
+              await insertImageCard(persistedUri, x, y);
+            }
+          } catch (error) {
+            console.error("[Whiteboard] Camera error:", error);
+          }
+        },
+      };
 
-    return {
-        radialMenu, highlightedKey, radialAnim,
-        canvasPan, closeRadialMenu,
-    };
+      handlers[key]?.();
+    },
+    [insertImageCard],
+  );
+
+  const openRadialMenuAt = useCallback(
+    ({ pageX, pageY, canvasX, canvasY }) => {
+      if (editModeRef.current) {
+        return;
+      }
+
+      const window = Dimensions.get("window");
+      const clampedX = clamp(pageX, MENU_SAFE_RADIUS, window.width - MENU_SAFE_RADIUS);
+      const clampedY = clamp(pageY, MENU_SAFE_RADIUS, window.height - MENU_SAFE_RADIUS);
+
+      const nextMenu = {
+        visible: true,
+        x: clampedX,
+        y: clampedY,
+        canvasX,
+        canvasY,
+      };
+
+      radialMenuRef.current = nextMenu;
+      setRadialMenu(nextMenu);
+      setScrollEnabledRef.current?.(false);
+      radialAnim.setValue(0);
+      Animated.spring(radialAnim, {
+        toValue: 1,
+        useNativeDriver: true,
+        damping: 15,
+        stiffness: 180,
+        mass: 0.72,
+      }).start();
+    },
+    [radialAnim],
+  );
+
+  const handleRadialSelect = useCallback(
+    (key) => {
+      const { canvasX, canvasY } = radialMenuRef.current;
+      closeRadialMenu();
+      requestAnimationFrame(() => {
+        runAction(key, canvasX, canvasY);
+      });
+    },
+    [closeRadialMenu, runAction],
+  );
+
+  return {
+    radialItems,
+    radialMenu,
+    radialAnim,
+    openRadialMenuAt,
+    closeRadialMenu,
+    handleRadialSelect,
+    runAction,
+  };
 }

@@ -1,0 +1,498 @@
+const D3_FORCE_MINI = "";
+
+export const buildGraphHtml = ({ bgColor, isDark }) => `
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:${bgColor}; touch-action:none; }
+  canvas { display:block; width:100%; height:100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+${D3_FORCE_MINI}
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const dpr = window.devicePixelRatio || 2;
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+
+function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+const COLORS = {
+    item: '#E07A5F', category: '#E07A5F',
+    thought: '#8E9EAB', diary: '#8E9EAB',
+    habit: '#5C8EBC', goal: '#5C8EBC', stage: '#5C8EBC', project: '#5C8EBC',
+    default: '#999999'
+};
+const BASE_R = {
+    goal: 4, category: 2, stage: 2.5, project: 2.5,
+    habit: 2.5, thought: 2, diary: 2, item: 1.5, default: 2
+};
+
+function getR(n) {
+    const base = n.isUncategorizedEmergent ? 1.2 : (BASE_R[n.type] || BASE_R.default);
+    return base + Math.min((n.connectionCount || 0) * 0.3, 5);
+}
+
+let camX = 0, camY = 0, camScale = 1;
+let nodes = [];
+let links = [];
+let sim = null;
+let simRunning = false;
+
+function getRingRadius(type, node) {
+    if (type === 'item' && node?.isUncategorizedEmergent) {
+        return 300 + (node.uncategorizedProgress || 0) * 90;
+    }
+    if (['goal', 'project', 'habit', 'stage'].includes(type)) return 40;
+    if (['thought', 'diary'].includes(type)) return 120;
+    return 240;
+}
+
+function initGraph(data) {
+    const adj = {};
+    data.nodes.forEach(n => { adj[n.id] = []; });
+    data.links.forEach(l => {
+        const s = typeof l.source === 'object' ? l.source.id : l.source;
+        const t = typeof l.target === 'object' ? l.target.id : l.target;
+        if (adj[s]) adj[s].push(t);
+        if (adj[t]) adj[t].push(s);
+    });
+
+    const ringGroups = {};
+    const nodeMap = {};
+    data.nodes.forEach(n => {
+        nodeMap[n.id] = n;
+        const r = getRingRadius(n.type, n);
+        if (!ringGroups[r]) ringGroups[r] = [];
+        ringGroups[r].push(n);
+    });
+
+    function bfsOrder(ringNodes) {
+        if (ringNodes.length === 0) return [];
+        const ringIds = new Set(ringNodes.map(n => n.id));
+        const sorted = [...ringNodes].sort((a, b) => (adj[b.id]?.length || 0) - (adj[a.id]?.length || 0));
+        const visited = new Set();
+        const ordered = [];
+
+        for (const startNode of sorted) {
+            if (visited.has(startNode.id)) continue;
+            const queue = [startNode];
+            visited.add(startNode.id);
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                ordered.push(curr);
+                const neighbors = (adj[curr.id] || [])
+                    .filter(nid => ringIds.has(nid) && !visited.has(nid));
+                neighbors.sort((a, b) => (adj[b]?.length || 0) - (adj[a]?.length || 0));
+                neighbors.forEach(nid => {
+                    visited.add(nid);
+                    queue.push(nodeMap[nid]);
+                });
+            }
+        }
+        return ordered;
+    }
+
+    const nodeAngles = {};
+    const ringKeys = Object.keys(ringGroups).map(Number).sort((a, b) => a - b);
+
+    nodes = [];
+    for (const ringR of ringKeys) {
+        const ordered = bfsOrder(ringGroups[ringR]);
+        const count = ordered.length;
+        const targetAngles = {};
+
+        ordered.forEach(n => {
+          const crossNeighbors = (adj[n.id] || []).filter(nid => nodeAngles[nid] != null);
+          if (crossNeighbors.length > 0) {
+              let sinSum = 0, cosSum = 0;
+              crossNeighbors.forEach(nid => {
+                  sinSum += Math.sin(nodeAngles[nid]);
+                  cosSum += Math.cos(nodeAngles[nid]);
+              });
+              targetAngles[n.id] = Math.atan2(sinSum, cosSum);
+          }
+        });
+
+        const withTarget = ordered.filter(n => targetAngles[n.id] != null);
+        const withoutTarget = ordered.filter(n => targetAngles[n.id] == null);
+        withTarget.sort((a, b) => targetAngles[a.id] - targetAngles[b.id]);
+
+        const finalOrder = [];
+        for (const n of withTarget) finalOrder.push(n);
+        for (const n of withoutTarget) finalOrder.push(n);
+
+        finalOrder.forEach((n, i) => {
+            const angle = (i / count) * Math.PI * 2;
+            const radius = ringR + (Math.random() - 0.5) * 10;
+            nodeAngles[n.id] = angle;
+            nodes.push({
+                ...n,
+                x: Math.cos(angle) * radius,
+                y: Math.sin(angle) * radius,
+                vx: 0, vy: 0,
+                ring: ringR,
+            });
+        });
+    }
+
+    links = data.links.map(l => ({...l}));
+    sim = createSimulation(nodes, links);
+    simRunning = true;
+    camX = 0;
+    camY = 0;
+    camScale = 1;
+}
+
+function createSimulation(nodes, links) {
+    const nodeMap = {};
+    nodes.forEach(n => { nodeMap[n.id] = n; });
+    const resolvedLinks = links.map(l => ({
+        source: nodeMap[typeof l.source === 'object' ? l.source.id : l.source],
+        target: nodeMap[typeof l.target === 'object' ? l.target.id : l.target],
+    })).filter(l => l.source && l.target);
+
+    let alpha = 1;
+    const alphaDecay = 0.015;
+    const velDecay = 0.5;
+
+    function tick() {
+        if (alpha < 0.003) { simRunning = false; return; }
+        alpha *= (1 - alphaDecay);
+
+        for (const n of nodes) {
+            const targetR = n.ring;
+            const dist = Math.sqrt(n.x * n.x + n.y * n.y) || 0.1;
+            const diff = dist - targetR;
+            const ux = n.x / dist;
+            const uy = n.y / dist;
+            n.vx = (n.vx||0) - ux * diff * 0.15;
+            n.vy = (n.vy||0) - uy * diff * 0.15;
+        }
+
+        for (let i = 0; i < nodes.length; i++) {
+            if (nodes[i].ring === 0) continue;
+            for (let j = i + 1; j < nodes.length; j++) {
+                if (nodes[j].ring !== nodes[i].ring) continue;
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
+                const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
+                const minDist = 25;
+                if (d < minDist) {
+                    const f = (minDist - d) / d * 0.5;
+                    nodes[i].vx -= dx * f;
+                    nodes[i].vy -= dy * f;
+                    nodes[j].vx += dx * f;
+                    nodes[j].vy += dy * f;
+                }
+            }
+        }
+
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const dx = nodes[j].x - nodes[i].x;
+                const dy = nodes[j].y - nodes[i].y;
+                const d2 = dx*dx + dy*dy;
+                const d = Math.sqrt(d2) || 0.1;
+                const minD = 12;
+                if (d < minD) {
+                    const f = (minD - d) / d * 0.3;
+                    nodes[i].vx -= dx * f;
+                    nodes[i].vy -= dy * f;
+                    nodes[j].vx += dx * f;
+                    nodes[j].vy += dy * f;
+                } else {
+                    const f = -40 * alpha / d2;
+                    nodes[i].vx += (dx/d) * f;
+                    nodes[i].vy += (dy/d) * f;
+                    nodes[j].vx -= (dx/d) * f;
+                    nodes[j].vy -= (dy/d) * f;
+                }
+            }
+        }
+
+        for (const l of resolvedLinks) {
+            const s = l.source, t = l.target;
+            const dx = t.x - s.x;
+            const dy = t.y - s.y;
+            const d = Math.sqrt(dx*dx + dy*dy) || 0.1;
+
+            if (s.ring === t.ring && s.ring > 0) {
+                const sAngle = Math.atan2(s.y, s.x);
+                const tAngle = Math.atan2(t.y, t.x);
+                let angleDiff = tAngle - sAngle;
+                while (angleDiff > Math.PI) angleDiff -= 2*Math.PI;
+                while (angleDiff < -Math.PI) angleDiff += 2*Math.PI;
+                const f = angleDiff * 2.0 * alpha;
+                s.vx += (-Math.sin(sAngle)) * f;
+                s.vy += (Math.cos(sAngle)) * f;
+                t.vx -= (-Math.sin(tAngle)) * f;
+                t.vy -= (Math.cos(tAngle)) * f;
+            } else {
+                const f = (d - 60) * 0.02 * alpha;
+                s.vx += (dx/d) * f;
+                s.vy += (dy/d) * f;
+                t.vx -= (dx/d) * f;
+                t.vy -= (dy/d) * f;
+            }
+        }
+
+        for (const n of nodes) {
+            if (n.fx != null) { n.x = n.fx; n.vx = 0; }
+            else {
+                n.vx *= (1 - velDecay);
+                n.x += n.vx;
+            }
+            if (n.fy != null) { n.y = n.fy; n.vy = 0; }
+            else {
+                n.vy *= (1 - velDecay);
+                n.y += n.vy;
+            }
+        }
+    }
+
+    return { tick, restart: () => { alpha = 0.3; simRunning = true; }, setAlpha: (a) => { alpha = a; } };
+}
+
+const darkMode = ${isDark ? "true" : "false"};
+const linkColor = darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+const labelColor = darkMode ? '#AAA' : '#888';
+const canvasBgColor = '${bgColor}';
+
+function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = canvasBgColor;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(W/2 + camX, H/2 + camY);
+    ctx.scale(camScale, camScale);
+
+    ctx.strokeStyle = linkColor;
+    ctx.lineWidth = 0.5 / camScale;
+    const nodeMap = {};
+    nodes.forEach(n => { nodeMap[n.id] = n; });
+    for (const l of links) {
+        const s = typeof l.source === 'object' ? l.source : nodeMap[l.source];
+        const t = typeof l.target === 'object' ? l.target : nodeMap[l.target];
+        if (!s || !t) continue;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+    }
+
+    for (const n of nodes) {
+        const r = getR(n);
+        const color = COLORS[n.type] || COLORS.default;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = n.connectionCount > 0 ? 1 : 0.6;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+
+    const labelFadeStart = 1.0;
+    const labelFadeFull = 2.0;
+    const labelOpacity = Math.max(0, Math.min(1,
+        (camScale - labelFadeStart) / (labelFadeFull - labelFadeStart)
+    ));
+    if (labelOpacity > 0.01) {
+        ctx.font = (10 / camScale) + 'px -apple-system, sans-serif';
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = labelOpacity;
+        for (const n of nodes) {
+            const r = getR(n);
+            ctx.fillText(n.title, n.x, n.y + r + 10/camScale);
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+}
+
+function loop() {
+    if (simRunning && sim) {
+        sim.tick();
+        sim.tick();
+    }
+    draw();
+    animationFrameId = requestAnimationFrame(loop);
+}
+let animationFrameId = requestAnimationFrame(loop);
+
+let dragNode = null;
+let dragStartX = 0, dragStartY = 0;
+let lastPanX = 0, lastPanY = 0;
+let lastDist = 0;
+let gestureType = null;
+
+function screenToWorld(sx, sy) {
+    return {
+        x: (sx - W/2 - camX) / camScale,
+        y: (sy - H/2 - camY) / camScale
+    };
+}
+
+function findNode(wx, wy) {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = nodes[i];
+        const r = getR(n) + 15/camScale;
+        if (Math.hypot(wx - n.x, wy - n.y) < r) return n;
+    }
+    return null;
+}
+
+function handleTouchStart(e) {
+    e.preventDefault();
+    const ts = e.touches;
+
+    if (ts.length === 2) {
+        gestureType = 'pinch';
+        lastDist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        lastPanX = (ts[0].clientX + ts[1].clientX) / 2;
+        lastPanY = (ts[0].clientY + ts[1].clientY) / 2;
+        if (dragNode) { dragNode.fx = null; dragNode.fy = null; dragNode = null; }
+        return;
+    }
+
+    const t = ts[0];
+    const w = screenToWorld(t.clientX, t.clientY);
+
+    if (camScale >= 0.8) {
+        const hit = findNode(w.x, w.y);
+        if (hit) {
+            gestureType = 'drag';
+            dragNode = hit;
+            dragStartX = t.clientX;
+            dragStartY = t.clientY;
+            hit.fx = hit.x;
+            hit.fy = hit.y;
+            if (sim) { sim.restart(); simRunning = true; }
+            return;
+        }
+    }
+
+    gestureType = 'pan';
+    lastPanX = t.clientX;
+    lastPanY = t.clientY;
+}
+
+function handleTouchMove(e) {
+    e.preventDefault();
+    const ts = e.touches;
+
+    if (gestureType === 'pinch' && ts.length === 2) {
+        const dist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+        const cx = (ts[0].clientX + ts[1].clientX) / 2;
+        const cy = (ts[0].clientY + ts[1].clientY) / 2;
+
+        const factor = dist / lastDist;
+        const newScale = Math.max(0.1, Math.min(8, camScale * factor));
+        const focalX = cx - W/2;
+        const focalY = cy - H/2;
+        camX = focalX + (camX - focalX) * (newScale / camScale) + (cx - lastPanX);
+        camY = focalY + (camY - focalY) * (newScale / camScale) + (cy - lastPanY);
+        camScale = newScale;
+
+        lastDist = dist;
+        lastPanX = cx;
+        lastPanY = cy;
+        return;
+    }
+
+    if (gestureType === 'drag' && dragNode && ts.length === 1) {
+        const w = screenToWorld(ts[0].clientX, ts[0].clientY);
+        dragNode.fx = w.x;
+        dragNode.fy = w.y;
+        return;
+    }
+
+    if (gestureType === 'pan' && ts.length === 1) {
+        camX += ts[0].clientX - lastPanX;
+        camY += ts[0].clientY - lastPanY;
+        lastPanX = ts[0].clientX;
+        lastPanY = ts[0].clientY;
+    }
+}
+
+function handleTouchEnd(e) {
+    e.preventDefault();
+
+    if (gestureType === 'drag' && dragNode) {
+        if (e.changedTouches.length > 0) {
+            const t = e.changedTouches[0];
+            const screenDist = Math.hypot(t.clientX - dragStartX, t.clientY - dragStartY);
+            if (screenDist < 10) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'nodePress',
+                    nodeId: dragNode.id,
+                    nodeType: dragNode.type
+                }));
+            }
+        }
+        dragNode.fx = null;
+        dragNode.fy = null;
+        dragNode = null;
+        if (sim) sim.setAlpha(0);
+    }
+
+    gestureType = null;
+    if (e.touches.length === 0) {
+        dragNode = null;
+    }
+}
+
+canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+
+function cleanup() {
+    window.removeEventListener('resize', resize);
+    canvas.removeEventListener('touchstart', handleTouchStart);
+    canvas.removeEventListener('touchmove', handleTouchMove);
+    canvas.removeEventListener('touchend', handleTouchEnd);
+    if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
+}
+
+window.addEventListener('pagehide', cleanup);
+window.addEventListener('beforeunload', cleanup);
+
+window.initGraphData = function(json) {
+    try {
+        const data = JSON.parse(json);
+        initGraph(data);
+    } catch(e) { console.error(e); }
+};
+
+if (window.__GRAPH_DATA__) {
+    initGraph(window.__GRAPH_DATA__);
+}
+</script>
+</body>
+</html>
+`;

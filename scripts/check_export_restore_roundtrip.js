@@ -190,6 +190,11 @@ requireInSource(
   "backup.ts missing plans.images compatibility restore",
 );
 requireInSource(
+  backupSource,
+  'addColumnIfNotExists(db, "thoughts", "tag_label", "TEXT")',
+  "backup.ts missing thoughts.tag_label compatibility restore",
+);
+requireInSource(
   backupSchemaSource,
   'item_logs: ["images"]',
   "backupSchema.js missing item_logs.images backup coverage",

@@ -61,6 +61,33 @@ export const getMomentsForDate = async (dateStr) => {
         return [];
     }
 };
+
+/**
+ * 获取日期范围内的「此刻」记录（用于时间河流详情页回放）
+ * @param {string} startDate - 日期 "YYYY-MM-DD"
+ * @param {string} endDate   - 日期 "YYYY-MM-DD"
+ * @returns {Array<{ id, title, date, created_at, time_point, action_id, action_title, mood }>}
+ */
+export const getMomentsByRange = async (startDate, endDate) => {
+    try {
+        return await db.getAllAsync(
+            `SELECT t.id, t.title, t.content, t.created_at,
+                    mm.date, mm.time_point, mm.action_id, mm.mood,
+                    p.title as action_title
+             FROM thoughts t
+             JOIN moment_meta mm ON mm.thought_id = t.id
+             LEFT JOIN plans p ON p.id = mm.action_id
+             WHERE mm.date >= ? AND mm.date <= ? AND t.deleted_at IS NULL
+             ORDER BY mm.date DESC, mm.time_point DESC, t.created_at DESC`,
+            startDate,
+            endDate
+        );
+    } catch (e) {
+        console.error('getMomentsByRange failed:', e);
+        return [];
+    }
+};
+
 /**
  * 单独写入 moment_meta 行（BioDetail onSave 首次保存后使用）
  * @param {string} thoughtId
@@ -73,4 +100,3 @@ export const insertMomentMeta = async (thoughtId, { timePoint, actionId = null, 
         thoughtId, actionId, timePoint, mood, date
     );
 };
-

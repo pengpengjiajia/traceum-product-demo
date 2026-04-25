@@ -12,8 +12,19 @@
  */
 
 import * as Calendar from 'expo-calendar';
-import { Platform } from 'react-native';
-import { db } from '@shared/database';
+import {
+    getExistingAppleEventIds,
+    getExportableAppleCalendarActions,
+    insertImportedAppleCalendarAction,
+    linkAppleEventToPlan,
+    linkAppleReminderToPlan,
+} from '@shared/database';
+import {
+    supportsAppleCalendarSync,
+    supportsAppleReminderSync,
+    supportsSystemCalendarRoundtrip,
+} from '@shared/platform/platformCapabilities';
+import { formatLocalDate, getTodayDate } from "@shared/utils/date";
 
 // App 专属日历名称
 const APP_CALENDAR_NAME = '减熵 · 行动';
@@ -26,7 +37,7 @@ let _cachedReminderCalendarId = null;
 // ==================== 权限管理 ====================
 
 export const requestCalendarPermission = async () => {
-    if (Platform.OS !== 'ios') return false;
+    if (!supportsAppleCalendarSync) return false;
     try {
         const { status } = await Calendar.requestCalendarPermissionsAsync();
         return status === 'granted';
@@ -37,7 +48,7 @@ export const requestCalendarPermission = async () => {
 };
 
 export const requestRemindersPermission = async () => {
-    if (Platform.OS !== 'ios') return false;
+    if (!supportsAppleReminderSync) return false;
     try {
         const { status } = await Calendar.requestRemindersPermissionsAsync();
         return status === 'granted';
@@ -126,13 +137,14 @@ const getOrCreateReminderCalendar = async () => {
 const buildDate = (date, time) => {
     if (!date || !time) return null;
     const [h, m] = time.split(':').map(Number);
-    const d = new Date(date);
-    d.setHours(h, m, 0, 0);
+    const [year, month, day] = date.split('-').map(Number);
+    if (!year || !month || !day || Number.isNaN(h) || Number.isNaN(m)) return null;
+    const d = new Date(year, month - 1, day, h, m, 0, 0);
     return d;
 };
 
 export const syncActionToCalendar = async (action, dateStr) => {
-    if (Platform.OS !== 'ios') return null;
+    if (!supportsAppleCalendarSync) return null;
     if (!action.start_time || !action.end_time || !dateStr) return null;
 
     try {
@@ -166,9 +178,12 @@ export const syncActionToCalendar = async (action, dateStr) => {
 
         if (eventId) {
             try {
-                await db.runAsync('UPDATE plans SET apple_event_id = ? WHERE id = ?', eventId, action.id);
-            } catch (dbErr) {
-                console.warn('回写 apple_event_id 失败:', dbErr);
+                const linked = await linkAppleEventToPlan(action.id, eventId);
+                if (!linked) {
+                    console.warn('回写 apple_event_id 失败:', { actionId: action.id, eventId });
+                }
+            } catch (linkErr) {
+                console.warn('回写 apple_event_id 失败:', linkErr);
             }
         }
 
@@ -182,7 +197,7 @@ export const syncActionToCalendar = async (action, dateStr) => {
 // ==================== 同步行动 → Apple 提醒事项 ====================
 
 export const syncActionToReminder = async (action, dateStr) => {
-    if (Platform.OS !== 'ios') return null;
+    if (!supportsAppleReminderSync) return null;
     if (!dateStr) return null;
 
     try {
@@ -215,9 +230,12 @@ export const syncActionToReminder = async (action, dateStr) => {
 
         if (reminderId) {
             try {
-                await db.runAsync('UPDATE plans SET apple_reminder_id = ? WHERE id = ?', reminderId, action.id);
-            } catch (dbErr) {
-                console.warn('回写 apple_reminder_id 失败:', dbErr);
+                const linked = await linkAppleReminderToPlan(action.id, reminderId);
+                if (!linked) {
+                    console.warn('回写 apple_reminder_id 失败:', { actionId: action.id, reminderId });
+                }
+            } catch (linkErr) {
+                console.warn('回写 apple_reminder_id 失败:', linkErr);
             }
         }
 
@@ -231,7 +249,7 @@ export const syncActionToReminder = async (action, dateStr) => {
 // ==================== 批量导入 Apple 日历 → App ====================
 
 export const importAllAppleEvents = async () => {
-    if (Platform.OS !== 'ios') return { imported: 0, skipped: 0, errors: 0 };
+    if (!supportsSystemCalendarRoundtrip) return { imported: 0, skipped: 0, errors: 0 };
 
     try {
         const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
@@ -251,8 +269,7 @@ export const importAllAppleEvents = async () => {
         const events = await Calendar.getEventsAsync(externalCalendarIds, startDate, endDate);
         const results = { imported: 0, skipped: 0, errors: 0 };
 
-        const existing = await db.getAllAsync('SELECT apple_event_id FROM plans WHERE apple_event_id IS NOT NULL');
-        const existingIds = new Set(existing.map(r => r.apple_event_id));
+        const existingIds = new Set(await getExistingAppleEventIds());
 
         for (const event of events) {
             try {
@@ -263,18 +280,28 @@ export const importAllAppleEvents = async () => {
                 const eventEnd = new Date(event.endDate);
                 const startTime = `${eventStart.getHours().toString().padStart(2, '0')}:${eventStart.getMinutes().toString().padStart(2, '0')}`;
                 const endTime = `${eventEnd.getHours().toString().padStart(2, '0')}:${eventEnd.getMinutes().toString().padStart(2, '0')}`;
-                const dateStr = eventStart.toISOString().split('T')[0];
+                const dateStr = formatLocalDate(eventStart);
                 const id = `apple_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
                 const now = Date.now();
                 const calName = event.calendar?.title || '';
                 const notes = [event.notes || '', calName ? `来源日历: ${calName}` : '', '从 Apple 日历导入'].filter(Boolean).join('\n');
 
-                await db.runAsync(
-                    `INSERT INTO plans (id, type, title, content, status, start_date, end_date, start_time, end_time, apple_event_id, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    id, 'habit', event.title || '(无标题)', notes, 'todo',
-                    dateStr, dateStr, startTime, endTime, event.id, now, now,
-                );
+                const inserted = await insertImportedAppleCalendarAction({
+                    id,
+                    title: event.title || '(无标题)',
+                    content: notes,
+                    status: 'todo',
+                    startDate: dateStr,
+                    endDate: dateStr,
+                    startTime,
+                    endTime,
+                    appleEventId: event.id,
+                    createdAt: now,
+                    updatedAt: now,
+                });
+                if (!inserted) {
+                    throw new Error('insertImportedAppleCalendarAction returned false');
+                }
                 results.imported++;
             } catch (e) {
                 results.errors++;
@@ -292,15 +319,13 @@ export const importAllAppleEvents = async () => {
 // ==================== 批量导出 App 行动 → Apple 日历 ====================
 
 export const exportAllActionsToCalendar = async () => {
-    if (Platform.OS !== 'ios') return { exported: 0, skipped: 0, errors: 0 };
+    if (!supportsSystemCalendarRoundtrip) return { exported: 0, skipped: 0, errors: 0 };
 
     try {
         const calendarId = await getOrCreateAppCalendar();
         if (!calendarId) throw new Error('无法获取日历');
 
-        const actions = await db.getAllAsync(
-            `SELECT * FROM plans WHERE type = 'habit' AND status != 'farewell' AND start_time IS NOT NULL AND end_time IS NOT NULL`
-        );
+        const actions = await getExportableAppleCalendarActions();
 
         const results = { exported: 0, skipped: 0, errors: 0 };
 
@@ -308,7 +333,7 @@ export const exportAllActionsToCalendar = async () => {
             try {
                 if (action.apple_event_id) { results.skipped++; continue; }
 
-                const dateStr = action.start_date || new Date().toISOString().split('T')[0];
+                const dateStr = action.start_date || getTodayDate();
                 const startDate = buildDate(dateStr, action.start_time);
                 const endDate = buildDate(dateStr, action.end_time);
                 if (!startDate || !endDate) { results.skipped++; continue; }
@@ -320,7 +345,10 @@ export const exportAllActionsToCalendar = async () => {
                 });
 
                 if (eventId) {
-                    await db.runAsync('UPDATE plans SET apple_event_id = ? WHERE id = ?', eventId, action.id);
+                    const linked = await linkAppleEventToPlan(action.id, eventId);
+                    if (!linked) {
+                        throw new Error('linkAppleEventToPlan returned false');
+                    }
                 }
                 results.exported++;
             } catch (e) {

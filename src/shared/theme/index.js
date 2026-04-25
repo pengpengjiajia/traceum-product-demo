@@ -1,5 +1,22 @@
 // 主题模块导出桶 (Barrel Export)
 // 使用方式: import { COLORS, getSoulAttribute } from '@shared/theme';
 //           import { DS } from '@shared/theme/designTokens';
-export * from './constants';
-export { default as DS, COLOR, FONT, SPACE, RADIUS, SHADOW, GLASS } from './designTokens';
+export * from "./constants";
+export {
+  default as DS,
+  COLOR,
+  FONT,
+  READING,
+  HOME_TEXT,
+  SPACE,
+  RADIUS,
+  SHADOW,
+  GLASS,
+  TOOLBAR_ICON,
+  INLINE_ICON,
+  GLASS_CONTROL,
+  FLOATING_PILL,
+  PILL,
+  getFlatPillChrome,
+  TAB_BAR,
+} from "./designTokens";

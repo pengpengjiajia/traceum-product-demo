@@ -9,23 +9,15 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { Alert } from 'react-native';
-import { CARD_W } from '../cards/WhiteboardCard';
-import { ENTITY_CARD_W } from '../cards/EntityWhiteboardCard';
-import { PLAN_CARD_W } from '../cards/PlanWhiteboardCard';
 import { createWhiteboardLink, deleteLink } from '@shared/database';
-import { updateLinkLabel } from '@engines/graph';
-
-const CARD_H = 90;
+import { updateLinkLabel } from "@shared/database";
+import { prompt } from "@shared/services/platformDialogs";
+import {
+    getWhiteboardCardHeight,
+    getWhiteboardCardWidth,
+} from "../whiteboardGeometry";
 
 // ── 纯函数 ──
-
-function getCardWidth(id) {
-    const s = String(id);
-    if (s.startsWith('entity_')) return ENTITY_CARD_W;
-    if (s.startsWith('plan_')) return PLAN_CARD_W;
-    return CARD_W;
-}
 
 function getLinkType(id) {
     const s = String(id);
@@ -38,7 +30,8 @@ function getLinkType(id) {
 function portXY(id, port, cardPosMap, cardHeightMap) {
     const p = cardPosMap.current[String(id)];
     if (!p) return null;
-    const w = getCardWidth(id), h = cardHeightMap.current[String(id)] || CARD_H;
+    const w = getWhiteboardCardWidth(id);
+    const h = getWhiteboardCardHeight(id, cardHeightMap);
     switch (port) {
         case 'right':  return { x: p.x + w,   y: p.y + h / 2 };
         case 'left':   return { x: p.x,       y: p.y + h / 2 };
@@ -51,9 +44,9 @@ function portXY(id, port, cardPosMap, cardHeightMap) {
 export function bestPorts(id1, id2, cardPosMap, cardHeightMap) {
     const p1 = cardPosMap.current[String(id1)], p2 = cardPosMap.current[String(id2)];
     if (!p1 || !p2) return { sp: 'top', tp: 'top' };
-    const w1 = getCardWidth(id1), w2 = getCardWidth(id2);
-    const h1 = cardHeightMap.current[String(id1)] || CARD_H;
-    const h2 = cardHeightMap.current[String(id2)] || CARD_H;
+    const w1 = getWhiteboardCardWidth(id1), w2 = getWhiteboardCardWidth(id2);
+    const h1 = getWhiteboardCardHeight(id1, cardHeightMap);
+    const h2 = getWhiteboardCardHeight(id2, cardHeightMap);
     const dx = (p2.x + w2 / 2) - (p1.x + w1 / 2);
     const dy = (p2.y + h2 / 2) - (p1.y + h1 / 2);
     if (Math.abs(dx) > Math.abs(dy)) {
@@ -105,7 +98,7 @@ export default function useWhiteboardLinks({
     }, [loadLinks]);
 
     const handleEditLabel = useCallback((link) => {
-        Alert.prompt('连线标注', '输入关系描述', [
+        prompt('连线标注', '输入关系描述', [
             { text: '取消', style: 'cancel' },
             { text: '保存', onPress: async (text) => {
                 await updateLinkLabel(String(link.source_id), String(link.target_id), text?.trim() || '');

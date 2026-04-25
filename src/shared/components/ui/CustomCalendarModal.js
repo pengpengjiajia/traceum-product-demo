@@ -1,461 +1,422 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Modal, StyleSheet, PanResponder, Animated, Dimensions, ScrollView } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import Bounceable from './Bounceable';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Animated,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import Bounceable from "./Bounceable";
 
-const CALENDAR_WIDTH = 288; // 日历网格宽度
-const { height: SCREEN_H } = Dimensions.get('window');
+const ITEM_HEIGHT = 44;
+const VISIBLE_ITEMS = 5;
+const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
+const PADDING_ITEMS = Math.floor(VISIBLE_ITEMS / 2);
+const YEAR_START = 1900;
+const YEAR_END = 2100;
+
+const pad2 = (value) => String(value).padStart(2, "0");
+
+const toDateParts = (dateString) => {
+  if (typeof dateString !== "string") {
+    const now = new Date();
+    return {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+    };
+  }
+
+  const match = dateString.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    const now = new Date();
+    return {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+    };
+  }
+
+  return {
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+  };
+};
+
+const getDaysInMonth = (year, month) => new Date(year, month, 0).getDate();
+
+const buildDateString = ({ year, month, day }) =>
+  `${year}-${pad2(month)}-${pad2(day)}`;
+
+function DateWheelColumn({
+  data,
+  selectedValue,
+  onValueChange,
+  visible,
+  suffix,
+  width,
+  ac,
+}) {
+  const scrollRef = useRef(null);
+  const selectedIndex = Math.max(0, data.indexOf(selectedValue));
+  const lastIndexRef = useRef(selectedIndex);
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: selectedIndex * ITEM_HEIGHT,
+        animated: false,
+      });
+      lastIndexRef.current = selectedIndex;
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [selectedIndex, visible]);
+
+  const commitOffset = useCallback(
+    (offsetY) => {
+      const index = Math.round(offsetY / ITEM_HEIGHT);
+      const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
+      const nextValue = data[clampedIndex];
+
+      if (clampedIndex !== lastIndexRef.current) {
+        lastIndexRef.current = clampedIndex;
+      }
+
+      if (nextValue !== selectedValue) {
+        onValueChange(nextValue);
+      }
+    },
+    [data, onValueChange, selectedValue],
+  );
+
+  const handleMomentumEnd = useCallback(
+    (event) => {
+      commitOffset(event.nativeEvent.contentOffset.y);
+    },
+    [commitOffset],
+  );
+
+  const handleScrollEndDrag = useCallback(
+    (event) => {
+      commitOffset(event.nativeEvent.contentOffset.y);
+    },
+    [commitOffset],
+  );
+
+  return (
+    <View style={[styles.wheelColumn, { width }]}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.wheelHighlight,
+          {
+            backgroundColor: ac.isDark
+              ? "rgba(255,255,255,0.09)"
+              : "rgba(60,60,67,0.055)",
+            borderColor: ac.isDark
+              ? "rgba(255,255,255,0.16)"
+              : "rgba(60,60,67,0.08)",
+          },
+        ]}
+      />
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={ITEM_HEIGHT}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={handleMomentumEnd}
+        onScrollEndDrag={handleScrollEndDrag}
+        contentContainerStyle={{
+          paddingVertical: ITEM_HEIGHT * PADDING_ITEMS,
+        }}
+      >
+        {data.map((value) => {
+          const isSelected = value === selectedValue;
+          return (
+            <View key={value} style={styles.wheelItem}>
+              <Text
+                style={[
+                  styles.wheelText,
+                  {
+                    color: isSelected ? ac.text1 : ac.text3,
+                    fontWeight: isSelected ? "600" : "500",
+                    opacity: isSelected ? 1 : 0.58,
+                  },
+                ]}
+              >
+                {value}
+                <Text style={styles.wheelSuffix}>{suffix}</Text>
+              </Text>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
 
 const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, title }) => {
-    const [calendarMonth, setCalendarMonth] = useState(new Date());
-    const [showYearMonthPicker, setShowYearMonthPicker] = useState(false);
-    const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
-    const [pickerMonth, setPickerMonth] = useState(new Date().getMonth());
-    const ac = useAdaptiveColors('schedule');
+  const ac = useAdaptiveColors("schedule");
+  const overlayBackground = ac.isDark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.26)";
+  const accentColor = ac.isDark ? "#FF6B6B" : "#FF3B30";
 
-    // 动画值 - 用于滑动位移
-    const slideAnim = useRef(new Animated.Value(0)).current;
-    const fadeAnim = useRef(new Animated.Value(1)).current;
+  const [isRendered, setIsRendered] = useState(false);
+  const [draftDate, setDraftDate] = useState(() => toDateParts(selectedDate));
 
-    // 铺开动画值
-    const animProgress = useRef(new Animated.Value(0)).current; // 0 = 收起, 1 = 展开
+  const animProgress = useRef(new Animated.Value(0)).current;
 
-    // 滑动方向追踪
-    const directionRef = useRef(0); // -1=左, 1=右
+  const years = useMemo(
+    () => Array.from({ length: YEAR_END - YEAR_START + 1 }, (_, index) => YEAR_START + index),
+    [],
+  );
+  const months = useMemo(() => Array.from({ length: 12 }, (_, index) => index + 1), []);
+  const days = useMemo(
+    () =>
+      Array.from(
+        { length: getDaysInMonth(draftDate.year, draftDate.month) },
+        (_, index) => index + 1,
+      ),
+    [draftDate.month, draftDate.year],
+  );
 
-    // 带动画的月份切换
-    const animateToMonth = (direction) => {
-        directionRef.current = direction;
+  useEffect(() => {
+    if (!visible) return;
+    setIsRendered(true);
+    setDraftDate(toDateParts(selectedDate));
+    animProgress.setValue(0);
+    Animated.spring(animProgress, {
+      toValue: 1,
+      friction: 7,
+      tension: 80,
+      useNativeDriver: true,
+    }).start();
+  }, [animProgress, selectedDate, visible]);
 
-        // 先滑出当前月份
-        Animated.parallel([
-            Animated.timing(slideAnim, {
-                toValue: direction * CALENDAR_WIDTH,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-            Animated.timing(fadeAnim, {
-                toValue: 0.3,
-                duration: 200,
-                useNativeDriver: true,
-            })
-        ]).start(() => {
-            // 更新月份
-            setCalendarMonth(prev => {
-                const newMonth = new Date(prev);
-                newMonth.setMonth(newMonth.getMonth() - direction);
-                return newMonth;
-            });
+  useEffect(() => {
+    setDraftDate((prev) => {
+      const maxDay = getDaysInMonth(prev.year, prev.month);
+      if (prev.day <= maxDay) return prev;
+      return { ...prev, day: maxDay };
+    });
+  }, [draftDate.month, draftDate.year]);
 
-            // 重置位置到反方向（准备滑入）
-            slideAnim.setValue(-direction * CALENDAR_WIDTH);
+  const handleClose = useCallback(() => {
+    Animated.timing(animProgress, {
+      toValue: 0,
+      duration: 180,
+      useNativeDriver: true,
+    }).start(() => {
+      setIsRendered(false);
+      onClose?.();
+    });
+  }, [animProgress, onClose]);
 
-            // 新月份滑入
-            Animated.parallel([
-                Animated.spring(slideAnim, {
-                    toValue: 0,
-                    friction: 8,
-                    tension: 40,
-                    useNativeDriver: true,
-                }),
-                Animated.timing(fadeAnim, {
-                    toValue: 1,
-                    duration: 200,
-                    useNativeDriver: true,
-                })
-            ]).start();
-        });
-    };
+  const handleConfirm = useCallback(() => {
+    onDateSelect?.(buildDateString(draftDate));
+  }, [draftDate, onDateSelect]);
 
-    // 切换到上一个月（带动画）
-    const goToPreviousMonth = () => {
-        animateToMonth(1); // 向右滑 = 上一个月
-    };
+  const updateDraft = useCallback((patch) => {
+    setDraftDate((prev) => {
+      const next = { ...prev, ...patch };
+      const maxDay = getDaysInMonth(next.year, next.month);
+      return {
+        ...next,
+        day: Math.min(next.day, maxDay),
+      };
+    });
+  }, []);
 
-    // 切换到下一个月（带动画）
-    const goToNextMonth = () => {
-        animateToMonth(-1); // 向左滑 = 下一个月
-    };
+  if (!isRendered) return null;
 
-    // 滑动手势检测
-    const panResponder = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => false,
-            onStartShouldSetPanResponderCapture: () => false,
-            onMoveShouldSetPanResponder: (_, gestureState) => {
-                // 只有水平滑动明显超过垂直时才响应，提高阈值避免误拦截点击
-                return Math.abs(gestureState.dx) > 20 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5;
+  const modalScale = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1],
+  });
+  const modalOpacity = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  return (
+    <Modal
+      visible={isRendered}
+      animationType="none"
+      transparent
+      statusBarTranslucent
+      onRequestClose={handleClose}
+    >
+      <Animated.View
+        style={[
+          styles.overlay,
+          { opacity: modalOpacity, backgroundColor: overlayBackground },
+        ]}
+      >
+        <Bounceable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <Animated.View
+          style={[
+            styles.container,
+            {
+              backgroundColor: ac.cardBg,
+              shadowColor: ac.shadow,
+              shadowOpacity: ac.shadowOpacity,
+              transform: [{ scale: modalScale }],
             },
-            onMoveShouldSetPanResponderCapture: () => false,
-            // 允许子组件（TouchableOpacity 日期按钮）获取响应器
-            onPanResponderTerminationRequest: () => true,
-            onShouldBlockNativeResponder: () => false,
-            onPanResponderMove: (_, gestureState) => {
-                // 实时跟随手指滑动
-                slideAnim.setValue(gestureState.dx);
-                // 根据滑动距离调整透明度
-                const opacity = 1 - Math.min(Math.abs(gestureState.dx) / CALENDAR_WIDTH, 0.5);
-                fadeAnim.setValue(opacity);
-            },
-            onPanResponderRelease: (_, gestureState) => {
-                if (gestureState.dx > 60 || (gestureState.dx > 20 && gestureState.vx > 0.5)) {
-                    // 向右滑 = 上一个月（从当前位移直接继续动画）
-                    goToPreviousMonth();
-                } else if (gestureState.dx < -60 || (gestureState.dx < -20 && gestureState.vx < -0.5)) {
-                    // 向左滑 = 下一个月
-                    goToNextMonth();
-                } else {
-                    // 未达阈值 → 弹回原位
-                    Animated.parallel([
-                        Animated.spring(slideAnim, { toValue: 0, friction: 8, useNativeDriver: true }),
-                        Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true })
-                    ]).start();
-                }
-            },
-
-        })
-    ).current;
-
-    useEffect(() => {
-        if (visible) {
-            if (selectedDate) {
-                setCalendarMonth(new Date(selectedDate));
-            } else {
-                setCalendarMonth(new Date());
-            }
-            // 重置动画状态
-            slideAnim.setValue(0);
-            fadeAnim.setValue(1);
-            // 铺开动画
-            animProgress.setValue(0);
-            Animated.spring(animProgress, {
-                toValue: 1,
-                friction: 7,
-                tension: 80,
-                useNativeDriver: true,
-            }).start();
-        }
-    }, [visible, selectedDate]);
-
-    const handleClose = () => {
-        Animated.timing(animProgress, {
-            toValue: 0,
-            duration: 220,
-            useNativeDriver: true,
-        }).start(() => {
-            // 动画播完后再卸载（修复：之前在回调前就卸载导致动画被截断）
-            setIsRendered(false);
-            onClose();
-        });
-    };
-
-    // 插值动画值
-    const modalScale = animProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0.01, 1],
-    });
-    const modalOpacity = animProgress.interpolate({
-        inputRange: [0, 0.4, 1],
-        outputRange: [0, 1, 1],
-    });
-    const overlayOpacity = animProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, 1],
-    });
-    // 从上方偏移到中心
-    const modalTranslateY = animProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [-SCREEN_H * 0.15, 0],
-    });
-
-    const renderCalendarGrid = () => {
-        const year = calendarMonth.getFullYear();
-        const month = calendarMonth.getMonth();
-        const firstDay = new Date(year, month, 1).getDay();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const today = new Date();
-        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-        const weeks = [];
-        let days = [];
-
-        for (let i = 0; i < firstDay; i++) {
-            days.push(<View key={`e${i}`} style={{ flex: 1, height: 36 }} />);
-        }
-
-        for (let day = 1; day <= daysInMonth; day++) {
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            const isToday = dateStr === todayStr;
-            const isSelected = dateStr === selectedDate;
-
-            days.push(
-                <Bounceable
-                    key={day}
-                    onPress={() => onDateSelect(dateStr)}
-                    style={{
-                        flex: 1,
-                        height: 36,
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                        backgroundColor: isSelected ? '#FF3B30' : isToday ? 'rgba(255,107,107,0.12)' : 'transparent',
-                        borderRadius: 20,
-                    }}
-                >
-                    <Text style={{
-                        fontSize: 15,
-                        fontWeight: isToday || isSelected ? 'bold' : 'normal',
-                        color: isSelected ? '#FFF' : isToday ? '#FF3B30' : ac.text1,
-                    }}>
-                        {day}
-                    </Text>
-                </Bounceable>
-            );
-
-            if ((firstDay + day) % 7 === 0 || day === daysInMonth) {
-                while (days.length < 7) {
-                    days.push(<View key={`x${days.length}`} style={{ flex: 1, height: 36 }} />);
-                }
-                weeks.push(
-                    <View key={`w${weeks.length}`} style={{ flexDirection: 'row', marginBottom: 2 }}>
-                        {days}
-                    </View>
-                );
-                days = [];
-            }
-        }
-        return weeks;
-    };
-
-    // 控制渲染（关闭动画结束后才卸载）
-    const [isRendered, setIsRendered] = useState(false);
-
-    useEffect(() => {
-        if (visible) {
-            setIsRendered(true);
-        }
-    }, [visible]);
-
-    if (!isRendered) return null;
-
-    return (
-        <Modal
-            visible={isRendered}
-            animationType="none"
-            transparent={true}
-            statusBarTranslucent={true}
-            onRequestClose={handleClose}
+          ]}
         >
-            <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-                <Bounceable
-                    style={StyleSheet.absoluteFill}
-                   
-                    onPress={handleClose}
-                />
-                <Animated.View style={[styles.container, {
-                    backgroundColor: ac.cardBg,
-                    transform: [
-                        { scale: modalScale },
-                        { translateY: modalTranslateY },
-                    ],
-                    opacity: modalOpacity,
-                }]}>
-                    {title && <Text style={[styles.title, { color: ac.text1 }]}>{title}</Text>}
+          <Text style={[styles.title, { color: ac.text1 }]}>{title || "选择日期"}</Text>
+          <Text style={[styles.datePreview, { color: ac.text2 }]}>
+            {draftDate.year}年 {draftDate.month}月 {draftDate.day}日
+          </Text>
 
-                    {/* Month Navigation */}
-                    <View style={styles.navHeader}>
-                        <Bounceable onPress={goToPreviousMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                            <Ionicons name="chevron-back" size={24} color="#FF6B6B" />
-                        </Bounceable>
-                        <Bounceable
-                            onPress={() => {
-                                setPickerYear(calendarMonth.getFullYear());
-                                setPickerMonth(calendarMonth.getMonth());
-                                setShowYearMonthPicker(!showYearMonthPicker);
-                            }}
-                            hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
-                        >
-                            <Animated.Text style={[styles.monthTitle, { opacity: fadeAnim }]}>
-                                {calendarMonth.getFullYear()}年{calendarMonth.getMonth() + 1}月
-                            </Animated.Text>
-                        </Bounceable>
-                        <Bounceable onPress={goToNextMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                            <Ionicons name="chevron-forward" size={24} color="#FF6B6B" />
-                        </Bounceable>
-                    </View>
+          <View style={styles.wheelRow}>
+            <DateWheelColumn
+              data={years}
+              selectedValue={draftDate.year}
+              onValueChange={(year) => updateDraft({ year })}
+              visible={visible}
+              suffix="年"
+              width={108}
+              ac={ac}
+            />
+            <DateWheelColumn
+              data={months}
+              selectedValue={draftDate.month}
+              onValueChange={(month) => updateDraft({ month })}
+              visible={visible}
+              suffix="月"
+              width={84}
+              ac={ac}
+            />
+            <DateWheelColumn
+              data={days}
+              selectedValue={draftDate.day}
+              onValueChange={(day) => updateDraft({ day })}
+              visible={visible}
+              suffix="日"
+              width={84}
+              ac={ac}
+            />
+          </View>
 
-                    {showYearMonthPicker ? (
-                        /* 年月选择器 */
-                        <View style={{ height: 240 }}>
-                            <View style={{ flexDirection: 'row', height: 200 }}>
-                                {/* 年列 */}
-                                <ScrollView
-                                    style={{ flex: 1 }}
-                                    showsVerticalScrollIndicator={false}
-                                    contentContainerStyle={{ paddingVertical: 80 }}
-                                >
-                                    {Array.from({ length: 41 }, (_, i) => 2000 + i).map(year => (
-                                        <Bounceable
-                                            key={year}
-                                            onPress={() => setPickerYear(year)}
-                                            style={{
-                                                paddingVertical: 8, alignItems: 'center',
-                                                backgroundColor: pickerYear === year ? 'rgba(255,107,107,0.10)' : 'transparent',
-                                                borderRadius: 10, marginHorizontal: 8, marginVertical: 1,
-                                            }}
-                                        >
-                                            <Text style={{
-                                                fontSize: 17,
-                                                fontWeight: pickerYear === year ? '700' : '400',
-                                                color: pickerYear === year ? '#FF3B30' : ac.text1,
-                                            }}>{year}年</Text>
-                                        </Bounceable>
-                                    ))}
-                                </ScrollView>
-                                {/* 月列 */}
-                                <ScrollView
-                                    style={{ flex: 1 }}
-                                    showsVerticalScrollIndicator={false}
-                                    contentContainerStyle={{ paddingVertical: 80 }}
-                                >
-                                    {Array.from({ length: 12 }, (_, i) => i).map(month => (
-                                        <Bounceable
-                                            key={month}
-                                            onPress={() => setPickerMonth(month)}
-                                            style={{
-                                                paddingVertical: 8, alignItems: 'center',
-                                                backgroundColor: pickerMonth === month ? 'rgba(255,107,107,0.10)' : 'transparent',
-                                                borderRadius: 10, marginHorizontal: 8, marginVertical: 1,
-                                            }}
-                                        >
-                                            <Text style={{
-                                                fontSize: 17,
-                                                fontWeight: pickerMonth === month ? '700' : '400',
-                                                color: pickerMonth === month ? '#FF3B30' : ac.text1,
-                                            }}>{month + 1}月</Text>
-                                        </Bounceable>
-                                    ))}
-                                </ScrollView>
-                            </View>
-                            <Bounceable
-                                onPress={() => {
-                                    setCalendarMonth(new Date(pickerYear, pickerMonth, 1));
-                                    setShowYearMonthPicker(false);
-                                }}
-                                style={{
-                                    alignSelf: 'center', paddingHorizontal: 32, paddingVertical: 8,
-                                    backgroundColor: '#FF3B30', borderRadius: 20, marginTop: 6,
-                                }}
-                            >
-                                <Text style={{ color: '#FFF', fontSize: 15, fontWeight: '600' }}>确定</Text>
-                            </Bounceable>
-                        </View>
-                    ) : (
-                        <>
-
-                    {/* Weekday Header */}
-                    <View style={styles.weekHeader}>
-                        {['日', '一', '二', '三', '四', '五', '六'].map((day, i) => (
-                            <Text key={i} style={styles.weekDayText}>{day}</Text>
-                        ))}
-                    </View>
-
-                    {/* Calendar Grid with Swipe Animation */}
-                    <View style={styles.calendarWrapper}>
-                        <Animated.View
-                            {...panResponder.panHandlers}
-                            style={[
-                                styles.calendarGrid,
-                                {
-                                    transform: [{ translateX: slideAnim }],
-                                    opacity: fadeAnim,
-                                }
-                            ]}
-                        >
-                            {renderCalendarGrid()}
-                        </Animated.View>
-                    </View>
-
-                    {/* 滑动提示 */}
-                    <Text style={styles.swipeHint}>← 左右滑动切换月份 →</Text>
-                        </>
-                    )}
-                </Animated.View>
-            </Animated.View>
-        </Modal>
-    );
+          <View style={styles.actions}>
+            <Bounceable onPress={handleClose} contentStyle={styles.cancelButton}>
+              <Text style={[styles.cancelText, { color: ac.text2 }]}>取消</Text>
+            </Bounceable>
+            <Bounceable
+              onPress={handleConfirm}
+              contentStyle={[styles.confirmButton, { backgroundColor: accentColor }]}
+            >
+              <Text style={styles.confirmText}>确定</Text>
+            </Bounceable>
+          </View>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
+  );
 };
 
 const styles = StyleSheet.create({
-    fullScreenOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        zIndex: 9999,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.25)',
-    },
-    overlay: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.25)',
-    },
-    container: {
-        width: 320,
-        backgroundColor: '#FFF',
-        borderRadius: 20,
-        padding: 20,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.12,
-        shadowRadius: 24,
-        elevation: 8,
-    },
-    title: {
-        fontSize: 17,
-        fontWeight: '700',
-        color: '#1C1C1E',
-        marginBottom: 14,
-        alignSelf: 'center',
-    },
-    navHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    monthTitle: {
-        fontSize: 17,
-        fontWeight: '700',
-        color: '#FF3B30',
-    },
-    weekHeader: {
-        flexDirection: 'row',
-        marginBottom: 6,
-    },
-    weekDayText: {
-        flex: 1,
-        textAlign: 'center',
-        fontSize: 13,
-        color: '#8E8E93',
-        fontWeight: '500',
-    },
-    // 日历容器 - 用于裁剪溢出内容
-    calendarWrapper: {
-        overflow: 'hidden',
-        minHeight: 220,
-    },
-    // 日历网格区域 - 支持动画
-    calendarGrid: {
-        minHeight: 220,
-    },
-    // 滑动提示文字
-    swipeHint: {
-        textAlign: 'center',
-        fontSize: 11,
-        color: '#B0B0B0',
-        marginTop: 12,
-    },
+  overlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  container: {
+    width: 326,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingTop: 20,
+    paddingBottom: 16,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  title: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  datePreview: {
+    marginTop: 6,
+    marginBottom: 14,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+    textAlign: "center",
+  },
+  wheelRow: {
+    height: WHEEL_HEIGHT,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 4,
+    overflow: "hidden",
+  },
+  wheelColumn: {
+    height: WHEEL_HEIGHT,
+    overflow: "hidden",
+    position: "relative",
+  },
+  wheelHighlight: {
+    position: "absolute",
+    top: ITEM_HEIGHT * PADDING_ITEMS,
+    left: 4,
+    right: 4,
+    height: ITEM_HEIGHT,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    zIndex: 1,
+  },
+  wheelItem: {
+    height: ITEM_HEIGHT,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  wheelText: {
+    fontSize: 20,
+    lineHeight: 28,
+    letterSpacing: -0.1,
+    fontVariant: ["tabular-nums"],
+  },
+  wheelSuffix: {
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  actions: {
+    marginTop: 18,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 10,
+  },
+  cancelButton: {
+    height: 38,
+    minWidth: 92,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(60,60,67,0.06)",
+  },
+  confirmButton: {
+    height: 38,
+    minWidth: 112,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelText: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  confirmText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+  },
 });
 
 export default CustomCalendarModal;

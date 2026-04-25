@@ -9,12 +9,13 @@
  *   - xToDateInfo 坐标→日期映射
  */
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { PanResponder, Animated, LayoutAnimation, Easing } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 const EXPLORE_LONG_PRESS_MS = 400;
 const EXPLORE_DRAG_THRESHOLD = 6;
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 /**
  * useTimeRiverExplore — 探索交互 Hook
@@ -53,18 +54,17 @@ export default function useTimeRiverExplore({
             useNativeDriver: true,
             easing: isExploring ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
         }).start();
-    }, [isExploring]);
+    }, [isExploring, exploreOpacityAnim]);
 
     const exploreStartX = useRef(0);
     const wasDragRef = useRef(false);
 
     // ── 日期格式化 ──
-    const weekDayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     const formatExploreDate = useCallback((dateStr) => {
         if (!dateStr) return '';
         const [, m, d] = dateStr.split('-');
         const dt = new Date(dateStr + 'T00:00:00');
-        return `${parseInt(m)}/${parseInt(d)} ${weekDayNames[dt.getDay()]}`;
+        return `${parseInt(m)}/${parseInt(d)} ${WEEKDAY_NAMES[dt.getDay()]}`;
     }, []);
 
     // ── X → { dateStr, dayIdx, dayProgress } ──

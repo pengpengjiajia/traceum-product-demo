@@ -7,7 +7,7 @@
  * 交互模型：
  *   - 短按 (<200ms) = onPress（打开想法模板 / BioDetail）
  *   - 长按 250ms 不移动 = onLongPress（打开详情弹窗）
- *   - 长按 200ms + 移动 = 拖拽
+ *   - 长按 200ms + 移动 = 拖拽；200ms 前的轻微位移只取消长按动作，不取消拖拽准备
  *
  * 用法：
  *   const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
@@ -44,6 +44,7 @@ export default function useCardDrag({
     const [elevated, setElevated] = useState(false);
     const [zIdx, setZIdx] = useState(1);
     const scaleAnim = useRef(new Animated.Value(1)).current;
+    const dragFeedbackActive = useRef(false);
 
     // ── Ref-Sync ──
     const onPressRef = useRef(onPress);     onPressRef.current = onPress;
@@ -69,13 +70,13 @@ export default function useCardDrag({
 
     const didMove = useRef(false);
     const startPos = useRef({ x: 0, y: 0 });
+    const gestureActive = useRef(false);
     const longPressTimer = useRef(null);
     const longPressActionTimer = useRef(null);
 
-    const activateDrag = useCallback(() => {
-        isDragging.current = true;
-        startPos.current = { ...posRef.current };
-        setScrollEnabledRef.current?.(false);
+    const showDragFeedback = useCallback(() => {
+        if (dragFeedbackActive.current) return;
+        dragFeedbackActive.current = true;
         setElevated(true);
         setZIdx(999);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -84,8 +85,18 @@ export default function useCardDrag({
         }).start();
     }, [scaleAnim]);
 
+    const activateDrag = useCallback((options = {}) => {
+        isDragging.current = true;
+        startPos.current = { ...posRef.current };
+        setScrollEnabledRef.current?.(false);
+        if (!options.silent) {
+            showDragFeedback();
+        }
+    }, [showDragFeedback]);
+
     const deactivateDrag = useCallback(() => {
         isDragging.current = false;
+        dragFeedbackActive.current = false;
         setElevated(false);
         setScrollEnabledRef.current?.(true);
         Animated.spring(scaleAnim, {
@@ -98,23 +109,23 @@ export default function useCardDrag({
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
             onPanResponderGrant: () => {
+                gestureActive.current = true;
                 isDragging.current = false;
                 didMove.current = false;
                 longPressHandled.current = false;
-                // 200ms: 准备拖拽（如果有 onLongPress，静默激活，等 250ms 判断）
+                dragFeedbackActive.current = false;
+                // 200ms: 准备拖拽；有长按动作且未移动时先静默等待 250ms 的详情触发。
                 longPressTimer.current = setTimeout(() => {
-                    if (!onLongPressRef.current || editModeRef.current) {
-                        // 没有 onLongPress 或编辑模式 → 正常激活拖拽（带震动）
+                    if (!gestureActive.current) return;
+                    if (!onLongPressRef.current || editModeRef.current || didMove.current) {
                         activateDrag();
                     } else {
-                        // 有 onLongPress → 静默激活拖拽（不震动，等 250ms 判断）
-                        isDragging.current = true;
-                        startPos.current = { ...posRef.current };
-                        setScrollEnabledRef.current?.(false);
+                        activateDrag({ silent: true });
                     }
                 }, LONG_PRESS_MS);
                 // 250ms: 如果仍未移动 → 触发 onLongPress，取消拖拽
                 longPressActionTimer.current = setTimeout(() => {
+                    if (!gestureActive.current) return;
                     if (!didMove.current && onLongPressRef.current && !editModeRef.current) {
                         longPressHandled.current = true;
                         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
@@ -126,18 +137,22 @@ export default function useCardDrag({
                     }
                 }, LONG_PRESS_ACTION_MS);
             },
-            onPanResponderTerminationRequest: () => !isDragging.current,
+            onPanResponderTerminationRequest: () => false,
             onPanResponderMove: (_, gs) => {
+                const movedEnough = Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL;
                 if (!isDragging.current) {
-                    if (Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL) {
-                        clearTimeout(longPressTimer.current);
+                    if (movedEnough) {
                         clearTimeout(longPressActionTimer.current);
                         didMove.current = true;
                     }
                     return;
                 }
-                didMove.current = true;
+                if (!didMove.current && !movedEnough) return;
+                if (movedEnough) {
+                    didMove.current = true;
+                }
                 clearTimeout(longPressActionTimer.current);
+                showDragFeedback();
                 const z = zoomScaleRef?.value ?? 1;
                 const nx = startPos.current.x + gs.dx / z;
                 const ny = startPos.current.y + gs.dy / z;
@@ -146,19 +161,22 @@ export default function useCardDrag({
                 onDragMoveRef.current?.(itemIdRef.current, nx, ny);
             },
             onPanResponderRelease: (_, gs) => {
+                gestureActive.current = false;
                 clearTimeout(longPressTimer.current);
                 clearTimeout(longPressActionTimer.current);
                 if (longPressHandled.current) {
                     if (isDragging.current) deactivateDrag();
                     return;
                 }
-                if (isDragging.current) {
+                if (isDragging.current && didMove.current) {
                     const z = zoomScaleRef?.value ?? 1;
                     const fx = startPos.current.x + gs.dx / z;
                     const fy = startPos.current.y + gs.dy / z;
                     posRef.current = { x: fx, y: fy };
                     setPosState({ x: fx, y: fy });
                     onDragEndRef.current?.(itemIdRef.current, fx, fy);
+                    deactivateDrag();
+                } else if (isDragging.current) {
                     deactivateDrag();
                 } else if (!didMove.current) {
                     // 编辑模式：点击=选中；普通模式：点击=打开
@@ -171,9 +189,11 @@ export default function useCardDrag({
                 }
             },
             onPanResponderTerminate: () => {
+                gestureActive.current = false;
                 clearTimeout(longPressTimer.current);
                 clearTimeout(longPressActionTimer.current);
                 if (isDragging.current) deactivateDrag();
+                else setScrollEnabledRef.current?.(true);
             },
         })
     ).current;

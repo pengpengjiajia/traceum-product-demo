@@ -14,6 +14,8 @@ const PushPin = React.memo(({ color = '#007AFF', style }) => {
   );
 });
 
+PushPin.displayName = 'PushPin';
+
 const styles = StyleSheet.create({
   modernPinWrap: {
     width: 22,

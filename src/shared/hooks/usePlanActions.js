@@ -1,14 +1,12 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import {
     insertPlan,
     updatePlanStatus,
     addProject,
     linkHabitToItem,
-    getEntityLinks,
-    addItemLog,
     createLink,
 } from "@shared/database";
+import { prompt } from "@shared/services/platformDialogs";
 
 /**
  * usePlanActions - 计划/项目的共享操作逻辑
@@ -79,7 +77,7 @@ export const usePlanActions = ({
 
     // 新建独立项目
     const handleAddStandaloneProject = useCallback(() => {
-        Alert.prompt("新建项目", "输入项目名称", async (text) => {
+        prompt("新建项目", "输入项目名称", async (text) => {
             if (text && text.trim()) {
                 await addProject(null, text.trim(), null);
                 loadPlans();

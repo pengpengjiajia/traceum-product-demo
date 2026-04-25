@@ -1,5 +1,6 @@
 import { db } from "../core";
 import { addPlanLog } from "./planLogs";
+import { getTodayDate } from "@shared/utils/date";
 
 // --- Habit Check-in & Logs ---
 
@@ -53,7 +54,7 @@ export const updateHabitMood = async (planId, date, mood) => {
 
 export const checkIsHabitDoneToday = async (planId) => {
     try {
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayDate();
         const log = await db.getFirstAsync(
             "SELECT * FROM habit_logs WHERE plan_id = ? AND date = ?",
             planId, today,

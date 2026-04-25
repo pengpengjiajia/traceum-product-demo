@@ -12,7 +12,7 @@
  *   children  — 内容
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import {
     View, Modal, Animated, TouchableWithoutFeedback,
     StyleSheet, Dimensions,
@@ -54,9 +54,9 @@ export default function DialogModal({
             ]);
             enterAnim.current.start();
         }
-    }, [visible]);
+    }, [fadeAnim, scaleAnim, visible]);
 
-    const handleClose = () => {
+    const handleClose = useCallback(() => {
         // 中断进入动画（可中断铁律）
         if (enterAnim.current) enterAnim.current.stop();
         // 退出：比进入快（~65%），linear 更果断
@@ -72,7 +72,7 @@ export default function DialogModal({
                 useNativeDriver: true,
             }),
         ]).start(() => onClose());
-    };
+    }, [fadeAnim, onClose, scaleAnim]);
 
     if (!visible) return null;
 

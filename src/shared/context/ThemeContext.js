@@ -1,5 +1,4 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
-import { useColorScheme } from 'react-native';
+import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // --- Color Palettes ---
@@ -56,34 +55,59 @@ const ThemeContext = createContext({
     toggleTheme: () => { },
 });
 
+const THEME_PREFERENCE_KEY = 'user_theme_preference';
+const THEME_PREFERENCE_SOURCE_KEY = 'user_theme_preference_source';
+const THEME_PREFERENCE_SOURCE_EXPLICIT = 'explicit';
+const THEME_PREFERENCE_SOURCE_BASELINE = 'baseline_v2';
+
 export const ThemeProvider = ({ children }) => {
-    const systemScheme = useColorScheme();
     const [isDarkMode, setIsDarkMode] = useState(false);
 
-    // Load saved theme on mount
-    useEffect(() => {
-        loadTheme();
-    }, []);
-
-    const loadTheme = async () => {
+    // 当前产品以浅色为基线；旧版本“跟随系统”遗留值在首次启动时统一迁回浅色。
+    const loadTheme = useCallback(async () => {
         try {
-            const savedTheme = await AsyncStorage.getItem('user_theme_preference');
-            if (savedTheme !== null) {
+            const [savedTheme, savedSource] = await Promise.all([
+                AsyncStorage.getItem(THEME_PREFERENCE_KEY),
+                AsyncStorage.getItem(THEME_PREFERENCE_SOURCE_KEY),
+            ]);
+
+            if (
+                savedSource === THEME_PREFERENCE_SOURCE_EXPLICIT &&
+                (savedTheme === 'dark' || savedTheme === 'light')
+            ) {
                 setIsDarkMode(savedTheme === 'dark');
-            } else {
-                // Default to system preference if no save
-                setIsDarkMode(systemScheme === 'dark');
+                return;
+            }
+
+            setIsDarkMode(false);
+
+            if (
+                savedTheme !== 'light' ||
+                savedSource !== THEME_PREFERENCE_SOURCE_BASELINE
+            ) {
+                await AsyncStorage.multiSet([
+                    [THEME_PREFERENCE_KEY, 'light'],
+                    [THEME_PREFERENCE_SOURCE_KEY, THEME_PREFERENCE_SOURCE_BASELINE],
+                ]);
             }
         } catch (e) {
             console.warn('Failed to load theme', e);
+            setIsDarkMode(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        loadTheme();
+    }, [loadTheme]);
 
     const toggleTheme = async () => {
         const newMode = !isDarkMode;
         setIsDarkMode(newMode);
         try {
-            await AsyncStorage.setItem('user_theme_preference', newMode ? 'dark' : 'light');
+            await AsyncStorage.multiSet([
+                [THEME_PREFERENCE_KEY, newMode ? 'dark' : 'light'],
+                [THEME_PREFERENCE_SOURCE_KEY, THEME_PREFERENCE_SOURCE_EXPLICIT],
+            ]);
         } catch (e) {
             console.warn('Failed to save theme', e);
         }

@@ -33,7 +33,7 @@ const WheelPicker = ({ data, selectedValue, onValueChange, visible, visibleItems
                 });
             }, 50);
         }
-    }, [visible, selectedValue]);
+    }, [selectedIndex, visible]);
 
     const handleMomentumScrollEnd = (event) => {
         const offsetY = event.nativeEvent.contentOffset.y;

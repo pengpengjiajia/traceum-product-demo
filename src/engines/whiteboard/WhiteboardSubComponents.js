@@ -9,45 +9,81 @@
  */
 
 import React, { useRef } from 'react';
-import { View, Text, StyleSheet, Animated, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, Animated, PanResponder, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Svg, Defs, Pattern, Rect, Circle, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import { CARD_W } from './cards/WhiteboardCard';
+import Bounceable from '@shared/components/ui/Bounceable';
+import { findWhiteboardCardAtPoint } from './whiteboardGeometry';
 
 const CANVAS_SIZE = 3000;
+const GRID_TILE_SIZE = 600;
 const DOT_SPACING = 24;   // 点间距
 const DOT_RADIUS = 1.5;   // 点半径
+const GRID_TILE_COUNT = Math.ceil(CANVAS_SIZE / GRID_TILE_SIZE);
+const GRID_TILES = Array.from({ length: GRID_TILE_COUNT * GRID_TILE_COUNT }, (_, index) => {
+    const row = Math.floor(index / GRID_TILE_COUNT);
+    const col = index % GRID_TILE_COUNT;
+    const x = col * GRID_TILE_SIZE;
+    const y = row * GRID_TILE_SIZE;
+
+    return {
+        key: `grid-tile-${col}-${row}`,
+        patternId: `dotGrid-${col}-${row}`,
+        x,
+        y,
+        width: Math.min(GRID_TILE_SIZE, CANVAS_SIZE - x),
+        height: Math.min(GRID_TILE_SIZE, CANVAS_SIZE - y),
+    };
+});
 
 // ===== 点阵背景 =====
-export const GridLines = React.memo(() => (
-    <Svg
-        width={CANVAS_SIZE}
-        height={CANVAS_SIZE}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-    >
-        <Defs>
-            <Pattern
-                id="dotGrid"
-                x="0"
-                y="0"
-                width={DOT_SPACING}
-                height={DOT_SPACING}
-                patternUnits="userSpaceOnUse"
-            >
-                <Circle
-                    cx={DOT_SPACING / 2}
-                    cy={DOT_SPACING / 2}
-                    r={DOT_RADIUS}
-                    fill="rgba(0,0,0,0.07)"
-                />
-            </Pattern>
-        </Defs>
-        <Rect x="0" y="0" width={CANVAS_SIZE} height={CANVAS_SIZE} fill="url(#dotGrid)" />
-    </Svg>
-));
+export const GridLines = React.memo(() => {
+    return (
+        <>
+            {GRID_TILES.map((tile) => (
+                <Svg
+                    key={tile.key}
+                    width={tile.width}
+                    height={tile.height}
+                    style={{
+                        position: 'absolute',
+                        left: tile.x,
+                        top: tile.y,
+                    }}
+                    pointerEvents="none"
+                >
+                    <Defs>
+                        <Pattern
+                            id={tile.patternId}
+                            x="0"
+                            y="0"
+                            width={DOT_SPACING}
+                            height={DOT_SPACING}
+                            patternUnits="userSpaceOnUse"
+                        >
+                            <Circle
+                                cx={DOT_SPACING / 2}
+                                cy={DOT_SPACING / 2}
+                                r={DOT_RADIUS}
+                                fill="rgba(0,0,0,0.07)"
+                            />
+                        </Pattern>
+                    </Defs>
+                    <Rect
+                        x="0"
+                        y="0"
+                        width={tile.width}
+                        height={tile.height}
+                        fill={`url(#${tile.patternId})`}
+                    />
+                </Svg>
+            ))}
+        </>
+    );
+});
+GridLines.displayName = 'GridLines';
 
 const PAD = 30; // SVG padding around path bounding box
 
@@ -115,6 +151,7 @@ export const LinkCurve = React.memo(({ cl }) => {
            p.pts?.x2 === n.pts?.x2 && p.pts?.y2 === n.pts?.y2 &&
            p.label === n.label && p.lineColor === n.lineColor;
 });
+LinkCurve.displayName = 'LinkCurve';
 
 /**
  * TempLinkCurve — 拖拽创建连线时的预览虚线
@@ -187,15 +224,13 @@ export const LinkEndpoint = ({ x, y, link, end, cardPosMap, cardHeightMap, setSc
                 // 查找落点附近的卡片
                 const lk = linkRef.current;
                 const selfId = end === 'source' ? lk.source_id : lk.target_id;
-                let found = null;
-                for (const [cid, pos] of Object.entries(cardPosMap.current)) {
-                    if (String(cid) === String(selfId)) continue;
-                    const ch = cardHeightMap.current[cid] || 90;
-                    if (dropX >= pos.x - 25 && dropX <= pos.x + CARD_W + 25 &&
-                        dropY >= pos.y - 25 && dropY <= pos.y + ch + 25) {
-                        found = cid; break;
-                    }
-                }
+                const found = findWhiteboardCardAtPoint({
+                    x: dropX,
+                    y: dropY,
+                    cardPosMap,
+                    cardHeightMap,
+                    excludeId: selfId,
+                });
                 if (found) {
                     cbRef.current.onReconnect(lk, end, found);
                 } else {
@@ -234,22 +269,15 @@ const epStyles = StyleSheet.create({
 // ===== 径向菜单 =====
 // 颜色准则：骨架层 #3C3C43，克制用色（color.md 铁律）
 const ICON_COLOR = '#3C3C43';
-const RADIAL_ITEMS = [
-    { icon: 'add-circle-outline', label: '新建卡片', angle:   0, key: 'card'   },
-    { icon: 'document-text-outline', label: '新建便签', angle:  60, key: 'note'   },
-    { icon: 'image-outline',      label: '添加照片', angle: 120, key: 'photo'  },
-    { icon: 'camera-outline',     label: '拍照',     angle: 180, key: 'camera' },
-    { icon: 'search-outline',     label: '导入',     angle: 240, key: 'import' },
-    { icon: 'pin-outline',        label: '固定',     angle: 300, key: 'pin'    },
-];
 
 const RADIAL_RADIUS = 88;
 const ITEM_SIZE = 52;
 
-export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
+export const RadialMenu = React.memo(({ x, y, anim, items = [], onSelect, onDismiss }) => {
     const ac = useAdaptiveColors('thoughts');
     return (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            <Pressable style={StyleSheet.absoluteFill} onPress={onDismiss} />
             {/* 中心涟漪圈 */}
             <Animated.View
                 style={[{
@@ -259,14 +287,13 @@ export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
                     backgroundColor: 'rgba(0,0,0,0.06)',
                 }, { opacity: anim, transform: [{ scale: anim }] }]}
             />
-            {RADIAL_ITEMS.map((item) => {
+            {items.map((item) => {
                 const rad = (item.angle * Math.PI) / 180;
                 const tx = Math.cos(rad) * RADIAL_RADIUS;
                 const ty = Math.sin(rad) * RADIAL_RADIUS;
                 const scaleIn = anim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
                 const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [0, tx] });
                 const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, ty] });
-                const isHi = highlightedKey === item.key;
                 return (
                     <Animated.View
                         key={item.key}
@@ -274,41 +301,46 @@ export const RadialMenu = React.memo(({ x, y, anim, highlightedKey }) => {
                             position: 'absolute',
                             left: x - ITEM_SIZE / 2, top: y - ITEM_SIZE / 2,
                             width: ITEM_SIZE, height: ITEM_SIZE,
+                            zIndex: 2,
                         }, {
                             opacity: anim,
                             transform: [{ translateX }, { translateY }, { scale: scaleIn }],
                         }]}
                     >
-                        <View style={{
-                            width: ITEM_SIZE, height: ITEM_SIZE,
-                            borderRadius: ITEM_SIZE / 2,
-                            // 未选中：毛玻璃白底  选中：深色反色底
-                            backgroundColor: isHi ? '#1C1C1E' : ac.cardBg,
-                            alignItems: 'center', justifyContent: 'center',
-                            shadowColor: '#1C1C1E',
-                            shadowOffset: { width: 0, height: isHi ? 0 : 2 },
-                            shadowOpacity: isHi ? 0.30 : 0.09,
-                            shadowRadius: isHi ? 14 : 8,
-                            elevation: 8,
-                            transform: [{ scale: isHi ? 1.12 : 1 }],
-                            borderWidth: StyleSheet.hairlineWidth,
-                            borderColor: isHi ? 'transparent' : 'rgba(150,150,150,0.12)',
-                        }}>
-                            {/* 骨架色图标：未选中深灰，选中白 */}
-                            <Ionicons
-                                name={item.icon}
-                                size={20}
-                                color={isHi ? '#FFFFFF' : ICON_COLOR}
-                            />
-                            <Text style={{
-                                fontSize: 9, fontWeight: '500',
-                                color: isHi ? '#FFFFFF' : ICON_COLOR,
-                                marginTop: 2, letterSpacing: 0.3,
-                            }}>{item.label}</Text>
-                        </View>
+                        <Bounceable
+                            onPress={() => onSelect?.(item.key)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            haptic
+                        >
+                            <View style={{
+                                width: ITEM_SIZE, height: ITEM_SIZE,
+                                borderRadius: ITEM_SIZE / 2,
+                                backgroundColor: ac.cardBg,
+                                alignItems: 'center', justifyContent: 'center',
+                                shadowColor: '#1C1C1E',
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: 0.09,
+                                shadowRadius: 8,
+                                elevation: 8,
+                                borderWidth: StyleSheet.hairlineWidth,
+                                borderColor: 'rgba(150,150,150,0.12)',
+                            }}>
+                                <Ionicons
+                                    name={item.icon}
+                                    size={20}
+                                    color={ICON_COLOR}
+                                />
+                                <Text style={{
+                                    fontSize: 9, fontWeight: '500',
+                                    color: ICON_COLOR,
+                                    marginTop: 2, letterSpacing: 0.3,
+                                }}>{item.label}</Text>
+                            </View>
+                        </Bounceable>
                     </Animated.View>
                 );
             })}
         </View>
     );
 });
+RadialMenu.displayName = 'RadialMenu';

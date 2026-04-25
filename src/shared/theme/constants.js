@@ -15,6 +15,8 @@ export const CUSTOM_PALETTE_OPTIONS = [
   '#7E9BB7','#CC9B7A','#6FA3A3','#B8A9C9','#A3B18A',
 ];
 
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6,8}$/;
+
 // 旧 key → 兼容映射（历史数据中的 pure/work/study 等 key 安全降级）
 const _LEGACY_FALLBACK = { color: '#8E9AAF', label: '默认', desc: 'Default' };
 
@@ -42,7 +44,7 @@ export const loadSoulOverrides = async () => {
       }
     });
     _soulOverrides = overrides;
-  } catch (e) {
+  } catch {
     // 静默失败，使用默认值
   }
 };
@@ -68,6 +70,15 @@ export const getSoulAttribute = (typeStr) => {
     }
   }
 
+  if (HEX_COLOR_RE.test(typeStr)) {
+    return {
+      color: typeStr,
+      label: '标签',
+      isCustom: true,
+      desc: 'Custom',
+    };
+  }
+
   // 预设颜色 + 覆盖（旧 key 如 pure/work 安全降级到 _LEGACY_FALLBACK）
   const base = SOUL_COLORS[typeStr] || _LEGACY_FALLBACK;
   const override = _soulOverrides[typeStr];
@@ -79,6 +90,61 @@ export const getSoulAttribute = (typeStr) => {
     };
   }
   return base;
+};
+
+export const getColorLabelParts = (typeStr) => {
+  if (!typeStr || typeof typeStr !== 'string') {
+    return { color: null, label: null };
+  }
+
+  if (typeStr.startsWith('custom|')) {
+    const parts = typeStr.split('|');
+    if (parts.length >= 3) {
+      return {
+        color: parts[1] || null,
+        label: parts.slice(2).join('|') || null,
+      };
+    }
+  }
+
+  if (HEX_COLOR_RE.test(typeStr)) {
+    return { color: typeStr, label: null };
+  }
+
+  const preset = SOUL_COLORS[typeStr];
+  if (preset) {
+    return { color: preset.color, label: preset.label };
+  }
+
+  return { color: null, label: null };
+};
+
+export const normalizeThoughtTagColor = (colorValue) => {
+  const parts = getColorLabelParts(colorValue);
+  return parts.color || colorValue || null;
+};
+
+export const normalizeThoughtTagLabel = (tagLabel, colorValue) => {
+  const explicitLabel = typeof tagLabel === 'string' ? tagLabel.trim() : '';
+  if (explicitLabel) {
+    return explicitLabel;
+  }
+  return getColorLabelParts(colorValue).label || null;
+};
+
+export const getThoughtTagAttribute = (tagLabel, colorValue) => {
+  const normalizedColor = normalizeThoughtTagColor(colorValue);
+  const normalizedLabel = normalizeThoughtTagLabel(tagLabel, colorValue);
+  if (!normalizedColor && !normalizedLabel) {
+    return null;
+  }
+
+  return {
+    color: normalizedColor || '#8E9AAF',
+    label: normalizedLabel || '标签',
+    isCustom: true,
+    desc: 'ThoughtTag',
+  };
 };
 
 

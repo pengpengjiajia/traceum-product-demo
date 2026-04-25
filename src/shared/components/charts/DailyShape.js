@@ -102,7 +102,7 @@ const DailyShape = React.memo(({ actions = [], size = 44, style }) => {
         } else {
             breathAnim.setValue(0);
         }
-    }, [petalCount]);
+    }, [petalCount, breathAnim]);
 
     const glowR = breathAnim.interpolate({
         inputRange: [0, 1],
@@ -174,6 +174,7 @@ const DailyShape = React.memo(({ actions = [], size = 44, style }) => {
         </View>
     );
 });
+DailyShape.displayName = 'DailyShape';
 
 const s = StyleSheet.create({
     container: {

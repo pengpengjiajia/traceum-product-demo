@@ -12,6 +12,46 @@ export * from './pomodoro';
 export * from './colorLabels';
 export * from './tagWeights';
 export * from './momentOperations';
-export * from './goalBoardQueries';
-export * from './boardOperations';
+export * from './planningProjection';
+export { getGoalIdByBoardId } from './legacyPlanningCompat';
+export {
+  ensureBoardPositions,
+  updateBoardPosition,
+  getBoardLinks,
+  getBoardChildren,
+  updateThoughtBoardProjection,
+  removeThoughtFromBoard,
+  updateThoughtProjectionGroup,
+  createBoardGroup,
+  deleteBoardGroup,
+  updateBoardGroupPosition,
+  updateBoardGroupSize,
+  updateBoardGroupTitle,
+  getBoardGroups,
+  assignCardsToGroup,
+  unassignCardFromGroup,
+  importCardToBoard,
+  importPlanToBoard,
+  getBoardPlans,
+  updatePlanBoardPosition,
+  removePlanFromBoard,
+  createBoardNote,
+  getBoardNotes,
+  updateBoardNote,
+  deleteBoardNote,
+  getOrCreatePlanningBoard,
+  getCategoryIdByBoardId,
+  getOrCreateUncategorizedBoard,
+  getOrCreateCategoryBoard,
+  cleanupSubcategoryBoards,
+  getCategoryBoardItems,
+  getUncategorizedBoardItems,
+  ensureUncategorizedItemPositions,
+  updateItemBoardPosition,
+  removeItemFromBoard,
+  ensureItemBoardPositions,
+  ensureSubcategoryGroups,
+  moveItemToCategory,
+  getAllCategoryBoards,
+} from './boardOperations';
 export * from './recycleBin';

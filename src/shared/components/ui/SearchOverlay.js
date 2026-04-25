@@ -26,11 +26,11 @@ import {
     Keyboard,
     TouchableWithoutFeedback,
     StatusBar,
-    Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Bounceable from './Bounceable';
+import { searchOverlaySearchBarPaddingTop } from "@shared/platform/platformCapabilities";
 
 const SearchOverlay = ({
     visible,
@@ -50,13 +50,18 @@ const SearchOverlay = ({
     const [query, setQuery] = useState("");
     const [activeFilter, setActiveFilter] = useState(null);
     const inputRef = useRef(null);
+    const onFilterChangeRef = useRef(onFilterChange);
+
+    useEffect(() => {
+        onFilterChangeRef.current = onFilterChange;
+    }, [onFilterChange]);
 
     // 每次打开时清空搜索词并聚焦
     useEffect(() => {
         if (visible) {
             setQuery("");
             setActiveFilter(null);
-            onFilterChange?.(null);
+            onFilterChangeRef.current?.(null);
             setTimeout(() => inputRef.current?.focus(), 200);
         }
     }, [visible]);
@@ -92,7 +97,6 @@ const SearchOverlay = ({
         <Modal
             visible={visible}
             animationType="slide"
-            presentationStyle="pageSheet"
             onRequestClose={handleClose}
         >
             <SafeAreaView style={styles.container}>
@@ -213,7 +217,7 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 16,
-        paddingTop: Platform.OS === "android" ? 12 : 8,
+        paddingTop: searchOverlaySearchBarPaddingTop,
         paddingBottom: 12,
         backgroundColor: "#F7F7F7",
     },

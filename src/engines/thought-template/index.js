@@ -9,6 +9,7 @@
 export { default as LiveMarkdownEditor } from './LiveMarkdownEditor';
 export { default as AutocompleteInput, TYPE_CONFIG } from './AutocompleteInput';
 export { default as MarkdownToolbar } from './MarkdownToolbar';
+export { resolveMarkdownNewlineEdit } from './newlineContinuation';
 
 // 编辑器状态 Hook
 export { default as useBioEditor } from './useBioEditor';

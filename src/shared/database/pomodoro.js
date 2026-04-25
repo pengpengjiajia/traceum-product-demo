@@ -6,6 +6,7 @@
  */
 
 import { db } from "./core";
+import { getTodayDate } from "@shared/utils/date";
 
 /**
  * 保存一次专注记录
@@ -28,7 +29,7 @@ export const saveFocusSession = async (
             "focus_" +
             Date.now().toString(36) +
             Math.random().toString(36).substring(2, 6);
-        const date = overrideDate || new Date().toISOString().split("T")[0];
+        const date = overrideDate || getTodayDate();
         const now = Date.now();
 
         await db.runAsync(
@@ -66,7 +67,7 @@ export const saveFocusSession = async (
  */
 export const getTodayFocusStatsGlobal = async () => {
     try {
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayDate();
         const result = await db.getFirstAsync(
             "SELECT COUNT(*) as count, COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions WHERE date = ?",
             today,
@@ -90,7 +91,7 @@ export const getTodayFocusStatsGlobal = async () => {
  */
 export const getTodayFocusSessionsWithPlan = async () => {
     try {
-        const today = new Date().toISOString().split("T")[0];
+        const today = getTodayDate();
         return await db.getAllAsync(
             `SELECT fs.id, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
                     p.title as plan_title, p.color_type
@@ -106,8 +107,30 @@ export const getTodayFocusSessionsWithPlan = async () => {
     }
 };
 
-
-
+/**
+ * 获取日期范围内的专注记录（含行动名称）
+ * 用于时间河流详情页按日期回放具体行动。
+ * @param {string} startDate - 'YYYY-MM-DD'
+ * @param {string} endDate   - 'YYYY-MM-DD'
+ * @returns {Array<{ id, date, plan_id, plan_title, color_type, duration, mode, note, created_at }>}
+ */
+export const getFocusSessionsByRange = async (startDate, endDate) => {
+    try {
+        return await db.getAllAsync(
+            `SELECT fs.id, fs.date, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
+                    p.title as plan_title, p.color_type
+             FROM focus_sessions fs
+             LEFT JOIN plans p ON fs.plan_id = p.id
+             WHERE fs.date >= ? AND fs.date <= ?
+             ORDER BY fs.date DESC, fs.created_at DESC`,
+            startDate,
+            endDate,
+        );
+    } catch (e) {
+        console.error("getFocusSessionsByRange failed:", e);
+        return [];
+    }
+};
 
 /**
  * 获取日期范围内每天的专注分钟数汇总
