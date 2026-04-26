@@ -12,6 +12,15 @@ import BioDetailModals from "../components/bio-detail/BioDetailModals";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { screenKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
+import {
+  getItem,
+  getOrCreateCategoryBoard,
+  getOrCreateUncategorizedBoard,
+  getPlanById,
+  getStageById,
+  getThought,
+  updateItem as updateItemDB,
+} from "@shared/database";
 
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 
@@ -220,6 +229,127 @@ export default function BioDetailScreen({ route, navigation }) {
     );
   }, [moreActions]);
 
+  const handleMiniGraphNodePress = useCallback((node) => {
+    if (!node?.id) return;
+
+    const nodeId = String(node.id);
+    const nodeType = node.type;
+    setIsMiniGraphVisible(false);
+
+    if (nodeType === "thought" || nodeType === "diary") {
+      (async () => {
+        try {
+          const row = await getThought(nodeId);
+          navigation.push("BioDetail", {
+            bioItem: row
+              ? { ...row, type: row.type || nodeType }
+              : { id: nodeId, title: node.title, type: nodeType },
+            onSave: null,
+            onDelete: null,
+          });
+        } catch (error) {
+          console.error("[MiniGraphNodePress] getThought failed:", error);
+          navigation.push("BioDetail", {
+            bioItem: { id: nodeId, title: node.title, type: nodeType },
+            onSave: null,
+            onDelete: null,
+          });
+        }
+      })();
+      return;
+    }
+
+    if (nodeType === "item") {
+      (async () => {
+        try {
+          let fullItem = await getItem(nodeId);
+          if (!fullItem && !Number.isNaN(Number(nodeId))) {
+            fullItem = await getItem(Number(nodeId));
+          }
+          if (!fullItem) return;
+          navigation.navigate("AddItem", {
+            item: fullItem,
+            categoryTitle: "实体详情",
+            onSave: async (updatedItem) => {
+              await updateItemDB(updatedItem);
+              return updatedItem.id;
+            },
+          });
+        } catch (error) {
+          console.error("[MiniGraphNodePress] getItem failed:", error);
+        }
+      })();
+      return;
+    }
+
+    if (nodeType === "habit" || nodeType === "goal" || nodeType === "project") {
+      (async () => {
+        try {
+          const planRow = await getPlanById(nodeId);
+          if (!planRow) return;
+          navigation.navigate("Main", {
+            screen: "Schedule",
+            params: { openPlan: planRow, openType: planRow.type },
+          });
+        } catch (error) {
+          console.error("[MiniGraphNodePress] getPlan failed:", error);
+        }
+      })();
+      return;
+    }
+
+    if (nodeType === "stage") {
+      (async () => {
+        try {
+          const stageRow = await getStageById(nodeId);
+          const parentPlanId = stageRow?.plan_id || node.parent_id;
+          if (!parentPlanId) return;
+          const parentPlan = await getPlanById(parentPlanId);
+          if (!parentPlan) return;
+          navigation.navigate("Main", {
+            screen: "Schedule",
+            params: { openPlan: parentPlan, openType: parentPlan.type },
+          });
+        } catch (error) {
+          console.error("[MiniGraphNodePress] getStage failed:", error);
+        }
+      })();
+      return;
+    }
+
+    if (nodeType === "category") {
+      (async () => {
+        try {
+          if (nodeId === "__all__" || nodeId === "__uncategorized__") {
+            const board = await getOrCreateUncategorizedBoard();
+            if (board) {
+              navigation.navigate({
+                name: "Whiteboard",
+                params: { board, categoryId: "__uncategorized__" },
+                key: "wb_uncategorized",
+              });
+            }
+            return;
+          }
+
+          const board = await getOrCreateCategoryBoard(nodeId, node.title);
+          if (board) {
+            navigation.navigate({
+              name: "Whiteboard",
+              params: { board, categoryId: nodeId },
+              key: `wb_${nodeId}`,
+            });
+          }
+        } catch (error) {
+          console.error("[MiniGraphNodePress] getCategoryBoard failed:", error);
+        }
+      })();
+      return;
+    }
+
+    console.warn("[MiniGraphNodePress] unsupported graph node type:", nodeType);
+  }, [navigation, setIsMiniGraphVisible]);
+
   const handleDeletePreviewImage = useCallback(() => {
     if (!previewImage || typeof previewImage === "string") return;
 
@@ -401,6 +531,7 @@ export default function BioDetailScreen({ route, navigation }) {
         isMiniGraphVisible={isMiniGraphVisible}
         setIsMiniGraphVisible={setIsMiniGraphVisible}
         miniGraphData={miniGraphData}
+        onMiniGraphNodePress={handleMiniGraphNodePress}
         selectedIterationLog={selectedIterationLog}
         setSelectedIterationLog={setSelectedIterationLog}
         handleDeleteLog={handleDeleteLog}

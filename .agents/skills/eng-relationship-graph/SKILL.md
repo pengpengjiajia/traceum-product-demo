@@ -111,6 +111,7 @@ shared/database/
 
 每个节点附带 `connectionCount` 字段供可视化节点缩放。
 每条边在 JS 图谱数据中附带 `link_origin`（DB links 来源才有）、`relation_kind`、`weight`、`created_at` 元数据；当前 UI 不按这些字段改变颜色或线型，先用于语义保真和后续布局/过滤扩展。
+图谱数据 helper 必须保留在 `src/shared/database/graphData.helpers.ts`，并导出 `GraphNode` / `GraphLink` 类型；新增关系来源或节点字段时，先扩展该 TS 边界，再接入 `graphData.js` 查询聚合。
 
 #### `getGraphTimeRange` — 时间范围查询
 
@@ -132,6 +133,7 @@ shared/database/
 - 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
 - 节点颜色：统一 #3C3C43 图标灰（无彩色区分，通过图标形状识别类型）
 - 节点点击通过 `postMessage` 回传给 RN
+- 所有 `GraphView` 实例必须传入 `onNodePress`，节点点击必须可跳转；禁止出现只展示、不可点击跳转的关系图谱
 - 数据注入：`useEffect([graphDataJson])` → `injectJavaScript` → `initGraph()`
 
 > ⚠️ `initGraph()` 会完整重建力模拟，频繁调用（如时间轴快速拖拽）可能导致节点位置跳动。
@@ -161,6 +163,8 @@ shared/database/
 | `stage` | 查找父级目标 → `PlanDetail` |
 | `category` | 获取分类专属白板 → `Whiteboard` 页面 |
 
+BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → `BioDetail`，item → `AddItem`，habit/goal/project/stage → `Schedule` 并打开对应规划详情，category → `Whiteboard`。所有跳转前必须先从 DB 水合完整实体数据。
+
 ## 铁律
 
 | 等级 | 铁律 | 约束 | 来源 |
@@ -176,7 +180,8 @@ shared/database/
 | 🟡 P1 | **去重** | `getGraphData`/`getNodeWithConnections` 用 `key|reverseKey` Set 去重 | ← 重复边 |
 | 🟡 P1 | **safeSelect 防护** | `getGraphData`/`getGraphTimeRange` 对每个表独立 try-catch，缺 `created_at` 列不崩溃 | ← 旧数据库兼容 |
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
-| 🔴 P0 | **图谱节点导航必先水合** | `handleGraphNodePress` 跳转 AddItem/BioDetail 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `SELECT * FROM thoughts`）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
+| 🔴 P0 | **所有图谱节点必须可点击跳转** | 每个 `GraphView` 实例必须提供 `onNodePress`。覆盖类型：thought/diary、item、habit/goal/project、stage、category。禁止只展示不可跳转的关系图谱 | ← BioDetail 迷你图谱漏传 onNodePress |
+| 🔴 P0 | **图谱节点导航必先水合** | 跳转 AddItem/BioDetail/规划详情/Whiteboard 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `getThought(id)` / `getPlanById(id)` / `getStageById(id)` / board registry）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
 | 🔴 P0 | **@mention 创建 item → 仓库未分类根记录** | `getOrCreateNode(title,'item')` 必须直接写入仓库系统「未分类」真实记录 `category_id = 'cat_warehouse_uncategorized'`，并记录 `uncategorized_since = Date.now()`；禁止再下钻到子分类，也禁止写 `NULL` | ← 2026-04-17 |
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
 | 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
@@ -212,6 +217,7 @@ shared/database/
 - [ ] 🔴 内容保存后调用了 `syncMentionLinks`？
 - [ ] 🔴 所有节点 ID 使用 `String(id)` 统一为字符串？
 - [ ] 🔴 图谱节点跳转前水合了完整实体数据？
+- [ ] 🔴 所有 `GraphView` 实例都传了 `onNodePress`？
 - [ ] 🟡 `getGraphData` 边去重用了 `key|reverseKey` Set？
 - [ ] 🟡 `safeSelect` 对每表独立 try-catch？
 - [ ] 🔴 加载实体小记用 `getItemManualNotes` 而非 `getBacklinks`？

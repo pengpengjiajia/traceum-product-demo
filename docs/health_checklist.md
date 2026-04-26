@@ -6,7 +6,7 @@
 
 ---
 
-## 0. 当前快照（2026-04-26 11:09 CST）
+## 0. 当前快照（2026-04-26 11:27 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -16,6 +16,7 @@
 - [x] `npm run audit:android-surface`
 - [x] `npm run audit:navigation-shell`
 - [x] `npm run audit:relationship-graph-layout`
+- [x] `npm run audit:relationship-graph-navigation`
 - [x] `npm run audit:tidal-pointer-layout`
 - [x] `npm run audit:structure`
 - [x] 全量 `eslint`：`0 warning / 0 error`
@@ -33,18 +34,20 @@
 - [x] 数据库新增 `audit:db-integrity`，覆盖规划树递归软删、恢复、硬删与依赖清理
 - [x] Review findings 新增 `audit:review-findings`，覆盖本地日期、release lint、设备清单合同和结构热点预算
 - [x] 规划树删除已递归处理 `goal -> project -> habit` 及更深历史层级，避免孤儿行动、死链和阶段分组残留
+- [x] 关系图谱节点导航已纳入门禁，所有 `GraphView` 实例必须提供 `onNodePress`
+- [x] 图谱关系聚合 helper 已 TS 化为 `src/shared/database/graphData.helpers.ts`，显式约束 `GraphNode` / `GraphLink` / DB link / 层级关系 hydration 边界
 
 当前判断：
 
 - 当前仓库已达到 **健康完成态**。
 - 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-26 11:09 CST 全绿
+  - `npm run health:all` 于 2026-04-26 11:27 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
   - `npm run health:ios-release` 于 2026-04-25 23:52 CST 全绿
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
-  - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
+  - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:relationship-graph-navigation` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-survival` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-integrity` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:review-findings` 已纳入 `health:all` / `health:android` / `health:ios-release`

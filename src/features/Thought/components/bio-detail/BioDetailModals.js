@@ -28,6 +28,7 @@ export default function BioDetailModals({
   isMiniGraphVisible,
   setIsMiniGraphVisible,
   miniGraphData,
+  onMiniGraphNodePress,
   selectedIterationLog,
   setSelectedIterationLog,
   handleDeleteLog,
@@ -130,7 +131,11 @@ export default function BioDetailModals({
           </View>
           <View style={styles.flex1}>
             {miniGraphData.nodes.length > 0 ? (
-              <GraphView nodes={miniGraphData.nodes} links={miniGraphData.links} />
+              <GraphView
+                nodes={miniGraphData.nodes}
+                links={miniGraphData.links}
+                onNodePress={onMiniGraphNodePress}
+              />
             ) : (
               <View style={styles.emptyGraphContainer}>
                 <Ionicons name="git-network-outline" size={48} color="#CCC" />

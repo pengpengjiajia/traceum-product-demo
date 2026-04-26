@@ -1,21 +1,131 @@
-export const createSafeSelect = (db) => async (sqlWithCreatedAt, sqlWithoutCreatedAt) => {
-  try {
-    return await db.getAllAsync(sqlWithCreatedAt);
-  } catch (_) {
-    return (await db.getAllAsync(sqlWithoutCreatedAt)).map((row) => ({
-      ...row,
-      created_at: null,
-    }));
-  }
+type GraphIdValue = string | number | null | undefined;
+type CreatedAtValue = string | number | null;
+type SqlRow = Record<string, unknown>;
+
+type SQLiteGraphDatabase = {
+  getAllAsync<T extends SqlRow = SqlRow>(
+    sql: string,
+    params?: readonly unknown[],
+  ): Promise<T[]>;
 };
 
-const parseEndedAtFromBasicProperties = (basicProperties) => {
+type SafeSelectRow = SqlRow & {
+  created_at?: CreatedAtValue;
+};
+
+type BasicProperty = {
+  label?: string | null;
+  value?: string | number | null;
+};
+
+type ItemRow = SafeSelectRow & {
+  id: GraphIdValue;
+  title?: string | null;
+  status?: string | null;
+  basic_properties?: string | null;
+  category_id?: GraphIdValue;
+  parent_id?: GraphIdValue;
+  uncategorized_since?: number | null;
+};
+
+type ThoughtRow = SafeSelectRow & {
+  id: GraphIdValue;
+  title?: string | null;
+};
+
+type PlanRow = SafeSelectRow & {
+  id: GraphIdValue;
+  title?: string | null;
+  type?: string | null;
+  parent_id?: GraphIdValue;
+  stage_id?: GraphIdValue;
+};
+
+type StageRow = SafeSelectRow & {
+  id: GraphIdValue;
+  title?: string | null;
+  plan_id?: GraphIdValue;
+};
+
+type CategoryRow = SafeSelectRow & {
+  id: GraphIdValue;
+  title?: string | null;
+  parent_id?: GraphIdValue;
+};
+
+type DbLinkRow = SafeSelectRow & {
+  source_id?: GraphIdValue;
+  target_id?: GraphIdValue;
+  link_origin?: string | null;
+};
+
+type HabitItemRow = {
+  habit_id?: GraphIdValue;
+  item_id?: GraphIdValue;
+};
+
+type ItemCategoryRow = {
+  id?: GraphIdValue;
+  category_id?: GraphIdValue;
+  parent_id?: GraphIdValue;
+};
+
+export type GraphNode = SqlRow & {
+  id: string;
+  title?: string | null;
+  type?: string | null;
+  parent_id?: string | null;
+  stage_id?: string | null;
+  created_at?: CreatedAtValue;
+  ended_at?: CreatedAtValue;
+  connectionCount?: number;
+  is_uncategorized_emergent?: boolean;
+  uncategorized_progress?: number;
+  isCenter?: boolean;
+};
+
+export type GraphLink = {
+  source: string;
+  target: string;
+  link_origin?: string | null;
+  relation_kind?: string;
+  weight?: number;
+  created_at?: CreatedAtValue;
+};
+
+type LinkMetadata = {
+  linkOrigin?: string | null;
+  relationKind?: string;
+  weight?: number;
+  createdAt?: CreatedAtValue;
+};
+
+export const createSafeSelect =
+  (db: SQLiteGraphDatabase) =>
+  async <T extends SafeSelectRow>(
+    sqlWithCreatedAt: string,
+    sqlWithoutCreatedAt: string,
+  ): Promise<T[]> => {
+    try {
+      return await db.getAllAsync<T>(sqlWithCreatedAt);
+    } catch (_) {
+      return (await db.getAllAsync<T>(sqlWithoutCreatedAt)).map((row) => ({
+        ...row,
+        created_at: null,
+      }));
+    }
+  };
+
+const parseEndedAtFromBasicProperties = (basicProperties?: string | null) => {
   if (!basicProperties) {
     return null;
   }
 
   try {
-    const props = JSON.parse(basicProperties);
+    const props = JSON.parse(basicProperties) as BasicProperty[];
+    if (!Array.isArray(props)) {
+      return null;
+    }
     const farewellProp = props.find(
       (property) => property.label === "告别日期" || property.label === "开始落灰",
     );
@@ -35,7 +145,12 @@ export const mapItemNodes = ({
   sedimentDays,
   now,
   isWarehouseUncategorizedCategory,
-}) =>
+}: {
+  items: ItemRow[];
+  sedimentDays: number;
+  now: number;
+  isWarehouseUncategorizedCategory: (categoryId?: GraphIdValue) => boolean;
+}): GraphNode[] =>
   items.map((item) => {
     const endedAt =
       item.status === "告别" || item.status === "落灰期"
@@ -43,9 +158,11 @@ export const mapItemNodes = ({
         : null;
     const isUncategorizedEmergent =
       !item.parent_id && isWarehouseUncategorizedCategory(item.category_id);
-    const ageMs = isUncategorizedEmergent
-      ? Math.max(0, now - (item.uncategorized_since || item.created_at || now))
-      : 0;
+    const ageSource = Number(item.uncategorized_since ?? item.created_at ?? now);
+    const ageMs =
+      isUncategorizedEmergent && Number.isFinite(ageSource)
+        ? Math.max(0, now - ageSource)
+        : 0;
     const uncategorizedProgress =
       isUncategorizedEmergent && sedimentDays > 0
         ? Math.min(ageMs / (sedimentDays * 86400000), 1)
@@ -55,13 +172,14 @@ export const mapItemNodes = ({
       ...item,
       id: String(item.id),
       type: "item",
+      parent_id: item.parent_id ? String(item.parent_id) : null,
       ended_at: endedAt,
       is_uncategorized_emergent: isUncategorizedEmergent,
       uncategorized_progress: uncategorizedProgress,
     };
   });
 
-export const mapThoughtNodes = (thoughts) =>
+export const mapThoughtNodes = (thoughts: ThoughtRow[]): GraphNode[] =>
   thoughts.map((thought) => ({
     id: String(thought.id),
     title: thought.title,
@@ -69,7 +187,7 @@ export const mapThoughtNodes = (thoughts) =>
     created_at: thought.created_at || null,
   }));
 
-export const mapPlanNodes = (plans) =>
+export const mapPlanNodes = (plans: PlanRow[]): GraphNode[] =>
   plans.map((plan) => ({
     id: String(plan.id),
     title: plan.title,
@@ -79,7 +197,7 @@ export const mapPlanNodes = (plans) =>
     created_at: plan.created_at || null,
   }));
 
-export const mapStageNodes = (stages) =>
+export const mapStageNodes = (stages: StageRow[]): GraphNode[] =>
   stages.map((stage) => ({
     id: String(stage.id),
     title: stage.title || "未命名阶段",
@@ -88,7 +206,7 @@ export const mapStageNodes = (stages) =>
     created_at: stage.created_at || null,
   }));
 
-export const mapCategoryNodes = (categories) =>
+export const mapCategoryNodes = (categories: CategoryRow[]): GraphNode[] =>
   categories.map((category) => ({
     id: String(category.id),
     title: category.title,
@@ -97,10 +215,10 @@ export const mapCategoryNodes = (categories) =>
     created_at: category.created_at || null,
   }));
 
-const isNonEmptyForeignId = (value) =>
+const isNonEmptyForeignId = (value: GraphIdValue) =>
   value && value !== "null" && value !== "undefined";
 
-const LINK_ORIGIN_WEIGHTS = {
+const LINK_ORIGIN_WEIGHTS: Record<string, number> = {
   plant: 1.6,
   system: 1.6,
   upgrade: 1.5,
@@ -113,13 +231,21 @@ const LINK_ORIGIN_WEIGHTS = {
 
 const SQLITE_IN_CLAUSE_BATCH_SIZE = 500;
 
-const selectRowsByIds = async ({ db, ids, createSql }) => {
-  const rows = [];
+const selectRowsByIds = async <T extends SqlRow>({
+  db,
+  ids,
+  createSql,
+}: {
+  db: SQLiteGraphDatabase;
+  ids: readonly GraphIdValue[];
+  createSql: (placeholders: string) => string;
+}): Promise<T[]> => {
+  const rows: T[] = [];
 
   for (let i = 0; i < ids.length; i += SQLITE_IN_CLAUSE_BATCH_SIZE) {
     const batchIds = ids.slice(i, i + SQLITE_IN_CLAUSE_BATCH_SIZE);
     const placeholders = batchIds.map(() => "?").join(",");
-    const batchRows = await db.getAllAsync(createSql(placeholders), batchIds);
+    const batchRows = await db.getAllAsync<T>(createSql(placeholders), batchIds);
     rows.push(...batchRows);
   }
 
@@ -135,12 +261,25 @@ export const buildResolvedLinks = ({
   categoryNodes,
   habitItems,
   itemsWithCategory,
-}) => {
+}: {
+  allNodes: GraphNode[];
+  dbLinks: DbLinkRow[];
+  itemNodes: GraphNode[];
+  planNodes: GraphNode[];
+  stageNodes: GraphNode[];
+  categoryNodes: GraphNode[];
+  habitItems: HabitItemRow[];
+  itemsWithCategory: ItemCategoryRow[];
+}): { resolvedLinks: GraphLink[]; connectionCountMap: Record<string, number> } => {
   const nodeIdSet = new Set(allNodes.map((node) => String(node.id)));
-  const resolvedLinks = [];
+  const resolvedLinks: GraphLink[] = [];
   const linkSet = new Set();
 
-  const addLink = (sourceId, targetId, metadata = {}) => {
+  const addLink = (
+    sourceId: GraphIdValue,
+    targetId: GraphIdValue,
+    metadata: LinkMetadata = {},
+  ) => {
     if (!sourceId || !targetId) {
       return;
     }
@@ -165,7 +304,7 @@ export const buildResolvedLinks = ({
     }
   };
 
-  const iterationEndTimes = new Map();
+  const iterationEndTimes = new Map<string, CreatedAtValue>();
   dbLinks.forEach((link) => {
     const linkOrigin = link.link_origin || "unknown";
     addLink(link.source_id, link.target_id, {
@@ -246,7 +385,7 @@ export const buildResolvedLinks = ({
     }
   });
 
-  const connectionCountMap = {};
+  const connectionCountMap: Record<string, number> = {};
   resolvedLinks.forEach((link) => {
     connectionCountMap[link.source] = (connectionCountMap[link.source] || 0) + 1;
     connectionCountMap[link.target] = (connectionCountMap[link.target] || 0) + 1;
@@ -262,10 +401,17 @@ export const buildAdjacencyMap = ({
   habitItems,
   categories,
   itemsWithCategory,
-}) => {
-  const adjacencyMap = new Map();
+}: {
+  dbLinks: DbLinkRow[];
+  plans: PlanRow[];
+  stages: StageRow[];
+  habitItems: HabitItemRow[];
+  categories: CategoryRow[];
+  itemsWithCategory: ItemCategoryRow[];
+}): Map<string, Set<string>> => {
+  const adjacencyMap = new Map<string, Set<string>>();
 
-  const addEdge = (sourceId, targetId) => {
+  const addEdge = (sourceId: GraphIdValue, targetId: GraphIdValue) => {
     if (!sourceId || !targetId) {
       return;
     }
@@ -319,14 +465,20 @@ export const buildAdjacencyMap = ({
   return adjacencyMap;
 };
 
-export const traverseConnectedNodes = (adjacencyMap, centerId) => {
-  const visitedNodeIds = new Set();
+export const traverseConnectedNodes = (
+  adjacencyMap: Map<string, Set<string>>,
+  centerId: GraphIdValue,
+): { visitedNodeIds: Set<string>; links: Array<{ source: string; target: string }> } => {
+  const visitedNodeIds = new Set<string>();
   const nodesToVisit = [String(centerId)];
-  const links = [];
-  const linkSet = new Set();
+  const links: Array<{ source: string; target: string }> = [];
+  const linkSet = new Set<string>();
 
   while (nodesToVisit.length > 0) {
     const currentId = nodesToVisit.shift();
+    if (!currentId) {
+      continue;
+    }
     if (visitedNodeIds.has(currentId)) {
       continue;
     }
@@ -353,37 +505,45 @@ export const traverseConnectedNodes = (adjacencyMap, centerId) => {
   return { visitedNodeIds, links };
 };
 
-export const hydrateConnectedNodes = async ({ db, nodeIds, centerId }) => {
+export const hydrateConnectedNodes = async ({
+  db,
+  nodeIds,
+  centerId,
+}: {
+  db: SQLiteGraphDatabase;
+  nodeIds: string[];
+  centerId: GraphIdValue;
+}): Promise<GraphNode[]> => {
   if (nodeIds.length === 0) {
     return [];
   }
 
   const [thoughtRows, itemRows, planRows, stageRows, categoryRows] = await Promise.all([
-    selectRowsByIds({
+    selectRowsByIds<ThoughtRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
         `SELECT id, title FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`,
     }),
-    selectRowsByIds({
+    selectRowsByIds<ItemRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
         `SELECT id, title FROM items WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
     }),
-    selectRowsByIds({
+    selectRowsByIds<PlanRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
         `SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
     }),
-    selectRowsByIds({
+    selectRowsByIds<StageRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
         `SELECT id, title FROM stages WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
     }),
-    selectRowsByIds({
+    selectRowsByIds<CategoryRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
@@ -391,9 +551,9 @@ export const hydrateConnectedNodes = async ({ db, nodeIds, centerId }) => {
     }),
   ]);
 
-  const nodes = [];
-  const foundIds = new Set();
-  const appendNode = (node) => {
+  const nodes: GraphNode[] = [];
+  const foundIds = new Set<string>();
+  const appendNode = (node: GraphNode) => {
     const normalizedId = String(node.id);
     if (foundIds.has(normalizedId)) {
       return;
@@ -407,17 +567,19 @@ export const hydrateConnectedNodes = async ({ db, nodeIds, centerId }) => {
   };
 
   thoughtRows.forEach((row) =>
-    appendNode({ id: row.id, title: row.title || "无题", type: "thought" }),
+    appendNode({ id: String(row.id), title: row.title || "无题", type: "thought" }),
   );
-  itemRows.forEach((row) => appendNode({ id: row.id, title: row.title, type: "item" }));
+  itemRows.forEach((row) =>
+    appendNode({ id: String(row.id), title: row.title, type: "item" }),
+  );
   planRows.forEach((row) =>
-    appendNode({ id: row.id, title: row.title, type: row.type }),
+    appendNode({ id: String(row.id), title: row.title, type: row.type }),
   );
   stageRows.forEach((row) =>
-    appendNode({ id: row.id, title: row.title || "未命名阶段", type: "stage" }),
+    appendNode({ id: String(row.id), title: row.title || "未命名阶段", type: "stage" }),
   );
   categoryRows.forEach((row) =>
-    appendNode({ id: row.id, title: row.title, type: "category" }),
+    appendNode({ id: String(row.id), title: row.title, type: "category" }),
   );
 
   return nodes;
