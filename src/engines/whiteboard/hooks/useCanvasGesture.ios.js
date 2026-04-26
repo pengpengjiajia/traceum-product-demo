@@ -7,18 +7,27 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Dimensions } from "react-native";
+import {
+  WHITEBOARD_CANVAS_CENTER,
+  WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS,
+  WHITEBOARD_MAX_SCALE,
+  WHITEBOARD_MIN_SCALE,
+  getWhiteboardScrollViewportBounds,
+  getWhiteboardViewportTileKey,
+} from "../whiteboardCanvasConfig";
 
-const CANVAS_CENTER = 1500;
 const SCROLL_RETRIES = [50, 150, 300, 500, 800];
 const HEALTH_CHECK_MS = 1200;
 const BLANK_LONG_PRESS_MS = 360;
 const BLANK_MOVE_CANCEL = 8;
 
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
 export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
   const { width: windowWidth, height: windowHeight } = Dimensions.get("window");
   const initialTarget = {
-    x: Math.max(0, CANVAS_CENTER - windowWidth / 2),
-    y: Math.max(0, CANVAS_CENTER - windowHeight / 2),
+    x: Math.max(0, WHITEBOARD_CANVAS_CENTER - windowWidth / 2),
+    y: Math.max(0, WHITEBOARD_CANVAS_CENTER - windowHeight / 2),
   };
 
   const scrollRef = useRef(null);
@@ -39,33 +48,71 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
 
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [zoomPercent, setZoomPercent] = useState(100);
+  const [viewportBounds, setViewportBounds] = useState(() =>
+    getWhiteboardScrollViewportBounds({
+      offsetX: initialTarget.x,
+      offsetY: initialTarget.y,
+      scale: 1,
+      viewportWidth: windowWidth,
+      viewportHeight: windowHeight,
+    }),
+  );
+  const viewportTileKeyRef = useRef(
+    getWhiteboardViewportTileKey(viewportBounds || WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS),
+  );
 
   const syncZoomPercent = useCallback((nextScale) => {
     const percent = Math.round((nextScale || 1) * 100);
     setZoomPercent((prev) => (Math.abs(prev - percent) >= 2 ? percent : prev));
   }, []);
 
+  const syncViewportBounds = useCallback((offset, scale, viewport) => {
+    const nextBounds = getWhiteboardScrollViewportBounds({
+      offsetX: offset?.x || 0,
+      offsetY: offset?.y || 0,
+      scale,
+      viewportWidth: viewport?.width || windowWidth,
+      viewportHeight: viewport?.height || windowHeight,
+    });
+    const nextKey = getWhiteboardViewportTileKey(nextBounds);
+    if (nextKey !== viewportTileKeyRef.current) {
+      viewportTileKeyRef.current = nextKey;
+      setViewportBounds(nextBounds);
+    }
+  }, [windowHeight, windowWidth]);
+
   const handleScroll = useCallback((event) => {
     const { contentOffset, layoutMeasurement, zoomScale } = event.nativeEvent;
-    zoomScaleRef.current = zoomScale || 1;
+    zoomScaleRef.current = clamp(
+      zoomScale || zoomScaleRef.current || 1,
+      WHITEBOARD_MIN_SCALE,
+      WHITEBOARD_MAX_SCALE,
+    );
     offsetRef.current = contentOffset || { x: 0, y: 0 };
     viewportRef.current = {
       width: layoutMeasurement?.width || windowWidth,
       height: layoutMeasurement?.height || windowHeight,
     };
     syncZoomPercent(zoomScaleRef.current);
-  }, [syncZoomPercent, windowHeight, windowWidth]);
+    syncViewportBounds(offsetRef.current, zoomScaleRef.current, viewportRef.current);
+  }, [syncViewportBounds, syncZoomPercent, windowHeight, windowWidth]);
 
   const doScroll = useCallback((x, y) => {
     scrollRef.current?.scrollTo({ x, y, animated: false });
   }, []);
 
   const jumpTo = useCallback((canvasX, canvasY) => {
-    const scale = zoomScaleRef.current || 1;
+    const scale = clamp(
+      zoomScaleRef.current || 1,
+      WHITEBOARD_MIN_SCALE,
+      WHITEBOARD_MAX_SCALE,
+    );
     const viewport = viewportRef.current;
     const x = Math.max(0, canvasX * scale - viewport.width / 2);
     const y = Math.max(0, canvasY * scale - viewport.height / 2);
     targetRef.current = { x, y };
+    offsetRef.current = { x, y };
+    syncViewportBounds(offsetRef.current, scale, viewport);
 
     doScroll(x, y);
 
@@ -80,7 +127,7 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         doScroll(x, y);
       }
     }, HEALTH_CHECK_MS);
-  }, [doScroll]);
+  }, [doScroll, syncViewportBounds]);
 
   const handleCanvasLayout = useCallback(() => {
     if (layoutCountRef.current >= 5) {
@@ -178,6 +225,7 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
     getViewportCenter,
     scale,
     zoomPercent,
+    viewportBounds,
     viewportPanHandlers: {},
     backgroundPanHandlers,
     canvasTransformStyle: null,

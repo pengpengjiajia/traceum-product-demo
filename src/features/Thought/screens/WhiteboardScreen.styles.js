@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { WHITEBOARD_CANVAS_SIZE } from "@engines/whiteboard/whiteboardCanvasConfig";
 import { FLOATING_PILL } from "@shared/theme";
 
 export default StyleSheet.create({
@@ -31,14 +32,14 @@ export default StyleSheet.create({
     maxWidth: "52%",
   },
   pillTxt: { fontSize: 15, flexShrink: 1, letterSpacing: 0.3 },
-  canvas: { width: 3000, height: 3000 },
+  canvas: { width: WHITEBOARD_CANVAS_SIZE, height: WHITEBOARD_CANVAS_SIZE },
   canvasViewport: { flex: 1, overflow: "hidden" },
   canvasTransform: {
     position: "absolute",
     left: 0,
     top: 0,
-    width: 3000,
-    height: 3000,
+    width: WHITEBOARD_CANVAS_SIZE,
+    height: WHITEBOARD_CANVAS_SIZE,
   },
   locateBtn: { position: "absolute", bottom: 44, right: 20, zIndex: 50 },
   locateDock: { position: "absolute", bottom: 44, right: 20, zIndex: 50 },

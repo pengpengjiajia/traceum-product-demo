@@ -301,9 +301,9 @@ borderCurve: 'continuous',
 
 | 组件 | 替代 | 文件 |
 |------|------|------|
-| **Bounceable** | 所有 TouchableOpacity | `ui/Bounceable.js` |
-| **GlassCard** | 毛玻璃卡片 | `ui/GlassCard.js` |
-| **GlassAddButton** | 页面级圆形按钮 | `ui/GlassAddButton.js` |
+| **Bounceable** | 所有 TouchableOpacity | `src/shared/components/ui/Bounceable.js` |
+| **GlassCard** | 毛玻璃卡片 | `src/shared/components/ui/GlassCard.js` |
+| **GlassAddButton** | 页面级圆形按钮 | `src/shared/components/ui/GlassAddButton.js` |
 
 > `GlassCard` 是当前运行时中仍保留的玻璃卡片例外，不代表“所有内容卡片都应该做成毛玻璃”。
 > 新的业务卡片、逻辑分组框、列表主体仍应优先使用普通平面卡片。

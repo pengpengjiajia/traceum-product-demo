@@ -8,7 +8,7 @@
  *   - RadialMenu: 径向菜单
  */
 
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -16,33 +16,62 @@ import { Svg, Defs, Pattern, Rect, Circle, Path, Polygon, Text as SvgText } from
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import Bounceable from '@shared/components/ui/Bounceable';
 import { findWhiteboardCardAtPoint } from './whiteboardGeometry';
+import {
+    WHITEBOARD_CANVAS_SIZE,
+    WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS,
+    WHITEBOARD_GRID_TILE_SIZE,
+} from './whiteboardCanvasConfig';
 
-const CANVAS_SIZE = 3000;
-const GRID_TILE_SIZE = 600;
 const DOT_SPACING = 24;   // 点间距
 const DOT_RADIUS = 1.5;   // 点半径
-const GRID_TILE_COUNT = Math.ceil(CANVAS_SIZE / GRID_TILE_SIZE);
-const GRID_TILES = Array.from({ length: GRID_TILE_COUNT * GRID_TILE_COUNT }, (_, index) => {
-    const row = Math.floor(index / GRID_TILE_COUNT);
-    const col = index % GRID_TILE_COUNT;
-    const x = col * GRID_TILE_SIZE;
-    const y = row * GRID_TILE_SIZE;
+const GRID_TILE_COUNT = Math.ceil(WHITEBOARD_CANVAS_SIZE / WHITEBOARD_GRID_TILE_SIZE);
 
-    return {
-        key: `grid-tile-${col}-${row}`,
-        patternId: `dotGrid-${col}-${row}`,
-        x,
-        y,
-        width: Math.min(GRID_TILE_SIZE, CANVAS_SIZE - x),
-        height: Math.min(GRID_TILE_SIZE, CANVAS_SIZE - y),
-    };
-});
+const clampTileIndex = (value) => Math.min(GRID_TILE_COUNT - 1, Math.max(0, value));
+
+const getVisibleGridTiles = (viewportBounds = WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS) => {
+    const startCol = clampTileIndex(
+        Math.floor(viewportBounds.minX / WHITEBOARD_GRID_TILE_SIZE),
+    );
+    const startRow = clampTileIndex(
+        Math.floor(viewportBounds.minY / WHITEBOARD_GRID_TILE_SIZE),
+    );
+    const endCol = clampTileIndex(
+        Math.floor(Math.max(viewportBounds.maxX - 1, 0) / WHITEBOARD_GRID_TILE_SIZE),
+    );
+    const endRow = clampTileIndex(
+        Math.floor(Math.max(viewportBounds.maxY - 1, 0) / WHITEBOARD_GRID_TILE_SIZE),
+    );
+    const tiles = [];
+
+    for (let row = startRow; row <= endRow; row += 1) {
+        for (let col = startCol; col <= endCol; col += 1) {
+            const x = col * WHITEBOARD_GRID_TILE_SIZE;
+            const y = row * WHITEBOARD_GRID_TILE_SIZE;
+
+            tiles.push({
+                key: `grid-tile-${col}-${row}`,
+                patternId: `dotGrid-${col}-${row}`,
+                x,
+                y,
+                width: Math.min(WHITEBOARD_GRID_TILE_SIZE, WHITEBOARD_CANVAS_SIZE - x),
+                height: Math.min(WHITEBOARD_GRID_TILE_SIZE, WHITEBOARD_CANVAS_SIZE - y),
+            });
+        }
+    }
+
+    return tiles;
+};
 
 // ===== 点阵背景 =====
-export const GridLines = React.memo(() => {
+export const GridLines = React.memo(({ viewportBounds }) => {
+    const tiles = useMemo(
+        () => getVisibleGridTiles(viewportBounds),
+        [viewportBounds],
+    );
+
     return (
         <>
-            {GRID_TILES.map((tile) => (
+            {tiles.map((tile) => (
                 <Svg
                     key={tile.key}
                     width={tile.width}

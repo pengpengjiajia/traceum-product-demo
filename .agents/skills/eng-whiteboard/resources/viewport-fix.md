@@ -12,7 +12,8 @@
 第 1 层：handleCanvasLayout       — 记录 viewport 宽高，首帧后统一应用 pending jump
 第 2 层：jumpTo(canvasX, canvasY) — iOS 写 native scroll offset，Android 写 translate + scale ref
 第 3 层：getViewportCenter()      — 从平台视口真相源反推当前中心
-第 4 层：pan / pinch              — 手势实现只留在 useCanvasGesture 平台层，不回流页面编排
+第 4 层：viewportBounds           — 从同一真相源反推当前可渲染世界坐标范围
+第 5 层：pan / pinch              — 手势实现只留在 useCanvasGesture 平台层，不回流页面编排
 ```
 
 ### 关键 ref
@@ -23,9 +24,20 @@
 | `translateXRef / translateYRef` | 当前平移真相源 |
 | `scaleRef` | 当前缩放真相源 |
 | `pendingJumpRef` | layout 完成前暂存的目标中心点 |
+| `viewportBounds` | 当前视口附近的世界坐标范围，供点阵 tile 渲染使用 |
 
 > ⚠️ 抽 hook 或重构组件时，**页面层不要知道 iOS offset / Android transform 的差异**。  
 > 一旦平台差异漏回 `WhiteboardScreen`，就会出现“定位正常但新增跑屏外”“修 Android 抽搐 iOS”的回归。
+
+### 大画布视口渲染
+
+- 逻辑画布尺寸、中心点、缩放上下限、网格 tile 尺寸统一来自 `whiteboardCanvasConfig.js`。
+- iOS 的 `viewportBounds` 由 native `contentOffset + zoomScale + layoutMeasurement` 反推。
+- Android/shared 的 `viewportBounds` 由 `translateX / translateY / scale + viewportRef` 反推。
+- `GridLines` 只能按 `viewportBounds + buffer` 生成可见 tile；禁止恢复全画布 `GRID_TILES`。
+- 最小缩放必须保留，不能支持无限缩小到一次性显示完整 12000 逻辑画布。
+- `WhiteboardCanvas` 只装配平台宿主；背景/连线/卡片分别放在 `WhiteboardCanvasLayers.js` 的 memo 层，避免 viewport 更新带动整棵卡片树。
+- 分组拖拽移动中只更新 `groupDragPreview`，禁止批量 set 三类卡片数组；松手后一次性写 DB 并 reload。
 
 ### Pinch 焦点换算铁律
 

@@ -8,7 +8,7 @@
  *   - 存量兼容：无端口字段的旧连线用动态 O(1) 计算，不写回 DB
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createWhiteboardLink, deleteLink } from '@shared/database';
 import { updateLinkLabel } from "@shared/database";
 import { prompt } from "@shared/services/platformDialogs";
@@ -16,6 +16,8 @@ import {
     getWhiteboardCardHeight,
     getWhiteboardCardWidth,
 } from "../whiteboardGeometry";
+
+const LINK_HEIGHT_REFRESH_THROTTLE_MS = 60;
 
 // ── 纯函数 ──
 
@@ -61,6 +63,35 @@ export default function useWhiteboardLinks({
     links, linksVersion, cardPosMap, cardHeightMap,
     loadLinks, setLinksVersion,
 }) {
+    const heightRefreshTimerRef = useRef(null);
+    const lastHeightRefreshAtRef = useRef(0);
+
+    const scheduleLinksVersionUpdate = useCallback(() => {
+        const now = Date.now();
+        const elapsed = now - lastHeightRefreshAtRef.current;
+
+        if (elapsed >= LINK_HEIGHT_REFRESH_THROTTLE_MS) {
+            lastHeightRefreshAtRef.current = now;
+            setLinksVersion(v => v + 1);
+            return;
+        }
+
+        if (heightRefreshTimerRef.current) {
+            clearTimeout(heightRefreshTimerRef.current);
+        }
+        heightRefreshTimerRef.current = setTimeout(() => {
+            lastHeightRefreshAtRef.current = Date.now();
+            heightRefreshTimerRef.current = null;
+            setLinksVersion(v => v + 1);
+        }, LINK_HEIGHT_REFRESH_THROTTLE_MS - elapsed);
+    }, [setLinksVersion]);
+
+    useEffect(() => () => {
+        if (heightRefreshTimerRef.current) {
+            clearTimeout(heightRefreshTimerRef.current);
+        }
+    }, []);
+
     const computedLinks = useMemo(() => {
         return links.map(link => {
             // 有固定端口 → 用固定值；无 → O(1) 方向判定（存量兼容）
@@ -80,8 +111,8 @@ export default function useWhiteboardLinks({
 
     const handleCardHeight = useCallback((cardId, h) => {
         cardHeightMap.current[cardId] = h;
-        setLinksVersion(v => v + 1);
-    }, [cardHeightMap, setLinksVersion]);
+        scheduleLinksVersionUpdate();
+    }, [cardHeightMap, scheduleLinksVersionUpdate]);
 
     const handleLinkReconnect = useCallback(async (oldLink, end, newTargetId) => {
         await deleteLink(String(oldLink.source_id), String(oldLink.target_id), getLinkType(oldLink.target_id));

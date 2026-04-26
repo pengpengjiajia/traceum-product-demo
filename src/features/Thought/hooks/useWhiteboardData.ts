@@ -24,6 +24,7 @@ import {
   getPlanningActionMap,
   getPlanningBoardLinks,
 } from "@shared/database";
+import { WHITEBOARD_CANVAS_CENTER } from "@engines/whiteboard/whiteboardCanvasConfig";
 import type { PlanningBoardCard } from "@shared/database/planningProjection.types";
 
 import type {
@@ -47,7 +48,10 @@ interface UseWhiteboardDataParams {
   categoryId?: string | null;
 }
 
-const DEFAULT_CARD_POSITION = { x: 1000, y: 1000 } as const;
+const DEFAULT_CARD_POSITION = {
+  x: WHITEBOARD_CANVAS_CENTER,
+  y: WHITEBOARD_CANVAS_CENTER,
+} as const;
 
 const syncCardPositions = (
   cardPosMap: Record<string, WhiteboardViewportPosition>,

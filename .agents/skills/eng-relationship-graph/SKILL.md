@@ -110,6 +110,7 @@ shared/database/
 | E: items.category_id | 实体→分类归属 |
 
 每个节点附带 `connectionCount` 字段供可视化节点缩放。
+每条边在 JS 图谱数据中附带 `link_origin`（DB links 来源才有）、`relation_kind`、`weight`、`created_at` 元数据；当前 UI 不按这些字段改变颜色或线型，先用于语义保真和后续布局/过滤扩展。
 
 #### `getGraphTimeRange` — 时间范围查询
 
@@ -127,7 +128,8 @@ shared/database/
 
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
-- 环形布局：goal/category 居中 → stage/project 第二环 → item/thought 外环
+- 三环布局：半径仍由节点类型决定，连通分量只占用圆周扇区，让相连节点在同一方向聚拢但不破坏内中外三层语义
+- 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
 - 节点颜色：统一 #3C3C43 图标灰（无彩色区分，通过图标形状识别类型）
 - 节点点击通过 `postMessage` 回传给 RN
 - 数据注入：`useEffect([graphDataJson])` → `injectJavaScript` → `initGraph()`

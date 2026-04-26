@@ -23,6 +23,7 @@ const BoardGroupFrame = ({
   onRename,
   onDragEnd,
   onDragMove,
+  onDragCancel,
   onResize,
   setScrollEnabled,
   zoomScaleRef,
@@ -41,8 +42,22 @@ const BoardGroupFrame = ({
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   // Ref-Sync
-  const cbRef = useRef({ onDragEnd, onDelete, onDragMove, onResize, onRename });
-  cbRef.current = { onDragEnd, onDelete, onDragMove, onResize, onRename };
+  const cbRef = useRef({
+    onDragEnd,
+    onDelete,
+    onDragMove,
+    onDragCancel,
+    onResize,
+    onRename,
+  });
+  cbRef.current = {
+    onDragEnd,
+    onDelete,
+    onDragMove,
+    onDragCancel,
+    onResize,
+    onRename,
+  };
   const groupRef = useRef(group);
   groupRef.current = group;
   const zoomRef = useRef(zoomScaleRef);
@@ -142,6 +157,7 @@ const BoardGroupFrame = ({
       onPanResponderTerminate: () => {
         clearTimeout(longPressTimer.current);
         if (isDragging.current) deactivateDrag();
+        cbRef.current.onDragCancel?.(groupRef.current.id);
       },
     }),
   ).current;
@@ -311,4 +327,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default BoardGroupFrame;
+export default React.memo(BoardGroupFrame);

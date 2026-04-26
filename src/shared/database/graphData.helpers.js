@@ -100,6 +100,32 @@ export const mapCategoryNodes = (categories) =>
 const isNonEmptyForeignId = (value) =>
   value && value !== "null" && value !== "undefined";
 
+const LINK_ORIGIN_WEIGHTS = {
+  plant: 1.6,
+  system: 1.6,
+  upgrade: 1.5,
+  mention: 1.3,
+  manual: 1.25,
+  auto_goal_project: 1.15,
+  whiteboard: 1,
+  unknown: 1,
+};
+
+const SQLITE_IN_CLAUSE_BATCH_SIZE = 500;
+
+const selectRowsByIds = async ({ db, ids, createSql }) => {
+  const rows = [];
+
+  for (let i = 0; i < ids.length; i += SQLITE_IN_CLAUSE_BATCH_SIZE) {
+    const batchIds = ids.slice(i, i + SQLITE_IN_CLAUSE_BATCH_SIZE);
+    const placeholders = batchIds.map(() => "?").join(",");
+    const batchRows = await db.getAllAsync(createSql(placeholders), batchIds);
+    rows.push(...batchRows);
+  }
+
+  return rows;
+};
+
 export const buildResolvedLinks = ({
   allNodes,
   dbLinks,
@@ -114,7 +140,7 @@ export const buildResolvedLinks = ({
   const resolvedLinks = [];
   const linkSet = new Set();
 
-  const addLink = (sourceId, targetId) => {
+  const addLink = (sourceId, targetId, metadata = {}) => {
     if (!sourceId || !targetId) {
       return;
     }
@@ -125,17 +151,29 @@ export const buildResolvedLinks = ({
       return;
     }
 
-    const key = `${source}|${target}`;
-    const reverseKey = `${target}|${source}`;
-    if (!linkSet.has(key) && !linkSet.has(reverseKey)) {
+    const key = source < target ? `${source}|${target}` : `${target}|${source}`;
+    if (!linkSet.has(key)) {
       linkSet.add(key);
-      resolvedLinks.push({ source, target });
+      resolvedLinks.push({
+        source,
+        target,
+        link_origin: metadata.linkOrigin || null,
+        relation_kind: metadata.relationKind || "related",
+        weight: metadata.weight || 1,
+        created_at: metadata.createdAt || null,
+      });
     }
   };
 
   const iterationEndTimes = new Map();
   dbLinks.forEach((link) => {
-    addLink(link.source_id, link.target_id);
+    const linkOrigin = link.link_origin || "unknown";
+    addLink(link.source_id, link.target_id, {
+      linkOrigin,
+      relationKind: linkOrigin,
+      weight: LINK_ORIGIN_WEIGHTS[linkOrigin] || LINK_ORIGIN_WEIGHTS.unknown,
+      createdAt: link.created_at || null,
+    });
     if (link.link_origin === "system" && link.created_at) {
       iterationEndTimes.set(String(link.source_id), link.created_at);
     }
@@ -152,36 +190,59 @@ export const buildResolvedLinks = ({
       if (plan.type === "project" && isNonEmptyForeignId(plan.stage_id)) {
         return;
       }
-      addLink(plan.parent_id, plan.id);
+      addLink(plan.parent_id, plan.id, {
+        relationKind: "plan_parent",
+        weight: 1.2,
+      });
     }
   });
 
   stageNodes.forEach((stage) => {
     if (isNonEmptyForeignId(stage.parent_id)) {
-      addLink(stage.parent_id, stage.id);
+      addLink(stage.parent_id, stage.id, {
+        relationKind: "stage_parent",
+        weight: 1.2,
+      });
     }
   });
 
   planNodes.forEach((plan) => {
     if (plan.type === "project" && isNonEmptyForeignId(plan.stage_id)) {
-      addLink(plan.stage_id, plan.id);
+      addLink(plan.stage_id, plan.id, {
+        relationKind: "stage_project",
+        weight: 1.2,
+      });
     }
   });
 
-  habitItems.forEach((habitItem) => addLink(habitItem.habit_id, habitItem.item_id));
+  habitItems.forEach((habitItem) =>
+    addLink(habitItem.habit_id, habitItem.item_id, {
+      relationKind: "habit_item",
+      weight: 1.15,
+    }),
+  );
 
   categoryNodes.forEach((category) => {
     if (isNonEmptyForeignId(category.parent_id)) {
-      addLink(category.parent_id, category.id);
+      addLink(category.parent_id, category.id, {
+        relationKind: "category_parent",
+        weight: 1.1,
+      });
     }
   });
 
   itemsWithCategory.forEach((item) => {
     if (item.category_id) {
-      addLink(item.category_id, item.id);
+      addLink(item.category_id, item.id, {
+        relationKind: "item_category",
+        weight: 1,
+      });
     }
     if (item.parent_id) {
-      addLink(item.parent_id, item.id);
+      addLink(item.parent_id, item.id, {
+        relationKind: "item_parent",
+        weight: 1.1,
+      });
     }
   });
 
@@ -297,28 +358,37 @@ export const hydrateConnectedNodes = async ({ db, nodeIds, centerId }) => {
     return [];
   }
 
-  const placeholders = nodeIds.map(() => "?").join(",");
   const [thoughtRows, itemRows, planRows, stageRows, categoryRows] = await Promise.all([
-    db.getAllAsync(
-      `SELECT id, title FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`,
-      nodeIds,
-    ),
-    db.getAllAsync(
-      `SELECT id, title FROM items WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-      nodeIds,
-    ),
-    db.getAllAsync(
-      `SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-      nodeIds,
-    ),
-    db.getAllAsync(
-      `SELECT id, title FROM stages WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-      nodeIds,
-    ),
-    db.getAllAsync(
-      `SELECT id, title FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-      nodeIds,
-    ),
+    selectRowsByIds({
+      db,
+      ids: nodeIds,
+      createSql: (placeholders) =>
+        `SELECT id, title FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`,
+    }),
+    selectRowsByIds({
+      db,
+      ids: nodeIds,
+      createSql: (placeholders) =>
+        `SELECT id, title FROM items WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+    }),
+    selectRowsByIds({
+      db,
+      ids: nodeIds,
+      createSql: (placeholders) =>
+        `SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+    }),
+    selectRowsByIds({
+      db,
+      ids: nodeIds,
+      createSql: (placeholders) =>
+        `SELECT id, title FROM stages WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+    }),
+    selectRowsByIds({
+      db,
+      ids: nodeIds,
+      createSql: (placeholders) =>
+        `SELECT id, title FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+    }),
   ]);
 
   const nodes = [];

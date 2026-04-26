@@ -11,7 +11,7 @@
  * 从 WhiteboardScreen.js 提取，零逻辑改动。
  */
 
-import { useCallback, useRef, type MutableRefObject } from "react";
+import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import {
@@ -52,6 +52,7 @@ import type {
   WhiteboardBestPortsResult, WhiteboardBoardLike, WhiteboardBoardType,
   WhiteboardCardHeightMap, WhiteboardCardId, WhiteboardCardPosMap,
   WhiteboardDragSnapshotMap, WhiteboardEntityCard, WhiteboardGroup,
+  WhiteboardGroupDragPreview,
   WhiteboardLinkTargetType, WhiteboardNavigationLike,
   WhiteboardNote, WhiteboardPlanCard, WhiteboardPort,
   WhiteboardSavedBioItem, WhiteboardStateSetter, WhiteboardTempLine,
@@ -467,6 +468,62 @@ export default function useWhiteboardDragHandlers({
   const groupDragSnapshot = useRef<WhiteboardDragSnapshotMap | null>(null);
   const entityDragSnapshot = useRef<WhiteboardDragSnapshotMap | null>(null);
   const planDragSnapshot = useRef<WhiteboardDragSnapshotMap | null>(null);
+  const [groupDragPreview, setGroupDragPreview] =
+    useState<WhiteboardGroupDragPreview | null>(null);
+
+  const resetGroupDragState = useCallback(() => {
+    groupDragSnapshot.current = null;
+    entityDragSnapshot.current = null;
+    planDragSnapshot.current = null;
+    setGroupDragPreview(null);
+  }, []);
+
+  const ensureGroupDragSnapshots = useCallback(
+    (groupId: string) => {
+      if (groupDragSnapshot.current) {
+        return;
+      }
+
+      groupDragSnapshot.current = {};
+      entityDragSnapshot.current = {};
+      planDragSnapshot.current = {};
+      const group = groups.find(
+        (currentGroup) => String(currentGroup.id) === String(groupId),
+      );
+
+      cards.forEach((card) => {
+        if (String(card.board_group_id) === String(groupId)) {
+          groupDragSnapshot.current![card.id] = {
+            x: card.board_x ?? 0,
+            y: card.board_y ?? 0,
+          };
+        }
+      });
+
+      if (group?.category_id) {
+        entityCards.forEach((entityCard) => {
+          if (String(entityCard.category_id) === String(group.category_id)) {
+            entityDragSnapshot.current![entityCard.id] = {
+              x: entityCard.board_x ?? 0,
+              y: entityCard.board_y ?? 0,
+            };
+          }
+        });
+      }
+
+      if (boardType === "panorama" && group?.stage_id) {
+        planCards.forEach((planCard) => {
+          if (String(planCard.stage_id) === String(group.stage_id)) {
+            planDragSnapshot.current![planCard.id] = {
+              x: planCard.board_x ?? 0,
+              y: planCard.board_y ?? 0,
+            };
+          }
+        });
+      }
+    },
+    [boardType, cards, entityCards, groups, planCards],
+  );
 
   const handleGroupDragEnd = useCallback(
     async (
@@ -515,89 +572,45 @@ export default function useWhiteboardDragHandlers({
         cardPosMap.current[`plan_${planId}`] = { x: nextX, y: nextY };
       }
 
-      await Promise.all(operations);
-      groupDragSnapshot.current = null;
-      entityDragSnapshot.current = null;
-      planDragSnapshot.current = null;
-      await loadAll();
+      try {
+        await Promise.all(operations);
+        await loadAll();
+      } finally {
+        resetGroupDragState();
+      }
     },
-    [board?.id, boardType, cardPosMap, cards, loadAll],
+    [board?.id, boardType, cardPosMap, cards, loadAll, resetGroupDragState],
   );
 
   const handleGroupDragMove = useCallback(
     (groupId: string, dx: number, dy: number) => {
-      if (!groupDragSnapshot.current) {
-        groupDragSnapshot.current = {};
-        entityDragSnapshot.current = {};
-        planDragSnapshot.current = {};
-        const group = groups.find(
-          (currentGroup) => String(currentGroup.id) === String(groupId),
-        );
+      ensureGroupDragSnapshots(groupId);
+      const nextPreview: WhiteboardGroupDragPreview = {
+        groupId,
+        dx,
+        dy,
+        thoughtIds: Object.keys(groupDragSnapshot.current || {}),
+        entityIds: Object.keys(entityDragSnapshot.current || {}),
+        planIds: Object.keys(planDragSnapshot.current || {}),
+      };
 
-        cards.forEach((card) => {
-          if (String(card.board_group_id) === String(groupId)) {
-            groupDragSnapshot.current![card.id] = { x: card.board_x ?? 0, y: card.board_y ?? 0 };
-          }
-        });
-
-        if (group?.category_id) {
-          entityCards.forEach((entityCard) => {
-            if (String(entityCard.category_id) === String(group.category_id)) {
-              entityDragSnapshot.current![entityCard.id] = { x: entityCard.board_x ?? 0, y: entityCard.board_y ?? 0 };
-            }
-          });
+      setGroupDragPreview((previousPreview) => {
+        if (
+          previousPreview?.groupId === nextPreview.groupId &&
+          previousPreview.dx === nextPreview.dx &&
+          previousPreview.dy === nextPreview.dy
+        ) {
+          return previousPreview;
         }
-
-        if (boardType === "panorama" && group?.stage_id) {
-          planCards.forEach((planCard) => {
-            if (String(planCard.stage_id) === String(group.stage_id)) {
-              planDragSnapshot.current![planCard.id] = { x: planCard.board_x ?? 0, y: planCard.board_y ?? 0 };
-            }
-          });
-        }
-      }
-
-      const thoughtSnapshot = groupDragSnapshot.current;
-      if (thoughtSnapshot && Object.keys(thoughtSnapshot).length > 0) {
-        setCards((previousCards) =>
-          previousCards.map((card) => {
-            if (!thoughtSnapshot[card.id]) return card;
-            const nextX = thoughtSnapshot[card.id].x + dx;
-            const nextY = thoughtSnapshot[card.id].y + dy;
-            cardPosMap.current[card.id] = { x: nextX, y: nextY };
-            return { ...card, board_x: nextX, board_y: nextY };
-          }),
-        );
-      }
-
-      const entitySnapshot = entityDragSnapshot.current;
-      if (entitySnapshot && Object.keys(entitySnapshot).length > 0) {
-        setEntityCards((previousCards) =>
-          previousCards.map((entityCard) => {
-            if (!entitySnapshot[entityCard.id]) return entityCard;
-            const nextX = entitySnapshot[entityCard.id].x + dx;
-            const nextY = entitySnapshot[entityCard.id].y + dy;
-            cardPosMap.current[`entity_${entityCard.id}`] = { x: nextX, y: nextY };
-            return { ...entityCard, board_x: nextX, board_y: nextY };
-          }),
-        );
-      }
-
-      const planSnapshot = planDragSnapshot.current;
-      if (planSnapshot && Object.keys(planSnapshot).length > 0) {
-        setPlanCards((previousCards) =>
-          previousCards.map((planCard) => {
-            if (!planSnapshot[planCard.id]) return planCard;
-            const nextX = planSnapshot[planCard.id].x + dx;
-            const nextY = planSnapshot[planCard.id].y + dy;
-            cardPosMap.current[`plan_${planCard.id}`] = { x: nextX, y: nextY };
-            return { ...planCard, board_x: nextX, board_y: nextY };
-          }),
-        );
-      }
+        return nextPreview;
+      });
     },
-    [boardType, cardPosMap, cards, entityCards, groups, planCards, setCards, setEntityCards, setPlanCards],
+    [ensureGroupDragSnapshots],
   );
+
+  const handleGroupDragCancel = useCallback(() => {
+    resetGroupDragState();
+  }, [resetGroupDragState]);
 
   // ═══ Note Handlers ═══
   const handleNoteDragEnd = useCallback(
@@ -632,6 +645,7 @@ export default function useWhiteboardDragHandlers({
     handlePlanDragEnd, handlePlanDragMove, handlePlanPress,
     handleSelect, handlePortDragStart, handlePortDragMove, handlePortDragEnd,
     handleCreateGroup, handleDeleteGroup, handleGroupRename, handleDeleteSelected,
-    handleGroupResize, handleGroupDragEnd, handleGroupDragMove, handleNoteDragEnd, handleNoteEdit,
+    handleGroupResize, handleGroupDragEnd, handleGroupDragMove, handleGroupDragCancel,
+    groupDragPreview, handleNoteDragEnd, handleNoteEdit,
   };
 }

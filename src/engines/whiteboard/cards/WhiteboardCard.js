@@ -18,6 +18,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import useCardDrag from "../hooks/useCardDrag";
 import PortDot, { getPortPositions } from "./PortDot";
 import {
+    getWhiteboardCardBorderStyle,
     getWhiteboardCardShadow,
     getWhiteboardCardSurface,
     WHITEBOARD_CARD_RADIUS,
@@ -44,6 +45,7 @@ const WhiteboardCard = ({
     onPortDragEnd,
     onHeightChange,
     zoomScaleRef,
+    zoomScaleValue = 1,
 }) => {
     const ac = useAdaptiveColors("thoughts");
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
@@ -73,6 +75,12 @@ const WhiteboardCard = ({
 
     // 双状态阴影（P0 规范）
     const shadowStyle = getWhiteboardCardShadow({ selected, elevated, accentColor: "#007AFF" });
+    const borderStyle = getWhiteboardCardBorderStyle({
+        borderColor,
+        selected,
+        selectedBorderColor: WHITEBOARD_CARD_SELECTED_BORDER,
+        zoomScale: zoomScaleValue,
+    });
 
     return (
         <>
@@ -90,11 +98,10 @@ const WhiteboardCard = ({
                 <View
                     style={[
                         styles.cardInner,
+                        borderStyle,
                         {
                           backgroundColor: surfaceColor,
-                          borderColor,
                         },
-                        selected && { borderColor: WHITEBOARD_CARD_SELECTED_BORDER, borderWidth: 1.5 },
                     ]}
                     onLayout={handleLayout}
                 >
@@ -168,7 +175,6 @@ const styles = StyleSheet.create({
         borderRadius: WHITEBOARD_CARD_RADIUS,
         overflow: "hidden",
         minHeight: CARD_H_MIN,
-        borderWidth: StyleSheet.hairlineWidth,
     },
     bar: { height: 4, width: "100%" },
     body: { padding: 14 },
@@ -178,4 +184,4 @@ const styles = StyleSheet.create({
 });
 
 export { getPortPositions, CARD_W };
-export default WhiteboardCard;
+export default React.memo(WhiteboardCard);

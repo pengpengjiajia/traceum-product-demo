@@ -126,3 +126,12 @@ export type WhiteboardDragSnapshotMap = Record<
   string,
   WhiteboardDragSnapshotEntry
 >;
+
+export interface WhiteboardGroupDragPreview {
+  groupId: string;
+  dx: number;
+  dy: number;
+  thoughtIds: string[];
+  entityIds: string[];
+  planIds: string[];
+}

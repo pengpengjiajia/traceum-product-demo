@@ -14,6 +14,25 @@ const requireNotInSource = (source, snippet, label) => {
   }
 };
 
+const requireNotInSources = (sources, snippets, labelFor) => {
+  sources.forEach(([name, source]) => {
+    snippets.forEach((snippet) =>
+      requireNotInSource(source, snippet, labelFor(name, snippet)),
+    );
+  });
+};
+
+const requireSectionNotInSource = (source, startSnippet, endSnippet, snippet, label) => {
+  const start = source.indexOf(startSnippet);
+  const end = source.indexOf(endSnippet, start + startSnippet.length);
+  if (start === -1 || end === -1) {
+    failures.push(`Cannot find guarded source section for ${label}`);
+    return;
+  }
+  const section = source.slice(start, end);
+  requireNotInSource(section, snippet, label);
+};
+
 const packageSource = readSource("package.json");
 const headerSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardHeader.js",
@@ -21,6 +40,9 @@ const headerSource = readSource(
 const screenSource = readSource("src/features/Thought/screens/WhiteboardScreen.js");
 const canvasSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardCanvas.js",
+);
+const canvasLayersSource = readSource(
+  "src/features/Thought/components/whiteboard/WhiteboardCanvasLayers.js",
 );
 const canvasGestureSource = readSource("src/engines/whiteboard/hooks/useCanvasGesture.js");
 const canvasGestureSharedSource = readSource(
@@ -32,13 +54,23 @@ const canvasGestureIosSource = readSource(
 const canvasGestureAndroidSource = readSource(
   "src/engines/whiteboard/hooks/useCanvasGesture.android.js",
 );
+const floatingPillSource = readSource(
+  "src/shared/components/ui/FloatingGlassPill.shared.js",
+);
 const thoughtCardSource = readSource("src/engines/whiteboard/cards/WhiteboardCard.js");
 const entityCardSource = readSource(
   "src/engines/whiteboard/cards/EntityWhiteboardCard.js",
 );
 const planCardSource = readSource("src/engines/whiteboard/cards/PlanWhiteboardCard.js");
+const cardChromeSource = readSource("src/engines/whiteboard/cards/whiteboardCardChrome.js");
 const geometrySource = readSource("src/engines/whiteboard/whiteboardGeometry.js");
+const canvasConfigSource = readSource(
+  "src/engines/whiteboard/whiteboardCanvasConfig.js",
+);
 const subComponentsSource = readSource("src/engines/whiteboard/WhiteboardSubComponents.js");
+const screenStylesSource = readSource(
+  "src/features/Thought/screens/WhiteboardScreen.styles.js",
+);
 const linksSource = readSource("src/engines/whiteboard/hooks/useWhiteboardLinks.js");
 const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
@@ -51,6 +83,7 @@ const locateButtonSource = readSource(
 const lifecycleSource = readSource(
   "src/features/Thought/hooks/useWhiteboardLifecycle.ts",
 );
+const designTokensSource = readSource("src/shared/theme/designTokens.js");
 const contractDocSource = readSource("docs/whiteboard_dual_platform_contract.md");
 const docsReadmeSource = readSource("docs/README.md");
 
@@ -89,6 +122,42 @@ if (contractGateMentions.length < 2) {
     headerSource,
     snippet,
     `WhiteboardHeader must not route the edit button to add actions: ${snippet}`,
+  ),
+);
+
+const headerOverlayMentions = headerSource.match(/materialVariant="overlay"/g) || [];
+if (headerOverlayMentions.length < 3) {
+  failures.push(
+    "WhiteboardHeader must use overlay glass material for back, title, and edit controls",
+  );
+}
+
+[
+  "materialVariant = \"default\"",
+  "const isOverlayMaterial = materialVariant === \"overlay\"",
+  "isOverlayMaterial",
+  "FLOATING_PILL.overlaySurfaceLight",
+  "FLOATING_PILL.overlayBlurIntensityLight",
+].forEach((snippet) =>
+  requireInSource(
+    floatingPillSource,
+    snippet,
+    `FloatingGlassPill missing overlay material support: ${snippet}`,
+  ),
+);
+
+[
+  "overlayBlurIntensityLight",
+  "overlaySurfaceLight",
+  "overlayWashLight",
+  "overlayBorderColor",
+  "overlayFallbackSurfaceLight",
+  "overlayFallbackBorderColor",
+].forEach((snippet) =>
+  requireInSource(
+    designTokensSource,
+    snippet,
+    `FLOATING_PILL token missing overlay glass material value: ${snippet}`,
   ),
 );
 
@@ -172,6 +241,7 @@ if (contractGateMentions.length < 2) {
   "transformOrigin: \"top left\"",
   "onBlankLongPressRef",
   "getViewportCenter",
+  "viewportBounds",
 ].forEach((snippet) =>
   requireInSource(
     canvasGestureSharedSource,
@@ -185,6 +255,7 @@ if (contractGateMentions.length < 2) {
   "nativeScrollView: true",
   "zoomScaleRef",
   "getViewportCenter",
+  "viewportBounds",
   "backgroundPanHandlers",
   "onBlankLongPressRef",
 ].forEach((snippet) =>
@@ -209,6 +280,8 @@ if (contractGateMentions.length < 2) {
 [
   "getWhiteboardCardSurface",
   "getWhiteboardCardShadow",
+  "getWhiteboardCardBorderStyle",
+  "zoomScaleValue",
 ].forEach((snippet) => {
   requireInSource(
     thoughtCardSource,
@@ -228,6 +301,179 @@ if (contractGateMentions.length < 2) {
 });
 
 [
+  "WHITEBOARD_CARD_BORDER_SCREEN_WIDTH",
+  "WHITEBOARD_CARD_SELECTED_BORDER_SCREEN_WIDTH",
+  "export function getWhiteboardCardBorderStyle({",
+  "screenWidth / safeScale",
+  "StyleSheet.hairlineWidth",
+].forEach((snippet) =>
+  requireInSource(
+    cardChromeSource,
+    snippet,
+    `whiteboardCardChrome missing scale-aware border snippet: ${snippet}`,
+  ),
+);
+
+[
+  "fallbackSurfaceLight: GLASS_CONTROL.fallbackSurfaceLight",
+  "fallbackSurfaceDark: GLASS_CONTROL.fallbackSurfaceDark",
+  "fallbackWashLight: GLASS_CONTROL.fallbackWashLight",
+  "fallbackWashDark: GLASS_CONTROL.fallbackWashDark",
+  "fallbackBorderColor: GLASS_CONTROL.fallbackBorderColor",
+  "fallbackBorderColorDark: GLASS_CONTROL.fallbackBorderColorDark",
+].forEach((snippet) =>
+  requireInSource(
+    designTokensSource,
+    snippet,
+    `GLASS token missing static whiteboard card material fallback: ${snippet}`,
+  ),
+);
+
+[
+  "GLASS.fallbackSurfaceLight",
+  "GLASS.fallbackSurfaceDark",
+  "GLASS.fallbackWashLight",
+  "GLASS.fallbackWashDark",
+  "GLASS.fallbackBorderColor",
+  "GLASS.fallbackBorderColorDark",
+].forEach((snippet) =>
+  requireInSource(
+    cardChromeSource,
+    snippet,
+    `whiteboardCardChrome must read static GLASS card material token: ${snippet}`,
+  ),
+);
+
+[
+  "export const WHITEBOARD_CANVAS_SIZE = 12000;",
+  "export const WHITEBOARD_CANVAS_CENTER = WHITEBOARD_CANVAS_SIZE / 2;",
+  "export const WHITEBOARD_GRID_TILE_SIZE = 600;",
+  "export const WHITEBOARD_GRID_BUFFER_WORLD = 900;",
+  "export function getWhiteboardTransformViewportBounds({",
+  "export function getWhiteboardScrollViewportBounds({",
+  "export function getWhiteboardViewportTileKey(",
+].forEach((snippet) =>
+  requireInSource(
+    canvasConfigSource,
+    snippet,
+    `whiteboardCanvasConfig missing large logical canvas contract snippet: ${snippet}`,
+  ),
+);
+
+[
+  "getWhiteboardTransformViewportBounds",
+  "getWhiteboardViewportTileKey",
+].forEach((snippet) =>
+  requireInSource(
+    canvasGestureSharedSource,
+    snippet,
+    `useCanvasGesture.shared missing viewport-bounds grid window snippet: ${snippet}`,
+  ),
+);
+
+[
+  "getWhiteboardScrollViewportBounds",
+  "getWhiteboardViewportTileKey",
+].forEach((snippet) =>
+  requireInSource(
+    canvasGestureIosSource,
+    snippet,
+    `useCanvasGesture.ios missing native viewport-bounds grid window snippet: ${snippet}`,
+  ),
+);
+
+[
+  "WHITEBOARD_CANVAS_SIZE",
+  "canvas: { width: WHITEBOARD_CANVAS_SIZE, height: WHITEBOARD_CANVAS_SIZE }",
+].forEach((snippet) =>
+  requireInSource(
+    screenStylesSource,
+    snippet,
+    `WhiteboardScreen.styles missing shared canvas size snippet: ${snippet}`,
+  ),
+);
+
+[
+  "viewportBounds,",
+  "viewportBounds={viewportBounds}",
+].forEach((snippet) =>
+  requireInSource(
+    screenSource,
+    snippet,
+    `WhiteboardScreen missing viewport bounds propagation snippet: ${snippet}`,
+  ),
+);
+
+[
+  "viewportBounds",
+  "WhiteboardGridLayer",
+  "WhiteboardLinkLayer",
+  "WhiteboardCardLayer",
+  "WHITEBOARD_MIN_SCALE",
+  "WHITEBOARD_MAX_SCALE",
+].forEach((snippet) =>
+  requireInSource(
+    canvasSource,
+    snippet,
+    `WhiteboardCanvas missing viewport grid/large-canvas snippet: ${snippet}`,
+  ),
+);
+
+[
+  "React.memo(function WhiteboardGridLayer",
+  "React.memo(function WhiteboardLinkLayer",
+  "React.memo(function WhiteboardCardLayer",
+  "<GridLines viewportBounds={viewportBounds} />",
+  "groupDragPreview",
+  "EMPTY_ACTIONS",
+].forEach((snippet) =>
+  requireInSource(
+    canvasLayersSource,
+    snippet,
+    `WhiteboardCanvasLayers missing memoized canvas layer snippet: ${snippet}`,
+  ),
+);
+
+[
+  "zoomPercent",
+  "const zoomScaleValue = useMemo(",
+  "zoomScaleValue={zoomScaleValue}",
+].forEach((snippet) =>
+  requireInSource(
+    canvasSource,
+    snippet,
+    `WhiteboardCanvas missing scale-aware card border propagation snippet: ${snippet}`,
+  ),
+);
+
+[
+  "groupDragPreview",
+  "setGroupDragPreview",
+  "handleGroupDragCancel",
+  "resetGroupDragState",
+].forEach((snippet) =>
+  requireInSource(
+    dragHandlersSource,
+    snippet,
+    `useWhiteboardDragHandlers missing lightweight group-drag preview snippet: ${snippet}`,
+  ),
+);
+
+[
+  "setCards(",
+  "setEntityCards(",
+  "setPlanCards(",
+].forEach((snippet) =>
+  requireSectionNotInSource(
+    dragHandlersSource,
+    "const handleGroupDragMove = useCallback(",
+    "const handleGroupDragCancel = useCallback(",
+    snippet,
+    `handleGroupDragMove must not mutate card arrays while dragging: ${snippet}`,
+  ),
+);
+
+[
   "export function getWhiteboardCardWidth(cardId)",
   "export function getWhiteboardCardHeight(cardId, cardHeightMap)",
   "export function getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap)",
@@ -235,6 +481,7 @@ if (contractGateMentions.length < 2) {
   "export function buildWhiteboardViewportPositions(cardPosMap, cardHeightMap)",
   "export function getWhiteboardBounds(positions, groups = [])",
   "export function getWhiteboardViewportAnchor(bounds, mode = \"edge\")",
+  "WHITEBOARD_CANVAS_CENTER",
 ].forEach((snippet) =>
   requireInSource(
     geometrySource,
@@ -244,15 +491,50 @@ if (contractGateMentions.length < 2) {
 );
 
 [
-  "const GRID_TILE_SIZE = 600;",
-  "const GRID_TILES = Array.from(",
-  "GRID_TILES.map((tile) => (",
+  "WHITEBOARD_CANVAS_SIZE",
+  "WHITEBOARD_GRID_TILE_SIZE",
+  "const getVisibleGridTiles = (viewportBounds = WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS)",
+  "tiles.map((tile) => (",
 ].forEach((snippet) =>
   requireInSource(
     subComponentsSource,
     snippet,
-    `WhiteboardSubComponents missing tiled grid snippet: ${snippet}`,
+    `WhiteboardSubComponents missing viewport-tiled grid snippet: ${snippet}`,
   ),
+);
+
+[
+  "const CANVAS_SIZE = 3000;",
+  "const GRID_TILES = Array.from(",
+  "GRID_TILES.map((tile) => (",
+].forEach((snippet) =>
+  requireNotInSource(
+    subComponentsSource,
+    snippet,
+    `WhiteboardSubComponents must not pre-render full-canvas grid snippet: ${snippet}`,
+  ),
+);
+
+requireNotInSources(
+  [
+    ["WhiteboardScreen.styles", screenStylesSource],
+    ["WhiteboardCanvas", canvasSource],
+    ["useCanvasGesture.shared", canvasGestureSharedSource],
+    ["useCanvasGesture.ios", canvasGestureIosSource],
+    ["WhiteboardSubComponents", subComponentsSource],
+    ["whiteboardGeometry", geometrySource],
+  ],
+  [
+    "const CANVAS_SIZE = 3000",
+    "CANVAS_CENTER = 1500",
+    "width: 3000",
+    "height: 3000",
+    "?? 1500",
+    "minimumZoomScale={0.35}",
+    "maximumZoomScale={4}",
+  ],
+  (name, snippet) =>
+    `${name} must read large-canvas constants from whiteboardCanvasConfig instead of hardcoding: ${snippet}`,
 );
 
 [

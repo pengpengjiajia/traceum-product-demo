@@ -9,11 +9,16 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder } from "react-native";
+import {
+  WHITEBOARD_CANVAS_CENTER,
+  WHITEBOARD_CANVAS_SIZE,
+  WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS,
+  WHITEBOARD_MAX_SCALE,
+  WHITEBOARD_MIN_SCALE,
+  getWhiteboardTransformViewportBounds,
+  getWhiteboardViewportTileKey,
+} from "../whiteboardCanvasConfig";
 
-const CANVAS_SIZE = 3000;
-const CANVAS_CENTER = CANVAS_SIZE / 2;
-const MIN_SCALE = 0.35;
-const MAX_SCALE = 4;
 const DEFAULT_MOVE_CANCEL = 6;
 const DEFAULT_LONG_PRESS_MS = 260;
 
@@ -57,8 +62,8 @@ const getTouchCenter = (touches = []) => {
 const clampTranslate = (translateX, translateY, scale, viewport) => {
   const width = viewport.width || 0;
   const height = viewport.height || 0;
-  const scaledWidth = CANVAS_SIZE * scale;
-  const scaledHeight = CANVAS_SIZE * scale;
+  const scaledWidth = WHITEBOARD_CANVAS_SIZE * scale;
+  const scaledHeight = WHITEBOARD_CANVAS_SIZE * scale;
 
   let nextX = translateX;
   let nextY = translateY;
@@ -107,8 +112,8 @@ export function createCanvasGestureHook({
     const viewportRef = useRef({ x: 0, y: 0, width: 0, height: 0 });
     const didLayoutRef = useRef(false);
     const pendingJumpRef = useRef({
-      x: CANVAS_CENTER,
-      y: CANVAS_CENTER,
+      x: WHITEBOARD_CANVAS_CENTER,
+      y: WHITEBOARD_CANVAS_CENTER,
       scale: 1,
     });
 
@@ -123,6 +128,12 @@ export function createCanvasGestureHook({
     const [scrollEnabledState, setScrollEnabledState] = useState(true);
     const scrollEnabledRef = useRef(true);
     const [zoomPercent, setZoomPercent] = useState(100);
+    const [viewportBounds, setViewportBounds] = useState(
+      WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS,
+    );
+    const viewportTileKeyRef = useRef(
+      getWhiteboardViewportTileKey(WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS),
+    );
 
     const setScrollEnabled = useCallback((enabled) => {
       scrollEnabledRef.current = enabled;
@@ -134,9 +145,25 @@ export function createCanvasGestureHook({
       setZoomPercent((prev) => (Math.abs(prev - percent) >= 2 ? percent : prev));
     }, []);
 
+    const syncViewportBounds = useCallback((translateX, translateY, scale) => {
+      const viewport = viewportRef.current;
+      const nextBounds = getWhiteboardTransformViewportBounds({
+        translateX,
+        translateY,
+        scale,
+        viewportWidth: viewport.width,
+        viewportHeight: viewport.height,
+      });
+      const nextKey = getWhiteboardViewportTileKey(nextBounds);
+      if (nextKey !== viewportTileKeyRef.current) {
+        viewportTileKeyRef.current = nextKey;
+        setViewportBounds(nextBounds);
+      }
+    }, []);
+
     const applyTransform = useCallback(
       (translateX, translateY, scale) => {
-        const nextScale = clamp(scale, MIN_SCALE, MAX_SCALE);
+        const nextScale = clamp(scale, WHITEBOARD_MIN_SCALE, WHITEBOARD_MAX_SCALE);
         const clamped = clampTranslate(
           translateX,
           translateY,
@@ -152,8 +179,15 @@ export function createCanvasGestureHook({
         translateYAnim.setValue(clamped.y);
         scaleAnim.setValue(nextScale);
         syncZoomPercent(nextScale);
+        syncViewportBounds(clamped.x, clamped.y, nextScale);
       },
-      [scaleAnim, syncZoomPercent, translateXAnim, translateYAnim],
+      [
+        scaleAnim,
+        syncViewportBounds,
+        syncZoomPercent,
+        translateXAnim,
+        translateYAnim,
+      ],
     );
 
     const jumpTo = useCallback(
@@ -190,8 +224,8 @@ export function createCanvasGestureHook({
         didLayoutRef.current = true;
 
         const pending = pendingJumpRef.current || {
-          x: CANVAS_CENTER,
-          y: CANVAS_CENTER,
+          x: WHITEBOARD_CANVAS_CENTER,
+          y: WHITEBOARD_CANVAS_CENTER,
           scale: 1,
         };
         jumpTo(pending.x, pending.y, pending.scale);
@@ -269,8 +303,8 @@ export function createCanvasGestureHook({
           const nextScale = clamp(
             pinchStateRef.current.scale *
               (nextDistance / pinchStateRef.current.distance),
-            MIN_SCALE,
-            MAX_SCALE,
+            WHITEBOARD_MIN_SCALE,
+            WHITEBOARD_MAX_SCALE,
           );
           const nextTranslate = getTranslateForAnchoredCanvasPoint(
             pinchStateRef.current.canvasX,
@@ -431,6 +465,7 @@ export function createCanvasGestureHook({
       getViewportCenter,
       scale,
       zoomPercent,
+      viewportBounds,
     };
   };
 }

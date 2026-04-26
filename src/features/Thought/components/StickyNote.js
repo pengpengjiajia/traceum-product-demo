@@ -135,4 +135,4 @@ const styles = StyleSheet.create({
     noteText: { fontSize: 15, lineHeight: 22, fontWeight: '500' },
 });
 
-export default StickyNote;
+export default React.memo(StickyNote);

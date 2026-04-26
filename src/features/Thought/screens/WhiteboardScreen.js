@@ -97,6 +97,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     jumpTo,
     scale,
     zoomPercent,
+    viewportBounds,
   } = useCanvasGesture({ onBlankLongPressRef });
 
   const [editMode, setEditMode] = useState(false);
@@ -209,6 +210,8 @@ export default function WhiteboardScreen({ navigation, route }) {
     handleGroupResize,
     handleGroupDragEnd,
     handleGroupDragMove,
+    handleGroupDragCancel,
+    groupDragPreview,
     handleNoteDragEnd,
     handleNoteEdit,
   } = useWhiteboardDragHandlers({
@@ -328,6 +331,8 @@ export default function WhiteboardScreen({ navigation, route }) {
         handleLinkDelete={handleLinkDelete}
         handleEditLabel={handleEditLabel}
         scale={scale}
+        zoomPercent={zoomPercent}
+        viewportBounds={viewportBounds}
         cards={cards}
         selectedCards={selectedCards}
         handleDragEnd={handleDragEnd}
@@ -346,6 +351,8 @@ export default function WhiteboardScreen({ navigation, route }) {
         handleGroupRename={handleGroupRename}
         handleGroupDragEnd={handleGroupDragEnd}
         handleGroupDragMove={handleGroupDragMove}
+        handleGroupDragCancel={handleGroupDragCancel}
+        groupDragPreview={groupDragPreview}
         handleGroupResize={handleGroupResize}
         boardType={boardType}
         entityCards={entityCards}

@@ -37,6 +37,10 @@ const GraphView = ({ nodes = [], links = [], onNodePress, transparentBg = false 
     const safeLinks = links.map((l) => ({
       source: typeof l.source === "object" ? String(l.source.id) : String(l.source),
       target: typeof l.target === "object" ? String(l.target.id) : String(l.target),
+      linkOrigin: l.link_origin || l.linkOrigin || null,
+      relationKind: l.relation_kind || l.relationKind || "related",
+      weight: l.weight || 1,
+      createdAt: l.created_at || l.createdAt || null,
     }));
     return JSON.stringify({ nodes: safeNodes, links: safeLinks });
   }, [nodes, links]);
@@ -54,7 +58,7 @@ const GraphView = ({ nodes = [], links = [], onNodePress, transparentBg = false 
     if (webviewRef.current && graphDataJson) {
       webviewRef.current.injectJavaScript(`
                 try {
-                    window.initGraphData('${graphDataJson.replace(/'/g, "\\'")}');
+                    window.initGraphData(${JSON.stringify(graphDataJson)});
                 } catch(e) { console.error(e); }
                 true;
             `);

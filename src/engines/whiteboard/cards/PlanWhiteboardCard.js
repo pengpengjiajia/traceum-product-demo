@@ -13,6 +13,7 @@ import { getSoulAttribute } from "@shared/theme/constants";
 import useCardDrag from "../hooks/useCardDrag";
 import PortDot, { getPortPositions } from "./PortDot";
 import {
+    getWhiteboardCardBorderStyle,
     getWhiteboardCardShadow,
     getWhiteboardCardSurface,
     WHITEBOARD_CARD_RADIUS,
@@ -64,6 +65,7 @@ const PlanWhiteboardCard = ({
     onPortDragEnd,
     onHeightChange,
     zoomScaleRef,
+    zoomScaleValue = 1,
     actions = [],
     compactMode = false,
     visualMode = "default",
@@ -120,6 +122,12 @@ const PlanWhiteboardCard = ({
         elevated,
         accentColor: soulColor,
     });
+    const borderStyle = getWhiteboardCardBorderStyle({
+        borderColor,
+        selected,
+        selectedBorderColor: soulColor + "88",
+        zoomScale: zoomScaleValue,
+    });
 
     return (
         <>
@@ -134,11 +142,10 @@ const PlanWhiteboardCard = ({
             >
                 <View style={[
                     styles.card,
+                    borderStyle,
                     {
                         backgroundColor: surfaceColor,
-                        borderColor: selected ? soulColor + "88" : borderColor,
                     },
-                    selected && { borderWidth: 1.5 },
                 ]}>
                     <View style={[StyleSheet.absoluteFillObject, { backgroundColor: surfaceColor }]} />
                     <View style={[StyleSheet.absoluteFillObject, { backgroundColor: washColor }]} />
@@ -298,7 +305,7 @@ const styles = StyleSheet.create({
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,
         borderRadius: WHITEBOARD_CARD_RADIUS, borderCurve: 'continuous',
-        borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
+        overflow: 'hidden',
         flexDirection: 'row',
     },
     soulBar: { alignSelf: 'stretch' },
@@ -354,4 +361,4 @@ const styles = StyleSheet.create({
 });
 
 export { CARD_W as PLAN_CARD_W };
-export default PlanWhiteboardCard;
+export default React.memo(PlanWhiteboardCard);

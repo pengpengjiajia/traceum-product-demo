@@ -32,6 +32,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **单向映射：源端为真相源** | 导入卡源端删→白板自动消失（软删 `deleted_at`+查询过滤）；白板删只清映射，不影响源端。实体/规划投影同理，不得把源数据改归属到白板 | ← 2026-04-07 / 2026-04-25 |
 | 🔴 | **Canvas 手势：PanResponder + Ref** | 平移/Pinch 用 PanResponder(JS线程)；位置用 ref 追踪仅手势结束 setState；禁止 RNGH GestureDetector | ← PanResponder 竞争 |
 | 🔴 | **全屏沉浸 + HeaderPill** | root View 禁 paddingTop；StatusBar translucent；中间标题与右侧动作胶囊统一复用 `FloatingGlassPill`，高度固定 `38` | ← 画布截断 |
+| 🔴 | **白板头部玻璃必须可辨认** | 顶部返回、标题胶囊、右侧编辑入口覆盖在点阵/卡片上，必须使用 overlay 玻璃材质；禁止退回默认高白度 surface 导致看起来像普通白色实底按钮 | ← 2026-04-25 头部毛玻璃不可见 |
 | 🔴 | **白板标题必须是真实对象名** | thought 白板显示 `pile.title`；warehouse 白板显示分类标题/“未分类”；禁止再写死“仓库白板”这类泛标题 | ← 2026-04-20 Android 白板空壳排查 |
 | 🔴 | **白板头部不长第二个新增图标** | 白板右上角操作区不得额外长出独立 `+` 图标；若需要承载新增能力，应复用既有右侧动作入口承接菜单，不能破坏 iOS 基准头部结构 | ← 2026-04-20 头部对齐修正 |
 | 🔴 | **右上角编辑入口不得改成新增入口** | 白板右侧 `EditModeButton` 的普通态只负责进入编辑模式；编辑模式语义是显示连接端口、连线端点、选中/分组/删除工具。禁止把该按钮接到 quick add / action sheet | ← 2026-04-25 旧功能回归固化 |
@@ -45,10 +46,11 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **panorama 摘要下沉到底部状态浮层** | 全景白板的规模摘要与缩放状态优先放在底部定位浮层，不再挤占头部第二颗摘要胶囊 | ← 2026-04-18 UI0 |
 | 🟡 | **panorama 定位 = 回到内容中心** | 统一规划白板的 locate 动作应回到内容中心，而不是跳到左上角边界 | ← 2026-04-18 UI0 |
 | 🔴 | **WhiteboardPreview 渲染三铁律** | ①禁内联骨架版 ②`overflow:hidden`必须是 fullSizeCard 直接父级 ③fullSizeCard 写死 `position:absolute,top:0,left:0` | ← 白屏 |
-| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但仍必须把空白长按添加挂回画布。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 |
+| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但仍必须把空白长按添加挂回画布。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 |
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
+| 🔴 | **分组拖拽移动中禁止批量改卡片数组** | 分组拖拽时成员卡片只能通过 `groupDragPreview` 做轻量位移预览，松手后一次性写 DB + reload；禁止在 `handleGroupDragMove` 中 `setCards/setEntityCards/setPlanCards` 批量 map | ← 2026-04-26 大画布性能 |
 | 🟢 | **类型检测 + 导航去重** | `useBoardType()` 先异步检测；`key: wb_${pile.id}` 避免重复打开 | — |
 
 ### 引擎层（cards / hooks）
@@ -64,6 +66,8 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **拖拽结束强制刷新** | `handleDragEnd` 末尾必须 `setLinksVersion(v=>v+1)` | ← 连线不吸附 |
 | 🔴 | **per-link 独立小 SVG** | 每条连线独立 `<Svg>`(仅覆盖 bounding box) + React.memo，禁全画布 absoluteFill | ← CAShapeLayer 竞争崩溃 |
 | 🔴 | **点阵背景性能降级必须视觉等价** | `GridLines` 允许因平台性能做实现级降级，但降级后也必须保留白板点阵视觉身份；禁止直接返回 `null` 让 Android 变成另一套空白背景。当前实现不得再用单个超大 `Svg` 铺满整张白板，否则会在 Android 上触发 `Canvas: trying to draw too large bitmap`；必须走分块平铺的小 `Svg` 网格 | ← 2026-04-21 Android 白板崩溃修复 |
+| 🔴 | **大画布只渲染视口附近网格** | 画布尺寸、中心点、缩放上下限、网格 tile 尺寸必须来自 `whiteboardCanvasConfig.js`；`GridLines` 必须按 `viewportBounds + buffer` 生成可见 tile，禁止按完整逻辑画布预生成 `GRID_TILES`，否则 12000 逻辑画布会退化成 400+ 个背景 SVG | ← 2026-04-26 大画布 |
+| 🔴 | **画布渲染层必须 memo 分层** | `WhiteboardCanvas` 只保留平台宿主和装配，实际背景/连线/卡片渲染必须收在 `WhiteboardCanvasLayers.js` 的 `WhiteboardGridLayer` / `WhiteboardLinkLayer` / `WhiteboardCardLayer`，三层都必须 `React.memo`，避免 viewport tile 更新带动整棵卡片树 | ← 2026-04-26 性能收口 |
 | 🔴 | **二维画布禁止退回单轴 ScrollView** | 白板必须支持空白区单指双轴平移；如果实现里又只剩一层普通 `ScrollView`，Android 会天然退化成只能上下滑，视为直接破坏双端合同。空白区手势宿主必须是整张 canvas 根层，内容覆盖层只能 `pointerEvents="box-none"`，禁止再把背景手势藏到被 3000×3000 内容层完全压住的下层 sibling | ← 2026-04-21 Android 白板只能纵向滑动 |
 | 🔴 | **viewport center 必须与 transform 同步** | 所有“在当前视口中心新增卡片/便签”的逻辑都依赖 `getViewportCenter()`；因此 `jumpTo()`、空白区拖动、双指缩放后的 `translate/scale` 必须同步回写内部 ref，不能只更新视觉层，否则用户点击 `+` 或长按新增后卡片会被创建到屏幕外，看起来像“没有功能” | ← 2026-04-21 Android 白板新增错位 |
 | 🔴 | **useMemo 禁止副作用 DB 写** | `computedLinks` useMemo 纯计算无 DB 操作 | ← 触发写入风暴 |
@@ -72,6 +76,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **WhiteboardCard 基础材质读共享 token** | `WhiteboardCard` 的基础 surface / wash / rim 参数必须读取共享 `GLASS` token；白板独特语气只允许放在覆盖层，不要在卡片里继续手写第二套材质参数 | ← 白板材质分叉 |
 | 🔴 | **白板内容卡片双端共用静态表面合同** | 白板卡片属于内容层，不是系统悬浮控件；thought/entity/plan 卡片都必须优先使用静态 `surface + wash + rim` 合同，禁止 iOS 继续用实时 BlurView 而 Android 退化成另一套视觉，从产品上制造双端分叉 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **三类卡片共用同一外壳 helper** | `WhiteboardCard` / `EntityWhiteboardCard` / `PlanWhiteboardCard` 的选中边框、基础阴影、surface/wash 统一走 `src/engines/whiteboard/cards/whiteboardCardChrome.js`；业务差异只能写在内容层，不得再各自发明壳子 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **卡片描边必须缩放不变** | 三类卡片的 rim / selected border 必须走 `getWhiteboardCardBorderStyle({ zoomScale })`；禁止直接在卡片样式里写 `StyleSheet.hairlineWidth`，否则缩小画布时描边会被 scale 到亚像素并消失 | ← 2026-04-25 缩小后卡片边框消失 |
 | 🔴 | **白板几何统一走 geometry helper** | 连线命中、分组框包围、定位回中、初始视口锚点都必须复用 `src/engines/whiteboard/whiteboardGeometry.js`；禁止在 hook / subcomponent 内继续写死 `CARD_W=170` 这类 thought-only 假设 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |

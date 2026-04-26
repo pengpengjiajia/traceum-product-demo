@@ -1,6 +1,7 @@
 import { CARD_W } from "./cards/WhiteboardCard";
 import { ENTITY_CARD_W } from "./cards/EntityWhiteboardCard";
 import { PLAN_CARD_W } from "./cards/PlanWhiteboardCard";
+import { WHITEBOARD_CANVAS_CENTER } from "./whiteboardCanvasConfig";
 
 export const THOUGHT_CARD_HEIGHT = 90;
 export const ENTITY_CARD_HEIGHT = 120;
@@ -106,7 +107,7 @@ export function getWhiteboardBounds(positions, groups = []) {
 
 export function getWhiteboardViewportAnchor(bounds, mode = "edge") {
   if (!bounds) {
-    return { x: 1000, y: 1000 };
+    return { x: WHITEBOARD_CANVAS_CENTER, y: WHITEBOARD_CANVAS_CENTER };
   }
 
   const { minX, minY, maxX, maxY } = bounds;

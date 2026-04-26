@@ -15,6 +15,7 @@ import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import useCardDrag from '../hooks/useCardDrag';
 import PortDot, { getPortPositions } from './PortDot';
 import {
+    getWhiteboardCardBorderStyle,
     getWhiteboardCardShadow,
     getWhiteboardCardSurface,
     WHITEBOARD_CARD_RADIUS,
@@ -39,6 +40,7 @@ const EntityWhiteboardCard = ({
     onPortDragEnd,
     onHeightChange,
     zoomScaleRef,
+    zoomScaleValue = 1,
     latestNote = null,   // { content, created_at } 或 null
 }) => {
     const ac = useAdaptiveColors('thoughts');
@@ -56,6 +58,12 @@ const EntityWhiteboardCard = ({
     const hasImage = item.image && item.image.trim().length > 0;
     const statusLabel = item.status || '';
     const shadowStyle = getWhiteboardCardShadow({ selected, elevated, accentColor: '#007AFF' });
+    const borderStyle = getWhiteboardCardBorderStyle({
+        borderColor,
+        selected,
+        selectedBorderColor: 'rgba(0, 122, 255, 0.6)',
+        zoomScale: zoomScaleValue,
+    });
 
     const ports = getPortPositions(CARD_W, cardHeight);
 
@@ -80,8 +88,8 @@ const EntityWhiteboardCard = ({
             >
                 <View style={[
                     styles.card,
-                    { backgroundColor: surfaceColor, borderColor },
-                    selected && { borderColor: 'rgba(0, 122, 255, 0.6)', borderWidth: 1.5 },
+                    { backgroundColor: surfaceColor },
+                    borderStyle,
                 ]}>
                     <View style={[StyleSheet.absoluteFill, { backgroundColor: surfaceColor }]} />
                     <View style={[StyleSheet.absoluteFill, { backgroundColor: washColor }]} />
@@ -165,7 +173,7 @@ const styles = StyleSheet.create({
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,
         borderRadius: WHITEBOARD_CARD_RADIUS, borderCurve: 'continuous',
-        borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden',
+        overflow: 'hidden',
     },
     imageWrap: { width: CARD_W, height: CARD_W },
     image: { width: '100%', height: '100%' },
@@ -194,4 +202,4 @@ const styles = StyleSheet.create({
 });
 
 export { CARD_W as ENTITY_CARD_W };
-export default EntityWhiteboardCard;
+export default React.memo(EntityWhiteboardCard);

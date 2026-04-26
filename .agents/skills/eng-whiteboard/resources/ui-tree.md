@@ -4,7 +4,7 @@
 
 ```
 常量:
-  MIN_SCALE = 0.3    MAX_SCALE = 3.0    GRID_SNAP = 20px
+  WHITEBOARD_CANVAS_SIZE = 12000    MIN_SCALE = 0.35    MAX_SCALE = 4.0    GRID_SNAP = 20px
   CARD_SIZE = { w: 180, h: 120 }
   GROUP_FRAME_PADDING = 20px
 
@@ -40,10 +40,9 @@
 
   <PanResponder-driven ScrollView>
     <Animated/View transform=[translateX, translateY, scale]>
-      <SVG dots />                       点阵网格（双端都必须可见）
-      <SVG>{links → bezier Path}</SVG>   连线层
-      {groupFrames → GroupFrame}         分组框层
-      {cards → WhiteboardCard}           卡片层（静态 surface + wash；不是实时 Blur）
+      <WhiteboardGridLayer />            点阵网格（双端都必须可见；按 viewportBounds 只渲染附近 tile）
+      <WhiteboardLinkLayer />            连线层（per-link SVG）
+      <WhiteboardCardLayer />            卡片/便签/分组层（memo；groupDragPreview 预览）
     </Animated/View>
   </PanResponder-driven ScrollView>
 
@@ -103,13 +102,16 @@ offsetX = (CONTAINER_W - contentW * scale) / 2
 ## Canvas 居中与 Pinch 公式
 
 ```js
-// Canvas 居中（scale 旋转原点 = 屏幕中心）
-position: 'absolute'
-left: W/2 - CANVAS_HALF
-top: H/2 - CANVAS_HALF
+// Canvas 坐标
+WHITEBOARD_CANVAS_CENTER = WHITEBOARD_CANVAS_SIZE / 2
 
-// jumpTo
-panX = (CANVAS_HALF - cx) * scale
+// Android/shared jumpTo
+translateX = viewportW / 2 - canvasX * scale
+translateY = viewportH / 2 - canvasY * scale
+
+// iOS/native jumpTo
+scrollX = canvasX * zoomScale - viewportW / 2
+scrollY = canvasY * zoomScale - viewportH / 2
 
 // Pinch（正确公式）
 ratio = newScale / startScale

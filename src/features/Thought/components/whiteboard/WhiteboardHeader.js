@@ -47,11 +47,12 @@ export default function WhiteboardHeader({
         icon="chevron-back"
         iconColor={ac.text1}
         iconStyle={{ marginLeft: -2 }}
+        materialVariant="overlay"
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       />
 
       <View style={styles.pillCluster}>
-        <FloatingGlassPill contentStyle={styles.pill}>
+        <FloatingGlassPill materialVariant="overlay" contentStyle={styles.pill}>
           <Ionicons name={icon} size={15} color={accent} style={{ marginRight: 6 }} />
           <Text style={[styles.pillTxt, { color: ac.text1 }]} numberOfLines={1}>
             {title}
@@ -61,6 +62,7 @@ export default function WhiteboardHeader({
 
       <FloatingGlassPill
         minWidth={38}
+        materialVariant="overlay"
         contentStyle={[
           styles.toolbarActions,
           { paddingHorizontal: editMode && selectedCount > 0 ? 12 : 2 },

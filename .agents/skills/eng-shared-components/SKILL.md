@@ -113,6 +113,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **浮动玻璃胶囊必须复用** | 白板顶部标题胶囊、白板工具胶囊等浮动玻璃胶囊必须复用 `FloatingGlassPill`，禁止页面内再手写一套 BlurView 胶囊 |
 | 🔴 | **白板标题胶囊是真值源** | 浮动胶囊高度固定 `38`、圆角固定 `19`、描边使用更清楚的结构边界；它不同于 `DraggablePillRow` 的 32 高平面切换胶囊 |
 | 🔴 | **浮动胶囊参数同源** | `FloatingGlassPill` 统一读取 `FLOATING_PILL` token；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择，禁止页内再造独立强度开关 |
+| 🔴 | **overlay 用于覆盖画布的可辨认玻璃** | `FloatingGlassPill materialVariant="overlay"` 只用于白板头部等覆盖点阵/内容的场景；它必须降低浅色 surface、提高 blur 强度并保留结构 rim，避免白底上退化成普通白色实底 |
 | 🔴 | **shared/ios/android 三段分层** | 浮动玻璃胶囊的结构真相放 `FloatingGlassPill.shared.js`；iOS dense blur 与 Android fallback 分别停留在各自平台入口 |
 | 🔴 | **Android 胶囊同样单面退化** | 安卓端浮动胶囊若材质层叠产生双轮廓，只能在 `FloatingGlassPill` 内退化为单层材质面；禁止白板、详情页各写一套平台特判 |
 
