@@ -9,6 +9,9 @@ import Svg, {
 } from "react-native-svg";
 
 export const RIVER_COLOR = "#F5A623";
+const RIVER_DEEP = "#E8963C";
+const RIVER_LIGHT = "#FFD700";
+const RIVER_FOAM = "#FFFFFF";
 const CATMULL_ROM_T = 0.18;
 
 const pointsToSvgPathWithStart = (points, startCommand = "M") => {
@@ -55,8 +58,16 @@ export function TimeRiverSvgLayer({
   activeDot,
   isExploring,
   showIdleRiver = true,
+  selectedDate,
 }) {
+  const svgId = React.useId().replace(/[:]/g, "");
+  const riverGradId = `riverGrad${svgId}`;
+  const bankGradId = `bankGrad${svgId}`;
+  const horizonGradId = `horizonGrad${svgId}`;
   const shouldDrawIdleRiver = !hasData && showIdleRiver && curvePoints?.length >= 2;
+  const shouldDrawRiver = (hasData || shouldDrawIdleRiver) && curvePoints?.length >= 2;
+  const shouldDrawBand =
+    (hasData || shouldDrawIdleRiver) && upperPts?.length >= 2 && lowerPts?.length >= 2;
 
   return (
     <Svg
@@ -65,38 +76,86 @@ export function TimeRiverSvgLayer({
       style={{ position: "absolute", top: 0, left: 0 }}
     >
       <Defs>
-        <SvgGradient id="riverGrad" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#E8963C" />
-          <Stop offset="0.5" stopColor="#F5A623" />
-          <Stop offset="1" stopColor="#FFD700" />
+        <SvgGradient id={riverGradId} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={RIVER_DEEP} />
+          <Stop offset="0.52" stopColor={RIVER_COLOR} />
+          <Stop offset="1" stopColor={RIVER_LIGHT} />
+        </SvgGradient>
+        <SvgGradient id={bankGradId} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={RIVER_LIGHT} stopOpacity="0.02" />
+          <Stop offset="0.5" stopColor={RIVER_COLOR} stopOpacity="0.11" />
+          <Stop offset="1" stopColor={RIVER_DEEP} stopOpacity="0.025" />
+        </SvgGradient>
+        <SvgGradient id={horizonGradId} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={RIVER_DEEP} stopOpacity="0" />
+          <Stop offset="0.18" stopColor={RIVER_COLOR} stopOpacity="0.08" />
+          <Stop offset="0.82" stopColor={RIVER_COLOR} stopOpacity="0.08" />
+          <Stop offset="1" stopColor={RIVER_LIGHT} stopOpacity="0" />
         </SvgGradient>
       </Defs>
 
-      {hasData && upperPts?.length >= 2 && lowerPts?.length >= 2 && (
+      {shouldDrawBand && (
         <SvgPath
           d={bandToSvgPath(upperPts, lowerPts)}
-          fill="rgba(245, 166, 35, 0.06)"
+          fill={`url(#${bankGradId})`}
           stroke="none"
+          opacity={hasData ? 1 : 0.62}
         />
       )}
 
-      {shouldDrawIdleRiver && (
+      {shouldDrawBand && (
+        <>
+          <SvgPath
+            d={pointsToSvgPath(upperPts)}
+            fill="none"
+            stroke="rgba(245, 166, 35, 0.08)"
+            strokeWidth={1}
+            strokeLinecap="round"
+            opacity={hasData ? 1 : 0.45}
+          />
+          <SvgPath
+            d={pointsToSvgPath(lowerPts)}
+            fill="none"
+            stroke="rgba(255, 255, 255, 0.55)"
+            strokeWidth={1}
+            strokeLinecap="round"
+            opacity={hasData ? 1 : 0.38}
+          />
+        </>
+      )}
+
+      {shouldDrawRiver && (
         <SvgPath
           d={pointsToSvgPath(curvePoints)}
           fill="none"
-          stroke="rgba(245, 166, 35, 0.08)"
-          strokeWidth={8}
+          stroke="rgba(245, 166, 35, 0.06)"
+          strokeWidth={18}
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
       )}
 
-      {shouldDrawIdleRiver && (
+      {shouldDrawRiver && (
         <SvgPath
           d={pointsToSvgPath(curvePoints)}
           fill="none"
-          stroke="rgba(245, 166, 35, 0.32)"
-          strokeWidth={2}
+          stroke="rgba(245, 166, 35, 0.12)"
+          strokeWidth={10}
           strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={hasData ? 1 : 0.72}
+        />
+      )}
+
+      {shouldDrawRiver && (
+        <SvgPath
+          d={pointsToSvgPath(curvePoints)}
+          fill="none"
+          stroke={`url(#${riverGradId})`}
+          strokeWidth={hasData ? 3 : 2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={hasData ? 1 : 0.56}
         />
       )}
 
@@ -104,19 +163,11 @@ export function TimeRiverSvgLayer({
         <SvgPath
           d={pointsToSvgPath(curvePoints)}
           fill="none"
-          stroke="rgba(245, 166, 35, 0.15)"
-          strokeWidth={8}
+          stroke="rgba(255, 255, 255, 0.52)"
+          strokeWidth={0.85}
           strokeLinecap="round"
-        />
-      )}
-
-      {hasData && curvePoints?.length >= 2 && (
-        <SvgPath
-          d={pointsToSvgPath(curvePoints)}
-          fill="none"
-          stroke="url(#riverGrad)"
-          strokeWidth={2.5}
-          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={0.72}
         />
       )}
 
@@ -125,32 +176,59 @@ export function TimeRiverSvgLayer({
         y1={BOTTOM_Y}
         x2={usableW + PAD_X}
         y2={BOTTOM_Y}
-        stroke="rgba(0, 0, 0, 0.03)"
-        strokeWidth={0.5}
+        stroke={`url(#${horizonGradId})`}
+        strokeWidth={1}
       />
 
       {isWeekNavActive &&
-        dateWindow.map((_, index) => (
-          <SvgLine
-            key={`tick-${index}`}
-            x1={PAD_X + index * colW}
-            y1={BOTTOM_Y}
-            x2={PAD_X + index * colW}
-            y2={BOTTOM_Y + 6}
-            stroke="rgba(0, 0, 0, 0.04)"
-            strokeWidth={0.5}
-          />
-        ))}
+        dateWindow.map(({ date, isToday, isFuture }, index) => {
+          const cx = PAD_X + index * colW + colW / 2;
+          const cy = BOTTOM_Y + 9;
+          const isSelected = selectedDate === date;
+          return (
+            <React.Fragment key={`tick-${date}`}>
+              {isSelected && (
+                <SvgCircle
+                  cx={cx}
+                  cy={cy}
+                  r={6}
+                  fill="rgba(245, 166, 35, 0.08)"
+                />
+              )}
+              <SvgCircle
+                cx={cx}
+                cy={cy}
+                r={isSelected ? 2.7 : isToday ? 2.3 : 1.45}
+                fill={isFuture ? "rgba(60, 60, 67, 0.13)" : RIVER_COLOR}
+                opacity={isSelected ? 0.82 : isToday ? 0.68 : isFuture ? 1 : 0.32}
+              />
+            </React.Fragment>
+          );
+        })}
 
       {textureHitTargets.map((target) => (
-        <SvgCircle
-          key={`pearl-${target.id}`}
-          cx={target.x}
-          cy={target.y}
-          r={2}
-          fill={RIVER_COLOR}
-          opacity={0.65}
-        />
+        <React.Fragment key={`pearl-${target.id}`}>
+          <SvgCircle
+            cx={target.x}
+            cy={target.y}
+            r={4}
+            fill="rgba(255, 215, 0, 0.11)"
+          />
+          <SvgCircle
+            cx={target.x}
+            cy={target.y}
+            r={2}
+            fill={RIVER_COLOR}
+            opacity={0.72}
+          />
+          <SvgCircle
+            cx={target.x}
+            cy={target.y}
+            r={0.8}
+            fill={RIVER_FOAM}
+            opacity={0.82}
+          />
+        </React.Fragment>
       ))}
 
       {activeDot && shouldDrawIdleRiver && !isExploring && (
@@ -158,15 +236,15 @@ export function TimeRiverSvgLayer({
           <SvgCircle
             cx={activeDot.x}
             cy={activeDot.y}
-            r={5}
-            fill="rgba(245, 166, 35, 0.18)"
+            r={8}
+            fill="rgba(245, 166, 35, 0.10)"
           />
           <SvgCircle
             cx={activeDot.x}
             cy={activeDot.y}
-            r={2.5}
+            r={2.4}
             fill={RIVER_COLOR}
-            opacity={0.45}
+            opacity={0.42}
           />
         </>
       )}
@@ -176,17 +254,19 @@ export function TimeRiverSvgLayer({
           <SvgCircle
             cx={activeDot.x}
             cy={activeDot.y}
-            r={6}
-            fill="rgba(245, 166, 35, 0.25)"
+            r={10}
+            fill="rgba(245, 166, 35, 0.13)"
           />
           <SvgCircle
             cx={activeDot.x}
             cy={activeDot.y}
-            r={5}
-            fill={RIVER_COLOR}
-            opacity={0.7}
+            r={5.4}
+            fill="rgba(245, 166, 35, 0.26)"
+            stroke="rgba(255, 255, 255, 0.76)"
+            strokeWidth={1}
           />
-          <SvgCircle cx={activeDot.x} cy={activeDot.y} r={2.5} fill="#FFFFFF" />
+          <SvgCircle cx={activeDot.x} cy={activeDot.y} r={2.7} fill={RIVER_FOAM} />
+          <SvgCircle cx={activeDot.x} cy={activeDot.y} r={1.35} fill={RIVER_COLOR} />
         </>
       )}
     </Svg>

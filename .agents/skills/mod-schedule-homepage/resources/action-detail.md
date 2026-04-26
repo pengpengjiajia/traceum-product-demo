@@ -1,7 +1,7 @@
 # 行动详情 (ActionDetailModal)
 
 > **定位**：单个行动的全属性编辑面板 — 频率、时间、灵魂色、关联实体、打卡日历。
-> **文件**：`Schedule/components/ActionDetailModal.js` + `useActionDetail.ts`
+> **文件**：`src/features/Schedule/components/ActionDetailModal.js` + `src/features/Schedule/hooks/useActionDetail.ts`
 
 ## 四象限行动类型模型
 

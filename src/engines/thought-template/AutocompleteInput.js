@@ -34,6 +34,7 @@ const EMPTY_MENTION_STATE = {
   groupedSuggestions: {},
   activeLink: null,
 };
+const MENTION_SEARCH_DEBOUNCE_MS = 120;
 
 function extractPreviewContainerStyle(style) {
   const flat = StyleSheet.flatten(style) || {};
@@ -83,6 +84,8 @@ const AutocompleteInput = ({
   const valueRef = useRef(value);
   const skipNextCheckRef = useRef(false); // 用于跳过 Smart Backspace 后的检查
   const lastMentionRef = useRef(null); // 保存最后一次有效的 @mention 上下文
+  const mentionSearchSeqRef = useRef(0);
+  const mentionSearchTimerRef = useRef(null);
 
   // 更新 ref
   callbackRef.current = onMentionStateChange;
@@ -159,6 +162,16 @@ const AutocompleteInput = ({
     return grouped;
   }, []);
 
+  useEffect(
+    () => () => {
+      mentionSearchSeqRef.current += 1;
+      if (mentionSearchTimerRef.current) {
+        clearTimeout(mentionSearchTimerRef.current);
+      }
+    },
+    [],
+  );
+
   // ==================== 核心处理函数 ====================
 
   /**
@@ -167,7 +180,7 @@ const AutocompleteInput = ({
    * 2. @提及检测 - 触发搜索建议
    */
   const handleTextChange = useCallback(
-    async (text) => {
+    (text) => {
       try {
         const cursorPos = selectionRef.current.start;
         const currentValue = valueRef.current || "";
@@ -186,6 +199,10 @@ const AutocompleteInput = ({
               // 设置标志跳过下一次 checkActiveLink
               skipNextCheckRef.current = true;
               onChangeText?.(prefix + suffix);
+              mentionSearchSeqRef.current += 1;
+              if (mentionSearchTimerRef.current) {
+                clearTimeout(mentionSearchTimerRef.current);
+              }
               setShowSuggestions(false);
               setActiveLink(null);
               notifyParent(EMPTY_MENTION_STATE);
@@ -205,13 +222,37 @@ const AutocompleteInput = ({
 
         if (mention) {
           const searchText = mention.query;
+          const requestId = mentionSearchSeqRef.current + 1;
+          mentionSearchSeqRef.current = requestId;
+          if (mentionSearchTimerRef.current) {
+            clearTimeout(mentionSearchTimerRef.current);
+          }
           setQuery(searchText);
           setShowSuggestions(true);
           setActiveLink(null);
+          setSuggestions([]);
 
-          // 搜索建议
-          let results = [];
-          if (searchText.length > 0) {
+          // 保存有效的 mention 上下文（防止点击建议时光标位置丢失）
+          lastMentionRef.current = {
+            query: searchText,
+            atIndex: mention.atIndex,
+            cursorPos: newCursorPos,
+          };
+
+          notifyParent({
+            showSuggestions: true,
+            query: searchText,
+            suggestions: [],
+            groupedSuggestions: {},
+            activeLink: null,
+          });
+
+          if (searchText.length === 0) {
+            return;
+          }
+
+          mentionSearchTimerRef.current = setTimeout(async () => {
+            let results = [];
             try {
               results = await searchNodes(searchText);
               // 过滤掉当前想法自身，避免自引用
@@ -222,24 +263,25 @@ const AutocompleteInput = ({
               console.warn("[AutocompleteInput] searchNodes error:", error);
               results = [];
             }
-          }
-          setSuggestions(results);
 
-          // 通知父组件
-          // 保存有效的 mention 上下文（防止点击建议时光标位置丢失）
-          lastMentionRef.current = {
-            query: searchText,
-            atIndex: mention.atIndex,
-            cursorPos: newCursorPos,
-          };
-          notifyParent({
-            showSuggestions: true,
-            query: searchText,
-            suggestions: results,
-            groupedSuggestions: groupSuggestions(results),
-            activeLink: null,
-          });
+            if (mentionSearchSeqRef.current !== requestId) {
+              return;
+            }
+
+            setSuggestions(results);
+            notifyParent({
+              showSuggestions: true,
+              query: searchText,
+              suggestions: results,
+              groupedSuggestions: groupSuggestions(results),
+              activeLink: null,
+            });
+          }, MENTION_SEARCH_DEBOUNCE_MS);
         } else {
+          mentionSearchSeqRef.current += 1;
+          if (mentionSearchTimerRef.current) {
+            clearTimeout(mentionSearchTimerRef.current);
+          }
           setShowSuggestions(false);
           setQuery("");
           lastMentionRef.current = null;

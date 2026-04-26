@@ -243,6 +243,7 @@ const TimeRiver = React.memo(
               activeDot={activeDot}
               isExploring={isExploring}
               showIdleRiver={showIdleRiver}
+              selectedDate={selectedDate}
             />
 
             {/* ── EMA 基数值（RN Text overlay） ── */}
@@ -309,7 +310,8 @@ const s = StyleSheet.create({
   trendLabel: {
     fontSize: 10,
     fontWeight: "500",
-    color: "#AEAEB2",
+    color: "rgba(60, 60, 67, 0.42)",
+    letterSpacing: 0,
   },
   emptyOverlay: {
     ...StyleSheet.absoluteFillObject,

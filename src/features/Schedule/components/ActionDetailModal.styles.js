@@ -239,7 +239,7 @@ export const getStyles = (ac) =>
     rootsPathText: { fontSize: 11, color: "#9B8EC4", letterSpacing: 0.2 },
 
     // ScrollView content
-    scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 0 },
+    scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 16 },
 
     // Stats row
     statsRow: {

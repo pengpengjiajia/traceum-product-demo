@@ -70,7 +70,7 @@ const ActionDetailModal = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={[styles.container, { backgroundColor: ac.modalBg }]}>
+      <View style={[styles.container, { backgroundColor: ac.pageBg }]}>
         <ActionDetailHeader detail={modalState} />
         <ActionDetailContent detail={modalState} />
         <ActionDetailAuxModals detail={modalState} />

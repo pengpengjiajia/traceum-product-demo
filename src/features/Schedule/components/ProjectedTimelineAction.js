@@ -8,7 +8,7 @@ import {
   RAIL_W,
 } from "./breathing-timeline/BreathingTimeline.constants";
 import styles from "./DaseinView.styles";
-import { PROJECTED_ACTION_LABEL_H } from "./TidalTimelinePane.parts";
+import { PROJECTED_ACTION_LABEL_H } from "./tidal-flow/timelineLayout";
 
 const MOOD_OPTIONS = [
   { value: 1, emoji: "😣" },

@@ -13,8 +13,14 @@ const liveMarkdownSource = readSource(
 const autocompleteInputSource = readSource(
   "src/engines/thought-template/AutocompleteInput.js",
 );
+const markdownToolbarSource = readSource(
+  "src/engines/thought-template/MarkdownToolbar.js",
+);
 const bioDetailBlockEditorSource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailBlockEditor.js",
+);
+const bioDetailBodySource = readSource(
+  "src/features/Thought/components/bio-detail/BioDetailBody.js",
 );
 const newlineContinuationSource = readSource(
   "src/engines/thought-template/newlineContinuation.js",
@@ -27,15 +33,26 @@ const useBioEditorSource = readSource(
   'syntaxVisibility = "hidden"',
   "supportsOverlayTextPreview",
   "const effectiveShowStyledPreview =",
+  "MAX_STYLED_PREVIEW_CHARS",
+  "MAX_STYLED_PREVIEW_LINES",
+  "isWithinStyledPreviewBudget",
+  "withinStyledPreviewBudget",
+  "showStyledPreview && supportsOverlayTextPreview && withinStyledPreviewBudget",
   "fontSize: READING.title.fontSize",
   "fontSize: READING.lead.fontSize",
   "fontSize: READING.signature.fontSize",
   "resolveLiveMarkdownEditorStyle",
+  "buildEditorBlocks",
+  "splitTextSegmentIntoLineBlocks",
+  "findTextBlockIndexForSelection",
+  "const [activeBlockIdx, setActiveBlockIdx] = useState(null)",
+  "activeBlockIdx === idx ? syntaxVisibility : \"hidden\"",
+  "setActiveBlockIdx(idx)",
   "const syntaxStyle =",
   'syntaxVisibility === "muted" ? md.syntaxMuted : md.syntaxHidden',
   "markdownToStyledChildren(",
   "semanticHeadingScale = false",
-  "styledChildren={effectiveShowStyledPreview ? styledContent : undefined}",
+  "resolveLiveMarkdownEditorStyle(",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -46,6 +63,13 @@ const useBioEditorSource = readSource(
 );
 
 [
+  "MENTION_SEARCH_DEBOUNCE_MS",
+  "mentionSearchSeqRef",
+  "mentionSearchTimerRef",
+  "clearTimeout(mentionSearchTimerRef.current)",
+  "setTimeout(async () =>",
+  "if (mentionSearchSeqRef.current !== requestId)",
+  "setSuggestions([])",
   "multiline = false",
   "const multilineBridgeProps = multiline",
   "blurOnSubmit: false",
@@ -63,9 +87,42 @@ const useBioEditorSource = readSource(
 );
 
 [
+  "memo } from \"react\"",
+  "const ToolbarButton = memo(function ToolbarButton",
+  "const valueRef = useRef(value)",
+  "const selectionRef = useRef(selection)",
+  "valueRef.current = value",
+  "selectionRef.current = selection",
+  "const handlePickImage = useCallback(",
+  "export default memo(MarkdownToolbar)",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    markdownToolbarSource,
+    snippet,
+    `Markdown toolbar performance contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "memo, useCallback, useMemo",
+  "const tagAttribute = useMemo(",
+  "const handleSelectionUpdate = useCallback(",
+  "onSelectionUpdate={handleSelectionUpdate}",
+  "export default memo(BioDetailBody)",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailBodySource,
+    snippet,
+    `BioDetail body performance contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
   "showStyledPreview={true}",
-  'syntaxVisibility="hidden"',
-  "semanticHeadingScale={false}",
+  'syntaxVisibility="muted"',
+  "semanticHeadingScale={true}",
   "onChangeText={handleChangeText}",
   "onSelectionStateChange={handleSelectionStateChange}",
   "methodsRef={methodsRef}",
@@ -129,5 +186,5 @@ const useBioEditorSource = readSource(
 exitIfFailures(
   "Live preview edit smoke",
   failures,
-  "Live preview edit smoke OK: BioDetail uses one continuous Live Preview editor, and multiline input keeps Enter bound to newline instead of blurring the editor bridge.",
+  "Live preview edit smoke OK: BioDetail uses one continuous bounded Live Preview editor, stale @ searches are ignored, and multiline input keeps Enter bound to newline instead of blurring the editor bridge.",
 );

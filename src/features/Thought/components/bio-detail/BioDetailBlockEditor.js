@@ -50,8 +50,8 @@ export default function BioDetailBlockEditor({
         placeholder={placeholder}
         placeholderTextColor={placeholderTextColor}
         showStyledPreview={true}
-        syntaxVisibility="hidden"
-        semanticHeadingScale={false}
+        syntaxVisibility="muted"
+        semanticHeadingScale={true}
         autoFocus={isEditMode && !(content || "").trim()}
         onFocus={handleFocus}
       />

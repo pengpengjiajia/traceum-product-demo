@@ -71,17 +71,17 @@ export default function useTimeRiverExplore({
     const xToDateInfo = useCallback((locationX) => {
         const idx = isWeekNavActive
             ? Math.floor(locationX / colW)
-            : Math.round((locationX - PAD_X) / stepX);
+            : Math.round(locationX / stepX);
         const clamped = Math.min(Math.max(idx, 0), dateWindow.length - 1);
-        const dayStartX = isWeekNavActive ? clamped * colW : PAD_X + clamped * stepX - stepX / 2;
-        const dayEndX = isWeekNavActive ? (clamped + 1) * colW : PAD_X + clamped * stepX + stepX / 2;
+        const dayStartX = isWeekNavActive ? clamped * colW : clamped * stepX - stepX / 2;
+        const dayEndX = isWeekNavActive ? (clamped + 1) * colW : clamped * stepX + stepX / 2;
         const dayProgress = Math.max(0, Math.min(1, (locationX - dayStartX) / Math.max(dayEndX - dayStartX, 1)));
         return {
             date: dateWindow[clamped]?.date || null,
             dayIdx: clamped,
             dayProgress,
         };
-    }, [isWeekNavActive, colW, stepX, PAD_X, dateWindow]);
+    }, [isWeekNavActive, colW, stepX, dateWindow]);
 
     // ── Ref-Sync：所有回调通过 ref 读取，避免 PanResponder 闭包陈旧 ──
     const onPressRef = useRef(onPress);
@@ -106,7 +106,7 @@ export default function useTimeRiverExplore({
         let nearest = null;
         let minD = 12; // 12px hitbox
         for (const t of hits) {
-            const d = Math.abs(t.x - lx);
+            const d = Math.abs(t.x - PAD_X - lx);
             if (d < minD) {
                 minD = d;
                 nearest = t;
@@ -162,11 +162,12 @@ export default function useTimeRiverExplore({
                     }
                 }, EXPLORE_LONG_PRESS_MS);
             },
-            onPanResponderMove: (evt) => {
+            onPanResponderMove: (evt, gestureState) => {
                 const lx = evt.nativeEvent.locationX;
                 const dx = Math.abs(lx - exploreStartX.current);
+                const dy = Math.abs(gestureState.dy);
 
-                if (dx > EXPLORE_DRAG_THRESHOLD && !exploreActivated.current) {
+                if ((dx > EXPLORE_DRAG_THRESHOLD || dy > EXPLORE_DRAG_THRESHOLD) && !exploreActivated.current) {
                     if (exploreLongPressTimer.current) {
                         clearTimeout(exploreLongPressTimer.current);
                         exploreLongPressTimer.current = null;

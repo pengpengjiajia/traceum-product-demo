@@ -16,6 +16,7 @@ export default function KeyboardMarkdownAccessoryBase({
   canUndo,
   canRedo,
   onPickImage = null,
+  onPickBottomImage = null,
 }) {
   if (!enabled) {
     return null;
@@ -32,6 +33,7 @@ export default function KeyboardMarkdownAccessoryBase({
       canUndo={canUndo}
       canRedo={canRedo}
       onPickImage={onPickImage}
+      onPickBottomImage={onPickBottomImage}
     />
   );
 

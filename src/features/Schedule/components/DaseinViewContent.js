@@ -4,10 +4,7 @@ import { ScrollView, View } from "react-native";
 import TexturePreviewCard from "./TexturePreviewCard";
 import DaseinGlassCard from "./DaseinGlassCard";
 import TidalFlowSection from "./TidalFlowSection";
-import {
-  resolveTimelineHeight,
-  TIDAL_TIMELINE_MIN_HEIGHT,
-} from "./TidalTimelinePane.parts";
+import { TIDAL_TIMELINE_MIN_HEIGHT } from "./tidal-flow/timelineLayout";
 import TimeRiver from "@shared/components/charts/TimeRiver";
 import { supportsScrollBounce } from "@shared/platform/platformCapabilities";
 
@@ -56,7 +53,6 @@ const DaseinViewContent = ({
   loadSelectedDiary,
   loadTodayThoughts,
   handleThoughtPress,
-  handleMomentRecord,
   handleStartFocus,
   onAdd,
   handlePileSettings,
@@ -64,15 +60,10 @@ const DaseinViewContent = ({
   handleToggleDaseinView,
   todayMoments,
   handleViewMoment,
-  handleCapsuleCapture,
   renderAction,
   getThoughtsAndDiariesByDate,
 }) => {
-  const timelineCanvasMinHeight = resolveTimelineHeight(
-    timedActions,
-    TIDAL_TIMELINE_MIN_HEIGHT,
-  );
-  const tidalCardContentMinHeight = timelineCanvasMinHeight + 88;
+  const tidalCardContentMinHeight = TIDAL_TIMELINE_MIN_HEIGHT + 88;
 
   return (
     <View
@@ -199,7 +190,6 @@ const DaseinViewContent = ({
               }}
               onThoughtSaved={() => loadTodayThoughts()}
               onThoughtPress={handleThoughtPress}
-              onMomentRecord={handleMomentRecord}
               onStartFocus={handleStartFocus}
               onAdd={onAdd}
               onPileSettings={handlePileSettings}
@@ -208,11 +198,10 @@ const DaseinViewContent = ({
               onNavigatePlanning={() => navigation.navigate("PlanPanorama")}
               onTimeProgressChange={setTimeProgress}
               renderAction={renderAction}
-              timelineCanvasMinHeight={timelineCanvasMinHeight}
+              timelineCanvasMinHeight={TIDAL_TIMELINE_MIN_HEIGHT}
               ac={ac}
               todayMoments={todayMoments}
               onViewMoment={handleViewMoment}
-              onCapsuleCapture={handleCapsuleCapture}
             />
           </View>
         </DaseinGlassCard>

@@ -18,10 +18,10 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 ```text
 engines/thought-template/
-├── LiveMarkdownEditor.js   (413行) — Obsidian live preview 主组件
-├── AutocompleteInput.js    (406行) — @提及补全 TextInput
-├── MarkdownToolbar.js      (506行) — 键盘工具栏 + STT
-├── useBioEditor.js         (515行) — 编辑器状态机 hook
+├── LiveMarkdownEditor.js   (~620行) — Obsidian live preview 主组件
+├── AutocompleteInput.js    (~530行) — @提及补全 TextInput
+├── MarkdownToolbar.js      (~650行) — 键盘工具栏 + STT
+├── useBioEditor.js         (~565行) — 编辑器状态机 hook
 ├── newlineContinuation.js  — 回车续行纯函数：返回新文本与新光标
 └── index.js                — barrel export
 ```
@@ -37,15 +37,19 @@ const LiveMarkdownEditor = ({
     onMentionStateChange,   // (mentionState) => void — @状态回调
     onSelectionStateChange, // ({start,end}) => void — 光标位置
     methodsRef,             // ref — 暴露 { selectNode, createNode, setSelection, focus }
-    onPreviewImage,         // (uri) => void — 点击内联图片
+    onPreviewImage,         // (uri, meta) => void — 点击内联图片；meta 含 raw/globalStart/globalEnd
     style, placeholder, placeholderTextColor, autoFocus,
     showStyledPreview,      // bool — false 时显示源码输入态
 })
 ```
 
-**双模渲染架构**：
-- **无图片** → 单个 `AutocompleteInput` + `styledChildren`（Obsidian 风格实时着色）
-- **有图片** → `splitContent()` 拆为 text/image 分段 → 多个 `AutocompleteInput` + `Image`
+**Block Live Preview 渲染架构**：
+- `buildEditorBlocks()` 先把正文拆为文本行 block 与图片 block。
+- **文本行** → 每行一个 `AutocompleteInput`，TextInput 自身使用 `resolveLiveMarkdownEditorStyle(line, semanticHeadingScale)`，让标题行的真实输入层和预览层同字号/同行高。
+- **当前编辑 block** → 使用 `syntaxVisibility="muted"` 显示真实 Markdown 源码标记，同时继续按语义渲染字号/粗斜体。
+- **非当前 block** → 使用 `syntaxVisibility="hidden"` 只显示 Markdown 渲染结果，不暴露源码标记。
+- **图片行** → Markdown `![](...)` 渲染为 `Image` block。
+- **文中图片** → Markdown `![](...)` 渲染为完整可见图片，使用 `contentFit="contain"`，禁止裁切正文图片；点击预览时必须把 `raw/globalStart/globalEnd` 传给宿主，供预览层删除对应 Markdown 标记
 
 **Markdown 实时着色**（`markdownToStyledChildren`）：
 - `# H1` → fontSize: 26, fontWeight: 800
@@ -56,6 +60,11 @@ const LiveMarkdownEditor = ({
 - `~~strike~~` → textDecorationLine: line-through
 - `@mention` → color: #007AFF
 - `> quote` → color: #6B7280, fontStyle: italic
+
+**Live Preview 性能预算**：
+- 只有正文 `<= 16000` 字且 `<= 260` 行时，才允许把整篇 Markdown 解析成 styled JSX。
+- 超过预算时必须自动降级为 plain `TextInput`：不解析 styled children、不拆内联图片段，优先保证输入流畅和光标准确。
+- 禁止为了“视觉仍然富文本”对几 MB 正文每次输入全量 `split/map/regex` 生成 JSX；大文本应先可编辑，再谈预览。
 
 ### AutocompleteInput
 
@@ -104,6 +113,11 @@ const AutocompleteInput = ({
 
 > ❗️ **禹如显示「没有找到匹配内容」文字—— 创建按鈕已经传达了「无匹配，可创建」居意，重复文字是噪音。**
 
+**@mention 搜索性能合同**：
+- 输入 `@query` 后搜索必须防抖（当前 120ms），禁止每个键入事件立即打 DB 查询。
+- 搜索必须带请求序号；旧请求返回时必须丢弃，禁止旧结果覆盖新输入。
+- 退出 mention、Smart Backspace、组件卸载时必须清理 timer 并让旧请求失效。
+
 **Smart Backspace**：删除 `@链接` 时整体删除（检测到删除字符在 @...范围内 → 整段移除）。
 
 ### MarkdownToolbar
@@ -115,7 +129,8 @@ const MarkdownToolbar = ({
     onSelectionUpdate,      // ({start,end}) => void
     onUndo, onRedo,         // 撤销/重做回调
     canUndo, canRedo,       // bool
-    onPickImage,            // (selection) => void — 插入图片
+    onPickImage,            // (selection) => void — 文中插入图片（Markdown）
+    onPickBottomImage,      // (selection) => void — 底部插入图片（images 数组，可选）
 })
 ```
 
@@ -123,6 +138,11 @@ const MarkdownToolbar = ({
 ```
 [撤销|重做] | [H B I S] | [• 1. ☐] | [❝ </> @ ─ 🖼️ 🎙]
 ```
+
+**图片插入合同**：
+- `MarkdownToolbar` 支持两种图片落点：文中插入（写入 Markdown `![](...)`）与底部插入（写入宿主 `images` 数组）。
+- 只有 `onPickImage` 时保持原有直接文中插入；同时提供 `onPickImage + onPickBottomImage` 时，图片按钮先弹出「文中插入 / 底部插入」选择。
+- `KeyboardMarkdownAccessory.shared.js` 只透传回调，不写页面保存逻辑；BioDetail 等宿主决定底部图片如何展示/保存。
 
 **键盘附件合同**：
 
@@ -135,6 +155,11 @@ const MarkdownToolbar = ({
 - 页面继续只 import `@shared/components/ui/KeyboardMarkdownAccessory`
 - 页面层若还需要 `KeyboardAvoidingView` / header padding 这种轻宿主差异，必须读取 `@shared/platform/platformCapabilities` 的共享 helper，禁止在 `BioDetailScreen` / `DayRecordCard` / `SearchOverlay` 本地写 `Platform.OS`
 - Markdown 阅读态里的 code / fence monospace 回退也必须读取 `@shared/platform/platformCapabilities`，禁止在 `BioDetailScreen.markdownStyles` 本地写 `Platform.OS`
+
+**工具栏性能合同**：
+- `MarkdownToolbar` 按钮组件必须 memo 化，按钮回调不能随每次输入重建。
+- 格式化动作读取当前 `value/selection` 必须走 ref-sync（`valueRef` / `selectionRef`），而不是把整排按钮绑定到每次变化的闭包。
+- 图片插入、标题选择、基础格式化都必须复用稳定 handler；禁止在按钮 JSX 内重建匿名桥。
 
 **H 按钮**：点击 = `##`，长按 300ms = 弹出 H1/H2/H3 选择。
 
@@ -188,12 +213,15 @@ const editor = useBioEditor({
 | 🔴 P0 | **Markdown 工具栏必须走共享键盘附件合同** | 编辑器工具栏的双端分叉必须收口到 `KeyboardMarkdownAccessory`；iOS 走 `InputAccessoryView`，Android 走键盘上方回退工具栏 | ← Diary / DayRecord / BioDetail 三套逻辑漂移 |
 | 🔴 P0 | **输入桥 shared/ios/android 分层** | `KeyboardMarkdownAccessory.shared.js` 只负责组装 `MarkdownToolbar` 和可见性合同；宿主包装只能出现在 `.ios.js` / `.android.js` | ← 修 Android 误伤 iOS |
 | 🔴 P0 | **BioDetail 连续编辑面** | `BioDetailBlockEditor` 必须只挂一个整篇 `LiveMarkdownEditor`；禁止恢复 `Markdown preview blocks + activeRange`，因为预览块无法提供块内字符坐标，只能把光标塞到块尾 | ← 点不到目标位置 / 回车 selection 漂移 |
+| 🔴 P0 | **Live Preview 必须有性能预算** | `LiveMarkdownEditor` 只能在 `MAX_STYLED_PREVIEW_CHARS=16000` 且 `MAX_STYLED_PREVIEW_LINES=260` 内生成 styled children / 拆内联图片；超预算必须 plain input 降级 | ← 几 MB 正文每键全量解析卡死 |
+| 🔴 P0 | **@mention 搜索必须防抖并丢弃旧请求** | `AutocompleteInput` 必须保留 `MENTION_SEARCH_DEBOUNCE_MS`、`mentionSearchSeqRef`、`mentionSearchTimerRef`；旧请求返回不得覆盖当前 query | ← 快速输入 @ 时结果乱跳 / DB 抖动 |
+| 🟡 P1 | **MarkdownToolbar 按钮回调必须稳定** | `MarkdownToolbar` 必须用 `valueRef/selectionRef` 读取最新文本和光标，按钮组件 memo 化；禁止让整排按钮因为每次输入都拿到新 `handleFormat` 而重渲染 | ← 键盘工具栏输入时抖动 |
 | 🔴 P0 | **回车续行只有一个真相源** | `- ` / `1. ` / `- [ ] ` / `> ` 的续行必须走 `newlineContinuation.resolveMarkdownNewlineEdit(oldText,nextText,selectionBefore)`，并消费它返回的 `selection`；BioDetail 连续编辑时由 `useBioEditor` 消费，禁止在 `BioDetailBlockEditor` 再复制一套局部续行逻辑 | ← 跳行 / 回到上一行 / 光标错位 |
 | 🔴 P0 | **Markdown 文本块禁止 Bounceable** | BioDetail 正文文本点击必须交给 TextInput 原生 selection；禁止给 Markdown 文本块包按压缩放动画。图片预览仍可保留独立点击/长按语义 | ← 点击缩放干扰编辑感 |
 | 🔴 P0 | **创建后必须清除 mentionState** | `handleCreateNewThought/Entity` 完成后必须调 `setMentionState(null)` 作为保险—键盘收起时 `methodsRef` 可能为 null 导致 Banner 永远不关闭 | ← 2026-03-28 |
 | 🟡 P1 | **Create 按鈕行居中对齐** | `keyboardToolbarBtn` 必须 `justifyContent:'center'`，用 `gap` 控制图标到文字间距，不用 `marginLeft` | ← 两按鈕无法对齐 |
 | 🔴 P0 | **@mention 新建实体→仓库「未分类」** | `handleCreateNewEntity` 创建的 item 必须写入仓库系统「未分类」真实记录（`category_id = 'cat_warehouse_uncategorized'`），并记录 `uncategorized_since = Date.now()`；禁止写 `NULL` 或跳进任意子分类；实现上必须走共享实体入口（`insertItem` / 委托到它的 `getOrCreateNode`），不要在编辑器里再手写一份 `INSERT INTO items` | ← 2026-04-17 / 2026-04-20 |
-| 🔴 P0 | **连续编辑优先光标准确** | BioDetail 整篇编辑默认 `syntaxVisibility="hidden"` + `semanticHeadingScale={false}`，让透明 TextInput 与预览层共用统一正文度量；若要恢复标题缩放，必须先证明点击 selection 与回车不漂移 | ← 2026-04-25 |
+| 🔴 P0 | **Block 行级编辑保证标题缩放与光标准确** | BioDetail 整篇编辑默认 `syntaxVisibility="muted"` + `semanticHeadingScale={true}`；每个文本行 block 的真实 TextInput 必须和预览 Text 使用同一套 `resolveLiveMarkdownEditorStyle`；只有当前编辑 block 显示源码标记，非当前 block 只显示渲染结果；禁止退回“整篇一个统一字号透明 TextInput 覆盖大字预览”的方案 | ← 2026-04-25 / 2026-04-26 |
 | 🟡 P1 | **MarkdownToolbar 属于键盘系统 chrome 例外** | `MarkdownToolbar` 的外层 BlurView 允许继续使用系统键盘材质（如 `systemChromeMaterial`）；它不是页面悬浮玻璃按钮，也不接 `GLASS_CONTROL` / `GLASS` 合同 | ← 误把键盘条改成页面玻璃 |
 
 ### 滚动压制锁标准写法
@@ -238,6 +266,9 @@ const handlePress = () => {
 - [ ] 🔴 `saveNowRef` / `contentRef` 使用 Ref-Sync 模式？
 - [ ] 🔴 横向 ScrollView 内的 Bounceable 加了 `isScrollingRef` 滚动压制锁？
 - [ ] 🔴 Markdown 工具栏是否统一走 `KeyboardMarkdownAccessory`？
+- [ ] 🔴 Live Preview 是否保留超长文本预算降级，避免几 MB 正文全量 styled JSX？
+- [ ] 🔴 @mention 搜索是否防抖、清理 timer、丢弃旧请求？
+- [ ] 🟡 MarkdownToolbar 是否继续通过 `valueRef/selectionRef` 保持按钮回调稳定？
 - [ ] 🔴 `npm run audit:live-preview-edit` 仍然通过？
 - [ ] 🟡 IME 保护：列表续号仅在 `diff === '\n'` 时触发？
 - [ ] 🟡 父组件只通过 `onMentionStateChange` 获取 mentionState？

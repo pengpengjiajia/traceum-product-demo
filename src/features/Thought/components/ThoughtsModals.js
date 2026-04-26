@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import ActionDetailModal from '@features/Schedule/components/ActionDetailModal';
 import VisionDetailModal from '@features/Schedule/components/VisionDetailModal';
 import PlanDetailModal from '@features/Schedule/components/PlanDetailModal';
@@ -183,15 +183,27 @@ export default function ThoughtsModals({
                         item.content?.toLowerCase().includes(q)
                     );
                 }}
-                renderItem={({ item }) => renderThoughtOrPile(item)}
+                renderItem={({ item }) => (
+                    <View style={styles.searchResultCell}>
+                        {renderThoughtOrPile(item)}
+                    </View>
+                )}
                 placeholder="搜索想法..."
                 keyExtractor={(item) => item.id}
                 numColumns={2}
-                columnWrapperStyle={{
-                    justifyContent: 'space-between',
-                    paddingHorizontal: 8,
-                }}
+                columnWrapperStyle={styles.searchResultRow}
             />
         </>
     );
 }
+
+const styles = StyleSheet.create({
+    searchResultRow: {
+        justifyContent: 'space-between',
+        paddingHorizontal: 8,
+    },
+    searchResultCell: {
+        width: '48%',
+        minWidth: 0,
+    },
+});

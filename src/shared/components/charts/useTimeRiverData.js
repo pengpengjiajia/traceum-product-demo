@@ -82,12 +82,12 @@ export default function useTimeRiverData({
     timeProgress = null,
 }) {
     // ── Layout constants ──
-    const PAD_X = 6;
-    const PAD_TOP = 8;
-    const PAD_BTM = isWeekNavActive ? 0 : 18;
+    const PAD_X = isWeekNavActive ? 18 : 16;
+    const PAD_TOP = 14;
+    const PAD_BTM = isWeekNavActive ? 16 : 20;
     const CHART_H = height - PAD_TOP - PAD_BTM;
     const BOTTOM_Y = PAD_TOP + CHART_H;
-    const usableW = containerWidth - PAD_X * 2;
+    const usableW = Math.max(containerWidth - PAD_X * 2, 1);
     const colW = isWeekNavActive ? usableW / 7 : 0;
     const stepX = isWeekNavActive ? colW : usableW / Math.max(days - 1, 1);
     const colOffset = isWeekNavActive ? colW / 2 : 0;
@@ -280,23 +280,23 @@ export default function useTimeRiverData({
         if (!textureDetailedData || textureDetailedData.length === 0) return [];
 
         const targets = [];
-        const firstDayStr = dateWindow[0].date;
-        const lastDayStr = dateWindow[dateWindow.length - 1].date;
-        const startOfWindow = new Date(firstDayStr + 'T00:00:00').getTime();
-        const endOfWindow = new Date(lastDayStr + 'T23:59:59.999').getTime();
-
         textureDetailedData.forEach(item => {
-            if (item.created_at < startOfWindow || item.created_at > endOfWindow) return;
+            const createdAt = new Date(item.created_at);
+            const itemDate = fmtDate(createdAt);
+            const dayIdx = dateWindow.findIndex((d) => d.date === itemDate);
+            if (dayIdx < 0 || dateWindow[dayIdx]?.isFuture) return;
 
-            const progress = (item.created_at - startOfWindow) / (endOfWindow - startOfWindow);
-            const totalW = (dateWindow.length - 1) * stepX;
-            const cx = PAD_X + colOffset + progress * totalW;
+            const mins = createdAt.getHours() * 60 + createdAt.getMinutes();
+            const dayProgress = Math.max(0, Math.min(1, mins / 1440));
+            const cx = isWeekNavActive
+                ? PAD_X + dayIdx * colW + dayProgress * colW
+                : PAD_X + Math.min(dayIdx + dayProgress, dateWindow.length - 1) * stepX;
 
             const cy = interpolateYOnCurve(realPts, cx) ?? BOTTOM_Y;
             targets.push({ ...item, x: cx, y: cy });
         });
         return targets;
-    }, [dateWindow, textureDetailedData, stepX, PAD_X, colOffset, BOTTOM_Y, realPts]);
+    }, [dateWindow, textureDetailedData, stepX, PAD_X, BOTTOM_Y, realPts, isWeekNavActive, colW]);
 
     // ── 金色光点位置 ──
     const activeDot = useMemo(() => {

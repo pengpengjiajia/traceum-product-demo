@@ -24,7 +24,8 @@ const ActionDetailHeader = ({ detail }) => {
   return (
     <PageSheetHeader
       onClose={onClose}
-      backgroundColor={ac.modalBg}
+      backgroundColor={ac.pageBg}
+      borderColor="none"
       center={
         <MetaBadge
           onPress={() => setShowColorPicker(true)}

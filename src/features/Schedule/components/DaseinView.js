@@ -121,7 +121,7 @@ const DaseinView = ({
     onRefresh,
   });
 
-  // ---- 潮汐流预计算（必须在 useDaseinHandlers 之前，因 handleCapsuleCapture 依赖 timedActions）----
+  // ---- 潮汐流预计算：供当下时间轴分支渲染使用 ----
   const { timedActions, untimedActions } = useMemo(
     () => ({
       timedActions: selectedActions.filter((a) => a.start_time),
@@ -136,8 +136,6 @@ const DaseinView = ({
   const {
     todayMoments,
     handleViewMoment,
-    handleCapsuleCapture,
-    handleMomentRecord,
     actionThoughtsMap,
     handleThoughtPress,
     showFocusTimer,
@@ -156,7 +154,6 @@ const DaseinView = ({
     navigation,
     selectedDate,
     todayStr,
-    timedActions,
     exploreTimeMins,
     habitLogs,
     todayDiary,
@@ -379,7 +376,6 @@ const DaseinView = ({
         loadSelectedDiary={loadSelectedDiary}
         loadTodayThoughts={loadTodayThoughts}
         handleThoughtPress={handleThoughtPress}
-        handleMomentRecord={handleMomentRecord}
         handleStartFocus={handleStartFocus}
         onAdd={onAdd}
         handlePileSettings={handlePileSettings}
@@ -387,7 +383,6 @@ const DaseinView = ({
         handleToggleDaseinView={handleToggleDaseinView}
         todayMoments={todayMoments}
         handleViewMoment={handleViewMoment}
-        handleCapsuleCapture={handleCapsuleCapture}
         renderAction={renderAction}
         getThoughtsAndDiariesByDate={getThoughtsAndDiariesByDate}
       />

@@ -95,6 +95,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 | **🔴 想法模块 icon-only 按钮不得再手写** | 首页/弹层头部动作走 `ToolbarIconButton`；图片全屏预览等覆盖内容的关闭钮走 `GlassAddButton`；搜索清空、图片移除等内容内小按钮走 `InlineIconButton` |
 | **🔴 BioDetail 宿主平台差异必须走共享 helper** | `BioDetailScreen` 的 `KeyboardAvoidingView` 等轻宿主差异只允许读取 `@shared/platform/platformCapabilities`，禁止页内继续写 `Platform.OS` |
 | **🔴 BioDetail 只能添加/设置想法标签，不是灵魂色** | 右上角 `⋯` 入口文案必须是「添加标签/设置标签」。数据写 `thoughts.tag_label`（标签名）+ `thoughts.color`（标签颜色），同一个颜色可服务多个标签；禁止把标签身份重新收口成 `getSoulAttribute()` 的灵魂色语义。 |
+| **🔴 BioDetail 输入性能闭环属于引擎合同** | 想法详情正文走连续 `LiveMarkdownEditor`，但超长正文必须由引擎预算自动降级；@mention 搜索必须防抖并丢弃旧请求。不要在页面层重新写性能补丁。 |
 
 ## 核查清单
 
@@ -108,6 +109,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 - [ ] 🔴 `getAllNodes(null)` WHERE 包含三路径（IS NULL / '' / cat_thought_uncategorized）？
 - [ ] 🔴 BioDetail 标签修改是否同步保存 `tag_label`，并避免恢复「设置灵魂色」？
 - [ ] 🔴 涉及 BioDetail Markdown 输入底座时 `npm run audit:live-preview-edit` 仍然通过？
+- [ ] 🔴 涉及想法模板输入性能时，是否确认 Live Preview 预算降级与 @mention 旧请求失效仍在？
 - [ ] 🔴 涉及 BioDetail 标签入口时 `npm run audit:thought-tags` 仍然通过？
 - [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
 - [ ] 🟡 翻书动画用了 `measureInWindow`？

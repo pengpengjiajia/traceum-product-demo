@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef, useState } from "react";
+import React, { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Keyboard,
@@ -12,6 +12,53 @@ import BioDetailModals from "../components/bio-detail/BioDetailModals";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { screenKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
+
+const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
+
+function cleanupAfterImageRemoval(text) {
+  const nextText = text || "";
+  if (!nextText.trim()) return "";
+  return nextText.replace(/\n{3,}/g, "\n\n");
+}
+
+function removeInlineImageFromContent(text, previewImage) {
+  const source = text || "";
+  if (!source || !previewImage?.uri) return source;
+
+  const { raw, globalStart, globalEnd, uri } = previewImage;
+
+  if (
+    raw &&
+    Number.isInteger(globalStart) &&
+    Number.isInteger(globalEnd) &&
+    source.slice(globalStart, globalEnd) === raw
+  ) {
+    return cleanupAfterImageRemoval(
+      source.slice(0, globalStart) + source.slice(globalEnd),
+    );
+  }
+
+  if (raw) {
+    const rawIndex = source.indexOf(raw);
+    if (rawIndex >= 0) {
+      return cleanupAfterImageRemoval(
+        source.slice(0, rawIndex) + source.slice(rawIndex + raw.length),
+      );
+    }
+  }
+
+  const regex = new RegExp(INLINE_IMAGE_REGEX.source, "g");
+  let match;
+  while ((match = regex.exec(source)) !== null) {
+    if (match[1] === uri) {
+      return cleanupAfterImageRemoval(
+        source.slice(0, match.index) + source.slice(match.index + match[0].length),
+      );
+    }
+  }
+
+  return source;
+}
 
 export default function BioDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
@@ -36,6 +83,7 @@ export default function BioDetailScreen({ route, navigation }) {
     title,
     setTitle,
     content,
+    images,
     backlinks,
     iterationLogs,
     plantedPlans,
@@ -76,7 +124,9 @@ export default function BioDetailScreen({ route, navigation }) {
     plantAs,
     handleDeleteLog,
     saveNowRef,
+    pickImages,
     pickInlineImage,
+    removeImage,
     handleDelete,
     handleChangeDate,
     handleJumpToEntity,
@@ -119,14 +169,34 @@ export default function BioDetailScreen({ route, navigation }) {
     return unsubscribe;
   }, [navigation, saveNowRef]);
 
-  const moreActions = [
-    { label: "修改日期", onPress: handleChangeDate },
-    bioItem?.id ? { label: "生成迭代", onPress: handleIterate } : null,
-    bioItem?.id ? { label: "种植为...", onPress: () => setShowPlantMenu(true) } : null,
-    { label: thoughtTagLabel ? "设置标签" : "添加标签", onPress: () => setShowColorPicker(true) },
-    { label: "查看关系图谱", onPress: handleOpenMiniGraph },
-    bioItem?.id ? { label: "删除想法", onPress: handleDelete, destructive: true } : null,
-  ].filter(Boolean);
+  const moreActions = useMemo(
+    () =>
+      [
+        { label: "修改日期", onPress: handleChangeDate },
+        bioItem?.id ? { label: "生成迭代", onPress: handleIterate } : null,
+        bioItem?.id
+          ? { label: "种植为...", onPress: () => setShowPlantMenu(true) }
+          : null,
+        {
+          label: thoughtTagLabel ? "设置标签" : "添加标签",
+          onPress: () => setShowColorPicker(true),
+        },
+        { label: "查看关系图谱", onPress: handleOpenMiniGraph },
+        bioItem?.id
+          ? { label: "删除想法", onPress: handleDelete, destructive: true }
+          : null,
+      ].filter(Boolean),
+    [
+      bioItem?.id,
+      handleChangeDate,
+      handleDelete,
+      handleIterate,
+      handleOpenMiniGraph,
+      setShowColorPicker,
+      setShowPlantMenu,
+      thoughtTagLabel,
+    ],
+  );
 
   const handleOpenMoreMenu = useCallback(() => {
     if (!moreActions.length) return;
@@ -149,6 +219,40 @@ export default function BioDetailScreen({ route, navigation }) {
       },
     );
   }, [moreActions]);
+
+  const handleDeletePreviewImage = useCallback(() => {
+    if (!previewImage || typeof previewImage === "string") return;
+
+    if (previewImage.kind === "inline") {
+      const nextContent = removeInlineImageFromContent(content, previewImage);
+      if (nextContent !== content) {
+        handleTextChange(nextContent);
+      }
+      setPreviewImage(null);
+      return;
+    }
+
+    if (previewImage.kind === "bottom") {
+      const currentImages = Array.isArray(images) ? images : [];
+      const previewIndex = previewImage.index;
+      const indexToRemove =
+        Number.isInteger(previewIndex) && currentImages[previewIndex] === previewImage.uri
+          ? previewIndex
+          : currentImages.findIndex((uri) => uri === previewImage.uri);
+
+      if (indexToRemove >= 0) {
+        removeImage(indexToRemove);
+      }
+      setPreviewImage(null);
+    }
+  }, [
+    content,
+    handleTextChange,
+    images,
+    previewImage,
+    removeImage,
+    setPreviewImage,
+  ]);
 
   const animateTopBar = useCallback(
     (nextVisible) => {
@@ -197,17 +301,20 @@ export default function BioDetailScreen({ route, navigation }) {
     [animateTopBar],
   );
 
-  const topBarAnimatedStyle = {
-    opacity: topBarVisibility,
-    transform: [
-      {
-        translateY: topBarVisibility.interpolate({
-          inputRange: [0, 1],
-          outputRange: [-6, 0],
-        }),
-      },
-    ],
-  };
+  const topBarAnimatedStyle = useMemo(
+    () => ({
+      opacity: topBarVisibility,
+      transform: [
+        {
+          translateY: topBarVisibility.interpolate({
+            inputRange: [0, 1],
+            outputRange: [-6, 0],
+          }),
+        },
+      ],
+    }),
+    [topBarVisibility],
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -224,6 +331,7 @@ export default function BioDetailScreen({ route, navigation }) {
           thoughtTagLabel={thoughtTagLabel}
           setShowColorPicker={setShowColorPicker}
           content={content}
+          images={images}
           isEditMode={isEditMode}
           setIsEditMode={setIsEditMode}
           handleTextChange={handleTextChange}
@@ -248,7 +356,9 @@ export default function BioDetailScreen({ route, navigation }) {
           handleRedo={handleRedo}
           canUndo={canUndo}
           canRedo={canRedo}
+          pickImages={pickImages}
           pickInlineImage={pickInlineImage}
+          removeImage={removeImage}
           onScroll={handleBodyScroll}
         />
       </KeyboardAvoidingView>
@@ -283,6 +393,7 @@ export default function BioDetailScreen({ route, navigation }) {
       <BioDetailModals
         previewImage={previewImage}
         setPreviewImage={setPreviewImage}
+        onDeletePreviewImage={handleDeletePreviewImage}
         isCalendarVisible={isCalendarVisible}
         setIsCalendarVisible={setIsCalendarVisible}
         date={date}

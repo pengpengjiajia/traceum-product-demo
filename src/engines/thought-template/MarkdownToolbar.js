@@ -7,12 +7,13 @@
  * H 按钮：点击插入 ##，长按弹出 H1/H2/H3 选择
  * 🎙 按钮：语音转文字 — 实时识别并插入光标处
  */
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect, memo } from "react";
 import { View, Text, StyleSheet, ScrollView, Animated, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 
 // 安全导入 expo-speech-recognition（原生模块未构建时不会崩溃）
 let ExpoSpeechRecognitionModule = null;
@@ -133,6 +134,31 @@ const GROUPS = [
   },
 ];
 
+const ToolbarButton = memo(function ToolbarButton({ item, onPress }) {
+  const handlePress = useCallback(() => onPress(item), [item, onPress]);
+
+  return (
+    <Bounceable style={s.btn} onPress={handlePress}>
+      {item.icon ? (
+        <Ionicons name={item.icon} size={18} color={item.color} />
+      ) : (
+        <Text
+          style={[
+            s.btnText,
+            { color: item.color },
+            item.fontWeight && { fontWeight: item.fontWeight },
+            item.fontStyle && { fontStyle: item.fontStyle },
+            item.textDecorationLine && { textDecorationLine: item.textDecorationLine },
+            item.fontSize && { fontSize: item.fontSize },
+          ]}
+        >
+          {item.label}
+        </Text>
+      )}
+    </Bounceable>
+  );
+});
+
 const MarkdownToolbar = ({
   value = "",
   selection = { start: 0, end: 0 },
@@ -143,6 +169,7 @@ const MarkdownToolbar = ({
   canUndo = false,
   canRedo = false,
   onPickImage,
+  onPickBottomImage = null,
 }) => {
   const [showHeadingPicker, setShowHeadingPicker] = useState(false);
   const headingBtnRef = useRef(null);
@@ -154,6 +181,11 @@ const MarkdownToolbar = ({
   const pulseAnim = useRef(new Animated.Value(1)).current;
   // 记录开始录音时的光标位置和文本
   const sttSnapshot = useRef({ text: "", cursorPos: 0 });
+  const valueRef = useRef(value);
+  const selectionRef = useRef(selection);
+
+  valueRef.current = value;
+  selectionRef.current = selection;
 
   // ── 语音识别事件 ──
   useSpeechRecognitionEvent("start", () => {
@@ -221,8 +253,8 @@ const MarkdownToolbar = ({
     }
     // 保存当前文本和光标位置快照
     sttSnapshot.current = {
-      text: value || "",
-      cursorPos: selection.start || 0,
+      text: valueRef.current || "",
+      cursorPos: selectionRef.current.start || 0,
     };
     setTranscript("");
     setInterimText("");
@@ -234,7 +266,7 @@ const MarkdownToolbar = ({
       addsPunctuation: true,
       iosTaskHint: "dictation",
     });
-  }, [value, selection]);
+  }, []);
 
   // ── 停止并确认插入 ──
   const handleConfirmStt = useCallback(() => {
@@ -270,9 +302,10 @@ const MarkdownToolbar = ({
   // ── 核心格式化逻辑 ──
   const applyFormat = useCallback(
     (type, syntax) => {
-      const text = value || "";
-      const start = selection.start || 0;
-      const end = selection.end || start;
+      const text = valueRef.current || "";
+      const currentSelection = selectionRef.current || { start: 0, end: 0 };
+      const start = currentSelection.start || 0;
+      const end = currentSelection.end || start;
       let newText = "";
       let newCursorPos = start;
 
@@ -337,7 +370,7 @@ const MarkdownToolbar = ({
         );
       }
     },
-    [value, selection, onChangeText, onSelectionUpdate],
+    [onChangeText, onSelectionUpdate],
   );
 
   const handleFormat = useCallback(
@@ -366,26 +399,48 @@ const MarkdownToolbar = ({
     [applyFormat],
   );
 
+  const handlePickImage = useCallback(() => {
+    const hasInlineImagePicker = typeof onPickImage === "function";
+    const hasBottomImagePicker = typeof onPickBottomImage === "function";
+    const currentSelection = selectionRef.current;
+
+    if (hasInlineImagePicker && hasBottomImagePicker) {
+      const cancelButtonIndex = 2;
+      showActionSheetWithOptions(
+        {
+          title: "插入图片",
+          options: ["文中插入", "底部插入", "取消"],
+          cancelButtonIndex,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 0) {
+            onPickImage(currentSelection);
+            return;
+          }
+          if (buttonIndex === 1) {
+            onPickBottomImage(currentSelection);
+          }
+        },
+      );
+      return;
+    }
+
+    if (hasInlineImagePicker) {
+      onPickImage(currentSelection);
+      return;
+    }
+
+    if (hasBottomImagePicker) {
+      onPickBottomImage(currentSelection);
+    }
+  }, [onPickBottomImage, onPickImage]);
+
   // ── 渲染按钮 ──
-  const renderButton = (item) => (
-    <Bounceable key={item.id} style={s.btn} onPress={() => handleFormat(item)}>
-      {item.icon ? (
-        <Ionicons name={item.icon} size={18} color={item.color} />
-      ) : (
-        <Text
-          style={[
-            s.btnText,
-            { color: item.color },
-            item.fontWeight && { fontWeight: item.fontWeight },
-            item.fontStyle && { fontStyle: item.fontStyle },
-            item.textDecorationLine && { textDecorationLine: item.textDecorationLine },
-            item.fontSize && { fontSize: item.fontSize },
-          ]}
-        >
-          {item.label}
-        </Text>
-      )}
-    </Bounceable>
+  const renderButton = useCallback(
+    (item) => (
+      <ToolbarButton key={item.id} item={item} onPress={handleFormat} />
+    ),
+    [handleFormat],
   );
 
   // ── 语音面板内容（显示在工具栏中间的预览文字） ──
@@ -412,7 +467,7 @@ const MarkdownToolbar = ({
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={s.sttTextScroll}
-                contentContainerStyle={{ alignItems: "center" }}
+                contentContainerStyle={s.sttTextContent}
               >
                 <Text style={s.sttText} numberOfLines={1}>
                   {displayText || "正在聆听…"}
@@ -420,14 +475,14 @@ const MarkdownToolbar = ({
               </ScrollView>
               {/* 确认 ✓ */}
               <Bounceable
-                style={[s.sttActionBtn, { backgroundColor: "rgba(60,60,67,0.08)" }]}
+                style={[s.sttActionBtn, s.sttConfirmBtn]}
                 onPress={handleConfirmStt}
               >
                 <Ionicons name="checkmark" size={18} color="#3C3C43" />
               </Bounceable>
               {/* 取消 ✕ */}
               <Bounceable
-                style={[s.sttActionBtn, { backgroundColor: "rgba(255,59,48,0.10)" }]}
+                style={[s.sttActionBtn, s.sttCancelBtn]}
                 onPress={handleCancelStt}
               >
                 <Ionicons name="close" size={16} color="#FF3B30" />
@@ -521,8 +576,8 @@ const MarkdownToolbar = ({
               {/* ── 其他 + 图片 + 语音按钮 ── */}
               <View style={s.group}>
                 {GROUPS[2].items.map(renderButton)}
-                {onPickImage && (
-                  <Bounceable style={s.btn} onPress={() => onPickImage(selection)}>
+                {(onPickImage || onPickBottomImage) && (
+                  <Bounceable style={s.btn} onPress={handlePickImage}>
                     <Ionicons name="image-outline" size={18} color="#3C3C43" />
                   </Bounceable>
                 )}
@@ -604,6 +659,9 @@ const s = StyleSheet.create({
     flex: 1,
     maxHeight: 34,
   },
+  sttTextContent: {
+    alignItems: "center",
+  },
   sttText: {
     fontSize: 13,
     color: "#1C1C1E",
@@ -617,6 +675,12 @@ const s = StyleSheet.create({
     alignItems: "center",
     flexShrink: 0,
   },
+  sttConfirmBtn: {
+    backgroundColor: "rgba(60,60,67,0.08)",
+  },
+  sttCancelBtn: {
+    backgroundColor: "rgba(255,59,48,0.10)",
+  },
 });
 
-export default MarkdownToolbar;
+export default memo(MarkdownToolbar);

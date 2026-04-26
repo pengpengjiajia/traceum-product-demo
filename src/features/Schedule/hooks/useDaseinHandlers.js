@@ -2,7 +2,7 @@
  * useDaseinHandlers — DaseinView 的事件处理逻辑
  *
  * 从 DaseinView.js 提取，负责三组逻辑：
- * A. Moment（时间胶囊）：todayMoments + loadTodayMoments + 3 handlers
+ * A. Moment（时间胶囊）：todayMoments + loadTodayMoments + 查看 handler
  * B. ActionThought（行动关联想法）：actionThoughtsMap + loadActionThoughts + handleThoughtPress
  * C. Focus/CheckIn（专注/打卡）：showFocusTimer + durationPicker + 8 handlers
  */
@@ -13,12 +13,8 @@ import {
     getMomentsForDate,
     getActionLinkedThoughts,
     createActionThought,
-    createMoment,
     saveDiaryToThoughtsPile,
     saveFocusSession,
-    insertThought,
-    updateThought,
-    insertMomentMeta,
 } from '@shared/database';
 import { syncMentionLinks } from "@shared/database";
 import { getTodayDate } from "@shared/utils/date";
@@ -27,7 +23,6 @@ const useDaseinHandlers = ({
     navigation,
     selectedDate,
     todayStr,
-    timedActions,
     exploreTimeMins,
     habitLogs,
     todayDiary,
@@ -58,64 +53,6 @@ const useDaseinHandlers = ({
             onSave: () => loadTodayMoments(),
         });
     }, [navigation, loadTodayMoments]);
-
-    // 新建时间胶囊想法（打开 BioDetail 想法模板）
-    const handleCapsuleCapture = useCallback(() => {
-        const now = new Date();
-        const currentMins = exploreTimeMins ?? (now.getHours() * 60 + now.getMinutes());
-        const h = Math.floor(currentMins / 60);
-        const m = currentMins % 60;
-        const timePoint = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-        const date = selectedDate;
-        const coveredAction = (timedActions || []).slice().reverse().find(a => {
-            const [ah, am] = a.start_time.split(':').map(Number);
-            return ah * 60 + am <= currentMins;
-        });
-        const actionId = coveredAction?.id || null;
-
-        navigation?.navigate('BioDetail', {
-            bioItem: null,
-            defaultParentId: '__capsule_moments__',
-            onSave: async (bioItem) => {
-                if (!bioItem.id) {
-                    // 首次保存：负责 insertThought + moment_meta（onSave 接管了 useBioEditor 的默认保存）
-                    const thoughtId = await insertThought(
-                        bioItem.title || '无题', bioItem.content,
-                        bioItem.date, bioItem.images, undefined, undefined,
-                        '__capsule_moments__', bioItem.color || null
-                    );
-                    await insertMomentMeta(thoughtId, { timePoint, actionId, mood: null, date });
-                    await syncMentionLinks(thoughtId, 'thought', bioItem.content || '');
-                    loadTodayMoments();
-                    return thoughtId;
-                } else {
-                    // 后续自动保存：仅更新内容
-                    await updateThought(
-                        bioItem.id, bioItem.title, bioItem.content,
-                        bioItem.date, bioItem.images, undefined, bioItem.color || null
-                    );
-                    await syncMentionLinks(bioItem.id, 'thought', bioItem.content || '');
-                }
-            },
-        });
-    }, [exploreTimeMins, selectedDate, timedActions, navigation, loadTodayMoments]);
-
-    // 旧式 Moment 记录（MomentBubble 提交，保留以防降级）
-    const handleMomentRecord = useCallback(async (data) => {
-        try {
-            await createMoment({
-                content: data.content,
-                timePoint: data.timePoint,
-                mood: data.mood,
-                date: selectedDate,
-                actionId: data.actionId,
-                images: data.images,
-            });
-            loadTodayMoments();
-        } catch (e) {
-            console.error('创建此刻失败:', e);
-        }
-    }, [selectedDate, loadTodayMoments]);
 
     // =============================================
     // B. ActionThought（行动关联想法）
@@ -268,7 +205,7 @@ const useDaseinHandlers = ({
     return {
         // A. Moment
         todayMoments, loadTodayMoments,
-        handleViewMoment, handleCapsuleCapture, handleMomentRecord,
+        handleViewMoment,
         // B. ActionThought
         actionThoughtsMap, loadActionThoughts, handleThoughtPress,
         // C. Focus/CheckIn

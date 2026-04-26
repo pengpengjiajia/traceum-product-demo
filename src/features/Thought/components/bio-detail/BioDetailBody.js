@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useCallback, useMemo } from "react";
 import { View, Text, TextInput, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -12,7 +12,33 @@ import BioDetailBlockEditor from "./BioDetailBlockEditor";
 
 import styles, { COLORS } from "../../screens/BioDetailScreen.styles";
 
-export default function BioDetailBody({
+const BottomImageThumb = memo(function BottomImageThumb({
+  uri,
+  index,
+  onPreview,
+  onRemove,
+}) {
+  const handlePreview = useCallback(() => {
+    onPreview(uri, index);
+  }, [index, onPreview, uri]);
+
+  const handleRemove = useCallback(() => {
+    onRemove(index);
+  }, [index, onRemove]);
+
+  return (
+    <View style={styles.previewImageWrapper}>
+      <Bounceable onPress={handlePreview} style={styles.previewImagePress}>
+        <Image source={uri} style={styles.previewImage} contentFit="cover" />
+      </Bounceable>
+      <Bounceable style={styles.removeImageBtn} onPress={handleRemove}>
+        <Ionicons name="close" size={14} color="#FFF" />
+      </Bounceable>
+    </View>
+  );
+});
+
+function BioDetailBody({
   navigation,
   title,
   setTitle,
@@ -20,6 +46,7 @@ export default function BioDetailBody({
   thoughtTagLabel,
   setShowColorPicker,
   content,
+  images,
   isEditMode,
   setIsEditMode,
   handleTextChange,
@@ -44,9 +71,63 @@ export default function BioDetailBody({
   handleRedo,
   canUndo,
   canRedo,
+  pickImages,
   pickInlineImage,
+  removeImage,
   onScroll,
 }) {
+  const tagAttribute = useMemo(
+    () => getThoughtTagAttribute(thoughtTagLabel, thoughtColor),
+    [thoughtColor, thoughtTagLabel],
+  );
+
+  const handleOpenColorPicker = useCallback(
+    () => setShowColorPicker(true),
+    [setShowColorPicker],
+  );
+
+  const handleSelectionUpdate = useCallback(
+    (newSel) => {
+      setContentSelection(newSel);
+      if (methodsRef.current?.setSelection) {
+        methodsRef.current.setSelection(newSel);
+      }
+      if (methodsRef.current?.focus) {
+        methodsRef.current.focus();
+      }
+    },
+    [methodsRef, setContentSelection],
+  );
+
+  const hasBottomImages = Array.isArray(images) && images.length > 0;
+
+  const handlePreviewBottomImage = useCallback(
+    (uri, index) =>
+      setPreviewImage({
+        uri,
+        kind: "bottom",
+        index,
+        deletable: true,
+      }),
+    [setPreviewImage],
+  );
+
+  const handlePreviewInlineImage = useCallback(
+    (uri, imageMeta) =>
+      setPreviewImage({
+        uri,
+        ...(imageMeta || {}),
+        kind: "inline",
+        deletable: true,
+      }),
+    [setPreviewImage],
+  );
+
+  const handleRemoveBottomImage = useCallback(
+    (index) => removeImage?.(index),
+    [removeImage],
+  );
+
   return (
     <View style={styles.flex1}>
       <ScrollView
@@ -67,35 +148,36 @@ export default function BioDetailBody({
 
         {thoughtTagLabel || thoughtColor ? (
           <Bounceable
-            onPress={() => setShowColorPicker(true)}
+            onPress={handleOpenColorPicker}
             style={styles.colorLabelRow}
           >
-            {(() => {
-              const attr = getThoughtTagAttribute(thoughtTagLabel, thoughtColor);
-              if (!attr) return null;
-              return (
+            {tagAttribute ? (
+              <View
+                style={[
+                  styles.colorLabelPill,
+                  {
+                    backgroundColor: tagAttribute.color + "18",
+                    borderColor: tagAttribute.color + "40",
+                  },
+                ]}
+              >
                 <View
                   style={[
-                    styles.colorLabelPill,
-                    {
-                      backgroundColor: attr.color + "18",
-                      borderColor: attr.color + "40",
-                    },
+                    styles.colorLabelDot,
+                    { backgroundColor: tagAttribute.color },
                   ]}
-                >
-                  <View style={[styles.colorLabelDot, { backgroundColor: attr.color }]} />
-                  <Text style={[styles.colorLabelText, { color: attr.color }]}>
-                    {attr.label}
-                  </Text>
-                  <Ionicons
-                    name="chevron-down"
-                    size={14}
-                    color={attr.color}
-                    style={styles.colorLabelChevron}
-                  />
-                </View>
-              );
-            })()}
+                />
+                <Text style={[styles.colorLabelText, { color: tagAttribute.color }]}>
+                  {tagAttribute.label}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={14}
+                  color={tagAttribute.color}
+                  style={styles.colorLabelChevron}
+                />
+              </View>
+            ) : null}
           </Bounceable>
         ) : null}
 
@@ -108,11 +190,31 @@ export default function BioDetailBody({
             onMentionStateChange={setMentionState}
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
-            onPreviewImage={setPreviewImage}
+            onPreviewImage={handlePreviewInlineImage}
             placeholder="点击此处开始编写..."
             placeholderTextColor="#C7C7CC"
           />
         </View>
+
+        {hasBottomImages ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.imagePreview}
+            contentContainerStyle={styles.imagePreviewContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {images.map((uri, index) => (
+              <BottomImageThumb
+                key={`${uri}_${index}`}
+                uri={uri}
+                index={index}
+                onPreview={handlePreviewBottomImage}
+                onRemove={handleRemoveBottomImage}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
 
         {iterationLogs.length > 0 && (
           <View style={styles.iterationContainer}>
@@ -310,22 +412,17 @@ export default function BioDetailBody({
           value={content}
           selection={contentSelection}
           onChangeText={handleTextChange}
-          onSelectionUpdate={(newSel) => {
-            setContentSelection(newSel);
-            if (methodsRef.current?.setSelection) {
-              methodsRef.current.setSelection(newSel);
-            }
-            if (methodsRef.current?.focus) {
-              methodsRef.current.focus();
-            }
-          }}
+          onSelectionUpdate={handleSelectionUpdate}
           onUndo={handleUndo}
           onRedo={handleRedo}
           canUndo={canUndo}
           canRedo={canRedo}
           onPickImage={pickInlineImage}
+          onPickBottomImage={pickImages}
         />
       </View>
     </View>
   );
 }
+
+export default memo(BioDetailBody);

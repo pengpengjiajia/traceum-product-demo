@@ -5,7 +5,7 @@
  * 包含：所有 useState、useEffect、handlers、编辑器逻辑
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { persistImageUri, persistImageUris } from '@shared/utils/persistImageUris';
@@ -512,13 +512,11 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         if (methodsRef.current) methodsRef.current.selectNode(item);
     }, []);
 
-    const getToolbarContent = useCallback(() => {
+    const toolbarContent = useMemo(() => {
         if (mentionState?.activeLink) return { type: 'jump', query: mentionState.activeLink };
         if (mentionState?.showSuggestions && mentionState?.query) return { type: 'create', query: mentionState.query };
         return null;
     }, [mentionState]);
-
-    const toolbarContent = getToolbarContent();
 
     const handleOpenMiniGraph = useCallback(async () => {
         if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再查看关系图谱'); return; }

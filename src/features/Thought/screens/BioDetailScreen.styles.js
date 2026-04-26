@@ -192,15 +192,25 @@ const styles = StyleSheet.create({
   // 其他样式
   imagePreview: {
     maxHeight: 120,
+    marginTop: 2,
     marginBottom: 10,
+  },
+  imagePreviewContent: {
+    paddingVertical: 4,
+    paddingRight: 12,
   },
   previewImageWrapper: {
     width: 100,
     height: 100,
     marginRight: 10,
-    borderRadius: 8,
+    borderRadius: 20,
     overflow: "hidden",
     position: "relative",
+    backgroundColor: "#F4F5F9",
+  },
+  previewImagePress: {
+    width: "100%",
+    height: "100%",
   },
   previewImage: {
     width: "100%",
@@ -454,6 +464,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 50,
     right: 20,
+    zIndex: 10,
+  },
+  imageModalDeleteBtn: {
+    position: "absolute",
+    top: 50,
+    left: 20,
     zIndex: 10,
   },
   // 迷你图谱样式

@@ -43,39 +43,17 @@ AXIS = 宇宙时间结构（不管你做不做事它都在）
 
 ## 设计 Token
 
-> 将来从 `BreathingTimeline.constants.js` 导入；当前硬编码于实现中。
+> 真相源：`src/features/Schedule/components/breathing-timeline/BreathingTimeline.constants.js`。禁止在业务组件里复制这些数字。
 
 ```js
-export const AXIS = {
-    // 三列布局
-    TIME_W:     52,     // 左列：时间
-    AXIS_W:     20,     // 中列：轴线
-    TIME_PR:    12,     // 时间列 paddingRight
-    CONTENT_PL: 12,     // 内容列 paddingLeft
-
-    // 圆点尺寸
-    DOT: {
-        action:  8,     // 行动节点圆点
-        anchor:  5,     // 日出/日落锚点圆点
-    },
-
-    // 线段宽度
-    LINE: {
-        active:  2,     // 行动段实线
-        gap:     1.5,   // 间隙段虚线
-    },
-
-    // 颜色系统
-    COLOR: {
-        gap:        '#E0E0E4',  // 间隙虚线
-        sunrise:    '#E8E0D0',  // 暖调晨光
-        sunset:     '#D8D0E4',  // 冷调暮色
-        gapLabel:   '#D1D1D6',  // 间隙标注文字
-        anchorText: '#C7C7CC',  // 日出日落时间文字
-        anchorLabel:'#D1D1D6',  // 日出日落标签（更淡）
-        duskBg:     'rgba(88,86,214,0.025)', // 黄昏区背景
-    },
-};
+export const RAIL_W = 36;
+export const ACTION_DOT_CENTER = 20;
+export const RAIL_DOT_SIZE = 8;
+export const RAIL_DOT_CENTER_X = 32;
+export const NOW_DOT_SIZE = 14;
+export const NOW_LINE_START = 39;
+export const NOW_CONTAINER_H = 36;
+export const NOW_MARGIN_TOP = -18;
 ```
 
 ## TimelineNode 类型系统
@@ -163,14 +141,17 @@ const SUN_TABLE = [
 
 | 文件 | 状态 | 职责 |
 |------|------|------|
-| `shared/utils/sunTimes.js` | ✅ 已创建 | getSunTimes 工具函数 |
-| `TidalEnergyRow.js` | ✅ 已改造 | 轴线行动段（●+线）替代旧 bar+timeline |
-| `TidalFlowSection.js` | ✅ 已改造 | 区块编排 + 指针状态机 |
-| `DaseinView.styles.js` | ✅ 已改造 | timeCol 52, 指针对齐 55 |
-| `breathing-timeline/BreathingTimeline.constants.js` | 🔲 待创建 | Token 化 |
-| `breathing-timeline/TimelineNode.js` | 🔲 待创建 | 统一 5 种节点 |
-| `breathing-timeline/NowPointerOverlay.js` | 🔲 待创建 | 意识指针渲染 |
-| `breathing-timeline/usePointerSystem.js` | 🔲 待创建 | 指针数学+手势 |
+| `src/shared/utils/sunTimes.js` | ✅ 已创建 | getSunTimes 工具函数 |
+| `src/features/Schedule/components/TidalEnergyRow.js` | ✅ 已改造 | 行动卡片 + Rail 轴线段 |
+| `src/features/Schedule/components/TidalFlowSection.js` | ✅ 已改造 | 区块编排 + 指针状态机 |
+| `src/features/Schedule/components/DaseinView.styles.js` | ✅ 已改造 | Rail 列宽读取 `RAIL_W`，禁止本地魔数 |
+| `src/features/Schedule/components/TidalTimelinePane.js` | ✅ 已创建 | Rail / 投影行动 / 指针的纯渲染编排 |
+| `src/features/Schedule/components/tidal-flow/timelineLayout.js` | ✅ 已创建 | `packProjectedActionRows` 等布局纯函数 |
+| `src/features/Schedule/components/breathing-timeline/BreathingTimeline.constants.js` | ✅ 已创建 | Token 化 |
+| `src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js` | ✅ 已创建 | Rail / 自然标记 / Moment 节点 |
+| `src/features/Schedule/components/breathing-timeline/timeMapping.js` | ✅ 已创建 | `dayTimeToY` / `dayYToTime` |
+| `src/features/Schedule/components/breathing-timeline/NowPointerOverlay.js` | ✅ 已创建 | 意识指针渲染 |
+| `src/features/Schedule/components/breathing-timeline/usePointerSystem.js` | ✅ 已创建 | 指针数学+手势 |
 
 ## 铁律
 

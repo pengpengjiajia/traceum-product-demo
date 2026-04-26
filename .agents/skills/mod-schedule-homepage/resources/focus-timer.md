@@ -1,7 +1,7 @@
 # 专注计时器 (FocusTimer)
 
 > **定位**：全屏沉浸式专注工具 — 正计时/倒计时/番茄钟/补录，关联行动自动打卡。
-> **文件**：`Schedule/components/FocusTimer.js` + `FocusWheelPicker.js` + `RetroactiveForm.js`
+> **文件**：`src/features/Schedule/components/FocusTimer.js` + `src/features/Schedule/components/FocusWheelPicker.js` + `src/features/Schedule/components/RetroactiveForm.js`
 
 ## 四种计时模式
 

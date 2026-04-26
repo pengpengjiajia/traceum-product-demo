@@ -29,10 +29,19 @@ DaseinView
   └─ TidalFlowSection 只负责在「时间轴」和「当下记录」之间切换
 
 TidalFlowSection
+  ├─ useTidalTimelineModel → sunTimes / timeRange / timelineHeight / currentIdx / daseinGroups
   ├─ usePointerSystem → effectiveMins / pointerY / drag 手势
-  ├─ capsuleState    → 胶囊文案与点击行为
-  ├─ headerState     → 当下 / 朝向 / 日期探索标题
-  └─ TidalTimelinePane → 纯渲染 Rail + 行动 + 指针
+  ├─ useTidalCapsuleState → 胶囊文案与点击行为
+  ├─ useTidalRecordPanel → 日记 / 想法面板显隐与切换动画
+  ├─ useTidalHeaderState → 当下 / 朝向 / 日期探索标题动画
+  ├─ useTidalMomentState → nearMoment 匹配
+  └─ TidalTimelinePane → 只做无行动 / 朝向 / 无定时 / 有定时四种分支路由
+
+TidalTimelinePane
+  ├─ QuietTimelinePane → 无行动 / 无定时行动的空河床
+  ├─ TimedTimelinePane → 定时行动 Rail 投影 + 指针 overlay
+  ├─ UntimedActionsPanel → 未定时行动列表
+  └─ TidalDaseinGroupsView → 朝向分组
 ```
 
 ### 单一真相源
@@ -40,9 +49,14 @@ TidalFlowSection
 | 真相源 | 唯一拥有者 | 禁止 |
 |--------|------------|------|
 | 当前有效时间 `effectiveMins` | `usePointerSystem` | 在 `TidalFlowSection` / `NowPointerOverlay` 重新拼 `nowStr/explore/drag/fallback` |
+| 时间轴模型 `sunTimes/timeRange/timelineHeight/currentIdx/daseinGroups` | `useTidalTimelineModel` | 在 `DaseinViewContent` 或渲染组件里重复计算动态高度、日期标签、当前行动、朝向分组 |
 | Rail 坐标 | `timeMapping.js` | 根据行动卡 layout 反推坐标 |
 | 行动文字避让 | `packProjectedActionRows` | 读取 pointer / explore / effective time |
-| 胶囊语义 | `capsuleState` | 在 `NowPointerOverlay` 内写业务判断 |
+| 时间轴分支路由 | `TidalTimelinePane` | 在路由组件里直接渲染 `TidalEnergyRow/ProjectedTimelineAction/Rail/NowPointerOverlay` |
+| 胶囊语义 | `useTidalCapsuleState` | 在 `NowPointerOverlay` 或 `TidalFlowSection` 内写 mode/label 判断 |
+| 当下记录面板显隐 | `useTidalRecordPanel` | 在 `TidalFlowSection` 内新增 `setIsDiaryView/setRecordCardTab` 状态分叉 |
+| 标题展示状态 | `useTidalHeaderState` | 在 `TidalFlowSection` 内写 `targetTitle/displayedTitle/Animated.timing` |
+| Moment 近邻 | `useTidalMomentState` | 在 `TidalFlowSection` 内扫描 `todayMoments`、持有 `showMomentBubble` 或挂回旧式 `MomentBubble` |
 | 当下记录保存 | `DayRecordCard` 及其 hooks | 在时间轴组件里写保存逻辑 |
 
 ## 改动分区门禁
@@ -51,9 +65,9 @@ TidalFlowSection
 
 | 分区 | 可以改 | 默认不能改 | 必跑门禁 |
 |------|--------|------------|----------|
-| Rail 坐标 / 高度 / 左右位置 | `BreathingTimeline.constants.js`, `timeMapping.js`, `TidalTimelinePane.parts.js` 的纯布局函数 | `DayRecordCard`, `TimeRiver`, 数据保存, 胶囊业务 | `npm run audit:tidal-pointer-layout` |
+| Rail 坐标 / 高度 / 左右位置 | `BreathingTimeline.constants.js`, `timeMapping.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js`, `src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js` | `DayRecordCard`, `TimeRiver`, 数据保存, 胶囊业务 | `npm run audit:tidal-pointer-layout` |
 | 指针拖拽 / 当前时间 | `usePointerSystem.js`, `NowPointerOverlay.js` | 行动排版、未定时行动、日记/想法保存 | `npm run audit:tidal-pointer-layout` |
-| 行动投影 / 文字避让 | `ProjectedTimelineAction.js`, `packProjectedActionRows` | 指针时间、TimeRiver 探索、DayRecord | `npm run audit:tidal-pointer-layout` |
+| 行动投影 / 文字避让 | `ProjectedTimelineAction.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js` 的 `packProjectedActionRows` | 指针时间、TimeRiver 探索、DayRecord | `npm run audit:tidal-pointer-layout` |
 | 当下记录 | `DayRecordCard.js`, `day-record/*` | Rail 坐标、行动排版、TimeRiver | `npm run audit:day-record-submit && npm run audit:day-record-empty-close` |
 | TimeRiver 探索 | `TimeRiver.js`, `useTimeRiverData.js`, `useTimeRiverExplore.js` | Rail 高度、行动排版、DayRecord 保存 | `npm run audit:tidal-pointer-layout` |
 | 朝向分组 | `TidalDaseinGroupsView.js` 与分组 model | Rail 坐标、指针、记录器 | `npm run audit:tidal-pointer-layout` |
@@ -64,6 +78,10 @@ TidalFlowSection
 - 禁止把“空态”“未定时行动”“今天无行动”写成三套时间轴。
 - 禁止在渲染组件里新增业务真相源；渲染组件只能消费 model。
 - 禁止用局部魔数移动 Rail、指针或行动文字；必须改 token 或纯布局函数。
+- 禁止 `DaseinViewContent` import `resolveTimelineHeight`；父容器只能传入基础最小高度 token，动态高度由 `useTidalTimelineModel` 决定。
+- 禁止恢复 `TidalTimelinePane.parts.js` 这种混合文件；布局、marker、空河床必须分文件持有。
+- 禁止 `TidalTimelinePane.js` 直接渲染 `TidalEnergyRow`、`ProjectedTimelineAction`、`FullDayRail`、`NaturalMarker`、`MomentMarker` 或 `NowPointerOverlay`；它只能做分支路由。
+- 禁止 `TidalFlowSection.js` 内联标题 fade、日期探索标题切换、Moment 近邻扫描或挂回旧式 `MomentBubble`；当前胶囊记录入口走 `DayRecordCard` 想法 Tab。
 - 禁止在 Skill 里继续堆历史修补说明；新规则必须归入上面的分区门禁。
 
 ## 核心对齐架构
@@ -133,12 +151,13 @@ effectiveMins = isDragging ? dayYToTime(dragY, railHeight)
 ## 当下卡片与日内河床
 
 - 首页「当下」卡片不是普通列表卡片，而是**今日时间画布**：时间轴有基础高度下限；定时行动越多，Rail 按行动密度继续增长，长到超过首屏时交给页面纵向滚动。
+- `DaseinViewContent` 只负责 ScrollView 与玻璃卡片壳层；不得知道 Rail 动态增长算法。`TidalFlowSection → useTidalTimelineModel` 才能决定真实 `timelineHeight`。
 - 时间轴不是由行动列表和 spacer 撑出来的：**Rail 先存在，行动、自然标记、moment、指针统一投影到 Rail**。
 - 行动之间的时间间隔必须有真实高度：定时行动圆点始终通过 `dayTimeToY` 映射到 Rail；行动多到当前首屏高度无法保持最小可读间距时，只允许扩展 Rail 高度并交给页面滚动，禁止把定时行动压成普通列表。
-- 今天没有行动时，**仍然渲染整日 Rail、自然标记、当前指针和轻提示**；禁止用居中空态卡替换时间轴，禁止让 Rail 因无记录而消失。
+- 今天没有行动时，**只渲染整日 Rail、自然标记、当前指针**；禁止显示居中文案、空态按钮或压力提示，禁止让 Rail 因无记录而消失。
 - 有行动但没有定时行动时，仍渲染空河床，并把未定时行动放在下方；禁止把“未排进时间轴”误写成“没有行动”。
 - 空河床也必须接入同一个指针手势：用户可以把指针拖到任意时间点，再记录想法或安排行动。
-- 空河床提示是轻提醒，不是压力文案；允许“记录想法 / 安排行动”两个上下文入口，但 CTA 材质必须使用共享 token，禁止局部手写玻璃色值。
+- 空河床提示只服务于“有行动但没有定时行动”的状态；完全没有行动时不得显示中心提示或 CTA。若显示 CTA，材质必须使用共享 token，禁止局部手写玻璃色值。
 
 ## 铁律
 
@@ -173,7 +192,7 @@ effectiveMins = isDragging ? dayYToTime(dragY, railHeight)
 | 27 | 🔴 | **当下模块按钮合同不可混写** | `GraphOverlay` 浮动收起钮用 `GlassAddButton`；`RetroactiveForm` 步进/日期箭头用 `InlineIconButton`；局部 modal 头部关闭/返回用 `ToolbarIconButton` | 再次长出第五类按钮 |
 | 28 | 🔴 | **当下记录的富化只能是上下文增强，不是控件堆叠** | 优先使用 `diaryHintText`、选中摘录、轻反馈；禁止再长出第二排常驻操作区或重型确认弹窗 | 记录器变成小型编辑器面板 |
 | 29 | 🔴 | **当下记录右上角 = 完成提交，不是取消** | 点击勾时必须按真实数据模型提交：日记 → `cat_thought_diary`；想法草稿 → `cat_thought_uncategorized`；两边都空时只收起，不生成记录 | 语义错位 / 数据不入真相源 |
-| 30 | 🔴 | **当下空态 CTA 不手写玻璃色值** | 无行动时的“+ 安排行动”按钮如果需要暗色半透明底，必须读取共享 token（如 `GLASS.surfaceDark`），不要在 `TidalTimelinePane` 本地再写 `rgba(255,255,255,0.15)` 之类孤岛值 | 再长出局部材质分叉 |
+| 30 | 🔴 | **无行动空河床不显示 CTA** | 完全没有行动时只留 Rail、自然标记、指针；有未定时行动时若显示 CTA，必须读取共享 token（如 `GLASS.surfaceDark`） | 再长出局部空态 |
 | 31 | 🔴 | **当下记录空内容语义必须共用 helper** | 日记/想法/提交按钮态/卸载兜底四处统一使用 `hasMeaningfulMarkdownContent`，禁止四套判定 | 空壳 Markdown 被误存 |
 | 32 | 🔴 | **显式提交后 cleanup 只兜底不重放** | `DayRecordCard` 点击勾后必须跳过卸载二次 flush；cleanup 只服务于异常离场/系统回收 | 二次落库 / 二次刷新 |
 | 33 | 🔴 | **定时行动 = 真实点 + 稳定文字** | 圆点必须真实落在 `dayTimeToY`；文字层只对行动彼此和自然标签做碰撞避让，禁止把 pointerY / exploreTimeMins 作为行动排版输入 | 时间指针推动行动 |
@@ -190,6 +209,16 @@ effectiveMins = isDragging ? dayYToTime(dragY, railHeight)
 | 文件 | 职责 |
 |------|------|
 | `src/features/Schedule/components/TidalFlowSection.js` | 编排层 |
+| `src/features/Schedule/components/tidal-flow/useTidalTimelineModel.js` | 时间轴模型：日出范围、动态高度、当前行动、日期标签、朝向分组 |
+| `src/features/Schedule/components/tidal-flow/useTidalCapsuleState.js` | 胶囊上下文状态机与点击行为 |
+| `src/features/Schedule/components/tidal-flow/useTidalRecordPanel.js` | 当下记录面板显隐、Tab 选择与淡入淡出动画 |
+| `src/features/Schedule/components/tidal-flow/useTidalHeaderState.js` | 当下 / 朝向 / 日期探索标题动画 |
+| `src/features/Schedule/components/tidal-flow/useTidalMomentState.js` | Moment 近邻匹配 |
+| `src/features/Schedule/components/tidal-flow/timelineLayout.js` | 时间轴纯布局：动态高度、行动投影避让、聚簇标签规则 |
+| `src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js` | Rail、自然标记、Moment 标记渲染 |
+| `src/features/Schedule/components/tidal-flow/QuietTimelinePane.js` | 无定时行动/空河床渲染 |
+| `src/features/Schedule/components/tidal-flow/TimedTimelinePane.js` | 定时行动 Rail 投影、自然标记、Moment、指针 overlay |
+| `src/features/Schedule/components/tidal-flow/UntimedActionsPanel.js` | 未定时行动列表 |
 | `src/features/Schedule/components/TidalEnergyRow.js` | 行动卡片 + Rail 轴线段 |
 | `src/features/Schedule/components/DayRecordCard.js` | 当下记录面板 |
 | `src/features/Schedule/components/breathing-timeline/BreathingTimeline.constants.js` | 对齐常数 + 工具函数 |

@@ -41,9 +41,8 @@ const ActionDetailContent = ({ detail }) => {
         style={[
           styles.card,
           {
-            marginTop: 0,
-            backgroundColor: ac.modalBg,
-            borderColor: ac.isDark ? ac.cardBorder : "rgba(0,0,0,0.04)",
+            backgroundColor: ac.cardBg,
+            borderColor: ac.cardBorder,
           },
         ]}
       >

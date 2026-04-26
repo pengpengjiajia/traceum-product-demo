@@ -24,6 +24,22 @@ const IMAGE_HEIGHT = 200;
 
 const IMG_REGEX = /!\[([^\]]*)\]\(([^)]+)\)/g;
 const HEADING_LINE_REGEX = /^(\s{0,3})(#{1,3})\s+(.*)$/;
+const MAX_STYLED_PREVIEW_CHARS = 16000;
+const MAX_STYLED_PREVIEW_LINES = 260;
+
+function isWithinStyledPreviewBudget(content) {
+  if (!content) return true;
+  if (content.length > MAX_STYLED_PREVIEW_CHARS) return false;
+
+  let lineCount = 1;
+  for (let i = 0; i < content.length; i++) {
+    if (content.charCodeAt(i) === 10) {
+      lineCount += 1;
+      if (lineCount > MAX_STYLED_PREVIEW_LINES) return false;
+    }
+  }
+  return true;
+}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Markdown → 带样式 Text 组件
@@ -303,6 +319,59 @@ function splitContent(content) {
   return segments;
 }
 
+function splitTextSegmentIntoLineBlocks(seg) {
+  const lines = String(seg.value ?? "").split("\n");
+  let cursor = seg.globalStart;
+
+  return lines.map((line, lineIdx) => {
+    const globalStart = cursor;
+    const globalEnd = cursor + line.length;
+    cursor = globalEnd + (lineIdx < lines.length - 1 ? 1 : 0);
+
+    return {
+      type: "text",
+      value: line,
+      globalStart,
+      globalEnd,
+    };
+  });
+}
+
+function buildEditorBlocks(content) {
+  const segments = splitContent(content || "");
+  const blocks = [];
+
+  segments.forEach((seg) => {
+    if (seg.type === "image") {
+      blocks.push(seg);
+      return;
+    }
+
+    blocks.push(...splitTextSegmentIntoLineBlocks(seg));
+  });
+
+  return blocks.length > 0
+    ? blocks
+    : [{ type: "text", value: "", globalStart: 0, globalEnd: 0 }];
+}
+
+function findTextBlockIndexForSelection(blocks, selectionStart) {
+  const index = blocks.findIndex(
+    (block) =>
+      block.type === "text" &&
+      selectionStart >= block.globalStart &&
+      selectionStart <= block.globalEnd,
+  );
+
+  if (index >= 0) return index;
+
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    if (blocks[i].type === "text") return i;
+  }
+
+  return -1;
+}
+
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 主组件
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -321,158 +390,149 @@ const LiveMarkdownEditor = ({
   showStyledPreview = true,
   syntaxVisibility = "hidden",
   semanticHeadingScale = false,
+  onFocus,
+  onBlur,
   ...props
 }) => {
   // ★ 所有 hooks 在最顶层无条件调用 ★
-  const hasInlineImages = useMemo(() => /!\[([^\]]*)\]\(([^)]+)\)/.test(value), [value]);
-  const segments = useMemo(
-    () => (hasInlineImages ? splitContent(value) : []),
-    [value, hasInlineImages],
+  const withinStyledPreviewBudget = useMemo(
+    () => isWithinStyledPreviewBudget(value),
+    [value],
   );
+  const blocks = useMemo(() => buildEditorBlocks(value), [value]);
   const [focusedIdx, setFocusedIdx] = useState(0);
-  const segMethodsRefs = useRef({});
+  const [activeBlockIdx, setActiveBlockIdx] = useState(null);
+  const blockMethodsRefs = useRef({});
   // 安卓输入法在合成态下会把 TextInput 文字额外绘制一次；
   // 引擎层必须先关闭 overlay styled preview，再把 plain input 交给底层输入组件。
   const effectiveShowStyledPreview =
-    showStyledPreview && supportsOverlayTextPreview;
+    showStyledPreview && supportsOverlayTextPreview && withinStyledPreviewBudget;
 
-  // ── styled children（Obsidian 风格实时渲染）──
-  const styledContent = useMemo(
-    () =>
-      effectiveShowStyledPreview
-        ? markdownToStyledChildren(
-            value,
-            syntaxVisibility,
-            semanticHeadingScale,
-          )
-        : null,
-    [effectiveShowStyledPreview, semanticHeadingScale, syntaxVisibility, value],
-  );
-
-  const handleSegmentChange = useCallback(
-    (segIdx, newText) => {
-      const seg = segments[segIdx];
-      if (!seg || seg.type !== "text") return;
-      const before = value.substring(0, seg.globalStart);
-      const after = value.substring(seg.globalEnd);
+  const handleTextBlockChange = useCallback(
+    (block, newText) => {
+      if (!block || block.type !== "text") return;
+      const before = value.substring(0, block.globalStart);
+      const after = value.substring(block.globalEnd);
       onChangeText?.(before + newText + after);
     },
-    [segments, value, onChangeText],
+    [value, onChangeText],
   );
 
   const handleDeleteImage = useCallback(
-    (segIdx) => {
-      const seg = segments[segIdx];
-      if (!seg || seg.type !== "image") return;
+    (block) => {
+      if (!block || block.type !== "image") return;
       Alert.alert("删除图片", "确定从文中删除这张图片？", [
         { text: "取消", style: "cancel" },
         {
           text: "删除",
           style: "destructive",
           onPress: () => {
-            const before = value.substring(0, seg.globalStart);
-            const after = value.substring(seg.globalEnd);
+            const before = value.substring(0, block.globalStart);
+            const after = value.substring(block.globalEnd);
             const cleaned = (before + after).replace(/\n{3,}/g, "\n\n");
             onChangeText?.(cleaned);
           },
         },
       ]);
     },
-    [segments, value, onChangeText],
+    [value, onChangeText],
   );
 
-  const handleSegSelChange = useCallback(
-    (segIdx, localSel) => {
-      const seg = segments[segIdx];
-      if (!seg) return;
-      const gStart = seg.globalStart + localSel.start;
-      const gEnd = seg.globalStart + localSel.end;
+  const handleTextBlockSelChange = useCallback(
+    (block, localSel) => {
+      if (!block || block.type !== "text") return;
+      const gStart = block.globalStart + localSel.start;
+      const gEnd = block.globalStart + localSel.end;
       onSelectionStateChange?.({ start: gStart, end: gEnd });
     },
-    [segments, onSelectionStateChange],
+    [onSelectionStateChange],
   );
 
   useEffect(() => {
     if (!externalMethodsRef) return;
     externalMethodsRef.current = {
-      selectNode: (node) => segMethodsRefs.current[focusedIdx]?.selectNode?.(node),
-      createNode: (q) => segMethodsRefs.current[focusedIdx]?.createNode?.(q),
+      selectNode: (node) => blockMethodsRefs.current[focusedIdx]?.selectNode?.(node),
+      createNode: (q) => blockMethodsRefs.current[focusedIdx]?.createNode?.(q),
       setSelection: (sel) => {
-        for (let i = 0; i < segments.length; i++) {
-          const seg = segments[i];
-          if (
-            seg.type === "text" &&
-            sel.start >= seg.globalStart &&
-            sel.start <= seg.globalEnd
-          ) {
-            const localStart = sel.start - seg.globalStart;
-            const localEnd = Math.min(sel.end - seg.globalStart, seg.value.length);
-            segMethodsRefs.current[i]?.setSelection?.({
-              start: localStart,
-              end: localEnd,
-            });
-            break;
-          }
+        const blockIdx = findTextBlockIndexForSelection(blocks, sel.start);
+        const block = blocks[blockIdx];
+        if (!block) return;
+
+        const localStart = Math.max(
+          0,
+          Math.min(sel.start - block.globalStart, block.value.length),
+        );
+        const localEnd = Math.max(
+          0,
+          Math.min(sel.end - block.globalStart, block.value.length),
+        );
+        blockMethodsRefs.current[blockIdx]?.setSelection?.({
+          start: localStart,
+          end: localEnd,
+        });
+        setFocusedIdx(blockIdx);
+        setActiveBlockIdx(blockIdx);
+      },
+      focus: () => {
+        const blockIdx = blocks[focusedIdx]?.type === "text"
+          ? focusedIdx
+          : findTextBlockIndexForSelection(blocks, 0);
+        if (blockIdx >= 0) {
+          blockMethodsRefs.current[blockIdx]?.focus?.();
         }
       },
-      focus: () => segMethodsRefs.current[focusedIdx]?.focus?.(),
     };
-  }, [externalMethodsRef, focusedIdx, segments]);
+  }, [blocks, externalMethodsRef, focusedIdx]);
 
   const getMethodsRef = useCallback((idx) => {
-    if (!segMethodsRefs.current[idx]) {
-      segMethodsRefs.current[idx] = {};
+    if (!blockMethodsRefs.current[idx]) {
+      blockMethodsRefs.current[idx] = {};
     }
-    return { current: segMethodsRefs.current[idx] };
+    return { current: blockMethodsRefs.current[idx] };
   }, []);
 
-  // ── 无图片 → 单个 AutocompleteInput + styled children ──
-  if (!hasInlineImages) {
-    return (
-      <AutocompleteInput
-        style={style}
-        multiline
-        placeholder={placeholder}
-        placeholderTextColor={placeholderTextColor}
-        value={value}
-        onChangeText={onChangeText}
-        textAlignVertical="top"
-        onMentionStateChange={onMentionStateChange}
-        onSelectionStateChange={onSelectionStateChange}
-        methodsRef={externalMethodsRef}
-        scrollEnabled={false}
-        autoFocus={autoFocus}
-        styledChildren={effectiveShowStyledPreview ? styledContent : undefined}
-        {...props}
-      />
-    );
-  }
-
-  // ── 有图片 → 拆分渲染（图片 + styled text segments）──
-  const firstTextIdx = segments.findIndex((s) => s.type === "text");
+  const firstTextIdx = blocks.findIndex((s) => s.type === "text");
 
   return (
     <View style={[s.container, style]}>
-      {segments.map((seg, idx) => {
-        if (seg.type === "image") {
+      {blocks.map((block, idx) => {
+        if (block.type === "image") {
           return (
             <Bounceable
               key={`img_${idx}`}
-              onPress={() => onPreviewImage?.(seg.uri)}
-              onLongPress={() => handleDeleteImage(idx)}
+              onPress={() =>
+                onPreviewImage?.(block.uri, {
+                  kind: "inline",
+                  raw: block.raw,
+                  globalStart: block.globalStart,
+                  globalEnd: block.globalEnd,
+                })
+              }
+              onLongPress={() => handleDeleteImage(block)}
               style={s.imageWrap}
             >
-              <Image source={seg.uri} style={s.image} contentFit="cover" />
+              <Image source={block.uri} style={s.image} contentFit="contain" />
             </Bounceable>
           );
         }
 
         const isFirst = idx === firstTextIdx;
         const mRef = getMethodsRef(idx);
+        const lineStyle = resolveLiveMarkdownEditorStyle(
+          block.value,
+          semanticHeadingScale,
+        );
+        const blockInputStyle = [
+          s.textInput,
+          { minHeight: lineStyle.lineHeight || BASE_LINE_HEIGHT },
+          lineStyle,
+        ];
+        const blockSyntaxVisibility =
+          activeBlockIdx === idx ? syntaxVisibility : "hidden";
         const segStyled = effectiveShowStyledPreview
           ? markdownToStyledChildren(
-              seg.value,
-              syntaxVisibility,
+              block.value,
+              blockSyntaxVisibility,
               semanticHeadingScale,
             )
           : undefined;
@@ -480,11 +540,13 @@ const LiveMarkdownEditor = ({
         return (
           <AutocompleteInput
             key={`text_${idx}`}
-            style={s.textInput}
-            value={seg.value}
-            onChangeText={(newText) => handleSegmentChange(idx, newText)}
+            style={blockInputStyle}
+            value={block.value}
+            onChangeText={(newText) => handleTextBlockChange(block, newText)}
             onMentionStateChange={onMentionStateChange}
-            onSelectionStateChange={(localSel) => handleSegSelChange(idx, localSel)}
+            onSelectionStateChange={(localSel) =>
+              handleTextBlockSelChange(block, localSel)
+            }
             methodsRef={mRef}
             placeholder={isFirst ? placeholder : undefined}
             placeholderTextColor={placeholderTextColor}
@@ -492,7 +554,18 @@ const LiveMarkdownEditor = ({
             multiline
             scrollEnabled={false}
             textAlignVertical="top"
-            onFocus={() => setFocusedIdx(idx)}
+            {...props}
+            onFocus={(event) => {
+              setFocusedIdx(idx);
+              setActiveBlockIdx(idx);
+              onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setActiveBlockIdx((currentIdx) =>
+                currentIdx === idx ? null : currentIdx,
+              );
+              onBlur?.(event);
+            }}
             styledChildren={segStyled}
           />
         );
@@ -506,9 +579,8 @@ const LiveMarkdownEditor = ({
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// LiveMarkdownEditor 仍支持标题语义缩放；BioDetail 的连续编辑入口默认关闭它，
-// 让透明 TextInput 与预览文字保持同一行高，优先保证点按光标和回车稳定。
-// 需要标题缩放的调用方必须确认输入层度量与预览层一致。
+// LiveMarkdownEditor 的行级 block 让真实 TextInput 与预览文字共享同一套行级度量。
+// BioDetail 因此可以开启标题语义缩放，同时只在当前编辑 block 弱显示源码标记。
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 const BASE_FONT_SIZE = READING.body.fontSize;
 const BASE_LINE_HEIGHT = READING.body.lineHeight;

@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet, Animated } from "react-native";
 
 import Bounceable from "@shared/components/ui/Bounceable";
-import { SHADOW } from "@shared/theme";
+import { COLOR, FONT, RADIUS, SHADOW } from "@shared/theme";
 
 import { interpolateYOnCurve } from "../useTimeRiverData";
 import { RIVER_COLOR } from "./timeRiverPaths";
@@ -37,6 +37,7 @@ export default function TimeRiverExploreOverlay({
           const pts = realPtsRef.current;
           let clampedX = visualX;
           let dotY = null;
+          const LABEL_W = 124;
 
           if (pts && pts.length >= 2) {
             clampedX = Math.max(pts[0].x, Math.min(visualX, pts[pts.length - 1].x));
@@ -54,7 +55,7 @@ export default function TimeRiverExploreOverlay({
                   width: 1,
                   height: Math.max(0, BOTTOM_Y - PAD_TOP),
                   backgroundColor: RIVER_COLOR,
-                  opacity: 0.6,
+                  opacity: 0.32,
                 }}
               />
 
@@ -64,60 +65,51 @@ export default function TimeRiverExploreOverlay({
                     position: "absolute",
                     left: 0,
                     top: 0,
-                    transform: [{ translateX: clampedX - 6 }, { translateY: dotY - 6 }],
-                    width: 12,
-                    height: 12,
-                    borderRadius: 6,
-                    backgroundColor: RIVER_COLOR,
-                    opacity: 0.85,
+                    transform: [{ translateX: clampedX - 7 }, { translateY: dotY - 7 }],
+                    width: 14,
+                    height: 14,
+                    borderRadius: 7,
+                    backgroundColor: "rgba(245, 166, 35, 0.22)",
                     justifyContent: "center",
                     alignItems: "center",
                     shadowColor: "#F5A623",
                     shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.8,
-                    shadowRadius: 6,
+                    shadowOpacity: 0.28,
+                    shadowRadius: 8,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: "rgba(255, 255, 255, 0.82)",
                   }}
                 >
                   <View
                     style={{
-                      width: 5,
-                      height: 5,
-                      borderRadius: 2.5,
-                      backgroundColor: "#FFFFFF",
+                      width: 4.5,
+                      height: 4.5,
+                      borderRadius: 2.25,
+                      backgroundColor: RIVER_COLOR,
                     }}
                   />
                 </View>
               )}
 
               <View
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: -18,
-                  transform: [
-                    {
-                      translateX: Math.max(
-                        0,
-                        Math.min(visualX - 40, containerWidth - 80),
-                      ),
-                    },
-                  ],
-                  backgroundColor: "rgba(245,166,35,0.12)",
-                  borderRadius: 8,
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                }}
+                style={[
+                  styles.exploreLabel,
+                  {
+                    transform: [
+                      {
+                        translateX: Math.max(
+                          8,
+                          Math.min(visualX - LABEL_W / 2, containerWidth - LABEL_W - 8),
+                        ),
+                      },
+                    ],
+                    width: LABEL_W,
+                  },
+                ]}
               >
                 <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: "600",
-                    color: RIVER_COLOR,
-                    letterSpacing: -0.2,
-                  }}
+                  numberOfLines={1}
+                  style={styles.exploreLabelText}
                 >
                   {(() => {
                     let timeStr = "";
@@ -170,24 +162,16 @@ export default function TimeRiverExploreOverlay({
             >
               <Bounceable
                 onPress={handlePearlCardPress}
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  transform: [
-                    { translateX: cardX },
-                    { translateY: Math.max(0, cardY) },
-                  ],
-                  width: CARD_W,
-                  backgroundColor: "rgba(255,255,255,0.92)",
-                  borderRadius: 20,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  ...SHADOW.light,
-                  shadowColor: "#F5A623",
-                  borderWidth: 0.5,
-                  borderColor: "rgba(245,166,35,0.2)",
-                }}
+                style={[
+                  styles.pearlCard,
+                  {
+                    transform: [
+                      { translateX: cardX },
+                      { translateY: Math.max(0, cardY) },
+                    ],
+                    width: CARD_W,
+                  },
+                ]}
               >
                 <Text
                   numberOfLines={1}
@@ -220,14 +204,14 @@ export default function TimeRiverExploreOverlay({
             left: 0,
             top: 0,
             transform: [
-              { translateX: activeDot.x - 10 },
-              { translateY: activeDot.y - 10 },
+              { translateX: activeDot.x - 12 },
+              { translateY: activeDot.y - 12 },
               { scale: dotGlowScale },
             ],
-            width: 20,
-            height: 20,
-            borderRadius: 10,
-            backgroundColor: "rgba(255,215,0,0.3)",
+            width: 24,
+            height: 24,
+            borderRadius: 12,
+            backgroundColor: "rgba(255, 215, 0, 0.16)",
             opacity: dotGlowOpacity,
           }}
         />
@@ -237,24 +221,59 @@ export default function TimeRiverExploreOverlay({
 }
 
 const styles = StyleSheet.create({
+  exploreLabel: {
+    position: "absolute",
+    left: 0,
+    top: 4,
+    height: 24,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(245, 166, 35, 0.16)",
+    ...SHADOW.light,
+  },
+  exploreLabelText: {
+    fontSize: FONT.micro,
+    lineHeight: 14,
+    fontWeight: FONT.semibold,
+    color: "rgba(174, 105, 22, 0.86)",
+    textAlign: "center",
+    letterSpacing: 0,
+  },
+  pearlCard: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    backgroundColor: "rgba(255, 255, 255, 0.94)",
+    borderRadius: RADIUS.standard,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    ...SHADOW.light,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(245, 166, 35, 0.16)",
+  },
   cardTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#1A1A1A",
-    lineHeight: 16,
-    letterSpacing: -0.2,
+    fontSize: FONT.caption,
+    fontWeight: FONT.semibold,
+    color: COLOR.textPrimary,
+    lineHeight: 18,
+    letterSpacing: 0,
   },
   cardSnippet: {
-    fontSize: 11,
-    fontWeight: "400",
-    color: "rgba(0,0,0,0.45)",
+    fontSize: FONT.micro,
+    fontWeight: FONT.medium,
+    color: "rgba(60, 60, 67, 0.52)",
     lineHeight: 15,
-    marginTop: 3,
+    marginTop: 4,
+    letterSpacing: 0,
   },
   cardMetaRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 4,
+    marginTop: 6,
     gap: 4,
   },
   cardMetaDot: {
@@ -265,9 +284,10 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   cardMetaText: {
-    fontSize: 10,
-    fontWeight: "500",
-    color: "rgba(0,0,0,0.35)",
-    letterSpacing: -0.1,
+    fontSize: FONT.mini,
+    fontWeight: FONT.medium,
+    color: "rgba(60, 60, 67, 0.46)",
+    lineHeight: 14,
+    letterSpacing: 0,
   },
 });

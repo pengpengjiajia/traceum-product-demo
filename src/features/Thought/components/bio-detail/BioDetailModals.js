@@ -1,5 +1,5 @@
-import React from "react";
-import { Modal, View, Text, ScrollView } from "react-native";
+import React, { useCallback } from "react";
+import { Alert, Modal, View, Text, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -20,6 +20,7 @@ import styles, { COLORS } from "../../screens/BioDetailScreen.styles";
 export default function BioDetailModals({
   previewImage,
   setPreviewImage,
+  onDeletePreviewImage,
   isCalendarVisible,
   setIsCalendarVisible,
   date,
@@ -40,28 +41,62 @@ export default function BioDetailModals({
   setShowPlantMenu,
   plantAs,
 }) {
+  const previewImageUri =
+    typeof previewImage === "string" ? previewImage : previewImage?.uri;
+  const canDeletePreviewImage =
+    !!previewImageUri &&
+    typeof previewImage === "object" &&
+    previewImage?.deletable &&
+    typeof onDeletePreviewImage === "function";
+
+  const handleClosePreviewImage = useCallback(() => {
+    setPreviewImage(null);
+  }, [setPreviewImage]);
+
+  const handleRequestDeletePreviewImage = useCallback(() => {
+    if (!canDeletePreviewImage) return;
+    Alert.alert("删除图片", "确定删除这张图片？", [
+      { text: "取消", style: "cancel" },
+      {
+        text: "删除",
+        style: "destructive",
+        onPress: onDeletePreviewImage,
+      },
+    ]);
+  }, [canDeletePreviewImage, onDeletePreviewImage]);
+
   return (
     <>
       <Modal
-        visible={!!previewImage}
+        visible={!!previewImageUri}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setPreviewImage(null)}
+        onRequestClose={handleClosePreviewImage}
       >
         <View style={styles.imageModalContainer}>
           <Bounceable
             style={styles.imageModalCloseArea}
-            onPress={() => setPreviewImage(null)}
+            onPress={handleClosePreviewImage}
           >
-            <Image
-              source={previewImage}
-              style={styles.fullScreenImage}
-              contentFit="contain"
-            />
+            {previewImageUri ? (
+              <Image
+                source={previewImageUri}
+                style={styles.fullScreenImage}
+                contentFit="contain"
+              />
+            ) : null}
           </Bounceable>
+          {canDeletePreviewImage ? (
+            <GlassIconButton
+              style={styles.imageModalDeleteBtn}
+              onPress={handleRequestDeletePreviewImage}
+              icon="trash-outline"
+              iconColor="#FF453A"
+            />
+          ) : null}
           <GlassIconButton
             style={styles.imageModalCloseBtn}
-            onPress={() => setPreviewImage(null)}
+            onPress={handleClosePreviewImage}
             icon="close"
             iconColor="#FFF"
           />
