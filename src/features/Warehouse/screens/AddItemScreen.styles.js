@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
   },
   inlineHeader: {
     height: 40,
-    marginHorizontal: 24,
+    marginHorizontal: 16,
     marginBottom: 6,
     flexDirection: "row",
     alignItems: "center",

@@ -86,7 +86,7 @@
 
 | 元素 | 合同 |
 |------|------|
-| 容器 | `height: 40`, `marginHorizontal: 24`, `marginBottom: 6`, 横向两端对齐 |
+| 容器 | `height: 40`, `marginHorizontal: 16`, `marginBottom: 6`, 横向两端对齐 |
 | 左按钮 | `ToolbarIconButton icon="chevron-back"`，点击 `navigation.goBack()` |
 | 右按钮 | `ToolbarIconButton icon="create-outline"`；编辑态为 `checkmark` |
 | 右按钮颜色 | 非编辑 `COLORS.primaryText`；编辑 `#0A84FF` |

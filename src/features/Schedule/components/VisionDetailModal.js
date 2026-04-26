@@ -36,7 +36,6 @@ const VisionDetailModal = ({
 
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getVisionDetailStyles(ac), [ac]);
-  const soul = getSoulAttribute(localColorType);
 
   const {
     title,
@@ -70,6 +69,7 @@ const VisionDetailModal = ({
     onOpenPlan: openPlan,
     onDelete,
   });
+  const soul = getSoulAttribute(localColorType || goal?.color_type || "pure");
 
   if (!visible || !goal) return null;
 
@@ -118,6 +118,8 @@ const VisionDetailModal = ({
         <View style={styles.container}>
           <PageSheetHeader
             onClose={onClose}
+            backgroundColor={ac.pageBg}
+            borderColor="none"
             center={
               <MetaBadge
                 onPress={() => setShowColorPicker(true)}
@@ -145,11 +147,11 @@ const VisionDetailModal = ({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            {/* ── Title ── */}
-            <Text style={styles.goalTitle}>{title}</Text>
-
             {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
             <View style={styles.card}>
+              {/* ── Title ── */}
+              <Text style={styles.goalTitle}>{title}</Text>
+
               {/* ── 章节 1: 想法模板 ── */}
               <SectionHeaderRow
                 onPress={rootThought ? handleOpenRootThought : undefined}
@@ -282,7 +284,7 @@ const VisionDetailModal = ({
                         style={{ marginRight: 10 }}
                       />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.goalTitle, { color: ac.text1 }]}>
+                        <Text style={styles.stageTitle} numberOfLines={1}>
                           {stage.title}
                         </Text>
                         {(stage.start_date || stage.end_date) && (

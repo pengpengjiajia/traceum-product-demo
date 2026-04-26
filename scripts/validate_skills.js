@@ -4,6 +4,7 @@ const path = require('path');
 const repoRoot = path.resolve(__dirname, '..');
 const skillsRoot = path.join(repoRoot, '.agents', 'skills');
 const readmePath = path.join(skillsRoot, 'README.md');
+const packagePath = path.join(repoRoot, 'package.json');
 const deprecatedSkillIds = new Set(['mod-action-detail', 'mod-whiteboard']);
 const junkFileNames = new Set(['.DS_Store']);
 const criticalPlatformRouting = [
@@ -13,6 +14,14 @@ const criticalPlatformRouting = [
   '.agents/skills/eng-thought-template/SKILL.md',
   '.agents/skills/mod-thought-editor/SKILL.md',
 ];
+const criticalHealthAuditRefs = [
+  'audit:navigation-shell',
+  'audit:tidal-pointer-layout',
+];
+const criticalHealthScriptRefs = [
+  'validate:skills',
+];
+const healthScriptIds = ['health:all', 'health:android', 'health:ios-release'];
 
 const errors = [];
 
@@ -68,6 +77,8 @@ function resolveCodeRef(currentFile, token) {
   ];
   if (!token.startsWith('src/')) {
     candidates.push(path.join(repoRoot, 'src', token));
+    candidates.push(path.join(repoRoot, 'src', 'shared', token));
+    candidates.push(path.join(repoRoot, 'src', 'features', token));
   }
   return candidates.find(fileExists);
 }
@@ -163,16 +174,62 @@ function validateMarkdownRefs(markdownFiles) {
   }
 }
 
-function validateTopLevelCodeRefs(topLevelFiles) {
+function validateCodeRefs(markdownFiles) {
   const codeRefRegex = /`([^`\n]*\/[^`\n]*\.(?:js|ts|tsx))`/g;
 
-  for (const filePath of topLevelFiles) {
+  for (const filePath of markdownFiles) {
     const text = read(filePath);
     const matches = [...text.matchAll(codeRefRegex)];
     for (const match of matches) {
       const token = match[1];
       if (!resolveCodeRef(filePath, token)) {
         addError(filePath, `关键源码路径无法命中真实文件: ${token}`);
+      }
+    }
+  }
+}
+
+function validateNpmScriptRefs(markdownFiles) {
+  const scripts = JSON.parse(read(packagePath)).scripts || {};
+  const scriptRefRegex = /npm run ([a-zA-Z0-9:_-]+)/g;
+
+  for (const filePath of markdownFiles) {
+    const text = read(filePath);
+    const matches = [...text.matchAll(scriptRefRegex)];
+    for (const match of matches) {
+      const scriptId = match[1];
+      if (!scripts[scriptId]) {
+        addError(filePath, `引用了不存在的 npm script: ${scriptId}`);
+      }
+    }
+  }
+}
+
+function validateCriticalHealthAuditRefs() {
+  const scripts = JSON.parse(read(packagePath)).scripts || {};
+
+  for (const healthScriptId of healthScriptIds) {
+    const command = scripts[healthScriptId];
+    if (!command) {
+      addError(packagePath, `缺少健康门禁脚本: ${healthScriptId}`);
+      continue;
+    }
+
+    for (const auditId of criticalHealthAuditRefs) {
+      if (!command.includes(`npm run ${auditId}`)) {
+        addError(
+          packagePath,
+          `${healthScriptId} 未纳入关键 skill 审计: ${auditId}`,
+        );
+      }
+    }
+
+    for (const scriptId of criticalHealthScriptRefs) {
+      if (!command.includes(`npm run ${scriptId}`)) {
+        addError(
+          packagePath,
+          `${healthScriptId} 未纳入关键 skill 脚本: ${scriptId}`,
+        );
       }
     }
   }
@@ -202,7 +259,6 @@ function main() {
   const skillIds = skillDirs.map((dir) => path.basename(dir)).sort();
   const knownSkillIds = new Set(skillIds);
   const markdownFiles = walk(skillsRoot, (filePath) => filePath.endsWith('.md'));
-  const topLevelFiles = [readmePath, ...skillDirs.map((dir) => path.join(dir, 'SKILL.md'))];
 
   validateReadmeCount(skillIds);
   validateReadmeCoverage(skillIds);
@@ -211,8 +267,10 @@ function main() {
   validateFrontmatterDescription(skillDirs);
   validateSkillIds(markdownFiles, knownSkillIds);
   validateMarkdownRefs(markdownFiles);
-  validateTopLevelCodeRefs(topLevelFiles);
+  validateCodeRefs(markdownFiles);
+  validateNpmScriptRefs(markdownFiles);
   validateCriticalPlatformRouting(skillIds);
+  validateCriticalHealthAuditRefs();
 
   if (errors.length) {
     console.error('Skill validation failed:\n');

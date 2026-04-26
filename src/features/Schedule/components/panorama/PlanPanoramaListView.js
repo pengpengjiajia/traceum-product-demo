@@ -5,6 +5,12 @@ import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 
 const MAX_ACTION_PREVIEW = 2;
 
+const withAlpha = (color, alpha) => {
+  if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
+  if (/^#[0-9A-Fa-f]{8}$/.test(color)) return `${color.slice(0, 7)}${alpha}`;
+  return color;
+};
+
 const ProjectRow = ({
   project,
   actions,
@@ -12,39 +18,58 @@ const ProjectRow = ({
   styles,
   color,
   onOpenPlanDetail,
-}) => (
-  <Bounceable
-    onPress={() => onOpenPlanDetail(project, "project")}
-    scaleTo={0.98}
-    contentStyle={styles.projectRow}
-  >
-    <View style={[styles.projectBullet, { backgroundColor: color }]} />
-    <View style={styles.projectBody}>
-      <Text style={styles.projectTitle} numberOfLines={1}>
-        {project.title}
-      </Text>
+}) => {
+  const visibleActions = actions.slice(0, MAX_ACTION_PREVIEW);
+  const hiddenActionCount = Math.max(actions.length - visibleActions.length, 0);
 
-      {actions.length > 0 && (
-        <View style={styles.actionPreviewList}>
-          {actions.slice(0, MAX_ACTION_PREVIEW).map((action) => (
-            <View key={action.id} style={styles.actionPreviewRow}>
-              <View style={[styles.actionDot, { backgroundColor: color + "55" }]} />
-              <Text
-                style={[
-                  styles.actionText,
-                  isCheckedToday(action.id) && styles.actionDone,
-                ]}
-                numberOfLines={1}
-              >
-                {action.title}
-              </Text>
-            </View>
-          ))}
+  return (
+    <Bounceable
+      onPress={() => onOpenPlanDetail(project, "project")}
+      scaleTo={0.98}
+      contentStyle={styles.projectRow}
+    >
+      <View style={[styles.projectBullet, { backgroundColor: color }]} />
+      <View style={styles.projectBody}>
+        <View style={styles.projectTitleRow}>
+          <Text style={styles.projectTitle} numberOfLines={1}>
+            {project.title}
+          </Text>
+
+          {actions.length > 0 ? (
+            <Text style={[styles.projectMeta, { color }]} numberOfLines={1}>
+              {actions.length} 个行动
+            </Text>
+          ) : null}
         </View>
-      )}
-    </View>
-  </Bounceable>
-);
+
+        {actions.length > 0 && (
+          <View style={styles.actionPreviewList}>
+            {visibleActions.map((action) => (
+              <View key={action.id} style={styles.actionPreviewRow}>
+                <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "55") }]} />
+                <Text
+                  style={[
+                    styles.actionText,
+                    isCheckedToday(action.id) && styles.actionDone,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {action.title}
+                </Text>
+              </View>
+            ))}
+
+            {hiddenActionCount > 0 ? (
+              <Text style={styles.actionMoreText} numberOfLines={1}>
+                还有 {hiddenActionCount} 个行动
+              </Text>
+            ) : null}
+          </View>
+        )}
+      </View>
+    </Bounceable>
+  );
+};
 
 const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) => (
   <Bounceable
@@ -52,7 +77,7 @@ const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) 
     scaleTo={0.98}
     contentStyle={styles.actionRow}
   >
-    <View style={[styles.actionDot, { backgroundColor: color + "70" }]} />
+    <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "70") }]} />
     <Text
       style={[
         styles.actionText,
@@ -85,8 +110,6 @@ export default function PlanPanoramaListView({
 
           return (
             <View key={id} style={styles.goalSection}>
-              <View style={[styles.goalAccentRail, { backgroundColor: color }]} />
-
               <Bounceable
                 onPress={() => onOpenPlanDetail(goal, "goal")}
                 scaleTo={0.98}
@@ -103,10 +126,28 @@ export default function PlanPanoramaListView({
                   const hasProjects = stage.projects.length > 0;
 
                   return (
-                    <View key={stage.id} style={stageIndex > 0 && styles.stageBlockGap}>
-                      <Text style={[styles.stageLabel, { color: hasProjects ? color : ac.text3 }]}>
-                        {stage.title || `阶段 ${stageIndex + 1}`}
-                      </Text>
+                    <View
+                      key={stage.id}
+                      style={[
+                        styles.stageFrame,
+                        stageIndex > 0 && styles.stageBlockGap,
+                        { borderColor: hasProjects ? withAlpha(color, "26") : ac.cardBorder },
+                      ]}
+                    >
+                      <View style={styles.stageHeader}>
+                        <Text
+                          style={[styles.stageLabel, { color: hasProjects ? color : ac.text3 }]}
+                          numberOfLines={1}
+                        >
+                          {stage.title || `阶段 ${stageIndex + 1}`}
+                        </Text>
+
+                        {hasProjects ? (
+                          <Text style={styles.stageMeta} numberOfLines={1}>
+                            {stage.projects.length} 个项目
+                          </Text>
+                        ) : null}
+                      </View>
 
                       {stage.projects.map((project) => (
                         <ProjectRow
@@ -124,12 +165,21 @@ export default function PlanPanoramaListView({
                 })}
 
                 {looseProjects.length > 0 && (
-                  <View style={stages.length > 0 && styles.stageBlockGap}>
-                    {stages.length > 0 && (
+                  <View
+                    style={[
+                      styles.stageFrame,
+                      stages.length > 0 && styles.stageBlockGap,
+                    ]}
+                  >
+                    <View style={styles.stageHeader}>
                       <Text style={[styles.stageLabel, { color: ac.text3 }]}>
                         未分阶段
                       </Text>
-                    )}
+
+                      <Text style={styles.stageMeta} numberOfLines={1}>
+                        {looseProjects.length} 个项目
+                      </Text>
+                    </View>
 
                     {looseProjects.map((child) => (
                       <ProjectRow
@@ -147,16 +197,21 @@ export default function PlanPanoramaListView({
 
                 {looseActions.length > 0 && (
                   <View
-                    style={
+                    style={[
+                      styles.stageFrame,
                       (stages.length > 0 || looseProjects.length > 0)
                         && styles.stageBlockGap
-                    }
+                    ]}
                   >
-                    {(stages.length > 0 || looseProjects.length > 0) && (
+                    <View style={styles.stageHeader}>
                       <Text style={[styles.stageLabel, { color: ac.text3 }]}>
                         直接行动
                       </Text>
-                    )}
+
+                      <Text style={styles.stageMeta} numberOfLines={1}>
+                        {looseActions.length} 个行动
+                      </Text>
+                    </View>
 
                     {looseActions.map((child) => (
                       <ActionRow

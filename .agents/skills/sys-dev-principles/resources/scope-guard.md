@@ -9,7 +9,7 @@
 1. **声明修改范围** — 本次改动涉及哪些功能模块？哪些文件？
 2. **声明不动范围** — 哪些已有功能**绝对不能被影响**？
 3. **交叉检查** — 涉及的文件是否被其他模块引用？（grep_search）
-4. **shared 层特别警惕** — `database/*.js`、`theme/*`、`context/*` 改动影响全局
+4. **shared 层特别警惕** — shared database、theme、context 改动影响全局
 5. **视觉非回归** — 新增行为（动画、包裹层、样式覆盖）**不得改变**已有元素的尺寸、间距、布局
 
 ```
@@ -40,16 +40,16 @@
 
 | 文件 | 修改前必须确认 |
 |------|--------------|
-| `database/core.js` | 所有表的迁移是否向后兼容 |
-| `database/plans.js` | Schedule + Home 功能正常 |
-| `database/items.js` | Home + Museum 功能正常 |
-| `database/graph.js` | 图谱 + @引用 + 反向链接正常 |
-| `database/pomodoro.js` | 专注计时 + 时间河流 + EnergyArcDetail 正常 |
-| `theme/designTokens.js` | 所有页面 UI 不变形 |
-| `theme/constants.js` | 灵魂色系 + 全局主题正常 |
-| `components/ui/Bounceable.js` | 物理弹簧触控全局生效 |
-| `components/charts/TimeRiver.js` | 主页河流可视化正常 |
-| `components/charts/EnergyArc.js` | 目标详情页弧线正常 |
+| `src/shared/database/core.js` | 所有表的迁移是否向后兼容 |
+| `src/shared/database/plans/index.js` | Schedule + Home 功能正常 |
+| `src/shared/database/items.js` | Home + Museum 功能正常 |
+| `src/shared/database/graph.js` | 图谱 + @引用 + 反向链接正常 |
+| `src/shared/database/pomodoro.js` | 专注计时 + 时间河流 + EnergyArcDetail 正常 |
+| `src/shared/theme/designTokens.js` | 所有页面 UI 不变形 |
+| `src/shared/theme/constants.js` | 灵魂色系 + 全局主题正常 |
+| `src/shared/components/ui/Bounceable.js` | 物理弹簧触控全局生效 |
+| `src/shared/components/charts/TimeRiver.js` | 主页河流可视化正常 |
+| `src/shared/components/charts/EnergyArc.js` | 目标详情页弧线正常 |
 
 ## 🔴 操作逻辑先行
 

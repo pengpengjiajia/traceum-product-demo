@@ -1,6 +1,6 @@
 # 旧物博物馆 (MuseumScreen / MuseumDetailScreen)
 
-> 文件：`Museum/screens/MuseumScreen.js` · `Museum/screens/MuseumDetailScreen.js`
+> 文件：`src/features/Warehouse/screens/MuseumScreen.js` · `src/features/Warehouse/screens/MuseumDetailScreen.js`
 
 ## MuseumScreen（博物馆列表）
 

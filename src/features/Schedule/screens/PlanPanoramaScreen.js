@@ -159,6 +159,44 @@ const PlanPanoramaScreen = ({ navigation }) => {
     });
   }, [allTabsMemo]);
 
+  const panoramaSummary = useMemo(() => {
+    const totals = goalGroups.reduce(
+      (acc, group) => {
+        acc.goals += 1;
+        acc.stages += group.stages.length;
+
+        group.stages.forEach((stage) => {
+          acc.projects += stage.projects.length;
+          stage.projects.forEach((project) => {
+            acc.actions += getActiveActions(project.id).length;
+          });
+        });
+
+        group.looseChildren.forEach((child) => {
+          if (child.type === "project") {
+            acc.projects += 1;
+            acc.actions += getActiveActions(child.item.id).length;
+            return;
+          }
+
+          if (child.type === "action") {
+            acc.actions += 1;
+          }
+        });
+
+        return acc;
+      },
+      { goals: 0, stages: 0, projects: 0, actions: 0 },
+    );
+
+    return [
+      totals.goals > 0 ? `${totals.goals} 个目标` : null,
+      totals.stages > 0 ? `${totals.stages} 个阶段` : null,
+      totals.projects > 0 ? `${totals.projects} 个项目` : null,
+      totals.actions > 0 ? `${totals.actions} 个行动` : null,
+    ].filter(Boolean).join(" · ");
+  }, [goalGroups, getActiveActions]);
+
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
       <PlanPanoramaHeader
@@ -168,6 +206,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         onBack={() => navigation.goBack()}
         handleOpenPlanningBoard={handleOpenPlanningBoard}
         handleAddGoal={handleAddGoal}
+        summary={panoramaSummary}
       />
 
       <PlanPanoramaListView

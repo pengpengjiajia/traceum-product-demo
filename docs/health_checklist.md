@@ -2,11 +2,11 @@
 
 > 用途：把“代码是否健康”从主观感觉，变成可重复执行的验收标准。
 > 适用范围：当前 `main` 主干，以及后续所有结构健康化迭代。
-> 最后更新：2026-04-25
+> 最后更新：2026-04-26
 
 ---
 
-## 0. 当前快照（2026-04-25 13:36 CST）
+## 0. 当前快照（2026-04-26 11:09 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -14,6 +14,9 @@
 - [x] `npx expo export --platform ios`
 - [x] `npm run audit:platform-capabilities`
 - [x] `npm run audit:android-surface`
+- [x] `npm run audit:navigation-shell`
+- [x] `npm run audit:relationship-graph-layout`
+- [x] `npm run audit:tidal-pointer-layout`
 - [x] `npm run audit:structure`
 - [x] 全量 `eslint`：`0 warning / 0 error`
 - [x] `npm run health:all`
@@ -22,9 +25,9 @@
 - [x] 运行时代码已清除 UTC ISO 截断取日模式，不再用于业务取日
 - [x] Apple 日历同步构造本地日期时不再使用 `new Date('YYYY-MM-DD')`，避免负时区错到前一天
 - [x] 启动不再等待 14 MB 本地字体加载，仓库内已无 `assets/` 下超过 5 MB 的运行资产
-- [x] `TidalTimelinePane` 继续拆分，时间轴主文件与 parts 文件都低于结构热点阈值
+- [x] `TidalTimelinePane` 继续拆分，时间轴主文件与 `tidal-flow/` 责任文件都低于结构热点阈值
 - [x] 规划投影遗留链完成模型收口
-- [x] `backup.ts` 已压回结构热点阈值内
+- [x] `backup.ts` 仍在结构硬上限内
 - [x] ESLint 已迁移到 `eslint.config.js`，`lint` 不再走 legacy config
 - [x] 数据库新增 `audit:db-survival`，阻断运行时删库、非白名单 `DROP TABLE`、重复启动清理和不安全恢复清空
 - [x] 数据库新增 `audit:db-integrity`，覆盖规划树递归软删、恢复、硬删与依赖清理
@@ -36,9 +39,12 @@
 - 当前仓库已达到 **健康完成态**。
 - 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-25 13:36 CST 全绿
+  - `npm run health:all` 于 2026-04-26 11:09 CST 全绿
+  - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
+  - `npm run health:ios-release` 于 2026-04-25 23:52 CST 全绿
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
+  - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-survival` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-integrity` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:review-findings` 已纳入 `health:all` / `health:android` / `health:ios-release`
@@ -47,8 +53,8 @@
   - `planning-open` / `whiteboard-open` / `warehouse-detail` / `restore-open` 四类 smoke 全通过
   - `lint --quiet`、`tsc --noEmit`、全量 `lint`、`expo export --platform android`、`expo export --platform ios` 全通过
   - 数据库类型边界审计、结构热点审计、skill 校验全部通过
-  - `src/shared/database/backup.ts` 已从 667 行收口到 647 行，仓库已无 `>= 650` 行结构热点
-  - `src/features/Schedule/components/TidalTimelinePane.js` 为 275 行，`TidalTimelinePane.parts.js` 为 475 行，`ProjectedTimelineAction.js` 为 346 行
+  - 结构热点仍在硬上限内：`MarkdownToolbar.js` 为 687 行，`backup.ts` 为 650 行，均低于 900 行硬失败线
+  - `src/features/Schedule/components/TidalTimelinePane.js` 为 156 行，`timelineLayout.js` 为 101 行，`ProjectedTimelineAction.js` 为 347 行
 - 当前仍有 backlog，但已不再阻塞“健康完成态”判断：
   - 低风险样式热点继续瘦身
   - 更大范围的定向 TS 化

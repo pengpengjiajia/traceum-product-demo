@@ -9,6 +9,7 @@ export default function PlanPanoramaHeader({
   onBack,
   handleOpenPlanningBoard,
   handleAddGoal,
+  summary,
 }) {
   return (
     <View style={[styles.headerBlock, { paddingTop: topInset + 8 }]}>
@@ -38,6 +39,12 @@ export default function PlanPanoramaHeader({
           />
         </View>
       </View>
+
+      {summary ? (
+        <Text style={styles.headerSummary} numberOfLines={1}>
+          {summary}
+        </Text>
+      ) : null}
     </View>
   );
 }

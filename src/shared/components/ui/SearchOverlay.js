@@ -27,7 +27,7 @@ import {
     TouchableWithoutFeedback,
     StatusBar,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Bounceable from './Bounceable';
 import { searchOverlaySearchBarPaddingTop } from "@shared/platform/platformCapabilities";
@@ -51,6 +51,8 @@ const SearchOverlay = ({
     const [activeFilter, setActiveFilter] = useState(null);
     const inputRef = useRef(null);
     const onFilterChangeRef = useRef(onFilterChange);
+    const insets = useSafeAreaInsets();
+    const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;
 
     useEffect(() => {
         onFilterChangeRef.current = onFilterChange;
@@ -99,11 +101,18 @@ const SearchOverlay = ({
             animationType="slide"
             onRequestClose={handleClose}
         >
-            <SafeAreaView style={styles.container}>
+            <SafeAreaView edges={["left", "right", "bottom"]} style={styles.container}>
                 <StatusBar barStyle="dark-content" />
 
                 {/* 搜索栏 */}
-                <View style={styles.searchBar}>
+                <View
+                    style={[
+                        styles.searchBar,
+                        {
+                            paddingTop: searchBarTopPadding,
+                        },
+                    ]}
+                >
                     <View style={styles.inputWrapper}>
                         <Ionicons
                             name="search"
@@ -217,7 +226,6 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 16,
-        paddingTop: searchOverlaySearchBarPaddingTop,
         paddingBottom: 12,
         backgroundColor: "#F7F7F7",
     },

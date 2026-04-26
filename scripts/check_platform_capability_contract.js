@@ -165,8 +165,10 @@ requireNotInSource(
   {
     source: searchOverlaySource,
     required: [
+      "useSafeAreaInsets",
       'import { searchOverlaySearchBarPaddingTop } from "@shared/platform/platformCapabilities";',
-      "paddingTop: searchOverlaySearchBarPaddingTop,",
+      "const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;",
+      "paddingTop: searchBarTopPadding,",
     ],
     forbidden: ["Platform.OS"],
     label: "SearchOverlay",

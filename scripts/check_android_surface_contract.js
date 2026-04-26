@@ -173,7 +173,8 @@ requireInSource(
 
 [
   "searchOverlaySearchBarPaddingTop",
-  "paddingTop: searchOverlaySearchBarPaddingTop,",
+  "const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;",
+  "paddingTop: searchBarTopPadding,",
 ].forEach((snippet) =>
   requireInSource(
     searchOverlaySource,
