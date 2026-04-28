@@ -17,15 +17,7 @@ export const DaySummary = ({ day, colors, accentColor }) => {
     { label: "照面", value: day.itemTouches?.length > 0 ? `${day.itemTouches.length}` : null },
   ].filter((metric) => metric.value);
 
-  if (!metrics.length) {
-    return (
-      <View style={styles.quietBox}>
-        <Text style={[styles.quietText, { color: colors.secondaryText }]}>
-          这一天很安静
-        </Text>
-      </View>
-    );
-  }
+  if (!metrics.length) return null;
 
   return (
     <View style={styles.summaryRow}>
@@ -230,12 +222,6 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 11,
     marginTop: 2,
-  },
-  quietBox: {
-    paddingVertical: 18,
-  },
-  quietText: {
-    fontSize: 13,
   },
   sectionBlock: {
     marginTop: 18,

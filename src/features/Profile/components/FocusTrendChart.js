@@ -51,7 +51,6 @@ export default function FocusTrendChart({
   return (
     <View>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.primaryText }]}>专注变化</Text>
         <Text style={[styles.selectedValue, { color: accentColor }]}>
           {formatSelectedDate(selected?.date)}
           {selectedMinutes ? ` · ${selectedMinutes}` : ""}
@@ -115,13 +114,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     gap: 12,
     marginBottom: 14,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: "600",
   },
   selectedValue: {
     fontSize: 12,

@@ -28,6 +28,7 @@ export function createDataCenterStyles() {
     content: {
       paddingHorizontal: 16,
       paddingTop: 4,
+      paddingBottom: 32,
     },
     card: {
       borderRadius: 20,

@@ -12,7 +12,7 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 | 能力 | 主文件 |
 |---|---|
 | 回望页入口与范围加载 | `src/features/Profile/screens/DataCenterScreen.js` |
-| 回望页面编排 | `src/features/Profile/components/ReviewTimeline.js` |
+| 回望页面编排与游记模型 | `src/features/Profile/components/ReviewTimeline.js`, `src/features/Profile/components/ReviewTimeline.model.js` |
 | 专注变化与日期选择 | `src/features/Profile/components/FocusTrendChart.js` |
 | 实体回望与旧物博物馆预览 | `src/features/Profile/components/ReviewEntitySection.js` |
 | 当日做过/想过/照面/连接 | `src/features/Profile/components/ReviewDaySections.js` |
@@ -20,14 +20,17 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 
 ## 页面结构合同
 
-固定顺序：
+回望页必须是“时间游记”，不是指标中心。默认收敛为三块，禁止把每类数据都铺成独立大区块：
 
-1. 范围选择：近 7 日 / 近 30 日 / 近 90 日。
-2. 专注变化：显示范围内专注趋势，并作为唯一日期选择入口。
-3. 实体回望：相关实体、新照面、旧物博物馆预览。
-4. 选中日期明细：做过 / 想过 / 照面 / 连接。
+1. 范围选择：近 7 日 / 近 30 日 / 近 90 日，作为全页时间镜头，不包进大白卡。
+2. 这一段：用短句总结范围内的行动、实体、想法和连接痕迹；数字只能服务叙事，禁止 KPI 化。
+3. 本段主角：范围内相关实体、新照面、行动关联实体、想法关联实体；旧物博物馆只做馆藏预览和入口，不在回望页重做馆藏详情。
+4. 时间游记：专注趋势作为唯一日期选择入口；选中日期的做过 / 想过 / 照面 / 连接作为证据层。
+
+想法、规划推进、暗线连接可以进入“这一段”的短句和“每日游记”的证据层，默认不各自占一个顶层大区块。只有用户明确要求展开深度分析时，才允许临时增加对应分区。
 
 禁止新增第二套日期选择器。`FocusTrendChart` 已经承担日期选择，不能再恢复 `ReviewDateRail`。
+空数据直接沉默，不显示“暂无”“这一天很安静”等压力空态。
 
 ## 数据合同
 
@@ -38,6 +41,8 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 | 实体触达 | `item_logs` + `items` |
 | 显式连接 | `links` |
 | 旧物博物馆 | `getFarewellMuseumItems()` |
+
+`moment_meta.mood` 是“此刻”的轻量情绪标记：回望页只在“想过”列表的此刻行里以内联 emoji 附在时间后，例如 `18:27 · 😊`。禁止为它新增独立情绪统计卡、排行榜、低谷提醒或情绪总结弹窗。
 
 实体回望必须同时纳入：
 

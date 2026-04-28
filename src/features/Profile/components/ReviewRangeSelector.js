@@ -12,7 +12,15 @@ export default function ReviewRangeSelector({
   lineColor,
 }) {
   return (
-    <View style={[styles.container, { backgroundColor: colors.card }]}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.backgroundSecondary || colors.card,
+          borderColor: lineColor,
+        },
+      ]}
+    >
       {options.map((option) => {
         const isActive = option.id === activeId;
         return (
@@ -24,9 +32,10 @@ export default function ReviewRangeSelector({
               styles.option,
               {
                 backgroundColor: isActive
-                  ? colors.backgroundSecondary || colors.background
+                  ? colors.card
                   : "transparent",
                 borderColor: isActive ? lineColor : "transparent",
+                shadowColor: colors.primaryText,
               },
             ]}
           >
@@ -48,15 +57,22 @@ export default function ReviewRangeSelector({
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    gap: 6,
+    gap: 4,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
   },
   option: {
     flex: 1,
-    minHeight: 36,
-    borderRadius: 18,
+    minHeight: 34,
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   label: {
     fontSize: 13,
