@@ -2,11 +2,11 @@
 
 > 用途：把“代码是否健康”从主观感觉，变成可重复执行的验收标准。
 > 适用范围：当前 `main` 主干，以及后续所有结构健康化迭代。
-> 最后更新：2026-04-28
+> 最后更新：2026-04-29
 
 ---
 
-## 0. 当前快照（2026-04-28 16:45 CST）
+## 0. 当前快照（2026-04-29 00:47 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -20,9 +20,9 @@
 - [x] `npm run audit:tidal-pointer-layout`
 - [x] `npm run audit:ios-master-surface`
 - [x] `npm run audit:ios-release`
+- [x] `npm run audit:release-workspace`
 - [ ] `npm run health:app-store-submission`：等待 App Store Connect 外部证据确认
 - [x] `npm run audit:structure`
-- [x] 全量 `eslint`：`0 warning / 0 error`
 - [x] `npm run health:all`
 - [x] 关键业务烟测证据完整
 - [x] 大文件热点已压到结构可控区间
@@ -50,16 +50,19 @@
 - [x] `health:all` 已纳入 `audit:ios-master-surface` 与 `audit:ios-release`，不再允许仓库健康假绿但 iOS 发布门失败
 - [x] `audit:ios-release` 已覆盖隐私政策、发布材料清单、审核说明、截图尺寸和候选截图声明
 - [x] `health:app-store-submission` 已作为最终提审门，阻断未确认的 App Store Connect 截图、TestFlight、审核备注和隐私问卷
+- [x] `.gitignore` 已屏蔽 `device-backups/`、真实 SQLite 辅助文件与本地导出备份 JSON，防止真实设备数据误入仓库
+- [x] 新增 `audit:release-workspace`，阻断设备备份、原始 SQLite 与本地导出 JSON 被提交进仓库
 
 当前判断：
 
-- 当前仓库已达到 **健康完成态**。
-- 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致，也不等于 App Store Connect 外部材料已可提交。
+- 当前仓库自动化门禁已达到 **仓库级健康完成态**。
+- 当前发布后长期安全仍处于 **Release Candidate 收口态**：代码门禁全绿，但当前 worktree 仍有大量未提交改动，需要分批提交后才适合作为长期维护基线。
+- 当前“健康完成态”仅指**仓库级自动门禁**，不等于双端设备级已经完美一致，也不等于 App Store Connect 外部材料已可提交。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-28 16:45 CST 全绿
+  - `npm run health:all` 于 2026-04-29 00:47 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
-  - `npm run health:ios-release` 于 2026-04-28 16:45 CST 全绿
-  - `npm run audit:app-store-submission` 于 2026-04-28 16:45 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
+  - `npm run health:ios-release` 由 `health:all` 于 2026-04-29 00:47 CST 覆盖并通过
+  - `npm run audit:app-store-submission` 于 2026-04-29 00:47 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
   - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:relationship-graph-navigation` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
@@ -67,13 +70,17 @@
   - `audit:db-survival` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-integrity` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:review-findings` 已纳入 `health:all` / `health:android` / `health:ios-release`
+  - `audit:release-workspace` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:core-experience` 已纳入总门禁，并拆成 5 个固定 smoke：
     `audit:day-record-submit` / `audit:day-record-empty-close` / `audit:live-preview-edit` / `audit:uncategorized-item-lifecycle` / `audit:uncategorized-restore`
   - `planning-open` / `whiteboard-open` / `warehouse-detail` / `restore-open` 四类 smoke 全通过
-  - `lint --quiet`、`tsc --noEmit`、全量 `lint`、`expo export --platform android`、`expo export --platform ios` 全通过
+  - `lint --quiet`、`tsc --noEmit`、`expo export --platform android`、`expo export --platform ios` 全通过
   - 数据库类型边界审计、结构热点审计、skill 校验全部通过
-  - 结构热点仍在硬上限内：`thoughtDocumentEditorHtml.js` 为 893 行，`backup.ts` 为 884 行，`MuseumDetailScreen.js` 为 790 行，`useWhiteboardDragHandlers.ts` 为 742 行，`LiveMarkdownEditor.js` 为 706 行
+  - 结构热点仍在硬上限内：`thoughtDocumentEditorHtml.js` 为 900 行，`backup.ts` 为 884 行，`MuseumDetailScreen.js` 为 790 行，`useWhiteboardDragHandlers.ts` 为 742 行，`LiveMarkdownEditor.js` 为 706 行
   - `src/features/Schedule/components/TidalTimelinePane.js` 继续保持路由层职责，旧时间图表详情页与图表文件已删除
+- 当前发布前必须完成的非代码收口：
+  - 分批提交当前大规模 worktree，保证发布基线可追踪、可回滚。
+  - App Store Connect 截图上传、TestFlight 构建上传、审核备注填写、App Privacy 问卷确认完成后，再运行 `npm run health:app-store-submission`。
 - 当前仍有 backlog，但已不再阻塞“健康完成态”判断：
   - 低风险样式热点继续瘦身
   - 更大范围的定向 TS 化

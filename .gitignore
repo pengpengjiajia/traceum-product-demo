@@ -44,5 +44,13 @@ yarn-error.*
 
 # Database files
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
+*.sqlite-shm
+*.sqlite-wal
 *.sqlite3
+
+# Local device/user backups
+device-backups/
+backup_item_tracker_*.json
