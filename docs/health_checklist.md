@@ -6,7 +6,7 @@
 
 ---
 
-## 0. 当前快照（2026-04-29 00:47 CST）
+## 0. 当前快照（2026-04-29 01:14 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -56,12 +56,12 @@
 当前判断：
 
 - 当前仓库自动化门禁已达到 **仓库级健康完成态**。
-- 当前发布后长期安全仍处于 **Release Candidate 收口态**：代码门禁全绿，但当前 worktree 仍有大量未提交改动，需要分批提交后才适合作为长期维护基线。
+- 当前发布后长期安全已进入 **Release Candidate 可追踪基线**：代码门禁全绿，前一轮大规模 worktree 已按领域拆成独立提交，当前工作区干净。
 - 当前“健康完成态”仅指**仓库级自动门禁**，不等于双端设备级已经完美一致，也不等于 App Store Connect 外部材料已可提交。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-29 00:47 CST 全绿
+  - `npm run health:all` 于 2026-04-29 01:14 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
-  - `npm run health:ios-release` 由 `health:all` 于 2026-04-29 00:47 CST 覆盖并通过
+  - `npm run health:ios-release` 由 `health:all` 于 2026-04-29 01:14 CST 覆盖并通过
   - `npm run audit:app-store-submission` 于 2026-04-29 00:47 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
@@ -79,7 +79,6 @@
   - 结构热点仍在硬上限内：`thoughtDocumentEditorHtml.js` 为 900 行，`backup.ts` 为 884 行，`MuseumDetailScreen.js` 为 790 行，`useWhiteboardDragHandlers.ts` 为 742 行，`LiveMarkdownEditor.js` 为 706 行
   - `src/features/Schedule/components/TidalTimelinePane.js` 继续保持路由层职责，旧时间图表详情页与图表文件已删除
 - 当前发布前必须完成的非代码收口：
-  - 分批提交当前大规模 worktree，保证发布基线可追踪、可回滚。
   - App Store Connect 截图上传、TestFlight 构建上传、审核备注填写、App Privacy 问卷确认完成后，再运行 `npm run health:app-store-submission`。
 - 当前仍有 backlog，但已不再阻塞“健康完成态”判断：
   - 低风险样式热点继续瘦身
