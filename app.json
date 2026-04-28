@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.luopengjia.memorywarehouse",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "NSCameraUsageDescription": "「有迹」需要相机拍照记录您的物品。",
         "NSPhotoLibraryUsageDescription": "「有迹」需要访问相册以选择和保存图片。",
@@ -32,7 +32,7 @@
         "backgroundColor": "#F6F5F1"
       },
       "edgeToEdgeEnabled": true,
-      "versionCode": 3,
+      "versionCode": 4,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_CALENDAR",
