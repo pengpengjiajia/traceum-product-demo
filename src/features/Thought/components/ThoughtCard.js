@@ -64,7 +64,6 @@ function ThoughtCard({
   // --- 1. 想法文件夹渲染 ---
   if (item.type === "pile") {
     const count = item.child_count || 0;
-    const visibleCardCount = Math.min(Math.max(count, 1), 3);
 
     return (
       <Animated.View ref={cardRef} style={animStyle}>
@@ -99,94 +98,118 @@ function ThoughtCard({
                 pointerEvents="none"
               >
                 <Defs>
-                  <LinearGradient id="folderBackGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
-                    <Stop offset="1" stopColor="#EFEFEF" stopOpacity="0.92" />
+                  <LinearGradient id="folderRearLayerGrad" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.94" />
+                    <Stop offset="1" stopColor="#F1F1F3" stopOpacity="0.62" />
                   </LinearGradient>
-                  <LinearGradient id="folderCardGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.90" />
-                    <Stop offset="1" stopColor="#F2F2F2" stopOpacity="0.66" />
+                  <LinearGradient id="folderInnerCardGrad" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
+                    <Stop offset="0.62" stopColor="#F7F7F8" stopOpacity="0.82" />
+                    <Stop offset="1" stopColor="#EFEFF1" stopOpacity="0.58" />
                   </LinearGradient>
                   <LinearGradient id="folderPocketGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.96" />
-                    <Stop offset="0.54" stopColor="#FAFAFA" stopOpacity="0.88" />
-                    <Stop offset="1" stopColor="#EDEDED" stopOpacity="0.84" />
+                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
+                    <Stop offset="0.56" stopColor="#FAFAFB" stopOpacity="0.94" />
+                    <Stop offset="1" stopColor="#F0F0F2" stopOpacity="0.88" />
                   </LinearGradient>
                 </Defs>
-                <Path
-                  d="M29 17H67C75 17 78 20 84 27L91 35H132C143 35 151 43 151 55V115C151 127 143 135 130 135H35C23 135 15 127 15 115V31C15 22 21 17 29 17Z"
-                  fill="url(#folderBackGrad)"
-                  stroke="rgba(60,60,67,0.12)"
-                  strokeWidth="1"
-                />
-                <Path
-                  d="M29 17H67C75 17 78 20 84 27L91 35H128"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.92)"
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                />
-                {visibleCardCount >= 3 && (
-                  <Rect
-                    x="29"
-                    y="38"
-                    width="104"
-                    height="28"
-                    rx="14"
-                    fill="url(#folderCardGrad)"
-                    stroke="rgba(60,60,67,0.08)"
-                    strokeWidth="1"
-                  />
-                )}
-                {visibleCardCount >= 2 && (
-                  <Rect
-                    x="34"
-                    y="44"
-                    width="104"
-                    height="28"
-                    rx="14"
-                    fill="url(#folderCardGrad)"
-                    stroke="rgba(60,60,67,0.09)"
-                    strokeWidth="1"
-                  />
-                )}
                 <Rect
-                  x="39"
-                  y="50"
-                  width="104"
-                  height="28"
+                  x="7"
+                  y="3"
+                  width="152"
+                  height="118"
+                  rx="23"
+                  fill="url(#folderRearLayerGrad)"
+                  stroke="rgba(60,60,67,0.08)"
+                  strokeWidth="1"
+                />
+                <Path
+                  d="M18 5H148C154 5 158 10 159 18"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.82)"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                />
+                <Rect
+                  x="22"
+                  y="24"
+                  width="124"
+                  height="74"
                   rx="14"
-                  fill="url(#folderCardGrad)"
-                  stroke="rgba(60,60,67,0.10)"
+                  fill="url(#folderInnerCardGrad)"
+                  stroke="rgba(60,60,67,0.09)"
                   strokeWidth="1"
                 />
                 <Path
-                  d="M13 38C13 33 22 30 34 30H64C73 30 78 34 84 41L89 47H137C151 47 158 58 158 80V115C158 130 148 140 132 140H34C19 140 10 130 10 115V45C10 42 11 40 13 38Z"
-                  fill="url(#folderPocketGrad)"
-                  stroke="rgba(60,60,67,0.13)"
-                  strokeWidth="1"
-                />
-                <Path
-                  d="M17 39C25 36 31 35 42 35H64C74 35 78 39 85 49"
+                  d="M31 25H138C143 25 146 29 147 35"
                   fill="none"
-                  stroke="rgba(255,255,255,0.95)"
+                  stroke="rgba(255,255,255,0.94)"
                   strokeWidth="1"
                   strokeLinecap="round"
                 />
-                <Path
-                  d="M34 31H64C73 31 78 35 84 43L89 48H136"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.45)"
-                  strokeWidth="5"
-                  strokeLinecap="round"
+                <Rect
+                  x="36"
+                  y="43"
+                  width="5"
+                  height="5"
+                  rx="2.5"
+                  fill="#D1D1D6"
+                  opacity="0.52"
+                />
+                <Rect
+                  x="49"
+                  y="44"
+                  width="72"
+                  height="3"
+                  rx="1.5"
+                  fill="#D1D1D6"
+                  opacity="0.54"
+                />
+                <Rect
+                  x="36"
+                  y="57"
+                  width="5"
+                  height="5"
+                  rx="2.5"
+                  fill="#D1D1D6"
+                  opacity="0.36"
+                />
+                <Rect
+                  x="49"
+                  y="58"
+                  width="55"
+                  height="3"
+                  rx="1.5"
+                  fill="#D1D1D6"
                   opacity="0.34"
                 />
                 <Path
-                  d="M21 135C26 138 31 140 38 140H130C143 140 151 132 153 120"
+                  d="M8 66C8 56 20 50 37 50H127C142 50 149 63 158 56V118C158 133 148 141 132 141H34C18 141 8 132 8 117V66Z"
+                  fill="url(#folderPocketGrad)"
+                  stroke="rgba(60,60,67,0.14)"
+                  strokeWidth="1"
+                />
+                <Path
+                  d="M15 65C15 59 27 54 39 54H126C140 54 148 66 157 60"
                   fill="none"
-                  stroke="rgba(60,60,67,0.08)"
+                  stroke="rgba(255,255,255,0.95)"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+                <Path
+                  d="M22 139C27 141 32 142 39 142H130C144 142 153 135 155 123"
+                  fill="none"
+                  stroke="rgba(60,60,67,0.07)"
                   strokeWidth="1"
                   strokeLinecap="round"
+                />
+                <Path
+                  d="M12 66C12 60 24 55 38 54"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.66)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  opacity="0.28"
                 />
               </Svg>
               <Text style={styles.folderCardTitle} numberOfLines={1}>

@@ -91,6 +91,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 | focus 回调双刷新（loadThoughts + loadTabContent） | `thoughts-screen.md` |
 | 孤儿修复 SQL 同时排除 thoughts 和 categories | `thoughts-screen.md` |
 | GlassEditBar isVisible 仅绑定 isSelectionMode | `eng-shared-components` |
+| 根首页移动模式与仓库共享目标校验 | `thoughts-screen.md` + `../mod-warehouse/resources/category-hierarchy.md` |
 | **🔴 想法首页正文预览不得灰化** | `thoughts-screen.md` |
 | **🔴 想法卡片结构边界必须读共享 token** | `ThoughtCard` / 想法文件夹卡片的 `rim light + top bevel + bottom edge` 必须回到共享 token（如 `GLASS.borderColor / bevelTopColorLight / borderBottomColor`），不要在想法模块再手写一组 `rgba(150,150,150,0.12)` / `rgba(255,255,255,0.7)` |
 | @提及创建实体到叶子分类 | `../mod-warehouse/resources/category-hierarchy.md` |
@@ -117,6 +118,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 - [ ] 🔴 focus 回调同时刷新了 `loadTabContent(activeDrawerTabRef.current)`？
 - [ ] 🔴 孤儿修复 SQL 同时排除了 `thoughts` 和 `categories` 两张表？
 - [ ] 🔴 DraggablePillRow 修改前确认影响范围（`eng-shared-components`）？
+- [ ] 🔴 根首页移动是否继续调用 `useSelectionMoveTarget`，且没有恢复 MoveThoughtModal？
 - [ ] 🔴 新建想法时 `parentId` 是 `THOUGHT_UNCATEGORIZED_ID` 而非 null？
 - [ ] 🔴 `getAllNodes(null)` WHERE 包含三路径（IS NULL / '' / cat_thought_uncategorized）？
 - [ ] 🔴 BioDetail 标签修改是否同步保存 `tag_label`，并避免恢复「设置灵魂色」？

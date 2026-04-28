@@ -10,6 +10,8 @@ export default function ThoughtsScreenContent({
   colors,
   isEditing,
   isSelectionMode,
+  isMoveMode,
+  spotlightPillId,
   onSearch,
   onToggleEdit,
   onGoBack,
@@ -49,6 +51,8 @@ export default function ThoughtsScreenContent({
             colors={colors}
             isEditing={isEditing}
             isSelectionMode={isSelectionMode}
+            isMoveMode={isMoveMode}
+            spotlightPillId={spotlightPillId}
             onSearch={onSearch}
             onToggleEdit={onToggleEdit}
             onGoBack={onGoBack}

@@ -64,8 +64,9 @@ const newlineContinuationSource = readSource(
 const useBioEditorSource = readSource(
   "src/engines/thought-template/useBioEditor.js",
 );
-const graphMentionsSource = readSource("src/shared/database/graphMentions.js");
-const mentionParserSource = readSource("src/shared/database/mentionParser.js");
+const graphNodesSource = readSource("src/shared/database/graphNodes.ts");
+const graphMentionsSource = readSource("src/shared/database/graphMentions.ts");
+const mentionParserSource = readSource("src/shared/database/mentionParser.ts");
 const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
@@ -370,23 +371,46 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "function serializeMarkdown()",
   "function normalizeMarkdownShortcut()",
   "function isMentionBoundaryChar(char)",
+  "function mentionSpanHtml(displayText, title)",
   "function linkifyMentions(html)",
+  "contenteditable=",
+  "data-raw=",
   'source.slice(index, index + 3) === "@[["',
   'source.slice(index, index + 2) === "@["',
+  "return range.toString();",
+  "function normalizeMentionSpans()",
+  'node.setAttribute("contenteditable", "false");',
+  'node.classList.contains("mention")',
+  'node.getAttribute("data-raw")',
+  "function mentionNodeAtTextOffset(offset, includeEdge)",
+  "mentionNodeAtTextOffset(atIndex, false)",
+  "function currentBlockTextRange(text)",
+  "var blockText = text.slice(blockRange.start, blockRange.end)",
   "function mentionTokenAroundOffset(offset)",
   "function bracketMentionAroundOffset(text, cursor)",
   "function closestMentionNode(node)",
+  "function selectionMentionNode()",
+  "!selection.isCollapsed",
   "function hasEditorSelection()",
   "if (!hasEditorSelection()) return;",
+  "selectionMentionNode() || mentionNodeAtTextOffset(offsets.end, true)",
+  "selectedMentionKey = \"active:\" + selectedMentionTitle + \":selection\"",
   'post("mentionCleared", { reason: "cursor-outside-token" });',
+  'lastMentionKey = "clear"; post("mentionCleared", { reason: "cursor-outside-token" });',
+  'setSelectionOffsets(mention.atOffset + ("@" + title + " ").length',
+  '"compositionend"',
+  '"touchend"',
   "var imageSourceMap = config.imageSourceMap || {};",
   "function imageDisplaySrc(src)",
   "function updateImageSources()",
+  "normalizeMentionSpans();",
   "editorBodyLineHeight:",
   "buildDocumentEditorStyles(config)",
   'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
   'post("mentionQueryChanged"',
   'post("activeLinkChanged"',
+  "mentionRange.setStartAfter(mentionNode)",
+  "event.preventDefault(); event.stopPropagation(); editor.focus();",
   'post("activeLinkChanged", { activeLink: title });',
   'post("imagePressed"',
   "function getMarkdownRangeForBlock(targetBlock)",
@@ -402,6 +426,42 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
     thoughtDocumentEditorHtmlSource,
     snippet,
     `Thought document editor HTML missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "function activeLinkAtOffset(offset)",
+  ":click",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    thoughtDocumentEditorHtmlSource,
+    `Completed @mentions must be resolved by DOM atom hit-testing, not by plain text fallback: ${snippet}`,
+  ),
+);
+
+[
+  "const SEARCH_NODE_TYPE_ORDER",
+  "const rankSearchNodes = (",
+  ".slice(0, 60)",
+  "return rankSearchNodes(rows, query);",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    graphNodesSource,
+    snippet,
+    `searchNodes must keep cross-type @mention ranking instead of DB-order truncation: ${snippet}`,
+  ),
+);
+
+[
+  "LIMIT 20",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    graphNodesSource,
+    snippet,
+    `searchNodes must not truncate @mention candidates before cross-type ranking: ${snippet}`,
   ),
 );
 
@@ -704,6 +764,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const stageRow = await getStageById(exactMatch.id);",
   "await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title)",
   "name: 'Whiteboard'",
+  "const query = mentionState?.query;",
+  "setMentionState(null);\n        if (methodsRef.current) methodsRef.current.selectNode(item);",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -719,7 +781,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const mentionNames = extractMentionTitles(content);",
   "for (const name of mentionNames)",
   "link.link_origin === \"mention\"",
-  'await deleteLink(sourceId, link.target_id, link.target_type, "mention");',
+  'await deleteLink(sourceId, link.target_id, link.target_type, "mention", sourceType);',
 ].forEach((snippet) =>
   requireInSource(
     failures,

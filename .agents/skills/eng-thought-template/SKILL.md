@@ -46,6 +46,14 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | Live Preview 有预算 | 超过 `MAX_STYLED_PREVIEW_CHARS=16000` 或 `MAX_STYLED_PREVIEW_LINES=260` 必须 plain input 降级 |
 | @mention 搜索防抖 | 保留 `MENTION_SEARCH_DEBOUNCE_MS`、`mentionSearchSeqRef`、`mentionSearchTimerRef`；旧请求不得覆盖当前 query |
 | @mention 状态机集中 | BioDetail WebView 的 `mentionQueryChanged` / `activeLinkChanged` / `mentionCleared` 必须进入 `useMentionBridge`；禁止在页面组件或 `ThoughtDocumentEditor` 里重新散写搜索与清理状态 |
+| @mention token 原子化 | 已完成/已渲染的 `.mention` 必须 `contenteditable=false` 且带 `data-title/data-raw`；只允许 token 本身变蓝，用户在 token 前后输入文字不得进入同一个 span |
+| @mention offset 同源 | WebView 内 @token 检测必须使用与 `getSelectionOffsets()` 同源的 `Range.toString()` 文本；禁止用 `innerText` 搭配 Range offset，避免段落/列表位置偏移导致候选面板不出现 |
+| @mention 双态分离 | WebView 必须先用 DOM 判断光标/点击是否在已完成 `.mention` 原子 token 上，命中则只上报 `activeLinkChanged`；普通文本中的 `@query` 才上报 `mentionQueryChanged`，避免已完成链接和正在输入的候选态互相污染 |
+| @mention 光标命中 | WebView 扫描普通 `@query` 时必须排除已完成 `.mention` 内部的 `@`；只有折叠光标落在原子 token 上才显示跳转态，普通文字前后不得误触发 |
+| @mention 块边界 | 普通 `@query` 只能在当前 Markdown 块内扫描；段落、引用、列表项、图片等块之间可连续复制，但不得被同一个 @token 吃进去 |
+| @mention 点击落点 | 点击已完成 `.mention` 必须阻止 WebView 默认 selection 跳块，并把 caret 折叠到该 token 右侧同一块内后再上报跳转态 |
+| @mention 选择后收尾 | 选择候选 / 新建后必须立即关闭 MentionAssistPanel；WebView 插入 token 后把 caret 放到 token 后空格并发 `mentionCleared`，禁止面板残留或触发附件栈自动下滑 |
+| @mention 中文 IME 兜底 | BioDetail WebView 除 `input/selectionchange` 外，必须在 `compositionend`、`keyup`、`mouseup/touchend` 后刷新 mention 状态，避免中文输入法组合态结束后候选面板不出现 |
 | @mention 精确命中即跳转态 | 光标在 `@标题` 末尾时，如果 `searchNodes(query)` 精确命中，RN 桥层必须设置结构化 `activeLinkNode` 与兼容字段 `activeLink`；同时保留 `suggestions/groupedSuggestions`，不能因为一个精确命中就隐藏其它类型候选 |
 | @mention 点击可跳转态 | WebView 渲染出的 `.mention` 文本点击后必须上报 `activeLinkChanged`；不能只依赖键盘输入过程触发 |
 | @mention 不被布局抖动误清 | `emitMentionState` 必须先确认 selection 在 editor 内；父级滚动/键盘布局导致 selection 暂时丢失时，不允许发 `mentionCleared` |

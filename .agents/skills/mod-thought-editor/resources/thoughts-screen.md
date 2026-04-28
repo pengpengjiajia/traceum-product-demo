@@ -93,9 +93,24 @@
 |------|------|------|
 | 顶部 ✓ | 退出选择/编辑模式并清空选中项 | 选择模式中 |
 | 📌 置顶 | 置顶/取消置顶；日记跳过并提示 | ≥1 项 |
-| 📂 移动 | 打开移动弹窗，选择目标分类 | ≥1 项 |
+| 📂 移动 | 根首页进入统一移动模式；文件夹内页保留文件夹移动弹窗 | ≥1 项 |
 | 📑 组合 | 输入文件夹名，将选中内容合并为一个想法文件夹 | ≥2 项 |
 | 🗑 删除 | 确认后删除 | ≥1 项 |
+
+#### 根首页移动模式（与仓库首页统一）
+
+统一状态机见 `../../mod-warehouse/resources/category-hierarchy.md` 的「统一移动模式（仓库首页 + 想法根首页）」；这里仅记录想法页差异：
+
+| 维度 | 想法根首页实现 |
+|------|----------------|
+| 选择集合 | `selectedThoughtIds` |
+| 源归属字段 | `thought.parent_id`，兼容 `parentId`，未分类归一为 `THOUGHT_UNCATEGORIZED_ID` |
+| 当前叶子候选 | `activeDrawerTab` 且 `isLeafTabSelected`，文件夹内页除外 |
+| 候选目标 state | `moveTargetCategoryId` |
+| 写库 | `updateThoughtsParent(ids, targetCategoryId)` |
+| 例外 | `currentPile` 文件夹内页保留 `MoveThoughtModal`，根首页不得打开该弹窗 |
+
+必须保持：底栏点「移动」后立即显示 checkmark +「确定」；目标等于原 parent_id 时灰显禁用；`useThoughtsScreenActions` 禁止自建第二套源归属快照或目标校验逻辑，必须调用 `src/shared/hooks/useSelectionMoveTarget.js`。
 
 ### 文件夹内页面（翻书进入）
 
@@ -118,7 +133,7 @@
 > 视觉合同：想法页分类胶囊与仓库页同一套 `DraggablePillRow` 合同；未选中态必须有极淡体块和柔和结构边界，普通选中态必须是与实体状态按钮同源的白色软浮卡 + 三层黑色弥散阴影，禁止灰色染色选中块或发平弱阴影。
 > 胶囊切换反馈由共享 `DraggablePill` 负责：普通选中态做 `120-180ms` 软点亮，新选中项点亮、旧选中项灰下去；实现上用 inactive / selected 两层 token surface 交叉淡入淡出，并配合轻微上浮/缩放/阴影淡入淡出，不直接插值颜色值，不升级成 spotlight。
 > 想法卡片正文预览保留卡片级 `13/20/400`，字重/颜色/字间距跟随 `READING.body`（`#2C2C2E`，opacity 1），禁止通过 `opacity`、`secondaryText` 或浅灰色把正文做虚。只有日期、计数、标签这类 meta 信息允许使用灰色。
-> 想法文件夹视觉合同：`ThoughtCard` 的 `type='pile'` 必须渲染为固定 viewBox 的 SVG「半透明合拢文件夹」图标：后方只露出 1-3 层纸页的窄轮廓，纸页必须按固定宽度逐层向右下递进，禁止中间层突兀外跳；前景文件夹口袋承担主体且口沿必须上提，整体高度不得做成扁平纸条；文件夹标题必须居中写在前景口袋上，项数放在口袋右下角，置顶图标放在口袋右上角但不得贴住标题。文件夹色彩只能使用黑白灰中性阶，禁止蓝色/彩色高光和斜向彩色光斑。禁止恢复成普通白卡、底部纸张堆叠、左下角小纸片符号、内部卡片架、标题写在内部插卡上、或大面积空白前挡片。结构边界必须继续读取共享 `GLASS` token。
+> 想法文件夹视觉合同：`ThoughtCard` 的 `type='pile'` 必须渲染为固定 viewBox 的 SVG「半透明开口口袋文件夹」：结构为一层极淡背板外壳 + 一张浅露内层卡片 + 前景口袋，前景口袋承载主体。背板只用于形成图二那种顶部/右侧浅轮廓，禁止堆成多层纸页；内层卡片露出高度控制在前袋上方的一小段，禁止恢复合拢文件夹、内部卡片架或左上角额外凸块。前袋口线必须是图二式「左圆肩 + 中间长平口 + 右圆肩」：左侧只做短圆角抬起，低位横线必须在左侧三分之一内开始并横向贯穿主体，右侧短距离上收；口线垂直落差必须小，禁止画成波浪、V 型谷、长距离斜坡或夸张 S 弧。内层卡片可以有极淡列表线，但必须被前袋压住，整体轮廓保持连续干净。文件夹标题必须居中写在前景口袋上，项数放在口袋右下角，置顶图标放在口袋右上角但不得贴住标题。文件夹色彩只能使用黑白灰中性阶，禁止蓝色/彩色高光和斜向彩色光斑。结构边界必须继续读取共享 `GLASS` token。
 
 ### 叶子规则
 
@@ -139,6 +154,8 @@
 | 🔴 P0 | **focus 回调双刷新** | `navigation.addListener("focus")` 回调必须同时调用 `loadThoughts()` 和 `loadTabContent(activeDrawerTabRef.current)`（当标签是自定义分类时）。`activeDrawerTab` 必须 Ref-Sync 传入回调避免闭包捕获旧值；跨页面同步入口禁止做时间节流，否则当下记录保存后快速返回想法页会漏刷新 |
 | 🔴 P0 | **孤儿修复 SQL 保护 categories** | 所有孤儿修复 SQL（`UPDATE thoughts SET parent_id = NULL WHERE ...`）必须同时排除 `thoughts` 和 `categories` 两张表的 id，否则分类下的想法会在重启后被强制清空 |
 | 🔴 P0 | **GlassEditBar isVisible 仅绑定 isSelectionMode** | 参见 `eng-shared-components` |
+| 🔴 P0 | **根首页移动模式与仓库统一** | 点「移动」后底栏必须立即显示 checkmark +「确定」；可点性由 isMoveReady 决定，目标等于原 parent_id 时灰显禁用 |
+| 🔴 P0 | **移动目标共享实现** | 想法根首页必须通过 `src/shared/hooks/useSelectionMoveTarget.js` 判定源 parent、候选目标与可移动 id，禁止复制一套只属于想法的移动目标状态机 |
 | 🔴 P0 | **选择态头部必须显示 ✓** | 长按卡片进入 `isSelectionMode` 后，首页右上编辑入口必须从 `create-outline` 变为 `checkmark`；点击 ✓ 必须退出 `isSelectionMode` / `isEditing` 并清空选中项，禁止继续显示铅笔或进入另一层编辑状态 |
 | 🔴 P0 | **正文预览不可灰化** | `ThoughtCard` 的正文预览保留卡片级 `13/20/400`，字重/颜色/字间距跟随 `READING.body`；禁止给正文加 `opacity < 1`、`secondaryText` 或其他弱化灰。只有日期/计数/tag 等 meta 可灰 |
 | 🔴 P0 | **搜索只做搜索** | 想法首页搜索禁止增加状态/类型/分类筛选胶囊；空搜索词不展示全量想法 |

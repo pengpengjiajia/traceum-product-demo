@@ -38,6 +38,8 @@ export default function ThoughtsScreen({ navigation, route }) {
   const tabBarVis = useTabBarVisibility();
   const currentPile = route.params?.pile;
   const [isMoveModalVisible, setMoveModalVisible] = useState(false);
+  const [isMoveMode, setIsMoveMode] = useState(false);
+  const [moveTargetCategoryId, setMoveTargetCategoryId] = useState(null);
 
   // Plan & Project State (must be before screen data hook)
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -138,6 +140,8 @@ export default function ThoughtsScreen({ navigation, route }) {
     thoughts,
     isInsidePile,
     onDataChanged: loadThoughts,
+    isMoveMode,
+    setMoveTargetCategoryId,
   });
 
   const {
@@ -148,6 +152,8 @@ export default function ThoughtsScreen({ navigation, route }) {
     handleAddThought,
     handleBatchDelete,
     handleBatchPin,
+    handleMoveSelected,
+    isMoveReady,
     handleAddVision,
     handleAddStandaloneProject,
     editBarPinLabel,
@@ -167,6 +173,11 @@ export default function ThoughtsScreen({ navigation, route }) {
     setSelectedThoughtIds,
     thoughts,
     displayItems,
+    isMoveMode,
+    setIsMoveMode,
+    moveTargetCategoryId,
+    setMoveTargetCategoryId,
+    isLeafTabSelected,
     setIsSelectionMode,
     setIsEditing,
     loadThoughts,
@@ -273,6 +284,8 @@ export default function ThoughtsScreen({ navigation, route }) {
         colors={COLORS}
         isEditing={isEditing}
         isSelectionMode={isSelectionMode}
+        isMoveMode={isMoveMode}
+        spotlightPillId={isMoveMode ? moveTargetCategoryId : null}
         onSearch={() => setSearchVisible(true)}
         onToggleEdit={handleThoughtsEditToggle}
         onGoBack={() => navigation.goBack()}
@@ -371,9 +384,11 @@ export default function ThoughtsScreen({ navigation, route }) {
         isVisible={isSelectionMode}
         selectedCount={selectedThoughtIds.size}
         isPinnedSelection={editBarPinLabel}
+        isMoveMode={isMoveMode}
+        isMoveReady={isMoveReady}
         colors={COLORS}
         onTogglePin={() => handleBatchPin(!editBarPinLabel)}
-        onMove={() => setMoveModalVisible(true)}
+        onMove={currentPile ? () => setMoveModalVisible(true) : handleMoveSelected}
         onCreatePile={handleCreatePile}
         onDelete={handleBatchDelete}
       />

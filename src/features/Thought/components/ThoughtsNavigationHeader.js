@@ -18,6 +18,8 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
   colors,
   isEditing,
   isSelectionMode,
+  isMoveMode,
+  spotlightPillId,
   onSearch,
   onToggleEdit,
   onGoBack,
@@ -90,6 +92,8 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
           <DraggablePillRow
             pills={pillsData}
             activeId={activeDrawerTab}
+            spotlightId={spotlightPillId}
+            moveMode={isMoveMode}
             onPress={onPillPress}
             onReorder={onPillReorder}
             isEditing={isEditing}
@@ -108,6 +112,8 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
                 <DraggablePillRow
                   pills={pills}
                   activeId={selectedId}
+                  spotlightId={spotlightPillId}
+                  moveMode={isMoveMode}
                   onPress={(id) => onSubPillPress(level, id)}
                   onReorder={onSubPillReorder}
                   isEditing={isEditing}

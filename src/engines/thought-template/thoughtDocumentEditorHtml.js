@@ -31,7 +31,6 @@ export function buildThoughtDocumentEditorHtml({
       bodyWeight: reading.bodyWeight || "500",
     },
   };
-
   return `<!doctype html>
 <html>
 <head>
@@ -56,12 +55,10 @@ export function buildThoughtDocumentEditorHtml({
       var imageSourceMap = config.imageSourceMap || {};
 
       editor.setAttribute("data-placeholder", config.placeholder || "");
-
       function post(type, payload) {
         if (!window.ReactNativeWebView) return;
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: type, payload: payload || {} }));
       }
-
       function escapeHtml(value) {
         return String(value || "")
           .replace(/&/g, "&amp;")
@@ -69,74 +66,53 @@ export function buildThoughtDocumentEditorHtml({
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       }
-
       function escapeAttr(value) {
         return escapeHtml(value).replace(/'/g, "&#39;");
       }
-
       function decodeText(value) {
         return String(value || "").replace(/\\u00a0/g, " ");
       }
-
       function isMentionBoundaryChar(char) {
         return !char || /\\s/.test(char) || ",.;:!?，。；：！？、()[]{}（）【】《》<>\\\"'“”‘’".indexOf(char) >= 0;
       }
-
+      function mentionSpanHtml(displayText, title) {
+        var safeTitle = escapeAttr(title);
+        var safeDisplayText = escapeHtml(displayText || ("@" + title));
+        return "<span class=\\"mention\\" contenteditable=\\"false\\" data-title=\\"" + safeTitle + "\\" data-raw=\\"" + escapeAttr(displayText || ("@" + title)) + "\\">" + safeDisplayText + "</span>";
+      }
       function linkifyMentions(html) {
         var source = String(html || "");
         var result = "";
         var index = 0;
         while (index < source.length) {
-          if (source[index] !== "@") {
-            result += source[index];
-            index += 1;
-            continue;
-          }
-
+          if (source[index] !== "@") { result += source[index]; index += 1; continue; }
           if (source.slice(index, index + 3) === "@[[") {
             var bracketEnd = source.indexOf("]]", index + 3);
             if (bracketEnd > index + 3) {
               var bracketTitle = source.slice(index + 3, bracketEnd);
-              result += "<span class=\\"mention\\" data-title=\\"" + escapeAttr(bracketTitle) + "\\">@[[" + bracketTitle + "]]</span>";
+              result += mentionSpanHtml("@[[" + bracketTitle + "]]", bracketTitle);
               index = bracketEnd + 2;
               continue;
             }
           }
-
           if (source.slice(index, index + 2) === "@[") {
             var singleBracketEnd = source.indexOf("]", index + 2);
             if (singleBracketEnd > index + 2) {
               var singleBracketTitle = source.slice(index + 2, singleBracketEnd);
-              result += "<span class=\\"mention\\" data-title=\\"" + escapeAttr(singleBracketTitle) + "\\">@[" + singleBracketTitle + "]</span>";
+              result += mentionSpanHtml("@[" + singleBracketTitle + "]", singleBracketTitle);
               index = singleBracketEnd + 1;
               continue;
             }
           }
-
           var end = index + 1;
-          while (
-            end < source.length &&
-            source[end] !== "@" &&
-            source[end] !== "<" &&
-            source[end] !== "&" &&
-            !isMentionBoundaryChar(source[end])
-          ) {
-            end += 1;
-          }
-
+          while (end < source.length && source[end] !== "@" && source[end] !== "<" && source[end] !== "&" && !isMentionBoundaryChar(source[end])) end += 1;
           var title = source.slice(index + 1, end);
-          if (!title) {
-            result += "@";
-            index += 1;
-            continue;
-          }
-
-          result += "<span class=\\"mention\\" data-title=\\"" + escapeAttr(title) + "\\">@" + title + "</span>";
+          if (!title) { result += "@"; index += 1; continue; }
+          result += mentionSpanHtml("@" + title, title);
           index = end;
         }
         return result;
       }
-
       function inlineMarkdownToHtml(text) {
         var html = escapeHtml(text || "");
         html = html.replace(/\`([^\`]+)\`/g, "<code>$1</code>");
@@ -145,17 +121,14 @@ export function buildThoughtDocumentEditorHtml({
         html = html.replace(/(^|[^*])\\*([^*\\n]+)\\*/g, "$1<em>$2</em>");
         return linkifyMentions(html);
       }
-
       function imageDisplaySrc(src) {
         return imageSourceMap[src] || src;
       }
-
       function imageFigureHtml(src, displaySrc) {
         var safeSrc = escapeAttr(src);
         var safeDisplaySrc = escapeAttr(displaySrc || imageDisplaySrc(src));
         return "<figure class=\\"image-block\\" contenteditable=\\"false\\" data-src=\\"" + safeSrc + "\\"><img src=\\"" + safeDisplaySrc + "\\" /></figure>";
       }
-
       function updateImageSources() {
         Array.prototype.forEach.call(editor.querySelectorAll(".image-block"), function (figure) {
           var originalSrc = figure.getAttribute("data-src") || "";
@@ -163,7 +136,6 @@ export function buildThoughtDocumentEditorHtml({
           if (image && originalSrc) image.setAttribute("src", imageDisplaySrc(originalSrc));
         });
       }
-
       function collectList(lines, start, kind) {
         var html = kind === "ordered" ? "<ol>" : "<ul>";
         var index = start;
@@ -185,19 +157,16 @@ export function buildThoughtDocumentEditorHtml({
       function markdownToHtml(markdown) {
         var source = String(markdown || "").replace(/\\r\\n?/g, "\\n");
         if (!source.trim()) return "<p><br></p>";
-
         var lines = source.split("\\n");
         var html = "";
         for (var i = 0; i < lines.length;) {
           var line = lines[i];
           var match;
-
           if (line.trim() === "") {
             html += "<p><br></p>";
             i += 1;
             continue;
           }
-
           if (line.indexOf("\`\`\`") === 0) {
             var codeLines = [];
             i += 1;
@@ -209,41 +178,35 @@ export function buildThoughtDocumentEditorHtml({
             html += "<pre><code>" + escapeHtml(codeLines.join("\\n")) + "</code></pre>";
             continue;
           }
-
           match = line.match(/^!\\[[^\\]]*\\]\\(([^)]+)\\)$/);
           if (match) {
             html += imageFigureHtml(match[1]);
             i += 1;
             continue;
           }
-
           if (/^---+$/.test(line.trim())) {
             html += "<hr>";
             i += 1;
             continue;
           }
-
           match = line.match(/^(#{1,3})\\s+(.*)$/);
           if (match) {
             html += "<h" + match[1].length + ">" + inlineMarkdownToHtml(match[2]) + "</h" + match[1].length + ">";
             i += 1;
             continue;
-          }
-
-          if (/^[-*]\\s+/.test(line)) {
+        }
+        if (/^[-*]\\s+/.test(line)) {
             var bulletList = collectList(lines, i, "bullet");
             html += bulletList.html;
             i = bulletList.next;
             continue;
           }
-
           if (/^\\d+\\.\\s+/.test(line)) {
             var orderedList = collectList(lines, i, "ordered");
             html += orderedList.html;
             i = orderedList.next;
             continue;
           }
-
           match = line.match(/^>\\s?(.*)$/);
           if (match) {
             html += "<blockquote>" + inlineMarkdownToHtml(match[1]) + "</blockquote>";
@@ -265,6 +228,9 @@ export function buildThoughtDocumentEditorHtml({
         var tag = node.tagName;
         if (tag === "BR") return "";
         if (tag === "IMG") return "![](" + (node.getAttribute("src") || "") + ")";
+        if (node.classList && node.classList.contains("mention")) {
+          return decodeText(node.getAttribute("data-raw") || node.textContent || "");
+        }
 
         var text = "";
         Array.prototype.forEach.call(node.childNodes, function (child) {
@@ -467,39 +433,74 @@ export function buildThoughtDocumentEditorHtml({
       }
 
       function plainText() {
-        return editor.innerText || editor.textContent || "";
+        var range = document.createRange(); range.selectNodeContents(editor); return range.toString();
       }
-
-      function mentionTokenAroundOffset(offset) {
-        var text = plainText();
-        var cursor = Math.max(0, Math.min(Number(offset) || 0, text.length));
-        var bracketMention = bracketMentionAroundOffset(text, cursor);
-        if (bracketMention) return bracketMention;
-
-        var atIndex = -1;
-        var index = Math.max(0, cursor - 1);
-
-        while (index >= 0) {
-          var char = text[index];
-          if (char === "@") {
-            atIndex = index;
-            break;
+      function currentBlockTextRange(text) {
+        var block = currentBlock(); if (!block) return { start: 0, end: text.length };
+        var range = document.createRange(); range.selectNodeContents(editor); range.setEndBefore(block);
+        var start = range.toString().length;
+        return { start: start, end: start + (block.textContent || "").length };
+      }
+      function normalizeMentionSpans() {
+        Array.prototype.forEach.call(editor.querySelectorAll(".mention"), function (node) {
+          node.setAttribute("contenteditable", "false");
+          var title = mentionTitleFromNode(node);
+          if (!title) return;
+          var raw = decodeText(node.getAttribute("data-raw") || ("@" + title));
+          var text = decodeText(node.textContent || "");
+          if (text === raw) return;
+          var tokenIndex = text.lastIndexOf(raw);
+          var tokenLength = raw.length;
+          if (tokenIndex < 0) {
+            var plainRaw = "@" + title;
+            tokenIndex = text.lastIndexOf(plainRaw); tokenLength = plainRaw.length; raw = plainRaw;
           }
+          if (tokenIndex < 0) return;
+          var before = text.slice(0, tokenIndex);
+          var after = text.slice(tokenIndex + tokenLength);
+          var span = document.createElement("span");
+          span.className = "mention";
+          span.setAttribute("contenteditable", "false"); span.setAttribute("data-title", title); span.setAttribute("data-raw", raw);
+          span.textContent = raw;
+          var parent = node.parentNode;
+          if (!parent) return;
+          if (before) parent.insertBefore(document.createTextNode(before), node);
+          parent.insertBefore(span, node);
+          if (after) parent.insertBefore(document.createTextNode(after), node);
+          parent.removeChild(node);
+        });
+      }
+      function mentionNodeAtTextOffset(offset, includeEdge) {
+        var cursor = Number(offset) || 0; var nodes = editor.querySelectorAll(".mention");
+        for (var i = 0; i < nodes.length; i += 1) {
+          var range = document.createRange(); range.selectNodeContents(editor); range.setEndBefore(nodes[i]);
+          var start = range.toString().length; var end = start + (nodes[i].textContent || "").length;
+          if (includeEdge ? cursor >= start && cursor <= end : cursor >= start && cursor < end) return nodes[i];
+        }
+        return null;
+      }
+      function mentionTokenAroundOffset(offset) {
+        var text = plainText(); var cursor = Math.max(0, Math.min(Number(offset) || 0, text.length));
+        var blockRange = currentBlockTextRange(text);
+        if (cursor < blockRange.start || cursor > blockRange.end) return null;
+        var blockText = text.slice(blockRange.start, blockRange.end); var localCursor = cursor - blockRange.start;
+        var bracketMention = bracketMentionAroundOffset(blockText, localCursor);
+        if (bracketMention) {
+          bracketMention.atOffset += blockRange.start; bracketMention.endOffset += blockRange.start; bracketMention.cursor = cursor;
+          return mentionNodeAtTextOffset(bracketMention.atOffset, false) ? null : bracketMention;
+        }
+        var atIndex = -1; var index = Math.max(0, localCursor - 1);
+        while (index >= 0) {
+          var char = blockText[index];
+          if (char === "@") { atIndex = index; break; }
           if (isMentionBoundaryChar(char)) break;
           index -= 1;
         }
-
         if (atIndex < 0) return null;
-
+        atIndex += blockRange.start;
+        if (mentionNodeAtTextOffset(atIndex, false)) return null;
         var end = atIndex + 1;
-        while (
-          end < text.length &&
-          text[end] !== "@" &&
-          !isMentionBoundaryChar(text[end])
-        ) {
-          end += 1;
-        }
-
+        while (end < blockRange.end && text[end] !== "@" && !isMentionBoundaryChar(text[end])) end += 1;
         if (cursor < atIndex + 1 || cursor > end) return null;
         var title = text.slice(atIndex + 1, end);
         if (!title) return null;
@@ -514,12 +515,7 @@ export function buildThoughtDocumentEditorHtml({
           var end = text.indexOf("]]", atIndex + 3);
           if (end < 0) break;
           if (cursor >= atIndex + 1 && cursor <= end + 2) {
-            return {
-              query: text.slice(atIndex + 3, end),
-              atOffset: atIndex,
-              endOffset: end + 2,
-              cursor: cursor
-            };
+            return { query: text.slice(atIndex + 3, end), atOffset: atIndex, endOffset: end + 2, cursor: cursor };
           }
           index = end + 2;
         }
@@ -535,12 +531,7 @@ export function buildThoughtDocumentEditorHtml({
           var singleEnd = text.indexOf("]", singleAtIndex + 2);
           if (singleEnd < 0) break;
           if (cursor >= singleAtIndex + 1 && cursor <= singleEnd + 1) {
-            return {
-              query: text.slice(singleAtIndex + 2, singleEnd),
-              atOffset: singleAtIndex,
-              endOffset: singleEnd + 1,
-              cursor: cursor
-            };
+            return { query: text.slice(singleAtIndex + 2, singleEnd), atOffset: singleAtIndex, endOffset: singleEnd + 1, cursor: cursor };
           }
           index = singleEnd + 1;
         }
@@ -549,13 +540,8 @@ export function buildThoughtDocumentEditorHtml({
 
       function mentionAtOffset(offset) {
         var mention = mentionTokenAroundOffset(offset);
-        if (!mention || mention.cursor !== mention.endOffset) return null;
+        if (!mention || mention.cursor < mention.atOffset + 1 || mention.cursor > mention.endOffset) return null;
         return mention;
-      }
-
-      function activeLinkAtOffset(offset) {
-        var mention = mentionTokenAroundOffset(offset);
-        return mention ? mention.query : null;
       }
 
       function closestMentionNode(node) {
@@ -565,6 +551,12 @@ export function buildThoughtDocumentEditorHtml({
           el = el.parentElement;
         }
         return null;
+      }
+
+      function selectionMentionNode() {
+        var selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+        return closestMentionNode(selection.anchorNode);
       }
 
       function mentionTitleFromNode(node) {
@@ -579,9 +571,29 @@ export function buildThoughtDocumentEditorHtml({
         return isInsideEditor(range.startContainer);
       }
 
+      function clearMentionState() {
+        activeMention = null;
+        if (lastMentionKey !== "clear") {
+          lastMentionKey = "clear";
+          post("mentionCleared", { reason: "cursor-outside-token" });
+        }
+      }
+
       function emitMentionState() {
         if (!hasEditorSelection()) return;
+        var selection = window.getSelection();
+        if (!selection.isCollapsed) { clearMentionState(); return; }
         var offsets = getSelectionOffsets();
+        var selectedMentionNode = selectionMentionNode() || mentionNodeAtTextOffset(offsets.end, true);
+        if (selectedMentionNode) {
+          var selectedMentionTitle = mentionTitleFromNode(selectedMentionNode);
+          var selectedMentionKey = "active:" + selectedMentionTitle + ":selection";
+          if (selectedMentionTitle && selectedMentionKey !== lastMentionKey) {
+            lastMentionKey = selectedMentionKey;
+            post("activeLinkChanged", { activeLink: selectedMentionTitle });
+          }
+          return;
+        }
         var mention = mentionAtOffset(offsets.end);
         var key;
         if (mention) {
@@ -594,21 +606,7 @@ export function buildThoughtDocumentEditorHtml({
           return;
         }
 
-        var activeLink = activeLinkAtOffset(offsets.end);
-        if (activeLink) {
-          key = "active:" + activeLink;
-          if (key !== lastMentionKey) {
-            lastMentionKey = key;
-            post("activeLinkChanged", { activeLink: activeLink });
-          }
-          return;
-        }
-
-        activeMention = null;
-        if (lastMentionKey !== "clear") {
-          lastMentionKey = "clear";
-          post("mentionCleared", { reason: "cursor-outside-token" });
-        }
+        clearMentionState();
       }
 
       function updateActiveBlock() {
@@ -690,6 +688,7 @@ export function buildThoughtDocumentEditorHtml({
       function setContentFromMarkdown(markdown) {
         applyingExternalContent = true;
         editor.innerHTML = markdownToHtml(markdown);
+        normalizeMentionSpans();
         lastMarkdown = serializeMarkdown();
         updateEmptyClass(lastMarkdown);
         applyingExternalContent = false;
@@ -713,7 +712,9 @@ export function buildThoughtDocumentEditorHtml({
         if (mention) {
           setSelectionOffsets(mention.atOffset, mention.endOffset);
         }
-        document.execCommand("insertText", false, "@" + title + " ");
+        document.execCommand("insertHTML", false, mentionSpanHtml("@" + title, title) + " ");
+        if (mention) setSelectionOffsets(mention.atOffset + ("@" + title + " ").length, mention.atOffset + ("@" + title + " ").length);
+        activeMention = null; lastMentionKey = "clear"; post("mentionCleared", { reason: "cursor-outside-token" });
       }
 
       function toggleHeading(level) {
@@ -822,6 +823,7 @@ export function buildThoughtDocumentEditorHtml({
       };
 
       editor.addEventListener("input", function () {
+        normalizeMentionSpans();
         normalizeMarkdownShortcut();
         saveSelection();
         updateActiveBlock();
@@ -843,16 +845,21 @@ export function buildThoughtDocumentEditorHtml({
         updateActiveBlock();
       });
 
+      ["keyup", "compositionend", "mouseup", "touchend"].forEach(function (eventName) {
+        editor.addEventListener(eventName, function () {
+          saveSelection();
+          updateActiveBlock();
+        });
+      });
       editor.addEventListener("click", function (event) {
         var mentionNode = closestMentionNode(event.target);
         if (mentionNode) {
+          event.preventDefault(); event.stopPropagation(); editor.focus(); var mentionRange = document.createRange(); mentionRange.setStartAfter(mentionNode); mentionRange.collapse(true);
+          var mentionSelection = window.getSelection(); mentionSelection.removeAllRanges(); mentionSelection.addRange(mentionRange); saveSelection(); updateActiveBlock();
           var title = mentionTitleFromNode(mentionNode);
-          if (title) {
-            lastMentionKey = "active:" + title + ":click";
-            post("activeLinkChanged", { activeLink: title });
-          }
+          if (title && lastMentionKey !== "active:" + title + ":selection") { lastMentionKey = "active:" + title + ":selection"; post("activeLinkChanged", { activeLink: title }); }
+          return;
         }
-
         var figure = event.target.closest && event.target.closest(".image-block");
         if (!figure) return;
         event.preventDefault();

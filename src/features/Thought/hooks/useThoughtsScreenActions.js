@@ -13,6 +13,7 @@ import {
   updateThoughtsParent,
   THOUGHT_UNCATEGORIZED_ID,
 } from "@shared/database";
+import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 
@@ -25,6 +26,11 @@ export default function useThoughtsScreenActions({
   setSelectedThoughtIds,
   thoughts,
   displayItems,
+  isMoveMode,
+  setIsMoveMode,
+  moveTargetCategoryId,
+  setMoveTargetCategoryId,
+  isLeafTabSelected,
   setIsSelectionMode,
   setIsEditing,
   loadThoughts,
@@ -50,18 +56,60 @@ export default function useThoughtsScreenActions({
     [operationItems, selectedThoughtIds],
   );
 
-  const refreshThoughtLists = useCallback(async () => {
-    await loadThoughts();
-    if (!currentPile && activeDrawerTab && activeDrawerTab !== THOUGHT_UNCATEGORIZED_ID) {
-      await loadTabContent?.(activeDrawerTab);
+  const normalizeThoughtParentId = useCallback((parentId) => {
+    const resolvedId = parentId ?? THOUGHT_UNCATEGORIZED_ID;
+    if (!resolvedId || resolvedId === "") {
+      return THOUGHT_UNCATEGORIZED_ID;
     }
-  }, [activeDrawerTab, currentPile, loadTabContent, loadThoughts]);
+    return String(resolvedId);
+  }, []);
+
+  const getThoughtParentId = useCallback(
+    (item) => item?.parent_id ?? item?.parentId,
+    [],
+  );
+
+  const isDiaryItem = useCallback(
+    (item) => item?.type === "diary",
+    [],
+  );
+
+  const currentLeafCategoryId = useMemo(() => {
+    if (currentPile || !isLeafTabSelected || !activeDrawerTab) {
+      return null;
+    }
+    return String(activeDrawerTab);
+  }, [activeDrawerTab, currentPile, isLeafTabSelected]);
+
+  const {
+    isMoveReady,
+    beginMoveMode,
+    getMovableSelectedIds,
+    resetMoveTarget,
+  } = useSelectionMoveTarget({
+    selectedIds: Array.from(selectedThoughtIds),
+    selectedItems,
+    currentLeafId: currentLeafCategoryId,
+    isMoveMode,
+    moveTargetId: moveTargetCategoryId,
+    setMoveTargetId: setMoveTargetCategoryId,
+    getSourceId: getThoughtParentId,
+    normalizeSourceId: normalizeThoughtParentId,
+    isExcludedItem: isDiaryItem,
+  });
 
   const resolveCurrentContainerId = useCallback(() => {
     if (currentPile?.id) return currentPile.id;
     if (activeDrawerTab) return activeDrawerTab;
     return THOUGHT_UNCATEGORIZED_ID;
   }, [activeDrawerTab, currentPile?.id]);
+
+  const refreshThoughtLists = useCallback(async () => {
+    await loadThoughts();
+    if (!currentPile && activeDrawerTab && activeDrawerTab !== THOUGHT_UNCATEGORIZED_ID) {
+      await loadTabContent?.(activeDrawerTab);
+    }
+  }, [activeDrawerTab, currentPile, loadTabContent, loadThoughts]);
 
   const handleCreatePile = useCallback(() => {
     prompt(
@@ -181,6 +229,49 @@ export default function useThoughtsScreenActions({
     [refreshThoughtLists, selectedItems, setSelectedThoughtIds],
   );
 
+  const handleMoveSelected = useCallback(async () => {
+    if (selectedThoughtIds.size === 0) {
+      return;
+    }
+
+    if (!isMoveMode) {
+      beginMoveMode();
+      setIsMoveMode(true);
+      return;
+    }
+
+    if (moveTargetCategoryId) {
+      const { idsToMove, excludedIds } = getMovableSelectedIds();
+      const hasDiary = excludedIds.length > 0;
+
+      if (idsToMove.length > 0) {
+        await updateThoughtsParent(idsToMove, moveTargetCategoryId);
+      }
+
+      setSelectedThoughtIds(new Set());
+      setIsMoveMode(false);
+      resetMoveTarget();
+      await refreshThoughtLists();
+
+      if (hasDiary) {
+        Alert.alert("部分移动成功", "日记暂不支持移动，仅移动了想法。");
+      }
+      return;
+    }
+
+    return;
+  }, [
+    beginMoveMode,
+    getMovableSelectedIds,
+    isMoveMode,
+    moveTargetCategoryId,
+    refreshThoughtLists,
+    selectedThoughtIds,
+    setIsMoveMode,
+    setSelectedThoughtIds,
+    resetMoveTarget,
+  ]);
+
   const handleAddVision = useCallback(() => {
     prompt("新建长期目标", "输入目标名称", async (text) => {
       if (!text || !text.trim()) return;
@@ -238,6 +329,8 @@ export default function useThoughtsScreenActions({
       setIsEditing(false);
       setIsSelectionMode(false);
       setSelectedThoughtIds(new Set());
+      setIsMoveMode(false);
+      resetMoveTarget();
       return;
     }
 
@@ -251,7 +344,14 @@ export default function useThoughtsScreenActions({
       }
       return next;
     });
-  }, [isSelectionMode, setIsEditing, setIsSelectionMode, setSelectedThoughtIds]);
+  }, [
+    isSelectionMode,
+    setIsEditing,
+    setIsMoveMode,
+    setIsSelectionMode,
+    setSelectedThoughtIds,
+    resetMoveTarget,
+  ]);
 
   const handleOpenCurrentPileWhiteboard = useCallback(() => {
     if (!currentPile) return;
@@ -308,7 +408,7 @@ export default function useThoughtsScreenActions({
           text: "确定",
           style: "destructive",
           onPress: async () => {
-            await deleteLink(currentPile.id, String(plan.id), plan.type);
+            await deleteLink(currentPile.id, String(plan.id), plan.type, "plant", "thought");
             loadPileLinkedPlans();
           },
         },
@@ -325,6 +425,8 @@ export default function useThoughtsScreenActions({
     handleAddThought,
     handleBatchDelete,
     handleBatchPin,
+    handleMoveSelected,
+    isMoveReady,
     handleAddVision,
     handleAddStandaloneProject,
     editBarPinLabel,

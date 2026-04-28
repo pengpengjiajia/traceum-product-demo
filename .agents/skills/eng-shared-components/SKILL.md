@@ -89,7 +89,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **材质参数只读 FLOATING_PILL** | 底部编辑胶囊的 blur / surface / wash / border / bevel 统一来自 `src/shared/theme/designTokens.js` 的 `FLOATING_PILL`，与主 TabBar 同源；禁止页面内另写第二套 `25/40`、局部强度调节或复制一份编辑栏材质 |
 | 🔴 | **编辑条是导航壳层的模式切换** | GlassEditBar 可以保留文字标签，但外壳高度、圆角、材质、阴影必须贴近底部 TabBar；禁止竖分割线、分段工具栏感或铺满全宽 |
 | 🔴 | **操作后不退出编辑** | 置顶/移动/删除后清空 selectedIds 但不退出编辑模式 |
-| 🟡 | **移动模式重置** | 退出编辑时同时重置 isMoveMode + moveTargetCatId |
+| 🔴 | **移动确认文案跟 moveMode** | 仓库/想法的移动按钮文案和图标只能由 `isMoveMode` 决定；`isMoveReady` 只控制禁用态，禁止无效目标时退回显示「移动」 |
+| 🟡 | **移动模式重置** | 退出编辑/选择模式时同时重置 isMoveMode + moveTargetId（仓库为 moveTargetCatId，想法为 moveTargetCategoryId） |
 
 ## GlassCard 铁律
 

@@ -230,6 +230,9 @@ export function buildDocumentEditorStyles(config) {
     .mention {
       color: var(--link);
       font-weight: 500;
+      white-space: nowrap;
+      -webkit-user-select: text;
+      user-select: text;
     }
 
     .image-block {

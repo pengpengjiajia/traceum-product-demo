@@ -25,11 +25,25 @@ import {
 } from "@shared/database";
 import { prompt } from "@shared/services/platformDialogs";
 
+const collectLeafIds = (nodes) => {
+  const ids = [];
+  for (const node of nodes) {
+    if (!node.children || node.children.length === 0) {
+      ids.push(String(node.id));
+    } else {
+      ids.push(...collectLeafIds(node.children));
+    }
+  }
+  return ids;
+};
+
 export default function useThoughtCategories({
   thoughts,
   isInsidePile,
   initialCategoryTab,
   onDataChanged,
+  isMoveMode = false,
+  setMoveTargetCategoryId,
 }) {
   const [activeDrawerTab, setActiveDrawerTab] = useState(
     initialCategoryTab || THOUGHT_UNCATEGORIZED_ID,
@@ -88,6 +102,11 @@ export default function useThoughtCategories({
         label: category.title,
         noDelete: !!category.noDelete,
       })),
+    [customCategoryTree],
+  );
+
+  const allLeafIds = useMemo(
+    () => new Set(collectLeafIds(customCategoryTree)),
     [customCategoryTree],
   );
 
@@ -184,6 +203,15 @@ export default function useThoughtCategories({
 
   const handlePillPress = useCallback(
     (pillId) => {
+      if (isMoveMode) {
+        const normalizedId = String(pillId);
+        setSelectionPath([normalizedId]);
+        setActiveDrawerTab(pillId);
+        void loadTabContent(pillId);
+        setMoveTargetCategoryId?.(allLeafIds.has(normalizedId) ? pillId : null);
+        return;
+      }
+
       const prev = selectionPathRef.current;
       if (prev.length === 1 && String(prev[0]) === String(pillId)) {
         setSelectionPath([]);
@@ -195,11 +223,22 @@ export default function useThoughtCategories({
         void loadTabContent(pillId);
       }
     },
-    [loadTabContent],
+    [allLeafIds, isMoveMode, loadTabContent, setMoveTargetCategoryId],
   );
 
   const handleSubPillPress = useCallback(
     (level, categoryId) => {
+      if (isMoveMode) {
+        const normalizedId = String(categoryId);
+        const nextPath = selectionPathRef.current.slice(0, level);
+        nextPath.push(normalizedId);
+        setSelectionPath(nextPath);
+        setActiveDrawerTab(categoryId);
+        void loadTabContent(categoryId);
+        setMoveTargetCategoryId?.(allLeafIds.has(normalizedId) ? categoryId : null);
+        return;
+      }
+
       setSelectionPath((prev) => {
         if (prev.length > level && String(prev[level]) === String(categoryId)) {
           return prev.slice(0, level);
@@ -211,7 +250,7 @@ export default function useThoughtCategories({
       setActiveDrawerTab(categoryId);
       void loadTabContent(categoryId);
     },
-    [loadTabContent],
+    [allLeafIds, isMoveMode, loadTabContent, setMoveTargetCategoryId],
   );
 
   const customTreeRef = useRef(customCategoryTree);

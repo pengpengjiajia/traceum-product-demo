@@ -59,6 +59,7 @@ const AutocompleteInput = ({
   suggestions: [],
   groupedSuggestions: {},
   activeLink: string | null,
+  activeLinkNode: { id, title, type, subtype } | null,
 }
 ```
 
@@ -73,9 +74,18 @@ const AutocompleteInput = ({
 ## 数据库校验
 
 - WebView 只能上报光标位于 `@xxx` 文本内的候选标题。
-- RN 桥层必须用 `searchNodes(title)` 精确匹配后才设置 `activeLink`。
+- RN 桥层必须用 `searchNodes(title)` 精确匹配后设置结构化 `activeLinkNode`，`activeLink` 只作为兼容标题字段。
+- 已完成 `.mention` 由 DOM 原子 token 识别并上报 `activeLinkChanged`；正在输入的普通 `@query` 才走文本 token 检测和 `mentionQueryChanged`。
+- 普通 `@query` 检测必须排除已完成 `.mention` 内部的 `@`；只有折叠光标真正落在原子 token 上才进入“跳转到”状态。
+- 普通 `@query` 只能在当前 Markdown 块内检测；跨块复制保持可用，但下一段、引用块、列表项或图片后的文字不能被并入同一个 query。
+- 点击已完成 `.mention` 时必须阻止默认 selection 跳块，把 caret 折叠到 token 右侧同一块内，再上报跳转态。
+- 选择候选或新建节点后必须先关闭 `mentionState`；WebView 插入 token 后把 caret 放到 token 后空格并发送 `mentionCleared`，避免建议/跳转面板残留和页面自动下滑。
 - 光标位于 `@标题` 末尾但还没输入空格时，仍按精确命中处理为 `activeLink`，但不能隐藏其它类型候选；应同时保留 `suggestions/groupedSuggestions`。
 - WebView mention 识别必须按中文/英文标点与空白作为边界；点击已渲染的 `.mention` 文本必须主动上报 `activeLinkChanged`。
+- 已完成/已渲染 `.mention` 必须是不可编辑原子 token；如果用户在 token 前输入文字，文字必须留在 token 外侧并保持正文颜色。
+- WebView 检测 `@query` 时禁止混用 `innerText` 与 Range offset；否则在段落/列表/图片之后输入 `@词` 容易无法出现候选面板。
+- 中文 IME 场景必须在 `compositionend` 后刷新 mention 状态；只依赖 `input` 容易出现组合态结束后没有候选面板。
+- `searchNodes` 必须先返回跨类型候选，再排序截取；禁止先被 DB `LIMIT 20` 截断，导致实体、目标、阶段、项目、行动或分类候选消失。
 - DB 同步使用 `shared/database/mentionParser.extractMentionTitles`，支持普通 `@标题`，也支持有明确边界的 `@[标题]` / `@[[标题]]`。
 - 无精确匹配时回到新建入口。
 - 旧请求必须用 `mentionSeqRef` 丢弃。

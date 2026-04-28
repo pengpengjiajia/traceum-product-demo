@@ -8,6 +8,7 @@ import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
 const CARD_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
+const FOLDER_CARD_HEIGHT = 146;
 
 const styles = StyleSheet.create({
   // PushPin
@@ -98,32 +99,34 @@ const styles = StyleSheet.create({
     // 注意：无 overflow: 'hidden' — 文件夹卡片没有图片，不需要裁切
   },
   folderCardOuter: {
-    marginTop: 6,
+    height: FOLDER_CARD_HEIGHT,
+    marginTop: 4,
     marginLeft: 2,
     marginRight: 2,
-    marginBottom: 14,
+    marginBottom: 8,
     overflow: "visible",
   },
   folderCardPress: {
+    height: FOLDER_CARD_HEIGHT,
     overflow: "visible",
   },
   folderIconStage: {
     position: "relative",
-    height: 142,
+    height: FOLDER_CARD_HEIGHT,
     overflow: "visible",
   },
   folderIconShadow: {
     position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 4,
+    left: 13,
+    right: 13,
+    bottom: 8,
     height: 88,
-    borderRadius: 20,
+    borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.01)",
     shadowColor: "#000000",
     shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: 0.11,
-    shadowRadius: 16,
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
     elevation: 1,
   },
   folderSvg: {
@@ -135,11 +138,11 @@ const styles = StyleSheet.create({
   },
   folderCardTitle: {
     position: "absolute",
-    top: 76,
+    top: 83,
     left: 22,
     right: 22,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 21,
     fontWeight: "600",
     color: "#2C2C2E",
     letterSpacing: 0,
@@ -148,16 +151,17 @@ const styles = StyleSheet.create({
   },
   folderPin: {
     position: "absolute",
-    top: 52,
-    right: 24,
-    padding: 6,
+    top: 56,
+    right: 23,
+    padding: 5,
     zIndex: 4,
   },
   folderCountText: {
     position: "absolute",
     right: 20,
-    bottom: 15,
-    fontSize: 10,
+    bottom: 13,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: "500",
     color: "#8E8E93",
     letterSpacing: 0.2,

@@ -92,6 +92,10 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const [selectedIterationLog, setSelectedIterationLog] = useState(null);
 
     const isStageThought = !!linkedEntity && linkedEntity.type === 'stage';
+    const backlinkTargetType = useMemo(
+        () => resolveMentionSourceType(bioItem, linkedEntity),
+        [bioItem, linkedEntity],
+    );
 
     // ===== Effects =====
     const loadUserLabels = useCallback(async () => {
@@ -138,12 +142,14 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [bioItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
-        if (bioItem?.id) {
-            getBacklinks(bioItem.id)
-                .then(links => setBacklinks(links))
-                .catch((e) => console.error('[useBioEditor] load backlinks failed:', e));
+        if (!bioItem?.id || !backlinkTargetType) {
+            setBacklinks([]);
+            return;
         }
-    }, [bioItem?.id]);
+        getBacklinks(bioItem.id, backlinkTargetType)
+            .then(links => setBacklinks(links))
+            .catch((e) => console.error('[useBioEditor] load backlinks failed:', e));
+    }, [bioItem?.id, backlinkTargetType]);
 
     useEffect(() => {
         if (bioItem?.id) {
@@ -575,15 +581,14 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [navigation, onSave, setMentionState]);
 
     const handleCreateNewThought = useCallback(async () => {
-        if (!mentionState?.query) return;
+        const query = mentionState?.query;
+        if (!query) return;
+        setMentionState(null);
         try {
-            const newNode = await getOrCreateNode(mentionState.query, 'thought');
+            const newNode = await getOrCreateNode(query, 'thought');
             if (newNode && methodsRef.current) {
                 methodsRef.current.selectNode(newNode);
-            } else {
-                setMentionState(null);
             }
-            setMentionState(null);
         } catch (e) {
             console.error('[useBioEditor] handleCreateNewThought failed:', e);
             setMentionState(null);
@@ -592,15 +597,14 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [mentionState, setMentionState]);
 
     const handleCreateNewEntity = useCallback(async () => {
-        if (!mentionState?.query) return;
+        const query = mentionState?.query;
+        if (!query) return;
+        setMentionState(null);
         try {
-            const newNode = await getOrCreateNode(mentionState.query, 'item');
+            const newNode = await getOrCreateNode(query, 'item');
             if (newNode && methodsRef.current) {
                 methodsRef.current.selectNode(newNode);
-            } else {
-                setMentionState(null);
             }
-            setMentionState(null);
         } catch (e) {
             console.error('[useBioEditor] handleCreateNewEntity failed:', e);
             setMentionState(null);
@@ -609,8 +613,8 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [mentionState, setMentionState]);
 
     const handleSelectSuggestion = useCallback((item) => {
-        if (methodsRef.current) methodsRef.current.selectNode(item);
         setMentionState(null);
+        if (methodsRef.current) methodsRef.current.selectNode(item);
     }, [setMentionState]);
 
     const toolbarContent = useMemo(

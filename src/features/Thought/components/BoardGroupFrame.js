@@ -18,6 +18,12 @@ import { getWhiteboardGroupNodeId } from "@engines/whiteboard/whiteboardGeometry
 const LONG_PRESS_MS = 200;
 const MOVE_CANCEL = 5;
 const RESIZE_HIT = 36;
+const GROUP_FRAME_BORDER = "rgba(141,134,128,0.4)";
+const GROUP_FRAME_WASH = "rgba(141,134,128,0.04)";
+const GROUP_FRAME_RIM = "rgba(141,134,128,0.18)";
+const GROUP_FRAME_TEXT = "#786F68";
+const GROUP_FRAME_HINT = "rgba(141,134,128,0.55)";
+const GROUP_FRAME_ICON = "rgba(141,134,128,0.45)";
 
 const BoardGroupFrame = ({
   group,
@@ -35,8 +41,7 @@ const BoardGroupFrame = ({
   setScrollEnabled,
   zoomScaleRef,
 }) => {
-  const isPlanningStageGroup = Boolean(group?.stage_id);
-  const ac = useAdaptiveColors(isPlanningStageGroup ? "schedule" : "thoughts");
+  const ac = useAdaptiveColors("thoughts");
   const posRef = useRef({ x: group.x, y: group.y });
   const [posState, setPosState] = useState({ x: group.x, y: group.y });
   const [size, setSize] = useState({ w: group.width, h: group.height });
@@ -267,7 +272,6 @@ const BoardGroupFrame = ({
       {...framePan.panHandlers}
       style={[
         styles.frame,
-        isPlanningStageGroup && styles.planningFrame,
         {
           left: posState.x,
           top: posState.y,
@@ -275,16 +279,8 @@ const BoardGroupFrame = ({
           height: size.h,
           zIndex: elevated ? 998 : 0,
           transform: [{ scale: scaleAnim }],
-          borderColor: isPlanningStageGroup
-            ? ac.isDark
-              ? "rgba(255,255,255,0.18)"
-              : "rgba(28,28,30,0.16)"
-            : "rgba(141,134,128,0.4)",
-          backgroundColor: isPlanningStageGroup
-            ? ac.isDark
-              ? "rgba(255,255,255,0.02)"
-              : "rgba(10,132,255,0.03)"
-            : "rgba(141,134,128,0.04)",
+          borderColor: GROUP_FRAME_BORDER,
+          backgroundColor: GROUP_FRAME_WASH,
         },
       ]}
     >
@@ -292,29 +288,18 @@ const BoardGroupFrame = ({
       <View
         style={[
           styles.titleBar,
-          isPlanningStageGroup && styles.planningTitleBar,
           {
             backgroundColor: ac.cardBg,
             shadowColor: ac.shadow,
-            borderColor: isPlanningStageGroup ? ac.cardBorder : "rgba(141,134,128,0.18)",
+            borderColor: GROUP_FRAME_RIM,
           },
         ]}
       >
-        <Text
-          style={[
-            styles.title,
-            { color: isPlanningStageGroup ? ac.text1 : "#786F68" },
-          ]}
-        >
+        <Text style={[styles.title, { color: GROUP_FRAME_TEXT }]}>
           {group.title || "未命名"}
         </Text>
-        <Text
-          style={[
-            styles.dragHint,
-            { color: isPlanningStageGroup ? ac.text2 : "rgba(141,134,128,0.55)" },
-          ]}
-        >
-          {isPlanningStageGroup ? "阶段分组" : "⋮⋮ 长按拖动"}
+        <Text style={[styles.dragHint, { color: GROUP_FRAME_HINT }]}>
+          ⋮⋮ 长按拖动
         </Text>
       </View>
 
@@ -325,14 +310,14 @@ const BoardGroupFrame = ({
           styles.resizeHandle,
           {
             backgroundColor: ac.cardBg,
-            borderColor: isPlanningStageGroup ? ac.cardBorder : "rgba(141,134,128,0.18)",
+            borderColor: GROUP_FRAME_RIM,
           },
         ]}
       >
         <Ionicons
           name="resize-outline"
           size={14}
-          color={isPlanningStageGroup ? ac.text3 : "rgba(141,134,128,0.45)"}
+          color={GROUP_FRAME_ICON}
           style={{ transform: [{ rotate: "90deg" }] }}
         />
       </View>
@@ -365,9 +350,6 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderRadius: 20,
   },
-  planningFrame: {
-    borderWidth: 1,
-  },
   titleBar: {
     position: "absolute",
     top: -16,
@@ -380,9 +362,6 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: StyleSheet.hairlineWidth,
     ...SHADOW.light,
-  },
-  planningTitleBar: {
-    top: -15,
   },
   title: {
     fontSize: 15,
