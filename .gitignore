@@ -54,3 +54,6 @@ yarn-error.*
 # Local device/user backups
 device-backups/
 backup_item_tracker_*.json
+
+# Local analysis artifacts
+analysis/
