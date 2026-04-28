@@ -8,7 +8,8 @@
 - App 名称：有迹
 - Bundle ID：`com.luopengjia.memorywarehouse`
 - 版本号：`1.0.0`
-- iOS Build Number：`2`
+- iOS Build Number：`4`
+- Android Version Code：`4`
 - 副标题：把物品、想法与行动连成生活轨迹
 - 关键词：个人记录, 日记, 行动计划, 物品管理, 白板, 自我认知
 - 主分类：效率
@@ -21,7 +22,9 @@
 
 ## 3. 截图证据
 
-当前仓库保存的截图证据由 `docs/app_store_screenshots_manifest.json` 记录。该清单用于发布前审计，最终上传到 App Store Connect 的截图仍应以 release build 重新截取并人工确认尺寸与内容。
+当前仓库保存的截图证据由 `docs/app_store_screenshots_manifest.json` 记录。该清单用于发布前审计，要求截图尺寸符合 App Store Connect 规格、画面展示 App 实际使用状态、不得包含错误 toast / 红屏 / 调试叠层。
+
+最终提交前仍必须以 App Store Connect 后台为准：截图需要完成上传并人工确认排序、文案、尺寸和内容。
 
 ## 4. 隐私与权限
 
@@ -44,3 +47,4 @@
 
 - App Store Connect 的截图、预览、分类、年龄分级和审核说明，以提交前人工核对为最终准入门。
 - TestFlight 上传状态以 App Store Connect 后台为最终证据，本地仓库只记录命令和材料准备状态。
+- 最终提审前必须运行：`npm run health:app-store-submission`。

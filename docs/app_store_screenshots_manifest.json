@@ -1,17 +1,25 @@
 {
   "updatedAt": "2026-04-28",
-  "purpose": "Repository-side screenshot evidence for iOS release readiness audit.",
+  "purpose": "Repository-side screenshot evidence for iOS release readiness audit. Final App Store Connect upload is tracked separately below.",
   "iosScreenshots": [
     {
-      "path": "docs/device-smoke-artifacts/ios-simulator-2026-04-25.png",
-      "device": "iOS simulator",
-      "surface": "main app surface"
-    },
-    {
       "path": "docs/device-smoke-artifacts/ios-simulator-db-bootstrap-2026-04-25.png",
-      "device": "iOS simulator",
-      "surface": "database bootstrap surface"
+      "device": "iPhone 15 / 6.3-inch simulator",
+      "surface": "main app empty-state surface",
+      "width": 1206,
+      "height": 2622,
+      "format": "png",
+      "showsAppInUse": true,
+      "containsErrorOverlay": false,
+      "appStoreCandidate": true,
+      "sourceBuild": "local iOS simulator smoke; recapture from release/TestFlight build before final upload"
     }
   ],
-  "finalSubmissionNote": "Final App Store Connect screenshots must be captured from the release build and checked manually before submission."
+  "submissionEvidence": {
+    "appStoreConnectScreenshotsUploaded": false,
+    "testFlightBuildUploaded": false,
+    "reviewNotesEntered": false,
+    "appPrivacyAnswersConfirmed": false
+  },
+  "finalSubmissionNote": "Final App Store Connect screenshots must be captured from the release/TestFlight build, uploaded in App Store Connect, and checked manually before submission."
 }

@@ -185,6 +185,7 @@
 - [ ] 至少一版 TestFlight 包成功上传
 - [ ] 审核说明已准备：`docs/app_store_review_notes.md`
 - [ ] 测试账号或演示说明已准备
+- [ ] 最终提审门通过：`npm run health:app-store-submission`
 
 ---
 
@@ -198,6 +199,7 @@
 - 白板主链路崩溃或不可用
 - 删除 / 恢复语义错误
 - App Store 必需权限文案缺失
+- App Store Connect 截图、隐私问卷、审核备注或 TestFlight 上传状态未确认
 - iOS release 构建链路不通
 
 ---

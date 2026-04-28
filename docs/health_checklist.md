@@ -6,7 +6,7 @@
 
 ---
 
-## 0. 当前快照（2026-04-28 16:17 CST）
+## 0. 当前快照（2026-04-28 16:45 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -20,6 +20,7 @@
 - [x] `npm run audit:tidal-pointer-layout`
 - [x] `npm run audit:ios-master-surface`
 - [x] `npm run audit:ios-release`
+- [ ] `npm run health:app-store-submission`：等待 App Store Connect 外部证据确认
 - [x] `npm run audit:structure`
 - [x] 全量 `eslint`：`0 warning / 0 error`
 - [x] `npm run health:all`
@@ -46,17 +47,19 @@
 - [x] 回望页已从「拥有/行动/创作」三 Tab 统计中心收口为范围回望；支持近 7 日 / 近 30 日 / 近 90 日、专注变化、实体回望、旧物博物馆预览和当日连接
 - [x] 回望页 skill owner 已收口到 `mod-profile-review`，skill 总数为 19 个且 `validate:skills` 全绿
 - [x] 残留扫描仅剩废弃配置表的清理迁移
-- [x] `health:all` 已纳入 `audit:ios-master-surface`，不再允许仓库健康假绿但 iOS 发布门失败
-- [x] `audit:ios-release` 已覆盖隐私政策、发布材料清单、审核说明和截图证据清单
+- [x] `health:all` 已纳入 `audit:ios-master-surface` 与 `audit:ios-release`，不再允许仓库健康假绿但 iOS 发布门失败
+- [x] `audit:ios-release` 已覆盖隐私政策、发布材料清单、审核说明、截图尺寸和候选截图声明
+- [x] `health:app-store-submission` 已作为最终提审门，阻断未确认的 App Store Connect 截图、TestFlight、审核备注和隐私问卷
 
 当前判断：
 
 - 当前仓库已达到 **健康完成态**。
-- 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致。
+- 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致，也不等于 App Store Connect 外部材料已可提交。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-28 16:17 CST 全绿
+  - `npm run health:all` 于 2026-04-28 16:45 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
-  - `npm run health:ios-release` 于 2026-04-28 16:13 CST 全绿
+  - `npm run health:ios-release` 于 2026-04-28 16:45 CST 全绿
+  - `npm run audit:app-store-submission` 于 2026-04-28 16:45 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
   - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:relationship-graph-navigation` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`

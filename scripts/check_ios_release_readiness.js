@@ -32,6 +32,95 @@ function ensureContains(source, snippets, failures, label) {
   });
 }
 
+function ensureReleaseMaterialValue(source, label, value, failures) {
+  if (!source.includes(value)) {
+    failures.push(`App Store release materials ${label} must match current config: ${value}`);
+  }
+}
+
+const acceptedIOSUploadSizes = new Set([
+  "1260x2736",
+  "2736x1260",
+  "1290x2796",
+  "2796x1290",
+  "1320x2868",
+  "2868x1320",
+  "1284x2778",
+  "2778x1284",
+  "1242x2688",
+  "2688x1242",
+  "1179x2556",
+  "2556x1179",
+  "1206x2622",
+  "2622x1206",
+  "1170x2532",
+  "2532x1170",
+  "1125x2436",
+  "2436x1125",
+  "1080x2340",
+  "2340x1080",
+  "1242x2208",
+  "2208x1242",
+  "750x1334",
+  "1334x750",
+  "640x1096",
+  "640x1136",
+  "1136x600",
+  "1136x640",
+  "640x920",
+  "640x960",
+  "960x600",
+  "960x640",
+]);
+
+function readImageDimensions(relativePath) {
+  const fullPath = path.join(root, relativePath);
+  const buffer = fs.readFileSync(fullPath);
+
+  if (
+    buffer.length >= 24 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return {
+      format: "png",
+      width: buffer.readUInt32BE(16),
+      height: buffer.readUInt32BE(20),
+    };
+  }
+
+  if (buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2;
+    while (offset < buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = buffer[offset + 1];
+      const length = buffer.readUInt16BE(offset + 2);
+      if (marker >= 0xc0 && marker <= 0xc3) {
+        return {
+          format: "jpg",
+          width: buffer.readUInt16BE(offset + 7),
+          height: buffer.readUInt16BE(offset + 5),
+        };
+      }
+      offset += 2 + length;
+    }
+  }
+
+  return null;
+}
+
+function isAcceptedIOSUploadSize(dimensions) {
+  if (!dimensions) {
+    return false;
+  }
+  return acceptedIOSUploadSizes.has(`${dimensions.width}x${dimensions.height}`);
+}
+
 function isPlaceholder(value) {
   if (!value || typeof value !== "string") {
     return true;
@@ -56,6 +145,7 @@ const easJson = readJson("eas.json");
 
 const expo = appJson.expo || {};
 const ios = expo.ios || {};
+const android = expo.android || {};
 const infoPlist = ios.infoPlist || {};
 const build = easJson.build || {};
 const submit = easJson.submit || {};
@@ -166,6 +256,44 @@ ensureContains(
   failures,
   "App Store release materials",
 );
+ensureReleaseMaterialValue(
+  releaseMaterialsSource,
+  "App name",
+  `App 名称：${expo.name}`,
+  failures,
+);
+ensureReleaseMaterialValue(
+  releaseMaterialsSource,
+  "Bundle ID",
+  `Bundle ID：\`${ios.bundleIdentifier}\``,
+  failures,
+);
+ensureReleaseMaterialValue(
+  releaseMaterialsSource,
+  "version",
+  `版本号：\`${expo.version}\``,
+  failures,
+);
+ensureReleaseMaterialValue(
+  releaseMaterialsSource,
+  "iOS build number",
+  `iOS Build Number：\`${ios.buildNumber}\``,
+  failures,
+);
+if (android.versionCode) {
+  ensureReleaseMaterialValue(
+    releaseMaterialsSource,
+    "Android version code",
+    `Android Version Code：\`${android.versionCode}\``,
+    failures,
+  );
+}
+ensureReleaseMaterialValue(
+  releaseMaterialsSource,
+  "ASC app id",
+  `EAS iOS 提交 App ID：\`${ascAppId}\``,
+  failures,
+);
 
 const reviewNotesSource = ensureTextFile(reviewNotesPath, failures, "App Store review notes");
 ensureContains(
@@ -187,6 +315,9 @@ if (!fs.existsSync(path.join(root, screenshotsManifestPath))) {
     if (iosScreenshots.length === 0) {
       failures.push(`${screenshotsManifestPath} must include at least one iOS screenshot entry.`);
     }
+    if (iosScreenshots.length > 10) {
+      failures.push(`${screenshotsManifestPath} must include no more than 10 iOS screenshots.`);
+    }
 
     iosScreenshots.forEach((entry, index) => {
       if (!entry?.path) {
@@ -194,6 +325,65 @@ if (!fs.existsSync(path.join(root, screenshotsManifestPath))) {
         return;
       }
       ensureFile(entry.path, failures, `iOS screenshot evidence ${index + 1}`);
+      if (!/\.(png|jpe?g)$/i.test(entry.path)) {
+        failures.push(
+          `${screenshotsManifestPath} iosScreenshots[${index}].path must be .png, .jpg, or .jpeg.`,
+        );
+        return;
+      }
+      if (entry.appStoreCandidate !== true) {
+        failures.push(
+          `${screenshotsManifestPath} iosScreenshots[${index}] must be explicitly marked appStoreCandidate=true.`,
+        );
+      }
+      if (entry.showsAppInUse !== true) {
+        failures.push(
+          `${screenshotsManifestPath} iosScreenshots[${index}] must be explicitly marked showsAppInUse=true.`,
+        );
+      }
+      if (entry.containsErrorOverlay !== false) {
+        failures.push(
+          `${screenshotsManifestPath} iosScreenshots[${index}] must be explicitly marked containsErrorOverlay=false.`,
+        );
+      }
+      if (fs.existsSync(path.join(root, entry.path))) {
+        const dimensions = readImageDimensions(entry.path);
+        if (!dimensions) {
+          failures.push(
+            `${screenshotsManifestPath} iosScreenshots[${index}] has an unsupported or unreadable image format.`,
+          );
+          return;
+        }
+        if (entry.width && entry.width !== dimensions.width) {
+          failures.push(
+            `${screenshotsManifestPath} iosScreenshots[${index}].width (${entry.width}) does not match image width (${dimensions.width}).`,
+          );
+        }
+        if (entry.height && entry.height !== dimensions.height) {
+          failures.push(
+            `${screenshotsManifestPath} iosScreenshots[${index}].height (${entry.height}) does not match image height (${dimensions.height}).`,
+          );
+        }
+        if (!isAcceptedIOSUploadSize(dimensions)) {
+          failures.push(
+            `${screenshotsManifestPath} iosScreenshots[${index}] size ${dimensions.width}x${dimensions.height} is not an accepted App Store iPhone screenshot size.`,
+          );
+        }
+      }
+    });
+
+    const submissionEvidence = screenshotsManifest.submissionEvidence || {};
+    [
+      "appStoreConnectScreenshotsUploaded",
+      "testFlightBuildUploaded",
+      "reviewNotesEntered",
+      "appPrivacyAnswersConfirmed",
+    ].forEach((key) => {
+      if (submissionEvidence[key] !== true) {
+        warnings.push(
+          `${screenshotsManifestPath} submissionEvidence.${key} is not confirmed. Run npm run health:app-store-submission only after App Store Connect evidence is complete.`,
+        );
+      }
     });
   } catch (error) {
     failures.push(`${screenshotsManifestPath} is not valid JSON: ${error.message}`);
