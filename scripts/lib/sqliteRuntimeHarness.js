@@ -359,7 +359,9 @@ const ensurePlanningGoalLinksData = (dbPath) => {
         SELECT id
           FROM links
          WHERE source_id = ${sqlLiteral(sourceId)}
+           AND source_type = 'plan'
            AND target_id = ${sqlLiteral(targetId)}
+           AND target_type = 'plan'
            AND link_origin = 'auto_goal_project'
         `,
       );
@@ -404,9 +406,11 @@ const getPlanningBoardLinksData = (dbPath, boardId) => {
   return queryRows(
     dbPath,
     `
-    SELECT source_id, target_id, label, source_port, target_port
+    SELECT id, source_id, source_type, target_id, target_type, link_origin, label, source_port, target_port
       FROM links
-     WHERE source_id IN (${inList}) OR target_id IN (${inList})
+     WHERE link_origin IN ('whiteboard', 'auto_goal_project')
+       AND source_id IN (${inList})
+       AND target_id IN (${inList})
     `,
   );
 };

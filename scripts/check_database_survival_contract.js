@@ -54,12 +54,19 @@ sources.forEach(({ file, source }) => {
     const isAllowedLinksRebuild =
       file === "src/shared/database/migrations/legacyDataMigrations.js" &&
       statement === "DROP TABLE LINKS;";
+    const isAllowedTemporaryLinksRebuildCleanup =
+      file === "src/shared/database/migrations/legacyDataMigrations.js" &&
+      statement === "DROP TABLE IF EXISTS LINKS_NEW;";
     const removedLegacyConfigTable = ["DROP TABLE IF EXISTS TAG", 'WEIGHTS");'].join("_");
     const isAllowedLegacyConfigRemoval =
       file === "src/shared/database/migrations/legacyDataMigrations.js" &&
       statement === removedLegacyConfigTable;
 
-    if (!isAllowedLinksRebuild && !isAllowedLegacyConfigRemoval) {
+    if (
+      !isAllowedLinksRebuild &&
+      !isAllowedTemporaryLinksRebuildCleanup &&
+      !isAllowedLegacyConfigRemoval
+    ) {
       failures.push(`${file} contains non-allowlisted DROP TABLE: ${match[0].trim()}`);
     }
   });

@@ -34,10 +34,10 @@ const MENTION_BOUNDARY_CHARS = new Set([
   "’",
 ]);
 
-export const isMentionBoundaryChar = (char) =>
+export const isMentionBoundaryChar = (char?: string): boolean =>
   !char || /\s/.test(char) || MENTION_BOUNDARY_CHARS.has(char);
 
-export const normalizeMentionTitle = (value) => {
+export const normalizeMentionTitle = (value: unknown): string => {
   const source = String(value || "");
   let start = 0;
   let end = source.length;
@@ -52,12 +52,12 @@ export const normalizeMentionTitle = (value) => {
   return source.slice(start, end).trim();
 };
 
-export const extractMentionTitles = (content) => {
+export const extractMentionTitles = (content: unknown): string[] => {
   const source = String(content || "");
-  const titles = [];
-  const seen = new Set();
+  const titles: string[] = [];
+  const seen = new Set<string>();
 
-  const pushTitle = (rawTitle) => {
+  const pushTitle = (rawTitle: string) => {
     const title = normalizeMentionTitle(rawTitle);
     const key = title.toLowerCase();
     if (!title || seen.has(key)) return;

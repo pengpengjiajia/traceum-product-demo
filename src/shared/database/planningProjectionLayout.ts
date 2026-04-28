@@ -8,7 +8,7 @@ import type { PlanIdRow, StageRecord } from "./plans/planTypes";
 import type { PlanningGoalRecord } from "./planningProjection.types";
 
 type StageTitleRow = Pick<StageRecord, "id" | "title">;
-type BoardGroupIdRow = Pick<BoardGroupRecord, "id">;
+type BoardStageGroupRow = Pick<BoardGroupRecord, "id" | "stage_id" | "created_at">;
 
 const PLANNING_LAYOUT = {
   goalX: 760,
@@ -45,15 +45,45 @@ const getOrphanProjects = async (goalId: string): Promise<PlanIdRow[]> =>
     goalId,
   )) as PlanIdRow[];
 
+const cleanupBoardGroupProjection = async (groupId: string) => {
+  const groupNodeId = `group_${groupId}`;
+  await db.runAsync(
+    "UPDATE thoughts SET board_group_id = NULL WHERE board_group_id = ?",
+    groupId,
+  );
+  await db.runAsync(
+    "UPDATE board_thought_items SET board_group_id = NULL WHERE board_group_id = ?",
+    groupId,
+  );
+  await db.runAsync(
+    "DELETE FROM links WHERE link_origin = 'whiteboard' AND (source_id = ? OR target_id = ?)",
+    groupNodeId,
+    groupNodeId,
+  );
+  await db.runAsync("DELETE FROM board_groups WHERE id = ?", groupId);
+};
+
 const getExistingStageGroup = async (
   boardId: string,
   stageId: string,
-): Promise<BoardGroupIdRow | null> =>
-  (await db.getFirstAsync(
-    "SELECT id FROM board_groups WHERE board_id = ? AND stage_id = ?",
+): Promise<BoardStageGroupRow | null> => {
+  const groups = (await db.getAllAsync(
+    `SELECT id, stage_id, created_at
+       FROM board_groups
+      WHERE board_id = ?
+        AND stage_id = ?
+      ORDER BY COALESCE(created_at, 0) ASC, id ASC`,
     boardId,
     stageId,
-  )) as BoardGroupIdRow | null;
+  )) as BoardStageGroupRow[];
+
+  const [canonicalGroup, ...duplicateGroups] = groups;
+  for (const group of duplicateGroups) {
+    await cleanupBoardGroupProjection(group.id);
+  }
+
+  return canonicalGroup || null;
+};
 
 const upsertStageGroup = async (
   boardId: string,
@@ -111,20 +141,18 @@ const deleteInactivePlanProjectionRows = async (
   );
 };
 
-const deleteDanglingStageGroups = async (boardId: string) => {
-  const allStageIds = new Set(
-    ((await db.getAllAsync("SELECT id FROM stages")) as PlanIdRow[]).map(
-      (stage) => stage.id,
-    ),
-  );
+const deleteInactiveStageGroups = async (
+  boardId: string,
+  activeStageIds: Set<string>,
+) => {
   const allStageGroups = (await db.getAllAsync(
-    "SELECT id, stage_id FROM board_groups WHERE board_id = ? AND stage_id IS NOT NULL",
+    "SELECT id, stage_id FROM board_groups WHERE board_id = ? AND stage_id IS NOT NULL AND stage_id != ''",
     boardId,
-  )) as BoardGroupRecord[];
+  )) as BoardStageGroupRow[];
 
   for (const group of allStageGroups) {
-    if (group.stage_id && !allStageIds.has(group.stage_id)) {
-      await db.runAsync("DELETE FROM board_groups WHERE id = ?", group.id);
+    if (!group.stage_id || !activeStageIds.has(group.stage_id)) {
+      await cleanupBoardGroupProjection(group.id);
     }
   }
 };
@@ -149,6 +177,7 @@ export const ensurePlanningBoardLayout = async (
     }
 
     const activePlanIds = new Set<string>();
+    const activeStageIds = new Set<string>();
 
     for (let goalIndex = 0; goalIndex < goals.length; goalIndex += 1) {
       const goal = goals[goalIndex] as PlanningGoalRecord;
@@ -163,16 +192,23 @@ export const ensurePlanningBoardLayout = async (
       );
 
       const stages = await getGoalStages(goal.id);
+      let visibleStageIndex = 0;
       for (let stageIndex = 0; stageIndex < stages.length; stageIndex += 1) {
         const stage = stages[stageIndex];
+        const projects = await getStageProjects(stage.id);
+        if (projects.length === 0) {
+          continue;
+        }
+
         const groupX =
           PLANNING_LAYOUT.stageStartX +
-          stageIndex * (PLANNING_LAYOUT.groupWidth + PLANNING_LAYOUT.stageGapX);
+          visibleStageIndex * (PLANNING_LAYOUT.groupWidth + PLANNING_LAYOUT.stageGapX);
         const groupY = goalY;
+        visibleStageIndex += 1;
+        activeStageIds.add(stage.id);
 
         await upsertStageGroup(resolvedBoardId, stage, groupX, groupY);
 
-        const projects = await getStageProjects(stage.id);
         for (let projectIndex = 0; projectIndex < projects.length; projectIndex += 1) {
           const project = projects[projectIndex];
           activePlanIds.add(project.id);
@@ -198,7 +234,7 @@ export const ensurePlanningBoardLayout = async (
       const orphanProjects = await getOrphanProjects(goal.id);
       const orphanX =
         PLANNING_LAYOUT.stageStartX +
-        stages.length * (PLANNING_LAYOUT.groupWidth + PLANNING_LAYOUT.stageGapX);
+        visibleStageIndex * (PLANNING_LAYOUT.groupWidth + PLANNING_LAYOUT.stageGapX);
 
       for (let orphanIndex = 0; orphanIndex < orphanProjects.length; orphanIndex += 1) {
         const orphanProject = orphanProjects[orphanIndex];
@@ -216,7 +252,7 @@ export const ensurePlanningBoardLayout = async (
     }
 
     await deleteInactivePlanProjectionRows(resolvedBoardId, activePlanIds);
-    await deleteDanglingStageGroups(resolvedBoardId);
+    await deleteInactiveStageGroups(resolvedBoardId, activeStageIds);
   } catch (error) {
     console.error("ensurePlanningBoardLayout failed:", error);
   }

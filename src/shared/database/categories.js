@@ -31,6 +31,48 @@ export const resolveUncategorizedSince = ({
   return now;
 };
 
+const safeParseJson = (value, fallback) => {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch (_error) {
+    return fallback;
+  }
+};
+
+const getCategoryItemCustomFields = (item) => {
+  const customFields = safeParseJson(item.custom_fields, []);
+  if (
+    customFields.length === 0 &&
+    (item.purchase_reason || (item.purchase_tags && item.purchase_tags !== "[]"))
+  ) {
+    return [
+      {
+        id: "field_migrated_purchase",
+        title: "购买动机",
+        content: item.purchase_reason || "",
+        tags: safeParseJson(item.purchase_tags, []),
+      },
+    ];
+  }
+  return customFields;
+};
+
+const hydrateCategoryItem = (item) => ({
+  ...item,
+  isStack: !!item.is_stack,
+  isPinned: !!item.is_pinned,
+  biography: safeParseJson(item.biography, []),
+  purchaseReason: item.purchase_reason || "",
+  expectedValue: item.expected_value || "",
+  purchaseTags: safeParseJson(item.purchase_tags, []),
+  expectedTags: safeParseJson(item.expected_tags, []),
+  customFields: getCategoryItemCustomFields(item),
+  basicProperties: safeParseJson(item.basic_properties, []),
+  detailTemplateId: item.detail_template_id || null,
+  linkCount: item.link_count || 0,
+});
+
 export const getCategoriesWithItems = async () => {
   try {
     // 1. Get All Categories
@@ -48,13 +90,7 @@ export const getCategoriesWithItems = async () => {
        GROUP BY i.id
        ORDER BY i.display_order ASC`,
     );
-    const allItems = itemsResult.map((item) => ({
-      ...item,
-      isStack: !!item.is_stack,
-      isPinned: !!item.is_pinned,
-      biography: item.biography ? JSON.parse(item.biography) : [],
-      linkCount: item.link_count || 0,
-    }));
+    const allItems = itemsResult.map(hydrateCategoryItem);
 
     // 3. Structure Items (Stacks vs Regular)
     const stackItems = allItems.filter((i) => i.isStack);

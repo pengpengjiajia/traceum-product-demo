@@ -256,6 +256,7 @@ export const getFocusReviewByRange = async (startDate, endDate) => {
                      INNER JOIN thoughts t ON t.id = l.target_id
                      WHERE l.source_type = 'habit'
                        AND l.target_type = 'thought'
+                       AND l.link_origin = 'system'
                        AND l.source_id IN (${placeholders})
                        AND t.date >= ? AND t.date <= ?
                        AND t.deleted_at IS NULL

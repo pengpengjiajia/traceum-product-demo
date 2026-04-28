@@ -5,6 +5,8 @@ import { THOUGHT_UNCATEGORIZED_ID, WAREHOUSE_UNCATEGORIZED_ID } from "./categori
 import { hardDeleteThoughtTree } from "./lifecycleCleanup";
 import { getTodayDate } from "@shared/utils/date";
 
+import type { GraphNodeRecord, LinkId, SearchNodeResult } from "./relationshipTypes";
+
 const EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL = `
   AND NOT EXISTS (
     SELECT 1 FROM thoughts board_parent
@@ -12,14 +14,58 @@ const EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL = `
       AND board_parent.type = 'board'
   )
 `;
+const SEARCH_NODE_TYPE_ORDER: Record<string, number> = {
+  thought: 0,
+  item: 1,
+  goal: 2,
+  project: 3,
+  habit: 4,
+  stage: 5,
+  category: 6,
+};
 
-export const getOrCreateNode = async (title, type = "thought") => {
+const normalizeSearchText = (value: unknown): string =>
+  String(value || "").trim().toLowerCase();
+
+const getSearchNodeTypeRank = (item?: SearchNodeResult | null): number => {
+  const key = item?.type === "plan" ? item?.subtype : item?.type;
+  return key ? SEARCH_NODE_TYPE_ORDER[key] ?? 99 : 99;
+};
+
+const rankSearchNodes = (
+  rows: SearchNodeResult[] | null | undefined,
+  query: string,
+): SearchNodeResult[] => {
+  const normalizedQuery = normalizeSearchText(query);
+  return (Array.isArray(rows) ? rows : [])
+    .sort((a, b) => {
+      const titleRank = (item: SearchNodeResult) => {
+        const title = normalizeSearchText(item?.title);
+        if (title === normalizedQuery) return 0;
+        if (title.startsWith(normalizedQuery)) return 1;
+        if (title.includes(normalizedQuery)) return 2;
+        return 3;
+      };
+      return (
+        titleRank(a) - titleRank(b) ||
+        getSearchNodeTypeRank(a) - getSearchNodeTypeRank(b) ||
+        String(a?.title || "").length - String(b?.title || "").length ||
+        String(a?.title || "").localeCompare(String(b?.title || ""), "zh-Hans")
+      );
+    })
+    .slice(0, 60);
+};
+
+export const getOrCreateNode = async (
+  title: string,
+  type: "thought" | "item" = "thought",
+): Promise<GraphNodeRecord | null> => {
   try {
     if (type === "item") {
-      const existingItem = await db.getFirstAsync(
+      const existingItem = (await db.getFirstAsync(
         "SELECT * FROM items WHERE title = ? AND deleted_at IS NULL",
         title,
-      );
+      )) as GraphNodeRecord | null;
       if (existingItem) {
         return { ...existingItem, type: "item" };
       }
@@ -46,7 +92,7 @@ export const getOrCreateNode = async (title, type = "thought") => {
       return { id: itemId, title, type: "item" };
     }
 
-    const existing = await db.getFirstAsync(
+    const existing = (await db.getFirstAsync(
       `
         SELECT * FROM thoughts
          WHERE title = ?
@@ -55,7 +101,7 @@ export const getOrCreateNode = async (title, type = "thought") => {
            ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
       `,
       title,
-    );
+    )) as GraphNodeRecord | null;
     if (existing) {
       return { ...existing, type: "thought" };
     }
@@ -85,24 +131,26 @@ export const getOrCreateNode = async (title, type = "thought") => {
   }
 };
 
-export const getAllPiles = async () => {
+export const getAllPiles = async (): Promise<GraphNodeRecord[]> => {
   try {
-    return await db.getAllAsync(
+    return (await db.getAllAsync(
       "SELECT * FROM thoughts WHERE type = 'pile' ORDER BY is_pinned DESC, title ASC, updated_at DESC",
-    );
+    )) as GraphNodeRecord[];
   } catch (e) {
     console.error("Error getAllPiles:", e);
     return [];
   }
 };
 
-export const getAllNodes = async (parentId) => {
+export const getAllNodes = async (
+  parentId?: LinkId | null,
+): Promise<GraphNodeRecord[]> => {
   try {
     let query = `SELECT *, (SELECT COUNT(*) FROM thoughts t2 WHERE t2.parent_id = thoughts.id) as child_count,
        (SELECT COUNT(*) FROM thought_logs tl WHERE tl.thought_id = thoughts.id) AS log_count,
        (SELECT COUNT(*) FROM links l WHERE l.target_id = thoughts.id) AS backlink_count
        FROM thoughts`;
-    const params = [];
+    const params: LinkId[] = [];
 
     if (parentId !== undefined) {
       if (parentId === null) {
@@ -119,7 +167,7 @@ export const getAllNodes = async (parentId) => {
         query +=
           ` WHERE parent_id = ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
             ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}`;
-        params.push(parentId);
+        params.push(String(parentId));
       }
     } else {
       query +=
@@ -127,15 +175,18 @@ export const getAllNodes = async (parentId) => {
           ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}`;
     }
 
-    const thoughts = await db.getAllAsync(query, params);
+    const thoughts = (await db.getAllAsync(
+      query,
+      ...params,
+    )) as GraphNodeRecord[];
     return thoughts.map((thought) => ({
       ...thought,
       type: thought.type || "thought",
     })).sort((a, b) => {
-      const aPinned = a.is_pinned || 0;
-      const bPinned = b.is_pinned || 0;
+      const aPinned = Number(a.is_pinned || 0);
+      const bPinned = Number(b.is_pinned || 0);
       if (aPinned !== bPinned) return bPinned - aPinned;
-      return b.updated_at - a.updated_at;
+      return Number(b.updated_at || 0) - Number(a.updated_at || 0);
     });
   } catch (e) {
     console.error("Error getAllNodes:", e);
@@ -143,7 +194,7 @@ export const getAllNodes = async (parentId) => {
   }
 };
 
-export const searchNodes = async (query) => {
+export const searchNodes = async (query: string): Promise<SearchNodeResult[]> => {
   try {
     if (!query) return [];
     const sql = `
@@ -157,28 +208,27 @@ export const searchNodes = async (query) => {
       SELECT id, title, 'stage' as type, NULL as subtype FROM stages WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
       UNION
       SELECT id, title, 'category' as type, NULL as subtype FROM categories WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
-      ORDER BY title ASC
-      LIMIT 20
     `;
     const wildcard = `%${query}%`;
-    return await db.getAllAsync(
+    const rows = (await db.getAllAsync(
       sql,
       wildcard,
       wildcard,
       wildcard,
       wildcard,
       wildcard,
-    );
+    )) as SearchNodeResult[];
+    return rankSearchNodes(rows, query);
   } catch (e) {
     console.error("Error searchNodes:", e);
     return [];
   }
 };
 
-export const deleteNode = async (id) => {
+export const deleteNode = async (id: LinkId): Promise<void> => {
   try {
     await db.withTransactionAsync(async () => {
-      await hardDeleteThoughtTree(db, id);
+      await hardDeleteThoughtTree(db, String(id));
     });
   } catch (e) {
     console.error("Error deleteNode:", e);

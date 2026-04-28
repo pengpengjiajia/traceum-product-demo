@@ -42,7 +42,7 @@ depends: []
 | future / active / completed | `status` | `stages` |
 | haze / crystal / star | `phase` | `plans` (goal) |
 | daily / weekly / interval / none | `frequency_type` | `plans` (habit) |
-| mention / manual / plant / whiteboard / upgrade / system / auto_goal_project | `link_origin` | `links` |
+| mention / manual / plant / whiteboard / upgrade / system / auto_goal_project / unknown | `link_origin` | `links` |
 
 ## 灵魂色 opacity 映射（情绪 × 颜色）
 
@@ -63,7 +63,7 @@ depends: []
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------| 
 | `categories` | 分类树 | 12 | parent_id, type, domain, board_id |
-| `items` | 物品/实体 | 29 | category_id, status, type, board_x/y, deleted_at |
+| `items` | 物品/实体 | 30 | category_id, status, detail_template_id, type, board_x/y, deleted_at |
 
 ### 想法系统
 
@@ -77,7 +77,7 @@ depends: []
 
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------|
-| `links` | 通用多态关系 | 8 | source/target_id+type, link_origin, UNIQUE(s,t,origin) |
+| `links` | 通用多态关系 | 10 | source/target_id+type, link_origin, source/target_port, UNIQUE(source_id,source_type,target_id,target_type,link_origin) |
 
 ### 规划系统
 
@@ -128,7 +128,7 @@ depends: []
 `habit_items` 独立于 `links` 表，原因是：
 
 1. **强类型 `unit` 字段**：行动关联实体时需要设置量化单位（如「跑步 → 跑鞋, unit=公里」）。links 表的 `label` 字段语义不同（label 是连线标注文字）。
-2. **UNIQUE(habit_id, item_id) 约束**：habit_items 保证一个行动对一个实体只有一条关联。links 的 UNIQUE 是三元组 `(source_id, target_id, link_origin)`，语义更宽。
+2. **UNIQUE(habit_id, item_id) 约束**：habit_items 保证一个行动对一个实体只有一条关联。links 的 UNIQUE 是五元组 `(source_id, source_type, target_id, target_type, link_origin)`，语义更宽。
 3. **JOIN 性能**：`getHabitLinkedItems` 需要 `SELECT i.*, hi.unit` — 用专用 JOIN table 比从 links 取再 parse JSON 更高效。
 
 ### 职责边界
@@ -140,6 +140,8 @@ depends: []
 | 白板连线 | `links` (whiteboard) | 纯链接 |
 | 手工关联 | `links` (manual) | 纯链接 |
 | 行动↔实体 | `habit_items` | **需要 unit 字段** |
+
+> 🔴 行动打卡和行动详情实体列表只能读 `habit_items`。`getEntityLinks` 是 links 历史兼容 API，不得用于行动↔实体。
 
 ## 新增表 vs 扩展表决策
 

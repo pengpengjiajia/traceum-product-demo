@@ -74,4 +74,5 @@ export const mapItemRecord = (item) => ({
   expectedTags: safeParseJson(item.expected_tags, []),
   customFields: getItemCustomFields(item),
   basicProperties: safeParseJson(item.basic_properties, []),
+  detailTemplateId: item.detail_template_id || null,
 });

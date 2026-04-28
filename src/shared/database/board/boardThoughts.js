@@ -116,8 +116,11 @@ export const getBoardLinks = async (boardId) => {
 
     const placeholders = boardCardIds.map(() => "?").join(",");
     return await db.getAllAsync(
-      `SELECT source_id, target_id, label, source_port, target_port FROM links
-       WHERE source_id IN (${placeholders}) AND target_id IN (${placeholders})`,
+      `SELECT id, source_id, source_type, target_id, target_type, link_origin, label, source_port, target_port
+       FROM links
+       WHERE link_origin = 'whiteboard'
+         AND source_id IN (${placeholders})
+         AND target_id IN (${placeholders})`,
       ...boardCardIds,
       ...boardCardIds,
     );

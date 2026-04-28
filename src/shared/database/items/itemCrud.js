@@ -52,8 +52,8 @@ export const insertItem = async (categoryId, item) => {
   }
 
   await db.runAsync(
-    `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties, uncategorized_since)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties, detail_template_id, uncategorized_since)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     finalCategoryId,
     null,
@@ -74,6 +74,7 @@ export const insertItem = async (categoryId, item) => {
     JSON.stringify(item.expectedTags || []),
     JSON.stringify(item.customFields || []),
     JSON.stringify(item.basicProperties || []),
+    item.detailTemplateId || null,
     uncategorizedSince,
   );
 
@@ -104,7 +105,7 @@ export const updateItem = async (item) => {
   const nextImage = resolveItemImage(item, currentItem.image || null);
 
   await db.runAsync(
-    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ?, category_id = ?, uncategorized_since = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE items SET title = ?, subtitle = ?, image = ?, date = ?, price = ?, status = ?, biography = ?, dusty_date = ?, purchase_reason = ?, expected_value = ?, purchase_tags = ?, expected_tags = ?, custom_fields = ?, basic_properties = ?, detail_template_id = ?, category_id = ?, uncategorized_since = ?, updated_at = ? WHERE id = ?`,
     pickValue(item, currentItem, "title", "title", ""),
     pickValue(item, currentItem, "subtitle", "subtitle", "") || "",
     nextImage,
@@ -119,6 +120,7 @@ export const updateItem = async (item) => {
     pickJsonValue(item, currentItem, "expectedTags", "expected_tags"),
     pickJsonValue(item, currentItem, "customFields", "custom_fields"),
     pickJsonValue(item, currentItem, "basicProperties", "basic_properties"),
+    pickValue(item, currentItem, "detailTemplateId", "detail_template_id", null),
     nextCategoryId,
     nextUncategorizedSince,
     now,

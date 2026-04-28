@@ -1,6 +1,6 @@
 # 有迹 App — 数据库长期安全合同
 
-> 最后更新：2026-04-27  
+> 最后更新：2026-04-28
 > 目标：把数据库从“当前可用”提升为“多年数据可托付”。  
 > 适用范围：`src/shared/database/**`、备份恢复、迁移、回收站、图谱链接、白板投影、规划投影。
 
@@ -99,6 +99,14 @@
 ```text
 mention / manual / plant / whiteboard / upgrade / system / auto_goal_project / unknown
 ```
+
+`links` 的唯一约束必须包含类型边界：
+
+```text
+UNIQUE(source_id, source_type, target_id, target_type, link_origin)
+```
+
+读写删除同一条关系时必须尽量同时限定 id、type、origin。普通白板连线只读取/删除/更新 `link_origin='whiteboard'` 且两端都属于当前白板节点集合；规划白板读取额外允许系统生成的 `auto_goal_project` 目标→项目线；行动关联想法只读取 `link_origin='system'`；行动↔实体不走 `links`，只走 `habit_items`。
 
 ---
 

@@ -44,6 +44,7 @@ export const DATABASE_DDL_SQL = `
     cooling_off_date TEXT,
     custom_fields TEXT,
     basic_properties TEXT,
+    detail_template_id TEXT,
     uncategorized_since INTEGER,
     board_x REAL,
     board_y REAL,
@@ -101,8 +102,10 @@ export const DATABASE_DDL_SQL = `
     target_type TEXT NOT NULL,
     link_origin TEXT NOT NULL DEFAULT 'unknown',
     label TEXT,
+    source_port TEXT,
+    target_port TEXT,
     created_at INTEGER,
-    UNIQUE(source_id, target_id, link_origin)
+    UNIQUE(source_id, source_type, target_id, target_type, link_origin)
   );
 
   -- 规划系统

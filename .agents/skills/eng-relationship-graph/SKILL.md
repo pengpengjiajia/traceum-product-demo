@@ -9,23 +9,36 @@ description: 涉及图谱数据查询、@提及链接同步、或可视化图谱
 >
 > **哲学锚点**：`product_philosophy.md` §2.6 图谱 — 「图谱不是一个功能页面。图谱是 App 的**操作系统**」
 >
-> 当前源码位于 `src/shared/database/graphNodes.js`、`src/shared/database/graphMentions.js`、`src/shared/database/graphData.js` 与 `src/shared/database/links.js`，通过 `@shared/database` barrel re-export。
+> 当前源码位于 `src/shared/database/graphNodes.ts`、`src/shared/database/graphMentions.ts`、`src/shared/database/mentionParser.ts`、`src/shared/database/links.ts`、`src/shared/database/relationshipTypes.ts`、`src/shared/database/graphData.js`，通过 `@shared/database` barrel re-export。
 
 ## 子模块
 
 ```text
 shared/database/
-├── graphNodes.js    — 节点 CRUD
-├── links.js         — 链接 CRUD
-├── graphMentions.js — @提及同步 + 反向链接 + 实体小记查询
-├── graphData.js     — 图谱数据构建 + 时间范围
-├── graph.js         — 图谱 barrel export
-└── index.js         — 全局数据库 barrel export
+├── relationshipTypes.ts — 双链/反链/节点查询类型合同
+├── graphNodes.ts        — 节点 CRUD
+├── links.ts             — 链接 CRUD
+├── graphMentions.ts     — @提及同步 + 反向链接 + 实体小记查询
+├── mentionParser.ts     — @提及标题解析唯一真相源
+├── graphData.js         — 图谱数据构建 + 时间范围
+├── graph.js             — 图谱 barrel export
+└── index.js             — 全局数据库 barrel export
 ```
 
 ## API 速查表
 
-### graphNodes.js — 节点操作
+### relationshipTypes.ts — 双链类型合同
+
+| 类型 | 约束 |
+|------|------|
+| `LinkOrigin` | 只能是 `mention/manual/plant/whiteboard/upgrade/system/auto_goal_project/unknown` |
+| `LinkEntityType` | 只能表达实体类型，不表达关系语义 |
+| `LinkRecord` | `links` 表行边界，`source_id/target_id` 在读写层统一字符串化 |
+| `BacklinkRecord` | `getBacklinks` / `getItemManualNotes` 的共享返回边界 |
+
+新增关系来源或节点类型必须先扩展 `relationshipTypes.ts`，再更新 `scripts/check_database_type_boundaries.js`，禁止只在调用点散落字符串。
+
+### graphNodes.ts — 节点操作
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -35,9 +48,9 @@ shared/database/
 | `searchNodes` | `(query)` → result[] | AutocompleteInput, mentionSync（内部） |
 | `deleteNode` | `(id)` → void | ThoughtsScreen |
 
-`searchNodes` 做 UNION 搜索：thoughts + items + plans + stages + categories，LIMIT 20。
+`searchNodes` 做 UNION 搜索：thoughts + items + plans + stages + categories；不得先用 DB `LIMIT 20` 截断，再展示 @候选。必须先拿到跨类型候选，再按精确匹配 / 前缀匹配 / 包含匹配 / 类型优先级排序，最后在 JS 侧截取展示量，避免普通想法标题把实体、长期目标、阶段、项目、行动、分类挤掉。
 
-### links.js — 链接操作
+### links.ts — 链接操作
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
@@ -46,22 +59,22 @@ shared/database/
 | `createManualLink` | `(sourceId, sourceType, targetId, targetType)` | useItemNotes, ThoughtsScreen, items.js |
 | `createWhiteboardLink` | `(sourceId, sourceType, targetId, targetType)` | WhiteboardScreen, useWhiteboardLinks |
 | `createPlantLink` | `(sourceId, sourceType, targetId, targetType)` | useBioEditor.plantAs |
-| `updateLinkLabel` | `(sourceId, targetId, label)` → bool | useWhiteboardLinks |
-| `getEntityLinks` | `(sourceId)` → item[] | ScheduleScreen, useScheduleData |
+| `updateLinkLabel` | `(sourceId, targetId, label, linkOrigin?)` → bool | useWhiteboardLinks（必须传 `whiteboard`） |
+| `getEntityLinks` | `(sourceId)` → item[] | 历史兼容；行动打卡不得使用 |
 | `getAllLinksFromSource` | `(sourceId)` → link[] | mentionSync（仅内部使用） |
 | `deleteLink` | `(sourceId, targetId, targetType, linkOrigin=null)` | mentionSync（传 'mention'）, useWhiteboardLinks |
 
-### graphMentions.js — @提及同步
+### graphMentions.ts — @提及同步
 
 | 函数 | 签名 | 消费者 |
 |------|------|--------|
 | `syncMentionLinks` | `(sourceId, sourceType, content)` | useBioEditor, ThoughtsScreen, usePlanNavigation, ActionDetailModal 等（14+ refs） |
-| `getBacklinks` | `(targetId)` → backlink[] | BioDetailScreen, useBioEditor, VisionDetailModal |
+| `getBacklinks` | `(targetId, targetType?)` → backlink[] | BioDetailScreen, useBioEditor, VisionDetailModal |
 | `getItemManualNotes` | `(itemId)` → thought[] | useItemNotes（实体小记列表） |
 | `getLinkedPlansForThought` | `(thoughtId)` → plan[] | BioDetailScreen, useBioEditor |
 
 > ⚠️ **`getBacklinks` 只返回 `link_origin='mention'`**。手动关联小记（`manual`）需用 `getItemManualNotes`。
-> 实体详情页必须同时调用两者，合并展示。
+> 实体详情页必须同时调用两者，但只能并列分区展示：`getItemManualNotes` 进入“实体小记”，`getBacklinks(itemId, "item")` 进入“被提及”。禁止把 mention 反链合入实体小记列表；同一 thought 同时存在 manual 与 mention 时，manual 归属优先，被提及中要过滤掉它。
 
 #### `syncMentionLinks` 算法流程
 
@@ -193,12 +206,17 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🔴 P0 | **图谱节点导航必先水合** | 跳转 AddItem/BioDetail/规划详情/Whiteboard 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `getThought(id)` / `getPlanById(id)` / `getStageById(id)` / board registry）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
 | 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
 | 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
+| 🔴 P0 | **@mention 搜索不得早截断** | `searchNodes` 必须覆盖 thought/item/plan/stage/category 并在 JS 侧跨类型排序；禁止恢复 `LIMIT 20` 让某一类节点把其它类型挤出候选 | ← 双链候选必须全域可信 |
 | 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按最新 `asOfTime` 隐藏已告别旧物，只显示当前仍存在的实体。拖动时间轴时同样以 `rangeEnd` 代表所查看的时间点 | ← 旧物留在当前未分类第三环 |
 | 🔴 P0 | **时间轴左端来自第一个有效节点** | `getGraphTimeRange.minTime` 必须来自第一个有效图谱节点时间；禁止 0/1970/系统种子时间污染时间跨度。关系和告别时间只能补充事件范围，不能把左端拉到节点出现前 | ← 时间轴显示 1970.01.01 |
 | 🔴 P0 | **旧物/接替命名** | 告别后的实体用户侧叫「旧物」；新实体只作为「接替」关系出现。禁止再生成 `（继任）` 节点标题或显示「继任」标签 | ← 物品生命周期命名不清 |
 | 🔴 P0 | **@mention 创建 item → 仓库未分类根记录** | `getOrCreateNode(title,'item')` 必须直接写入仓库系统「未分类」真实记录 `category_id = 'cat_warehouse_uncategorized'`，并记录 `uncategorized_since = Date.now()`；禁止再下钻到子分类，也禁止写 `NULL` | ← 2026-04-17 |
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
-| 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
+| 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。实体详情的“被提及”必须用 `getBacklinks(itemId, "item")` 并与 manual 小记互斥。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
+| 🔴 P0 | **links 多态唯一约束包含类型** | `links` 的唯一语义是 `(source_id, source_type, target_id, target_type, link_origin)`；读写删除同一条关系时必须尽量同时限定 id、type、origin，禁止只靠 source/target id 猜关系 | ← 不同实体类型 id 重叠污染 |
+| 🔴 P0 | **白板连线全链路限定白板语义来源** | 普通白板读取、重连、删除、改 label 必须限定 `link_origin='whiteboard'`；规划白板读取额外允许系统生成的 `auto_goal_project`。查询当前白板连线时两端都必须属于当前白板节点集合 | ← 提及/种植/系统链接误显示成白板线 |
+| 🔴 P0 | **行动想法限定 system** | `createActionThought` 写入 `link_origin='system'`，对应读取只能查 `system`；禁止把用户 @mention 或 plant 的 thought 拉进当下行动记录 | ← 行动记录串线 |
+| 🔴 P0 | **行动↔实体只走 habit_items** | 打卡日志、行动详情实体列表必须用 `getHabitLinkedItems` / `habit_items`；禁止用通用 `links/getEntityLinks` 推断行动关联实体 | ← 打卡实体日志误记 |
 
 ## 交叉引用
 
@@ -213,9 +231,11 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 
 | 文件 | 职责 |
 |------|------|
-| `shared/database/graphNodes.js` | 节点 CRUD（跨 thoughts + items 表） |
-| `shared/database/links.js` | 链接 CRUD |
-| `shared/database/graphMentions.js` | @提及同步 + 反向链接 |
+| `shared/database/relationshipTypes.ts` | 双链/反链/节点查询类型合同 |
+| `shared/database/graphNodes.ts` | 节点 CRUD（跨 thoughts + items 表） |
+| `shared/database/links.ts` | 链接 CRUD |
+| `shared/database/graphMentions.ts` | @提及同步 + 反向链接 |
+| `shared/database/mentionParser.ts` | @提及标题解析唯一真相源 |
 | `shared/database/graphData.js` | 全量图谱数据 + 时间范围查询 + BFS 展开 + 想法树 |
 | `shared/database/graph.js` | re-export proxy（3 行） |
 | `shared/database/index.js` | barrel export 入口 |

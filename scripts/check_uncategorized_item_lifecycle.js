@@ -16,7 +16,7 @@ const {
 
 const failures = [];
 
-const graphNodesSource = readSource("src/shared/database/graphNodes.js");
+const graphNodesSource = readSource("src/shared/database/graphNodes.ts");
 const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
 const itemLifecycleSource = readSource("src/shared/database/items/itemLifecycle.js");
 const categoriesSource = readSource("src/shared/database/categories.js");

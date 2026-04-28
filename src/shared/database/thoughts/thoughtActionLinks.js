@@ -11,6 +11,7 @@ export const getActionLinkedThoughts = async (dateStr) => {
        JOIN thoughts t ON l.target_id = t.id
        WHERE l.source_type = 'habit'
          AND l.target_type = 'thought'
+         AND l.link_origin = 'system'
          AND t.date = ?
        ORDER BY t.created_at ASC`,
       dateStr,

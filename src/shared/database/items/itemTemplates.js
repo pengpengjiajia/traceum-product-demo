@@ -87,5 +87,11 @@ export const updateDetailTemplate = async (
 };
 
 export const deleteDetailTemplate = async (id) => {
-  await db.runAsync("DELETE FROM detail_templates WHERE id = ?", id);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM detail_templates WHERE id = ?", id);
+    await db.runAsync(
+      "UPDATE items SET detail_template_id = NULL WHERE detail_template_id = ?",
+      id,
+    );
+  });
 };

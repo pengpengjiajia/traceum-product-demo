@@ -411,7 +411,7 @@ const runStaticContractChecks = () => {
   const recycleSource = readSource("src/shared/database/recycleBin.js");
   const cleanupSource = readSource("src/shared/database/maintenance/runRecycleCleanup.js");
   const categorySource = readSource("src/shared/database/categories.js");
-  const graphNodesSource = readSource("src/shared/database/graphNodes.js");
+  const graphNodesSource = readSource("src/shared/database/graphNodes.ts");
 
   [
     [planCrudSource, "softDeletePlanTree", "deletePlan must use recursive soft delete"],

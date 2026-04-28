@@ -27,7 +27,7 @@ export const ensurePlanningGoalLinks = async (): Promise<void> => {
         const sourceId = `plan_${goal.id}`;
         const targetId = `plan_${project.id}`;
         const existing = (await db.getFirstAsync(
-          "SELECT id FROM links WHERE source_id = ? AND target_id = ? AND link_origin = 'auto_goal_project'",
+          "SELECT id FROM links WHERE source_id = ? AND source_type = 'plan' AND target_id = ? AND target_type = 'plan' AND link_origin = 'auto_goal_project'",
           sourceId,
           targetId,
         )) as ExistingLinkRow | null;
@@ -74,9 +74,11 @@ export const getPlanningBoardLinks = async (
     const placeholders = cardIds.map(() => "?").join(",");
 
     return (await db.getAllAsync(
-      `SELECT source_id, target_id, label, source_port, target_port
+      `SELECT id, source_id, source_type, target_id, target_type, link_origin, label, source_port, target_port
        FROM links
-       WHERE source_id IN (${placeholders}) OR target_id IN (${placeholders})`,
+       WHERE link_origin IN ('whiteboard', 'auto_goal_project')
+         AND source_id IN (${placeholders})
+         AND target_id IN (${placeholders})`,
       ...cardIds,
       ...cardIds,
     )) as PlanningBoardLink[];

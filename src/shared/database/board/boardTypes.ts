@@ -76,8 +76,12 @@ export interface BoardNoteRecord {
 }
 
 export interface BoardLinkRecord {
+  id?: string;
   source_id: string;
+  source_type?: string | null;
   target_id: string;
+  target_type?: string | null;
+  link_origin?: string | null;
   label?: string | null;
   source_port?: string | null;
   target_port?: string | null;

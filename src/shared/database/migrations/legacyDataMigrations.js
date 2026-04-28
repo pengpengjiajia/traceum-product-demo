@@ -78,19 +78,59 @@ export const rebuildLegacyLinksTable = async (db) => {
     const tableInfo = await db.getFirstAsync(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='links'",
     );
-    if (tableInfo && tableInfo.sql && !tableInfo.sql.includes("link_origin")) {
-      await db.execAsync(`
-        CREATE TABLE IF NOT EXISTS links_new (
-          id TEXT PRIMARY KEY NOT NULL,
-          source_id TEXT, source_type TEXT, target_id TEXT, target_type TEXT,
-          link_origin TEXT DEFAULT "mention", label TEXT, created_at INTEGER,
-          UNIQUE(source_id, target_id, link_origin)
-        );
-        INSERT OR IGNORE INTO links_new SELECT id, source_id, source_type, target_id, target_type, link_origin, label, created_at FROM links;
-        DROP TABLE links;
-        ALTER TABLE links_new RENAME TO links;
-      `);
+    const desiredUnique =
+      "UNIQUE(source_id, source_type, target_id, target_type, link_origin)";
+    const normalizedSql = String(tableInfo?.sql || "").replace(/\s+/g, " ");
+    if (!tableInfo?.sql || normalizedSql.includes(desiredUnique)) {
+      return;
     }
+
+    const columnRows = await db.getAllAsync("PRAGMA table_info(links)");
+    const columns = new Set(columnRows.map((row) => row.name));
+    const selectColumn = (name, fallback) => (columns.has(name) ? name : fallback);
+    const coalesceColumn = (name, fallback) =>
+      columns.has(name) ? `COALESCE(${name}, ${fallback})` : fallback;
+
+    await db.execAsync(`
+      DROP TABLE IF EXISTS links_new;
+      CREATE TABLE IF NOT EXISTS links_new (
+        id TEXT PRIMARY KEY NOT NULL,
+        source_id TEXT NOT NULL,
+        source_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        link_origin TEXT NOT NULL DEFAULT 'unknown',
+        label TEXT,
+        source_port TEXT,
+        target_port TEXT,
+        created_at INTEGER,
+        UNIQUE(source_id, source_type, target_id, target_type, link_origin)
+      );
+      INSERT OR IGNORE INTO links_new
+        (id, source_id, source_type, target_id, target_type, link_origin, label, source_port, target_port, created_at)
+      SELECT
+        ${coalesceColumn("id", "hex(randomblob(16))")},
+        ${selectColumn("source_id", "''")},
+        ${coalesceColumn("source_type", "'thought'")},
+        ${selectColumn("target_id", "''")},
+        ${coalesceColumn("target_type", "'thought'")},
+        ${coalesceColumn("link_origin", "'mention'")},
+        ${selectColumn("label", "NULL")},
+        ${selectColumn("source_port", "NULL")},
+        ${selectColumn("target_port", "NULL")},
+        ${selectColumn("created_at", "NULL")}
+      FROM links
+      WHERE ${selectColumn("source_id", "''")} IS NOT NULL
+        AND ${selectColumn("target_id", "''")} IS NOT NULL;
+      DROP TABLE links;
+      ALTER TABLE links_new RENAME TO links;
+      CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_id);
+      CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_id);
+      CREATE INDEX IF NOT EXISTS idx_links_source_type ON links(source_id, source_type);
+      CREATE INDEX IF NOT EXISTS idx_links_target_type ON links(target_id, target_type);
+      CREATE INDEX IF NOT EXISTS idx_links_target_origin ON links(target_id, link_origin);
+      CREATE INDEX IF NOT EXISTS idx_links_origin ON links(link_origin);
+    `);
   } catch (error) {
     console.warn("Links UNIQUE migration:", error);
   }

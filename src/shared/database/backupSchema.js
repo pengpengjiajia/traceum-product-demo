@@ -1,4 +1,4 @@
-export const BACKUP_SCHEMA_VERSION = 12;
+export const BACKUP_SCHEMA_VERSION = 13;
 
 export const BACKUP_APP_SETTINGS_KEYS = [
   "user_theme_preference",
