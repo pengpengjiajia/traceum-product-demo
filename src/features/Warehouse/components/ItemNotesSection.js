@@ -1,11 +1,16 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
+import { HOME_TEXT, READING } from "@shared/theme";
 import HabitLogsSection from "./HabitLogsSection";
 import NotesList from "./NotesList";
+
+const COLORS = {
+  primaryText: "#1C1C1E",
+  secondaryText: "#8E8E93",
+};
 
 export default function ItemNotesSection({
   status,
@@ -65,63 +70,33 @@ export default function ItemNotesSection({
           {thoughtMentions.map((thought) => (
             <Bounceable
               key={thought.id}
-              scaleTo={0.97}
               onPress={() =>
                 navigation.navigate("BioDetail", {
                   bioItem: thought,
                   readOnly: true,
                 })
               }
-              style={{
-                backgroundColor: "rgba(0,122,255,0.05)",
-                borderRadius: 20,
-                borderCurve: "continuous",
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: "rgba(0,122,255,0.15)",
-                padding: 12,
-                marginBottom: 8,
-                flexDirection: "row",
-                alignItems: "flex-start",
-              }}
+              style={styles.mentionCard}
             >
-              <Text style={{ fontSize: 15, marginRight: 8 }}>💭</Text>
-              <View style={{ flex: 1 }}>
-                {thought.title ? (
+              <View style={styles.mentionCardRow}>
+                <View style={styles.mentionContentColumn}>
+                  <View style={styles.mentionHeaderRow}>
+                    <View style={styles.mentionTitleRow}>
+                      <Text style={styles.mentionTitleText} numberOfLines={1}>
+                        {thought.title || "被提及"}
+                      </Text>
+                    </View>
+                    <Text style={styles.mentionDateText}>{thought.date}</Text>
+                  </View>
+
                   <Text
-                    style={{
-                      fontSize: 13,
-                      color: "#1C1C1E",
-                      marginBottom: 2,
-                    }}
-                    numberOfLines={1}
+                    style={styles.mentionBodyText}
+                    numberOfLines={3}
                   >
-                    {thought.title}
+                    {(thought.content || "").replace(/@[^\s@]+/g, "").trim()}
                   </Text>
-                ) : null}
-                {thought.content ? (
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      color: "#8E8E93",
-                      lineHeight: 18,
-                    }}
-                    numberOfLines={2}
-                  >
-                    {thought.content.replace(/@[^\s@]+/g, "").trim()}
-                  </Text>
-                ) : null}
-                <Text
-                  style={{ fontSize: 11, color: "#8E8E93", marginTop: 4 }}
-                >
-                  来自「想法」{thought.date || ""}
-                </Text>
+                </View>
               </View>
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color="rgba(99,102,241,0.4)"
-                style={{ marginTop: 2 }}
-              />
             </Bounceable>
           ))}
         </View>
@@ -129,3 +104,58 @@ export default function ItemNotesSection({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  mentionCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: "#FFF",
+    borderRadius: 20,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "#EEE",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  mentionCardRow: {
+    flexDirection: "row",
+  },
+  mentionContentColumn: {
+    flex: 1,
+  },
+  mentionHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 5,
+  },
+  mentionTitleRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    marginRight: 10,
+  },
+  mentionTitleText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: COLORS.primaryText,
+    letterSpacing: 0,
+    marginRight: 6,
+    flexShrink: 1,
+  },
+  mentionDateText: {
+    ...HOME_TEXT.caption,
+    color: COLORS.secondaryText,
+    fontVariant: ["tabular-nums"],
+  },
+  mentionBodyText: {
+    fontSize: 13,
+    lineHeight: 21,
+    fontWeight: "500",
+    color: READING.body.color,
+    letterSpacing: 0,
+  },
+});

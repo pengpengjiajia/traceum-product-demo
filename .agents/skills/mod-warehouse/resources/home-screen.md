@@ -74,19 +74,17 @@
 
 ## 移动模式
 
-```
-未选中实体 → 移动按钮禁用
-选中 ≥1 实体 → 点「移动」
-    ↓
-进入移动模式：
-  底部「移动」半透明；置顶/组合/删除禁用
-  胶囊标题外观与浏览时完全一致（无灰显）
-    │
-    ├─ 点「有子标题的胶囊」 → 正常展开子级
-    ├─ 点「叶子胶囊」 → 胶囊聚光灯亮起，底部变「确定」
-    ├─ 点「确定」 → 批量移动 → 退出移动模式
-    └─ 点「移动」（无目标）→ 取消移动模式
-```
+统一状态机见 `category-hierarchy.md` 的「统一移动模式（仓库首页 + 想法根首页）」；这里仅记录仓库页差异：
+
+| 维度 | 仓库页实现 |
+|------|------------|
+| 选择集合 | `selectedItemIds` |
+| 源归属字段 | `item.category_id`，兼容 `categoryId / parentCategoryId` |
+| 当前叶子候选 | `homeData.selectedCategory` 且无 children |
+| 候选目标 state | `moveTargetCatId` |
+| 写库 | `moveItem(id, targetCategoryId)` |
+
+必须保持：底栏点「移动」后立即显示 checkmark +「确定」；目标等于原分类时「确定」灰显禁用；`useWarehouseBulkActions` 禁止自建第二套源归属快照或目标校验逻辑，必须调用 `src/shared/hooks/useSelectionMoveTarget.js`。
 
 ## 操作逻辑
 
@@ -125,6 +123,10 @@
 |------|------|------|
 | 🔴 P0 | **叶子判断递归** | `allLeafIds` 用 `collectLeaves(nodes)` 递归，禁止只遍历第一层 |
 | 🔴 P0 | **移动模式不禁用胶囊点击** | moveMode 时所有胶囊可点，逻辑由 handler 决定，组件层不做屏蔽 |
+| 🔴 P0 | **移动确认态即刻切换** | 点「移动」进入 moveMode 后，底栏第二项必须显示 checkmark +「确定」；可点性由 isMoveReady 决定 |
+| 🔴 P0 | **原分类不可确认** | moveTargetCatId 必须排除选中实体的原 category_id；目标等于原分类时「确定」灰显且不执行 moveItem |
+| 🔴 P0 | **当前叶子可作候选目标** | 进入 moveMode 时若当前选中分类是叶子，先按同一套原分类校验设置为候选目标 |
+| 🔴 P0 | **移动目标共享实现** | 仓库首页必须通过 `src/shared/hooks/useSelectionMoveTarget.js` 判定源分类、候选目标与可移动 id，禁止复制一套只属于仓库的移动目标状态机 |
 | 🔴 P0 | **`__all__` → null** | moveTargetCatId=`'__all__'` 传给 moveItem 时转 null |
 | 🔴 P0 | **实体长按防冲突** | 长按优先进编辑模式，禁止附加竞争 PanResponder |
 | 🔴 P0 | **编辑栏生命周期** | isVisible 仅绑定 isEditing，操作后不退出编辑模式 |

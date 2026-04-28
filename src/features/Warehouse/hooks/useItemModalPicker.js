@@ -16,7 +16,11 @@ import {
   showActionSheetWithOptions,
 } from "@shared/services/platformDialogs";
 
-export function useItemModalPicker({ basicProperties, setBasicProperties }) {
+export function useItemModalPicker({
+  basicProperties,
+  setBasicProperties,
+  onBasicPropertiesValueChange,
+}) {
   /**
    * openPicker(config) — 打开系统级选择器或输入框。
    * iOS 走 Alert.prompt / ActionSheetIOS；其它平台走 platformDialogs fallback。
@@ -81,10 +85,11 @@ export function useItemModalPicker({ basicProperties, setBasicProperties }) {
         arr[editingDatePropIndex] = { ...arr[editingDatePropIndex], value: selectedDate };
         return arr;
       });
+      onBasicPropertiesValueChange?.();
     }
     setIsCalendarVisible(false);
     setEditingDatePropIndex(null);
-  }, [editingDatePropIndex, setBasicProperties]);
+  }, [editingDatePropIndex, onBasicPropertiesValueChange, setBasicProperties]);
 
   const closeCalendar = useCallback(() => {
     setIsCalendarVisible(false);

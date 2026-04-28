@@ -20,7 +20,6 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
   canDelete,
   allPinned,
   isMoveMode,
-  isMoveReady,
   onTogglePin,
   onMove,
   onCreateStack,
@@ -56,12 +55,12 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
         contentStyle={EDIT_BAR_BTN}
       >
         <Ionicons
-          name={isMoveReady ? "checkmark" : "folder-open-outline"}
+          name={isMoveMode ? "checkmark" : "folder-open-outline"}
           size={22}
           color={moveColor}
         />
         <Text style={[EDIT_BAR_TEXT, { color: moveColor }]}>
-          {isMoveReady ? "确定" : "移动"}
+          {isMoveMode ? "确定" : "移动"}
         </Text>
       </Bounceable>
 

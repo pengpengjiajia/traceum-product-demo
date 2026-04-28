@@ -17,9 +17,10 @@ const addItemControllerSource = readSource(
 const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
 const itemLifecycleSource = readSource("src/shared/database/items/itemLifecycle.js");
 const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
+const categoriesSource = readSource("src/shared/database/categories.js");
 const itemLogsSource = readSource("src/shared/database/items/itemLogs.js");
 const planLinksSource = readSource("src/shared/database/plans/links.js");
-const graphMentionsSource = readSource("src/shared/database/graphMentions.js");
+const graphMentionsSource = readSource("src/shared/database/graphMentions.ts");
 const itemNotesSectionSource = readSource(
   "src/features/Warehouse/components/ItemNotesSection.js",
 );
@@ -67,6 +68,8 @@ const requireInSource = (source, snippet, label) => {
 
 [
   "JSON.stringify(item.basicProperties || [])",
+  "detail_template_id",
+  "item.detailTemplateId || null",
   "resolveItemImage(item, currentItem.image || null)",
   "category_id = ?, uncategorized_since = ?, updated_at = ?",
 ].forEach((snippet) =>
@@ -74,6 +77,18 @@ const requireInSource = (source, snippet, label) => {
     itemCrudSource,
     snippet,
     `itemCrud.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "customFields: getCategoryItemCustomFields(item)",
+  "basicProperties: safeParseJson(item.basic_properties, [])",
+  "detailTemplateId: item.detail_template_id || null",
+].forEach((snippet) =>
+  requireInSource(
+    categoriesSource,
+    snippet,
+    `categories.js missing homepage-to-detail hydration snippet: ${snippet}`,
   ),
 );
 
@@ -135,7 +150,7 @@ const requireInSource = (source, snippet, label) => {
   requireInSource(
     graphMentionsSource,
     snippet,
-    `graphMentions.js missing warehouse detail smoke snippet: ${snippet}`,
+    `graphMentions.ts missing warehouse detail smoke snippet: ${snippet}`,
   ),
 );
 
@@ -179,7 +194,7 @@ try {
 
       INSERT INTO items (
         id, category_id, title, subtitle, image, biography, created_at, updated_at,
-        purchase_tags, expected_tags, custom_fields, basic_properties, uncategorized_since
+        purchase_tags, expected_tags, custom_fields, basic_properties, detail_template_id, uncategorized_since
       )
       VALUES (
         'item_runtime_detail',
@@ -194,6 +209,7 @@ try {
         '[]',
         '[{"id":"field_runtime","title":"观察","content":"持续使用","tags":["稳定"]}]',
         '[{"id":"prop_runtime_date","label":"开始使用","value":"2026-04-18","type":"date"}]',
+        'dt_runtime_detail',
         1700000200001
       );
 
@@ -238,6 +254,7 @@ try {
           ...rawItem,
           customFields: safeParseJson(rawItem.custom_fields, []),
           basicProperties: safeParseJson(rawItem.basic_properties, []),
+          detailTemplateId: rawItem.detail_template_id || null,
         }
       : null;
 
@@ -294,7 +311,8 @@ try {
       mappedItem.title !== "运行中实体" ||
       mappedItem.image !== "file:///persisted/entity-cover.jpg" ||
       mappedItem.customFields.length !== 1 ||
-      mappedItem.basicProperties.length !== 1
+      mappedItem.basicProperties.length !== 1 ||
+      mappedItem.detailTemplateId !== "dt_runtime_detail"
     ) {
       failures.push(`warehouse detail item hydrate mismatch (${JSON.stringify(mappedItem)})`);
     }

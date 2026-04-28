@@ -11,10 +11,14 @@ const COLORS = {
   secondaryText: "#8E8E93",
 };
 
-const LABEL_ROW_HEIGHT = 24;
-const VALUE_ROW_HEIGHT = 34;
-const VALUE_FONT_SIZE = 20;
-const VALUE_LINE_HEIGHT = 28;
+const LABEL_ROW_HEIGHT = 20;
+const LABEL_VALUE_GAP = 2;
+const VALUE_ROW_HEIGHT = 22;
+const VALUE_FONT_SIZE = 13;
+const VALUE_LINE_HEIGHT = 18;
+const VALUE_FONT_WEIGHT = "600";
+const PROPERTY_ITEM_HEIGHT = LABEL_ROW_HEIGHT + LABEL_VALUE_GAP + VALUE_ROW_HEIGHT;
+const PROPERTY_ITEM_MARGIN_BOTTOM = 10;
 
 /**
  * PropertyGrid
@@ -28,6 +32,7 @@ export default function PropertyGrid({
   onOpenCalendar,
   openPicker,
   onStructureChange,
+  onValueChange,
 }) {
   const genId = () =>
     "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
@@ -126,6 +131,7 @@ export default function PropertyGrid({
         propIndex === index ? { ...prop, value } : prop,
       ),
     );
+    onValueChange?.();
   };
 
   const removeProperty = (index) => {
@@ -158,8 +164,8 @@ export default function PropertyGrid({
         >
           <Text
             style={[
-              styles.dateValueText,
-              hasValue ? styles.dateValueFilled : styles.dateValueEmpty,
+              styles.valueText,
+              hasValue ? styles.valueFilled : styles.valueEmpty,
             ]}
           >
             {hasValue ? prop.value.replace(/-/g, ".") : "选择日期"}
@@ -186,13 +192,15 @@ export default function PropertyGrid({
     }
 
     return (
-      <TextInput
-        style={[styles.valueInput, styles.textInput]}
-        placeholder="——"
-        placeholderTextColor={COLORS.secondaryText}
-        value={prop.value}
-        onChangeText={(text) => updatePropertyValue(index, text)}
-      />
+      <View style={styles.valueRow}>
+        <TextInput
+          style={[styles.valueInput, styles.textInput]}
+          placeholder="——"
+          placeholderTextColor={COLORS.secondaryText}
+          value={prop.value}
+          onChangeText={(text) => updatePropertyValue(index, text)}
+        />
+      </View>
     );
   };
 
@@ -271,14 +279,15 @@ const styles = StyleSheet.create({
   },
   propertyGridItem: {
     width: "48%",
-    marginBottom: 18,
+    height: PROPERTY_ITEM_HEIGHT,
+    marginBottom: PROPERTY_ITEM_MARGIN_BOTTOM,
   },
   editPropertyGridItem: {
     height: LABEL_ROW_HEIGHT,
   },
   labelRow: {
     height: LABEL_ROW_HEIGHT,
-    marginBottom: 6,
+    marginBottom: LABEL_VALUE_GAP,
     flexDirection: "row",
     alignItems: "center",
   },
@@ -301,18 +310,20 @@ const styles = StyleSheet.create({
     height: VALUE_ROW_HEIGHT,
     justifyContent: "center",
   },
-  dateValueText: {
+  valueText: {
     letterSpacing: 0,
+    includeFontPadding: false,
   },
-  dateValueFilled: {
+  valueFilled: {
     fontSize: VALUE_FONT_SIZE,
     lineHeight: VALUE_LINE_HEIGHT,
+    fontWeight: VALUE_FONT_WEIGHT,
     color: COLORS.primaryText,
   },
-  dateValueEmpty: {
-    fontSize: FONT.body,
-    lineHeight: 24,
-    fontWeight: "400",
+  valueEmpty: {
+    fontSize: VALUE_FONT_SIZE,
+    lineHeight: VALUE_LINE_HEIGHT,
+    fontWeight: "500",
     color: COLORS.secondaryText,
   },
   valueInput: {
@@ -322,6 +333,7 @@ const styles = StyleSheet.create({
     minHeight: 0,
     fontSize: VALUE_FONT_SIZE,
     lineHeight: VALUE_LINE_HEIGHT,
+    fontWeight: VALUE_FONT_WEIGHT,
     color: COLORS.primaryText,
     includeFontPadding: false,
     textAlignVertical: "center",

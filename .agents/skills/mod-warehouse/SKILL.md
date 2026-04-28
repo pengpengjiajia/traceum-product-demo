@@ -47,7 +47,7 @@ description: 涉及仓库/实体系统修改时必须参照
 | category_id 必须指向叶子分类 | `category-hierarchy.md` |
 | 编辑模式取消选中逻辑统一 | `category-hierarchy.md` |
 | @提及创建实体到叶子分类 | `category-hierarchy.md` |
-| 移动模式叶子判断必须递归 + 不拦截点击 | `home-screen.md` |
+| 移动模式叶子判断必须递归 + 不拦截点击 + 共享目标校验 | `category-hierarchy.md` + `home-screen.md` |
 | expo-image source 字符串格式 | `entity-detail.md` + `eng-shared-components` |
 | 实体封面图片持久化与 partial update 防丢失 | `entity-detail.md` |
 | insertItem 分类优先级（item.categoryId 优先） | `entity-detail.md` |
@@ -82,7 +82,7 @@ description: 涉及仓库/实体系统修改时必须参照
 - [ ] 🔴 MuseumScreen 使用数据库层专用告别查询，而非树遍历？
 - [ ] 🔴 跨 Tab 告别导航先 pop 再 navigate？
 - [ ] 🔴 DraggablePillRow 修改前检查 `eng-shared-components` 影响范围？
-- [ ] 🔴 移动模式：allLeafIds 递归 + 无 pointerEvents 屏蔽 + __all__→null？
+- [ ] 🔴 移动模式：allLeafIds 递归 + 无 pointerEvents 屏蔽 + `useSelectionMoveTarget` 共享目标校验 + __all__→null？
 - [ ] 🔴 实体小记未自动推入想法页（ThoughtsScreen 查询已过滤 note_type='item_note'）？
 - [ ] 🔴 被提及区块（BacklinksSection）只读，无 backlink 时不渲染？
 - [ ] 🟡 白板初始化顺序正确（groups → positions）？

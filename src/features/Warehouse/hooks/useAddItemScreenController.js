@@ -16,6 +16,7 @@ import { useItemTemplate } from "./useItemTemplate";
 import { useItemModalPicker } from "./useItemModalPicker";
 import { useItemLifecycle } from "./useItemLifecycle";
 import { useItemNotes } from "./useItemNotes";
+import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
@@ -28,9 +29,27 @@ const normalizeBasicPropertyLabel = (property) => {
   return label;
 };
 
+const safeParseJsonArray = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+};
+
+const getHydratedBasicProperties = (item) => {
+  if (Array.isArray(item?.basicProperties) && item.basicProperties.length > 0) {
+    return item.basicProperties;
+  }
+  return safeParseJsonArray(item?.basic_properties);
+};
+
 const buildBasicProperties = (item) => {
-  if (item?.basicProperties && item.basicProperties.length > 0) {
-    const props = item.basicProperties.map((p) => ({
+  const sourceProperties = getHydratedBasicProperties(item);
+  if (sourceProperties.length > 0) {
+    const props = sourceProperties.map((p) => ({
       ...p,
       type: p.type || "text",
       label: normalizeBasicPropertyLabel(p),
@@ -143,6 +162,33 @@ export default function useAddItemScreenController({
   );
   const coolingOffDateRef = useRef(coolingOffDate);
   const isCoolingOffEnabledRef = useRef(isCoolingOffEnabled);
+  const saveDataRef = useRef(null);
+  const autoSaveTimerRef = useRef(null);
+
+  const scheduleAutoSave = useCallback((delay = 650) => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+    autoSaveTimerRef.current = setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void saveDataRef.current?.();
+    }, delay);
+  }, []);
+
+  const scheduleImmediateAutoSave = useCallback(() => {
+    scheduleAutoSave(0);
+  }, [scheduleAutoSave]);
+
+  const scheduleValueAutoSave = useCallback(() => {
+    scheduleAutoSave(650);
+  }, [scheduleAutoSave]);
+
+  useEffect(() => () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+  }, []);
 
   const setBasicPropertiesSynced = useCallback((nextValue) => {
     const resolvedValue =
@@ -252,17 +298,20 @@ export default function useAddItemScreenController({
   } = useItemModalPicker({
     basicProperties,
     setBasicProperties: setBasicPropertiesSynced,
+    onBasicPropertiesValueChange: scheduleValueAutoSave,
   });
 
   const {
     customFields,
     setCustomFields,
+    customFieldsRef,
     fieldTemplates,
     setFieldTemplates,
     detailTemplates,
     setDetailTemplates,
-    activeTemplateName,
-    setActiveTemplateName,
+    activeTemplateId,
+    setActiveTemplateId,
+    activeTemplateIdRef,
     handleUpdateField,
     handleDeleteField,
     handleDeleteTag,
@@ -273,7 +322,11 @@ export default function useAddItemScreenController({
     deleteDetailTemplate,
     insertFieldTemplate,
     getFieldTemplates,
-  } = useItemTemplate({ item, openPicker });
+  } = useItemTemplate({
+    item,
+    openPicker,
+    onCustomFieldsChange: scheduleValueAutoSave,
+  });
 
   const nameRef = useRef(name);
   const subtitleRef = useRef(subtitle);
@@ -281,7 +334,6 @@ export default function useAddItemScreenController({
   const statusRef = useRef(status);
   const biographyRef = useRef(biography);
   const imageRef = useRef(image);
-  const customFieldsRef = useRef(customFields);
   const selectedCategoryRef = useRef(selectedCategory);
   const onSaveRef = useRef(onSave);
   const savedItemIdRef = useRef(item?.id || null);
@@ -293,7 +345,6 @@ export default function useAddItemScreenController({
     biographyRef.current = biography;
     selectedCategoryRef.current = selectedCategory;
     imageRef.current = image;
-    customFieldsRef.current = customFields;
     basicPropertiesRef.current = basicProperties;
     coolingOffDateRef.current = coolingOffDate;
     isCoolingOffEnabledRef.current = isCoolingOffEnabled;
@@ -305,61 +356,80 @@ export default function useAddItemScreenController({
 
   const isSavingRef = useRef(false);
   const inFlightSaveRef = useRef(null);
+  const saveQueuedRef = useRef(false);
 
   const saveData = useCallback(async () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+
     if (isSavingRef.current) {
+      saveQueuedRef.current = true;
       return inFlightSaveRef.current || savedItemIdRef.current || null;
     }
     isSavingRef.current = true;
 
     const savePromise = (async () => {
       try {
-        const currentName = nameRef.current?.trim();
-        if (!currentName) return null;
+        let latestSavedId = null;
 
-        const newItem = {
-          id: savedItemIdRef.current || item?.id,
-          title: currentName,
-          subtitle: subtitleRef.current,
-          image: imageRef.current,
-          date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
-          price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
-          status: statusRef.current,
-          biography: biographyRef.current,
-          customFields: customFieldsRef.current,
-          basicProperties: basicPropertiesRef.current,
-          purchaseReason: "",
-          expectedValue: "",
-          purchaseTags: [],
-          expectedTags: [],
-          cooling_off_date: isCoolingOffEnabledRef.current ? coolingOffDateRef.current : null,
-          categoryId: selectedCategoryRef.current,
-          ...(isStack
-            ? {
-                isStack: true,
-                children: stackChildrenRef.current,
-                _deletedChildIds: deletedChildIdsRef.current,
-              }
-            : {}),
-        };
+        do {
+          saveQueuedRef.current = false;
 
-        await syncActiveTemplateInfoFields(basicPropertiesRef.current);
+          const currentName = nameRef.current?.trim();
+          if (!currentName) return latestSavedId;
 
-        if (onSaveRef.current) {
-          const returnedId = await onSaveRef.current(newItem);
-          if (returnedId) newItem.id = returnedId;
-          if (!returnedId && newItem.id) {
+          const newItem = {
+            id: savedItemIdRef.current || item?.id,
+            title: currentName,
+            subtitle: subtitleRef.current,
+            image: imageRef.current,
+            date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
+            price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
+            status: statusRef.current,
+            biography: biographyRef.current,
+            customFields: customFieldsRef.current,
+            basicProperties: basicPropertiesRef.current,
+            detailTemplateId:
+              activeTemplateIdRef.current === CUSTOM_DETAIL_MODE
+                ? null
+                : activeTemplateIdRef.current,
+            purchaseReason: "",
+            expectedValue: "",
+            purchaseTags: [],
+            expectedTags: [],
+            cooling_off_date: isCoolingOffEnabledRef.current ? coolingOffDateRef.current : null,
+            categoryId: selectedCategoryRef.current,
+            ...(isStack
+              ? {
+                  isStack: true,
+                  children: stackChildrenRef.current,
+                  _deletedChildIds: deletedChildIdsRef.current,
+                }
+              : {}),
+          };
+
+          await syncActiveTemplateInfoFields(basicPropertiesRef.current);
+
+          if (onSaveRef.current) {
+            const returnedId = await onSaveRef.current(newItem);
+            if (returnedId) newItem.id = returnedId;
+            if (!returnedId && newItem.id) {
+              await updateItemDB(newItem);
+            }
+          } else if (newItem.id) {
             await updateItemDB(newItem);
           }
-        } else if (newItem.id) {
-          await updateItemDB(newItem);
-        }
 
-        if (newItem.id) {
-          savedItemIdRef.current = newItem.id;
-        }
+          if (newItem.id) {
+            savedItemIdRef.current = newItem.id;
+          }
 
-        return newItem.id;
+          latestSavedId = newItem.id;
+        } while (saveQueuedRef.current);
+
+        return latestSavedId;
       } catch (e) {
         console.error("[AddItem] saveData failed:", e);
         return null;
@@ -372,6 +442,18 @@ export default function useAddItemScreenController({
     inFlightSaveRef.current = savePromise;
     return savePromise;
   }, [isStack, item?.id, syncActiveTemplateInfoFields]);
+
+  useEffect(() => {
+    saveDataRef.current = saveData;
+  }, [saveData]);
+
+  const handlePropertyStructureChange = useCallback(
+    (nextBasicProperties) => {
+      void syncActiveTemplateInfoFields(nextBasicProperties);
+      scheduleImmediateAutoSave();
+    },
+    [scheduleImmediateAutoSave, syncActiveTemplateInfoFields],
+  );
 
   const handleToggleBasicInfoEditing = useCallback(async () => {
     if (!isBasicInfoEditing) {
@@ -563,8 +645,8 @@ export default function useAddItemScreenController({
     closeCropModal,
     detailTemplates,
     setDetailTemplates,
-    activeTemplateName,
-    setActiveTemplateName,
+    activeTemplateId,
+    setActiveTemplateId,
     customFields,
     setCustomFields,
     fieldTemplates,
@@ -579,6 +661,9 @@ export default function useAddItemScreenController({
     deleteDetailTemplate,
     insertFieldTemplate,
     getFieldTemplates,
+    onTemplateStructureChange: scheduleImmediateAutoSave,
+    onPropertyStructureChange: handlePropertyStructureChange,
+    onPropertyValueChange: scheduleValueAutoSave,
     nameRef,
     subtitleInputRef,
     handleAddImage,

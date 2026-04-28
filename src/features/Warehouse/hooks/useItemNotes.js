@@ -17,7 +17,7 @@ import {
 
 /**
  * useItemNotes
- * 管理实体小记（biography）、自动日志（autoLogs）、关联 Thought（mentionedDiaries）的
+ * 管理实体小记（biography）、自动日志（autoLogs）、手动小记和 @ 提及（mentionedDiaries）的
  * 加载、合并、去重、排序逻辑，以及跳转到 BioDetail 的导航函数。
  */
 export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoLogs, navigation }) {
@@ -29,10 +29,14 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
     const loadNotes = useCallback(async (itemId) => {
         const [manual, mentions] = await Promise.all([
             getItemManualNotes(itemId),
-            getBacklinks(itemId),
+            getBacklinks(itemId, "item"),
         ]);
-        setManualNotes(manual);
-        setMentionedDiaries(mentions);
+        const manualIds = new Set((manual || []).map((note) => String(note.id)));
+        const mentionOnlyItems = (mentions || []).filter(
+            (mention) => !manualIds.has(String(mention.id)),
+        );
+        setManualNotes(manual || []);
+        setMentionedDiaries(mentionOnlyItems);
     }, []);
 
     // 聚焦时刷新关联数据
@@ -61,13 +65,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
             ...d,
             source: d.type || "thought",
         }));
-        // @提及反向链接（link_origin='mention'）
-        const mentions = mentionedDiaries.map((d) => ({
-            ...d,
-            source: d.type || "thought",
-        }));
-
-        const allItems = [...bios, ...autos, ...manuals, ...mentions];
+        const allItems = [...bios, ...autos, ...manuals];
         const uniqueItems = [];
         const seenIds = new Set();
 
@@ -78,7 +76,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
         }
 
         return uniqueItems.sort((a, b) => new Date(b.date) - new Date(a.date));
-    }, [biography, autoLogs, manualNotes, mentionedDiaries]);
+    }, [biography, autoLogs, manualNotes]);
 
     // 跳转到新建小记
     const goToAddBio = useCallback(() => {

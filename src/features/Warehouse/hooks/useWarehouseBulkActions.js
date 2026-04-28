@@ -7,6 +7,7 @@ import {
   toggleItemsPin,
   WAREHOUSE_UNCATEGORIZED_ID,
 } from "@shared/database";
+import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";
 import { prompt } from "@shared/services/platformDialogs";
 
 export default function useWarehouseBulkActions({
@@ -75,6 +76,35 @@ export default function useWarehouseBulkActions({
     [homeData.getFlatItems, selectedIds],
   );
 
+  const currentLeafCategoryId = useMemo(() => {
+    const selectedCategory = homeData.selectedCategory;
+    if (!selectedCategory || selectedCategory.children?.length > 0) {
+      return null;
+    }
+    return String(selectedCategory.id);
+  }, [homeData.selectedCategory]);
+
+  const getItemCategoryId = useCallback(
+    (item) => item?.category_id || item?.categoryId || item?.parentCategoryId,
+    [],
+  );
+
+  const {
+    isMoveReady,
+    beginMoveMode,
+    setValidatedMoveTargetId,
+    getMovableSelectedIds,
+    resetMoveTarget,
+  } = useSelectionMoveTarget({
+    selectedIds,
+    selectedItems,
+    currentLeafId: currentLeafCategoryId,
+    isMoveMode,
+    moveTargetId: moveTargetCatId,
+    setMoveTargetId: setMoveTargetCatId,
+    getSourceId: getItemCategoryId,
+  });
+
   const allSelectedPinned = useMemo(
     () => selectedItems.length > 0 && selectedItems.every((item) => item.isPinned),
     [selectedItems],
@@ -84,8 +114,6 @@ export default function useWarehouseBulkActions({
     () => selectedItems.filter((item) => !item.isStack),
     [selectedItems],
   );
-
-  const isMoveReady = isMoveMode && !!moveTargetCatId;
 
   const handleTogglePinnedSelected = useCallback(async () => {
     if (selectedIds.length === 0 || isMoveMode) {
@@ -102,13 +130,19 @@ export default function useWarehouseBulkActions({
     }
 
     if (!isMoveMode) {
+      beginMoveMode();
       setIsMoveMode(true);
-      setMoveTargetCatId(null);
       return;
     }
 
     if (moveTargetCatId) {
-      for (const id of selectedIds) {
+      const { idsToMove } = getMovableSelectedIds();
+
+      if (idsToMove.length === 0) {
+        return;
+      }
+
+      for (const id of idsToMove) {
         await moveItem(
           id,
           moveTargetCatId === WAREHOUSE_UNCATEGORIZED_ID
@@ -118,13 +152,21 @@ export default function useWarehouseBulkActions({
       }
       setSelectedItemIds(new Set());
       setIsMoveMode(false);
-      setMoveTargetCatId(null);
+      resetMoveTarget();
       homeData.loadData();
       return;
     }
 
-    setIsMoveMode(false);
-  }, [homeData, isMoveMode, moveTargetCatId, selectedIds]);
+    return;
+  }, [
+    beginMoveMode,
+    getMovableSelectedIds,
+    homeData,
+    isMoveMode,
+    moveTargetCatId,
+    resetMoveTarget,
+    selectedIds,
+  ]);
 
   const handleCreateStackFromSelection = useCallback(() => {
     if (selectedIds.length < 2 || isMoveMode) {
@@ -208,7 +250,7 @@ export default function useWarehouseBulkActions({
     allSelectedPinned,
     nonStackSelectedItems,
     isMoveReady,
-    setMoveTargetCatId,
+    setMoveTargetCatId: setValidatedMoveTargetId,
     handleToggleEdit,
     handleCardLongPress,
     handleTogglePinnedSelected,

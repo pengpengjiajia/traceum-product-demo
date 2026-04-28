@@ -286,23 +286,25 @@
 - 编辑态只编辑结构：显示字段 label、删除按钮、添加数据项入口；禁止显示或填写具体值。
 - 非编辑态才显示 / 填写具体值（日期选择、价格输入、自定义文本输入）。
 - 模板切换发生在编辑态，所以模板只决定字段结构，不携带或展示实体数据内容。
-- 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`；否则模板只是临时套用，不算真正保存。
+- 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`，并立即保存当前实体的 `basic_properties`；否则模板只是临时套用，不算真正保存。
+- 非编辑态填写日期 / 价格 / 自定义文本值后，必须防抖自动保存当前实体；具体值只写入实体 `basic_properties.value`，禁止写回模板库。
 - 默认日期字段统一命名为 `开始日期`；历史字段名 `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `开始日期`。
 - `basicProperties` 的 setter 必须同步更新 `basicPropertiesRef.current`；退出编辑后保存读取 ref，禁止只靠 render 后的 `useEffect` 同步，否则刚输入完点勾会丢字段或值。
+- 自动保存必须具备并发保护：若保存进行中又发生新的输入或结构变更，必须排队进行下一次保存，禁止直接复用旧 `inFlightSave` 导致后一次更改丢失。
 
 | 元素 | 合同 |
 |------|------|
 | 容器 | row wrap，`justifyContent: space-between`, `alignItems: flex-start`, `paddingLeft: 8` |
-| 单项 | `width: "48%"`, `marginBottom: 18` |
-| 编辑态单项 | `height: 24`；字段项和“添加数据项”必须复用同一单元高度 |
-| 标签行 | 固定 `height: 24`, `marginBottom: 6`, row center |
+| 单项 | `width: "48%"`, 非编辑态固定 `height: 44`, `marginBottom: 10` |
+| 编辑态单项 | `height: 20`；字段项和“添加数据项”必须复用同一单元高度 |
+| 标签行 | 固定 `height: 20`, `marginBottom: 2`, row center |
 | 标签 | `FONT.caption / lineHeight 18 / #666`，编辑态点击可重命名 |
 | 删除标签按钮 | 编辑态显示 `InlineIconButton icon="close-circle"` |
-| 值行 | 固定 `height: 34`；日期 / 价格 / 自定义文本 / 历史数字必须共用同一值行高度，禁止各类型单独写高度 |
-| 日期值 | 有值 `20px / lineHeight 28`；无值 `FONT.body / lineHeight 24 / 400 / #8E8E93` |
-| 历史数字 / 价格 / 自定义文本值 | `20px / lineHeight 28 / #1C1C1E`, `padding: 0`, `includeFontPadding: false`, `textAlignVertical: center` |
+| 值行 | 固定 `height: 22`；日期 / 价格 / 自定义文本 / 历史数字必须共用同一 `valueRow`，禁止裸 `TextInput` 或各类型单独写高度 |
+| 日期值 | 有值必须对齐小记卡片标题：`13px / lineHeight 18 / 600 / #1C1C1E`；无值 `13px / lineHeight 18 / 500 / #8E8E93`；`includeFontPadding: false` |
+| 历史数字 / 价格 / 自定义文本值 | 必须对齐小记卡片标题：`13px / lineHeight 18 / 600 / #1C1C1E`, `padding: 0`, `includeFontPadding: false`, `textAlignVertical: center` |
 | 价格值 | 必须用单个 `TextInput` 渲染 `¥ 0.00` / `¥ value`；禁止拆成 `Text(¥)` + `TextInput`，否则基线会错位 |
-| 添加数据项 | 编辑态显示 `InlineCreateAction label="添加数据项"`；系统 ActionSheet 只显示纯文本选项，不拼 emoji 图标；必须包在同样 `width: "48%"` 的单元里，高度 `24`，左对齐当前列，颜色使用次文字灰，禁止蓝色 |
+| 添加数据项 | 编辑态显示 `InlineCreateAction label="添加数据项"`；系统 ActionSheet 只显示纯文本选项，不拼 emoji 图标；必须包在同样 `width: "48%"` 的单元里，高度 `20`，左对齐当前列，颜色使用次文字灰，禁止蓝色 |
 
 新增数据项合同：
 
@@ -331,22 +333,28 @@
 - 使用 `PILL.height`、`PILL.radius`、`PILL.textSize`、`getFlatPillChrome()`。
 - 选中态只允许普通 selected，不允许 spotlight 高光态。
 - `ScrollView` horizontal，`contentContainerStyle: { paddingHorizontal: 25, gap: 12, paddingVertical: 10 }`。
-- “新增模版”按钮高度等于 `PILL.height`，白底，虚线边框，`13/500/#8E8E93`。
-- 点击“新增模版”使用 `@shared/services/platformDialogs.prompt` 系统输入；禁止自造输入弹窗或复用底部 sheet。
+- 禁止渲染“模板 / 模版”说明文字；模板区只显示一行胶囊。
+- 胶囊顺序固定：`自定义`、系统/用户详情模板、`新增模板`。
+- “自定义”是默认模式，不是模板记录；实体落库时必须写为 `items.detail_template_id = NULL`，不得在 `detail_templates` 中创建“自定义”模板。
+- 右侧胶囊才是真实详情模板；选中态必须以 `detail_template_id` / template `id` 为准，禁止用模板名称或字段结构反推当前模板。
+- 点击“自定义”只解除模板绑定，不重置字段；字段删除必须由用户显式删除。
+- “新增模板”按钮高度等于 `PILL.height`，白底，虚线边框，`13/500/#8E8E93`。
+- 点击“新增模板”使用 `@shared/services/platformDialogs.prompt` 系统输入；禁止自造输入弹窗或复用底部 sheet。
 
 功能合同：
 
-- 点击当前激活模板 = 取消选中，回到“当前模板”。
-- 切换模板只替换结构：`basicProperties` 必须精确来自 `tpl.infoFields`，禁止额外注入 `价格` 或其它“核心字段”。
+- 点击当前激活模板为无操作，禁止因为二次点击误清空字段。
+- 切换模板只替换结构并立即保存实体：`basicProperties` 必须精确来自 `tpl.infoFields`，禁止额外注入 `价格` 或其它“核心字段”。
 - 同名字段已有值可以留在 state 中，但编辑态不得展示；退出编辑态后才显示/填写数据内容。
-- 取消选中模板时回到默认结构：仅 `开始日期(date)`，并保留已有同名值。
 - 模板自定义区块由 `tpl.customBlocks` 精确生成；仅同名已有内容可保留。
-- 新模板只保存当前 `basicProperties` 和 `customFields` 的结构（label/type/title/presetTags），禁止保存 value/content 作为模板数据。
-- 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板；值输入不写回模板。
+- 新模板只保存当前 `basicProperties` 和 `customFields` 的结构（label/type/title/presetTags），禁止保存 value/content 作为模板数据；模板创建成功后必须刷新模板列表并触发实体自动保存。
+- 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板并自动保存实体；值输入只自动保存实体，不写回模板。
 - 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
-- `activeTemplateName` / `detailTemplates` 必须有 ref 真相源；模板选择后立刻新增数据项时，结构写回必须读 ref，禁止读旧 render 闭包导致写回失效。
+- `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
+- 右上角勾保存、返回保存、模板切换自动保存都必须持久化 `detailTemplateId`；重新进入实体详情后必须按该 id 恢复模板选中态和对应数据项结构。
+- 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `开始日期`。
 - 新模板名称必须 `trim()`；空名称不可保存；重名必须提示并阻止保存。
-- 长按模板删除，删除后刷新模板列表；若删除当前模板则回到“当前模板”。
+- 长按模板删除，删除后刷新模板列表；数据库层必须同时清空所有实体上的 `detail_template_id` 绑定，当前页若选中该模板则回到“自定义”并自动保存解除绑定。
 - 水平滚动时必须用 `isScrollingRef` 防误触。
 
 ## 自定义区块
@@ -396,13 +404,14 @@
 
 1. `SectionHeaderRow title="实体小记"` + 右侧 `InlineIconButton add-circle-outline`。
 2. `HabitLogsSection`。
-3. `NotesList`。
-4. `被提及` 区块。
+3. `NotesList`：只显示本地临时 biography、`item_logs` 自动日志、`link_origin='manual'` 的手动小记。
+4. `被提及` 区块：只显示 `link_origin='mention'` 的 @ 提及反链。
 
 禁止：
 
 - 禁止把实体小记同步到想法首页。
 - 禁止把实体小记生成独立白板节点。
+- 禁止把 @ 提及反链塞进 `combinedNotes` / `NotesList`，否则同一想法会同时出现在“实体小记”和“被提及”。
 - 禁止无 backlink 时渲染空标题。
 
 ## 实体小记卡片
@@ -449,24 +458,22 @@
 
 ## 被提及区块
 
-`mentionedDiaries.filter(source_type === "thought")` 后渲染。
+`mentionedDiaries.filter(source_type === "thought")` 后渲染；若同一 thought 已经有 `link_origin='manual'`，它属于实体小记，必须从被提及结果中过滤掉。
 
 | 元素 | 合同 |
 |------|------|
 | 标题 | `SectionHeaderRow title="被提及"` |
-| 卡片背景 | `rgba(0,122,255,0.05)` |
-| 边界 | `rgba(0,122,255,0.15)` hairline |
-| 圆角 | `20` |
-| 图标 | `💭`, 15px |
-| 标题 | `13px #1C1C1E`, 1 行 |
-| 内容 | `13px #8E8E93`, lineHeight 18, 2 行 |
-| 来源 | `11px #8E8E93` |
+| 卡片视觉 | 必须与 `NotesList` 实体小记卡一致：白底、`#EEE` 轻边界、`borderRadius: 20`、`shadowOpacity: 0.05`、`shadowRadius: 2` |
+| 标题 | `13 / 18 / 600 / #1C1C1E`，1 行 |
+| 日期 | `HOME_TEXT.caption / #8E8E93 / tabular-nums` |
+| 内容 | `13 / 21 / 500 / READING.body.color`，最多 3 行 |
 
 功能合同：
 
 - 点击跳转 `BioDetail`，传 `readOnly: true`。
 - 显示内容时必须移除 `@xxx` 文本。
 - 数据仍在 `thoughts` 表，实体详情只读引用。
+- 禁止在被提及卡片引入蓝色背景、蓝色边框、蓝色箭头、额外 emoji 图标或“来自「想法」”来源行；它和实体小记卡只通过分区标题区分。
 
 ## 迭代链区
 
@@ -623,12 +630,14 @@ goToAddBio/goToEditBio ← 运行时增删小记：insertThought/updateThought/d
 | 本地 biography 临时项 | `user` |
 | item_logs 自动日志 | `auto` |
 | manual link 关联 thought | `thought` / `diary` |
-| mention backlink | `thought` / `diary` |
+| mention backlink | 不进入 `combinedNotes`，只进入“被提及” |
 
 规则：
 
 - 所有小记按 date 倒序。
 - 按 id 去重。
+- `combinedNotes` 只能合并本地 biography、autoLogs、`getItemManualNotes()`；禁止合并 `getBacklinks()` 的 mention 反链。
+- `getBacklinks(itemId, "item")` 只用于“被提及”；加载后必须排除同 id 的 manual 小记，保证两个区块互斥。
 - `goToAddBio` 中若 `newBioItem.id` 已存在，必须 update，不得再次 insert。
 - `onSave` 必须返回 thoughtId，保持 `useBioEditor.liveIdRef`。
 - 创建小记后必须 `createManualLink(thoughtId, "thought", item.id, "item")`。

@@ -11,16 +11,16 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { PILL, getFlatPillChrome } from "@shared/theme";
+import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const COLORS = {
   secondaryText: "#8E8E93",
 };
 
 const PILL_H = PILL.height;
-const CURRENT_TEMPLATE_NAME = "当前模板";
+const CUSTOM_MODE_PILL = { id: CUSTOM_DETAIL_MODE, name: "自定义" };
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
-const DEFAULT_INFO_FIELDS = [{ label: START_DATE_LABEL, type: "date" }];
 
 const genPropertyId = () =>
   "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
@@ -92,11 +92,8 @@ const buildBlocksFromTemplate = (blocks = [], dataByTitle) =>
       tags: dataByTitle[block.title]?.tags || [],
     }));
 
-const getFilledBlocks = (fields = [], dataByTitle) =>
-  fields.filter((field) => field.title && dataByTitle[field.title]);
-
 // 模板切换只允许普通 selected 态，不允许进入 spotlight 高光态
-const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
+const ModePill = ({ label, isActive, onPress, onLongPress }) => {
   const ac = useAdaptiveColors("warehouse");
   const isDark = ac.isDark;
   const chrome = getFlatPillChrome({
@@ -140,7 +137,7 @@ const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
               fontWeight: chrome.textWeight,
             }}
           >
-            {tpl.name}
+            {label}
           </Text>
         </View>
       </View>
@@ -150,8 +147,8 @@ const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
 
 /**
  * TemplateSwitcher
- * 详情模板选择器：横向滚动显示所有预设模板 + 「新增模板」按钮。
- * 切换模板时只替换结构：字段完全来自模板 infoFields / customBlocks，
+ * 详情模板选择器：横向滚动显示「自定义模式」+ 所有真实模板 + 「新增模板」按钮。
+ * 自定义不是模板；切换到右侧真实模板时才替换结构，字段完全来自模板 infoFields / customBlocks，
  * 当前实体已有的同名值只保存在状态里，编辑模式不展示具体数据内容。
  *
  * 视觉铁律：TemplateSwitcher 属于平面切换胶囊，不接入 BlurView / Inner Bevel；
@@ -162,8 +159,8 @@ const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
  */
 export default function TemplateSwitcher({
   detailTemplates,
-  activeTemplateName,
-  setActiveTemplateName,
+  activeTemplateId,
+  setActiveTemplateId,
   basicProperties,
   setBasicProperties,
   customFields,
@@ -176,6 +173,7 @@ export default function TemplateSwitcher({
   deleteDetailTemplate,
   insertFieldTemplate,
   getFieldTemplates,
+  onTemplateStructureChange,
 }) {
   // ── 滚动保护锁（防止滑动时触发 onPress）──────────────────────────────
   const isScrollingRef = useRef(false);
@@ -185,19 +183,15 @@ export default function TemplateSwitcher({
     // 如果正在滚动，忽略本次 press（手指还在屏幕上）
     if (isScrollingRef.current) return;
 
+    if (activeTemplateId === tpl.id) return;
+
     const currentPropValues = getPropertyValuesByLabel(basicProperties);
     const currentBlockData = getFilledBlockDataByTitle(customFields);
 
-    if (activeTemplateName === tpl.name) {
-      setActiveTemplateName(CURRENT_TEMPLATE_NAME);
-      setBasicProperties(buildPropertiesFromFields(DEFAULT_INFO_FIELDS, currentPropValues));
-      setCustomFields(getFilledBlocks(customFields, currentBlockData));
-      return;
-    }
-
-    setActiveTemplateName(tpl.name);
+    setActiveTemplateId(tpl.id);
     setBasicProperties(buildPropertiesFromFields(tpl.infoFields || [], currentPropValues));
     setCustomFields(buildBlocksFromTemplate(tpl.customBlocks || [], currentBlockData));
+    onTemplateStructureChange?.();
 
     (tpl.customBlocks || []).forEach((block) => {
       const existing = fieldTemplates.find((ft) => ft.title === block.title);
@@ -209,6 +203,13 @@ export default function TemplateSwitcher({
     });
   };
 
+  const handleSelectCustomTemplate = () => {
+    if (isScrollingRef.current) return;
+    if (activeTemplateId === CUSTOM_DETAIL_MODE) return;
+    setActiveTemplateId(CUSTOM_DETAIL_MODE);
+    onTemplateStructureChange?.();
+  };
+
   const handleDeleteTemplate = (tpl) => {
     Alert.alert("删除模板", `确定要删除"${tpl.name}"模板吗？`, [
       { text: "取消", style: "cancel" },
@@ -218,8 +219,9 @@ export default function TemplateSwitcher({
         onPress: () => {
           deleteDetailTemplate(tpl.id).then(() => {
             getDetailTemplates().then((tpls) => setDetailTemplates(tpls));
-            if (activeTemplateName === tpl.name) {
-              setActiveTemplateName(CURRENT_TEMPLATE_NAME);
+            if (activeTemplateId === tpl.id) {
+              setActiveTemplateId(CUSTOM_DETAIL_MODE);
+              onTemplateStructureChange?.();
             }
           });
         },
@@ -245,10 +247,15 @@ export default function TemplateSwitcher({
 
     try {
       isSavingTemplateRef.current = true;
-      await insertDetailTemplate(templateName, currentInfoFields, currentBlocks);
+      const createdTemplateId = await insertDetailTemplate(
+        templateName,
+        currentInfoFields,
+        currentBlocks,
+      );
       const templates = await getDetailTemplates();
       setDetailTemplates(templates);
-      setActiveTemplateName(templateName);
+      setActiveTemplateId(createdTemplateId);
+      onTemplateStructureChange?.();
     } catch (error) {
       console.error("Failed to save detail template", error);
       Alert.alert("保存失败", "模板保存失败，请重试。");
@@ -272,32 +279,12 @@ export default function TemplateSwitcher({
   };
 
   return (
-    <View style={{ marginBottom: 15, overflow: "visible" }}>
-      {/* 模版标识 */}
-      <View
-        style={{
-          paddingHorizontal: 20,
-          marginBottom: 4,
-          flexDirection: "row",
-          alignItems: "center",
-        }}
-      >
-        <Text
-          style={{
-            fontSize: 13,
-            color: "#8E8E93",
-            fontWeight: "600",
-            letterSpacing: 0.5,
-          }}
-        >
-          模版
-        </Text>
-      </View>
+    <View style={styles.templateSwitcher}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ marginHorizontal: -5, overflow: "visible" }}
-        contentContainerStyle={{ paddingHorizontal: 25, gap: 12, paddingVertical: 10 }}
+        style={styles.templateScroll}
+        contentContainerStyle={styles.templateRow}
         // ── 滚动保护锁 ──
         onScrollBeginDrag={() => {
           isScrollingRef.current = true;
@@ -312,12 +299,19 @@ export default function TemplateSwitcher({
           isScrollingRef.current = false;
         }}
       >
+        <ModePill
+          key={CUSTOM_MODE_PILL.id}
+          label={CUSTOM_MODE_PILL.name}
+          isActive={activeTemplateId === CUSTOM_DETAIL_MODE}
+          onPress={handleSelectCustomTemplate}
+        />
+
         {detailTemplates.map((tpl) => {
-          const isActive = activeTemplateName === tpl.name;
+          const isActive = activeTemplateId === tpl.id;
           return (
-            <TemplatePill
+            <ModePill
               key={tpl.id}
-              tpl={tpl}
+              label={tpl.name}
               isActive={isActive}
               onPress={() => handleSelectTemplate(tpl)}
               onLongPress={() => handleDeleteTemplate(tpl)}
@@ -327,36 +321,13 @@ export default function TemplateSwitcher({
 
         {/* 新增模板按钮 */}
         <Bounceable
-          style={{
-            height: PILL_H,
-            paddingHorizontal: 20,
-            borderRadius: PILL.radius,
-            backgroundColor: "#FFFFFF",
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: "#D1D1D6",
-            borderStyle: "dashed",
-            justifyContent: "center",
-            alignItems: "center",
-          }}
+          style={styles.addTemplateButton}
           onPress={handleAddTemplate}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
+          <View style={styles.addTemplateContent}>
             <Ionicons name="add" size={14} color={COLORS.secondaryText} />
-            <Text
-              style={{
-                fontSize: 13,
-                color: COLORS.secondaryText,
-                marginLeft: 4,
-                fontWeight: "500",
-              }}
-            >
-              新增模版
+            <Text style={styles.addTemplateText}>
+              新增模板
             </Text>
           </View>
         </Bounceable>
@@ -364,3 +335,41 @@ export default function TemplateSwitcher({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  templateSwitcher: {
+    marginBottom: 15,
+    overflow: "visible",
+  },
+  templateScroll: {
+    marginHorizontal: -5,
+    overflow: "visible",
+  },
+  templateRow: {
+    paddingHorizontal: 25,
+    gap: 12,
+    paddingVertical: 10,
+  },
+  addTemplateButton: {
+    height: PILL_H,
+    paddingHorizontal: 20,
+    borderRadius: PILL.radius,
+    backgroundColor: "#FFFFFF",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#D1D1D6",
+    borderStyle: "dashed",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  addTemplateContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addTemplateText: {
+    fontSize: 13,
+    color: COLORS.secondaryText,
+    marginLeft: 4,
+    fontWeight: "500",
+  },
+});

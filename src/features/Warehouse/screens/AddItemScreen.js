@@ -67,8 +67,8 @@ export default function AddItemScreen({ route, navigation }) {
     closeCropModal,
     detailTemplates,
     setDetailTemplates,
-    activeTemplateName,
-    setActiveTemplateName,
+    activeTemplateId,
+    setActiveTemplateId,
     customFields,
     setCustomFields,
     fieldTemplates,
@@ -83,6 +83,9 @@ export default function AddItemScreen({ route, navigation }) {
     deleteDetailTemplate,
     insertFieldTemplate,
     getFieldTemplates,
+    onTemplateStructureChange,
+    onPropertyStructureChange,
+    onPropertyValueChange,
     nameRef,
     subtitleInputRef,
     handleAddImage,
@@ -214,8 +217,8 @@ export default function AddItemScreen({ route, navigation }) {
                   isBasicInfoEditing={isBasicInfoEditing}
                   toggleBasicInfo={toggleBasicInfo}
                   detailTemplates={detailTemplates}
-                  activeTemplateName={activeTemplateName}
-                  setActiveTemplateName={setActiveTemplateName}
+                  activeTemplateId={activeTemplateId}
+                  setActiveTemplateId={setActiveTemplateId}
                   basicProperties={basicProperties}
                   setBasicProperties={setBasicProperties}
                   customFields={customFields}
@@ -228,6 +231,9 @@ export default function AddItemScreen({ route, navigation }) {
                   deleteDetailTemplate={deleteDetailTemplate}
                   insertFieldTemplate={insertFieldTemplate}
                   getFieldTemplates={getFieldTemplates}
+                  onTemplateStructureChange={onTemplateStructureChange}
+                  onPropertyStructureChange={onPropertyStructureChange}
+                  onPropertyValueChange={onPropertyValueChange}
                   openCalendar={openCalendar}
                   openPicker={openPicker}
                   handleUpdateField={handleUpdateField}

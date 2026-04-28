@@ -267,12 +267,11 @@ export default function HomeScreen({ navigation }) {
           <WarehouseSelectionEditBar
             isVisible={isEditing}
             canTogglePin={selectedIds.length > 0 && !isMoveMode}
-            canMove={selectedIds.length > 0}
+            canMove={selectedIds.length > 0 && (!isMoveMode || isMoveReady)}
             canCreateStack={nonStackSelectedItems.length >= 2 && !isMoveMode}
             canDelete={selectedIds.length > 0 && !isMoveMode}
             allPinned={allSelectedPinned}
             isMoveMode={isMoveMode}
-            isMoveReady={isMoveReady}
             onTogglePin={handleTogglePinnedSelected}
             onMove={handleMoveSelected}
             onCreateStack={handleCreateStackFromSelection}

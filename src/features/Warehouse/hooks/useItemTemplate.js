@@ -5,7 +5,7 @@
  *   - customFields（自定义区块列表）
  *   - fieldTemplates（区块标题模板库）
  *   - detailTemplates（整体详情模板库）
- *   - activeTemplateName（当前激活模板名）
+ *   - activeTemplateId（当前绑定模板 id；自定义模式不是模板）
  *
  * 同时负责「添加自定义区块」的系统选择器配置，
  * 所以需要接收 openPicker（来自 useItemModalPicker）以触发系统 ActionSheet / prompt。
@@ -21,8 +21,8 @@ import {
   updateDetailTemplate,
   deleteDetailTemplate,
 } from '@shared/database';
+import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
-const CURRENT_TEMPLATE_NAME = "当前模板";
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
 
@@ -45,17 +45,47 @@ const normalizeInfoFields = (properties = []) =>
     })
     .filter((property) => property.label);
 
-export function useItemTemplate({ item, openPicker }) {
-  // ── 状态 ──
-  const [customFields, setCustomFields] = useState(() => {
-    if (item?.customFields && item.customFields.length > 0) return item.customFields;
+const safeParseJsonArray = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
     return [];
+  }
+};
+
+const getInitialCustomFields = (item) => {
+  if (Array.isArray(item?.customFields) && item.customFields.length > 0) {
+    return item.customFields;
+  }
+  return safeParseJsonArray(item?.custom_fields);
+};
+
+const getInitialDetailTemplateId = (item) =>
+  item?.detailTemplateId || item?.detail_template_id || CUSTOM_DETAIL_MODE;
+
+export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
+  // ── 状态 ──
+  const [customFields, setCustomFieldsState] = useState(() => {
+    return getInitialCustomFields(item);
   });
   const [fieldTemplates, setFieldTemplates] = useState([]);
   const [detailTemplates, setDetailTemplatesState] = useState([]);
-  const [activeTemplateName, setActiveTemplateNameState] = useState(CURRENT_TEMPLATE_NAME);
+  const [activeTemplateId, setActiveTemplateIdState] = useState(
+    getInitialDetailTemplateId(item),
+  );
+  const customFieldsRef = useRef(customFields);
   const detailTemplatesRef = useRef(detailTemplates);
-  const activeTemplateNameRef = useRef(activeTemplateName);
+  const activeTemplateIdRef = useRef(activeTemplateId);
+
+  const setCustomFields = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(customFieldsRef.current) : nextValue;
+    customFieldsRef.current = resolvedValue;
+    setCustomFieldsState(resolvedValue);
+    onCustomFieldsChange?.(resolvedValue);
+  }, [onCustomFieldsChange]);
 
   const setDetailTemplates = useCallback((nextValue) => {
     const resolvedValue =
@@ -64,18 +94,27 @@ export function useItemTemplate({ item, openPicker }) {
     setDetailTemplatesState(resolvedValue);
   }, []);
 
-  const setActiveTemplateName = useCallback((nextValue) => {
+  const setActiveTemplateId = useCallback((nextValue) => {
     const resolvedValue =
-      typeof nextValue === "function" ? nextValue(activeTemplateNameRef.current) : nextValue;
-    activeTemplateNameRef.current = resolvedValue;
-    setActiveTemplateNameState(resolvedValue);
+      typeof nextValue === "function" ? nextValue(activeTemplateIdRef.current) : nextValue;
+    activeTemplateIdRef.current = resolvedValue || CUSTOM_DETAIL_MODE;
+    setActiveTemplateIdState(resolvedValue || CUSTOM_DETAIL_MODE);
   }, []);
 
   // ── 初始化：从 DB 加载模板库 ──
   useEffect(() => {
     getFieldTemplates().then(tpls => setFieldTemplates(tpls));
-    getDetailTemplates().then(tpls => setDetailTemplates(tpls));
-  }, [setDetailTemplates]);
+    getDetailTemplates().then((tpls) => {
+      setDetailTemplates(tpls);
+      const currentTemplateId = activeTemplateIdRef.current;
+      if (
+        currentTemplateId !== CUSTOM_DETAIL_MODE &&
+        !tpls.some((template) => template.id === currentTemplateId)
+      ) {
+        setActiveTemplateId(CUSTOM_DETAIL_MODE);
+      }
+    });
+  }, [setActiveTemplateId, setDetailTemplates]);
 
   // ── 更新单个区块 ──
   const handleUpdateField = useCallback((fieldIndex, updated) => {
@@ -153,11 +192,11 @@ export function useItemTemplate({ item, openPicker }) {
 
   const syncActiveTemplateInfoFields = useCallback(
     async (nextBasicProperties) => {
-      const currentTemplateName = activeTemplateNameRef.current;
-      if (currentTemplateName === CURRENT_TEMPLATE_NAME) return;
+      const currentTemplateId = activeTemplateIdRef.current;
+      if (currentTemplateId === CUSTOM_DETAIL_MODE) return;
 
       const activeTemplate = detailTemplatesRef.current.find(
-        (template) => template.name === currentTemplateName,
+        (template) => template.id === currentTemplateId,
       );
       if (!activeTemplate) return;
 
@@ -195,12 +234,14 @@ export function useItemTemplate({ item, openPicker }) {
     // 状态
     customFields,
     setCustomFields,
+    customFieldsRef,
     fieldTemplates,
     setFieldTemplates,
     detailTemplates,
     setDetailTemplates,
-    activeTemplateName,
-    setActiveTemplateName,
+    activeTemplateId,
+    setActiveTemplateId,
+    activeTemplateIdRef,
     // 操作
     handleUpdateField,
     handleDeleteField,

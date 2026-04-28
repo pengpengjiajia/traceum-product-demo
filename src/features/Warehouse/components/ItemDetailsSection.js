@@ -15,8 +15,8 @@ export default function ItemDetailsSection({
   isBasicInfoEditing,
   toggleBasicInfo,
   detailTemplates,
-  activeTemplateName,
-  setActiveTemplateName,
+  activeTemplateId,
+  setActiveTemplateId,
   basicProperties,
   setBasicProperties,
   customFields,
@@ -29,13 +29,15 @@ export default function ItemDetailsSection({
   deleteDetailTemplate,
   insertFieldTemplate,
   getFieldTemplates,
+  onTemplateStructureChange,
+  onPropertyStructureChange,
+  onPropertyValueChange,
   openCalendar,
   openPicker,
   handleUpdateField,
   handleDeleteField,
   handleDeleteTag,
   handleOpenAddBlock,
-  syncActiveTemplateInfoFields,
   isCoolingOffEnabled,
   setIsCoolingOffEnabled,
   coolingOffDate,
@@ -62,8 +64,8 @@ export default function ItemDetailsSection({
           {status !== "待购买" && isBasicInfoEditing && (
             <TemplateSwitcher
               detailTemplates={detailTemplates}
-              activeTemplateName={activeTemplateName}
-              setActiveTemplateName={setActiveTemplateName}
+              activeTemplateId={activeTemplateId}
+              setActiveTemplateId={setActiveTemplateId}
               basicProperties={basicProperties}
               setBasicProperties={setBasicProperties}
               customFields={customFields}
@@ -76,6 +78,7 @@ export default function ItemDetailsSection({
               deleteDetailTemplate={deleteDetailTemplate}
               insertFieldTemplate={insertFieldTemplate}
               getFieldTemplates={getFieldTemplates}
+              onTemplateStructureChange={onTemplateStructureChange}
             />
           )}
 
@@ -86,7 +89,8 @@ export default function ItemDetailsSection({
               isBasicInfoEditing={isBasicInfoEditing}
               onOpenCalendar={openCalendar}
               openPicker={openPicker}
-              onStructureChange={syncActiveTemplateInfoFields}
+              onStructureChange={onPropertyStructureChange}
+              onValueChange={onPropertyValueChange}
             />
           )}
 
