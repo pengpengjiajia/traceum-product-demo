@@ -90,11 +90,9 @@
 - `ThoughtPile`
 - `Whiteboard`
 - `DataCenter`
-- `TagWeights`
 - `SedimentedItems`
 - `RecycleBin`
 - `PlanPanorama`
-- `EnergyArcDetail`
 
 判定原则：
 
@@ -123,12 +121,10 @@
 
 ### 5.1 `booklet / 册`
 
-当前代码中与 `booklet` 相关的运行时代码，只剩两处：
+当前代码中与 `booklet` 相关的运行时代码，只剩一处：
 
 - `src/shared/database/migrations/runCoreMigrations.js`
   - `UPDATE thoughts SET type = 'pile' WHERE type = 'booklet'`
-- `src/shared/database/thoughts/thoughtStats.js`
-  - 统计时把 `booklet` 归一为 `pile`
 
 这说明：
 
@@ -220,10 +216,7 @@
 
 - `src/features/Schedule/hooks/useDaseinData.js`
   - `loadSelectedDiary()`：先读新日记 thought，找不到再 `getDiaries()`
-  - `loadLifeTexture()`：调用 `getLifeTextureDailyData` / `getLifeTextureDetailedData`
 - `src/shared/database/thoughts/thoughtDiary.js`
-  - `getLifeTextureDailyData()`：按日期同时统计 `diaries` + diary category thoughts
-  - `getLifeTextureDetailedData()`：把 `diaries` 与 `thoughts` 合并
   - `getThoughtsAndDiariesByDate()`：同一天返回 `thoughts + diaries`
 
 这意味着：
@@ -384,8 +377,8 @@
 证据：
 
 - `src/features/Warehouse/routes.js` 正式注册
-- `src/features/Profile/components/DataCenterTabSections.js` 可直接进入
-- `src/shared/database/items/itemQueries.js`、`itemStats.js` 正在为它提供数据
+- `src/features/Profile/screens/ProfileScreen.js` 仍保留旧物博物馆入口
+- `src/shared/database/items/itemQueries.js` 正在为它提供数据
 
 **判断：**
 

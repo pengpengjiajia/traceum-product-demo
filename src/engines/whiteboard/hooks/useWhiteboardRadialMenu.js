@@ -13,6 +13,7 @@ import { persistImageUri } from "@shared/utils/persistImageUris";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import {
+  createBoardGroup,
   insertThought,
   updateBoardPosition,
   createBoardNote,
@@ -24,9 +25,17 @@ const CLOSED_MENU = {
   y: 0,
   canvasX: 0,
   canvasY: 0,
+  activeKey: null,
 };
 
 const MENU_SAFE_RADIUS = 124;
+const RADIAL_RADIUS = 88;
+const RADIAL_ITEM_HIT_RADIUS = 42;
+const RADIAL_DIRECTION_MIN_RADIUS = 42;
+const RADIAL_DIRECTION_MAX_RADIUS = 136;
+const RADIAL_DIRECTION_HALF_ANGLE = 30;
+const DEFAULT_GROUP_WIDTH = 320;
+const DEFAULT_GROUP_HEIGHT = 220;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const THOUGHT_RADIAL_ITEMS = [
@@ -35,6 +44,7 @@ const THOUGHT_RADIAL_ITEMS = [
   { key: "photo", icon: "image-outline", label: "照片", angle: 120 },
   { key: "camera", icon: "camera-outline", label: "拍照", angle: 180 },
   { key: "import", icon: "search-outline", label: "导入", angle: 240 },
+  { key: "group", icon: "albums-outline", label: "分组", angle: 300 },
 ];
 
 const WAREHOUSE_RADIAL_ITEMS = [
@@ -57,6 +67,60 @@ const getRadialItems = (boardType) => {
   return THOUGHT_RADIAL_ITEMS;
 };
 
+const getRadialItemCenter = (menu, item) => {
+  const rad = (item.angle * Math.PI) / 180;
+  return {
+    x: menu.x + Math.cos(rad) * RADIAL_RADIUS,
+    y: menu.y + Math.sin(rad) * RADIAL_RADIUS,
+  };
+};
+
+const getGestureSelectedKey = (items, menu, pageX, pageY) => {
+  if (!menu.visible) {
+    return null;
+  }
+
+  const vectorX = pageX - menu.x;
+  const vectorY = pageY - menu.y;
+  const centerDistance = Math.hypot(vectorX, vectorY);
+  const gestureAngle = (Math.atan2(vectorY, vectorX) * 180 / Math.PI + 360) % 360;
+  let nearestKey = null;
+  let nearestDistance = Infinity;
+  let nearestAngleDistance = Infinity;
+  let nearestAngleKey = null;
+
+  items.forEach((item) => {
+    const center = getRadialItemCenter(menu, item);
+    const distance = Math.hypot(pageX - center.x, pageY - center.y);
+    const angleDistance = Math.min(
+      Math.abs(gestureAngle - item.angle),
+      360 - Math.abs(gestureAngle - item.angle),
+    );
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearestKey = item.key;
+    }
+    if (angleDistance < nearestAngleDistance) {
+      nearestAngleDistance = angleDistance;
+      nearestAngleKey = item.key;
+    }
+  });
+
+  if (nearestDistance <= RADIAL_ITEM_HIT_RADIUS) {
+    return nearestKey;
+  }
+
+  if (
+    centerDistance >= RADIAL_DIRECTION_MIN_RADIUS &&
+    centerDistance <= RADIAL_DIRECTION_MAX_RADIUS &&
+    nearestAngleDistance <= RADIAL_DIRECTION_HALF_ANGLE
+  ) {
+    return nearestAngleKey;
+  }
+
+  return null;
+};
+
 export default function useWhiteboardRadialMenu({
   boardId,
   boardType,
@@ -64,6 +128,7 @@ export default function useWhiteboardRadialMenu({
   editMode,
   loadCards,
   loadNotes,
+  loadGroups,
   setScrollEnabled,
   setImportVisible,
   setImportInitialTab,
@@ -72,11 +137,15 @@ export default function useWhiteboardRadialMenu({
   const notesCountRef = useRef(notesCount);
   const loadCardsRef = useRef(loadCards);
   const loadNotesRef = useRef(loadNotes);
+  const loadGroupsRef = useRef(loadGroups);
   const setScrollEnabledRef = useRef(setScrollEnabled);
   const setImportVisibleRef = useRef(setImportVisible);
   const setImportInitialTabRef = useRef(setImportInitialTab);
   const editModeRef = useRef(editMode);
   const radialMenuRef = useRef(CLOSED_MENU);
+  const radialItemsRef = useRef([]);
+  const activeKeyRef = useRef(null);
+  const radialAnimationTokenRef = useRef(0);
 
   const [radialMenu, setRadialMenu] = useState(CLOSED_MENU);
   const radialAnim = useRef(new Animated.Value(0)).current;
@@ -98,6 +167,10 @@ export default function useWhiteboardRadialMenu({
   }, [loadNotes]);
 
   useEffect(() => {
+    loadGroupsRef.current = loadGroups;
+  }, [loadGroups]);
+
+  useEffect(() => {
     setScrollEnabledRef.current = setScrollEnabled;
   }, [setScrollEnabled]);
 
@@ -114,6 +187,10 @@ export default function useWhiteboardRadialMenu({
   }, [editMode]);
 
   const radialItems = useMemo(() => getRadialItems(boardType), [boardType]);
+
+  useEffect(() => {
+    radialItemsRef.current = radialItems;
+  }, [radialItems]);
 
   const insertImageCard = useCallback(async (imageUri, x, y) => {
     const now = getTodayDate();
@@ -132,11 +209,18 @@ export default function useWhiteboardRadialMenu({
 
   const closeRadialMenu = useCallback(() => {
     setScrollEnabledRef.current?.(true);
+    activeKeyRef.current = null;
+    const animationToken = radialAnimationTokenRef.current + 1;
+    radialAnimationTokenRef.current = animationToken;
+    radialAnim.stopAnimation();
     Animated.timing(radialAnim, {
       toValue: 0,
-      duration: 140,
+      duration: 110,
       useNativeDriver: true,
     }).start(() => {
+      if (radialAnimationTokenRef.current !== animationToken) {
+        return;
+      }
       radialMenuRef.current = CLOSED_MENU;
       setRadialMenu(CLOSED_MENU);
     });
@@ -216,6 +300,20 @@ export default function useWhiteboardRadialMenu({
           setImportInitialTabRef.current?.("project");
           setImportVisibleRef.current?.(true);
         },
+        group: async () => {
+          if (!boardIdValue) {
+            return;
+          }
+          await createBoardGroup(
+            boardIdValue,
+            "分组",
+            x - DEFAULT_GROUP_WIDTH / 2,
+            y - DEFAULT_GROUP_HEIGHT / 2,
+            DEFAULT_GROUP_WIDTH,
+            DEFAULT_GROUP_HEIGHT,
+          );
+          loadGroupsRef.current?.();
+        },
         photo: async () => {
           try {
             const result = await ImagePicker.launchImageLibraryAsync({
@@ -276,8 +374,12 @@ export default function useWhiteboardRadialMenu({
         y: clampedY,
         canvasX,
         canvasY,
+        activeKey: null,
       };
 
+      radialAnimationTokenRef.current += 1;
+      radialAnim.stopAnimation();
+      activeKeyRef.current = null;
       radialMenuRef.current = nextMenu;
       setRadialMenu(nextMenu);
       setScrollEnabledRef.current?.(false);
@@ -285,13 +387,36 @@ export default function useWhiteboardRadialMenu({
       Animated.spring(radialAnim, {
         toValue: 1,
         useNativeDriver: true,
-        damping: 15,
-        stiffness: 180,
-        mass: 0.72,
+        damping: 22,
+        stiffness: 320,
+        mass: 0.55,
       }).start();
     },
     [radialAnim],
   );
+
+  const updateRadialGestureSelection = useCallback((pageX, pageY) => {
+    const menu = radialMenuRef.current;
+    const nextKey = getGestureSelectedKey(
+      radialItemsRef.current,
+      menu,
+      pageX,
+      pageY,
+    );
+
+    if (nextKey !== activeKeyRef.current) {
+      activeKeyRef.current = nextKey;
+      radialMenuRef.current = {
+        ...menu,
+        activeKey: nextKey,
+      };
+      setRadialMenu((current) =>
+        current.visible ? { ...current, activeKey: nextKey } : current,
+      );
+    }
+
+    return nextKey;
+  }, []);
 
   const handleRadialSelect = useCallback(
     (key) => {
@@ -304,6 +429,30 @@ export default function useWhiteboardRadialMenu({
     [closeRadialMenu, runAction],
   );
 
+  const handleRadialGestureMove = useCallback(
+    ({ pageX, pageY }) => {
+      updateRadialGestureSelection(pageX, pageY);
+    },
+    [updateRadialGestureSelection],
+  );
+
+  const handleRadialGestureEnd = useCallback(
+    ({ pageX, pageY }) => {
+      const selectedKey = updateRadialGestureSelection(pageX, pageY);
+      const { canvasX, canvasY } = radialMenuRef.current;
+      closeRadialMenu();
+
+      if (!selectedKey) {
+        return;
+      }
+
+      requestAnimationFrame(() => {
+        runAction(selectedKey, canvasX, canvasY);
+      });
+    },
+    [closeRadialMenu, runAction, updateRadialGestureSelection],
+  );
+
   return {
     radialItems,
     radialMenu,
@@ -311,6 +460,8 @@ export default function useWhiteboardRadialMenu({
     openRadialMenuAt,
     closeRadialMenu,
     handleRadialSelect,
+    handleRadialGestureMove,
+    handleRadialGestureEnd,
     runAction,
   };
 }

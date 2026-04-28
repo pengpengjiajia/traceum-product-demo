@@ -247,12 +247,16 @@ const DraggablePillRow = React.memo(function DraggablePillRow({
 
   const handleDelete = useCallback(
     (pill) => {
-      Alert.alert("确认删除", `删除「${pill.label}」将清空其中所有内容，且不可恢复。`, [
+      const message =
+        page === "warehouse"
+          ? `删除「${pill.label}」会删除该标题及子标题，下面的实体会进入回收站。`
+          : `删除「${pill.label}」会删除该标题及子标题，下面的内容会按当前页面规则处理。`;
+      Alert.alert("确认删除", message, [
         { text: "取消", style: "cancel" },
         { text: "删除", style: "destructive", onPress: () => onDelete?.(pill.id) },
       ]);
     },
-    [onDelete],
+    [onDelete, page],
   );
 
   // ─── LayoutAnimation 过渡（位置平移，非翻转/淡入淡出） ───
@@ -311,65 +315,74 @@ const DraggablePillRow = React.memo(function DraggablePillRow({
       );
     });
 
+  const pillChildren = (
+    <>
+      {renderPills()}
+      {isEditing && onAdd && (
+        <Bounceable
+          onPress={onAdd}
+          style={[
+            styles.pill,
+            {
+              paddingHorizontal: 16,
+              borderStyle: "dashed",
+              borderColor: isDark ? "rgba(255,255,255,0.3)" : "rgba(150,150,150,0.3)",
+              backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.02)",
+            },
+          ]}
+        >
+          <Ionicons name="add" size={18} color={isDark ? "#AAAAAA" : "#666666"} />
+        </Bounceable>
+      )}
+      {/* 悬浮替身 (Overlay Pattern) */}
+      {isEditing && draggingId && orderedPills.find((p) => p.id === draggingId) && (
+        <DraggablePill
+          key={`overlay-${draggingId}`}
+          pill={orderedPills.find((p) => p.id === draggingId)}
+          isActive={false}
+          isSpotlight={false}
+          isDragging={true}
+          canEdit={false}
+          canDelete={false}
+          isDisabled={false}
+          isDark={isDark}
+          dragPan={dragPan}
+          dragScale={dragScale}
+          isOverlay={true}
+          dragStartLayoutRef={dragStartLayoutRef}
+          getPressScale={getPressScale}
+          handlePillLayout={handlePillLayout}
+          handlePillPress={() => {}}
+          handleLongPress={() => {}}
+          handlePressIn={() => {}}
+          handlePressOut={() => {}}
+          handleDelete={() => {}}
+        />
+      )}
+    </>
+  );
+
   // ─── Render ───
-  // 统一用 ScrollView，切换 horizontal/scrollEnabled + contentContainerStyle
-  // 这样 pill 组件不会被卸载重建，LayoutAnimation 可以正确做位置平移动画
+  // 普通模式保留横向 ScrollView；编辑模式改用普通 View 换行，避免复用横向滚动偏移。
   return (
     <View
       style={[styles.container, style, { overflow: "visible" }]}
       {...(isEditing && !moveMode ? panResponder.panHandlers : {})}
     >
-      <ScrollView
-        ref={scrollRef}
-        horizontal={!isEditing}
-        scrollEnabled={!isEditing}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={isEditing ? styles.rowWrap : styles.row}
-        style={{ overflow: "visible" }}
-      >
-        {renderPills()}
-        {isEditing && onAdd && (
-          <Bounceable
-            onPress={onAdd}
-            style={[
-              styles.pill,
-              {
-                paddingHorizontal: 16,
-                borderStyle: "dashed",
-                borderColor: isDark ? "rgba(255,255,255,0.3)" : "rgba(150,150,150,0.3)",
-                backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.02)",
-              },
-            ]}
-          >
-            <Ionicons name="add" size={18} color={isDark ? "#AAAAAA" : "#666666"} />
-          </Bounceable>
-        )}
-        {/* 悬浮替身 (Overlay Pattern) */}
-        {isEditing && draggingId && orderedPills.find((p) => p.id === draggingId) && (
-          <DraggablePill
-            key={`overlay-${draggingId}`}
-            pill={orderedPills.find((p) => p.id === draggingId)}
-            isActive={false}
-            isSpotlight={false}
-            isDragging={true}
-            canEdit={false}
-            canDelete={false}
-            isDisabled={false}
-            isDark={isDark}
-            dragPan={dragPan}
-            dragScale={dragScale}
-            isOverlay={true}
-            dragStartLayoutRef={dragStartLayoutRef}
-            getPressScale={getPressScale}
-            handlePillLayout={handlePillLayout}
-            handlePillPress={() => {}}
-            handleLongPress={() => {}}
-            handlePressIn={() => {}}
-            handlePressOut={() => {}}
-            handleDelete={() => {}}
-          />
-        )}
-      </ScrollView>
+      {isEditing ? (
+        <View style={styles.rowWrap}>{pillChildren}</View>
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          scrollEnabled
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.row}
+          style={{ overflow: "visible" }}
+        >
+          {pillChildren}
+        </ScrollView>
+      )}
     </View>
   );
 });

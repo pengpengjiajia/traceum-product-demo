@@ -16,17 +16,71 @@ const autocompleteInputSource = readSource(
 const markdownToolbarSource = readSource(
   "src/engines/thought-template/MarkdownToolbar.js",
 );
+const toolbarConfigSource = readSource(
+  "src/engines/thought-template/toolbarConfig.js",
+);
+const useSpeechToTextSource = readSource(
+  "src/engines/thought-template/useSpeechToText.js",
+);
+const thoughtDocumentEditorSource = readSource(
+  "src/engines/thought-template/ThoughtDocumentEditor.js",
+);
+const useMentionBridgeSource = readSource(
+  "src/engines/thought-template/useMentionBridge.js",
+);
+const thoughtDocumentEditorHtmlSource = readSource(
+  "src/engines/thought-template/thoughtDocumentEditorHtml.js",
+);
+const documentEditorStylesSource = readSource(
+  "src/engines/thought-template/documentEditorStyles.js",
+);
 const bioDetailBlockEditorSource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailBlockEditor.js",
 );
 const bioDetailBodySource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailBody.js",
 );
+const mentionAssistPanelSource = readSource(
+  "src/features/Thought/components/bio-detail/MentionAssistPanel.js",
+);
+const editorAccessoryStackSource = readSource(
+  "src/features/Thought/components/bio-detail/useEditorAccessoryStack.js",
+);
+const bioDetailScreenSource = readSource(
+  "src/features/Thought/screens/BioDetailScreen.js",
+);
+const bioDetailStylesSource = readSource(
+  "src/features/Thought/screens/BioDetailScreen.styles.js",
+);
+const dayRecordCardSource = readSource(
+  "src/features/Schedule/components/DayRecordCard.js",
+);
+const keyboardAccessorySource = readSource(
+  "src/shared/components/ui/KeyboardMarkdownAccessory.shared.js",
+);
 const newlineContinuationSource = readSource(
   "src/engines/thought-template/newlineContinuation.js",
 );
 const useBioEditorSource = readSource(
   "src/engines/thought-template/useBioEditor.js",
+);
+const graphMentionsSource = readSource("src/shared/database/graphMentions.js");
+const mentionParserSource = readSource("src/shared/database/mentionParser.js");
+const designTokensSource = readSource("src/shared/theme/designTokens.js");
+
+[
+  `body: {
+    // 长文阅读正文不是普通 UI body；想法详情/模板正文必须保持阅读级尺寸。
+    fontSize: FONT.h3,
+    lineHeight: 28,
+    fontWeight: FONT.regular,`,
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    designTokensSource,
+    snippet,
+    "READING.body must stay regular weight for long-form reading.",
+  ),
 );
 
 [
@@ -42,12 +96,16 @@ const useBioEditorSource = readSource(
   "fontSize: READING.lead.fontSize",
   "fontSize: READING.signature.fontSize",
   "resolveLiveMarkdownEditorStyle",
-  "buildEditorBlocks",
-  "splitTextSegmentIntoLineBlocks",
-  "findTextBlockIndexForSelection",
-  "const [activeBlockIdx, setActiveBlockIdx] = useState(null)",
-  "activeBlockIdx === idx ? syntaxVisibility : \"hidden\"",
-  "setActiveBlockIdx(idx)",
+  "const hasInlineImages = useMemo(",
+  "const shouldSplitInlineImages = hasInlineImages && withinStyledPreviewBudget",
+  "const segments = useMemo(",
+  "const styledContent = useMemo(",
+  "const handleSegmentChange = useCallback(",
+  "segMethodsRefs",
+  "if (!shouldSplitInlineImages)",
+  "paddingVertical: 0",
+  "paddingHorizontal: 0",
+  "includeFontPadding: false",
   "const syntaxStyle =",
   'syntaxVisibility === "muted" ? md.syntaxMuted : md.syntaxHidden',
   "markdownToStyledChildren(",
@@ -58,7 +116,26 @@ const useBioEditorSource = readSource(
     failures,
     liveMarkdownSource,
     snippet,
-    `Live preview contract missing snippet: ${snippet}`,
+    `Markdown editor contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "buildEditorBlocks",
+  "splitTextSegmentIntoLineBlocks",
+  "findTextBlockIndexForSelection",
+  "sourceCopyMode",
+  "enterSourceCopyMode",
+  "exitSourceCopyMode",
+  "activeBlockIdx",
+  "Keyboard.dismiss()",
+  "<Text selectable",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    liveMarkdownSource,
+    snippet,
+    `Live preview editor must not reintroduce per-line/source-copy complexity: ${snippet}`,
   ),
 );
 
@@ -76,7 +153,7 @@ const useBioEditorSource = readSource(
   'returnKeyType: "default"',
   'submitBehavior: "newline"',
   "inputRef.current?.setNativeProps?.({ selection: sel });",
-  "selection,",
+  "selectionRef.current = newSel",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -87,13 +164,42 @@ const useBioEditorSource = readSource(
 );
 
 [
+  "setSelection(sel);",
+  "setSelection(newSel);",
+  "selection,\n    ...inputProps",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    autocompleteInputSource,
+    snippet,
+    `Autocomplete input must not keep TextInput selection permanently controlled: ${snippet}`,
+  ),
+);
+
+[
   "memo } from \"react\"",
   "const ToolbarButton = memo(function ToolbarButton",
   "const valueRef = useRef(value)",
   "const selectionRef = useRef(selection)",
   "valueRef.current = value",
   "selectionRef.current = selection",
+  "toolbarScrollRef",
+  "resetSignal = 0",
+  "onDismissKeyboard = null",
+  "scrollTo?.({ x: 0, y: 0, animated: false })",
+  "style={s.scroll}",
+  'name="chevron-down"',
+  "dismissGroup",
+  'import { GROUPS, HEADING_LEVELS } from "./toolbarConfig";',
+  'import useSpeechToText from "./useSpeechToText";',
+  "} = useSpeechToText({",
   "const handlePickImage = useCallback(",
+  "commandTargetRef = null",
+  "const runEditorCommand = useCallback(",
+  "const runFormatCommand = useCallback(",
+  'return runEditorCommand("toggleHeading", { level: 2 })',
+  'return runEditorCommand("toggleList", { kind: "bullet" })',
+  'return runEditorCommand("insertDivider")',
   "export default memo(MarkdownToolbar)",
 ].forEach((snippet) =>
   requireInSource(
@@ -105,10 +211,311 @@ const useBioEditorSource = readSource(
 );
 
 [
+  'import { Keyboard } from "react-native";',
+  "resetSignal={keyboardVisible ? 1 : 0}",
+  "commandTargetRef?.current?.blur?.();",
+  "Keyboard.dismiss();",
+  "onDismissKeyboard={handleDismissKeyboard}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    keyboardAccessorySource,
+    snippet,
+    `Keyboard accessory must own markdown toolbar keyboard chrome behavior: ${snippet}`,
+  ),
+);
+
+[
+  "onRequestSourceCopyMode",
+  "copy-outline",
+  "checkbox-outline",
+  "grid-outline",
+  "TABLE_MARKDOWN_TEMPLATE",
+  'syntax: "- [ ] "',
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    markdownToolbarSource,
+    snippet,
+    `Markdown toolbar must not reintroduce removed shortcut or source-copy mode: ${snippet}`,
+  ),
+);
+
+[
+  "checkbox-outline",
+  "grid-outline",
+  "TABLE_MARKDOWN_TEMPLATE",
+  'syntax: "- [ ] "',
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    toolbarConfigSource,
+    snippet,
+    `Markdown toolbar config must not reintroduce removed task/table shortcuts: ${snippet}`,
+  ),
+);
+
+[
+  "export const HEADING_LEVELS = [",
+  "export const GROUPS = [",
+  'syntax: "## "',
+  'syntax: "\\n---\\n"',
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    toolbarConfigSource,
+    snippet,
+    `Markdown toolbar config missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  'require("expo-speech-recognition")',
+  "ExpoSpeechRecognitionModule = mod.ExpoSpeechRecognitionModule",
+  "useSpeechRecognitionEvent = mod.useSpeechRecognitionEvent",
+  "export default function useSpeechToText",
+  'runEditorCommand("insertText", { text: finalText })',
+  "onSelectionUpdate({ start: newCursorPos, end: newCursorPos })",
+  "Animated.loop(",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    useSpeechToTextSource,
+    snippet,
+    `Speech-to-text toolbar hook missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  'import { WebView } from "react-native-webview";',
+  'import * as ImageManipulator from "expo-image-manipulator";',
+  'import useMentionBridge from "./useMentionBridge";',
+  "const INLINE_IMAGE_REGEX =",
+  "const extractInlineImageUris =",
+  "const resolveImageDisplaySource = useCallback(",
+  "const readyMarkdown = payload.markdown ?? \"\";",
+  "const currentMarkdown = value ?? \"\";",
+  "sendCommand(\"setContent\", { markdown: currentMarkdown });",
+  "syncInlineImageSources(nextMarkdown, true)",
+  'sendCommand("setImageSourceMap"',
+  "ImageManipulator.SaveFormat.JPEG",
+  "data:${mime};base64,${base64}",
+  "buildThoughtDocumentEditorHtml({",
+  "handleMentionQuery,",
+  "handleActiveLink,",
+  "handleMentionCleared,",
+  'type === "contentChanged"',
+  '{ source: "thought-document-editor" }',
+  'type === "mentionCleared"',
+  "handleMentionCleared(payload);",
+  "applyMarkdownCommand: (command, payload) => sendCommand(command, payload)",
+  'sendCommand("insertImage", { uri, displayUri })',
+  "selectNode: (node) =>",
+  "allowingReadAccessToURL",
+  "hideKeyboardAccessoryView={true}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtDocumentEditorSource,
+    snippet,
+    `Thought document editor bridge missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  'import { searchNodes } from "@shared/database";',
+  "export const EMPTY_MENTION_STATE =",
+  "const MENTION_SEARCH_DEBOUNCE_MS = 120",
+  "const mentionSeqRef = useRef(0)",
+  "const mentionTimerRef = useRef(null)",
+  "clearTimeout(mentionTimerRef.current)",
+  "reason === \"selection-unavailable\" || reason === \"layout-jitter\"",
+  "activeLinkNode: null",
+  "export function rankMentionSuggestions(results, query)",
+  "export function findExactMentionMatch(results, query)",
+  "export function buildMentionState({",
+  "searchNodes(searchText)",
+  "const rankedResults = rankMentionSuggestions(results, searchText)",
+  "const exactQueryMatch = findExactMentionMatch(rankedResults, searchText)",
+  "showSuggestions: true",
+  "query: searchText",
+  "results: rankedResults",
+  "activeLinkNode: exactQueryMatch || null",
+  "searchNodes(title)",
+  "const exactMatch = findExactMentionMatch(rankedResults, title)",
+  "groupedSuggestions: groupMentionSuggestions(rankedSuggestions)",
+  "export function getMentionToolbarContent(mentionState)",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    useMentionBridgeSource,
+    snippet,
+    `Mention bridge state machine missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "activeLink: activeLink || null",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    thoughtDocumentEditorSource,
+    `Thought document editor must validate active @links against the database before showing jump UI: ${snippet}`,
+  ),
+);
+
+[
+  'contenteditable="true"',
+  "function markdownToHtml(markdown)",
+  "function serializeMarkdown()",
+  "function normalizeMarkdownShortcut()",
+  "function isMentionBoundaryChar(char)",
+  "function linkifyMentions(html)",
+  'source.slice(index, index + 3) === "@[["',
+  'source.slice(index, index + 2) === "@["',
+  "function mentionTokenAroundOffset(offset)",
+  "function bracketMentionAroundOffset(text, cursor)",
+  "function closestMentionNode(node)",
+  "function hasEditorSelection()",
+  "if (!hasEditorSelection()) return;",
+  'post("mentionCleared", { reason: "cursor-outside-token" });',
+  "var imageSourceMap = config.imageSourceMap || {};",
+  "function imageDisplaySrc(src)",
+  "function updateImageSources()",
+  "editorBodyLineHeight:",
+  "buildDocumentEditorStyles(config)",
+  'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
+  'post("mentionQueryChanged"',
+  'post("activeLinkChanged"',
+  'post("activeLinkChanged", { activeLink: title });',
+  'post("imagePressed"',
+  "function getMarkdownRangeForBlock(targetBlock)",
+  "var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(\".image-block\"));",
+  "imageIndex: imageIndex >= 0 ? imageIndex : null",
+  'command === "toggleHeading"',
+  'command === "insertImage"',
+  "imageFigureHtml(src, displaySrc)",
+  "payload.displayUri",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtDocumentEditorHtmlSource,
+    snippet,
+    `Thought document editor HTML missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "function markdownSnippetHtml(markdown)",
+  "function splitTableRow(line)",
+  "function collectTable(lines, start)",
+  'command === "insertMarkdownSnippet"',
+  "insertMarkdownSnippet(payload.text)",
+  'command === "toggleTaskList"',
+  "function toggleTaskAtClick(event)",
+  "data-task",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    thoughtDocumentEditorHtmlSource,
+    snippet,
+    `Thought document editor HTML must not reintroduce removed task/table shortcuts: ${snippet}`,
+  ),
+);
+
+[
+  'ul > li[data-task="checked"]::before',
+  "table {",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    documentEditorStylesSource,
+    snippet,
+    `Thought document editor styles must not reintroduce removed task/table shortcuts: ${snippet}`,
+  ),
+);
+
+[
+  "--edit-body-line:",
+  "line-height: var(--edit-body-line)",
+  "margin: 0 0 14px",
+  "h2.active-block::before { content: \"## \"; }",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    documentEditorStylesSource,
+    snippet,
+    `Thought document editor styles missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "from \"react-native-markdown-display\"",
+  "from \"@engines/thought-template/LiveMarkdownEditor\"",
+  "if (!isEditMode",
+  "<Markdown",
+  "showStyledPreview={false}",
+  "semanticHeadingScale={false}",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    bioDetailBlockEditorSource,
+    snippet,
+    `BioDetail must not keep the old renderer/TextInput dual editor: ${snippet}`,
+  ),
+);
+
+[
+  "import ThoughtDocumentEditor",
+  "<ThoughtDocumentEditor",
+  "onChangeText={handleChangeText}",
+  "onMentionStateChange={onMentionStateChange}",
+  "methodsRef={methodsRef}",
+  "onPreviewImage={onPreviewImage}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailBlockEditorSource,
+    snippet,
+    `BioDetail document editor contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "<LiveMarkdownEditor",
+  "showStyledPreview={false}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    dayRecordCardSource,
+    snippet,
+    `DayRecord must keep the diary editor on one native input surface: ${snippet}`,
+  ),
+);
+
+[
   "memo, useCallback, useMemo",
+  'import MentionAssistPanel from "./MentionAssistPanel";',
+  'import useEditorAccessoryStack from "./useEditorAccessoryStack";',
   "const tagAttribute = useMemo(",
   "const handleSelectionUpdate = useCallback(",
   "onSelectionUpdate={handleSelectionUpdate}",
+  "showMentionAssistPanel,",
+  "handleMentionPanelLayout,",
+  "handleMarkdownToolbarLayout,",
+  "useEditorAccessoryStack({",
+  "onScroll={handleDocumentScroll}",
+  'contentInsetAdjustmentBehavior="never"',
+  "automaticallyAdjustContentInsets={false}",
+  'keyboardDismissMode="none"',
+  "{showMentionAssistPanel && (",
+  "styles.mentionAssistHost",
+  "onLayout={handleMentionPanelLayout}",
+  "<MentionAssistPanel",
+  "styles.mentionAccessoryGap",
+  "styles.markdownAccessoryHost",
+  "onLayout={handleMarkdownToolbarLayout}",
+  "commandTargetRef={methodsRef}",
   "export default memo(BioDetailBody)",
 ].forEach((snippet) =>
   requireInSource(
@@ -120,35 +527,146 @@ const useBioEditorSource = readSource(
 );
 
 [
-  "showStyledPreview={true}",
-  'syntaxVisibility="muted"',
-  "semanticHeadingScale={true}",
-  "onChangeText={handleChangeText}",
-  "onSelectionStateChange={handleSelectionStateChange}",
-  "methodsRef={methodsRef}",
-  "onFocus={handleFocus}",
+  "DETAIL_MENTION_ACTION_CLEARANCE = 76",
+  "DETAIL_MENTION_PANEL_GAP = 12",
+  "mentionAssistHost: {",
+  "mentionAccessoryGap: {",
+  "markdownAccessoryHost: {",
+  "overflow: \"hidden\"",
+  "mentionActionBar: {",
+  "minHeight: 52",
+  "borderBottomWidth: StyleSheet.hairlineWidth",
 ].forEach((snippet) =>
   requireInSource(
     failures,
-    bioDetailBlockEditorSource,
+    bioDetailStylesSource,
     snippet,
-    `BioDetail continuous live-preview contract missing snippet: ${snippet}`,
+    `BioDetail mention accessory separation contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const showMentionSuggestions = Boolean(mentionState?.showSuggestions);",
+  "const showMentionAssistPanel = showMentionSuggestions || Boolean(toolbarContent);",
+  "const [mentionPanelHeight, setMentionPanelHeight] = useState(0);",
+  "const [markdownToolbarHeight, setMarkdownToolbarHeight] = useState(0);",
+  "const hasSuggestionRows =",
+  "keyboardAccessoryClearance",
+  "mentionFallbackClearance",
+  "mentionPanelClearance",
+  "BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE +",
+  "BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE",
+  "BIO_DETAIL_MENTION_ACTION_CLEARANCE",
+  "BIO_DETAIL_MENTION_PANEL_GAP",
+  "BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE",
+  "const bottomAccessoryClearance =",
+  "previousBottomAccessoryClearanceRef",
+  "scrollRef.current?.scrollTo?.",
+  "setTimeout(scrollAboveAccessoryStack, 80)",
+  "const handleDocumentScroll = useCallback(",
+  "const handleMentionPanelLayout = useCallback(",
+  "const handleMarkdownToolbarLayout = useCallback(",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    editorAccessoryStackSource,
+    snippet,
+    `BioDetail accessory stack contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "styles.suggestionsContainer",
+  "styles.suggestionsScroll",
+  "TYPE_CONFIG[type]",
+  "styles.mentionActionBar",
+  "styles.mentionActionBtn",
+  "新建想法:",
+  "新建实体:",
+  "跳转到:",
+  "numberOfLines={1}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    mentionAssistPanelSource,
+    snippet,
+    `Mention assist panel contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "styles.keyboardToolbar",
+  "styles.keyboardToolbarBtn",
+  "BIO_DETAIL_DOCUMENT_BOTTOM_MIN_PADDING",
+  "safeBottom + BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    bioDetailBodySource,
+    snippet,
+    `BioDetail body must keep top safe-boundary and bottom open-boundary contract: ${snippet}`,
+  ),
+);
+
+[
+  "const { raw, globalStart, globalEnd, uri, imageIndex } = previewImage;",
+  "currentImageIndex === imageIndex",
+  "regex.lastIndex = 0",
+  'edges={["left", "right"]}',
+  "style={[styles.flex1, { paddingTop: insets.top }]}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailScreenSource,
+    snippet,
+    `BioDetail inline image removal must handle duplicate image URIs: ${snippet}`,
+  ),
+);
+
+[
+  "editorInput: {",
+  "editorDocument: {",
+  "paddingVertical: 0",
+  "paddingHorizontal: 0",
+  "paddingTop: 0",
+  "paddingBottom: 0",
+  "paddingLeft: 0",
+  "paddingRight: 0",
+  "includeFontPadding: false",
+  "flexShrink: 1",
+  "minWidth: 0",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailStylesSource,
+    snippet,
+    `BioDetail editor input must keep cursor metrics normalized: ${snippet}`,
   ),
 );
 
 [
   "import Bounceable",
-  "from \"react-native-markdown-display\"",
   "activeRange",
   "renderPreviewBlock",
   "parseBlocks",
-  "resolveMarkdownNewlineEdit",
+  "react-native-markdown-display",
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
     bioDetailBlockEditorSource,
     snippet,
     `BioDetail continuous editor must not reintroduce block activation: ${snippet}`,
+  ),
+);
+
+[
+  "setIsEditMode(false);",
+  'keyboardDismissMode="on-drag"',
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    bioDetailScreenSource + bioDetailBodySource,
+    `BioDetail document editor must not dismiss edit mode while scrolling/keyboard hides: ${snippet}`,
   ),
 );
 
@@ -174,17 +692,72 @@ const useBioEditorSource = readSource(
   "const newlineEdit = resolveMarkdownNewlineEdit(",
   "setContent(newlineEdit.text);",
   "setContentSelection(newlineEdit.selection);",
+  "meta?.source === 'thought-document-editor'",
+  "methodsRef.current?.insertInlineImage",
+  "const normalizeMentionSourceType =",
+  "const resolveMentionSourceType =",
+  "mentionSourceTypeRef.current = resolveMentionSourceType(bioItem, linkedEntity);",
+  "const mentionSourceType = mentionSourceTypeRef.current;",
+  "await syncMentionLinks(newBioItem.id, mentionSourceType, newBioItem.content || '');",
+  "getPlanById, getStageById, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard",
+  "const planRow = await getPlanById(exactMatch.id);",
+  "const stageRow = await getStageById(exactMatch.id);",
+  "await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title)",
+  "name: 'Whiteboard'",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     useBioEditorSource,
     snippet,
-    `useBioEditor must consume shared newline continuation helper: ${snippet}`,
+    `useBioEditor must keep newline, image, and @mention save contracts: ${snippet}`,
+  ),
+);
+
+[
+  "if (!sourceId) return;",
+  'import { extractMentionTitles } from "./mentionParser";',
+  "const mentionNames = extractMentionTitles(content);",
+  "for (const name of mentionNames)",
+  "link.link_origin === \"mention\"",
+  'await deleteLink(sourceId, link.target_id, link.target_type, "mention");',
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    graphMentionsSource,
+    snippet,
+    `Mention sync must clean stale mention links safely: ${snippet}`,
+  ),
+);
+
+[
+  "export const isMentionBoundaryChar =",
+  "export const normalizeMentionTitle =",
+  "export const extractMentionTitles =",
+  'source.startsWith("@[[", index)',
+  'source.startsWith("@[", index)',
+  "MENTION_BOUNDARY_CHARS",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    mentionParserSource,
+    snippet,
+    `Mention parser must support bounded @ double links: ${snippet}`,
+  ),
+);
+
+[
+  "if (!sourceId || !content) return;",
+  "content.matchAll(/@([^\\s@]+)/g)",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    graphMentionsSource + thoughtDocumentEditorHtmlSource,
+    `Mention sync must not skip cleanup when content becomes empty: ${snippet}`,
   ),
 );
 
 exitIfFailures(
-  "Live preview edit smoke",
+  "Markdown editor smoke",
   failures,
-  "Live preview edit smoke OK: BioDetail uses one continuous bounded Live Preview editor, stale @ searches are ignored, and multiline input keeps Enter bound to newline instead of blurring the editor bridge.",
+  "Markdown editor smoke OK: BioDetail uses one WebView document editor, toolbar commands target the editor bridge, @ searches are debounced, and scroll/keyboard state no longer exits editing.",
 );

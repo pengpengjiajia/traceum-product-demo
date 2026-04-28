@@ -45,6 +45,8 @@ import {
   findWhiteboardCardAtPoint,
   getWhiteboardCardFrame,
   getWhiteboardCardHeight,
+  getWhiteboardGroupNodeId,
+  isWhiteboardGroupNodeId,
 } from "@engines/whiteboard/whiteboardGeometry";
 import { prompt } from "@shared/services/platformDialogs";
 
@@ -52,6 +54,7 @@ import type {
   WhiteboardBestPortsResult, WhiteboardBoardLike, WhiteboardBoardType,
   WhiteboardCardHeightMap, WhiteboardCardId, WhiteboardCardPosMap,
   WhiteboardDragSnapshotMap, WhiteboardEntityCard, WhiteboardGroup,
+  WhiteboardGroupFrameMetrics,
   WhiteboardGroupDragPreview,
   WhiteboardLinkTargetType, WhiteboardNavigationLike,
   WhiteboardNote, WhiteboardPlanCard, WhiteboardPort,
@@ -92,6 +95,7 @@ interface UseWhiteboardDragHandlersParams {
 }
 
 const getWhiteboardLinkTargetType = (id: string): WhiteboardLinkTargetType => {
+  if (isWhiteboardGroupNodeId(id)) return "group";
   if (id.startsWith("entity_")) return "item";
   if (id.startsWith("plan_")) return "plan";
   return "thought";
@@ -101,6 +105,22 @@ const isImportedBoardThoughtCard = (card?: WhiteboardThoughtCard | null) =>
   card?.board_item_origin === "imported" ||
   card?.is_board_projection === 1 ||
   card?.is_board_projection === true;
+
+const isFrameFullyInsideGroup = (
+  frame: { x: number; y: number; width: number; height: number } | null,
+  group?: WhiteboardGroup | null,
+) => {
+  if (!frame || !group) {
+    return false;
+  }
+
+  return (
+    frame.x >= group.x &&
+    frame.y >= group.y &&
+    frame.x + frame.width <= group.x + group.width &&
+    frame.y + frame.height <= group.y + group.height
+  );
+};
 
 export default function useWhiteboardDragHandlers({
   board,
@@ -407,13 +427,38 @@ export default function useWhiteboardDragHandlers({
   }, [board?.id, cardHeightMap, cardPosMap, loadAll, selectedCards, setSelectedCards]);
 
   const handleDeleteGroup = useCallback(
-    async (groupId: string) => { await deleteBoardGroup(groupId); await loadAll(); },
-    [loadAll],
+    async (groupId: string) => {
+      delete cardPosMap.current[getWhiteboardGroupNodeId(groupId)];
+      await deleteBoardGroup(groupId);
+      await loadAll();
+      updateLinksVersion();
+    },
+    [cardPosMap, loadAll, updateLinksVersion],
   );
 
   const handleGroupRename = useCallback(
     async (groupId: string, newTitle: string) => { await updateBoardGroupTitle(groupId, newTitle); await loadGroups(); },
     [loadGroups],
+  );
+
+  const handleGroupFrameMetrics = useCallback(
+    (
+      groupId: string,
+      frame: WhiteboardGroupFrameMetrics,
+      options: { refreshLinks?: boolean } = {},
+    ) => {
+      cardPosMap.current[getWhiteboardGroupNodeId(groupId)] = {
+        x: frame.x,
+        y: frame.y,
+        width: frame.width,
+        height: frame.height,
+      };
+
+      if (options.refreshLinks) {
+        updateLinksVersion();
+      }
+    },
+    [cardPosMap, updateLinksVersion],
   );
 
   const handleDeleteSelected = useCallback(() => {
@@ -458,10 +503,20 @@ export default function useWhiteboardDragHandlers({
 
   const handleGroupResize = useCallback(
     async (groupId: string, width: number, height: number) => {
+      const groupNodeId = getWhiteboardGroupNodeId(groupId);
+      const currentFrame = cardPosMap.current[groupNodeId];
+      if (currentFrame) {
+        cardPosMap.current[groupNodeId] = {
+          ...currentFrame,
+          width,
+          height,
+        };
+      }
       await updateBoardGroupSize(groupId, width, height);
       await loadAll();
+      updateLinksVersion();
     },
-    [loadAll],
+    [cardPosMap, loadAll, updateLinksVersion],
   );
 
   // ═══ Group Drag with Member Card Sync ═══
@@ -492,37 +547,50 @@ export default function useWhiteboardDragHandlers({
       );
 
       cards.forEach((card) => {
-        if (String(card.board_group_id) === String(groupId)) {
+        const frame = getWhiteboardCardFrame(card.id, cardPosMap, cardHeightMap);
+        if (
+          String(card.board_group_id) === String(groupId) ||
+          isFrameFullyInsideGroup(frame, group)
+        ) {
           groupDragSnapshot.current![card.id] = {
-            x: card.board_x ?? 0,
-            y: card.board_y ?? 0,
+            x: frame?.x ?? card.board_x ?? 0,
+            y: frame?.y ?? card.board_y ?? 0,
           };
         }
       });
 
-      if (group?.category_id) {
-        entityCards.forEach((entityCard) => {
-          if (String(entityCard.category_id) === String(group.category_id)) {
-            entityDragSnapshot.current![entityCard.id] = {
-              x: entityCard.board_x ?? 0,
-              y: entityCard.board_y ?? 0,
-            };
-          }
-        });
-      }
+      entityCards.forEach((entityCard) => {
+        const cardId = `entity_${entityCard.id}`;
+        const frame = getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap);
+        if (
+          (group?.category_id &&
+            String(entityCard.category_id) === String(group.category_id)) ||
+          isFrameFullyInsideGroup(frame, group)
+        ) {
+          entityDragSnapshot.current![entityCard.id] = {
+            x: frame?.x ?? entityCard.board_x ?? 0,
+            y: frame?.y ?? entityCard.board_y ?? 0,
+          };
+        }
+      });
 
-      if (boardType === "panorama" && group?.stage_id) {
-        planCards.forEach((planCard) => {
-          if (String(planCard.stage_id) === String(group.stage_id)) {
-            planDragSnapshot.current![planCard.id] = {
-              x: planCard.board_x ?? 0,
-              y: planCard.board_y ?? 0,
-            };
-          }
-        });
-      }
+      planCards.forEach((planCard) => {
+        const cardId = `plan_${planCard.id}`;
+        const frame = getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap);
+        if (
+          (boardType === "panorama" &&
+            group?.stage_id &&
+            String(planCard.stage_id) === String(group.stage_id)) ||
+          isFrameFullyInsideGroup(frame, group)
+        ) {
+          planDragSnapshot.current![planCard.id] = {
+            x: frame?.x ?? planCard.board_x ?? 0,
+            y: frame?.y ?? planCard.board_y ?? 0,
+          };
+        }
+      });
     },
-    [boardType, cards, entityCards, groups, planCards],
+    [boardType, cardHeightMap, cardPosMap, cards, entityCards, groups, planCards],
   );
 
   const handleGroupDragEnd = useCallback(
@@ -534,6 +602,17 @@ export default function useWhiteboardDragHandlers({
       dy: number,
     ) => {
       const operations: Promise<unknown>[] = [updateBoardGroupPosition(groupId, newX, newY)];
+      const groupNodeId = getWhiteboardGroupNodeId(groupId);
+      const currentGroup = groups.find(
+        (group) => String(group.id) === String(groupId),
+      );
+      const currentFrame = cardPosMap.current[groupNodeId];
+      cardPosMap.current[groupNodeId] = {
+        x: newX,
+        y: newY,
+        width: currentFrame?.width ?? currentGroup?.width,
+        height: currentFrame?.height ?? currentGroup?.height,
+      };
 
       const thoughtSnapshot = groupDragSnapshot.current || {};
       for (const cardId of Object.keys(thoughtSnapshot)) {
@@ -575,11 +654,21 @@ export default function useWhiteboardDragHandlers({
       try {
         await Promise.all(operations);
         await loadAll();
+        updateLinksVersion();
       } finally {
         resetGroupDragState();
       }
     },
-    [board?.id, boardType, cardPosMap, cards, loadAll, resetGroupDragState],
+    [
+      board?.id,
+      boardType,
+      cardPosMap,
+      cards,
+      groups,
+      loadAll,
+      resetGroupDragState,
+      updateLinksVersion,
+    ],
   );
 
   const handleGroupDragMove = useCallback(
@@ -645,7 +734,8 @@ export default function useWhiteboardDragHandlers({
     handlePlanDragEnd, handlePlanDragMove, handlePlanPress,
     handleSelect, handlePortDragStart, handlePortDragMove, handlePortDragEnd,
     handleCreateGroup, handleDeleteGroup, handleGroupRename, handleDeleteSelected,
-    handleGroupResize, handleGroupDragEnd, handleGroupDragMove, handleGroupDragCancel,
+    handleGroupFrameMetrics, handleGroupResize,
+    handleGroupDragEnd, handleGroupDragMove, handleGroupDragCancel,
     groupDragPreview, handleNoteDragEnd, handleNoteEdit,
   };
 }

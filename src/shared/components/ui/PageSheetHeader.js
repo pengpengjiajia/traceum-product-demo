@@ -11,6 +11,7 @@
  *   center        — 中间自定义内容 ReactNode（与 title 二选一）
  *   closeIcon     — 关闭按钮图标名（默认 'chevron-down'）
  *   closeLabel    — 关闭按钮文字（如 '取消'，与 closeIcon 二选一）
+ *   showClose     — 是否显示左侧关闭按钮（默认 true；false 时保留占位）
  *   right         — 右侧自定义 ReactNode
  *   rightLabel    — 右侧按钮文字（简写）
  *   rightOnPress  — 右侧按钮回调（简写）
@@ -34,6 +35,7 @@ export default function PageSheetHeader({
   center,
   closeIcon = "chevron-down",
   closeLabel,
+  showClose = true,
   right,
   rightLabel,
   rightOnPress,
@@ -49,6 +51,13 @@ export default function PageSheetHeader({
     borderColor === "none"
       ? "transparent"
       : borderColor || (ac.isDark ? "rgba(255,255,255,0.06)" : "#E5E5EA");
+  const centerNode =
+    center ||
+    (title ? (
+      <Text style={[st.title, { color: ac.text1 }]} numberOfLines={1}>
+        {title}
+      </Text>
+    ) : null);
 
   return (
     <View
@@ -62,7 +71,9 @@ export default function PageSheetHeader({
       ]}
     >
       {/* 左：关闭 */}
-      {closeLabel ? (
+      {!showClose ? (
+        <View style={st.iconBtn} pointerEvents="none" />
+      ) : closeLabel ? (
         <Bounceable
           onPress={onClose}
           contentStyle={st.labelBtn}
@@ -82,14 +93,11 @@ export default function PageSheetHeader({
       )}
 
       {/* 中: 标题或自定义 */}
-      {center ||
-        (title ? (
-          <Text style={[st.title, { color: ac.text1 }]} numberOfLines={1}>
-            {title}
-          </Text>
-        ) : (
-          <View style={st.spacer} />
-        ))}
+      {centerNode ? (
+        <View pointerEvents="box-none" style={st.centerLayer}>
+          {centerNode}
+        </View>
+      ) : null}
 
       {/* 右: 自定义或按钮 */}
       {right ||
@@ -121,6 +129,7 @@ export default function PageSheetHeader({
 
 const st = StyleSheet.create({
   header: {
+    position: "relative",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -145,11 +154,16 @@ const st = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "600",
-    flex: 1,
     textAlign: "center",
   },
-  spacer: {
-    flex: 1,
+  centerLayer: {
+    position: "absolute",
+    left: 72,
+    right: 72,
+    bottom: 6,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
   },
   rightBtn: {
     paddingHorizontal: 16,

@@ -76,6 +76,8 @@ export default function ThoughtsScreen({ navigation, route }) {
     isAddModalVisible,
     setIsAddModalVisible,
     startEditing,
+    handleSaveFromDetail,
+    handleDeleteFromDetail,
   } = thoughtInput;
 
   // Selection Mode State
@@ -110,7 +112,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   });
   const { plans, loadPlans, loadHabitLogs } = scheduleData;
 
-  // 堆内页面判断
+  // 文件夹内页面判断
   const isInsidePile = !!route.params?.pile;
   let cardAnimCounter = 0;
   const {
@@ -155,6 +157,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     handleSubPillAddPrompt,
     handleUnlinkPilePlan,
     loadPileLinkedPlans,
+    refreshThoughtLists,
   } = useThoughtsScreenActions({
     navigation,
     currentPile,
@@ -163,12 +166,16 @@ export default function ThoughtsScreen({ navigation, route }) {
     selectedThoughtIds,
     setSelectedThoughtIds,
     thoughts,
+    displayItems,
     setIsSelectionMode,
     setIsEditing,
     loadThoughts,
     loadPlans,
+    loadTabContent,
     setSelectedPlan,
     setIsVisionDetailVisible,
+    handleSaveFromDetail,
+    handleDeleteFromDetail,
     handleSubCategoryDelete,
     handleSubCategoryAdd,
   });
@@ -317,13 +324,14 @@ export default function ThoughtsScreen({ navigation, route }) {
         setMoveModalVisible={setMoveModalVisible}
         selectedThoughtIds={selectedThoughtIds}
         setSelectedThoughtIds={setSelectedThoughtIds}
-        thoughts={thoughts}
+        thoughts={displayItems}
         setIsSelectionMode={setIsSelectionMode}
-        loadThoughts={loadThoughts}
+        loadThoughts={refreshThoughtLists}
         currentPileId={route.params?.pile?.id || null}
         excludeIds={Array.from(selectedThoughtIds)}
         searchVisible={searchVisible}
         setSearchVisible={setSearchVisible}
+        searchItems={displayItems}
         renderThoughtOrPile={renderThoughtOrPile}
       />
 
@@ -342,7 +350,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             }
           } catch (e) {
             console.error("[ThoughtsScreen] link plan failed:", e);
-            Alert.alert("关联失败", "想法堆关联规划失败，请稍后重试。");
+            Alert.alert("关联失败", "想法文件夹关联规划失败，请稍后重试。");
           }
         }}
       />

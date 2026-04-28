@@ -20,7 +20,10 @@ const rejectInSource = (source, snippet, label) => {
 };
 
 const ddl = read("src/shared/database/schema/databaseDdl.js");
-const migrations = read("src/shared/database/migrations/runCoreMigrations.js");
+const migrations = [
+  read("src/shared/database/migrations/runCoreMigrations.js"),
+  read("src/shared/database/migrations/compatibilityColumns.js"),
+].join("\n");
 const crud = read("src/shared/database/thoughts/thoughtCrud.js");
 const editor = read("src/engines/thought-template/useBioEditor.js");
 const detail = read("src/features/Thought/screens/BioDetailScreen.js");

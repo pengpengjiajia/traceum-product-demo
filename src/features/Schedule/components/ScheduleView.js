@@ -10,7 +10,7 @@ import { getTodayDate } from "@shared/utils/date";
  * ScheduleView — 规划主视图容器
  *
  * 只渲染 DaseinView（此在视图）。
- * 日历/周/月视图已移除（2026-04-05）— 与时间河流哲学冲突。
+ * 日历/月视图已移除（2026-04-05）；当前只保留轻量日期切换与当下行动。
  */
 const ScheduleView = ({
     scheduleData,

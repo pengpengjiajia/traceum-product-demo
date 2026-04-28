@@ -43,7 +43,7 @@
 > - `useActionDetail.ts`（已拆出 helpers/types）— 行动详情全状态
 > - `useDaseinData.js` (~500行) — 当下页全数据加载
 > - `useOverlayGesture.js` (~400行) — 图谱/设置下拉手势
-> - `useEnergySwipe.js` (~330行) — 能量弧滑动
+> - `useActionDurationScrub.js` (~170行) — 行动时长拖动记录
 
 ## 拆分信号
 

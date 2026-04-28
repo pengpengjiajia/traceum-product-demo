@@ -66,7 +66,7 @@ shared/database/
 #### `syncMentionLinks` 算法流程
 
 ```
-1. 正则提取所有 @Name → matches
+1. `mentionParser.extractMentionTitles(content)` 提取所有有边界的 @Name / `@[Name]` / `@[[Name]]`
 2. 逐个 searchNodes(name) → 精确匹配标题（大小写不敏感）
 3. 比对 DB 已有链接 vs 当前文本提及
 4. 新增差集 → createLink(origin='mention')
@@ -89,13 +89,15 @@ shared/database/
 每种实体通过 `safeSelect()` 安全查询 `created_at`。
 每个节点包含字段：`id`(字符串)、`title`、`type`、`created_at`(可能 null)、`connectionCount`(连接数)、`ended_at` (生命终点，可选)。
 
-> ✨ **时间维度与迭代切换（Time Dimension Swapping）**：
-> 关系图谱不仅是空间拓扑，更是 4D 时间投影。当实体发生**告别**或**迭代（继任）**时：
-> 1. `graphBuilder` 会解析 `basic_properties` 中的告别日期，或提取 `link_origin='system'`（迭代系统链接）的精确 `created_at` 作为前任实体的 `ended_at`。
-> 2. **GraphOverlay 实时滤膜** 会根据时间轴的 `rangeEnd` 匹配节点的 `[created_at, ended_at]` 区间。
-> 3. 当时间游标拨到“告别/迭代瞬间”之后，前任实体节点（`ended_at < rangeEnd`）会**优雅谢幕（隐藏）**，而它的继任者（新 `created_at`）会无缝接力出现，实现极致的时间切片游历。
+> ✨ **时间维度与旧物/接替切换（Point-in-Time Snapshot）**：
+> 关系图谱不仅是空间拓扑，更是 4D 时间投影。实体发生**告别**后称为「旧物」；新实体只表达为「接替」，禁止再用「继任」作为用户可见命名。
+> 1. `graphBuilder` 会解析 `basic_properties` 中的「告别日期」，或提取 `link_origin='system'`（接替系统链接）的精确 `created_at` 作为旧物的 `ended_at`。
+> 2. **GraphOverlay 实时滤膜** 不渲染全历史并集，而是以 `rangeEnd` 作为 `asOfTime` 生成“此刻快照”：节点满足 `created_at <= asOfTime` 且 `ended_at == null || asOfTime < ended_at` 才显示。
+> 3. 默认打开图谱时必须以最新有效图谱时间点为标准：最新时间点是什么实体，就显示什么节点；已告别旧物不得继续作为当前未分类第三环节点出现。
+> 4. 链接同样按时间过滤：两端节点存在，且 `link.created_at == null || link.created_at <= asOfTime` 才显示。
 
-> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `created_at` 和 `ended_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
+> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `rangeEnd/asOfTime`、`created_at`、`ended_at` 和 `link.created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
+> `getGraphTimeRange` 的左端必须来自第一个**有效图谱节点**时间，禁止被 `0`、1970 epoch、秒/毫秒混用或系统种子分类污染；`links.created_at` 和旧物「告别日期」只参与事件范围和右端最新时间。默认图谱的 `rangeEnd=maxTime` 代表最新有效图谱时间，而不是墙钟当前时间。
 
 #### `getGraphData` 聚合 6 类边
 
@@ -115,7 +117,10 @@ shared/database/
 
 #### `getGraphTimeRange` — 时间范围查询
 
-逐表单独查询 `MIN/MAX(created_at)`，每张表独立 try-catch（缺 `created_at` 列的表自动跳过）。
+逐表单独查询有效 `created_at` 列表，每张表独立 try-catch（缺 `created_at` 列的表自动跳过）。
+时间戳必须先通过 `normalizeGraphTimestamp` 清洗：`NULL`、空值、`<=0`、1970 epoch、早于 2000-01-01 的占位值均视为无效；秒级时间戳必须转换为毫秒。
+`minTime` 必须取第一个有效节点时间（thought/item/plan/stage/category），不得直接使用 SQL `MIN(created_at)`；若没有任何有效节点时间，才允许回退到事件时间（links/告别日期）。
+`maxTime` 取最新有效图谱时间（节点、关系、告别日期），不得强行拉到 `Date.now()`，避免时间轴右端超出真实图谱。
 无有效数据时返回 `{ minTime: 一年前, maxTime: 当前 }`。
 
 #### `getNodeWithConnections` — BFS 展开
@@ -125,11 +130,11 @@ shared/database/
 
 ## 可视化组件
 
-### GraphView (`shared/components/charts/GraphView.js`, 674行)
+### GraphView (`shared/components/charts/GraphView.js` + `graphViewHtml.js`)
 
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
-- 三环布局：半径仍由节点类型决定，连通分量只占用圆周扇区，让相连节点在同一方向聚拢但不破坏内中外三层语义
+- 三环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；已分类实体/分类归属是第二环；仓库未分类实体是第三环。连通分量只占用圆周扇区，让相连节点在同一方向聚拢但不破坏分层语义
 - 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
 - 节点颜色：统一 #3C3C43 图标灰（无彩色区分，通过图标形状识别类型）
 - 节点点击通过 `postMessage` 回传给 RN
@@ -144,6 +149,7 @@ shared/database/
 - **折叠态**：顶部居中 36×4px 横线提示条（iOS 风格 dash），点击展开
 - **展开态**：居中 220px 短轨道 + 靛蓝色活跃段 + 两个白色珍珠触控点 + 日期标签
 - 拖拽左/右点调节起止时间 → `onRangeChange(startTime, endTime)` 实时回调
+- 图谱渲染语义以右端 `endTime/rangeEnd` 作为“正在查看的时间点”；左端只保留为时间轴交互范围 UI，不得把默认图谱解释成全历史并集
 - spring 弹性折叠动画 + haptic 反馈
 
 ### GraphOverlay (`features/Schedule/components/GraphOverlay.js`, ~195行)
@@ -153,7 +159,7 @@ shared/database/
 - `useMemo` 内存实时过滤：按时间范围过滤节点和链接，零 DB 调用
 - 浮动关闭按钮
 
-### 节点点击导航 (`useOverlayGesture.handleGraphNodePress`)
+### 节点点击导航 (`useGraphNodeNavigation`)
 
 | 节点类型 | 跳转目标 |
 |---------|---------|
@@ -171,10 +177,13 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 |------|------|------|------|
 | 🔴 P0 | **引擎层依赖** | `engines/graph/` 只能 import `@shared/`，绝不 import `@features/` | ← 引擎是基础设施 |
 | 🔴 P0 | **link_origin 保护** | 删除只清理 `mention` 来源，永不误删 plant/manual/whiteboard 链接。`deleteLink` 必须传 `linkOrigin='mention'` | ← 误删种植链接 |
+| 🔴 P0 | **mention 与 manual 可并存** | `syncMentionLinks` 判断“已存在”时必须限定 `link_origin='mention'`；已有 manual/plant/whiteboard 链接不能阻止创建 mention 链接 | ← 反链只查 mention |
 | 🔴 P0 | **createLink 禁止默认 linkOrigin** | `createLink` 无默认值，必须显式传入。高频场景用工厂函数 `createMentionLink` / `createManualLink` / `createWhiteboardLink` / `createPlantLink` | ← 默认 'mention' 污染 getBacklinks 2026-04-02 |
 | 🔴 P0 | **link_origin 值域** | 合法值：`mention` / `manual` / `plant` / `whiteboard` / `upgrade` / `system` / `auto_goal_project` / `unknown`。其他值禁止使用 | ← 2026-04-02 |
 | 🔴 P0 | **target_type 不编码关系语义** | target_type 只表示目标实体类型（item/thought/plan/...）。禁止使用 `item_manual` 等混合值。关系语义通过 link_origin 区分 | ← item_manual 消除 2026-04-02 |
-| 🔴 P0 | **内容保存必同步** | 所有支持编辑内容的组件保存后必须调 `syncMentionLinks(id, type, content)` | ← 遗漏导致@提及不生效 |
+| 🔴 P0 | **内容保存必同步** | 所有支持编辑内容的组件保存后必须调 `syncMentionLinks(id, type, content)`；BioDetail 由 `useBioEditor.saveNow` 集中兜底，外部 `onSave` 不能成为唯一同步点 | ← 遗漏导致@提及不生效 |
+| 🔴 P0 | **空内容也要清理 mention** | `syncMentionLinks(id, type, "")` 必须清理旧的 `link_origin='mention'` 链接；禁止因为 content 为空提前 return | ← 删除 @ 后旧反链残留 |
+| 🔴 P0 | **@解析器是唯一真相源** | DB 同步必须使用 `shared/database/mentionParser.extractMentionTitles`，支持中文标点边界与 `@[[标题]]` 显式边界；禁止回退到 `/@([^\s@]+)/` | ← 中文正文误吞后文导致双链失效 |
 | 🔴 P0 | **节点 ID 必须字符串** | 所有节点 `id` 使用 `String(id)` 统一为字符串，`addLink` 会验证两端节点存在 | ← ID 类型不一致导致边丢失 |
 | 🟡 P1 | **mentionSync 幂等** | 多次调用同内容结果相同，不会重复创建链接 | ← 重复链接 |
 | 🟡 P1 | **去重** | `getGraphData`/`getNodeWithConnections` 用 `key|reverseKey` Set 去重 | ← 重复边 |
@@ -182,6 +191,11 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
 | 🔴 P0 | **所有图谱节点必须可点击跳转** | 每个 `GraphView` 实例必须提供 `onNodePress`。覆盖类型：thought/diary、item、habit/goal/project、stage、category。禁止只展示不可跳转的关系图谱 | ← BioDetail 迷你图谱漏传 onNodePress |
 | 🔴 P0 | **图谱节点导航必先水合** | 跳转 AddItem/BioDetail/规划详情/Whiteboard 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `getThought(id)` / `getPlanById(id)` / `getStageById(id)` / board registry）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
+| 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
+| 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
+| 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按最新 `asOfTime` 隐藏已告别旧物，只显示当前仍存在的实体。拖动时间轴时同样以 `rangeEnd` 代表所查看的时间点 | ← 旧物留在当前未分类第三环 |
+| 🔴 P0 | **时间轴左端来自第一个有效节点** | `getGraphTimeRange.minTime` 必须来自第一个有效图谱节点时间；禁止 0/1970/系统种子时间污染时间跨度。关系和告别时间只能补充事件范围，不能把左端拉到节点出现前 | ← 时间轴显示 1970.01.01 |
+| 🔴 P0 | **旧物/接替命名** | 告别后的实体用户侧叫「旧物」；新实体只作为「接替」关系出现。禁止再生成 `（继任）` 节点标题或显示「继任」标签 | ← 物品生命周期命名不清 |
 | 🔴 P0 | **@mention 创建 item → 仓库未分类根记录** | `getOrCreateNode(title,'item')` 必须直接写入仓库系统「未分类」真实记录 `category_id = 'cat_warehouse_uncategorized'`，并记录 `uncategorized_since = Date.now()`；禁止再下钻到子分类，也禁止写 `NULL` | ← 2026-04-17 |
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
 | 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
@@ -205,10 +219,12 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | `shared/database/graphData.js` | 全量图谱数据 + 时间范围查询 + BFS 展开 + 想法树 |
 | `shared/database/graph.js` | re-export proxy（3 行） |
 | `shared/database/index.js` | barrel export 入口 |
-| `shared/components/charts/GraphView.js` | D3 Canvas 力导向图可视化 |
+| `shared/components/charts/GraphView.js` | RN WebView 壳层、数据注入、节点点击回传 |
+| `shared/components/charts/graphViewHtml.js` | Canvas 布局、三环半径、力模拟、绘制与触摸交互 |
 | `shared/components/charts/GraphTimeline.js` | 极简时间轴控件（可折叠） |
 | `features/Schedule/components/GraphOverlay.js` | 全屏图谱覆盖层 + 内存实时过滤 |
-| `features/Schedule/hooks/useOverlayGesture.js` | 图谱下拉手势 + 节点点击导航 |
+| `features/Schedule/hooks/useGraphNodeNavigation.js` | 图谱覆盖层节点点击水合与导航 |
+| `features/Schedule/hooks/useOverlayGesture.js` | 图谱 / 设置覆盖层手势 |
 
 ## 核查清单
 
@@ -218,6 +234,9 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 - [ ] 🔴 所有节点 ID 使用 `String(id)` 统一为字符串？
 - [ ] 🔴 图谱节点跳转前水合了完整实体数据？
 - [ ] 🔴 所有 `GraphView` 实例都传了 `onNodePress`？
+- [ ] 🔴 默认图谱是否按最新时间点显示当前快照，而非全历史并集？
+- [ ] 🔴 时间轴左端是否来自第一个有效节点时间，且不会显示 1970.01.01？
+- [ ] 🔴 告别旧物是否有 `ended_at`，且不会继续落在当前未分类第三环？
 - [ ] 🟡 `getGraphData` 边去重用了 `key|reverseKey` Set？
 - [ ] 🟡 `safeSelect` 对每表独立 try-catch？
 - [ ] 🔴 加载实体小记用 `getItemManualNotes` 而非 `getBacklinks`？

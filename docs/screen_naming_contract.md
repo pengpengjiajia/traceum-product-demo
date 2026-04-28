@@ -1,4 +1,4 @@
-# 减熵 App — 界面命名合同
+# 有迹 App — 界面命名合同
 
 > 最后更新：2026-04-22
 > 用途：统一「用户看到的名字」「团队讨论时的正式名」「代码 route 名」。
@@ -36,9 +36,9 @@
 | 产品概念 | 产品短名 | 团队正式名 | 说明 |
 |---------|---------|-----------|------|
 | Warehouse 域 | 仓库 | 仓库首页 | 实体、分类、卡片堆的主入口 |
-| Schedule 域 | 当下 | 当下首页 | 当前行动、时间河流、DayRecord 主入口 |
-| Thoughts 域 | 想法 | 想法首页 | 想法卡片、卡片堆、分类胶囊主入口 |
-| Profile 域 | 设置 | 设置页 | 数据安全、回望、权重、同步、外观 |
+| Schedule 域 | 当下 | 当下首页 | 当前行动、周日期条、DayRecord 主入口 |
+| Thoughts 域 | 想法 | 想法首页 | 想法卡片、想法文件夹、分类胶囊主入口 |
+| Profile 域 | 设置 | 设置页 | 数据安全、回望、同步 |
 
 注意：
 
@@ -82,7 +82,6 @@
 | `Thoughts` | `ThoughtsScreen` | 想法 | 想法首页 | 主域入口 |
 | `Profile` | `ProfileScreen` | 设置 | 设置页 | 从主域进入 |
 | `PlanPanorama` | `PlanPanoramaScreen` | 规划全景 | 规划全景页 | 规划总览 |
-| `EnergyArcDetail` | `EnergyArcDetailScreen` | 能量弧线 | 能量弧线页 | 数据详情页 |
 
 ### 4.2 Warehouse 域
 
@@ -105,7 +104,7 @@
 | `BioDetail` | `BioDetailScreen` | 想法 | 想法详情页 | `Bio` / `BioDetail` 当产品名 |
 | `ActionThoughtDetail` | `BioDetailScreen` | 行动想法 | 行动关联想法页 | `ActionThoughtDetail` 当产品名 |
 | `DiaryDetail` | `DiaryEditorScreen` | 日记 | 日记页 | `DiaryDetail` 当产品名 |
-| `ThoughtPile` | `ThoughtsScreen` | 想法堆 | 想法堆页 | `Pile Screen` |
+| `ThoughtPile` | `ThoughtsScreen` | 想法文件夹 | 想法文件夹页 | `Pile Screen` |
 | `Whiteboard` | `WhiteboardScreen` | 白板 | 白板页 | `booklet` / `册` |
 
 说明：
@@ -121,7 +120,6 @@
 | route 名 | 组件 | 产品短名 | 团队正式名 | 备注 |
 |---------|------|---------|-----------|------|
 | `DataCenter` | `DataCenterScreen` | 回望 | 回望页 | 不主打“数据中心”这个词 |
-| `TagWeights` | `TagWeightsScreen` | 能量权重 | 能量权重页 | 配置页 |
 | `RecycleBin` | `RecycleBinScreen` | 回收站 | 回收站页 | 通用回收入口 |
 
 ---
@@ -155,7 +153,7 @@
 - 想法页
 - 日记页
 - 卡片堆详情页
-- 想法堆页
+- 想法文件夹页
 - 白板页 / 想法白板 / 规划白板 / 仓库白板
 - 回望页
 - 回收站页
@@ -196,7 +194,7 @@
 后续所有文档、issue、任务分解、验收记录都按下面规则写：
 
 1. 标题优先写团队正式名
-   - 例：`当下首页 - 时间河流空态`
+   - 例：`当下首页 - 周日期条切换`
 2. 第一次提及时可补 route 名
    - 例：`当下首页（Schedule）`
 3. 不要直接用组件名当产品名

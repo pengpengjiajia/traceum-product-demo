@@ -71,12 +71,6 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
             icon="eye-outline"
             title="回望"
             onPress={() => navigation.navigate("DataCenter")}
-          />
-          <ProfileMenuItem
-            colors={COLORS}
-            icon="flash-outline"
-            title="能量权重设置"
-            onPress={() => navigation.navigate("TagWeights")}
             isLast={true}
           />
         </View>

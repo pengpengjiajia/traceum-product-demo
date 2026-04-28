@@ -26,8 +26,12 @@ export default function ItemNotesSection({
     return null;
   }
 
+  const thoughtMentions = mentionedDiaries.filter(
+    (diary) => diary.source_type === "thought",
+  );
+
   return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 20 }}>
+    <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 }}>
       <SectionHeaderRow
         title={<Text style={[headingStyle, { marginBottom: 0 }]}>实体小记</Text>}
         style={{ marginBottom: 15 }}
@@ -52,76 +56,74 @@ export default function ItemNotesSection({
 
       <NotesList combinedNotes={combinedNotes} onEditNote={goToEditBio} />
 
-      {mentionedDiaries.length > 0 && (
+      {thoughtMentions.length > 0 && (
         <View style={{ marginTop: 20 }}>
           <SectionHeaderRow
             title={<Text style={[headingStyle, { marginBottom: 0 }]}>被提及</Text>}
             style={{ marginBottom: 10 }}
           />
-          {mentionedDiaries
-            .filter((diary) => diary.source_type === "thought")
-            .map((thought) => (
-              <Bounceable
-                key={thought.id}
-                scaleTo={0.97}
-                onPress={() =>
-                  navigation.navigate("BioDetail", {
-                    bioItem: thought,
-                    readOnly: true,
-                  })
-                }
-                style={{
-                  backgroundColor: "rgba(0,122,255,0.05)",
-                  borderRadius: 20,
-                  borderCurve: "continuous",
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: "rgba(0,122,255,0.15)",
-                  padding: 12,
-                  marginBottom: 8,
-                  flexDirection: "row",
-                  alignItems: "flex-start",
-                }}
-              >
-                <Text style={{ fontSize: 15, marginRight: 8 }}>💭</Text>
-                <View style={{ flex: 1 }}>
-                  {thought.title ? (
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        color: "#1C1C1E",
-                        marginBottom: 2,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {thought.title}
-                    </Text>
-                  ) : null}
-                  {thought.content ? (
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        color: "#8E8E93",
-                        lineHeight: 18,
-                      }}
-                      numberOfLines={2}
-                    >
-                      {thought.content.replace(/@[^\s@]+/g, "").trim()}
-                    </Text>
-                  ) : null}
+          {thoughtMentions.map((thought) => (
+            <Bounceable
+              key={thought.id}
+              scaleTo={0.97}
+              onPress={() =>
+                navigation.navigate("BioDetail", {
+                  bioItem: thought,
+                  readOnly: true,
+                })
+              }
+              style={{
+                backgroundColor: "rgba(0,122,255,0.05)",
+                borderRadius: 20,
+                borderCurve: "continuous",
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: "rgba(0,122,255,0.15)",
+                padding: 12,
+                marginBottom: 8,
+                flexDirection: "row",
+                alignItems: "flex-start",
+              }}
+            >
+              <Text style={{ fontSize: 15, marginRight: 8 }}>💭</Text>
+              <View style={{ flex: 1 }}>
+                {thought.title ? (
                   <Text
-                    style={{ fontSize: 11, color: "#8E8E93", marginTop: 4 }}
+                    style={{
+                      fontSize: 13,
+                      color: "#1C1C1E",
+                      marginBottom: 2,
+                    }}
+                    numberOfLines={1}
                   >
-                    来自「想法」{thought.date || ""}
+                    {thought.title}
                   </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color="rgba(99,102,241,0.4)"
-                  style={{ marginTop: 2 }}
-                />
-              </Bounceable>
-            ))}
+                ) : null}
+                {thought.content ? (
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: "#8E8E93",
+                      lineHeight: 18,
+                    }}
+                    numberOfLines={2}
+                  >
+                    {thought.content.replace(/@[^\s@]+/g, "").trim()}
+                  </Text>
+                ) : null}
+                <Text
+                  style={{ fontSize: 11, color: "#8E8E93", marginTop: 4 }}
+                >
+                  来自「想法」{thought.date || ""}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color="rgba(99,102,241,0.4)"
+                style={{ marginTop: 2 }}
+              />
+            </Bounceable>
+          ))}
         </View>
       )}
     </View>

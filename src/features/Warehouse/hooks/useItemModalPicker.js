@@ -2,7 +2,7 @@
  * useItemModalPicker
  *
  * 管理 AddItemScreen 中所有瞬态 Modal / 选择器状态：
- *   - OptionPickerModal（通用多选/输入选择器）
+ *   - 系统选择器 / 系统输入框（platformDialogs）
  *   - CustomCalendarModal（日期选择）
  *   - ImageCropModal（图片裁剪）
  *
@@ -11,27 +11,59 @@
  */
 
 import { useState, useCallback } from 'react';
+import {
+  prompt,
+  showActionSheetWithOptions,
+} from "@shared/services/platformDialogs";
 
 export function useItemModalPicker({ basicProperties, setBasicProperties }) {
-  // ── OptionPickerModal ──
-  const [pickerVisible, setPickerVisible] = useState(false);
-  const [pickerConfig, setPickerConfig] = useState({
-    title: '', subtitle: '', options: [], showInput: false,
-    inputPlaceholder: '', inputSubmitLabel: '确认', onInputSubmit: null,
-  });
-  const [pickerInputValue, setPickerInputValue] = useState('');
-
   /**
-   * openPicker(config) — 一次性配置并打开选择器
-   * config 字段同 pickerConfig，传入后自动 reset inputValue
+   * openPicker(config) — 打开系统级选择器或输入框。
+   * iOS 走 Alert.prompt / ActionSheetIOS；其它平台走 platformDialogs fallback。
    */
-  const openPicker = useCallback((config) => {
-    setPickerConfig(prev => ({ ...prev, ...config }));
-    setPickerInputValue('');
-    setPickerVisible(true);
-  }, []);
+  const openPicker = useCallback((config = {}) => {
+    if (config.showInput) {
+      prompt(
+        config.title || "输入",
+        config.subtitle || config.inputPlaceholder || "",
+        [
+          { text: "取消", style: "cancel" },
+          {
+            text: config.inputSubmitLabel || "确认",
+            onPress: (text) => {
+              const value = (text || "").trim();
+              if (value) {
+                config.onInputSubmit?.(value);
+              }
+            },
+          },
+        ],
+        "plain-text",
+        "",
+      );
+      return;
+    }
 
-  const closePicker = useCallback(() => setPickerVisible(false), []);
+    const options = config.options || [];
+    if (options.length === 0) return;
+
+    const labels = options.map((option) =>
+      `${option.icon ? `${option.icon} ` : ""}${option.label}`,
+    );
+    const cancelButtonIndex = labels.length;
+    showActionSheetWithOptions(
+      {
+        title: config.title,
+        message: config.subtitle,
+        options: [...labels, "取消"],
+        cancelButtonIndex,
+      },
+      (buttonIndex) => {
+        if (buttonIndex === cancelButtonIndex) return;
+        options[buttonIndex]?.onPress?.();
+      },
+    );
+  }, []);
 
   // ── CustomCalendarModal ──
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);
@@ -71,14 +103,8 @@ export function useItemModalPicker({ basicProperties, setBasicProperties }) {
   const closeCropModal = useCallback(() => setIsCropModalVisible(false), []);
 
   return {
-    // OptionPickerModal
-    pickerVisible,
-    pickerConfig,
-    setPickerConfig,
-    pickerInputValue,
-    setPickerInputValue,
+    // 系统选择器 / 输入框
     openPicker,
-    closePicker,
     // CustomCalendarModal
     isCalendarVisible,
     editingDatePropIndex,

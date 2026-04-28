@@ -112,7 +112,7 @@
 
 说明：
 
-- `TagWeightsScreen`、`PlanPanoramaScreen`、`DraggablePillRow`、`AddItemScreen` 的 LayoutAnimation 开启已收回共享 helper
+- `PlanPanoramaScreen`、`DraggablePillRow`、`AddItemScreen` 的 LayoutAnimation 开启已收回共享 helper
 - 这一组历史兼容留存已完成第一轮收口，不再允许在业务文件继续写 `Platform.OS`
 - 若后续再遇到同类 Android 兼容，只能复用共享 helper，不能重新长业务侧白名单
 

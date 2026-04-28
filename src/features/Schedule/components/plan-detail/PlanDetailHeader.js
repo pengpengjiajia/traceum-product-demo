@@ -1,8 +1,7 @@
 import React from "react";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
-import MetaBadge from "@shared/components/ui/MetaBadge";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
-import { getSoulAttribute } from "@shared/theme/constants";
+import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
 
 const PlanDetailHeader = ({
   ac,
@@ -11,23 +10,17 @@ const PlanDetailHeader = ({
   onMoreOptions,
   onOpenColorPicker,
 }) => {
-  const soul = getSoulAttribute(colorType);
-
   return (
     <PageSheetHeader
       onClose={onClose}
+      closeIcon="chevron-back"
       backgroundColor={ac.pageBg}
+      borderColor="none"
       center={
-        <MetaBadge
+        <ScheduleDetailContextBadge
           onPress={onOpenColorPicker}
-          icon="folder-open"
-          text={`${soul.label} · 项目`}
-          trailingIcon="chevron-down"
-          color={soul.color}
-          backgroundColor={soul.color + "15"}
-          borderColor={soul.color + "30"}
-          iconSize={10}
-          trailingIconSize={12}
+          colorType={colorType}
+          typeLabel="项目"
         />
       }
       right={

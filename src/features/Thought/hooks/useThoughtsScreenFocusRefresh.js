@@ -14,16 +14,8 @@ export default function useThoughtsScreenFocusRefresh({
   const activeDrawerTabRef = useRef(activeDrawerTab);
   activeDrawerTabRef.current = activeDrawerTab;
 
-  const lastFocusRef = useRef(0);
-
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
-      const now = Date.now();
-      if (now - lastFocusRef.current < 3000) {
-        return;
-      }
-      lastFocusRef.current = now;
-
       void Promise.all([
         loadDiaries(),
         loadThoughts(),

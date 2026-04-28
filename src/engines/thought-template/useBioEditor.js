@@ -15,12 +15,29 @@ import {
     normalizeThoughtTagLabel,
 } from '@shared/theme/constants';
 import { resolveMarkdownNewlineEdit } from './newlineContinuation';
+import { getMentionToolbarContent } from './useMentionBridge';
 import {
     getBacklinks, getOrCreateNode, searchNodes, getNodeWithConnections,
     addThoughtLog, getThoughtLogs, deleteThoughtLog, insertPlan,
     createPlantLink, getLinkedPlansForThought, getCustomColorLabels,
     updateThought, insertThought, syncMentionLinks, getThought, getItem,
+    getPlanById, getStageById, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard,
 } from '@shared/database';
+
+const normalizeMentionSourceType = (type) => {
+    if (!type || type === 'diary' || type === 'moment') return 'thought';
+    return type;
+};
+
+const resolveMentionSourceType = (bioItem, linkedEntity) => {
+    if (bioItem?.source === 'auto' || bioItem?.source === 'user') return null;
+    return normalizeMentionSourceType(
+        bioItem?.source_type ||
+        bioItem?.sourceType ||
+        bioItem?.type ||
+        linkedEntity?.type,
+    );
+};
 
 export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, defaultParentId, navigation }) {
     // ===== Core State =====
@@ -164,8 +181,10 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     onSaveRef.current = onSave;
     const parentIdRef = useRef(defaultParentId || null);
     parentIdRef.current = defaultParentId || null;
+    const mentionSourceTypeRef = useRef(resolveMentionSourceType(bioItem, linkedEntity));
+    mentionSourceTypeRef.current = resolveMentionSourceType(bioItem, linkedEntity);
 
-    const handleTextChange = useCallback((newText) => {
+    const handleTextChange = useCallback((newText, meta = null) => {
         const oldText = contentRef.current || '';
 
         if (!isUndoRedoActionRef.current) {
@@ -174,6 +193,12 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             if (undoStackRef.current.length > 200) undoStackRef.current.shift();
             setCanUndo(true);
             setCanRedo(false);
+        }
+
+        if (meta?.source === 'thought-document-editor') {
+            setContent(newText);
+            isUndoRedoActionRef.current = false;
+            return;
         }
 
         const newlineEdit = resolveMarkdownNewlineEdit(
@@ -303,16 +328,29 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 id: liveIdRef.current,
                 title: curTitle, date: curDate, content: curContent, images: curImages,
                 image: curImages[0] || null,
+                parent_id: parentIdRef.current,
+                parentId: parentIdRef.current,
                 color: curColor,
                 tag_label: curTagLabel,
                 tagLabel: curTagLabel,
             };
+            const mentionSourceType = mentionSourceTypeRef.current;
+            let didSave = false;
             if (onSaveRef.current) {
+                if (mentionSourceType === 'thought' && newBioItem.id) {
+                    await updateThought(
+                        newBioItem.id, newBioItem.title, newBioItem.content,
+                        newBioItem.date, newBioItem.images, undefined,
+                        newBioItem.color || null, newBioItem.tag_label || null,
+                    );
+                    didSave = true;
+                }
                 const returnedId = await onSaveRef.current(newBioItem);
                 if (returnedId) {
                     newBioItem.id = returnedId;
                     liveIdRef.current = returnedId;
                 }
+                didSave = true;
             } else {
                 if (newBioItem.id) {
                     await updateThought(
@@ -330,9 +368,10 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                     newBioItem.id = thoughtId;
                     liveIdRef.current = thoughtId;
                 }
-                if (newBioItem.id) {
-                    await syncMentionLinks(newBioItem.id, 'thought', newBioItem.content || '');
-                }
+                didSave = true;
+            }
+            if (didSave && newBioItem.id && mentionSourceType) {
+                await syncMentionLinks(newBioItem.id, mentionSourceType, newBioItem.content || '');
             }
         } catch (error) {
             console.error('[autoSave] Error:', error);
@@ -411,6 +450,12 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             return;
         }
         const mdTag = `\n![](${uri})\n`;
+        if (methodsRef.current?.insertInlineImage) {
+            methodsRef.current.insertInlineImage(uri);
+            methodsRef.current.focus?.();
+            return;
+        }
+
         const text = content || '';
         const cursorPos = sel?.start ?? text.length;
         const before = text.substring(0, cursorPos);
@@ -448,31 +493,86 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
 
     const handleChangeDate = useCallback(() => setIsCalendarVisible(true), []);
 
-    const handleJumpToEntity = useCallback(async (entityTitle) => {
+    const handleJumpToEntity = useCallback(async (target) => {
         try {
-            const results = await searchNodes(entityTitle);
-            const exactMatch = results.find(r => r.title === entityTitle);
+            const targetTitle = typeof target === 'string' ? target : target?.title;
+            const normalizedTitle = String(targetTitle || '').trim().toLowerCase();
+            const exactMatchFromNode =
+                target && typeof target === 'object' && target.id && target.type
+                    ? target
+                    : null;
+            const results = exactMatchFromNode ? [] : await searchNodes(targetTitle);
+            const exactMatch = exactMatchFromNode || results.find(
+                r => String(r.title || '').trim().toLowerCase() === normalizedTitle,
+            );
             if (exactMatch) {
                 if (exactMatch.type === 'thought') {
-                    navigation.push('BioDetail', { bioItem: { id: exactMatch.id, title: exactMatch.title }, onSave });
+                    const fullThought = await getThought(exactMatch.id);
+                    navigation.push('BioDetail', {
+                        bioItem: fullThought
+                            ? { ...fullThought, type: fullThought.type || 'thought' }
+                            : { id: exactMatch.id, title: exactMatch.title, type: 'thought' },
+                        onSave,
+                    });
                 } else if (exactMatch.type === 'item') {
                     const fullItem = await getItem(exactMatch.id);
                     if (fullItem) {
                         navigation.navigate('AddItem', { item: fullItem });
                     } else {
-                        Alert.alert('提示', `找不到实体 "${entityTitle}" 的数据`);
+                        Alert.alert('提示', `找不到实体 "${targetTitle}" 的数据`);
                     }
                 } else if (exactMatch.type === 'plan') {
-                    Alert.alert('跳转', `即将跳转到: ${entityTitle}`);
+                    const planRow = await getPlanById(exactMatch.id);
+                    if (planRow) {
+                        navigation.navigate('Main', {
+                            screen: 'Schedule',
+                            params: { openPlan: planRow, openType: planRow.type },
+                        });
+                    } else {
+                        Alert.alert('提示', `找不到规划 "${targetTitle}" 的数据`);
+                    }
+                } else if (exactMatch.type === 'stage') {
+                    const stageRow = await getStageById(exactMatch.id);
+                    const parentPlan = stageRow?.plan_id ? await getPlanById(stageRow.plan_id) : null;
+                    if (parentPlan) {
+                        navigation.navigate('Main', {
+                            screen: 'Schedule',
+                            params: { openPlan: parentPlan, openType: parentPlan.type },
+                        });
+                    } else {
+                        Alert.alert('提示', `找不到阶段 "${targetTitle}" 所属规划`);
+                    }
+                } else if (exactMatch.type === 'category') {
+                    const board = exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
+                        ? await getOrCreateUncategorizedBoard()
+                        : await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title);
+                    if (board) {
+                        navigation.navigate({
+                            name: 'Whiteboard',
+                            params: {
+                                board,
+                                categoryId: exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
+                                    ? '__uncategorized__'
+                                    : exactMatch.id,
+                            },
+                            key: exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
+                                ? 'wb_uncategorized'
+                                : `wb_${exactMatch.id}`,
+                        });
+                    } else {
+                        Alert.alert('提示', `找不到分类 "${targetTitle}" 的白板`);
+                    }
                 }
+                setMentionState(null);
             } else {
-                Alert.alert('未找到', `没有找到名为"${entityTitle}"的内容`);
+                Alert.alert('未找到', `没有找到名为"${targetTitle}"的内容`);
             }
         } catch (e) {
             console.error('[useBioEditor] handleJumpToEntity failed:', e);
-            Alert.alert('跳转失败', `无法打开 "${entityTitle}"，请稍后重试。`);
+            const failedTitle = typeof target === 'string' ? target : target?.title;
+            Alert.alert('跳转失败', `无法打开 "${failedTitle}"，请稍后重试。`);
         }
-    }, [navigation, onSave]);
+    }, [navigation, onSave, setMentionState]);
 
     const handleCreateNewThought = useCallback(async () => {
         if (!mentionState?.query) return;
@@ -510,13 +610,13 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
 
     const handleSelectSuggestion = useCallback((item) => {
         if (methodsRef.current) methodsRef.current.selectNode(item);
-    }, []);
+        setMentionState(null);
+    }, [setMentionState]);
 
-    const toolbarContent = useMemo(() => {
-        if (mentionState?.activeLink) return { type: 'jump', query: mentionState.activeLink };
-        if (mentionState?.showSuggestions && mentionState?.query) return { type: 'create', query: mentionState.query };
-        return null;
-    }, [mentionState]);
+    const toolbarContent = useMemo(
+        () => getMentionToolbarContent(mentionState),
+        [mentionState],
+    );
 
     const handleOpenMiniGraph = useCallback(async () => {
         if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再查看关系图谱'); return; }

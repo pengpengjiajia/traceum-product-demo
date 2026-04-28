@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { View, Text, Animated, Pressable, Alert, StyleSheet } from "react-native";
 import { prompt } from "@shared/services/platformDialogs";
 import { getSoulAttribute } from "@shared/theme/constants";
@@ -37,9 +37,110 @@ const DraggablePill = React.memo(function DraggablePill({
     state: visualState,
     tintColor: pillColor,
   });
-  const selectedShadowLayers = visualState === "selected" ? chrome.shadowLayers : null;
+  const inactiveChrome = getFlatPillChrome({
+    isDark,
+    state: "inactive",
+    tintColor: pillColor,
+  });
+  const selectedChrome = getFlatPillChrome({
+    isDark,
+    state: "selected",
+    tintColor: pillColor,
+  });
+  const transitionValue = useRef(new Animated.Value(visualState === "selected" ? 1 : 0)).current;
+  const shadowTransitionValue = useRef(
+    new Animated.Value(visualState === "selected" ? 1 : 0),
+  ).current;
+  const previousSelectedRef = useRef(visualState === "selected");
+  const transitionFromSelectedRef = useRef(visualState === "selected");
+  const selectionAnimationRunRef = useRef(0);
+  const [showSelectedShadow, setShowSelectedShadow] = useState(visualState === "selected");
+  const [isSelectionAnimating, setIsSelectionAnimating] = useState(false);
+  const isSelected = visualState === "selected";
+  const hasPendingSelectionChange = previousSelectedRef.current !== isSelected;
+  const shouldRenderSelectionTransition =
+    visualState !== "spotlight" && (isSelectionAnimating || hasPendingSelectionChange);
+  const transitionFromSelected = hasPendingSelectionChange
+    ? previousSelectedRef.current
+    : transitionFromSelectedRef.current;
+  const selectedShadowLayers =
+    visualState !== "spotlight" &&
+    (showSelectedShadow || (hasPendingSelectionChange && isSelected))
+      ? selectedChrome.shadowLayers
+      : null;
 
-  const surface = (
+  useLayoutEffect(() => {
+    const nextSelected = isSelected;
+    const runId = selectionAnimationRunRef.current + 1;
+    selectionAnimationRunRef.current = runId;
+
+    if (previousSelectedRef.current === nextSelected) {
+      transitionValue.stopAnimation();
+      shadowTransitionValue.stopAnimation();
+      transitionValue.setValue(nextSelected ? 1 : 0);
+      shadowTransitionValue.setValue(nextSelected ? 1 : 0);
+      transitionFromSelectedRef.current = nextSelected;
+      setShowSelectedShadow(nextSelected);
+      setIsSelectionAnimating(false);
+      return;
+    }
+
+    transitionValue.stopAnimation();
+    shadowTransitionValue.stopAnimation();
+    transitionFromSelectedRef.current = previousSelectedRef.current;
+    previousSelectedRef.current = nextSelected;
+    setIsSelectionAnimating(true);
+
+    if (nextSelected) {
+      setShowSelectedShadow(true);
+      Animated.parallel([
+        Animated.timing(transitionValue, {
+          toValue: 1,
+          duration: 150,
+          useNativeDriver: true,
+        }),
+        Animated.timing(shadowTransitionValue, {
+          toValue: 1,
+          duration: 150,
+          useNativeDriver: false,
+        }),
+      ]).start(({ finished }) => {
+        if (finished && selectionAnimationRunRef.current === runId) {
+          transitionValue.setValue(1);
+          shadowTransitionValue.setValue(1);
+          setIsSelectionAnimating(false);
+        }
+      });
+      return;
+    }
+
+    Animated.parallel([
+      Animated.timing(transitionValue, {
+        toValue: 0,
+        duration: 130,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shadowTransitionValue, {
+        toValue: 0,
+        duration: 130,
+        useNativeDriver: false,
+      }),
+    ]).start(({ finished }) => {
+      if (finished && selectionAnimationRunRef.current === runId) {
+        transitionValue.setValue(0);
+        shadowTransitionValue.setValue(0);
+        setShowSelectedShadow(false);
+        setIsSelectionAnimating(false);
+      }
+    });
+  }, [isSelected, shadowTransitionValue, transitionValue]);
+
+  const inactiveOpacity = transitionValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+
+  const renderStaticSurface = (layerChrome) => (
     <View
       style={[
         styles.pill,
@@ -47,10 +148,10 @@ const DraggablePill = React.memo(function DraggablePill({
         {
           borderRadius: PILL_H / 2,
           borderWidth: 1,
-          backgroundColor: chrome.backgroundColor,
-          borderColor: chrome.borderColor,
-          borderTopColor: chrome.borderTopColor ?? chrome.borderColor,
-          borderBottomColor: chrome.borderBottomColor,
+          backgroundColor: layerChrome.backgroundColor,
+          borderColor: layerChrome.borderColor,
+          borderTopColor: layerChrome.borderTopColor ?? layerChrome.borderColor,
+          borderBottomColor: layerChrome.borderBottomColor,
           borderCurve: "continuous",
         },
       ]}
@@ -61,14 +162,14 @@ const DraggablePill = React.memo(function DraggablePill({
         onPressIn={() => handlePressIn(pill.id)}
         onPressOut={() => handlePressOut(pill.id)}
         delayLongPress={400}
-        style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+        style={styles.pillPressable}
       >
         <Text
           style={[
             styles.pillText,
             {
-              color: chrome.textColor,
-              fontWeight: chrome.textWeight,
+              color: layerChrome.textColor,
+              fontWeight: layerChrome.textWeight,
             },
           ]}
         >
@@ -77,6 +178,63 @@ const DraggablePill = React.memo(function DraggablePill({
       </Pressable>
     </View>
   );
+
+  const renderPreviousStateOverlay = (layerChrome, opacity) => (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.pill,
+        canEdit && styles.pillEditing,
+        StyleSheet.absoluteFillObject,
+        {
+          borderRadius: PILL_H / 2,
+          borderWidth: 1,
+          backgroundColor: layerChrome.backgroundColor,
+          borderColor: layerChrome.borderColor,
+          borderTopColor: layerChrome.borderTopColor ?? layerChrome.borderColor,
+          borderBottomColor: layerChrome.borderBottomColor,
+          borderCurve: "continuous",
+          opacity,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          styles.pillText,
+          {
+            color: layerChrome.textColor,
+            fontWeight: layerChrome.textWeight,
+          },
+        ]}
+      >
+        {pill.label}
+      </Text>
+    </Animated.View>
+  );
+
+  const renderPillSurface = () => {
+    const targetSurface = renderStaticSurface(chrome);
+    if (visualState === "spotlight" || !shouldRenderSelectionTransition) {
+      return targetSurface;
+    }
+
+    const previousChrome = transitionFromSelected ? selectedChrome : inactiveChrome;
+    const previousOpacity = transitionFromSelected ? transitionValue : inactiveOpacity;
+
+    return (
+      <View
+        style={{
+          borderRadius: PILL_H / 2,
+          borderCurve: "continuous",
+        }}
+      >
+        {targetSurface}
+        {renderPreviousStateOverlay(previousChrome, previousOpacity)}
+      </View>
+    );
+  };
+
+  const surface = renderPillSurface();
 
   return (
     <Animated.View
@@ -109,13 +267,23 @@ const DraggablePill = React.memo(function DraggablePill({
         isOverlay && { zIndex: 100 },
       ]}
     >
-      <View
+      <Animated.View
         style={[
           {
             borderRadius: PILL_H / 2,
             borderCurve: "continuous",
           },
-          selectedShadowLayers?.[0] ?? chrome.shadowStyle,
+          selectedShadowLayers
+            ? [
+                selectedShadowLayers[0],
+                {
+                  shadowOpacity: shadowTransitionValue.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, selectedShadowLayers[0].shadowOpacity],
+                  }),
+                },
+              ]
+            : chrome.shadowStyle,
           isOverlay && {
             shadowOpacity: 0.18,
             shadowRadius: 16,
@@ -125,31 +293,43 @@ const DraggablePill = React.memo(function DraggablePill({
         ]}
       >
         {selectedShadowLayers ? (
-          <View
+          <Animated.View
             style={[
               {
                 borderRadius: PILL_H / 2,
                 borderCurve: "continuous",
               },
               selectedShadowLayers[1],
+              {
+                shadowOpacity: shadowTransitionValue.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, selectedShadowLayers[1].shadowOpacity],
+                }),
+              },
             ]}
           >
-            <View
+            <Animated.View
               style={[
                 {
                   borderRadius: PILL_H / 2,
                   borderCurve: "continuous",
                 },
                 selectedShadowLayers[2],
+                {
+                  shadowOpacity: shadowTransitionValue.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, selectedShadowLayers[2].shadowOpacity],
+                  }),
+                },
               ]}
             >
               {surface}
-            </View>
-          </View>
+            </Animated.View>
+          </Animated.View>
         ) : (
           surface
         )}
-      </View>
+      </Animated.View>
 
       {canEdit && !isPlaceholder && (
         <View style={{ position: "absolute", top: -6, right: -6, zIndex: 10 }}>

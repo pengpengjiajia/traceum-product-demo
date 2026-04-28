@@ -26,7 +26,7 @@ export type WhiteboardBoardType =
 
 export type WhiteboardCardId = string;
 export type WhiteboardPort = "top" | "right" | "bottom" | "left";
-export type WhiteboardLinkTargetType = "thought" | "item" | "plan";
+export type WhiteboardLinkTargetType = "thought" | "item" | "plan" | "group";
 
 export interface WhiteboardBoardLike {
   id?: string | null;
@@ -41,6 +41,13 @@ export interface WhiteboardViewportPosition {
   y: number;
   width?: number | null;
   height?: number | null;
+}
+
+export interface WhiteboardGroupFrameMetrics {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export type WhiteboardCardPosMap = MutableRefObject<

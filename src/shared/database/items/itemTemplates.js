@@ -73,6 +73,19 @@ export const insertDetailTemplate = async (
   return id;
 };
 
+export const updateDetailTemplate = async (
+  id,
+  infoFields = [],
+  customBlocks = [],
+) => {
+  await db.runAsync(
+    "UPDATE detail_templates SET info_fields = ?, custom_blocks = ? WHERE id = ?",
+    JSON.stringify(infoFields),
+    JSON.stringify(customBlocks),
+    id,
+  );
+};
+
 export const deleteDetailTemplate = async (id) => {
   await db.runAsync("DELETE FROM detail_templates WHERE id = ?", id);
 };

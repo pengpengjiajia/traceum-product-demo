@@ -7,6 +7,7 @@ const read = (relativePath) =>
   fs.readFileSync(path.join(rootDir, relativePath), "utf8");
 
 const migrationSource = read("src/shared/database/migrations/runCoreMigrations.js");
+const compatibilitySource = read("src/shared/database/migrations/compatibilityColumns.js");
 const helperSource = read("src/shared/database/migrations/addColumnIfNotExists.js");
 const coreSource = read("src/shared/database/core.js");
 const planningContractSource = read("docs/planning_database_contract.md");
@@ -39,9 +40,9 @@ requireInSource(
   'await addColumnIfNotExists(db, "stages", "images", "TEXT");',
 ].forEach((snippet) => {
   requireInSource(
-    migrationSource,
+    compatibilitySource,
     snippet,
-    `runCoreMigrations missing migration guard: ${snippet}`,
+    `compatibilityColumns missing migration guard: ${snippet}`,
   );
 });
 
@@ -50,6 +51,22 @@ if (/addColumnIfNotExists\(".*?"/.test(migrationSource)) {
     "runCoreMigrations still contains legacy addColumnIfNotExists calls without db",
   );
 }
+
+if (/\bdb\.(runAsync|execAsync|getAllAsync|getFirstAsync)\b/.test(migrationSource)) {
+  failures.push("runCoreMigrations must stay orchestration-only; move SQL into migration submodules");
+}
+
+[
+  "ensureCompatibilityColumns(db)",
+  "runEarlyLegacyDataMigrations(db)",
+  "migratePlanningProjection(db, planningBoardId)",
+].forEach((snippet) => {
+  requireInSource(
+    migrationSource,
+    snippet,
+    `runCoreMigrations missing migration orchestrator call: ${snippet}`,
+  );
+});
 
 requireInSource(
   coreSource,

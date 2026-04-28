@@ -85,7 +85,7 @@ export const READING = {
     // 长文阅读正文不是普通 UI body；想法详情/模板正文必须保持阅读级尺寸。
     fontSize: FONT.h3,
     lineHeight: 28,
-    fontWeight: FONT.medium,
+    fontWeight: FONT.regular,
     color: "#2C2C2E",
     letterSpacing: 0,
   },
@@ -402,7 +402,7 @@ export const TAB_BAR = {
   paddingHorizontal: 28,
   paddingVertical: 10,
   gap: 36,
-  iconSize: TOOLBAR_ICON.plain,
+  iconSize: 24,
 };
 
 // =============================================

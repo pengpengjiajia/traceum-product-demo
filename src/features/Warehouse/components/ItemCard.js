@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
 import Bounceable from "@shared/components/ui/Bounceable";
-import { HOME_TEXT, SHADOW } from "@shared/theme";
+import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 
 /**
  * ItemCard
@@ -22,8 +22,8 @@ import { HOME_TEXT, SHADOW } from "@shared/theme";
 const getCardPalette = (isDarkBg) => ({
   shadow: "#000000",
   surface: isDarkBg ? "rgba(255,255,255,0.06)" : "#FFFFFF",
-  rim: isDarkBg ? "rgba(255,255,255,0.12)" : "rgba(150,150,150,0.12)",
-  rimBottom: isDarkBg ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+  rim: isDarkBg ? GLASS.borderColorDark : GLASS.borderColor,
+  rimBottom: isDarkBg ? GLASS.borderBottomColorDark : GLASS.borderBottomColor,
   gridDivider: "rgba(255,255,255,0.5)",
   gradient: isDarkBg ? ["#1C1C1E", "#3A3A3C"] : ["#FDFBFB", "#EBEDEE"],
   placeholderIcon: isDarkBg ? "#8E8E93" : "#C4C8CC",
@@ -34,7 +34,7 @@ const getCardPalette = (isDarkBg) => ({
   selectionActive: isDarkBg ? "#E5E5EA" : "#1C1C1E",
   selectionInactiveBg: isDarkBg ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.15)",
   selectionInactiveBorder: "rgba(255,255,255,0.8)",
-  title: isDarkBg ? "#F4F5F9" : HOME_TEXT.cardTitle.color,
+  title: isDarkBg ? "#F4F5F9" : READING.body.color,
   subtitle: HOME_TEXT.micro.color,
   titleShadow: isDarkBg ? "rgba(0,0,0,0.8)" : "transparent",
   subtitleShadow: isDarkBg ? "rgba(0,0,0,0.6)" : "transparent",
@@ -247,7 +247,8 @@ export const renderItemCardFactory = ({
                   textShadowColor: palette.titleShadow,
                   fontSize: HOME_TEXT.caption.fontSize,
                   lineHeight: HOME_TEXT.caption.lineHeight,
-                  fontWeight: HOME_TEXT.caption.fontWeight,
+                  fontWeight: READING.body.fontWeight,
+                  letterSpacing: READING.body.letterSpacing,
                 },
               ]}
             >

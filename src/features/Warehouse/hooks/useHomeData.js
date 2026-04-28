@@ -9,7 +9,6 @@ import {
   expireUncategorizedItemsToRecycleBin,
   WAREHOUSE_UNCATEGORIZED_ID,
 } from "@shared/database";
-import { loadSoulOverrides } from "@shared/theme/constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
@@ -37,7 +36,7 @@ export function useHomeData(navigation) {
   const [categories, setCategories] = useState([]);
 
   // N 级选择路径：从一级到最深选中层级的 category id 数组
-  // 默认选中未分类
+  // 首次进入默认选中未分类；编辑模式下允许取消到完全未选中。
   const [selectionPath, setSelectionPath] = useState([WAREHOUSE_UNCATEGORIZED_ID]);
 
   // 沉淀天数 ref（避免每次 loadData 回调都重建）
@@ -82,7 +81,6 @@ export function useHomeData(navigation) {
       await initDatabase();
       await seedDatabase();
       await Promise.all([
-        loadSoulOverrides(),
         cleanupUnnamedItems(),
         cleanupOrphanedItems(),
         cleanupSubcategoryBoards(),
@@ -130,18 +128,13 @@ export function useHomeData(navigation) {
 
   // 自动清理：删除分类后 selectionPath 可能包含失效 id
   useEffect(() => {
+    if (categories.length === 0) {
+      return;
+    }
     if (resolvedPath.length < selectionPath.length) {
       setSelectionPath((prev) => prev.slice(0, resolvedPath.length));
     }
-  }, [resolvedPath.length, selectionPath.length]);
-
-  // 守卫：selectionPath 为空时自动恢复选中「未分类」
-  // （编辑模式取消选中其他标题、或删除分类导致路径清空时，自动回填）
-  useEffect(() => {
-    if (selectionPath.length === 0 && categories.length > 0) {
-      setSelectionPath([WAREHOUSE_UNCATEGORIZED_ID]);
-    }
-  }, [selectionPath.length, categories.length]);
+  }, [categories.length, resolvedPath.length, selectionPath.length]);
 
   // 当前最深选中的分类节点
   const selectedCategory =

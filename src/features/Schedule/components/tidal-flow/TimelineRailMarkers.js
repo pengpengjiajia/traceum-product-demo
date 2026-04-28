@@ -98,12 +98,12 @@ export function NaturalMarker({ label, y, color, fadedColor, isPast, showLabel =
   );
 }
 
-export function QuietMomentMarker({ moment, height, exploreTimeMins, timeRange }) {
+export function QuietMomentMarker({ moment, height, effectiveMins, timeRange }) {
   const [hours, minutes] = (moment.time_point || "00:00").split(":").map(Number);
   const momentMins = hours * 60 + minutes;
   const dotY = dayTimeToY(momentMins, height, timeRange);
   const isNear =
-    exploreTimeMins !== null && Math.abs(exploreTimeMins - momentMins) <= 15;
+    effectiveMins !== null && Math.abs(effectiveMins - momentMins) <= 15;
 
   return (
     <View
@@ -133,7 +133,7 @@ export function QuietMomentMarker({ moment, height, exploreTimeMins, timeRange }
   );
 }
 
-export function MomentMarker({ moment, height, exploreTimeMins, timeRange }) {
+export function MomentMarker({ moment, height, effectiveMins, timeRange }) {
   const [hours, minutes] = (moment.time_point || "00:00").split(":").map(Number);
   const momentMins = hours * 60 + minutes;
   const dotY = dayTimeToY(momentMins, height, timeRange);
@@ -143,7 +143,7 @@ export function MomentMarker({ moment, height, exploreTimeMins, timeRange }) {
   }
 
   const isNear =
-    exploreTimeMins !== null && Math.abs(exploreTimeMins - momentMins) <= 15;
+    effectiveMins !== null && Math.abs(effectiveMins - momentMins) <= 15;
 
   return (
     <View

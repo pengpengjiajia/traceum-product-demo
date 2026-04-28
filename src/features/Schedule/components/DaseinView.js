@@ -6,17 +6,12 @@
  * 当前行动聚焦放大，未来行动降级为淡灰。
  *
  * 布局顺序（存在优先）：
- * 1. 日期头
- * 2. 晨曦区域（一日之形 + 智能晨语）
- * 3. 当下区块（行动列表·第一眼 = 你的存在）
- * 4. 时间河流（向下滚动 = 从做走向看）
- * 6. 最近沉思
- * 7. 规划入口
+ * 1. 周日期条
+ * 2. 当下区块（行动列表·第一眼 = 你的存在）
  *
- * v5: 布局重构 · 存在优先 — WeekStrip 删除，行动列表上移至首屏
+ * v6: 首页仅保留轻量周日期条，复杂专注趋势移入回望
  *   - ActionRow / TidalEnergyRow → TidalEnergyRow.js
  *   - 当下区块 → TidalFlowSection.js
- *   - 晨曦区域 → DawnHeader.js
  *   - 日记弹出 → DiarySheetContent.js
  *   - 图谱/设置手势 → useOverlayGesture.js
  */
@@ -27,7 +22,6 @@ import styles from "./DaseinView.styles";
 import FocusTimer from "./FocusTimer";
 import DaseinViewContent from "./DaseinViewContent";
 
-import { getThoughtsAndDiariesByDate } from "@shared/database";
 import { getDiaryHint } from "../utils/diaryHintEngine";
 
 import GraphOverlay from "./GraphOverlay";
@@ -42,6 +36,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { ActionRow } from "./TidalEnergyRow";
 import useOverlayGesture from "../hooks/useOverlayGesture";
 import { formatLocalDate } from "@shared/utils/date";
+import { useFocusEffect } from "@react-navigation/native";
 
 // =============================================
 // 主组件
@@ -80,10 +75,6 @@ const DaseinView = ({
   }, []);
   const isSelectedToday = selectedDate === todayStr;
 
-  // ★ 时间河流 × 指针同步：0~1 表示一天内的时间进度
-  const [timeProgress, setTimeProgress] = useState(null);
-  const [exploreTimeMins, setExploreTimeMins] = useState(null); // 探索模式时间（分钟），非探索时为 null
-
   const isCheckedOnDate = useCallback(
     (id, dateStr) => habitLogs[id]?.has(dateStr) || false,
     [habitLogs],
@@ -100,14 +91,7 @@ const DaseinView = ({
     todayDiary,
     todayThoughts,
     selectedActions,
-    focusDailyData,
-    focusEmaDailyData,
-    moodDailyData,
-    streamDailyData,
-    lifeTextureData,
-    lifeTextureDetailedData,
     loadFocusStats,
-    loadFocusHistory,
     loadAllPilesForPicker,
     loadSelectedDiary,
     loadTodayThoughts,
@@ -116,7 +100,6 @@ const DaseinView = ({
     habitLogs,
     habitMoods,
     selectedDate,
-    todayStr,
     isCheckedToday,
     onRefresh,
   });
@@ -128,6 +111,13 @@ const DaseinView = ({
       untimedActions: selectedActions.filter((a) => !a.start_time),
     }),
     [selectedActions],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSelectedDiary();
+      loadTodayThoughts();
+    }, [loadSelectedDiary, loadTodayThoughts]),
   );
 
   // =============================================
@@ -154,13 +144,11 @@ const DaseinView = ({
     navigation,
     selectedDate,
     todayStr,
-    exploreTimeMins,
     habitLogs,
     todayDiary,
     onCheckIn,
     onRefresh,
     loadFocusStats,
-    loadFocusHistory,
     loadSelectedDiary,
   });
 
@@ -168,12 +156,8 @@ const DaseinView = ({
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [isDaseinView, setIsDaseinView] = useState(false);
   const handleToggleDaseinView = useCallback(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setIsDaseinView((v) => !v);
   }, []);
-
-  // ── 纹理标记 · 悬浮预览卡片 ──
-  const [texturePreview, setTexturePreview] = useState(null);
 
   // ── 每分钟更新的时间字符串（驱动时间指针移动）──
   const [nowStr, setNowStr] = useState(() => {
@@ -222,11 +206,9 @@ const DaseinView = ({
     navigation,
   });
 
-  // ── 动态状态机：探索模式下的标题标签 ──
+  // ── 日期上下文标题：非今天时展示所选日期 ──
   const exploreLabel = useMemo(() => {
-    // SKILL L198: 未探索 OR 探索日期===今天 → 均显示「当下」
-    if (exploreTimeMins === null) return null;
-    if (selectedDate === todayStr) return null; // 今天探索：仍是「当下」
+    if (selectedDate === todayStr) return null;
 
     const d = new Date(selectedDate + "T00:00:00");
     const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
@@ -234,7 +216,7 @@ const DaseinView = ({
     const day = d.getDate();
     const w = weekdays[d.getDay()];
     return `${m}月${day}日 周${w}`;
-  }, [selectedDate, todayStr, exploreTimeMins]);
+  }, [selectedDate, todayStr]);
 
   // ---- 仪表盘预计算（避免 JSX 内 .filter/.reduce）----
   const checkedCount = useMemo(
@@ -301,8 +283,18 @@ const DaseinView = ({
     [checkedCount, focusMinutes, currentActionTitle, avgMood, thoughtCount],
   );
 
+  const isCurrentTimedAction = useCallback(
+    (action) => {
+      if (selectedDate !== todayStr || !action?.start_time) return false;
+      const start = action.start_time;
+      const end = action.end_time || action.start_time;
+      return start <= nowStr && nowStr < end;
+    },
+    [nowStr, selectedDate, todayStr],
+  );
+
   const renderAction = useCallback(
-    (action) => (
+    (action, anchorProps = {}) => (
       <ActionRow
         key={action.id}
         action={action}
@@ -313,6 +305,9 @@ const DaseinView = ({
         selectedDate={selectedDate}
         onScrollLock={handleScrollLock}
         onCancelCheckIn={handleCancelCheckIn}
+        isCurrent={isCurrentTimedAction(action)}
+        linkedThoughts={actionThoughtsMap?.[action.id] || []}
+        {...anchorProps}
       />
     ),
     [
@@ -323,6 +318,8 @@ const DaseinView = ({
       selectedDate,
       handleScrollLock,
       handleCancelCheckIn,
+      isCurrentTimedAction,
+      actionThoughtsMap,
     ],
   );
 
@@ -342,27 +339,15 @@ const DaseinView = ({
         handleScrollLayout={handleScrollLayout}
         handleScrollContentSizeChange={handleScrollContentSizeChange}
         selectedDate={selectedDate}
-        streamDailyData={streamDailyData}
-        focusDailyData={focusDailyData}
-        moodDailyData={moodDailyData}
-        lifeTextureData={lifeTextureData}
-        lifeTextureDetailedData={lifeTextureDetailedData}
         isSelectedToday={isSelectedToday}
-        timeProgress={timeProgress}
         setSelectedDate={setSelectedDate}
         navigation={navigation}
-        focusEmaDailyData={focusEmaDailyData}
         wrappedScrollLock={wrappedScrollLock}
-        setExploreTimeMins={setExploreTimeMins}
-        setTimeProgress={setTimeProgress}
-        setTexturePreview={setTexturePreview}
-        texturePreview={texturePreview}
         selectedActions={selectedActions}
         timedActions={timedActions}
         untimedActions={untimedActions}
         todayStr={todayStr}
         nowStr={nowStr}
-        exploreTimeMins={exploreTimeMins}
         exploreLabel={exploreLabel}
         todayDiary={todayDiary}
         todayThoughts={todayThoughts}
@@ -384,7 +369,6 @@ const DaseinView = ({
         todayMoments={todayMoments}
         handleViewMoment={handleViewMoment}
         renderAction={renderAction}
-        getThoughtsAndDiariesByDate={getThoughtsAndDiariesByDate}
       />
 
       {/* ====== 专注计时器 Modal ====== */}

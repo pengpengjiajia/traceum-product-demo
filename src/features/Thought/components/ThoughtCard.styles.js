@@ -3,7 +3,7 @@
  * 从 ThoughtCard.js 提取
  */
 import { StyleSheet } from "react-native";
-import { GLASS, HOME_TEXT, SHADOW } from "@shared/theme";
+import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
@@ -57,8 +57,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
 
-  // Pile/Book/Board card — 单层阴影（与 ItemCard 统一）
-  // 堆叠容器：相对定位，允许背景卡片介出边界
+  // Folder/Board card — 单层阴影（与 ItemCard 统一）
+  // 文件夹容器：相对定位，允许背景插卡露出边界
   pileStackWrapper: {
     position: "relative",
     overflow: "visible",
@@ -95,7 +95,73 @@ const styles = StyleSheet.create({
     borderColor: CARD_RIM_COLOR,
     borderTopColor: CARD_RIM_TOP_COLOR,
     borderBottomColor: CARD_RIM_BOTTOM_COLOR,
-    // 注意：无 overflow: 'hidden' — 堆卡片没有图片，不需要裁切
+    // 注意：无 overflow: 'hidden' — 文件夹卡片没有图片，不需要裁切
+  },
+  folderCardOuter: {
+    marginTop: 6,
+    marginLeft: 2,
+    marginRight: 2,
+    marginBottom: 14,
+    overflow: "visible",
+  },
+  folderCardPress: {
+    overflow: "visible",
+  },
+  folderIconStage: {
+    position: "relative",
+    height: 142,
+    overflow: "visible",
+  },
+  folderIconShadow: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 4,
+    height: 88,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.01)",
+    shadowColor: "#000000",
+    shadowOffset: SHADOW.light.shadowOffset,
+    shadowOpacity: 0.11,
+    shadowRadius: 16,
+    elevation: 1,
+  },
+  folderSvg: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  folderCardTitle: {
+    position: "absolute",
+    top: 76,
+    left: 22,
+    right: 22,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+    color: "#2C2C2E",
+    letterSpacing: 0,
+    textAlign: "center",
+    zIndex: 5,
+  },
+  folderPin: {
+    position: "absolute",
+    top: 52,
+    right: 24,
+    padding: 6,
+    zIndex: 4,
+  },
+  folderCountText: {
+    position: "absolute",
+    right: 20,
+    bottom: 15,
+    fontSize: 10,
+    fontWeight: "500",
+    color: "#8E8E93",
+    letterSpacing: 0.2,
+    fontVariant: ["tabular-nums"],
   },
   stackLayer: {
     // 散页效果：仅负责视觉露角，无需自身投影
@@ -195,11 +261,10 @@ const styles = StyleSheet.create({
   },
   thoughtContent: {
     fontSize: 13,
-    fontWeight: HOME_TEXT.cardBody.fontWeight,
+    fontWeight: READING.body.fontWeight,
     lineHeight: 20,
-    color: HOME_TEXT.cardBody.color,
-    letterSpacing: HOME_TEXT.cardBody.letterSpacing,
-    opacity: 0.65,
+    color: READING.body.color,
+    letterSpacing: READING.body.letterSpacing,
     marginBottom: 10,
   },
   metaRow: { flexDirection: "row", alignItems: "center", opacity: 0.5 },

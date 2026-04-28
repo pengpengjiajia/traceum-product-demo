@@ -18,6 +18,21 @@ ScheduleScreen.js ── 编排层（壁纸 + hook 集成 + route.params）
   └── ScheduleModals.js ── 5 个 Modal 编排
 ```
 
+## Schedule 子域边界（发布前结构口径）
+
+`src/features/Schedule` 是复合域，不等于单一“当下页”。统计或重构时必须按下面子域判断，不得把所有代码量都误判为当下模块失控。
+
+| 子域 | 职责 | 主目录 / 文件 | 当前边界 |
+|---|---|---|---|
+| 当下行动场 | 当天行动列表、朝向视图、标题模式、日期上下文 | `src/features/Schedule/components/tidal-flow/`, `src/features/Schedule/components/DaseinView.js`, `src/features/Schedule/components/TidalFlowSection.js` | 只编排行动场，不保存日记、不处理行动详情 |
+| 行动详情 | 单个行动的时间/频率/灵魂色/关联实体/打卡编辑 | `src/features/Schedule/components/action-detail/`, `src/features/Schedule/hooks/useActionDetail.ts` | 状态机在 hook，Modal 只组装头部/内容/辅助弹窗 |
+| 当下记录 | 日记和快速想法输入、保存、摘录 | `src/features/Schedule/components/DayRecordCard.js`, `src/features/Schedule/components/day-record/dayRecordShared.js` | 视图组件只编排输入与提交；想法创建统一走 `dayRecordShared.createDayRecordThought` |
+| 专注计时 | 专注 setup/run、完成写入 | `src/features/Schedule/components/FocusTimer.js`, `src/features/Schedule/hooks/useDaseinHandlers.js` | 番茄钟只负责执行，不反向驱动时间轴布局 |
+| 目标/项目详情 | goal/project/plan 弹窗详情 | `src/features/Schedule/components/VisionDetailModal.js`, `src/features/Schedule/components/ProjectDetailModal.js`, `src/features/Schedule/components/PlanDetailModal.js`, `src/features/Schedule/components/plan-detail/`, `src/features/Schedule/components/project-detail/` | 详情弹窗不拥有首页视图状态 |
+| 规划全景 | 规划空间列表/Gantt/全景入口 | `src/features/Schedule/screens/PlanPanoramaScreen.js`, `src/features/Schedule/components/panorama/` | 规划空间是规划投影视图，不是当下行动场 |
+
+结构优化优先顺序：先硬化边界和审计，再瘦身局部热点；禁止为了降行数做跨子域搬迁。
+
 ## 弹窗路由（`usePlanNavigation.handleOpenPlanDetail`）
 
 | type | 打开的弹窗 |
@@ -36,16 +51,17 @@ ProjectDetail.onOpenHabit   → 关闭 → setTimeout(100ms) → 打开 ActionDe
 ProjectDetail.onAddHabit    → 关闭 → setTimeout(100ms) → 打开创建弹窗
 ```
 
-## 跨模块数据流（DaseinView 中间人）
+## 首页日期数据流（DaseinView 中间人）
 
 ```
-TimeRiver → DaseinView → TidalFlow（禁止两个子模块直接互调）
+WeekDateStrip → DaseinView → TidalFlow（禁止两个子模块直接互调）
 
-TimeRiver 长按探索  → onDayPress(dateStr) → setSelectedDate → TidalFlow 重渲染
-TimeRiver 探索滑动  → onExploreTime(mins) → setExploreTimeMins → TidalFlow 指针跟随（只影响指针/胶囊，不影响行动排版）
-TimeRiver 探索松手  → onExploreTime(null) → 指针弹回自然时间
-TimeRiver 空白轻触  → onPress() → push('EnergyArcDetail', {...})
+WeekDateStrip 点选日期 → setSelectedDate(dateStr) → TidalFlow 重渲染
+非今日日期          → exploreLabel = "M月D日 周X"
+今日日期            → exploreLabel = null
 ```
+
+专注时间变化不再由当下首页承载；当下页只负责日期切换与行动场。回望页内部合同归 `../mod-profile-review/SKILL.md`。
 
 ## 「当下」标题三态状态机
 
@@ -55,7 +71,7 @@ TimeRiver 空白轻触  → onPress() → push('EnergyArcDetail', {...})
 | true | null | **朝向 👁** | 🧭 全景 |
 | any | 非null | **X月Y日 周Z** | 📖 + |
 
-> 🔴 **探索今天时 exploreLabel=null**（设计决策 2026-03-28）：今天日期已知 → 显示是噪音；跨天突变是空间位移信号；具体时间由 TimeRiver overlay 承载。
+> 🔴 **选择今天时 exploreLabel=null**：今天日期已知 → 显示是噪音；跨天突变才是空间位移信号。
 
 ## 「当下 ↔ 朝向」双态切换（状态提升）
 
@@ -72,7 +88,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 | T2 | useEffect([isDaseinView]) 触发父回调 | **禁止**。mount 时竞态 → 闪回 |
 | T3 | setState updater 内调用父回调 | **禁止**。副作用时机错误 |
 | T4 | toggleDaseinView 内 LayoutAnimation | **禁止**。两次 LayoutAnimation 叠加 |
-| T5 | exploreTimeMins 不在 titleAnim 依赖数组 | **禁止**。titleAnimNow 永远空白 |
+| T5 | `selectedDate` 与 `exploreLabel` 不同步 | **禁止**。日期标题会显示旧日期 |
 | T6 | 标题添加 ` ▾` 等额外符号 | **禁止**。只有「当下」「朝向」「日期」 |
 | T7 | `DaseinViewContent` / `useOverlayGesture` 内直接写 `Platform.OS` | **禁止**。bounce / pull 语义必须读取共享 capability |
 
@@ -82,9 +98,8 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 |----|------|------|------|
 | 🔴 | **弹窗跳转延迟** | 先关闭 → setTimeout(100ms) → 再打开 | ← iOS Modal 层叠冲突 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
-| 🔴 | **DaseinView 中间人** | TimeRiver↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
-| 🔴 | **探索状态不下沉到行动排版** | `exploreTimeMins` 只能作为指针/标题/胶囊上下文输入，禁止传入行动布局算法 | ← 时间指针推动行动 |
-| 🔴 | **探索松手原子性** | 松手同时发 onDayPress + onExploreTime(null) | ← 指针残留 |
+| 🔴 | **DaseinView 中间人** | WeekDateStrip↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
+| 🔴 | **日期选择不下沉到行动排版** | `selectedDate` 只能筛选当天行动与标题上下文，禁止驱动指针/布局算法 | ← 日期控件推动行动 |
 | 🔴 | **当下页平台差异只走共享 capability** | `DaseinViewContent` 的 `bounces` 与 `useOverlayGesture` 的 pull 模式只能读取 `platformCapabilities`，禁止再写 `Platform.OS` | ← 修 Android 伤 iOS |
 | 🟡 | **编排层不渲染** | ScheduleScreen 只放壁纸 + ScheduleView + ScheduleModals | ← 耦合 |
 | 🟡 | **route.params 一次性消费** | 读取后立即 setParams 清空 | ← 返回重复打开 |

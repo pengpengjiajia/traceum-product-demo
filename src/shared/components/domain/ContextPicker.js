@@ -1,11 +1,38 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
+import BottomSheet from "@shared/components/ui/BottomSheet";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { RADIUS, SHADOW } from "@shared/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { loadContextPickerData } from "./context-picker/contextPickerData";
 import ContextPickerContextMode from "./context-picker/ContextPickerContextMode";
 import ContextPickerItemMode from "./context-picker/ContextPickerItemMode";
+
+const ACCENT_COLOR = "#007AFF";
+const SUCCESS_COLOR = "#34C759";
+const ICON_SOFT_BLUE = "rgba(0,122,255,0.10)";
+const ICON_SOFT_GRAY = "rgba(60,60,67,0.08)";
+const PICKER_COLORS = {
+  text1: "#1C1C1E",
+  text2: "#8E8E93",
+  text3: "#C7C7CC",
+  icon1: "#3C3C43",
+  icon2: "#8E8E93",
+  cardBg: "#FFFFFF",
+  cardBorder: "rgba(0,0,0,0.04)",
+  divider: "rgba(0,0,0,0.06)",
+  shadow: "#002B5B",
+  shadowOpacity: 0.06,
+};
+const NODE_COLORS = {
+  accent: ACCENT_COLOR,
+  success: SUCCESS_COLOR,
+  softBlue: ICON_SOFT_BLUE,
+  softGray: ICON_SOFT_GRAY,
+  iconMuted: PICKER_COLORS.icon2,
+  iconPrimary: PICKER_COLORS.icon1,
+};
 
 const ContextPicker = ({
   visible,
@@ -16,6 +43,10 @@ const ContextPicker = ({
   mode = "context",
   targetType = "action",
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
+  const styles = useMemo(() => getStyles(PICKER_COLORS), []);
+  const listMaxHeight = Math.max(280, Math.min(windowHeight * 0.68, 620));
+
   const [contextData, setContextData] = useState({
     visionGroups: [],
     orphanProjects: [],
@@ -103,27 +134,33 @@ const ContextPicker = ({
   }, [onAddNew, onClose]);
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
+      height={0.78}
+      showGrabber
+      surfaceColor={PICKER_COLORS.cardBg}
     >
       <View style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>
             {mode === "item" ? "关联实体" : "选择关联目标/项目"}
           </Text>
-          <ToolbarIconButton onPress={onClose} icon="close" color="#666" />
+          <ToolbarIconButton onPress={onClose} icon="close" color={PICKER_COLORS.text3} />
         </View>
 
-        <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-          <Bounceable style={styles.itemRow} onPress={handleSelectNone}>
-            <View style={[styles.iconBox, { backgroundColor: "#EEE" }]}>
-              <Ionicons name="apps-outline" size={18} color="#666" />
+        <ScrollView
+          style={[styles.list, { maxHeight: listMaxHeight }]}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <Bounceable style={[styles.itemRow, styles.inboxRow]} onPress={handleSelectNone}>
+            <View style={[styles.iconBox, styles.neutralIconBox]}>
+              <Ionicons name="apps-outline" size={18} color={PICKER_COLORS.icon2} />
             </View>
             <Text style={styles.itemTitle}>无关联 (Inbox)</Text>
             {selectedId === null ? (
-              <Ionicons name="checkmark" size={20} color="#007AFF" />
+              <Ionicons name="checkmark" size={20} color={ACCENT_COLOR} />
             ) : null}
           </Bounceable>
 
@@ -137,6 +174,7 @@ const ContextPicker = ({
               targetType={targetType}
               selectedId={selectedId}
               styles={styles}
+              colors={NODE_COLORS}
               onSelect={handleSelect}
               onAddNew={handleAddNew}
               allowAddNew={typeof onAddNew === "function"}
@@ -148,79 +186,134 @@ const ContextPicker = ({
               expandedCategories={expandedCategories}
               selectedId={selectedId}
               styles={styles}
+              colors={NODE_COLORS}
               onToggleCategory={toggleCategory}
               onSelectItem={(item) => handleSelect(item)}
             />
           )}
 
-          <View style={{ height: 40 }} />
+          <View style={styles.listEndSpacer} />
         </ScrollView>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (ac) => StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: "#14131D",
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 4,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 15,
+    minHeight: 44,
+    paddingBottom: 10,
   },
   title: {
-    fontSize: 18,
+    fontSize: 17,
+    lineHeight: 24,
     fontWeight: "600",
-    color: "#EAEAEA",
+    color: ac.text1,
   },
   list: {
-    flex: 1,
+    width: "100%",
+  },
+  listContent: {
+    paddingBottom: 4,
   },
   itemRow: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     paddingVertical: 12,
   },
+  inboxRow: {
+    paddingHorizontal: 4,
+  },
   visionGroup: {
-    marginBottom: 8,
-    backgroundColor: "#23222E",
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingBottom: 5,
+    marginBottom: 10,
+    backgroundColor: ac.cardBg,
+    borderRadius: RADIUS.standard,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ac.cardBorder,
+    ...SHADOW.light,
+    shadowColor: ac.shadow,
+    shadowOpacity: ac.shadowOpacity ?? 0.06,
   },
   visionRow: {
-    paddingVertical: 14,
+    minHeight: 54,
+    paddingVertical: 12,
   },
   projectRow: {
-    paddingLeft: 20,
-    paddingVertical: 10,
+    paddingLeft: 18,
+    paddingVertical: 8,
   },
   iconBox: {
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
+  neutralIconBox: {
+    backgroundColor: ICON_SOFT_GRAY,
+  },
+  goalIconBox: {
+    backgroundColor: ICON_SOFT_GRAY,
+  },
+  projectIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: ACCENT_COLOR,
+  },
+  stageIconBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: SUCCESS_COLOR,
+  },
+  softIconBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: ICON_SOFT_BLUE,
+  },
   itemTitle: {
     fontSize: 17,
-    color: "#B0B0B0",
+    lineHeight: 24,
+    color: ac.text2,
     flex: 1,
   },
   visionTitle: {
     fontSize: 17,
+    lineHeight: 24,
     fontWeight: "600",
-    color: "#F5F5F7",
+    color: ac.text1,
     flex: 1,
   },
   projectTitle: {
     fontSize: 15,
-    color: "#E5E5EA",
+    lineHeight: 21,
+    color: ac.text1,
+    flex: 1,
+  },
+  stageTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: ac.text2,
+    fontWeight: "600",
+    flex: 1,
+  },
+  actionTitle: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: ac.text2,
     flex: 1,
   },
   connector: {
@@ -228,21 +321,25 @@ const styles = StyleSheet.create({
     left: 6,
     top: -10,
     bottom: 22,
-    width: 2,
-    backgroundColor: "#E5E5EA",
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: ac.divider,
     zIndex: 0,
   },
   divider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: ac.divider,
     marginVertical: 10,
   },
   sectionHeader: {
     fontSize: 13,
-    color: "#8E8E93",
+    lineHeight: 18,
+    color: ac.text2,
     marginBottom: 8,
     marginTop: 5,
     fontWeight: "600",
+  },
+  listEndSpacer: {
+    height: 14,
   },
 });
 

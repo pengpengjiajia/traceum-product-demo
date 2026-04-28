@@ -7,13 +7,16 @@ const {
 
 const failures = [];
 
-const dayRecordCardSource = readSource("src/features/Schedule/components/DayRecordCard.js");
+const dayRecordDiaryStateSource = readSource(
+  "src/features/Schedule/components/day-record/useDayRecordDiaryState.js",
+);
 const thoughtsSharedSource = readSource(
   "src/shared/database/thoughts/thoughtsShared.js",
 );
 const thoughtDiarySource = readSource(
   "src/shared/database/thoughts/thoughtDiary.js",
 );
+const lifecycleCleanupSource = readSource("src/shared/database/lifecycleCleanup.js");
 
 [
   "const hasDiaryDraft = hasMeaningfulMarkdownContent(diaryContent);",
@@ -23,7 +26,7 @@ const thoughtDiarySource = readSource(
 ].forEach((snippet) =>
   requireInSource(
     failures,
-    dayRecordCardSource,
+    dayRecordDiaryStateSource,
     snippet,
     `DayRecord empty-close contract missing snippet: ${snippet}`,
   ),
@@ -58,8 +61,8 @@ const thoughtDiarySource = readSource(
 [
   "const hasContent = hasMeaningfulMarkdownContent(content);",
   "if (!hasContent && id) {",
-  'await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);',
-  'await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);',
+  'import { hardDeleteThoughtTree } from "../lifecycleCleanup";',
+  "await hardDeleteThoughtTree(db, id);",
   "if (!hasContent) return null;",
 ].forEach((snippet) =>
   requireInSource(
@@ -67,6 +70,19 @@ const thoughtDiarySource = readSource(
     thoughtDiarySource,
     snippet,
     `Diary empty-save contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "export const hardDeleteThoughtTree = async (db, rootId) => {",
+  "await deleteLinksForNodeIds(db, [",
+  "`DELETE FROM thoughts WHERE id IN (${placeholders})`",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    lifecycleCleanupSource,
+    snippet,
+    `Diary hard-delete lifecycle contract missing snippet: ${snippet}`,
   ),
 );
 

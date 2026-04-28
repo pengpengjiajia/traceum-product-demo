@@ -188,8 +188,8 @@ const featureRoutes = [...museumRoutes, ...thoughtRoutes, ...profileRoutes];
 | `ProgressRing` | 圆环进度条 |
 | `GlassAddButton` | 毛玻璃按钮 |
 | `GlassSlider` | 毛玻璃滑条 |
-| `OptionPickerModal` | 通用选择器弹窗 |
 | `CustomCalendarModal` | 日历选择器 |
+| `PlatformDialogHost` | 非 iOS 系统弹窗 fallback 宿主 |
 | `WheelPicker` | 滚轮选择器 |
 | `SearchOverlay` | 全屏搜索覆盖层 |
 | `CollapsibleTextEditor` | 可折叠富文本编辑器 |

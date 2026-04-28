@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import styles, {
+  BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE,
+  BIO_DETAIL_DOCUMENT_TOP_CLEARANCE,
+  BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE,
+  BIO_DETAIL_MENTION_ACTION_CLEARANCE,
+  BIO_DETAIL_MENTION_PANEL_GAP,
+  BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE,
+} from "../../screens/BioDetailScreen.styles";
+
+const shouldUpdateMeasuredHeight = (previousHeight, nextHeight) =>
+  Math.abs((previousHeight || 0) - (nextHeight || 0)) > 2;
+
+export default function useEditorAccessoryStack({
+  keyboardVisible,
+  mentionState,
+  toolbarContent,
+  onScroll,
+}) {
+  const [mentionPanelHeight, setMentionPanelHeight] = useState(0);
+  const [markdownToolbarHeight, setMarkdownToolbarHeight] = useState(0);
+  const showMentionSuggestions = Boolean(mentionState?.showSuggestions);
+  const hasSuggestionRows =
+    showMentionSuggestions && Array.isArray(mentionState?.suggestions) &&
+    mentionState.suggestions.length > 0;
+  const showMentionAssistPanel = showMentionSuggestions || Boolean(toolbarContent);
+  const mentionActionClearance = toolbarContent
+    ? BIO_DETAIL_MENTION_ACTION_CLEARANCE
+    : 0;
+  const mentionSuggestionsClearance = hasSuggestionRows
+    ? BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE
+    : 0;
+  const mentionFallbackClearance = showMentionAssistPanel
+    ? mentionActionClearance +
+      mentionSuggestionsClearance +
+      BIO_DETAIL_MENTION_PANEL_GAP
+    : 0;
+  const keyboardAccessoryClearance = keyboardVisible
+    ? markdownToolbarHeight || BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE
+    : 0;
+  const mentionPanelClearance = showMentionAssistPanel
+    ? mentionPanelHeight || mentionFallbackClearance
+    : 0;
+  const bottomAccessoryClearance =
+    keyboardAccessoryClearance +
+    mentionPanelClearance;
+  const scrollRef = useRef(null);
+  const scrollYRef = useRef(0);
+  const previousBottomAccessoryClearanceRef = useRef(0);
+
+  const documentContentStyle = useMemo(
+    () => [
+      styles.scrollPadTop,
+      {
+        paddingTop: BIO_DETAIL_DOCUMENT_TOP_CLEARANCE,
+        paddingBottom:
+          BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE +
+          bottomAccessoryClearance,
+      },
+    ],
+    [bottomAccessoryClearance],
+  );
+
+  useEffect(() => {
+    const previousClearance = previousBottomAccessoryClearanceRef.current;
+    previousBottomAccessoryClearanceRef.current = bottomAccessoryClearance;
+    const delta = bottomAccessoryClearance - previousClearance;
+
+    if (!keyboardVisible || delta <= 0) return undefined;
+
+    const nextScrollY = scrollYRef.current + delta + 12;
+    const scrollAboveAccessoryStack = () => {
+      scrollRef.current?.scrollTo?.({
+        y: nextScrollY,
+        animated: true,
+      });
+    };
+
+    requestAnimationFrame(() => {
+      scrollAboveAccessoryStack();
+    });
+
+    const timer = setTimeout(scrollAboveAccessoryStack, 80);
+    return () => clearTimeout(timer);
+  }, [bottomAccessoryClearance, keyboardVisible]);
+
+  const handleDocumentScroll = useCallback(
+    (event) => {
+      scrollYRef.current = event?.nativeEvent?.contentOffset?.y || 0;
+      onScroll?.(event);
+    },
+    [onScroll],
+  );
+
+  const handleMentionPanelLayout = useCallback((event) => {
+    const nextHeight = Math.ceil(event?.nativeEvent?.layout?.height || 0);
+    setMentionPanelHeight((prev) =>
+      shouldUpdateMeasuredHeight(prev, nextHeight) ? nextHeight : prev,
+    );
+  }, []);
+
+  const handleMarkdownToolbarLayout = useCallback((event) => {
+    const nextHeight = Math.ceil(event?.nativeEvent?.layout?.height || 0);
+    setMarkdownToolbarHeight((prev) =>
+      shouldUpdateMeasuredHeight(prev, nextHeight) ? nextHeight : prev,
+    );
+  }, []);
+
+  return {
+    scrollRef,
+    documentContentStyle,
+    handleDocumentScroll,
+    handleMentionPanelLayout,
+    handleMarkdownToolbarLayout,
+    showMentionAssistPanel,
+    showMentionSuggestions,
+  };
+}

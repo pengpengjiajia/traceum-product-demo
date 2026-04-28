@@ -37,13 +37,6 @@ export const FAB_POSITION = {
 
 export const KEY_EXTRACTOR = (item) => item.id;
 
-export const SEARCH_FILTERS = [
-  { label: "🟢 正在使用", value: "正在使用" },
-  { label: "🟡 冷落期", value: "冷落期" },
-  { label: "⚪ 告别", value: "告别" },
-  { label: "🟠 待购买", value: "待购买" },
-];
-
 export const EmptyList = React.memo(() => (
   <View style={EMPTY_LIST_STYLE}>
     <Text style={{ color: "#999", fontSize: 15 }}>没有符合条件的实体</Text>

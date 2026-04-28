@@ -4,11 +4,17 @@ export default function getVisionDetailStyles(ac) {
   return StyleSheet.create({
     overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.15)", justifyContent: "flex-end" },
     container: {
+      flex: 1,
       backgroundColor: ac.pageBg,
-      borderTopLeftRadius: 32,
-      borderTopRightRadius: 32,
-      height: "94%",
       overflow: "hidden",
+      position: "relative",
+    },
+    headerOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 10,
     },
     header: {
       flexDirection: "row",
@@ -22,14 +28,16 @@ export default function getVisionDetailStyles(ac) {
     headerTitle: { fontSize: 17, fontWeight: "600" },
     content: { flex: 1, paddingHorizontal: 20 },
     scrollContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 },
+    cardScrollContent: {
+      paddingHorizontal: 16,
+      paddingTop: 22,
+      paddingBottom: 16,
+    },
 
     card: {
       backgroundColor: ac.cardBg,
       borderRadius: 20,
-      paddingHorizontal: 16,
-      paddingTop: 22,
-      paddingBottom: 16,
-      marginBottom: 16,
+      marginBottom: 0,
       shadowColor: ac.shadow,
       shadowOffset: { width: 0, height: 0 },
       shadowOpacity: 0.06,
@@ -38,7 +46,11 @@ export default function getVisionDetailStyles(ac) {
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
-    divider: { height: StyleSheet.hairlineWidth, backgroundColor: ac.cardBorder, marginVertical: 16 },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: ac.cardBorder,
+      marginVertical: 16,
+    },
     inCardSectionHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -75,6 +87,7 @@ export default function getVisionDetailStyles(ac) {
       lineHeight: 32,
       fontWeight: "600",
       color: ac.text1,
+      textAlign: "center",
       letterSpacing: 0,
       marginBottom: 20,
     },
@@ -223,23 +236,5 @@ export default function getVisionDetailStyles(ac) {
       marginBottom: 16,
     },
     emptyStageText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: "500" },
-
-    rootThoughtCard: {
-      backgroundColor: ac.divider,
-      borderRadius: 20,
-      padding: 12,
-      marginBottom: 4,
-    },
-    rootThoughtTitle: {
-      fontSize: 15,
-      fontWeight: "600",
-      color: ac.text1,
-      marginBottom: 4,
-    },
-    rootThoughtSnippet: {
-      fontSize: 13,
-      color: ac.text3,
-      lineHeight: 18,
-    },
   });
 }

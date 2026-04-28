@@ -6,20 +6,20 @@ import Bounceable from '@shared/components/ui/Bounceable';
 
 /**
  * IterationLinksSection
- * 显示实体的前任 / 继任关联卡片，点击可跳转到对应实体详情。
+ * 显示实体的旧物 / 接替关联卡片，点击可跳转到对应实体详情。
  */
 export default function IterationLinksSection({ iterationLinks, navigation, route }) {
     if (!iterationLinks.predecessor && !iterationLinks.successor) return null;
 
     return (
         <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
-            {/* 前任 */}
+            {/* 旧物 */}
             {iterationLinks.predecessor && (
                 <Bounceable
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.predecessor,
-                            categoryTitle: "前任",
+                            categoryTitle: "旧物",
                             onSave: route.params?.onSave,
                             onDelete: route.params?.onDelete,
                         });
@@ -45,7 +45,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                             </View>
                         )}
                         <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>前任</Text>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>旧物</Text>
                             <Text style={{ fontSize: 15, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
                                 {iterationLinks.predecessor.title}
                             </Text>
@@ -55,13 +55,13 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                 </Bounceable>
             )}
 
-            {/* 继任 */}
+            {/* 接替 */}
             {iterationLinks.successor && (
                 <Bounceable
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.successor,
-                            categoryTitle: "继任",
+                            categoryTitle: "接替",
                             onSave: route.params?.onSave,
                             onDelete: route.params?.onDelete,
                         });
@@ -87,7 +87,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                             </View>
                         )}
                         <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>继任</Text>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>接替</Text>
                             <Text style={{ fontSize: 15, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
                                 {iterationLinks.successor.title}
                             </Text>

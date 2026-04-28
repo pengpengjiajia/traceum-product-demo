@@ -18,7 +18,7 @@ import {
 
 const SCROLL_RETRIES = [50, 150, 300, 500, 800];
 const HEALTH_CHECK_MS = 1200;
-const BLANK_LONG_PRESS_MS = 360;
+const BLANK_LONG_PRESS_MS = 260;
 const BLANK_MOVE_CANCEL = 8;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -39,11 +39,14 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
   const retryTimers = useRef([]);
   const blankGestureRef = useRef({
     timer: null,
+    startPageX: 0,
+    startPageY: 0,
     pageX: 0,
     pageY: 0,
     locationX: 0,
     locationY: 0,
     moved: false,
+    longPressHandled: false,
   });
 
   const [scrollEnabled, setScrollEnabled] = useState(true);
@@ -177,18 +180,23 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         const { pageX, pageY, locationX, locationY } = event.nativeEvent;
         blankGestureRef.current = {
           timer: null,
+          startPageX: pageX,
+          startPageY: pageY,
           pageX,
           pageY,
           locationX,
           locationY,
           moved: false,
+          longPressHandled: false,
         };
         blankGestureRef.current.timer = setTimeout(() => {
           const gesture = blankGestureRef.current;
           if (gesture.moved) {
             return;
           }
+          gesture.longPressHandled = true;
           onBlankLongPressRef?.current?.({
+            phase: "start",
             pageX: gesture.pageX,
             pageY: gesture.pageY,
             canvasX: gesture.locationX,
@@ -199,16 +207,51 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
       onResponderMove: (event) => {
         const gesture = blankGestureRef.current;
         const { pageX, pageY } = event.nativeEvent;
+        if (gesture.longPressHandled) {
+          gesture.pageX = pageX;
+          gesture.pageY = pageY;
+          onBlankLongPressRef?.current?.({
+            phase: "move",
+            pageX,
+            pageY,
+          });
+          return;
+        }
         if (
-          Math.abs(pageX - gesture.pageX) > BLANK_MOVE_CANCEL ||
-          Math.abs(pageY - gesture.pageY) > BLANK_MOVE_CANCEL
+          Math.abs(pageX - gesture.startPageX) > BLANK_MOVE_CANCEL ||
+          Math.abs(pageY - gesture.startPageY) > BLANK_MOVE_CANCEL
         ) {
           gesture.moved = true;
           clearBlankLongPress();
+          return;
         }
+        gesture.pageX = pageX;
+        gesture.pageY = pageY;
       },
-      onResponderRelease: clearBlankLongPress,
-      onResponderTerminate: clearBlankLongPress,
+      onResponderRelease: () => {
+        const gesture = blankGestureRef.current;
+        if (gesture.longPressHandled) {
+          onBlankLongPressRef?.current?.({
+            phase: "end",
+            pageX: gesture.pageX,
+            pageY: gesture.pageY,
+          });
+        }
+        clearBlankLongPress();
+        gesture.longPressHandled = false;
+      },
+      onResponderTerminate: () => {
+        const gesture = blankGestureRef.current;
+        if (gesture.longPressHandled) {
+          onBlankLongPressRef?.current?.({
+            phase: "cancel",
+            pageX: gesture.pageX,
+            pageY: gesture.pageY,
+          });
+        }
+        clearBlankLongPress();
+        gesture.longPressHandled = false;
+      },
       onResponderTerminationRequest: () => true,
     }),
     [clearBlankLongPress, onBlankLongPressRef, scrollEnabled],

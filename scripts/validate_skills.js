@@ -4,9 +4,25 @@ const path = require('path');
 const repoRoot = path.resolve(__dirname, '..');
 const skillsRoot = path.join(repoRoot, '.agents', 'skills');
 const readmePath = path.join(skillsRoot, 'README.md');
+const rulesPath = path.join(repoRoot, '.agents', 'rules', 'skill.md');
 const packagePath = path.join(repoRoot, 'package.json');
 const deprecatedSkillIds = new Set(['mod-action-detail', 'mod-whiteboard']);
 const junkFileNames = new Set(['.DS_Store']);
+const topLevelSkillLineLimit = 500;
+const rulesForbiddenSnippets = [
+  {
+    snippet: 'mod-warehouse`（数据中心）',
+    message: 'Profile/DataCenter 归属已迁到 mod-profile-review，不能继续路由到 mod-warehouse',
+  },
+  {
+    snippet: 'resources/time-river',
+    message: 'TimeRiver resource 已废弃，规则入口不能继续引用',
+  },
+];
+const rulesRequiredSnippets = [
+  '`features/Profile/` | `mod-profile-review` / `sys-data-lifecycle`',
+  '回望 / DataCenter / 专注变化 / 实体回望 / 旧物博物馆预览',
+];
 const criticalPlatformRouting = [
   '.agents/skills/sys-overview/SKILL.md',
   '.agents/skills/eng-whiteboard/SKILL.md',
@@ -101,6 +117,76 @@ function validateReadmeCoverage(skillIds) {
   for (const skillId of skillIds) {
     if (!readme.includes(`\`${skillId}\``)) {
       addError(readmePath, `README 未收录 skill: ${skillId}`);
+    }
+  }
+}
+
+function getResourceFiles(skillDir) {
+  const resourceDir = path.join(skillDir, 'resources');
+  if (!fileExists(resourceDir)) return [];
+
+  return fs
+    .readdirSync(resourceDir)
+    .filter((name) => name.endsWith('.md'))
+    .sort();
+}
+
+function findReadmeSkillRow(readme, skillId) {
+  const rows = readme
+    .split('\n')
+    .filter((line) => line.includes(`\`${skillId}\``) && line.trim().startsWith('|'));
+
+  return rows[rows.length - 1];
+}
+
+function validateReadmeResourceCoverage(skillDirs) {
+  const readme = read(readmePath);
+
+  for (const skillDir of skillDirs) {
+    const skillId = path.basename(skillDir);
+    if (!/^(eng|mod)-/.test(skillId)) continue;
+
+    const resourceFiles = getResourceFiles(skillDir);
+    if (resourceFiles.length === 0) continue;
+
+    const row = findReadmeSkillRow(readme, skillId);
+    if (!row) {
+      addError(readmePath, `README 未找到 skill 资源行: ${skillId}`);
+      continue;
+    }
+
+    for (const resourceFile of resourceFiles) {
+      const token = resourceFile.replace(/\.md$/, '');
+      if (!row.includes(token)) {
+        addError(readmePath, `README 的 ${skillId} resources/ 清单缺少: ${token}`);
+      }
+    }
+  }
+}
+
+function validateSkillResourceRoutes(skillDirs) {
+  for (const skillDir of skillDirs) {
+    const skillPath = path.join(skillDir, 'SKILL.md');
+    const text = read(skillPath);
+
+    for (const resourceFile of getResourceFiles(skillDir)) {
+      const token = `resources/${resourceFile}`;
+      if (!text.includes(token)) {
+        addError(skillPath, `resources 子文件缺少 SKILL.md 路由: ${token}`);
+      }
+    }
+  }
+}
+
+function validateTopLevelSkillSize(skillDirs) {
+  for (const skillDir of skillDirs) {
+    const skillPath = path.join(skillDir, 'SKILL.md');
+    const lines = read(skillPath).split('\n').length;
+    if (lines > topLevelSkillLineLimit) {
+      addError(
+        skillPath,
+        `顶层 SKILL.md 超过 ${topLevelSkillLineLimit} 行，应拆入 resources/（当前 ${lines} 行）`,
+      );
     }
   }
 }
@@ -254,6 +340,38 @@ function validateCriticalPlatformRouting(skillIds) {
   }
 }
 
+function validateRulesRouting(knownSkillIds) {
+  if (!fileExists(rulesPath)) {
+    addError(readmePath, '缺少协作规则文件: .agents/rules/skill.md');
+    return;
+  }
+
+  const rules = read(rulesPath);
+  const skillIdRegex = /\b(?:sys|eng|mod)-[a-z0-9-]+\b/g;
+  const matches = rules.match(skillIdRegex) || [];
+  for (const token of matches) {
+    if (deprecatedSkillIds.has(token)) {
+      addError(rulesPath, `引用了已废弃 skill id: ${token}`);
+      continue;
+    }
+    if (!knownSkillIds.has(token)) {
+      addError(rulesPath, `引用了不存在的 skill id: ${token}`);
+    }
+  }
+
+  for (const { snippet, message } of rulesForbiddenSnippets) {
+    if (rules.includes(snippet)) {
+      addError(rulesPath, message);
+    }
+  }
+
+  for (const snippet of rulesRequiredSnippets) {
+    if (!rules.includes(snippet)) {
+      addError(rulesPath, `缺少关键路由: ${snippet}`);
+    }
+  }
+}
+
 function main() {
   const skillDirs = getSkillDirectories();
   const skillIds = skillDirs.map((dir) => path.basename(dir)).sort();
@@ -262,6 +380,9 @@ function main() {
 
   validateReadmeCount(skillIds);
   validateReadmeCoverage(skillIds);
+  validateReadmeResourceCoverage(skillDirs);
+  validateSkillResourceRoutes(skillDirs);
+  validateTopLevelSkillSize(skillDirs);
   validateJunkFiles();
   validateFrontmatterName(skillDirs);
   validateFrontmatterDescription(skillDirs);
@@ -271,6 +392,7 @@ function main() {
   validateNpmScriptRefs(markdownFiles);
   validateCriticalPlatformRouting(skillIds);
   validateCriticalHealthAuditRefs();
+  validateRulesRouting(knownSkillIds);
 
   if (errors.length) {
     console.error('Skill validation failed:\n');

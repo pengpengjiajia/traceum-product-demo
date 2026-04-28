@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScheduleData } from "../hooks/useScheduleData";
-import useDaseinData from "../hooks/useDaseinData";
+import usePlanPanoramaData from "../hooks/usePlanPanoramaData";
 import VisionDetailModal from "../components/VisionDetailModal";
 import ProjectDetailModal from "../components/ProjectDetailModal";
 import ActionDetailModal from "../components/ActionDetailModal";
@@ -22,6 +22,7 @@ import {
   getOrCreatePlanningBoard,
 } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { usePlanActions } from "@shared/hooks/usePlanActions";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import { getStyles } from "./PlanPanoramaScreen.styles";
@@ -51,15 +52,13 @@ const PlanPanoramaScreen = ({ navigation }) => {
     return unsubscribe;
   }, [navigation, loadPlans, loadHabitLogs]);
 
-  const daseinData = useDaseinData({
-    plans,
-    habitLogs,
-    selectedDate: todayStr,
-    todayStr,
-    isCheckedToday,
-    onRefresh: loadPlans,
+  const { goalGroups, getActiveActions } = usePlanPanoramaData({ plans });
+  const noopSetUpgradeSourceHabit = useCallback(() => {}, []);
+  const { handleCreateHabitSubmit } = usePlanActions({
+    loadPlans,
+    upgradeSourceHabit: null,
+    setUpgradeSourceHabit: noopSetUpgradeSourceHabit,
   });
-  const { allTabsMemo, getActiveActions } = daseinData;
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -74,9 +73,12 @@ const PlanPanoramaScreen = ({ navigation }) => {
         {
           text: "创建",
           onPress: async (name) => {
-            if (name && name.trim()) {
-              await insertPlan("goal", name.trim(), null, null, null);
-              loadPlans();
+            const title = name?.trim();
+            if (title) {
+              const created = await insertPlan("goal", title, null, null, null);
+              if (created) {
+                await loadPlans();
+              }
             }
           },
         },
@@ -90,6 +92,8 @@ const PlanPanoramaScreen = ({ navigation }) => {
   const [selectedProject, setSelectedProject] = useState(null);
   const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
   const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
+  const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] = useState(false);
+  const [parentPlanId, setParentPlanId] = useState(null);
   const [selectedPlanItems, setSelectedPlanItems] = useState([]);
 
   const onOpenPlanDetail = useCallback((plan, type) => {
@@ -111,53 +115,10 @@ const PlanPanoramaScreen = ({ navigation }) => {
     }
   }, [navigation]);
 
-  const goalGroups = useMemo(() => {
-    if (!allTabsMemo) return [];
-
-    return allTabsMemo.map((tab) => {
-      const goal = tab.goalData;
-      const color = tab.color || "#3C3C43";
-      const stageMap = new Map();
-      const stages = [];
-      const looseChildren = [];
-
-      tab.children.forEach((child) => {
-        if (child.type === "stage") {
-          const stage = {
-            ...child.item,
-            color,
-            projects: [],
-          };
-          stageMap.set(stage.id, stage);
-          stages.push(stage);
-        }
-      });
-
-      tab.children.forEach((child) => {
-        if (child.type === "stage") {
-          return;
-        }
-
-        if (child.type === "project") {
-          const stage = child.item.stage_id ? stageMap.get(child.item.stage_id) : null;
-          if (stage) {
-            stage.projects.push(child.item);
-          } else {
-            looseChildren.push({ type: "project", item: child.item });
-          }
-          return;
-        }
-
-        if (child.type === "action") {
-          if (child.item.parent_id === goal.id) {
-            looseChildren.push({ type: "action", item: child.item });
-          }
-        }
-      });
-
-      return { goal, color, stages, looseChildren, id: tab.id };
-    });
-  }, [allTabsMemo]);
+  const handleOpenHabitCreator = useCallback((projectId) => {
+    setParentPlanId(projectId || null);
+    setIsHabitCreateModalVisible(true);
+  }, []);
 
   const panoramaSummary = useMemo(() => {
     const totals = goalGroups.reduce(
@@ -194,7 +155,9 @@ const PlanPanoramaScreen = ({ navigation }) => {
       totals.stages > 0 ? `${totals.stages} 个阶段` : null,
       totals.projects > 0 ? `${totals.projects} 个项目` : null,
       totals.actions > 0 ? `${totals.actions} 个行动` : null,
-    ].filter(Boolean).join(" · ");
+    ]
+      .filter(Boolean)
+      .join(" · ");
   }, [goalGroups, getActiveActions]);
 
   return (
@@ -280,6 +243,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
                 start_date: updatedItem.date,
                 images: updatedItem.images,
               }));
+              return project.id;
             },
           });
         }}
@@ -291,7 +255,25 @@ const PlanPanoramaScreen = ({ navigation }) => {
             setIsHabitDetailVisible(true);
           }, 100);
         }}
-        onAddHabit={() => {}}
+        onAddHabit={(projectId) => {
+          setSelectedProject(null);
+          setTimeout(() => {
+            handleOpenHabitCreator(projectId);
+          }, 100);
+        }}
+      />
+
+      <ActionDetailModal
+        visible={isHabitCreateModalVisible}
+        onClose={() => {
+          setIsHabitCreateModalVisible(false);
+          setParentPlanId(null);
+          loadPlans();
+        }}
+        isCreateMode={true}
+        parentPlan={plans.find((plan) => plan.id === parentPlanId)}
+        onCreate={handleCreateHabitSubmit}
+        onUpdate={loadPlans}
       />
 
       <ActionDetailModal

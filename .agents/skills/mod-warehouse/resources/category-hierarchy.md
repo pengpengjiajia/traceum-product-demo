@@ -53,8 +53,9 @@
 
 | 操作 | 行为 |
 |------|------|
-| 删除叶子标题 | 删除该标题 + 其下所有内容 |
-| 删除父级标题 | **递归删除**所有子孙标题及内容 |
+| 删除仓库叶子标题 | 删除该标题；其下根实体迁到仓库「未分类」并设置 `deleted_at` 进入回收站，Stack 子实体随根实体软删 |
+| 删除仓库父级标题 | **递归删除**所有子孙标题；删除树下所有实体进入回收站，禁止物理删除实体 |
+| 删除想法标题 | 删除该标题树；想法迁移到上级或想法「未分类」 |
 | 仓库「未分类」(`cat_warehouse_uncategorized`) | `noDelete: true`，外部注入（@提及创建实体），不可删 |
 | 想法「未分类」(`cat_thought_uncategorized`) | `noDelete: true`，外部注入（规划页快速记录想法），不可删 |
 | 想法「日记本」(`cat_thought_diary`) | `noDelete: true`，外部注入（规划页日记），不可删 |
@@ -111,6 +112,7 @@
 | 🔴 P0 | `+` 仅在编辑模式出现，且永远只有一个 |
 | 🔴 P0 | 创建首个子标题时必须触发父级内容自动迁移 |
 | 🔴 P0 | 内容只能存储在叶子节点，非叶子节点禁止直接添加 |
+| 🔴 P0 | 仓库分类删除只能软删实体进回收站，禁止 `hardDeleteItemTree`；根实体必须改挂仓库未分类，避免删除分类后产生 `items.category_id` 硬孤儿 |
 | 🔴 P0 | FAB 仅在「非编辑模式」且「叶子分类选中」时可见 |
 | 🔴 P0 | `purgeLegacyDirtyData` 禁止删除 title=未分类 的 categories 记录，须排除 `id='cat_thought_uncategorized'` |
 | 🔴 P0 | 仓库首个子标题迁移用 `migrateItemsBetweenCategories(parentId, newId)`；想法页用 `migrateLooseThoughtsToCategory` / `migrateThoughtsBetweenCategories` |

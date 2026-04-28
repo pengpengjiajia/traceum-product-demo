@@ -107,6 +107,7 @@ export default function PlanPanoramaListView({
         goalGroups.map(({ goal, color, stages, looseChildren, id }) => {
           const looseProjects = looseChildren.filter((child) => child.type === "project");
           const looseActions = looseChildren.filter((child) => child.type === "action");
+          const hasTreeContent = stages.length > 0 || looseChildren.length > 0;
 
           return (
             <View key={id} style={styles.goalSection}>
@@ -121,39 +122,90 @@ export default function PlanPanoramaListView({
                 </Text>
               </Bounceable>
 
-              <View style={styles.goalTree}>
-                {stages.map((stage, stageIndex) => {
-                  const hasProjects = stage.projects.length > 0;
+              {hasTreeContent ? (
+                <View style={styles.goalTree}>
+                  {stages.map((stage, stageIndex) => {
+                    const hasProjects = stage.projects.length > 0;
+                    const stageTitle = stage.title || `阶段 ${stageIndex + 1}`;
 
-                  return (
-                    <View
-                      key={stage.id}
-                      style={[
-                        styles.stageFrame,
-                        stageIndex > 0 && styles.stageBlockGap,
-                        { borderColor: hasProjects ? withAlpha(color, "26") : ac.cardBorder },
-                      ]}
-                    >
-                      <View style={styles.stageHeader}>
-                        <Text
-                          style={[styles.stageLabel, { color: hasProjects ? color : ac.text3 }]}
-                          numberOfLines={1}
+                    if (!hasProjects) {
+                      return (
+                        <View
+                          key={stage.id}
+                          style={[
+                            styles.stageLabelOnly,
+                            stageIndex > 0 && styles.stageBlockGap,
+                          ]}
                         >
-                          {stage.title || `阶段 ${stageIndex + 1}`}
-                        </Text>
+                          <Text
+                            style={[styles.stageLabel, { color: ac.text3 }]}
+                            numberOfLines={1}
+                          >
+                            {stageTitle}
+                          </Text>
+                        </View>
+                      );
+                    }
 
-                        {hasProjects ? (
+                    return (
+                      <View
+                        key={stage.id}
+                        style={[
+                          styles.stageFrame,
+                          stageIndex > 0 && styles.stageBlockGap,
+                          { borderColor: withAlpha(color, "26") },
+                        ]}
+                      >
+                        <View style={styles.stageHeader}>
+                          <Text
+                            style={[styles.stageLabel, { color }]}
+                            numberOfLines={1}
+                          >
+                            {stageTitle}
+                          </Text>
+
                           <Text style={styles.stageMeta} numberOfLines={1}>
                             {stage.projects.length} 个项目
                           </Text>
-                        ) : null}
+                        </View>
+
+                        {stage.projects.map((project) => (
+                          <ProjectRow
+                            key={project.id}
+                            project={project}
+                            actions={getActiveActions(project.id)}
+                            isCheckedToday={isCheckedToday}
+                            styles={styles}
+                            color={color}
+                            onOpenPlanDetail={onOpenPlanDetail}
+                          />
+                        ))}
+                      </View>
+                    );
+                  })}
+
+                  {looseProjects.length > 0 && (
+                    <View
+                      style={[
+                        styles.stageFrame,
+                        stages.length > 0 && styles.stageBlockGap,
+                      ]}
+                    >
+                      <View style={styles.stageHeader}>
+                        <Text style={[styles.stageLabel, { color: ac.text3 }]}>
+                          未分阶段
+                        </Text>
+
+                        <Text style={styles.stageMeta} numberOfLines={1}>
+                          {looseProjects.length} 个项目
+                        </Text>
                       </View>
 
-                      {stage.projects.map((project) => (
+                      {looseProjects.map((child) => (
                         <ProjectRow
-                          key={project.id}
-                          project={project}
-                          actions={getActiveActions(project.id)}
+                          key={child.item.id}
+                          project={child.item}
+                          actions={getActiveActions(child.item.id)}
                           isCheckedToday={isCheckedToday}
                           styles={styles}
                           color={color}
@@ -161,71 +213,40 @@ export default function PlanPanoramaListView({
                         />
                       ))}
                     </View>
-                  );
-                })}
+                  )}
 
-                {looseProjects.length > 0 && (
-                  <View
-                    style={[
-                      styles.stageFrame,
-                      stages.length > 0 && styles.stageBlockGap,
-                    ]}
-                  >
-                    <View style={styles.stageHeader}>
-                      <Text style={[styles.stageLabel, { color: ac.text3 }]}>
-                        未分阶段
-                      </Text>
+                  {looseActions.length > 0 && (
+                    <View
+                      style={[
+                        styles.stageFrame,
+                        (stages.length > 0 || looseProjects.length > 0)
+                          && styles.stageBlockGap,
+                      ]}
+                    >
+                      <View style={styles.stageHeader}>
+                        <Text style={[styles.stageLabel, { color: ac.text3 }]}>
+                          直接行动
+                        </Text>
 
-                      <Text style={styles.stageMeta} numberOfLines={1}>
-                        {looseProjects.length} 个项目
-                      </Text>
+                        <Text style={styles.stageMeta} numberOfLines={1}>
+                          {looseActions.length} 个行动
+                        </Text>
+                      </View>
+
+                      {looseActions.map((child) => (
+                        <ActionRow
+                          key={child.item.id}
+                          action={child.item}
+                          isCheckedToday={isCheckedToday}
+                          styles={styles}
+                          color={color}
+                          onOpenPlanDetail={onOpenPlanDetail}
+                        />
+                      ))}
                     </View>
-
-                    {looseProjects.map((child) => (
-                      <ProjectRow
-                        key={child.item.id}
-                        project={child.item}
-                        actions={getActiveActions(child.item.id)}
-                        isCheckedToday={isCheckedToday}
-                        styles={styles}
-                        color={color}
-                        onOpenPlanDetail={onOpenPlanDetail}
-                      />
-                    ))}
-                  </View>
-                )}
-
-                {looseActions.length > 0 && (
-                  <View
-                    style={[
-                      styles.stageFrame,
-                      (stages.length > 0 || looseProjects.length > 0)
-                        && styles.stageBlockGap
-                    ]}
-                  >
-                    <View style={styles.stageHeader}>
-                      <Text style={[styles.stageLabel, { color: ac.text3 }]}>
-                        直接行动
-                      </Text>
-
-                      <Text style={styles.stageMeta} numberOfLines={1}>
-                        {looseActions.length} 个行动
-                      </Text>
-                    </View>
-
-                    {looseActions.map((child) => (
-                      <ActionRow
-                        key={child.item.id}
-                        action={child.item}
-                        isCheckedToday={isCheckedToday}
-                        styles={styles}
-                        color={color}
-                        onOpenPlanDetail={onOpenPlanDetail}
-                      />
-                    ))}
-                  </View>
-                )}
-              </View>
+                  )}
+                </View>
+              ) : null}
             </View>
           );
         })

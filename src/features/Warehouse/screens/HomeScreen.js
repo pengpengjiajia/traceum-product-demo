@@ -28,9 +28,9 @@
  * 【FAB（右下角大+）】
  *   始终显示，点击 → navigate AddItem，categoryId = 最深选中分类 id
  *
- * 【视觉规范】→ 参照 ui-design.md
- *   选中 pill: 紫色背景 (#6C5CE7) + 同色光晕 + 白色文字
- *   子栏 pill: 与一级 pill 相同样式，弹簧缩放触控反馈
+ * 【视觉规范】→ 参照 sys-ui-design / eng-shared-components
+ *   分类胶囊统一走 DraggablePillRow：普通选中为白色软浮卡，
+ *   移动目标才使用 spotlight，高亮/灰下去动效由共享组件负责。
  */
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { View, FlatList } from "react-native";
@@ -59,7 +59,6 @@ import {
   FAB_POSITION,
   EmptyList,
   KEY_EXTRACTOR,
-  SEARCH_FILTERS,
 } from "./HomeScreen.constants";
 
 export default function HomeScreen({ navigation }) {
@@ -80,13 +79,13 @@ export default function HomeScreen({ navigation }) {
 
   // --- Search ---
   const [searchVisible, setSearchVisible] = useState(false);
-  const [searchFilter, setSearchFilter] = useState(null);
   const [isDraggingCategory, setIsDraggingCategory] = useState(false);
 
   const {
     isEditing,
     selectedItemIds,
     isMoveMode,
+    moveTargetCatId,
     selectedIds,
     allSelectedPinned,
     nonStackSelectedItems,
@@ -165,7 +164,7 @@ export default function HomeScreen({ navigation }) {
         pillsData={categoryPills.pillsData}
         activePillId={categoryPills.activePillId}
         isMoveMode={isMoveMode}
-        allLeafIds={categoryPills.allLeafIds}
+        spotlightPillId={isMoveMode ? moveTargetCatId : null}
         onPillPress={categoryPills.handlePillPress}
         onPillReorder={categoryPills.handlePillReorder}
         onPillDelete={categoryPills.handlePillDelete}
@@ -187,6 +186,7 @@ export default function HomeScreen({ navigation }) {
       homeData.selectionPath,
       isEditing,
       isMoveMode,
+      moveTargetCatId,
     ],
   );
 
@@ -196,11 +196,9 @@ export default function HomeScreen({ navigation }) {
   const searchFilterFn = useCallback(
     (item, query) => {
       const q = query.toLowerCase();
-      const matchesQuery = !q || item.title?.toLowerCase().includes(q);
-      const matchesFilter = !searchFilter || item.status === searchFilter;
-      return matchesQuery && matchesFilter;
+      return item.title?.toLowerCase().includes(q);
     },
-    [searchFilter],
+    [],
   );
 
   const searchRenderItem = useCallback(
@@ -313,8 +311,6 @@ export default function HomeScreen({ navigation }) {
           keyExtractor={KEY_EXTRACTOR}
           numColumns={3}
           columnWrapperStyle={{ justifyContent: "space-between", paddingHorizontal: 8 }}
-          filters={SEARCH_FILTERS}
-          onFilterChange={setSearchFilter}
         />
       </View>
     </SafeAreaView>

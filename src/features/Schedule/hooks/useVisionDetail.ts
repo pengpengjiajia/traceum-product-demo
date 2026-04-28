@@ -7,29 +7,20 @@ import {
   deleteProject,
   deleteStage,
   getBacklinks,
-  getGoalFocusDailyByRange,
-  getGoalStreamDailyByRange,
   getProjectsByGoal,
   getStagesByGoal,
-  getThought,
   syncMentionLinks,
+  updatePlanDetails,
   updatePlanPhase,
   updatePlanTitle,
   updateStage,
 } from "@shared/database";
-import {
-  prompt,
-  showActionSheetWithOptions,
-} from "@shared/services/platformDialogs";
+import { prompt, showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 
-import type {
-  ProjectRecord,
-  StageRecord,
-} from "@shared/database/contracts";
+import type { ProjectRecord, StageRecord } from "@shared/database/contracts";
 import {
   formatVisionDate,
-  getGoalRange,
   groupProjectsByStage,
   loadStageThoughtGroups,
 } from "./useVisionDetail.helpers";
@@ -60,9 +51,6 @@ export default function useVisionDetail({
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [localColorType, setLocalColorType] = useState(goal?.color_type || "pure");
   const [stageThoughts, setStageThoughts] = useState<StageThoughtGroup[]>([]);
-  const [rootThought, setRootThought] = useState<ThoughtLike | null>(null);
-  const [goalFocusDaily, setGoalFocusDaily] = useState<Record<string, unknown>[]>([]);
-  const [goalStreamData, setGoalStreamData] = useState<Record<string, unknown>[]>([]);
   const expandedStagesRef = useRef(expandedStages);
 
   useEffect(() => {
@@ -73,15 +61,10 @@ export default function useVisionDetail({
     if (!goal) return;
 
     try {
-      const { start, end } = getGoalRange();
-
-      const [stageResult, projectResult, focusResult, streamResult] =
-        await Promise.allSettled([
-          getStagesByGoal(goal.id),
-          getProjectsByGoal(goal.id),
-          getGoalFocusDailyByRange(goal.id, start, end),
-          getGoalStreamDailyByRange(goal.id, start, end),
-        ]);
+      const [stageResult, projectResult] = await Promise.allSettled([
+        getStagesByGoal(goal.id),
+        getProjectsByGoal(goal.id),
+      ]);
 
       const stageData =
         stageResult.status === "fulfilled" ? (stageResult.value as StageRecord[]) : [];
@@ -89,18 +72,8 @@ export default function useVisionDetail({
         projectResult.status === "fulfilled"
           ? (projectResult.value as ProjectRecord[])
           : [];
-      const focusRows =
-        focusResult.status === "fulfilled"
-          ? (focusResult.value as Record<string, unknown>[])
-          : [];
-      const streamRows =
-        streamResult.status === "fulfilled"
-          ? (streamResult.value as Record<string, unknown>[])
-          : [];
 
       setStages(stageData);
-      setGoalFocusDaily(focusRows);
-      setGoalStreamData(streamRows);
 
       const { grouped, orphans } = groupProjectsByStage(stageData, allProjects);
 
@@ -123,26 +96,12 @@ export default function useVisionDetail({
           ((await getBacklinks(projectId)) as ThoughtLike[]) || [],
       });
       setStageThoughts(stageThoughtsArr);
-
-      if (goal.root_thought_id) {
-        try {
-          const thought = (await getThought(goal.root_thought_id)) as ThoughtLike | null;
-          setRootThought(thought || null);
-        } catch {
-          setRootThought(null);
-        }
-      } else {
-        setRootThought(null);
-      }
     } catch (e) {
       console.error("loadVisionDetailData failed:", e);
       setStages([]);
       setStageProjects({});
       setOrphanProjects([]);
       setStageThoughts([]);
-      setGoalFocusDaily([]);
-      setGoalStreamData([]);
-      setRootThought(null);
     }
   }, [goal]);
 
@@ -278,13 +237,39 @@ export default function useVisionDetail({
     [loadData, handleStagePress],
   );
 
-  const handleOpenRootThought = useCallback(() => {
-    if (!rootThought) return;
+  const handleOpenThoughtTemplate = useCallback(() => {
+    if (!goal) return;
+
+    const bioItem = {
+      id: goal.id,
+      title: title || goal.title || "",
+      content: goal.content || "",
+      date: goal.start_date || getTodayDate(),
+      images: [],
+      type: goal.type || "goal",
+    };
+
     onClose && onClose();
     setTimeout(() => {
-      navigation.navigate("BioDetail", { bioItem: rootThought });
+      navigation.navigate("BioDetail", {
+        bioItem,
+        onSave: async (newItem: VisionBioItem) => {
+          await updatePlanDetails(
+            goal.id,
+            newItem.title,
+            newItem.content,
+            newItem.date,
+            goal.end_date || null,
+            newItem.images,
+          );
+          await syncMentionLinks(goal.id, goal.type || "goal", newItem.content || "");
+          onUpdate && onUpdate();
+          return goal.id;
+        },
+        onDelete: null,
+      });
     }, 350);
-  }, [rootThought, onClose, navigation]);
+  }, [goal, navigation, onClose, onUpdate, title]);
 
   const handleProjectPress = useCallback(
     (project: ProjectRecord) => {
@@ -395,15 +380,12 @@ export default function useVisionDetail({
     localColorType,
     setLocalColorType,
     stageThoughts,
-    rootThought,
-    goalFocusDaily,
-    goalStreamData,
     loadData,
     toggleStage,
     handleAddStage,
     handleStagePress,
     handleStageLongPress,
-    handleOpenRootThought,
+    handleOpenThoughtTemplate,
     handleProjectPress,
     handleAddProjectToStage,
     handleAddOrphanProject,

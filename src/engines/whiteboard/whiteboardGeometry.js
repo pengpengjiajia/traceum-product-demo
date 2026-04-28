@@ -6,9 +6,31 @@ import { WHITEBOARD_CANVAS_CENTER } from "./whiteboardCanvasConfig";
 export const THOUGHT_CARD_HEIGHT = 90;
 export const ENTITY_CARD_HEIGHT = 120;
 export const PLAN_CARD_HEIGHT = 88;
+export const WHITEBOARD_GROUP_NODE_PREFIX = "group_";
+export const WHITEBOARD_GROUP_DEFAULT_WIDTH = 260;
+export const WHITEBOARD_GROUP_DEFAULT_HEIGHT = 180;
+
+export function getWhiteboardGroupNodeId(groupId) {
+  const id = String(groupId);
+  return id.startsWith(WHITEBOARD_GROUP_NODE_PREFIX)
+    ? id
+    : `${WHITEBOARD_GROUP_NODE_PREFIX}${id}`;
+}
+
+export function isWhiteboardGroupNodeId(cardId) {
+  return String(cardId).startsWith(WHITEBOARD_GROUP_NODE_PREFIX);
+}
+
+export function getWhiteboardGroupIdFromNodeId(cardId) {
+  const id = String(cardId);
+  return isWhiteboardGroupNodeId(id)
+    ? id.slice(WHITEBOARD_GROUP_NODE_PREFIX.length)
+    : id;
+}
 
 export function getWhiteboardCardWidth(cardId) {
   const id = String(cardId);
+  if (isWhiteboardGroupNodeId(id)) return WHITEBOARD_GROUP_DEFAULT_WIDTH;
   if (id.startsWith("entity_")) return ENTITY_CARD_W;
   if (id.startsWith("plan_")) return PLAN_CARD_W;
   return CARD_W;
@@ -16,6 +38,7 @@ export function getWhiteboardCardWidth(cardId) {
 
 export function getWhiteboardCardDefaultHeight(cardId) {
   const id = String(cardId);
+  if (isWhiteboardGroupNodeId(id)) return WHITEBOARD_GROUP_DEFAULT_HEIGHT;
   if (id.startsWith("entity_")) return ENTITY_CARD_HEIGHT;
   if (id.startsWith("plan_")) return PLAN_CARD_HEIGHT;
   return THOUGHT_CARD_HEIGHT;
@@ -35,8 +58,8 @@ export function getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap) {
   return {
     x: position.x,
     y: position.y,
-    width: getWhiteboardCardWidth(cardId),
-    height: getWhiteboardCardHeight(cardId, cardHeightMap),
+    width: position.width || getWhiteboardCardWidth(cardId),
+    height: position.height || getWhiteboardCardHeight(cardId, cardHeightMap),
   };
 }
 
@@ -48,7 +71,11 @@ export function findWhiteboardCardAtPoint({
   excludeId = null,
   padding = 25,
 }) {
-  for (const cardId of Object.keys(cardPosMap.current)) {
+  const cardIds = Object.keys(cardPosMap.current).sort(
+    (a, b) => Number(isWhiteboardGroupNodeId(a)) - Number(isWhiteboardGroupNodeId(b)),
+  );
+
+  for (const cardId of cardIds) {
     if (excludeId != null && String(cardId) === String(excludeId)) {
       continue;
     }

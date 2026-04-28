@@ -7,6 +7,7 @@ const CategoryNode = ({
   node,
   depth,
   styles,
+  colors,
   expandedCategories,
   selectedId,
   onToggleCategory,
@@ -33,13 +34,13 @@ const CategoryNode = ({
         <View
           style={[
             styles.iconBox,
-            { backgroundColor: depth === 0 ? "#E5E5EA" : "#F4F5F9" },
+            depth === 0 ? styles.neutralIconBox : styles.softIconBox,
           ]}
         >
           <Ionicons
             name={depth === 0 ? "folder" : "folder-open"}
             size={depth === 0 ? 16 : 14}
-            color="#555"
+            color={depth === 0 ? colors.iconPrimary : colors.iconMuted}
           />
         </View>
         <Text
@@ -54,7 +55,7 @@ const CategoryNode = ({
           <Ionicons
             name={isExpanded ? "chevron-up" : "chevron-down"}
             size={18}
-            color="#999"
+            color={colors.iconMuted}
           />
         ) : null}
       </Bounceable>
@@ -67,6 +68,7 @@ const CategoryNode = ({
               node={childNode}
               depth={depth + 1}
               styles={styles}
+              colors={colors}
               expandedCategories={expandedCategories}
               selectedId={selectedId}
               onToggleCategory={onToggleCategory}
@@ -88,14 +90,14 @@ const CategoryNode = ({
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: "#F4F5F9", width: 20, height: 20 },
+                  styles.softIconBox,
                 ]}
               >
-                <Ionicons name="cube-outline" size={12} color="#555" />
+                <Ionicons name="cube-outline" size={12} color={colors.iconMuted} />
               </View>
               <Text style={styles.itemTitle}>{item.title}</Text>
               {selectedId === item.id ? (
-                <Ionicons name="checkmark" size={18} color="#007AFF" />
+                <Ionicons name="checkmark" size={18} color={colors.accent} />
               ) : null}
             </Bounceable>
           ))}
@@ -111,6 +113,7 @@ export default function ContextPickerItemMode({
   expandedCategories,
   selectedId,
   styles,
+  colors,
   onToggleCategory,
   onSelectItem,
 }) {
@@ -119,8 +122,8 @@ export default function ContextPickerItemMode({
       {inboxItems.length > 0 ? (
         <View style={styles.visionGroup}>
           <View style={[styles.itemRow, styles.visionRow, { opacity: 0.8 }]}>
-            <View style={[styles.iconBox, { backgroundColor: "#E5E5EA" }]}>
-              <Ionicons name="inbox" size={16} color="#4A4A4A" />
+            <View style={[styles.iconBox, styles.neutralIconBox]}>
+              <Ionicons name="inbox" size={16} color={colors.iconPrimary} />
             </View>
             <Text style={styles.visionTitle}>收件箱 (未分类)</Text>
           </View>
@@ -134,14 +137,14 @@ export default function ContextPickerItemMode({
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: "#F4F5F9", width: 20, height: 20 },
+                  styles.softIconBox,
                 ]}
               >
-                <Ionicons name="cube-outline" size={12} color="#4A4A4A" />
+                <Ionicons name="cube-outline" size={12} color={colors.iconMuted} />
               </View>
               <Text style={styles.itemTitle}>{item.title}</Text>
               {selectedId === item.id ? (
-                <Ionicons name="checkmark" size={18} color="#007AFF" />
+                <Ionicons name="checkmark" size={18} color={colors.accent} />
               ) : null}
             </Bounceable>
           ))}
@@ -154,6 +157,7 @@ export default function ContextPickerItemMode({
             node={node}
             depth={0}
             styles={styles}
+            colors={colors}
             expandedCategories={expandedCategories}
             selectedId={selectedId}
             onToggleCategory={onToggleCategory}

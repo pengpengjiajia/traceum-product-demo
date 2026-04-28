@@ -12,6 +12,7 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { HOME_TEXT, READING } from "@shared/theme";
 import useCardDrag from '../hooks/useCardDrag';
 import PortDot, { getPortPositions } from './PortDot';
 import {
@@ -45,7 +46,10 @@ const EntityWhiteboardCard = ({
 }) => {
     const ac = useAdaptiveColors('thoughts');
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
-    const { surfaceColor, washColor, borderColor } = getWhiteboardCardSurface(ac);
+    const { surfaceColor, washColor, borderColor, borderTopColor, borderBottomColor } = getWhiteboardCardSurface(ac);
+    const titleColor = ac.isDark ? ac.text1 : READING.body.color;
+    const subtitleColor = ac.isDark ? ac.text2 : HOME_TEXT.micro.color;
+    const notePreviewColor = ac.isDark ? ac.text1 : READING.body.color;
 
     const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
         initialX, initialY, zoomScaleRef,
@@ -60,6 +64,8 @@ const EntityWhiteboardCard = ({
     const shadowStyle = getWhiteboardCardShadow({ selected, elevated, accentColor: '#007AFF' });
     const borderStyle = getWhiteboardCardBorderStyle({
         borderColor,
+        borderTopColor,
+        borderBottomColor,
         selected,
         selectedBorderColor: 'rgba(0, 122, 255, 0.6)',
         zoomScale: zoomScaleValue,
@@ -104,9 +110,9 @@ const EntityWhiteboardCard = ({
                     </View>
 
                     <View style={styles.info}>
-                        <Text style={[styles.title, { color: ac.text1 }]} numberOfLines={2}>{item.title || '无名实体'}</Text>
+                        <Text style={[styles.title, { color: titleColor }]} numberOfLines={2}>{item.title || '无名实体'}</Text>
                         {item.subtitle ? (
-                            <Text style={[styles.subtitle, { color: ac.text2 }]} numberOfLines={1}>{item.subtitle}</Text>
+                            <Text style={[styles.subtitle, { color: subtitleColor }]} numberOfLines={1}>{item.subtitle}</Text>
                         ) : null}
                         {statusLabel ? (
                             <View style={[styles.statusBadge, getStatusColor(statusLabel)]}>
@@ -116,7 +122,7 @@ const EntityWhiteboardCard = ({
                         {latestNote?.title ? (
                             <View style={styles.noteRow}>
                                 <View style={styles.noteAccent} />
-                                <Text style={styles.notePreview} numberOfLines={1}>
+                                <Text style={[styles.notePreview, { color: notePreviewColor }]} numberOfLines={1}>
                                     {latestNote.title}
                                 </Text>
                             </View>
@@ -180,8 +186,20 @@ const styles = StyleSheet.create({
     placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     placeholderText: { fontSize: 28 },
     info: { padding: 10 },
-    title: { fontSize: 13, lineHeight: 18, marginBottom: 3 },
-    subtitle: { fontSize: 10, marginBottom: 4 },
+    title: {
+        fontSize: HOME_TEXT.caption.fontSize,
+        lineHeight: HOME_TEXT.caption.lineHeight,
+        fontWeight: READING.body.fontWeight,
+        letterSpacing: READING.body.letterSpacing,
+        marginBottom: 3,
+    },
+    subtitle: {
+        fontSize: HOME_TEXT.micro.fontSize,
+        lineHeight: HOME_TEXT.micro.lineHeight,
+        fontWeight: HOME_TEXT.micro.fontWeight,
+        letterSpacing: HOME_TEXT.micro.letterSpacing,
+        marginBottom: 4,
+    },
     statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 2 },
     statusText: { fontSize: 9, fontWeight: '600' },
     noteRow: {
@@ -195,9 +213,10 @@ const styles = StyleSheet.create({
     },
     notePreview: {
         flex: 1,
-        fontSize: 10, lineHeight: 14,
-        color: 'rgba(0,0,0,0.4)',
-        fontStyle: 'italic',
+        fontSize: HOME_TEXT.caption.fontSize,
+        lineHeight: HOME_TEXT.caption.lineHeight,
+        fontWeight: READING.body.fontWeight,
+        letterSpacing: READING.body.letterSpacing,
     },
 });
 

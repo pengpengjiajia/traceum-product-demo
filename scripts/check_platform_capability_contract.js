@@ -41,7 +41,6 @@ const momentBubbleSource = readSource("src/features/Schedule/components/MomentBu
 const daseinViewContentSource = readSource("src/features/Schedule/components/DaseinViewContent.js");
 const overlayGestureSource = readSource("src/features/Schedule/hooks/useOverlayGesture.js");
 const planDetailStylesSource = readSource("src/features/Schedule/components/PlanDetailModal.styles.js");
-const tagWeightsSource = readSource("src/features/Profile/screens/TagWeightsScreen.js");
 const planPanoramaScreenSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
 const draggablePillRowSource = readSource("src/features/Warehouse/components/DraggablePillRow.js");
 const addItemScreenSource = readSource("src/features/Warehouse/screens/AddItemScreen.js");
@@ -272,10 +271,6 @@ requireNotInSource(
 });
 
 [
-  {
-    source: tagWeightsSource,
-    label: "TagWeightsScreen",
-  },
   {
     source: planPanoramaScreenSource,
     label: "PlanPanoramaScreen",

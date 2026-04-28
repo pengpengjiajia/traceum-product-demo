@@ -1,10 +1,15 @@
 import { db } from "./core";
 import { getPlanningBoardCards, getPlanningGoals } from "./planningProjectionRead";
+import { resolvePlanningBoardId } from "./planningProjectionConfig";
 
 import type { PlanningBoardLink } from "./planningProjection.types";
 import type { PlanIdRow } from "./plans/planTypes";
 
 interface ExistingLinkRow {
+  id: string;
+}
+
+interface GroupIdRow {
   id: string;
 }
 
@@ -51,12 +56,21 @@ export const getPlanningBoardLinks = async (
   boardId?: string | null,
 ): Promise<PlanningBoardLink[]> => {
   try {
+    const resolvedBoardId = resolvePlanningBoardId(boardId);
     const planCards = await getPlanningBoardCards(boardId);
-    if (planCards.length === 0) {
+    const groups = (await db.getAllAsync(
+      "SELECT id FROM board_groups WHERE board_id = ?",
+      resolvedBoardId,
+    )) as GroupIdRow[];
+
+    if (planCards.length === 0 && groups.length === 0) {
       return [];
     }
 
-    const cardIds = planCards.map((card) => `plan_${card.id}`);
+    const cardIds = [
+      ...planCards.map((card) => `plan_${card.id}`),
+      ...groups.map((group) => `group_${group.id}`),
+    ];
     const placeholders = cardIds.map(() => "?").join(",");
 
     return (await db.getAllAsync(

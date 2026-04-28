@@ -17,7 +17,7 @@ const WarehouseHomeHeader = React.memo(function WarehouseHomeHeader({
   pillsData,
   activePillId,
   isMoveMode,
-  allLeafIds,
+  spotlightPillId,
   onPillPress,
   onPillReorder,
   onPillDelete,
@@ -43,8 +43,8 @@ const WarehouseHomeHeader = React.memo(function WarehouseHomeHeader({
         <DraggablePillRow
           pills={pillsData}
           activeId={activePillId}
+          spotlightId={spotlightPillId}
           moveMode={isMoveMode}
-          leafIds={allLeafIds}
           onPress={onPillPress}
           onReorder={onPillReorder}
           isEditing={isEditing}
@@ -63,8 +63,8 @@ const WarehouseHomeHeader = React.memo(function WarehouseHomeHeader({
               <DraggablePillRow
                 pills={pills}
                 activeId={selectedId}
+                spotlightId={spotlightPillId}
                 moveMode={isMoveMode}
-                leafIds={allLeafIds}
                 onPress={(id) => onSubPillPress(level, id)}
                 onReorder={onSubPillReorder}
                 isEditing={isEditing}

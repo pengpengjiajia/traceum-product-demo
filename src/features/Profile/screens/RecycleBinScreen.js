@@ -37,7 +37,7 @@ import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 // 类型 → 图标 & 标签映射
 const TYPE_MAP = {
   thought: { icon: "bulb-outline", label: "想法" },
-  pile: { icon: "layers-outline", label: "想法堆" },
+  pile: { icon: "folder-open-outline", label: "想法文件夹" },
   book: { icon: "book-outline", label: "卡片堆" },
   board: { icon: "albums-outline", label: "白板" },
   diary: { icon: "journal-outline", label: "日记" },

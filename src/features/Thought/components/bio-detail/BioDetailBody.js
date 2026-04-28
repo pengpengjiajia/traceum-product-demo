@@ -5,12 +5,15 @@ import { Image } from "expo-image";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
-import { TYPE_CONFIG } from "@engines/thought-template/AutocompleteInput";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import { formatLocalDate } from "@shared/utils/date";
 import BioDetailBlockEditor from "./BioDetailBlockEditor";
+import MentionAssistPanel from "./MentionAssistPanel";
+import useEditorAccessoryStack from "./useEditorAccessoryStack";
 
-import styles, { COLORS } from "../../screens/BioDetailScreen.styles";
+import styles, {
+  COLORS,
+} from "../../screens/BioDetailScreen.styles";
 
 const BottomImageThumb = memo(function BottomImageThumb({
   uri,
@@ -100,6 +103,19 @@ function BioDetailBody({
   );
 
   const hasBottomImages = Array.isArray(images) && images.length > 0;
+  const {
+    scrollRef,
+    documentContentStyle,
+    handleDocumentScroll,
+    handleMentionPanelLayout,
+    handleMarkdownToolbarLayout,
+    showMentionAssistPanel,
+  } = useEditorAccessoryStack({
+    keyboardVisible,
+    mentionState,
+    toolbarContent,
+    onScroll,
+  });
 
   const handlePreviewBottomImage = useCallback(
     (uri, index) =>
@@ -131,11 +147,14 @@ function BioDetailBody({
   return (
     <View style={styles.flex1}>
       <ScrollView
+        ref={scrollRef}
         style={styles.scrollContainer}
-        contentContainerStyle={styles.scrollPadTop}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onScroll={onScroll}
+        contentContainerStyle={documentContentStyle}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="none"
+        onScroll={handleDocumentScroll}
         scrollEventThrottle={16}
       >
         <TextInput
@@ -328,98 +347,43 @@ function BioDetailBody({
       </ScrollView>
 
       <View style={styles.bottomContainer}>
-        {mentionState?.showSuggestions && (
-          <View style={styles.suggestionsContainer}>
-            <ScrollView
-              style={styles.suggestionsScroll}
-              keyboardShouldPersistTaps="always"
-            >
-              {Object.entries(mentionState.groupedSuggestions || {}).map(
-                ([type, items]) => {
-                  const config = TYPE_CONFIG[type] || {
-                    icon: "help-circle-outline",
-                    label: type,
-                    color: "#666",
-                  };
-                  return (
-                    <View key={type}>
-                      <View style={styles.groupHeader}>
-                        <Ionicons name={config.icon} size={14} color={config.color} />
-                        <Text style={[styles.groupTitle, { color: config.color }]}>
-                          {config.label}
-                        </Text>
-                      </View>
-                      {items.map((item) => (
-                        <Bounceable
-                          key={item.id}
-                          style={styles.suggestionItem}
-                          onPress={() => handleSelectSuggestion(item)}
-                        >
-                          <Text style={styles.suggestionText}>{item.title}</Text>
-                        </Bounceable>
-                      ))}
-                    </View>
-                  );
-                },
-              )}
-            </ScrollView>
+        {showMentionAssistPanel && (
+          <View
+            style={styles.mentionAssistHost}
+            onLayout={handleMentionPanelLayout}
+          >
+            <MentionAssistPanel
+              mentionState={mentionState}
+              toolbarContent={toolbarContent}
+              onSelectSuggestion={handleSelectSuggestion}
+              onCreateNewThought={handleCreateNewThought}
+              onCreateNewEntity={handleCreateNewEntity}
+              onJumpToEntity={handleJumpToEntity}
+            />
+            <View style={styles.mentionAccessoryGap} pointerEvents="none" />
           </View>
         )}
 
-        {toolbarContent && (
-          <View style={styles.keyboardToolbar}>
-            {toolbarContent.type === "create" ? (
-              <View style={styles.toolbarCreateRow}>
-                <Bounceable
-                  style={styles.keyboardToolbarBtn}
-                  onPress={handleCreateNewThought}
-                >
-                  <Ionicons name="add-circle" size={18} color="#3C3C43" />
-                  <Text style={styles.keyboardToolbarText} numberOfLines={1}>
-                    新建想法: "{toolbarContent.query}"
-                  </Text>
-                </Bounceable>
-                <View style={styles.toolbarDivider} />
-                <Bounceable
-                  style={styles.keyboardToolbarBtn}
-                  onPress={handleCreateNewEntity}
-                >
-                  <Ionicons name="add-circle" size={18} color="#3C3C43" />
-                  <Text style={styles.keyboardToolbarText} numberOfLines={1}>
-                    新建实体: "{toolbarContent.query}"
-                  </Text>
-                </Bounceable>
-              </View>
-            ) : toolbarContent.type === "jump" ? (
-              <View style={styles.toolbarCreateRow}>
-                <Bounceable
-                  style={styles.keyboardToolbarBtn}
-                  onPress={() => handleJumpToEntity(toolbarContent.query)}
-                >
-                  <Ionicons name="arrow-forward-circle" size={18} color="#3C3C43" />
-                  <Text style={styles.keyboardToolbarText}>
-                    跳转到: "{toolbarContent.query}"
-                  </Text>
-                </Bounceable>
-              </View>
-            ) : null}
-          </View>
-        )}
-
-        <KeyboardMarkdownAccessory
-          enabled={true}
-          keyboardVisible={keyboardVisible}
-          value={content}
-          selection={contentSelection}
-          onChangeText={handleTextChange}
-          onSelectionUpdate={handleSelectionUpdate}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onPickImage={pickInlineImage}
-          onPickBottomImage={pickImages}
-        />
+        <View
+          style={styles.markdownAccessoryHost}
+          onLayout={handleMarkdownToolbarLayout}
+        >
+          <KeyboardMarkdownAccessory
+            enabled={true}
+            keyboardVisible={keyboardVisible}
+            value={content}
+            selection={contentSelection}
+            onChangeText={handleTextChange}
+            onSelectionUpdate={handleSelectionUpdate}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onPickImage={pickInlineImage}
+            onPickBottomImage={pickImages}
+            commandTargetRef={methodsRef}
+          />
+        </View>
       </View>
     </View>
   );

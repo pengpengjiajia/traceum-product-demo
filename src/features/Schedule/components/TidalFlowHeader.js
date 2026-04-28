@@ -7,6 +7,7 @@ import styles from "./DaseinView.styles";
 const TidalFlowHeader = React.memo(function TidalFlowHeader({
   titleFade,
   displayedTitle,
+  hasContextTitle,
   ac,
   toggleDaseinView,
   onStartFocus,
@@ -16,11 +17,13 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
   diaryHintText,
   onNavigatePlanning,
 }) {
+  const modeLabel = isDaseinView ? "朝向" : "当下";
+  const titleText = displayedTitle || modeLabel;
+
   return (
-    <View style={[styles.sectionHeaderRow, { paddingHorizontal: 0, marginTop: 0 }]}>
-      <Animated.View
+    <View style={[styles.sectionHeaderRow, { paddingHorizontal: 0, marginTop: 0, marginBottom: 6 }]}>
+      <View
         style={{
-          opacity: titleFade,
           flex: 1,
           flexDirection: "row",
           alignItems: "center",
@@ -28,43 +31,57 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
           minHeight: 32,
         }}
       >
-        {displayedTitle === "当下" ? (
-          <>
-            <Bounceable
-              onPress={toggleDaseinView}
-              hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}
-            >
-              <Text style={[styles.sectionTitle, { color: ac?.text1 || "#1C1C1E" }]}>
-                当下
-              </Text>
-            </Bounceable>
-            <Bounceable
-              onPress={onStartFocus}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="hourglass-outline" size={20} color="#AEAEB2" />
-            </Bounceable>
-          </>
-        ) : displayedTitle === "朝向" ? (
-          <>
-            <Bounceable
-              onPress={toggleDaseinView}
-              hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}
-            >
-              <Text style={[styles.sectionTitle, { color: ac?.text1 || "#1C1C1E" }]}>
-                朝向
-              </Text>
-            </Bounceable>
-            <Ionicons name="eye-outline" size={14} color="#AEAEB2" />
-          </>
+        {hasContextTitle ? (
+          <Animated.Text
+            style={{
+              opacity: titleFade,
+              fontSize: 15,
+              lineHeight: 22,
+              fontWeight: "600",
+              color: ac?.text1 || "#1C1C1E",
+              letterSpacing: 0,
+            }}
+            numberOfLines={1}
+          >
+            {titleText}
+          </Animated.Text>
         ) : (
-          <Text style={[styles.sectionTitle, { color: ac?.text1 || "#1C1C1E" }]}>
-            {displayedTitle}
-          </Text>
-        )}
-      </Animated.View>
+          <>
+            <Bounceable
+              onPress={toggleDaseinView}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}
+            >
+              <Animated.Text
+                style={[
+                  styles.sectionTitle,
+                  {
+                    opacity: titleFade,
+                    color: ac?.text1 || "#1C1C1E",
+                  },
+                ]}
+              >
+                {titleText}
+              </Animated.Text>
+            </Bounceable>
 
-      {!isDaseinView ? (
+            {isDaseinView ? (
+              <Ionicons name="eye-outline" size={14} color="#AEAEB2" />
+            ) : (
+              <Bounceable
+                onPress={onStartFocus}
+                scaleTo={0.97}
+                style={styles.focusTimerPill}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="hourglass-outline" size={14} color="#8E8E93" />
+                <Text style={styles.focusTimerText}>00:00</Text>
+              </Bounceable>
+            )}
+          </>
+        )}
+      </View>
+
+      {!isDaseinView || hasContextTitle ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Bounceable
             onPress={openDiaryTab}

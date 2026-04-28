@@ -68,9 +68,13 @@ requireInSource(
   "DELETE FROM stages WHERE plan_id IN",
   "DELETE FROM item_logs WHERE related_id IN",
   "DELETE FROM planning_board_items WHERE plan_id IN",
-  "DELETE FROM board_groups WHERE stage_id IN",
+  "getBoardGroupIdsForStages",
+  "UPDATE thoughts SET board_group_id = NULL WHERE board_group_id IN",
+  "UPDATE board_thought_items SET board_group_id = NULL WHERE board_group_id IN",
+  "DELETE FROM board_groups WHERE id IN",
   "DELETE FROM links WHERE source_id IN",
   "plan_${id}",
+  "group_${id}",
 ].forEach((snippet) => {
   requireInSource(
     planTreeSource,

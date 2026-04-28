@@ -9,8 +9,8 @@
  *
  * 拆分为 4 个文件：
  *   BreathingTimeline.constants.js — 设计 Token + 纯函数
- *   usePointerSystem.js            — 指针状态 + 手势 + 映射
- *   NowPointerOverlay.js           — 指针 UI（圆点+线+药丸）
+ *   TidalNowStripPane.js           — 当下行动横条列表
+ *   useActionDurationScrub.js      — 行动时长横向 Scrubber
  *   TidalFlowSection.js（本文件）  — 编排层
  *
  * ═══════════════════════════════════════════════════════════════
@@ -21,74 +21,54 @@
  *            被活过去 到 被看见了 的那段路。」
  *
  * ── 「当下 ↔ 朝向」视角切换 ──
- *   当下（默认）：行动按时间轴排列 → 回答「我此刻在做什么」
+ *   当下（默认）：行动以横条稳定排列，时间只做轻量上下文 → 回答「我此刻在做什么」
  *   朝向：同样的行动按愿景分组 → 回答「这些事正带我去哪里」
  *
- * ── 清醒日 Rail —— 行动投影到时间河床 ──
- *   日出前短缓冲 → 23:59；凌晨睡眠不占主视觉空间。
- *
- * v6: 架构拆分 — 指针系统提取为独立 hook + 组件
+ * v8: 当下主视图收敛为行动横条；不再渲染独立横向时间河床或记录胶囊。
  */
 
-import React, { useCallback, useRef, useEffect } from "react";
+import React, { useCallback } from "react";
 import { View, Animated } from "react-native";
 import DayRecordCard from "./DayRecordCard";
 import TidalTimelinePane from "./TidalTimelinePane";
-import { toTimeStr } from "./breathing-timeline/BreathingTimeline.constants";
-import usePointerSystem from "./breathing-timeline/usePointerSystem";
 import TidalFlowHeader from "./TidalFlowHeader";
-import useTidalCapsuleState from "./tidal-flow/useTidalCapsuleState";
 import useTidalHeaderState from "./tidal-flow/useTidalHeaderState";
-import useTidalMomentState from "./tidal-flow/useTidalMomentState";
 import useTidalRecordPanel from "./tidal-flow/useTidalRecordPanel";
 import useTidalTimelineModel from "./tidal-flow/useTidalTimelineModel";
 
 const TidalFlowSection = React.memo(function TidalFlowSection({
   selectedActions,
   timedActions,
-  untimedActions,
   selectedDate,
   todayStr,
   nowStr,
   todayDiary,
   todayThoughts = [],
   diaryHintText,
-  isSelectedToday,
   actionThoughtsMap,
   // callbacks
   onOpenPlanDetail,
   onEnergyFill,
-  calcDuration,
   onScrollLock,
   onCancelCheckIn,
   onDiaryPress,
   onDiarySaved,
   onThoughtSaved,
   onThoughtPress,
-  onViewMoment,
   onStartFocus,
-  onAdd,
   onPileSettings,
   isDaseinView = false,
   onToggleDaseinView,
   onNavigatePlanning,
-  onTimeProgressChange,
   renderAction,
   timelineCanvasMinHeight = 360,
 
-  exploreTimeMins,
   exploreLabel,
-  todayMoments = [],
   ac,
 }) {
   const {
-    isToday,
-    sunTimes,
-    timeRange: timelineTimeRange,
     timelineHeight: timelineCanvasHeight,
-    selectedDateLabel,
     daseinGroups,
-    shouldHint,
   } = useTidalTimelineModel({
     selectedActions,
     timedActions,
@@ -105,77 +85,18 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
     fadeAnim,
     closeRecordPanel,
     openDiaryTab,
-    openThoughtsTab,
   } = useTidalRecordPanel();
-
-  // ★ Ref 桥接：onPointerTap 依赖 capsuleState
-  const handlePointerTapRef = useRef(null);
-  const handlePointerTapStable = useCallback(() => {
-    handlePointerTapRef.current?.();
-  }, []);
-
-  // ================================================================
-  // ★ 指针系统（精简版：仅位置 + 手势）
-  // ================================================================
-  const {
-    pointerY,
-    effectiveMins,
-    dragTimeStr,
-    pointerDragY,
-    handlePointerLayout,
-    handleContainerLayout,
-    pointerPanResponder,
-  } = usePointerSystem({
-    timedActions,
-    nowStr,
-    isToday,
-    exploreTimeMins,
-    timelineHeight: timelineCanvasHeight,
-    timeRange: timelineTimeRange,
-    onScrollLock,
-    onPointerTap: handlePointerTapStable,
-    onTimeProgressChange,
-  });
-
-  // ================================================================
-  // ★ 从 usePointerSystem 移出的业务逻辑
-  // ================================================================
-
-  // displayTime — 胶囊时间显示
-  const displayTime = toTimeStr(effectiveMins);
-
-  const { nearMoment } = useTidalMomentState({
-    todayMoments,
-    effectiveMins,
-  });
 
   const toggleDaseinView = useCallback(() => {
     onToggleDaseinView?.();
   }, [onToggleDaseinView]);
 
-  const { titleFade, displayedTitle } = useTidalHeaderState({
+  const modeLabel = isDaseinView ? "朝向" : "当下";
+
+  const { titleFade, displayedTitle, displayedIsContextTitle } = useTidalHeaderState({
     exploreLabel,
-    isDaseinView,
+    modeLabel,
   });
-
-  const { capsuleState, handleCapsulePress } = useTidalCapsuleState({
-    dragTimeStr,
-    nearMoment,
-    isToday,
-    selectedDate,
-    todayStr,
-    effectiveMins,
-    nowStr,
-    displayTime,
-    onRecordThought: openThoughtsTab,
-    onViewMoment,
-    onAdd,
-  });
-
-  // ★ Ref-Sync: 将最新 handleCapsulePress 写入 ref 桥接
-  useEffect(() => {
-    handlePointerTapRef.current = handleCapsulePress;
-  }, [handleCapsulePress]);
 
   return (
     <>
@@ -183,6 +104,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
         <TidalFlowHeader
           titleFade={titleFade}
           displayedTitle={displayedTitle}
+          hasContextTitle={displayedIsContextTitle}
           ac={ac}
           toggleDaseinView={toggleDaseinView}
           onStartFocus={onStartFocus}
@@ -193,14 +115,13 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
           onNavigatePlanning={onNavigatePlanning}
         />
 
-        <View style={{ flex: 1, minHeight: timelineCanvasHeight }}>
+        <View style={{ flex: 1, minHeight: isDiaryView ? timelineCanvasHeight : 0 }}>
           {isDiaryView ? (
             <Animated.View style={{ opacity: fadeAnim, flex: 1 }}>
               <DayRecordCard
                 todayDiary={todayDiary}
                 todayThoughts={todayThoughts}
                 selectedDate={selectedDate}
-                diaryHintText={diaryHintText}
                 onClose={closeRecordPanel}
                 onDiarySaved={onDiarySaved}
                 onThoughtSaved={onThoughtSaved}
@@ -215,38 +136,19 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
                 <TidalTimelinePane
                   selectedActions={selectedActions}
                   timedActions={timedActions}
-                  untimedActions={untimedActions}
                   selectedDate={selectedDate}
-                  isSelectedToday={isSelectedToday}
+                  todayStr={todayStr}
+                  nowStr={nowStr}
                   actionThoughtsMap={actionThoughtsMap}
                   onOpenPlanDetail={onOpenPlanDetail}
                   onEnergyFill={onEnergyFill}
-                  calcDuration={calcDuration}
                   onScrollLock={onScrollLock}
                   onCancelCheckIn={onCancelCheckIn}
                   onThoughtPress={onThoughtPress}
-                  onAdd={onAdd}
                   renderAction={renderAction}
-                  todayMoments={todayMoments}
                   ac={ac}
                   isDaseinView={isDaseinView}
                   daseinGroups={daseinGroups}
-                  handlePointerLayout={handlePointerLayout}
-                  handleContainerLayout={handleContainerLayout}
-                  effectiveMins={effectiveMins}
-                  exploreTimeMins={exploreTimeMins}
-                  pointerY={pointerY}
-                  pointerDragY={pointerDragY}
-                  displayTime={displayTime}
-                  selectedDateLabel={selectedDateLabel}
-                  capsuleState={capsuleState}
-                  handleCapsulePress={handleCapsulePress}
-                  openThoughtsTab={openThoughtsTab}
-                  pointerPanResponder={pointerPanResponder}
-                  shouldHint={shouldHint}
-                  sunTimes={sunTimes}
-                  timeRange={timelineTimeRange}
-                  minTimelineHeight={timelineCanvasHeight}
                 />
               </View>
             </View>

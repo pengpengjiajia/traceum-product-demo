@@ -1,22 +1,19 @@
 import { db } from "./core";
 import { searchNodes } from "./graphNodes";
 import { createMentionLink, deleteLink, getAllLinksFromSource } from "./links";
+import { extractMentionTitles } from "./mentionParser";
 
 export const syncMentionLinks = async (sourceId, sourceType, content) => {
   try {
-    if (!sourceId || !content) return;
+    if (!sourceId) return;
 
-    const matches = [...content.matchAll(/@([^\s@]+)/g)];
+    const mentionNames = extractMentionTitles(content);
     const currentTargets = new Map();
 
-    for (const match of matches) {
-      let name = match[1];
-      name = name.replace(/[.,;!?，。；！？]+$/, "");
-      if (!name) continue;
-
+    for (const name of mentionNames) {
       const results = await searchNodes(name);
       const exactMatch = results.find(
-        (result) => result.title.toLowerCase() === name.toLowerCase(),
+        (result) => result.title && result.title.toLowerCase() === name.toLowerCase(),
       );
 
       if (exactMatch) {
@@ -36,7 +33,10 @@ export const syncMentionLinks = async (sourceId, sourceType, content) => {
 
     for (const target of currentTargets.values()) {
       const alreadyExists = existingLinks.some(
-        (link) => String(link.target_id) === target.id && link.target_type === target.type,
+        (link) =>
+          String(link.target_id) === target.id &&
+          link.target_type === target.type &&
+          link.link_origin === "mention",
       );
       if (!alreadyExists) {
         await createMentionLink(sourceId, sourceType, target.id, target.type);
@@ -77,7 +77,10 @@ export const getBacklinks = async (targetId) => {
              'thought' as source_type
       FROM links l
       JOIN thoughts t ON l.source_id = t.id
-      WHERE l.target_id = ? AND l.source_type = 'thought' AND l.link_origin = 'mention'
+      WHERE l.target_id = ?
+        AND l.source_type = 'thought'
+        AND l.link_origin = 'mention'
+        AND t.deleted_at IS NULL
 
       UNION ALL
 
@@ -85,7 +88,10 @@ export const getBacklinks = async (targetId) => {
              p.type as source_type
       FROM links l
       JOIN plans p ON l.source_id = p.id
-      WHERE l.target_id = ? AND l.source_type IN ('goal','project','habit','plan') AND l.link_origin = 'mention'
+      WHERE l.target_id = ?
+        AND l.source_type IN ('goal','project','habit','plan')
+        AND l.link_origin = 'mention'
+        AND p.deleted_at IS NULL
 
       UNION ALL
 
@@ -93,7 +99,11 @@ export const getBacklinks = async (targetId) => {
              'stage' as source_type
       FROM links l
       JOIN stages s ON l.source_id = s.id
-      WHERE l.target_id = ? AND l.source_type = 'stage' AND l.link_origin = 'mention'
+      JOIN plans stage_plan ON stage_plan.id = s.plan_id
+      WHERE l.target_id = ?
+        AND l.source_type = 'stage'
+        AND l.link_origin = 'mention'
+        AND stage_plan.deleted_at IS NULL
 
       UNION ALL
 
@@ -101,7 +111,10 @@ export const getBacklinks = async (targetId) => {
              'item' as source_type
       FROM links l
       JOIN items i ON l.source_id = i.id
-      WHERE l.target_id = ? AND l.source_type = 'item' AND l.link_origin = 'mention'
+      WHERE l.target_id = ?
+        AND l.source_type = 'item'
+        AND l.link_origin = 'mention'
+        AND i.deleted_at IS NULL
 
       ORDER BY date DESC, updated_at DESC
       `,
@@ -142,7 +155,10 @@ export const getLinkedPlansForThought = async (thoughtId) => {
       SELECT p.id, p.title, p.type, p.status, p.created_at
       FROM links l
       JOIN plans p ON l.target_id = p.id
-      WHERE l.source_id = ? AND l.source_type = 'thought' AND l.target_type IN ('goal','project','habit')
+      WHERE l.source_id = ?
+        AND l.source_type = 'thought'
+        AND l.target_type IN ('goal','project','habit')
+        AND p.deleted_at IS NULL
       ORDER BY p.created_at DESC
       `,
       thoughtId,

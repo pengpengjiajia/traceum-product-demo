@@ -17,7 +17,7 @@ const gesture = useMemo(() =>
 []);
 ```
 
-**已有范例**：`TimeRiver.js` 的 `activeDaysRef`、`TidalFlowSection.js` 的 `isDraggingPointer`
+**已有范例**：`usePointerSystem.js` 的 `isDraggingPointer`、`TidalFlowSection.js` 的回调 ref 桥接
 
 ## Ref-Bridge 模式（时序死区）
 

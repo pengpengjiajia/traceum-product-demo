@@ -2,7 +2,7 @@
  * usePointerSystem.js — 意识指针：位置 + 手势
  *
  * 职责边界（仅这些，不多不少）：
- *   1. effectiveMins — 当前有效时间（拖拽 > 探索 > 当前时间）
+ *   1. effectiveMins — 当前有效时间（拖拽 > 当前时间）
  *   2. pointerY — 指针 Y 坐标（= dayTimeToY(effectiveMins, awakeDayRange)）
  *   3. PanResponder — 拖拽手势（跟手指 + dayYToTime 逆映射）
  *   4. 布局追踪 — 收集行动 onLayout，仅用于边界触感
@@ -26,21 +26,20 @@ import { buildAnchors, dayTimeToY, dayYToTime } from './timeMapping';
 export default function usePointerSystem({
     timedActions,
     nowStr,
-    isToday,
-    exploreTimeMins,
     timelineHeight,
     timeRange,
     onScrollLock,
     onPointerTap,
-    onTimeProgressChange,
 }) {
     // ================================================================
     // ★ 拖拽状态
     // ================================================================
     const pointerDragY = useRef(new Animated.Value(0)).current;
-    const [dragTimeStr, setDragTimeStr] = useState(null);
+    const [dragMins, setDragMins] = useState(null);
     const isDraggingPointer = useRef(false);
     const dragTimeRef = useRef(null);
+    const dragStartYRef = useRef(null);
+    const dragAbsYRef = useRef(null);
     const dragPrevYRef = useRef(null);
     const dragRafId = useRef(null);
     const lastDragUpdateRef = useRef(0);
@@ -48,13 +47,17 @@ export default function usePointerSystem({
 
     // ================================================================
     // ★ effectiveMins — 唯一时间真相源
-    //   优先级：拖拽 > TimeRiver 探索 > 当前时间
+    //   优先级：拖拽 > 当前时间
     // ================================================================
     const effectiveMins = useMemo(() => {
-        if (dragTimeStr) return toMins(dragTimeStr);
-        if (exploreTimeMins != null) return exploreTimeMins;
+        if (dragMins != null) return dragMins;
         return toMins(nowStr);
-    }, [dragTimeStr, exploreTimeMins, nowStr]);
+    }, [dragMins, nowStr]);
+
+    const dragTimeStr = useMemo(
+        () => (dragMins == null ? null : toTimeStr(dragMins)),
+        [dragMins],
+    );
 
 
 
@@ -125,21 +128,42 @@ export default function usePointerSystem({
     ]);
 
     const pointerYRef = useRef(0);
-    useEffect(() => { pointerYRef.current = pointerY ?? 0; }, [pointerY]);
+    useEffect(() => {
+        const nextPointerY = pointerY ?? 0;
+        pointerYRef.current = nextPointerY;
+        if (isDraggingPointer.current && dragAbsYRef.current != null) {
+            pointerDragY.setValue(dragAbsYRef.current - nextPointerY);
+        }
+    }, [pointerDragY, pointerY]);
 
     // ================================================================
     // ★ Ref-Sync（PanResponder 闭包需要）— 仅必要的
     // ================================================================
     const onScrollLockRef = useRef(onScrollLock);
     const onPointerTapRef = useRef(onPointerTap);
-    const onTimeProgressChangeRef = useRef(onTimeProgressChange);
     const anchorsRef = useRef(anchors);
     const timeRangeRef = useRef(timeRange);
+    const nowStrRef = useRef(nowStr);
+    const timelineHeightRef = useRef(timelineHeight);
     useEffect(() => { onScrollLockRef.current = onScrollLock; }, [onScrollLock]);
     useEffect(() => { onPointerTapRef.current = onPointerTap; }, [onPointerTap]);
-    useEffect(() => { onTimeProgressChangeRef.current = onTimeProgressChange; }, [onTimeProgressChange]);
     useEffect(() => { anchorsRef.current = anchors; }, [anchors]);
     useEffect(() => { timeRangeRef.current = timeRange; }, [timeRange]);
+    useEffect(() => { nowStrRef.current = nowStr; }, [nowStr]);
+    useEffect(() => { timelineHeightRef.current = timelineHeight; }, [timelineHeight]);
+
+    const getRestingPointerY = useCallback(() => {
+        const nextBaseMins = toMins(nowStrRef.current);
+        return dayTimeToY(
+            nextBaseMins,
+            containerHeightRef.current || timelineHeightRef.current || 500,
+            timeRangeRef.current,
+        );
+    }, []);
+
+    const shouldClaimPointerDrag = useCallback((_, gs) => {
+        return Math.abs(gs.dy) > DRAG_THRESHOLD && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.5;
+    }, []);
 
     // ================================================================
     // ★ PanResponder — 跟手指 + 清醒日 Rail 逆映射
@@ -147,14 +171,16 @@ export default function usePointerSystem({
     const pointerPanResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => false,
-            onMoveShouldSetPanResponder: (_, gs) => {
-                return Math.abs(gs.dy) > DRAG_THRESHOLD && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.5;
-            },
+            onMoveShouldSetPanResponder: shouldClaimPointerDrag,
+            onMoveShouldSetPanResponderCapture: shouldClaimPointerDrag,
             onPanResponderTerminationRequest: () => false,
             onPanResponderGrant: () => {
                 pointerDragY.stopAnimation();
                 pointerDragY.setValue(0);
-                isDraggingPointer.current = false;
+                isDraggingPointer.current = true;
+                const startY = pointerYRef.current;
+                dragStartYRef.current = startY;
+                dragAbsYRef.current = startY;
                 dragTimeRef.current = null;
                 dragPrevYRef.current = null;
                 lastDragUpdateRef.current = 0;
@@ -162,22 +188,16 @@ export default function usePointerSystem({
                     clearTimeout(dragSafetyClearRef.current);
                     dragSafetyClearRef.current = null;
                 }
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onScrollLockRef.current?.(true);
             },
             onPanResponderMove: (_, gs) => {
-                if (!isDraggingPointer.current) {
-                    if (Math.abs(gs.dy) > DRAG_THRESHOLD) {
-                        isDraggingPointer.current = true;
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        onScrollLockRef.current?.(true);
-                    } else {
-                        return;
-                    }
-                }
-
-                const baseY = pointerYRef.current;
+                if (!isDraggingPointer.current) return;
+                const dragStartY = dragStartYRef.current ?? pointerYRef.current;
                 const containerH = containerHeightRef.current || 500;
-                let absY = Math.max(0, Math.min(containerH, baseY + gs.dy));
-                pointerDragY.setValue(absY - baseY);
+                const absY = Math.max(0, Math.min(containerH, dragStartY + gs.dy));
+                dragAbsYRef.current = absY;
+                pointerDragY.setValue(absY - pointerYRef.current);
 
                 // ★ 时间 = dayYToTime（清醒日 Rail 的直接逆映射）
                 const currentAnchors = anchorsRef.current;
@@ -198,14 +218,13 @@ export default function usePointerSystem({
                 }
                 dragPrevYRef.current = absY;
                 dragTimeRef.current = timeStr;
-                onTimeProgressChangeRef.current?.(mins / 1440);
 
                 // 节流 setState (150ms)
                 const tsNow = Date.now();
                 if (tsNow - lastDragUpdateRef.current > 150) {
                     lastDragUpdateRef.current = tsNow;
                     if (dragRafId.current) cancelAnimationFrame(dragRafId.current);
-                    dragRafId.current = requestAnimationFrame(() => setDragTimeStr(timeStr));
+                    dragRafId.current = requestAnimationFrame(() => setDragMins(mins));
                 }
             },
             onPanResponderRelease: (_, gs) => {
@@ -213,41 +232,42 @@ export default function usePointerSystem({
                 onScrollLockRef.current?.(false);
                 if (isDraggingPointer.current) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    const releaseY = dragAbsYRef.current ?? pointerYRef.current;
+                    const nextBaseY = getRestingPointerY();
+                    pointerDragY.setValue(releaseY - nextBaseY);
                     Animated.spring(pointerDragY, { toValue: 0, useNativeDriver: true, damping: 14, stiffness: 200 }).start();
                 } else if (Math.abs(gs.dx) < 10 && Math.abs(gs.dy) < 10) {
                     onPointerTapRef.current?.();
                 }
                 isDraggingPointer.current = false;
+                dragStartYRef.current = null;
+                dragAbsYRef.current = null;
                 dragPrevYRef.current = null;
-                onTimeProgressChangeRef.current?.(null);
-                setDragTimeStr(null);
+                setDragMins(null);
                 dragSafetyClearRef.current = setTimeout(() => {
-                    setDragTimeStr(null);
+                    setDragMins(null);
                     dragSafetyClearRef.current = null;
                 }, 300);
             },
             onPanResponderTerminate: () => {
                 if (dragRafId.current) { cancelAnimationFrame(dragRafId.current); dragRafId.current = null; }
                 onScrollLockRef.current?.(false);
+                const releaseY = dragAbsYRef.current ?? pointerYRef.current;
+                const nextBaseY = getRestingPointerY();
+                pointerDragY.setValue(releaseY - nextBaseY);
                 isDraggingPointer.current = false;
+                dragStartYRef.current = null;
+                dragAbsYRef.current = null;
                 dragPrevYRef.current = null;
-                onTimeProgressChangeRef.current?.(null);
-                setDragTimeStr(null);
+                setDragMins(null);
                 Animated.spring(pointerDragY, { toValue: 0, useNativeDriver: true, damping: 14, stiffness: 200 }).start();
                 dragSafetyClearRef.current = setTimeout(() => {
-                    setDragTimeStr(null);
+                    setDragMins(null);
                     dragSafetyClearRef.current = null;
                 }, 300);
             },
         })
     ).current;
-
-    // ★ 自动模式：非拖拽时同步 TimeRiver
-    useEffect(() => {
-        if (!isDraggingPointer.current && isToday) {
-            onTimeProgressChange?.(effectiveMins / 1440);
-        }
-    }, [effectiveMins, isToday, onTimeProgressChange]);
 
     return {
         // 状态

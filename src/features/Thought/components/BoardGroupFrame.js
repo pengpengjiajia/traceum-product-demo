@@ -5,13 +5,15 @@
  * 点击标题栏空白 → 删除分组
  */
 
-import React, { useRef, useState, useCallback } from "react";
+import React, { useRef, useState, useCallback, useEffect } from "react";
 import { View, Text, Animated, PanResponder, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { SHADOW } from "@shared/theme";
+import PortDot, { getPortPositions } from "@engines/whiteboard/cards/PortDot";
+import { getWhiteboardGroupNodeId } from "@engines/whiteboard/whiteboardGeometry";
 
 const LONG_PRESS_MS = 200;
 const MOVE_CANCEL = 5;
@@ -24,7 +26,12 @@ const BoardGroupFrame = ({
   onDragEnd,
   onDragMove,
   onDragCancel,
+  onFrameMetricsChange,
   onResize,
+  editMode = false,
+  onPortDragStart,
+  onPortDragMove,
+  onPortDragEnd,
   setScrollEnabled,
   zoomScaleRef,
 }) => {
@@ -47,6 +54,7 @@ const BoardGroupFrame = ({
     onDelete,
     onDragMove,
     onDragCancel,
+    onFrameMetricsChange,
     onResize,
     onRename,
   });
@@ -55,6 +63,7 @@ const BoardGroupFrame = ({
     onDelete,
     onDragMove,
     onDragCancel,
+    onFrameMetricsChange,
     onResize,
     onRename,
   };
@@ -62,6 +71,35 @@ const BoardGroupFrame = ({
   groupRef.current = group;
   const zoomRef = useRef(zoomScaleRef);
   zoomRef.current = zoomScaleRef;
+
+  const notifyFrameMetrics = useCallback((nextFrame = {}, options = {}) => {
+    cbRef.current.onFrameMetricsChange?.(
+      groupRef.current.id,
+      {
+        x: nextFrame.x ?? posRef.current.x,
+        y: nextFrame.y ?? posRef.current.y,
+        width: nextFrame.width ?? sizeRef.current.w,
+        height: nextFrame.height ?? sizeRef.current.h,
+      },
+      options,
+    );
+  }, []);
+
+  useEffect(() => {
+    posRef.current = { x: group.x, y: group.y };
+    sizeRef.current = { w: group.width, h: group.height };
+    setPosState({ x: group.x, y: group.y });
+    setSize({ w: group.width, h: group.height });
+    notifyFrameMetrics(
+      {
+        x: group.x,
+        y: group.y,
+        width: group.width,
+        height: group.height,
+      },
+      { refreshLinks: true },
+    );
+  }, [group.id, group.x, group.y, group.width, group.height, notifyFrameMetrics]);
 
   const activateDrag = useCallback(() => {
     isDragging.current = true;
@@ -113,6 +151,7 @@ const BoardGroupFrame = ({
         const ny = startPos.current.y + gs.dy / z;
         posRef.current = { x: nx, y: ny };
         setPosState({ x: nx, y: ny });
+        notifyFrameMetrics({ x: nx, y: ny });
         const g = groupRef.current;
         cbRef.current.onDragMove?.(g.id, nx - g.x, ny - g.y);
       },
@@ -127,6 +166,7 @@ const BoardGroupFrame = ({
           const dy = fy - g.y;
           posRef.current = { x: fx, y: fy };
           setPosState({ x: fx, y: fy });
+          notifyFrameMetrics({ x: fx, y: fy }, { refreshLinks: true });
           cbRef.current.onDragEnd?.(g.id, fx, fy, dx, dy);
           deactivateDrag();
         } else if (!didMove.current) {
@@ -156,7 +196,15 @@ const BoardGroupFrame = ({
       },
       onPanResponderTerminate: () => {
         clearTimeout(longPressTimer.current);
-        if (isDragging.current) deactivateDrag();
+        if (isDragging.current) {
+          const restoredPos = { ...startPos.current };
+          posRef.current = restoredPos;
+          setPosState(restoredPos);
+          notifyFrameMetrics(restoredPos, { refreshLinks: true });
+          deactivateDrag();
+        } else {
+          notifyFrameMetrics({}, { refreshLinks: true });
+        }
         cbRef.current.onDragCancel?.(groupRef.current.id);
       },
     }),
@@ -182,6 +230,7 @@ const BoardGroupFrame = ({
         const nh = Math.max(150, startSize.current.h + gs.dy / z);
         setSize({ w: nw, h: nh });
         sizeRef.current = { w: nw, h: nh };
+        notifyFrameMetrics({ width: nw, height: nh });
       },
       onPanResponderRelease: (_, gs) => {
         setScrollEnabled?.(true);
@@ -190,16 +239,30 @@ const BoardGroupFrame = ({
         const nh = Math.max(150, startSize.current.h + gs.dy / z);
         setSize({ w: nw, h: nh });
         sizeRef.current = { w: nw, h: nh };
+        notifyFrameMetrics({ width: nw, height: nh }, { refreshLinks: true });
         const g = groupRef.current;
         cbRef.current.onResize?.(g.id, nw, nh);
       },
       onPanResponderTerminate: () => {
         setScrollEnabled?.(true);
+        const restoredSize = startSize.current.w > 0
+          ? { ...startSize.current }
+          : { w: groupRef.current.width, h: groupRef.current.height };
+        setSize(restoredSize);
+        sizeRef.current = restoredSize;
+        notifyFrameMetrics(
+          { width: restoredSize.w, height: restoredSize.h },
+          { refreshLinks: true },
+        );
       },
     }),
   ).current;
 
+  const groupNodeId = getWhiteboardGroupNodeId(group.id);
+  const ports = getPortPositions(size.w, size.h);
+
   return (
+    <>
     <Animated.View
       {...framePan.panHandlers}
       style={[
@@ -274,6 +337,23 @@ const BoardGroupFrame = ({
         />
       </View>
     </Animated.View>
+    {editMode && Object.entries(ports).map(([side, port]) => (
+      <PortDot
+        key={`${groupNodeId}-${side}`}
+        cardId={groupNodeId}
+        side={side}
+        cardX={posState.x}
+        cardY={posState.y}
+        portX={port.x}
+        portY={port.y}
+        onPortDragStart={onPortDragStart}
+        onPortDragMove={onPortDragMove}
+        onPortDragEnd={onPortDragEnd}
+        setScrollEnabled={setScrollEnabled}
+        zoomScaleRef={zoomScaleRef}
+      />
+    ))}
+    </>
   );
 };
 

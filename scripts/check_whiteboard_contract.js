@@ -44,6 +44,9 @@ const canvasSource = readSource(
 const canvasLayersSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardCanvasLayers.js",
 );
+const boardGroupFrameSource = readSource(
+  "src/features/Thought/components/BoardGroupFrame.js",
+);
 const canvasGestureSource = readSource("src/engines/whiteboard/hooks/useCanvasGesture.js");
 const canvasGestureSharedSource = readSource(
   "src/engines/whiteboard/hooks/useCanvasGesture.shared.js",
@@ -72,10 +75,17 @@ const screenStylesSource = readSource(
   "src/features/Thought/screens/WhiteboardScreen.styles.js",
 );
 const linksSource = readSource("src/engines/whiteboard/hooks/useWhiteboardLinks.js");
+const radialMenuSource = readSource(
+  "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+);
 const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
 );
 const boardThoughtsSource = readSource("src/shared/database/board/boardThoughts.js");
+const boardGroupsSource = readSource("src/shared/database/board/boardGroups.js");
+const planningProjectionLinksSource = readSource(
+  "src/shared/database/planningProjectionLinks.ts",
+);
 const databaseDdlSource = readSource("src/shared/database/schema/databaseDdl.js");
 const locateButtonSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardLocateButton.js",
@@ -165,6 +175,8 @@ if (headerOverlayMentions.length < 3) {
   "useWhiteboardRadialMenu({",
   "openRadialMenuAt",
   "handleRadialSelect",
+  "handleRadialGestureMove",
+  "handleRadialGestureEnd",
 ].forEach((snippet) =>
   requireInSource(
     screenSource,
@@ -177,13 +189,69 @@ if (headerOverlayMentions.length < 3) {
   'label: "编辑"',
   'key: "edit"',
   "onToggleEditMode",
+  "Haptics",
 ].forEach((snippet) =>
   requireNotInSource(
-    readSource("src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js"),
+    radialMenuSource,
     snippet,
     `Whiteboard blank long-press menu must stay add-only: ${snippet}`,
   ),
 );
+
+[
+  'key: "group"',
+  'label: "分组"',
+  "createBoardGroup(",
+  "handleRadialGestureMove",
+  "handleRadialGestureEnd",
+  "getGestureSelectedKey",
+  "closeRadialMenu();",
+  "radialAnimationTokenRef",
+  "radialAnim.stopAnimation();",
+].forEach((snippet) =>
+  requireInSource(
+    radialMenuSource,
+    snippet,
+    `Whiteboard radial menu missing hold-slide group add snippet: ${snippet}`,
+  ),
+);
+
+[
+  "active ? '#4F46E5'",
+  "active ? 'rgba(99,102,241,0.42)'",
+].forEach((snippet) =>
+  requireNotInSource(
+    subComponentsSource,
+    snippet,
+    `Whiteboard radial menu active state must stay neutral: ${snippet}`,
+  ),
+);
+
+requireSectionNotInSource(
+  subComponentsSource,
+  "export const RadialMenu",
+  "RadialMenu.displayName",
+  "haptic",
+  "Whiteboard radial menu items must not trigger haptics",
+);
+
+[
+  'phase: "start"',
+  'phase: "move"',
+  'phase: "end"',
+  'phase: "cancel"',
+].forEach((snippet) => {
+  requireInSource(
+    canvasGestureSharedSource,
+    snippet,
+    `Shared canvas gesture missing blank hold-slide phase snippet: ${snippet}`,
+  );
+  requireInSource(
+    canvasGestureIosSource,
+    snippet,
+    `iOS canvas gesture missing blank hold-slide phase snippet: ${snippet}`,
+  );
+});
 
 [
   "radialMenu={radialMenu}",
@@ -451,6 +519,9 @@ if (headerOverlayMentions.length < 3) {
   "setGroupDragPreview",
   "handleGroupDragCancel",
   "resetGroupDragState",
+  "isFrameFullyInsideGroup",
+  "getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap)",
+  "getWhiteboardCardFrame(card.id, cardPosMap, cardHeightMap)",
 ].forEach((snippet) =>
   requireInSource(
     dragHandlersSource,
@@ -475,9 +546,12 @@ if (headerOverlayMentions.length < 3) {
 
 [
   "export function getWhiteboardCardWidth(cardId)",
+  "export function getWhiteboardGroupNodeId(groupId)",
+  "export function isWhiteboardGroupNodeId(cardId)",
   "export function getWhiteboardCardHeight(cardId, cardHeightMap)",
   "export function getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap)",
   "export function findWhiteboardCardAtPoint({",
+  "Number(isWhiteboardGroupNodeId(a)) - Number(isWhiteboardGroupNodeId(b))",
   "export function buildWhiteboardViewportPositions(cardPosMap, cardHeightMap)",
   "export function getWhiteboardBounds(positions, groups = [])",
   "export function getWhiteboardViewportAnchor(bounds, mode = \"edge\")",
@@ -495,6 +569,8 @@ if (headerOverlayMentions.length < 3) {
   "WHITEBOARD_GRID_TILE_SIZE",
   "const getVisibleGridTiles = (viewportBounds = WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS)",
   "tiles.map((tile) => (",
+  "activeKey = null",
+  "const active = item.key === activeKey",
 ].forEach((snippet) =>
   requireInSource(
     subComponentsSource,
@@ -540,6 +616,8 @@ requireNotInSources(
 [
   "getWhiteboardCardHeight",
   "getWhiteboardCardWidth",
+  "isWhiteboardGroupNodeId",
+  "return 'group';",
 ].forEach((snippet) =>
   requireInSource(
     linksSource,
@@ -551,6 +629,9 @@ requireNotInSources(
 [
   "findWhiteboardCardAtPoint",
   "getWhiteboardCardFrame",
+  "getWhiteboardGroupNodeId",
+  "handleGroupFrameMetrics",
+  "getWhiteboardLinkTargetType(fromId)",
   "removeThoughtFromBoard(board?.id, cardId)",
   "updateThoughtBoardProjection(board?.id",
 ].forEach((snippet) =>
@@ -558,6 +639,51 @@ requireNotInSources(
     dragHandlersSource,
     snippet,
     `useWhiteboardDragHandlers missing shared geometry snippet: ${snippet}`,
+  ),
+);
+
+[
+  "PortDot",
+  "getPortPositions(size.w, size.h)",
+  "getWhiteboardGroupNodeId(group.id)",
+  "editMode && Object.entries(ports)",
+  "onFrameMetricsChange",
+].forEach((snippet) =>
+  requireInSource(
+    boardGroupFrameSource,
+    snippet,
+    `BoardGroupFrame missing edit-mode group linking snippet: ${snippet}`,
+  ),
+);
+
+[
+  "groups.forEach((group) => boardCardIds.push(`group_${group.id}`));",
+].forEach((snippet) =>
+  requireInSource(
+    boardThoughtsSource,
+    snippet,
+    `boardThoughts missing group link board membership snippet: ${snippet}`,
+  ),
+);
+
+[
+  "DELETE FROM links WHERE link_origin = 'whiteboard' AND (source_id = ? OR target_id = ?)",
+].forEach((snippet) =>
+  requireInSource(
+    boardGroupsSource,
+    snippet,
+    `boardGroups missing group link cleanup snippet: ${snippet}`,
+  ),
+);
+
+[
+  "SELECT id FROM board_groups WHERE board_id = ?",
+  "groups.map((group) => `group_${group.id}`)",
+].forEach((snippet) =>
+  requireInSource(
+    planningProjectionLinksSource,
+    snippet,
+    `planningProjectionLinks missing panorama group link snippet: ${snippet}`,
   ),
 );
 

@@ -1,7 +1,6 @@
 import React from "react";
 
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
-import OptionPickerModal from "@shared/components/ui/OptionPickerModal";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 
 import CategoryPickerModal from "../components/CategoryPickerModal";
@@ -9,11 +8,6 @@ import FarewellModal from "../components/FarewellModal";
 import ImageCropModal from "../components/ImageCropModal";
 
 const AddItemScreenModals = ({
-  pickerVisible,
-  pickerConfig,
-  pickerInputValue,
-  setPickerInputValue,
-  closePicker,
   isCropModalVisible,
   tempImageUri,
   closeCropModal,
@@ -39,20 +33,6 @@ const AddItemScreenModals = ({
   handleAddImage,
 }) => (
   <>
-    <OptionPickerModal
-      visible={pickerVisible}
-      title={pickerConfig.title}
-      subtitle={pickerConfig.subtitle}
-      options={pickerConfig.options}
-      onClose={closePicker}
-      showInput={pickerConfig.showInput}
-      inputPlaceholder={pickerConfig.inputPlaceholder}
-      inputValue={pickerInputValue}
-      onInputChange={setPickerInputValue}
-      onInputSubmit={(text) => pickerConfig.onInputSubmit?.(text)}
-      inputSubmitLabel={pickerConfig.inputSubmitLabel}
-    />
-
     <ImageCropModal
       visible={isCropModalVisible}
       imageUri={tempImageUri}

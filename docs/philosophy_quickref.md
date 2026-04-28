@@ -248,8 +248,8 @@ cap = 32px
 | 阶段 | `stage` | `stages` | — |
 | 项目 | `project` | `plans` (type='project') | — |
 | 行动 | `action`, `habit` | `plans` (type='habit') | `TidalEnergyRow` |
-| 时间河流 | `TimeRiver` | `streamDailyData` (聚合查询) | `TimeRiver.js` |
-| 能量弧线 | `EnergyArc` | `streamDailyData` → EMA 计算 | `EnergyArc.js` |
+| 周日期条 | `WeekDateStrip` | `selectedDate` | `WeekDateStrip.js` |
+| 专注趋势 | `focusReview` | `focus_sessions` + 关系表 | `FocusTrendChart.js` |
 | 意识指针 | `NowPointer` | — (纯 UI) | `TidalFlowSection` 内 |
 | 图谱 | `Graph` | `nodes` + `links` | `GraphOverlay` |
 | 关联/建链 | `createLink()` | `links` 表 (多态) | — |

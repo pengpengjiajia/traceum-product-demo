@@ -7,6 +7,7 @@
 
 // UI 组件
 export { default as LiveMarkdownEditor } from './LiveMarkdownEditor';
+export { default as ThoughtDocumentEditor } from './ThoughtDocumentEditor';
 export { default as AutocompleteInput, TYPE_CONFIG } from './AutocompleteInput';
 export { default as MarkdownToolbar } from './MarkdownToolbar';
 export { resolveMarkdownNewlineEdit } from './newlineContinuation';

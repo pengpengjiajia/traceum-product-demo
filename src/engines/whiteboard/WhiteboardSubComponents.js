@@ -302,7 +302,7 @@ const ICON_COLOR = '#3C3C43';
 const RADIAL_RADIUS = 88;
 const ITEM_SIZE = 52;
 
-export const RadialMenu = React.memo(({ x, y, anim, items = [], onSelect, onDismiss }) => {
+export const RadialMenu = React.memo(({ x, y, anim, items = [], activeKey = null, onSelect, onDismiss }) => {
     const ac = useAdaptiveColors('thoughts');
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -320,6 +320,7 @@ export const RadialMenu = React.memo(({ x, y, anim, items = [], onSelect, onDism
                 const rad = (item.angle * Math.PI) / 180;
                 const tx = Math.cos(rad) * RADIAL_RADIUS;
                 const ty = Math.sin(rad) * RADIAL_RADIUS;
+                const active = item.key === activeKey;
                 const scaleIn = anim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
                 const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [0, tx] });
                 const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, ty] });
@@ -333,35 +334,39 @@ export const RadialMenu = React.memo(({ x, y, anim, items = [], onSelect, onDism
                             zIndex: 2,
                         }, {
                             opacity: anim,
-                            transform: [{ translateX }, { translateY }, { scale: scaleIn }],
+                            transform: [
+                                { translateX },
+                                { translateY },
+                                { scale: scaleIn },
+                                { scale: active ? 1.08 : 1 },
+                            ],
                         }]}
                     >
                         <Bounceable
                             onPress={() => onSelect?.(item.key)}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            haptic
                         >
                             <View style={{
                                 width: ITEM_SIZE, height: ITEM_SIZE,
                                 borderRadius: ITEM_SIZE / 2,
-                                backgroundColor: ac.cardBg,
+                                backgroundColor: active ? '#FFFFFF' : ac.cardBg,
                                 alignItems: 'center', justifyContent: 'center',
                                 shadowColor: '#1C1C1E',
                                 shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: 0.09,
-                                shadowRadius: 8,
-                                elevation: 8,
+                                shadowOpacity: active ? 0.16 : 0.09,
+                                shadowRadius: active ? 12 : 8,
+                                elevation: active ? 12 : 8,
                                 borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: 'rgba(150,150,150,0.12)',
+                                borderColor: active ? 'rgba(28,28,30,0.24)' : 'rgba(150,150,150,0.12)',
                             }}>
                                 <Ionicons
                                     name={item.icon}
                                     size={20}
-                                    color={ICON_COLOR}
+                                    color={active ? '#1C1C1E' : ICON_COLOR}
                                 />
                                 <Text style={{
                                     fontSize: 9, fontWeight: '500',
-                                    color: ICON_COLOR,
+                                    color: active ? '#1C1C1E' : ICON_COLOR,
                                     marginTop: 2, letterSpacing: 0.3,
                                 }}>{item.label}</Text>
                             </View>

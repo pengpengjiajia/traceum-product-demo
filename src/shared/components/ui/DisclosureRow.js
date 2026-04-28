@@ -25,6 +25,7 @@ const DisclosureRow = React.memo(
     expanded,
     titleNumberOfLines = 1,
     subtitleNumberOfLines = 1,
+    pressScaleTo = 0.96,
   }) => {
     const chevronName =
       expanded === undefined ? "chevron-forward" : expanded ? "chevron-up" : "chevron-down";
@@ -72,7 +73,7 @@ const DisclosureRow = React.memo(
 
     if (onPress) {
       return (
-        <Bounceable onPress={onPress} style={[styles.row, style]}>
+        <Bounceable onPress={onPress} scaleTo={pressScaleTo} style={[styles.row, style]}>
           {content}
         </Bounceable>
       );

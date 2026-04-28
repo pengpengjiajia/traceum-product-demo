@@ -174,7 +174,7 @@ export default function useHomeScreenCategoryPills({
   );
 
   const handleSubPillDelete = useCallback((pillId, pillTitle) => {
-    Alert.alert("确认删除", `删除子栏「${pillTitle}」及其所有内容？此操作不可恢复。`, [
+    Alert.alert("确认删除", `删除子栏「${pillTitle}」及其子栏？其中实体会进入回收站。`, [
       { text: "取消", style: "cancel" },
       {
         text: "删除",

@@ -191,6 +191,7 @@ export default function ScheduleModals({
                 start_date: updatedItem.date,
                 images: updatedItem.images,
               }));
+              return project.id;
             },
           });
         }}

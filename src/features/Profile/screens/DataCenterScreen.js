@@ -1,9 +1,7 @@
 /**
  * DataCenterScreen — 回望
  *
- * 「拥有」: 英雄数字 + 日均摊销 + 蒙尘警示 + 陪伴最久 + 月度趋势 + 博物馆
- * 「行动」: 累计专注 + 灵魂色分布 + 月度趋势
- * 「创作」: 想法总数 + 类型构成 + 月度产出
+ * 以日期为入口回看专注、想法、此刻、实体触达，以及它们之间的连接。
  */
 
 import React, { useState, useCallback, useRef } from "react";
@@ -12,7 +10,6 @@ import {
   Text,
   ActivityIndicator,
   Animated,
-  Dimensions,
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,63 +17,97 @@ import { useFocusEffect } from "@react-navigation/native";
 
 import { useTheme } from "@shared/context/ThemeContext";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
-import DraggablePillRow from "@features/Warehouse/components/DraggablePillRow";
-import { getItemStats, getRecentFarewellItems } from "@shared/database/items";
-import { getFocusStats } from "@shared/database/pomodoro";
-import { getThoughtStats } from "@shared/database/thoughts";
-
+import { getFocusReviewByRange } from "@shared/database/pomodoro";
 import {
-  PossessTab,
-  ActionTab,
-  CreateTab,
-} from "../components/DataCenterTabSections";
+  getEntityReviewByRange,
+  getReviewTimelineByRange,
+} from "@shared/database/review";
+import { formatLocalDate } from "@shared/utils/date";
+
+import ReviewTimeline from "../components/ReviewTimeline";
 import { createDataCenterStyles } from "./DataCenterScreen.styles";
 
-const { width } = Dimensions.get("window");
-const MUSEUM_TILE = (width - 32 - 32) / 4.5;
-const styles = createDataCenterStyles(MUSEUM_TILE);
+const styles = createDataCenterStyles();
 
-const TABS = [
-  { id: "possess", label: "拥有", icon: "cube-outline" },
-  { id: "action", label: "行动", icon: "timer-outline" },
-  { id: "create", label: "创作", icon: "pencil-outline" },
+const RANGE_OPTIONS = [
+  { id: "7d", label: "近7日", days: 7 },
+  { id: "30d", label: "近30日", days: 30 },
+  { id: "90d", label: "近90日", days: 90 },
 ];
+
+const shiftDate = (days) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return formatLocalDate(date);
+};
+
+const resolveSelectedDate = (focusReview, reviewTimeline, currentDate) => {
+  const byDate = {};
+  (focusReview?.dailyTrend || []).forEach((day) => {
+    byDate[day.date] = {
+      date: day.date,
+      minutes: day.minutes || 0,
+      sessionCount: day.sessionCount || 0,
+      signalCount: 0,
+    };
+  });
+  (reviewTimeline?.days || []).forEach((day) => {
+    byDate[day.date] = {
+      ...(byDate[day.date] || { date: day.date, minutes: 0, sessionCount: 0 }),
+      signalCount: day.signalCount || 0,
+    };
+  });
+
+  const days = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
+  if (currentDate && days.some((day) => day.date === currentDate)) {
+    return currentDate;
+  }
+
+  return (
+    [...days]
+      .reverse()
+      .find(
+        (day) => (day.minutes || 0) > 0 || (day.sessionCount || 0) > 0 || (day.signalCount || 0) > 0,
+      )?.date ||
+    days[days.length - 1]?.date ||
+    null
+  );
+};
 
 export default function DataCenterScreen({ navigation }) {
   const { theme } = useTheme();
   const colors = theme.colors;
 
-  const [activeTab, setActiveTab] = useState("possess");
-  const [itemStats, setItemStats] = useState(null);
-  const [focusStats, setFocusStats] = useState(null);
-  const [thoughtStats, setThoughtStats] = useState(null);
-  const [museumItems, setMuseumItems] = useState([]);
+  const [focusReview, setFocusReview] = useState(null);
+  const [reviewTimeline, setReviewTimeline] = useState(null);
+  const [entityReview, setEntityReview] = useState(null);
+  const [rangeId, setRangeId] = useState("30d");
+  const [selectedDate, setSelectedDate] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const accentColor = colors.accent || "#007AFF";
   const lineColor = colors.line || colors.backgroundSecondary || "#E5E5EA";
-  const dustyBackground = colors.warningSurface || colors.backgroundSecondary || "#FFF9ED";
-  const dustyTextColor =
-    colors.warningText || colors.primaryTextMuted || colors.secondaryText || "#A06000";
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     fadeAnim.setValue(0);
 
     try {
-      const [items, focus, thoughts, museum] = await Promise.all([
-        getItemStats(),
-        getFocusStats(),
-        getThoughtStats(),
-        getRecentFarewellItems(16),
+      const reviewEndDate = shiftDate(0);
+      const selectedRange = RANGE_OPTIONS.find((option) => option.id === rangeId) || RANGE_OPTIONS[1];
+      const reviewStartDate = shiftDate(-(selectedRange.days - 1));
+      const [review, timeline, entities] = await Promise.all([
+        getFocusReviewByRange(reviewStartDate, reviewEndDate),
+        getReviewTimelineByRange(reviewStartDate, reviewEndDate),
+        getEntityReviewByRange(reviewStartDate, reviewEndDate),
       ]);
 
-      setItemStats(items);
-      setFocusStats(focus);
-      setThoughtStats(thoughts);
-      setMuseumItems(museum || []);
+      setFocusReview(review);
+      setReviewTimeline(timeline);
+      setEntityReview(entities);
+      setSelectedDate((current) => resolveSelectedDate(review, timeline, current));
     } catch (error) {
       console.error("[DataCenterScreen] loadAll failed:", error);
       Alert.alert("加载失败", "回望数据加载失败，请稍后重试。");
@@ -88,7 +119,7 @@ export default function DataCenterScreen({ navigation }) {
         useNativeDriver: true,
       }).start();
     }
-  }, [fadeAnim]);
+  }, [fadeAnim, rangeId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -96,60 +127,6 @@ export default function DataCenterScreen({ navigation }) {
       return () => fadeAnim.setValue(0);
     }, [fadeAnim, loadAll]),
   );
-
-  const switchTab = useCallback(
-    (nextTab) => {
-      if (nextTab === activeTab) return;
-      fadeAnim.setValue(0);
-      setActiveTab(nextTab);
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 280,
-        useNativeDriver: true,
-      }).start();
-    },
-    [activeTab, fadeAnim],
-  );
-
-  const renderActiveTab = () => {
-    if (activeTab === "possess") {
-      return (
-        <PossessTab
-          styles={styles}
-          colors={colors}
-          navigation={navigation}
-          itemStats={itemStats}
-          museumItems={museumItems}
-          accentColor={accentColor}
-          lineColor={lineColor}
-          dustyBackground={dustyBackground}
-          dustyTextColor={dustyTextColor}
-        />
-      );
-    }
-
-    if (activeTab === "action") {
-      return (
-        <ActionTab
-          styles={styles}
-          colors={colors}
-          focusStats={focusStats}
-          accentColor={accentColor}
-          lineColor={lineColor}
-        />
-      );
-    }
-
-    return (
-      <CreateTab
-        styles={styles}
-        colors={colors}
-        thoughtStats={thoughtStats}
-        accentColor={accentColor}
-        lineColor={lineColor}
-      />
-    );
-  };
 
   return (
     <SafeAreaView edges={["top"]} style={[styles.container, { backgroundColor: colors.background }]}>
@@ -165,20 +142,27 @@ export default function DataCenterScreen({ navigation }) {
         <View style={styles.headerSpacer} />
       </View>
 
-      <DraggablePillRow
-        pills={TABS}
-        activeId={activeTab}
-        onPress={switchTab}
-        style={styles.tabNav}
-      />
-
       {loading ? (
         <View style={styles.centerBox}>
           <ActivityIndicator color={colors.secondaryText} />
         </View>
       ) : (
         <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-          {renderActiveTab()}
+          <ReviewTimeline
+            styles={styles}
+            colors={colors}
+            navigation={navigation}
+            focusReview={focusReview}
+            reviewTimeline={reviewTimeline}
+            entityReview={entityReview}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            rangeOptions={RANGE_OPTIONS}
+            activeRangeId={rangeId}
+            onRangeChange={setRangeId}
+            accentColor={accentColor}
+            lineColor={lineColor}
+          />
         </Animated.View>
       )}
     </SafeAreaView>

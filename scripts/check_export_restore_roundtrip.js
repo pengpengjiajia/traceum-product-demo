@@ -174,9 +174,59 @@ requireInSource(
   "deriveLegacyPlanningProjectionRows(",
   "backup.ts missing legacy planning projection fallback",
 );
+requireInSource(
+  backupSource,
+  "assertBackupReferentialIntegrity(rowsByTable);",
+  "backup.ts must reject backup payloads with hard orphan relationships before restore",
+);
+requireInSource(
+  backupSource,
+  "THOUGHT_DIARY_CATEGORY_ID",
+  "backup.ts must preserve legacy diary category during restore",
+);
+requireInSource(
+  backupSource,
+  "ensurePlanningBoardBackupRow(rowsByTable);",
+  "backup.ts must preserve the unified planning board row during legacy restore",
+);
+requireInSource(
+  backupSource,
+  "normalizeLegacyDiaryPileRows(rowsByTable);",
+  "backup.ts must fold legacy diary pile rows into the current diary category during restore",
+);
+requireInSource(
+  backupSource,
+  "normalizeBackupThoughtParents(rowsByTable);",
+  "backup.ts must normalize orphaned legacy thought parents before restore integrity checks",
+);
+requireInSource(
+  backupSource,
+  "LEGACY_TABLE_ALIASES",
+  "backup.ts must read legacy camelCase table names during restore",
+);
+requireInSource(
+  backupSource,
+  "diaryMentions",
+  "backup.ts must read legacy camelCase diaryMentions during restore",
+);
+requireInSource(
+  backupSource,
+  "sanitizeBackupReferentialIntegrity(rowsByTable);",
+  "backup.ts must repair safe legacy orphan relationships before restore integrity checks",
+);
+requireInSource(
+  backupSource,
+  "normalizeBackupRowsForRoundTrip(rowsByTable);",
+  "backup.ts must normalize both export and restore rows through one round-trip path",
+);
 requirePattern(
   backupSource,
-  /fixedRowsByTable\.planning_board_items[\s\S]{0,120}deriveLegacyPlanningProjectionRows/,
+  /const buildBackupPayload = async \(\): Promise<BackupPayload> => \{[\s\S]*?const rowsByTable = await loadBackupRowsByTable\(\);[\s\S]*?normalizeBackupRowsForRoundTrip\(rowsByTable\);/,
+  "backup.ts must sanitize exported rows before writing backup JSON",
+);
+requirePattern(
+  backupSource,
+  /rowsByTable\.planning_board_items[\s\S]{0,160}deriveLegacyPlanningProjectionRows/,
   "backup.ts does not rebuild planning_board_items when projection rows are absent",
 );
 requireInSource(

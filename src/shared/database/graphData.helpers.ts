@@ -100,6 +100,28 @@ type LinkMetadata = {
   createdAt?: CreatedAtValue;
 };
 
+export const GRAPH_TIME_MIN_VALID_MS = Date.UTC(2000, 0, 1);
+const GRAPH_TIME_SECONDS_UPPER_BOUND = 10000000000;
+
+export const normalizeGraphTimestamp = (value?: CreatedAtValue) => {
+  if (value == null || value === "") {
+    return null;
+  }
+
+  const numeric = Number(value);
+  let time = Number.isFinite(numeric) ? numeric : new Date(value).getTime();
+  if (!Number.isFinite(time) || time <= 0) {
+    return null;
+  }
+  if (time < GRAPH_TIME_SECONDS_UPPER_BOUND) {
+    time *= 1000;
+  }
+  if (time < GRAPH_TIME_MIN_VALID_MS) {
+    return null;
+  }
+  return time;
+};
+
 export const createSafeSelect =
   (db: SQLiteGraphDatabase) =>
   async <T extends SafeSelectRow>(
@@ -108,7 +130,7 @@ export const createSafeSelect =
   ): Promise<T[]> => {
     try {
       return await db.getAllAsync<T>(sqlWithCreatedAt);
-    } catch (_) {
+    } catch {
       return (await db.getAllAsync<T>(sqlWithoutCreatedAt)).map((row) => ({
         ...row,
         created_at: null,
@@ -116,7 +138,7 @@ export const createSafeSelect =
     }
   };
 
-const parseEndedAtFromBasicProperties = (basicProperties?: string | null) => {
+export const parseEndedAtFromBasicProperties = (basicProperties?: string | null) => {
   if (!basicProperties) {
     return null;
   }
@@ -126,15 +148,12 @@ const parseEndedAtFromBasicProperties = (basicProperties?: string | null) => {
     if (!Array.isArray(props)) {
       return null;
     }
-    const farewellProp = props.find(
-      (property) => property.label === "告别日期" || property.label === "开始落灰",
-    );
+    const farewellProp = props.find((property) => property.label === "告别日期");
     if (!farewellProp?.value) {
       return null;
     }
 
-    const date = new Date(farewellProp.value);
-    return Number.isNaN(date.getTime()) ? null : date.getTime();
+    return normalizeGraphTimestamp(new Date(farewellProp.value).getTime());
   } catch {
     return null;
   }
@@ -153,9 +172,7 @@ export const mapItemNodes = ({
 }): GraphNode[] =>
   items.map((item) => {
     const endedAt =
-      item.status === "告别" || item.status === "落灰期"
-        ? parseEndedAtFromBasicProperties(item.basic_properties)
-        : null;
+      item.status === "告别" ? parseEndedAtFromBasicProperties(item.basic_properties) : null;
     const isUncategorizedEmergent =
       !item.parent_id && isWarehouseUncategorizedCategory(item.category_id);
     const ageSource = Number(item.uncategorized_since ?? item.created_at ?? now);
@@ -468,10 +485,10 @@ export const buildAdjacencyMap = ({
 export const traverseConnectedNodes = (
   adjacencyMap: Map<string, Set<string>>,
   centerId: GraphIdValue,
-): { visitedNodeIds: Set<string>; links: Array<{ source: string; target: string }> } => {
+): { visitedNodeIds: Set<string>; links: { source: string; target: string }[] } => {
   const visitedNodeIds = new Set<string>();
   const nodesToVisit = [String(centerId)];
-  const links: Array<{ source: string; target: string }> = [];
+  const links: { source: string; target: string }[] = [];
   const linkSet = new Set<string>();
 
   while (nodesToVisit.length > 0) {

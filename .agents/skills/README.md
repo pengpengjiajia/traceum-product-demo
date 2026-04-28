@@ -79,7 +79,7 @@ skill-name/
 > - **能** → 不写（代码里已体现，写进来是废纸）
 > - **不能** → 写入（项目决策理由、踩坑铁律、设计取舍）
 
-## Skill 清单（18 个）
+## Skill 清单（19 个）
 
 ### 系统级 (sys-*) — 9 个
 
@@ -100,19 +100,20 @@ skill-name/
 | Skill | 触发条件 | resources/ |
 |-------|---------|-----------|
 | `eng-whiteboard` | 白板画布/卡片/拖拽/连线/预览 | ui-tree · interaction-map · viewport-fix |
-| `eng-thought-template` | Markdown 编辑器/@补全/工具栏 | — |
+| `eng-thought-template` | Markdown 编辑器/@补全/工具栏 | bio-editor · document-editor · live-markdown-and-mention · toolbar-and-platform |
 | `eng-relationship-graph` | 图谱/链接/@提及同步 | — |
 | `eng-shared-components` | Bounceable/DraggablePillRow/GlassEditBar/ItemCard | — |
 
-### 模块级 (mod-*) — 5 个
+### 模块级 (mod-*) — 6 个
 
 | Skill | 触发条件 | resources/ |
 |-------|---------|-----------|
 | `mod-schedule-homepage` | 规划首页编排/视图路由/弹窗协作 | action-detail · focus-timer |
-| `mod-tidal-flow` | 潮汐流/行动列表/意识指针/当下记录 | time-river |
+| `mod-tidal-flow` | 当下行动场/行动列表/时长 Scrubber/意识指针/当下记录 | breathing-axis · bug-patterns · day-record · focus-direction · pointer · rail-layout · roadmap |
+| `mod-profile-review` | Profile 回望页/专注变化/实体回望/旧物博物馆预览 | — |
 | `mod-thought-editor` | 想法页/BioDetail | thoughts-screen · bio-detail |
-| `mod-warehouse` | 仓库/实体系统 | home-screen · entity-detail · museum |
-| `mod-goal-system` | 目标/阶段/项目层级 | — |
+| `mod-warehouse` | 仓库/实体系统 | category-hierarchy · home-screen · entity-detail · museum |
+| `mod-goal-system` | 目标/阶段/项目层级 | detail-modals · panorama |
 
 ## 健康闸门
 
@@ -124,6 +125,9 @@ npm run validate:skills
 
 - skill 总数是否和 README 一致
 - 所有 skill id 是否真实存在
+- README 的 eng/mod resource 清单是否覆盖实际文件
+- 每个 resources 子文件是否从所属 `SKILL.md` 有明确路由
 - 所有 markdown cross-ref 是否可解析
 - 顶层 `SKILL.md` 的关键源码路径是否可命中真实文件
+- `.agents/rules/skill.md` 是否仍含有已废弃路由或资源名
 - `.agents/skills` 下是否混入垃圾文件

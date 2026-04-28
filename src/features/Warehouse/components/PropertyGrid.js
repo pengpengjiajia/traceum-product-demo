@@ -1,258 +1,347 @@
 import React from "react";
-import { Alert, View, Text, TextInput } from "react-native";
-import Bounceable from '@shared/components/ui/Bounceable';
+import { Alert, StyleSheet, View, Text, TextInput } from "react-native";
+import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
 import { prompt } from "@shared/services/platformDialogs";
 import { FONT } from "@shared/theme";
 
 const COLORS = {
-    primaryText: '#1C1C1E',
-    secondaryText: '#8E8E93',
-    primary: '#007AFF',
+  primaryText: "#1C1C1E",
+  secondaryText: "#8E8E93",
 };
+
+const LABEL_ROW_HEIGHT = 24;
+const VALUE_ROW_HEIGHT = 34;
+const VALUE_FONT_SIZE = 20;
+const VALUE_LINE_HEIGHT = 28;
 
 /**
  * PropertyGrid
- * 渲染 basicProperties 属性网格（日期 / 价格 / 数字 / 文字四种类型），
+ * 渲染 basicProperties 属性网格（日期 / 价格 / 自定义文本；兼容历史数字类型），
  * 以及「添加数据项」按钮（仅在编辑模式下显示）。
  */
 export default function PropertyGrid({
-    basicProperties,
-    setBasicProperties,
-    isBasicInfoEditing,
-    onOpenCalendar,
-    openPicker,
+  basicProperties,
+  setBasicProperties,
+  isBasicInfoEditing,
+  onOpenCalendar,
+  openPicker,
+  onStructureChange,
 }) {
-    const genId = () =>
-        'prop_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+  const genId = () =>
+    "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
 
-    const handleAddProperty = () => {
-        openPicker({
-            title: '添加数据项',
-            subtitle: '请选择数据项的类型',
-            showInput: false,
-            options: [
-                {
-                    icon: '📅', label: '日期',
-                    onPress: () => openPicker({
-                        title: '添加日期项',
-                        subtitle: '如：购买日期、保修截止',
-                        showInput: true,
-                        options: [],
-                        inputPlaceholder: '请输入名称',
-                        inputSubmitLabel: '添加',
-                        onInputSubmit: (label) => {
-                            setBasicProperties(p => [...p, { id: genId(), label, value: '', type: 'date' }]);
-                        },
-                    }),
-                },
-                {
-                    icon: '💴', label: '价格',
-                    onPress: () => {
-                        const hasPriceProp = basicProperties.some((prop) => prop.type === "price");
-                        if (hasPriceProp) {
-                            Alert.alert(
-                                "已存在价格项",
-                                "实体详情里只保留一个价格数据箱，后续会结合日期生成价格相关回望数据。",
-                            );
-                            return;
-                        }
+  const addProperty = (label, type, insertAfterDate = false) => {
+    const nextLabel = label?.trim();
+    if (!nextLabel) return;
 
-                        openPicker({
-                            title: '添加价格项',
-                            subtitle: '如：入手价、买入价',
-                            showInput: true,
-                            options: [],
-                            inputPlaceholder: '请输入名称',
-                            inputSubmitLabel: '添加',
-                            onInputSubmit: (label) => {
-                                setBasicProperties((prev) => {
-                                    const next = [...prev];
-                                    const dateIdx = next.findIndex((prop) => prop.type === "date");
-                                    const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
-                                    next.splice(insertIdx, 0, {
-                                        id: genId(),
-                                        label,
-                                        value: '',
-                                        type: 'price',
-                                    });
-                                    return next;
-                                });
-                            },
-                        });
-                    },
-                },
-                {
-                    icon: '🔢', label: '数字',
-                    onPress: () => openPicker({
-                        title: '添加数字项',
-                        subtitle: '如：重量、数量、容量',
-                        showInput: true,
-                        options: [],
-                        inputPlaceholder: '请输入名称',
-                        inputSubmitLabel: '添加',
-                        onInputSubmit: (label) => {
-                            setBasicProperties(p => [...p, { id: genId(), label, value: '', type: 'number' }]);
-                        },
-                    }),
-                },
-                {
-                    icon: '✏️', label: '文本',
-                    onPress: () => openPicker({
-                        title: '添加文本项',
-                        subtitle: '如：品牌、材质、尺码',
-                        showInput: true,
-                        options: [],
-                        inputPlaceholder: '请输入名称',
-                        inputSubmitLabel: '添加',
-                        onInputSubmit: (label) => {
-                            setBasicProperties(p => [...p, { id: genId(), label, value: '', type: 'text' }]);
-                        },
-                    }),
-                },
-            ],
-        });
-    };
+    const nextProp = { id: genId(), label: nextLabel, value: "", type };
+    const nextProperties = [...basicProperties];
+
+    if (insertAfterDate) {
+      const dateIdx = nextProperties.findIndex((prop) => prop.type === "date");
+      nextProperties.splice(dateIdx >= 0 ? dateIdx + 1 : 0, 0, nextProp);
+    } else {
+      nextProperties.push(nextProp);
+    }
+
+    setBasicProperties(nextProperties);
+    onStructureChange?.(nextProperties);
+  };
+
+  const openNamePrompt = ({ title, subtitle, type, insertAfterDate = false }) => {
+    openPicker({
+      title,
+      subtitle,
+      showInput: true,
+      options: [],
+      inputPlaceholder: "请输入名称",
+      inputSubmitLabel: "添加",
+      onInputSubmit: (label) => addProperty(label, type, insertAfterDate),
+    });
+  };
+
+  const handleAddProperty = () => {
+    openPicker({
+      title: "添加数据项",
+      subtitle: "请选择数据项的类型",
+      showInput: false,
+      options: [
+        {
+          label: "日期",
+          onPress: () =>
+            openNamePrompt({
+              title: "添加日期项",
+              subtitle: "如：购买日期、保修截止",
+              type: "date",
+            }),
+        },
+        {
+          label: "价格",
+          onPress: () => {
+            const hasPriceProp = basicProperties.some((prop) => prop.type === "price");
+            if (hasPriceProp) {
+              Alert.alert(
+                "已存在价格项",
+                "实体详情里只保留一个价格数据箱，后续会结合日期生成价格相关回望数据。",
+              );
+              return;
+            }
+
+            openNamePrompt({
+              title: "添加价格项",
+              subtitle: "如：入手价、买入价",
+              type: "price",
+              insertAfterDate: true,
+            });
+          },
+        },
+        {
+          label: "自定义",
+          onPress: () =>
+            openNamePrompt({
+              title: "添加自定义项",
+              subtitle: "如：品牌、材质、尺码、容量",
+              type: "text",
+            }),
+        },
+      ],
+    });
+  };
+
+  const renameProperty = (index, label) => {
+    const nextLabel = label?.trim();
+    if (!nextLabel) return;
+    const nextProperties = basicProperties.map((prop, propIndex) =>
+      propIndex === index ? { ...prop, label: nextLabel } : prop,
+    );
+    setBasicProperties(nextProperties);
+    onStructureChange?.(nextProperties);
+  };
+
+  const updatePropertyValue = (index, value) => {
+    setBasicProperties((prev) =>
+      prev.map((prop, propIndex) =>
+        propIndex === index ? { ...prop, value } : prop,
+      ),
+    );
+  };
+
+  const removeProperty = (index) => {
+    const nextProperties = basicProperties.filter((_, propIndex) => propIndex !== index);
+    setBasicProperties(nextProperties);
+    onStructureChange?.(nextProperties);
+  };
+
+  const getInputValue = (prop) => {
+    if (prop.type === "price") {
+      return prop.value ? `¥ ${prop.value}` : "";
+    }
+    return prop.value ? String(prop.value) : "";
+  };
+
+  const normalizeInputValue = (prop, text) => {
+    if (prop.type === "price") {
+      return text.replace(/[¥￥\s]/g, "");
+    }
+    return text;
+  };
+
+  const renderValue = (prop, index) => {
+    if (prop.type === "date") {
+      const hasValue = Boolean(prop.value);
+      return (
+        <Bounceable
+          onPress={() => onOpenCalendar(index)}
+          style={styles.valueRow}
+        >
+          <Text
+            style={[
+              styles.dateValueText,
+              hasValue ? styles.dateValueFilled : styles.dateValueEmpty,
+            ]}
+          >
+            {hasValue ? prop.value.replace(/-/g, ".") : "选择日期"}
+          </Text>
+        </Bounceable>
+      );
+    }
+
+    if (prop.type === "number" || prop.type === "price") {
+      return (
+        <View style={styles.valueRow}>
+          <TextInput
+            style={[styles.valueInput, styles.numericInput]}
+            placeholder={prop.type === "price" ? "¥ 0.00" : "0"}
+            placeholderTextColor={COLORS.secondaryText}
+            keyboardType="numeric"
+            value={getInputValue(prop)}
+            onChangeText={(text) =>
+              updatePropertyValue(index, normalizeInputValue(prop, text))
+            }
+          />
+        </View>
+      );
+    }
 
     return (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingLeft: 8 }}>
-            {basicProperties.map((prop, index) => (
-                <View key={prop.id} style={styles.propertyGridItem}>
-                    {/* 标签行：名称 + 删除按钮 */}
-                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
-                        <Bounceable
-                            disabled={!isBasicInfoEditing}
-                            onPress={() => {
-                                prompt(
-                                    "重命名信息",
-                                    "请输入新的信息名称（如品牌、尺码等）",
-                                    [
-                                        { text: "取消", style: "cancel" },
-                                        {
-                                            text: "确认",
-                                            onPress: (newLabel) => {
-                                                if (newLabel && newLabel.trim()) {
-                                                    const updatedProps = [...basicProperties];
-                                                    updatedProps[index].label = newLabel.trim();
-                                                    setBasicProperties(updatedProps);
-                                                }
-                                            },
-                                        },
-                                    ],
-                                    "plain-text",
-                                    prop.label,
-                                );
-                            }}
-                        >
-                            <Text style={{ fontSize: 13, color: "#666" }}>{prop.label}</Text>
-                        </Bounceable>
-
-                        {isBasicInfoEditing && (
-                            <InlineIconButton
-                                style={{ marginLeft: 4 }}
-                                onPress={() => {
-                                    setBasicProperties(basicProperties.filter((_, i) => i !== index));
-                                }}
-                                icon="close-circle"
-                                size={20}
-                                iconSize={14}
-                                color="#FF6B6B"
-                            />
-                        )}
-                    </View>
-
-                    {/* 值渲染：根据 type 显示不同的交互组件 */}
-                    {prop.type === "date" ? (
-                        <Bounceable
-                            onPress={() => onOpenCalendar(index)}
-                            style={{ minHeight: 28, justifyContent: "center" }}
-                        >
-                            <Text
-                                style={{
-                                    fontSize: prop.value ? FONT.h3 : FONT.body,
-                                    fontWeight: prop.value ? undefined : "400",
-                                    color: prop.value ? COLORS.primaryText : COLORS.secondaryText,
-                                }}
-                            >
-                                {prop.value ? prop.value.replace(/-/g, ".") : "选择日期"}
-                            </Text>
-                        </Bounceable>
-                    ) : prop.type === "number" || prop.type === "price" ? (
-                        <View style={{ flexDirection: "row", alignItems: "center" }}>
-                            {prop.type === "price" && (
-                                <Text style={{
-                                    fontSize: 20,
-                                                                        color: COLORS.primaryText,
-                                    marginRight: 4,
-                                }}>¥</Text>
-                            )}
-                            <TextInput
-                                style={{
-                                    fontSize: 20,
-                                                                        color: COLORS.primaryText,
-                                    padding: 0,
-                                    minHeight: 0,
-                                    flex: 1,
-                                }}
-                                placeholder={prop.type === "price" ? "0.00" : "0"}
-                                placeholderTextColor={COLORS.secondaryText}
-                                keyboardType="numeric"
-                                value={prop.value ? String(prop.value) : ""}
-                                onChangeText={(text) => {
-                                    const updatedProps = [...basicProperties];
-                                    updatedProps[index].value = text;
-                                    setBasicProperties(updatedProps);
-                                }}
-                            />
-                        </View>
-                    ) : (
-                        <TextInput
-                            style={{
-                                fontSize: 20,
-                                                                color: COLORS.primaryText,
-                                padding: 0,
-                                minHeight: 0,
-                            }}
-                            placeholder="——"
-                            placeholderTextColor={COLORS.secondaryText}
-                            value={prop.value}
-                            onChangeText={(text) => {
-                                const updatedProps = [...basicProperties];
-                                updatedProps[index].value = text;
-                                setBasicProperties(updatedProps);
-                            }}
-                        />
-                    )}
-                </View>
-            ))}
-
-            {/* 添加数据项按钮（仅编辑模式） */}
-            {isBasicInfoEditing && (
-                <InlineCreateAction
-                    onPress={handleAddProperty}
-                    label="添加数据项"
-                    icon="add-circle-outline"
-                    color={COLORS.primary}
-                    style={{
-                        width: "50%",
-                        minWidth: 120,
-                        marginBottom: 20,
-                        justifyContent: "center",
-                        flexWrap: "nowrap",
-                    }}
-                    textStyle={{ fontSize: FONT.caption, flexShrink: 0 }}
-                    iconSize={15}
-                    numberOfLines={1}
-                />
-            )}
-        </View>
+      <TextInput
+        style={[styles.valueInput, styles.textInput]}
+        placeholder="——"
+        placeholderTextColor={COLORS.secondaryText}
+        value={prop.value}
+        onChangeText={(text) => updatePropertyValue(index, text)}
+      />
     );
+  };
+
+  return (
+    <View style={styles.grid}>
+      {basicProperties.map((prop, index) => (
+        <View key={prop.id} style={styles.propertyGridItem}>
+          <View
+            style={[
+              styles.labelRow,
+              isBasicInfoEditing && styles.labelRowEditing,
+            ]}
+          >
+            <Bounceable
+              disabled={!isBasicInfoEditing}
+              style={styles.labelButton}
+              onPress={() => {
+                prompt(
+                  "重命名信息",
+                  "请输入新的信息名称（如品牌、尺码等）",
+                  [
+                    { text: "取消", style: "cancel" },
+                    { text: "确认", onPress: (newLabel) => renameProperty(index, newLabel) },
+                  ],
+                  "plain-text",
+                  prop.label,
+                );
+              }}
+            >
+              <Text style={styles.labelText} numberOfLines={1}>
+                {prop.label}
+              </Text>
+            </Bounceable>
+
+            {isBasicInfoEditing && (
+              <InlineIconButton
+                style={styles.deleteButton}
+                onPress={() => removeProperty(index)}
+                icon="close-circle"
+                size={20}
+                iconSize={14}
+                color="#FF6B6B"
+              />
+            )}
+          </View>
+
+          {!isBasicInfoEditing && renderValue(prop, index)}
+        </View>
+      ))}
+
+      {isBasicInfoEditing && (
+        <View style={[styles.propertyGridItem, styles.editPropertyGridItem]}>
+          <InlineCreateAction
+            onPress={handleAddProperty}
+            label="添加数据项"
+            icon="add-circle-outline"
+            color={COLORS.secondaryText}
+            style={styles.addPropertyAction}
+            textStyle={styles.addPropertyText}
+            iconSize={15}
+            numberOfLines={1}
+          />
+        </View>
+      )}
+    </View>
+  );
 }
 
-const styles = {
-    propertyGridItem: {
-        width: "48%",
-        marginBottom: 20,
-    },
-};
+const styles = StyleSheet.create({
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    paddingLeft: 8,
+  },
+  propertyGridItem: {
+    width: "48%",
+    marginBottom: 18,
+  },
+  editPropertyGridItem: {
+    height: LABEL_ROW_HEIGHT,
+  },
+  labelRow: {
+    height: LABEL_ROW_HEIGHT,
+    marginBottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  labelRowEditing: {
+    marginBottom: 0,
+  },
+  labelButton: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  labelText: {
+    fontSize: FONT.caption,
+    lineHeight: 18,
+    color: "#666",
+  },
+  deleteButton: {
+    marginLeft: 4,
+  },
+  valueRow: {
+    height: VALUE_ROW_HEIGHT,
+    justifyContent: "center",
+  },
+  dateValueText: {
+    letterSpacing: 0,
+  },
+  dateValueFilled: {
+    fontSize: VALUE_FONT_SIZE,
+    lineHeight: VALUE_LINE_HEIGHT,
+    color: COLORS.primaryText,
+  },
+  dateValueEmpty: {
+    fontSize: FONT.body,
+    lineHeight: 24,
+    fontWeight: "400",
+    color: COLORS.secondaryText,
+  },
+  valueInput: {
+    height: VALUE_ROW_HEIGHT,
+    padding: 0,
+    margin: 0,
+    minHeight: 0,
+    fontSize: VALUE_FONT_SIZE,
+    lineHeight: VALUE_LINE_HEIGHT,
+    color: COLORS.primaryText,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  numericInput: {
+    flex: 1,
+  },
+  textInput: {
+    width: "100%",
+  },
+  addPropertyAction: {
+    width: "100%",
+    height: LABEL_ROW_HEIGHT,
+    justifyContent: "flex-start",
+    alignItems: "center",
+    flexWrap: "nowrap",
+  },
+  addPropertyText: {
+    fontSize: FONT.caption,
+    lineHeight: 18,
+    flexShrink: 0,
+  },
+});

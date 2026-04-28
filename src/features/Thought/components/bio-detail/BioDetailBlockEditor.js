@@ -1,7 +1,7 @@
 import React, { useCallback } from "react";
 import { View } from "react-native";
 
-import LiveMarkdownEditor from "@engines/thought-template/LiveMarkdownEditor";
+import ThoughtDocumentEditor from "@engines/thought-template/ThoughtDocumentEditor";
 
 import styles from "../../screens/BioDetailScreen.styles";
 
@@ -15,32 +15,30 @@ export default function BioDetailBlockEditor({
   methodsRef,
   onPreviewImage,
   placeholder,
-  placeholderTextColor,
 }) {
-  const handleFocus = useCallback(() => {
+  const markEditing = useCallback(() => {
     setIsEditMode(true);
   }, [setIsEditMode]);
 
   const handleChangeText = useCallback(
-    (nextText) => {
+    (nextText, meta) => {
       setIsEditMode(true);
-      onChangeText?.(nextText);
+      onChangeText?.(nextText, meta);
     },
     [onChangeText, setIsEditMode],
   );
 
   const handleSelectionStateChange = useCallback(
     (selection) => {
-      setIsEditMode(true);
       onSelectionStateChange?.(selection);
     },
-    [onSelectionStateChange, setIsEditMode],
+    [onSelectionStateChange],
   );
 
   return (
     <View style={styles.editorActiveBlock}>
-      <LiveMarkdownEditor
-        style={styles.editorInput}
+      <ThoughtDocumentEditor
+        style={styles.editorDocument}
         value={content || ""}
         onChangeText={handleChangeText}
         onMentionStateChange={onMentionStateChange}
@@ -48,12 +46,8 @@ export default function BioDetailBlockEditor({
         methodsRef={methodsRef}
         onPreviewImage={onPreviewImage}
         placeholder={placeholder}
-        placeholderTextColor={placeholderTextColor}
-        showStyledPreview={true}
-        syntaxVisibility="muted"
-        semanticHeadingScale={true}
-        autoFocus={isEditMode && !(content || "").trim()}
-        onFocus={handleFocus}
+        autoFocus={isEditMode}
+        onFocus={markEditing}
       />
     </View>
   );

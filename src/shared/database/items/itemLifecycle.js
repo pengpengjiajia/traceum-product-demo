@@ -11,19 +11,35 @@ import { getNextDisplayOrderForCategory } from "./itemShared";
 export const cleanupUnnamedItems = async () => {
   try {
     const targets = await db.getAllAsync(
-      `SELECT id FROM items WHERE title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体'`,
+      `SELECT id
+       FROM items
+       WHERE deleted_at IS NULL
+         AND (title IS NULL OR title = '' OR title = '无名实体' OR title = '名实体')`,
     );
     if (targets.length === 0) return;
 
+    const now = Date.now();
     const ids = targets.map((row) => row.id);
     const placeholders = ids.map(() => "?").join(",");
 
-    await db.runAsync(
-      `DELETE FROM links WHERE source_id IN (${placeholders}) OR target_id IN (${placeholders})`,
-      ...ids,
-      ...ids,
-    );
-    await db.runAsync(`DELETE FROM items WHERE id IN (${placeholders})`, ...ids);
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE items
+         SET deleted_at = ?, updated_at = ?
+         WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+        now,
+        now,
+        ...ids,
+      );
+      await db.runAsync(
+        `UPDATE items
+         SET deleted_at = ?, updated_at = ?
+         WHERE parent_id IN (${placeholders}) AND deleted_at IS NULL`,
+        now,
+        now,
+        ...ids,
+      );
+    });
   } catch (e) {
     console.error("cleanupUnnamedItems failed:", e);
   }
@@ -84,14 +100,42 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
     }
 
     const today = getTodayDate();
-    await db.runAsync("UPDATE items SET status = ? WHERE id = ?", "告别", itemId);
+    const now = Date.now();
+    let originalBasicProperties = [];
+    try {
+      originalBasicProperties = original.basic_properties
+        ? JSON.parse(original.basic_properties)
+        : [];
+      if (!Array.isArray(originalBasicProperties)) {
+        originalBasicProperties = [];
+      }
+    } catch {
+      originalBasicProperties = [];
+    }
+    if (!originalBasicProperties.some((property) => property.label === "告别日期")) {
+      originalBasicProperties.push({
+        id:
+          "prop_" +
+          Date.now().toString(36) +
+          Math.random().toString(36).substring(2, 6),
+        label: "告别日期",
+        value: today,
+        type: "date",
+      });
+    }
+    await db.runAsync(
+      "UPDATE items SET status = ?, basic_properties = ?, updated_at = ? WHERE id = ?",
+      "告别",
+      JSON.stringify(originalBasicProperties),
+      now,
+      itemId,
+    );
 
     const targetCategory = normalizeWarehouseCategoryId(
       categoryId || original.category_id,
     );
     const nextOrder = await getNextDisplayOrderForCategory(targetCategory);
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
-    const now = Date.now();
     const uncategorizedSince = resolveUncategorizedSince({
       nextCategoryId: targetCategory,
       now,
@@ -123,7 +167,7 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
       newId,
       targetCategory,
       original.parent_id,
-      newTitle || original.title + " (继任)",
+      newTitle || original.title,
       "",
       null,
       today,
@@ -167,14 +211,22 @@ export const getItemIterationLinks = async (itemId) => {
     const successor = await db.getFirstAsync(
       `SELECT i.id, i.title, i.image, i.status
        FROM links l JOIN items i ON l.target_id = i.id
-       WHERE l.source_id = ? AND l.source_type = 'item' AND l.target_type = 'item'`,
+       WHERE l.source_id = ?
+         AND l.source_type = 'item'
+         AND l.target_type = 'item'
+         AND l.link_origin = 'system'
+         AND i.deleted_at IS NULL`,
       itemId,
     );
 
     const predecessor = await db.getFirstAsync(
       `SELECT i.id, i.title, i.image, i.status
        FROM links l JOIN items i ON l.source_id = i.id
-       WHERE l.target_id = ? AND l.source_type = 'item' AND l.target_type = 'item'`,
+       WHERE l.target_id = ?
+         AND l.source_type = 'item'
+         AND l.target_type = 'item'
+         AND l.link_origin = 'system'
+         AND i.deleted_at IS NULL`,
       itemId,
     );
 

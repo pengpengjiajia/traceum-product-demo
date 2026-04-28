@@ -5,6 +5,10 @@
  */
 
 import { db } from './core';
+import {
+  hardDeleteItemTree,
+  hardDeleteThoughtTree,
+} from './lifecycleCleanup';
 import { hardDeletePlanTree, restorePlanTree } from './plans/planTree';
 
 /**
@@ -59,35 +63,11 @@ export const permanentlyDeleteItem = async (sourceTable, id) => {
   try {
     if (sourceTable === 'thoughts') {
       await db.withTransactionAsync(async () => {
-        await db.runAsync('DELETE FROM board_groups WHERE board_id = ?', id);
-        await db.runAsync('DELETE FROM board_notes WHERE board_id = ?', id);
-        await db.runAsync('DELETE FROM board_thought_items WHERE board_id = ? OR thought_id = ?', id, id);
-        const children = await db.getAllAsync('SELECT id FROM thoughts WHERE parent_id = ?', id);
-        for (const c of children) {
-          await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', c.id);
-          await db.runAsync('DELETE FROM moment_meta WHERE thought_id = ?', c.id);
-          await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', c.id, c.id);
-          await db.runAsync('DELETE FROM board_thought_items WHERE thought_id = ?', c.id);
-        }
-        await db.runAsync('DELETE FROM thoughts WHERE parent_id = ?', id);
-        await db.runAsync('DELETE FROM thought_logs WHERE thought_id = ?', id);
-        await db.runAsync('DELETE FROM moment_meta WHERE thought_id = ?', id);
-        await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', id, id);
-        await db.runAsync('DELETE FROM thoughts WHERE id = ?', id);
+        await hardDeleteThoughtTree(db, id);
       });
     } else if (sourceTable === 'items') {
       await db.withTransactionAsync(async () => {
-        await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', id, id);
-        await db.runAsync('DELETE FROM habit_items WHERE item_id = ?', id);
-        await db.runAsync('DELETE FROM item_logs WHERE item_id = ?', id);
-        const children = await db.getAllAsync('SELECT id FROM items WHERE parent_id = ?', id);
-        for (const c of children) {
-          await db.runAsync('DELETE FROM links WHERE source_id = ? OR target_id = ?', c.id, c.id);
-          await db.runAsync('DELETE FROM habit_items WHERE item_id = ?', c.id);
-          await db.runAsync('DELETE FROM item_logs WHERE item_id = ?', c.id);
-        }
-        await db.runAsync('DELETE FROM items WHERE parent_id = ?', id);
-        await db.runAsync('DELETE FROM items WHERE id = ?', id);
+        await hardDeleteItemTree(db, id);
       });
     } else if (sourceTable === 'plans') {
       await db.withTransactionAsync(async () => {

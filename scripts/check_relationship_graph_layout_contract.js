@@ -28,7 +28,7 @@ const angleOf = (node) => Math.atan2(node.y, node.x);
 const angleDiff = (a, b) => Math.abs(normalizeAngle(a - b));
 
 const createHarness = () => {
-  const start = source.indexOf("let camX = 0");
+  const start = source.indexOf("const RINGS =");
   const end = source.indexOf("function createSimulation");
 
   assert(start !== -1, "Unable to find graph layout state block.");
@@ -63,6 +63,13 @@ const fullGraph = {
     { id: "goal-1", title: "Goal", type: "goal" },
     { id: "thought-1", title: "Thought", type: "thought" },
     { id: "item-1", title: "Item", type: "item" },
+    {
+      id: "uncategorized-1",
+      title: "Uncategorized",
+      type: "item",
+      isUncategorizedEmergent: true,
+      uncategorizedProgress: 0.5,
+    },
     { id: "thought-2", title: "Other", type: "thought" },
   ],
   links: [
@@ -75,6 +82,13 @@ const timeSliceGraph = {
   nodes: [
     { id: "goal-1", title: "Goal", type: "goal" },
     { id: "thought-1", title: "Thought", type: "thought" },
+    {
+      id: "uncategorized-1",
+      title: "Uncategorized",
+      type: "item",
+      isUncategorizedEmergent: true,
+      uncategorizedProgress: 0.5,
+    },
     { id: "thought-2", title: "Other", type: "thought" },
   ],
   links: [
@@ -86,9 +100,13 @@ const harness = createHarness();
 harness.initGraph(fullGraph);
 
 const initial = nodesById(harness.getNodes());
-assert(initial["goal-1"].ring === 40, "Goal node must stay on the inner ring.");
-assert(initial["thought-1"].ring === 120, "Thought node must stay on the middle ring.");
-assert(initial["item-1"].ring === 240, "Item node must stay on the outer ring.");
+assert(initial["goal-1"].ring === 40, "Planning node must stay in the core.");
+assert(initial["thought-1"].ring === 120, "Thought node must stay on the first ring.");
+assert(initial["item-1"].ring === 240, "Categorized item node must stay on the second ring.");
+assert(
+  initial["uncategorized-1"].ring > initial["item-1"].ring,
+  "Uncategorized item node must stay on the third ring outside categorized items.",
+);
 
 const connectedSpread = Math.max(
   angleDiff(angleOf(initial["goal-1"]), angleOf(initial["thought-1"])),

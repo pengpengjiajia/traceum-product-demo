@@ -1,12 +1,13 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import GlassEditBar, {
   EDIT_BAR_BTN,
-  EDIT_BAR_DIVIDER,
   EDIT_BAR_TEXT,
 } from "@shared/components/ui/GlassEditBar";
+
+const DISABLED_COLOR = "#8E8E93";
 
 const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
   isVisible,
@@ -20,6 +21,9 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
 }) {
   const hasSelection = selectedCount > 0;
   const canCreatePile = selectedCount >= 2;
+  const activeColor = colors.primaryText;
+  const selectionColor = hasSelection ? activeColor : DISABLED_COLOR;
+  const pileColor = canCreatePile ? activeColor : DISABLED_COLOR;
 
   return (
     <GlassEditBar isVisible={isVisible}>
@@ -27,48 +31,46 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
         disabled={!hasSelection}
         onPress={onTogglePin}
         scaleTo={0.9}
-        contentStyle={[EDIT_BAR_BTN, { opacity: hasSelection ? 1 : 0.4 }]}
+        contentStyle={EDIT_BAR_BTN}
       >
-        <Ionicons name="pin" size={22} color={colors.primaryText} />
-        <Text style={[EDIT_BAR_TEXT, { color: colors.primaryText }]}>
+        <Ionicons
+          name={isPinnedSelection ? "pin" : "pin-outline"}
+          size={22}
+          color={selectionColor}
+        />
+        <Text style={[EDIT_BAR_TEXT, { color: selectionColor }]}>
           {isPinnedSelection ? "取消" : "置顶"}
         </Text>
       </Bounceable>
-
-      <View style={EDIT_BAR_DIVIDER} />
 
       <Bounceable
         disabled={!hasSelection}
         onPress={onMove}
         scaleTo={0.9}
-        contentStyle={[EDIT_BAR_BTN, { opacity: hasSelection ? 1 : 0.4 }]}
+        contentStyle={EDIT_BAR_BTN}
       >
-        <Ionicons name="folder-open-outline" size={21} color={colors.primaryText} />
-        <Text style={[EDIT_BAR_TEXT, { color: colors.primaryText }]}>移动</Text>
+        <Ionicons name="folder-open-outline" size={22} color={selectionColor} />
+        <Text style={[EDIT_BAR_TEXT, { color: selectionColor }]}>移动</Text>
       </Bounceable>
-
-      <View style={EDIT_BAR_DIVIDER} />
 
       <Bounceable
         disabled={!canCreatePile}
         onPress={onCreatePile}
         scaleTo={0.9}
-        contentStyle={[EDIT_BAR_BTN, { opacity: canCreatePile ? 1 : 0.4 }]}
+        contentStyle={EDIT_BAR_BTN}
       >
-        <Ionicons name="layers-outline" size={22} color={colors.primaryText} />
-        <Text style={[EDIT_BAR_TEXT, { color: colors.primaryText }]}>组合</Text>
+        <Ionicons name="layers-outline" size={22} color={pileColor} />
+        <Text style={[EDIT_BAR_TEXT, { color: pileColor }]}>组合</Text>
       </Bounceable>
-
-      <View style={EDIT_BAR_DIVIDER} />
 
       <Bounceable
         disabled={!hasSelection}
         onPress={onDelete}
         scaleTo={0.9}
-        contentStyle={[EDIT_BAR_BTN, { opacity: hasSelection ? 1 : 0.4 }]}
+        contentStyle={EDIT_BAR_BTN}
       >
-        <Ionicons name="trash-outline" size={22} color={colors.primaryText} />
-        <Text style={[EDIT_BAR_TEXT, { color: colors.primaryText }]}>删除</Text>
+        <Ionicons name="trash-outline" size={22} color={selectionColor} />
+        <Text style={[EDIT_BAR_TEXT, { color: selectionColor }]}>删除</Text>
       </Bounceable>
     </GlassEditBar>
   );

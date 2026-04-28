@@ -1,9 +1,9 @@
-import { GLASS } from "@shared/theme";
+import { GLASS, SHADOW } from "@shared/theme";
 import { StyleSheet } from "react-native";
 
 export const WHITEBOARD_CARD_RADIUS = 20;
 export const WHITEBOARD_CARD_SELECTED_BORDER = "rgba(99,102,241,0.5)";
-export const WHITEBOARD_CARD_IDLE_SHADOW = "#1C1C1E";
+export const WHITEBOARD_CARD_IDLE_SHADOW = "#000000";
 export const WHITEBOARD_CARD_BORDER_SCREEN_WIDTH = 1;
 export const WHITEBOARD_CARD_SELECTED_BORDER_SCREEN_WIDTH = 1.5;
 
@@ -22,6 +22,8 @@ export function getWhiteboardCardSurface(ac) {
     surfaceColor: isDark ? GLASS.fallbackSurfaceDark : GLASS.fallbackSurfaceLight,
     washColor: isDark ? GLASS.fallbackWashDark : GLASS.fallbackWashLight,
     borderColor: isDark ? GLASS.fallbackBorderColorDark : GLASS.fallbackBorderColor,
+    borderTopColor: isDark ? GLASS.bevelTopColorDark : GLASS.bevelTopColorLight,
+    borderBottomColor: isDark ? GLASS.borderBottomColorDark : GLASS.borderBottomColor,
   };
 }
 
@@ -53,15 +55,17 @@ export function getWhiteboardCardShadow({
 
   return {
     shadowColor: idleColor,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.09,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: SHADOW.light.shadowOffset,
+    shadowOpacity: SHADOW.light.shadowOpacity,
+    shadowRadius: SHADOW.light.shadowRadius,
+    elevation: SHADOW.light.elevation,
   };
 }
 
 export function getWhiteboardCardBorderStyle({
   borderColor,
+  borderTopColor,
+  borderBottomColor,
   selected = false,
   selectedBorderColor = WHITEBOARD_CARD_SELECTED_BORDER,
   zoomScale = 1,
@@ -71,8 +75,12 @@ export function getWhiteboardCardBorderStyle({
     ? WHITEBOARD_CARD_SELECTED_BORDER_SCREEN_WIDTH
     : WHITEBOARD_CARD_BORDER_SCREEN_WIDTH;
 
+  const resolvedBorderColor = selected ? selectedBorderColor : borderColor;
+
   return {
-    borderColor: selected ? selectedBorderColor : borderColor,
+    borderColor: resolvedBorderColor,
+    borderTopColor: selected ? selectedBorderColor : (borderTopColor || resolvedBorderColor),
+    borderBottomColor: selected ? selectedBorderColor : (borderBottomColor || resolvedBorderColor),
     borderWidth: Math.max(StyleSheet.hairlineWidth, screenWidth / safeScale),
   };
 }

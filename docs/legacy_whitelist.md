@@ -12,7 +12,7 @@
 |--------|------|----------|--------------------|----------|
 | `legacy_goal` | `src/features/Thought/hooks/useBoardType.ts`、`useWhiteboardData.ts`、`useWhiteboardLifecycle.ts`、`WhiteboardScreen.js` | 把旧目标白板入口重定向到统一规划白板 / 全景 | 否 | 当旧 `goalId/board_id` 白板入口不再需要兼容时删除 |
 | `legacyPlanningCompat.ts` | `src/shared/database/legacyPlanningCompat.ts` | 通过旧 `board_id` 反查 goal，服务上面的重定向 | 否 | 与 `legacy_goal` 同步删除 |
-| `type='booklet'` 归一 | `src/shared/database/migrations/runCoreMigrations.js`、`src/shared/database/thoughts/thoughtStats.js` | 迁移时把旧 `booklet` 归一到 `pile`，统计时避免把历史数据单独算成新类型 | 否 | 当不再支持读取历史旧库 / 历史备份时删除 |
+| `type='booklet'` 归一 | `src/shared/database/migrations/runCoreMigrations.js` | 迁移时把旧 `booklet` 归一到 `pile` | 否 | 当不再支持读取历史旧库 / 历史备份时删除 |
 | `status='__diary_pile__'` 迁移 | `src/shared/database/migrations/runCoreMigrations.js` | 把旧日记堆升级到 `cat_thought_diary` 分类体系 | 否 | 当不再支持从旧库 / 旧备份升级时删除 |
 | 旧页面级壁纸 / 玻璃 key 清理 | `src/shared/context/WallpaperContext.js` 中 `LEGACY_REMOVED_KEYS` | 应用启动时清掉历史 AsyncStorage key，避免旧设置污染新模型 | 否 | 当确认已不再需要兼容旧本地存储版本时删除 |
 
@@ -63,7 +63,7 @@
 
 ### P1
 
-- 评估 `booklet` 统计归一是否可以从运行时剥离到导入/迁移期
+- 保持 `booklet` 归一只存在于导入/迁移期
 - 评估 `__diary_pile__` 迁移逻辑是否可以改成“仅备份导入时执行”
 
 ### P2

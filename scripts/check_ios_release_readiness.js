@@ -15,6 +15,23 @@ function ensureFile(relativePath, failures, label) {
   }
 }
 
+function ensureTextFile(relativePath, failures, label) {
+  const fullPath = path.join(root, relativePath);
+  if (!fs.existsSync(fullPath)) {
+    failures.push(`${label} missing: ${relativePath}`);
+    return "";
+  }
+  return fs.readFileSync(fullPath, "utf8");
+}
+
+function ensureContains(source, snippets, failures, label) {
+  snippets.forEach((snippet) => {
+    if (!source.includes(snippet)) {
+      failures.push(`${label} missing required release snippet: ${snippet}`);
+    }
+  });
+}
+
 function isPlaceholder(value) {
   if (!value || typeof value !== "string") {
     return true;
@@ -44,6 +61,10 @@ const build = easJson.build || {};
 const submit = easJson.submit || {};
 const iosInfoPlistPath = path.join(root, "ios", "Beloria", "Info.plist");
 const iosProjectPath = path.join(root, "ios", "Beloria.xcodeproj", "project.pbxproj");
+const privacyPolicyPath = "privacy-policy.html";
+const releaseMaterialsPath = "docs/app_store_release_materials.md";
+const reviewNotesPath = "docs/app_store_review_notes.md";
+const screenshotsManifestPath = "docs/app_store_screenshots_manifest.json";
 
 if (!expo.name) {
   failures.push("app.json expo.name is required for iOS release.");
@@ -109,6 +130,76 @@ if (!expo.splash?.image) {
   ensureFile(assetPath, failures, "Release asset");
 });
 
+const privacyPolicySource = ensureTextFile(privacyPolicyPath, failures, "Privacy policy");
+ensureContains(
+  privacyPolicySource,
+  [
+    "相机权限",
+    "相册权限",
+    "日历权限",
+    "提醒事项权限",
+    "麦克风权限",
+    "语音识别权限",
+    "不会保存或上传您的录音到自有服务器",
+  ],
+  failures,
+  "privacy-policy.html",
+);
+
+const releaseMaterialsSource = ensureTextFile(
+  releaseMaterialsPath,
+  failures,
+  "App Store release materials",
+);
+ensureContains(
+  releaseMaterialsSource,
+  [
+    "App 名称",
+    "副标题",
+    "关键词",
+    "主分类",
+    "截图证据",
+    "隐私与权限",
+    "生产构建命令",
+    "TestFlight",
+  ],
+  failures,
+  "App Store release materials",
+);
+
+const reviewNotesSource = ensureTextFile(reviewNotesPath, failures, "App Store review notes");
+ensureContains(
+  reviewNotesSource,
+  ["无需注册", "无需登录", "SQLite", "导出", "恢复", "权限说明"],
+  failures,
+  "App Store review notes",
+);
+
+if (!fs.existsSync(path.join(root, screenshotsManifestPath))) {
+  failures.push(`App Store screenshot manifest missing: ${screenshotsManifestPath}`);
+} else {
+  try {
+    const screenshotsManifest = readJson(screenshotsManifestPath);
+    const iosScreenshots = Array.isArray(screenshotsManifest.iosScreenshots)
+      ? screenshotsManifest.iosScreenshots
+      : [];
+
+    if (iosScreenshots.length === 0) {
+      failures.push(`${screenshotsManifestPath} must include at least one iOS screenshot entry.`);
+    }
+
+    iosScreenshots.forEach((entry, index) => {
+      if (!entry?.path) {
+        failures.push(`${screenshotsManifestPath} iosScreenshots[${index}].path is required.`);
+        return;
+      }
+      ensureFile(entry.path, failures, `iOS screenshot evidence ${index + 1}`);
+    });
+  } catch (error) {
+    failures.push(`${screenshotsManifestPath} is not valid JSON: ${error.message}`);
+  }
+}
+
 if (!fs.existsSync(path.join(root, "ios"))) {
   warnings.push("ios/ native project is missing. Local archive path may require prebuild.");
 } else {
@@ -135,8 +226,8 @@ if (!fs.existsSync(path.join(root, "ios"))) {
       infoPlist.NSPhotoLibraryAddUsageDescription,
       infoPlist.NSMicrophoneUsageDescription,
       infoPlist.NSSpeechRecognitionUsageDescription,
-      "「减熵」需要访问您的日历，以同步行动安排到系统日历。",
-      "「减熵」需要访问您的提醒事项，以同步行动为系统提醒。",
+      infoPlist.NSCalendarsUsageDescription,
+      infoPlist.NSRemindersUsageDescription,
     ]
       .filter(Boolean)
       .forEach((message) => {
@@ -181,7 +272,9 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log("iOS release readiness OK: app config, EAS profiles, assets, and submission ids are present.");
+console.log(
+  "iOS release readiness OK: app config, EAS profiles, assets, privacy policy, release materials, screenshot evidence, and submission ids are present.",
+);
 if (warnings.length > 0) {
   console.log("");
   console.log("Warnings:");

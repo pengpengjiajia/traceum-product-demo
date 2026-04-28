@@ -62,12 +62,17 @@ const ActionDetailAuxModals = ({ detail }) => {
               setCreateEndDate(null);
             }
             setCreateStartDate(date);
+            return true;
           } else {
-            await updatePlanSchedule(habit.id, { start_date: date });
+            const saved = await updatePlanSchedule(habit.id, { start_date: date });
+            if (!saved) {
+              Alert.alert("保存失败", "开始日期暂时无法保存，请稍后重试。");
+              return false;
+            }
             setLocalHabit((prev) => ({ ...prev, start_date: date }));
             onUpdate && onUpdate();
           }
-          setShowStartDatePicker(false);
+          return true;
         }}
         selectedDate={isCreateMode ? createStartDate : localHabit?.start_date || habit?.start_date}
         title="选择开始日期"
@@ -80,15 +85,24 @@ const ActionDetailAuxModals = ({ detail }) => {
           if (isCreateMode) {
             if (date < createStartDate) {
               Alert.alert("日期无效", "截止日期不能早于开始日期");
-              return;
+              return false;
             }
             setCreateEndDate(date);
+            return true;
           } else {
-            await updatePlanSchedule(habit.id, { end_date: date });
+            if (localHabit?.start_date && date < localHabit.start_date) {
+              Alert.alert("日期无效", "截止日期不能早于开始日期");
+              return false;
+            }
+            const saved = await updatePlanSchedule(habit.id, { end_date: date });
+            if (!saved) {
+              Alert.alert("保存失败", "截止日期暂时无法保存，请稍后重试。");
+              return false;
+            }
             setLocalHabit((prev) => ({ ...prev, end_date: date }));
             onUpdate && onUpdate();
           }
-          setShowEndDatePicker(false);
+          return true;
         }}
         selectedDate={isCreateMode ? createEndDate : localHabit?.end_date || habit?.end_date}
         title="选择截止日期"

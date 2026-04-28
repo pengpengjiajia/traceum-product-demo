@@ -14,7 +14,10 @@ const {
   removeTempDb,
 } = require("./lib/sqliteRuntimeHarness");
 
-const migrationSource = readSource("src/shared/database/migrations/runCoreMigrations.js");
+const migrationSource = [
+  readSource("src/shared/database/migrations/runCoreMigrations.js"),
+  readSource("src/shared/database/migrations/planningRuntimeMigrations.js"),
+].join("\n");
 
 const failures = [];
 

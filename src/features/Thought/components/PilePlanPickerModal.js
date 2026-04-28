@@ -6,7 +6,7 @@ import BottomSheet from "@shared/components/ui/BottomSheet";
 import Bounceable from "@shared/components/ui/Bounceable";
 
 /**
- * PilePlanPickerModal — 卡片堆关联项目/目标的选择器弹窗
+ * PilePlanPickerModal — 想法文件夹关联项目/目标的选择器弹窗
  */
 const PilePlanPickerModal = ({
   visible,

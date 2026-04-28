@@ -1,4 +1,8 @@
-import { syncMentionLinks } from "@shared/database";
+import {
+  THOUGHT_UNCATEGORIZED_ID,
+  insertThought,
+  syncMentionLinks,
+} from "@shared/database";
 
 export const DEBOUNCE_MS = 1500;
 export const DIARY_ACCESSORY_ID = "dayRecordDiaryAccessory";
@@ -30,4 +34,18 @@ export const syncThoughtMentionsBestEffort = async (thoughtId, content) => {
   } catch (error) {
     console.warn("DayRecordCard syncMentionLinks failed:", error);
   }
+};
+
+export const createDayRecordThought = async (text, selectedDate) => {
+  const thoughtId = await insertThought(
+    buildThoughtTitleFromExcerpt(text),
+    text,
+    selectedDate,
+    [],
+    "seed",
+    "thought",
+    THOUGHT_UNCATEGORIZED_ID,
+  );
+  await syncThoughtMentionsBestEffort(thoughtId, text);
+  return thoughtId;
 };

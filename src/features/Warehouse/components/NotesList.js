@@ -83,7 +83,8 @@ export default function NotesList({ combinedNotes, onEditNote }) {
 const styles = StyleSheet.create({
     empty: {
         alignItems: "center",
-        paddingVertical: 30,
+        paddingTop: 24,
+        paddingBottom: 4,
     },
     emptyText: {
         ...HOME_TEXT.caption,

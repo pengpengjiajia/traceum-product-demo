@@ -79,7 +79,7 @@ export default function useProfileSettings() {
         if (val) {
           const granted = await requestCalendarPermission();
           if (!granted) {
-            Alert.alert("权限未授予", "请在「设置 → 减熵 → 日历」中开启日历权限");
+            Alert.alert("权限未授予", "请在「设置 → 有迹 → 日历」中开启日历权限");
             return;
           }
         }
@@ -105,7 +105,7 @@ export default function useProfileSettings() {
         if (val) {
           const granted = await requestRemindersPermission();
           if (!granted) {
-            Alert.alert("权限未授予", "请在「设置 → 减熵 → 提醒事项」中开启提醒权限");
+            Alert.alert("权限未授予", "请在「设置 → 有迹 → 提醒事项」中开启提醒权限");
             return;
           }
         }
@@ -165,7 +165,7 @@ export default function useProfileSettings() {
     }
     Alert.alert(
       "导出到 Apple 日历",
-      "将所有有时间的行动写入「减熵 · 行动」日历。已导出的不会重复。",
+      "将所有有时间的行动写入「有迹 · 行动」日历。已导出的不会重复。",
       [
         { text: "取消", style: "cancel" },
         {

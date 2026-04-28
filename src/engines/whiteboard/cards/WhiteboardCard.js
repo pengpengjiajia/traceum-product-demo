@@ -15,6 +15,7 @@
 import React, { useState, useCallback } from "react";
 import { View, Text, Animated, StyleSheet } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { HOME_TEXT, READING } from "@shared/theme";
 import useCardDrag from "../hooks/useCardDrag";
 import PortDot, { getPortPositions } from "./PortDot";
 import {
@@ -49,7 +50,10 @@ const WhiteboardCard = ({
 }) => {
     const ac = useAdaptiveColors("thoughts");
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
-    const { surfaceColor, washColor, borderColor } = getWhiteboardCardSurface(ac);
+    const { surfaceColor, washColor, borderColor, borderTopColor, borderBottomColor } = getWhiteboardCardSurface(ac);
+    const titleColor = ac.isDark ? ac.text1 : "#1A1A1A";
+    const previewColor = ac.isDark ? ac.text1 : READING.body.color;
+    const dateColor = ac.isDark ? ac.text3 : HOME_TEXT.micro.color;
 
     const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
         initialX, initialY, zoomScaleRef,
@@ -77,6 +81,8 @@ const WhiteboardCard = ({
     const shadowStyle = getWhiteboardCardShadow({ selected, elevated, accentColor: "#007AFF" });
     const borderStyle = getWhiteboardCardBorderStyle({
         borderColor,
+        borderTopColor,
+        borderBottomColor,
         selected,
         selectedBorderColor: WHITEBOARD_CARD_SELECTED_BORDER,
         zoomScale: zoomScaleValue,
@@ -127,16 +133,16 @@ const WhiteboardCard = ({
                     {/* 第3层：内容 */}
                     {item.color && <View style={[styles.bar, { backgroundColor: item.color }]} />}
                     <View style={styles.body}>
-                        <Text style={[styles.title, { color: ac.text1 }]} numberOfLines={2}>
+                        <Text style={[styles.title, { color: titleColor }]} numberOfLines={2}>
                             {item.title || "无题"}
                         </Text>
                         {preview ? (
-                            <Text style={[styles.preview, { color: ac.text2 }]} numberOfLines={3}>
+                            <Text style={[styles.preview, { color: previewColor }]} numberOfLines={3}>
                                 {preview}
                             </Text>
                         ) : null}
                         {item.date && (
-                            <Text style={[styles.date, { color: ac.text3 }]}>{item.date}</Text>
+                            <Text style={[styles.date, { color: dateColor }]}>{item.date}</Text>
                         )}
                     </View>
                 </View>
@@ -177,10 +183,33 @@ const styles = StyleSheet.create({
         minHeight: CARD_H_MIN,
     },
     bar: { height: 4, width: "100%" },
-    body: { padding: 14 },
-    title: { fontSize: 15, lineHeight: 22, marginBottom: 4 },
-    preview: { fontSize: 13, lineHeight: 17, marginBottom: 6 },
-    date: { fontSize: 10, marginTop: 4 },
+    body: {
+        paddingHorizontal: 14,
+        paddingTop: 13,
+        paddingBottom: 12,
+    },
+    title: {
+        fontSize: 15,
+        lineHeight: 22,
+        fontWeight: HOME_TEXT.cardTitle.fontWeight,
+        letterSpacing: 0,
+        marginBottom: 5,
+    },
+    preview: {
+        fontSize: 13,
+        lineHeight: 20,
+        fontWeight: READING.body.fontWeight,
+        letterSpacing: READING.body.letterSpacing,
+        marginBottom: 7,
+    },
+    date: {
+        fontSize: HOME_TEXT.micro.fontSize,
+        lineHeight: HOME_TEXT.micro.lineHeight,
+        fontWeight: HOME_TEXT.micro.fontWeight,
+        letterSpacing: HOME_TEXT.micro.letterSpacing,
+        fontVariant: ["tabular-nums"],
+        marginTop: 2,
+    },
 });
 
 export { getPortPositions, CARD_W };

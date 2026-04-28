@@ -53,6 +53,15 @@ const getStageIdsForPlans = async (db, planIds) => {
   return rows.map((row) => row.id).filter(Boolean);
 };
 
+const getBoardGroupIdsForStages = async (db, stageIds) => {
+  const rows = await getRowsForIds(
+    db,
+    (placeholders) => `SELECT id FROM board_groups WHERE stage_id IN (${placeholders})`,
+    stageIds,
+  );
+  return rows.map((row) => row.id).filter(Boolean);
+};
+
 const deleteLinksForEntityIds = async (db, rawIds) => {
   const ids = unique(rawIds);
   if (ids.length === 0) return;
@@ -89,8 +98,10 @@ export const restorePlanTree = async (db, rootId) => {
 export const hardDeletePlanTree = async (db, rootId) => {
   const planIds = await collectPlanTreeIds(db, rootId);
   const stageIds = await getStageIdsForPlans(db, planIds);
+  const stageBoardGroupIds = await getBoardGroupIdsForStages(db, stageIds);
   const planLinkIds = planIds.flatMap((id) => [id, `plan_${id}`]);
-  const linkIds = [...planLinkIds, ...stageIds];
+  const groupLinkIds = stageBoardGroupIds.map((id) => `group_${id}`);
+  const linkIds = [...planLinkIds, ...stageIds, ...groupLinkIds];
 
   await runForIds(
     db,
@@ -129,10 +140,20 @@ export const hardDeletePlanTree = async (db, rootId) => {
   );
   await runForIds(
     db,
-    (placeholders) => `DELETE FROM board_groups WHERE stage_id IN (${placeholders})`,
-    stageIds,
+    (placeholders) => `UPDATE thoughts SET board_group_id = NULL WHERE board_group_id IN (${placeholders})`,
+    stageBoardGroupIds,
+  );
+  await runForIds(
+    db,
+    (placeholders) => `UPDATE board_thought_items SET board_group_id = NULL WHERE board_group_id IN (${placeholders})`,
+    stageBoardGroupIds,
   );
   await deleteLinksForEntityIds(db, linkIds);
+  await runForIds(
+    db,
+    (placeholders) => `DELETE FROM board_groups WHERE id IN (${placeholders})`,
+    stageBoardGroupIds,
+  );
   await runForIds(
     db,
     (placeholders) => `DELETE FROM stages WHERE plan_id IN (${placeholders})`,

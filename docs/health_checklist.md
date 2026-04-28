@@ -2,11 +2,11 @@
 
 > 用途：把“代码是否健康”从主观感觉，变成可重复执行的验收标准。
 > 适用范围：当前 `main` 主干，以及后续所有结构健康化迭代。
-> 最后更新：2026-04-26
+> 最后更新：2026-04-28
 
 ---
 
-## 0. 当前快照（2026-04-26 11:27 CST）
+## 0. 当前快照（2026-04-28 16:17 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -18,6 +18,8 @@
 - [x] `npm run audit:relationship-graph-layout`
 - [x] `npm run audit:relationship-graph-navigation`
 - [x] `npm run audit:tidal-pointer-layout`
+- [x] `npm run audit:ios-master-surface`
+- [x] `npm run audit:ios-release`
 - [x] `npm run audit:structure`
 - [x] 全量 `eslint`：`0 warning / 0 error`
 - [x] `npm run health:all`
@@ -27,27 +29,38 @@
 - [x] Apple 日历同步构造本地日期时不再使用 `new Date('YYYY-MM-DD')`，避免负时区错到前一天
 - [x] 启动不再等待 14 MB 本地字体加载，仓库内已无 `assets/` 下超过 5 MB 的运行资产
 - [x] `TidalTimelinePane` 继续拆分，时间轴主文件与 `tidal-flow/` 责任文件都低于结构热点阈值
+- [x] `DaseinView.styles.js` 已拆出行动行 / 时长 Scrubber 视觉合同到 `DaseinView.actionStyles.js`，从结构热点区间退出
+- [x] `DayRecordCard.js` 已拆出日记生命周期到 `day-record/useDayRecordDiaryState.js`，组件只负责面板组合、快速想法和摘录动作
+- [x] `useOverlayGesture.js` 已拆出图谱节点水合跳转到 `useGraphNodeNavigation.js`，覆盖层手势与图谱导航职责分离
 - [x] 规划投影遗留链完成模型收口
 - [x] `backup.ts` 仍在结构硬上限内
 - [x] ESLint 已迁移到 `eslint.config.js`，`lint` 不再走 legacy config
 - [x] 数据库新增 `audit:db-survival`，阻断运行时删库、非白名单 `DROP TABLE`、重复启动清理和不安全恢复清空
 - [x] 数据库新增 `audit:db-integrity`，覆盖规划树递归软删、恢复、硬删与依赖清理
+- [x] 备份恢复孤儿校验已拆入 `src/shared/database/backupIntegrity.ts`，`backup.ts` 保持主流程文件并回到结构硬上限内
 - [x] Review findings 新增 `audit:review-findings`，覆盖本地日期、release lint、设备清单合同和结构热点预算
 - [x] 规划树删除已递归处理 `goal -> project -> habit` 及更深历史层级，避免孤儿行动、死链和阶段分组残留
 - [x] 关系图谱节点导航已纳入门禁，所有 `GraphView` 实例必须提供 `onNodePress`
 - [x] 图谱关系聚合 helper 已 TS 化为 `src/shared/database/graphData.helpers.ts`，显式约束 `GraphNode` / `GraphLink` / DB link / 层级关系 hydration 边界
+- [x] 旧时间图表详情与旧能量配置已从运行时入口、路由、表结构、备份合同和模块文档移除
+- [x] 回望页已从「拥有/行动/创作」三 Tab 统计中心收口为范围回望；支持近 7 日 / 近 30 日 / 近 90 日、专注变化、实体回望、旧物博物馆预览和当日连接
+- [x] 回望页 skill owner 已收口到 `mod-profile-review`，skill 总数为 19 个且 `validate:skills` 全绿
+- [x] 残留扫描仅剩废弃配置表的清理迁移
+- [x] `health:all` 已纳入 `audit:ios-master-surface`，不再允许仓库健康假绿但 iOS 发布门失败
+- [x] `audit:ios-release` 已覆盖隐私政策、发布材料清单、审核说明和截图证据清单
 
 当前判断：
 
 - 当前仓库已达到 **健康完成态**。
 - 当前“健康完成态”仅指**仓库级健康**，不等于双端设备级已经完美一致。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-26 11:27 CST 全绿
+  - `npm run health:all` 于 2026-04-28 16:17 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
-  - `npm run health:ios-release` 于 2026-04-25 23:52 CST 全绿
+  - `npm run health:ios-release` 于 2026-04-28 16:13 CST 全绿
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
   - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:relationship-graph-navigation` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
+  - `audit:ios-master-surface` 已纳入 `health:all` / `health:ios-release`
   - `audit:db-survival` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:db-integrity` 已纳入 `health:all` / `health:android` / `health:ios-release`
   - `audit:review-findings` 已纳入 `health:all` / `health:android` / `health:ios-release`
@@ -56,8 +69,8 @@
   - `planning-open` / `whiteboard-open` / `warehouse-detail` / `restore-open` 四类 smoke 全通过
   - `lint --quiet`、`tsc --noEmit`、全量 `lint`、`expo export --platform android`、`expo export --platform ios` 全通过
   - 数据库类型边界审计、结构热点审计、skill 校验全部通过
-  - 结构热点仍在硬上限内：`MarkdownToolbar.js` 为 687 行，`backup.ts` 为 650 行，均低于 900 行硬失败线
-  - `src/features/Schedule/components/TidalTimelinePane.js` 为 156 行，`timelineLayout.js` 为 101 行，`ProjectedTimelineAction.js` 为 347 行
+  - 结构热点仍在硬上限内：`thoughtDocumentEditorHtml.js` 为 893 行，`backup.ts` 为 884 行，`MuseumDetailScreen.js` 为 790 行，`useWhiteboardDragHandlers.ts` 为 742 行，`LiveMarkdownEditor.js` 为 706 行
+  - `src/features/Schedule/components/TidalTimelinePane.js` 继续保持路由层职责，旧时间图表详情页与图表文件已删除
 - 当前仍有 backlog，但已不再阻塞“健康完成态”判断：
   - 低风险样式热点继续瘦身
   - 更大范围的定向 TS 化

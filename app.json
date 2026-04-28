@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "减熵",
+    "name": "有迹",
     "slug": "memory-warehouse",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,28 +10,29 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#F6F5F1"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.luopengjia.memorywarehouse",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "infoPlist": {
-        "NSCameraUsageDescription": "「减熵」需要相机拍照记录您的物品。",
-        "NSPhotoLibraryUsageDescription": "「减熵」需要访问相册以选择和保存图片。",
-        "NSCalendarsUsageDescription": "「减熵」需要访问日历，以同步行动安排。",
-        "NSRemindersUsageDescription": "「减熵」需要访问提醒事项，以同步行动提醒。",
-        "NSPhotoLibraryAddUsageDescription": "「减熵」需要保存图片到您的相册。",
-        "NSMicrophoneUsageDescription": "「减熵」需要麦克风以进行语音输入。",
-        "NSSpeechRecognitionUsageDescription": "「减熵」需要语音识别以将语音转为文字。"
+        "NSCameraUsageDescription": "「有迹」需要相机拍照记录您的物品。",
+        "NSPhotoLibraryUsageDescription": "「有迹」需要访问相册以选择和保存图片。",
+        "NSCalendarsUsageDescription": "「有迹」需要访问您的日历，以同步行动安排到系统日历。",
+        "NSRemindersUsageDescription": "「有迹」需要访问您的提醒事项，以同步行动为系统提醒。",
+        "NSPhotoLibraryAddUsageDescription": "「有迹」需要保存图片到您的相册。",
+        "NSMicrophoneUsageDescription": "「有迹」需要麦克风以进行语音输入。",
+        "NSSpeechRecognitionUsageDescription": "「有迹」需要语音识别以将语音转为文字。"
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#F6F5F1"
       },
       "edgeToEdgeEnabled": true,
+      "versionCode": 3,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_CALENDAR",
@@ -46,23 +47,23 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "「减熵」需要访问您的相册以选择物品图片。",
-          "cameraPermission": "「减熵」需要相机拍照记录您的物品。"
+          "photosPermission": "「有迹」需要访问您的相册以选择物品图片。",
+          "cameraPermission": "「有迹」需要相机拍照记录您的物品。"
         }
       ],
       [
         "expo-calendar",
         {
-          "calendarPermission": "「减熵」需要访问您的日历，以同步行动安排到系统日历。",
-          "remindersPermission": "「减熵」需要访问您的提醒事项，以同步行动为系统提醒。"
+          "calendarPermission": "「有迹」需要访问您的日历，以同步行动安排到系统日历。",
+          "remindersPermission": "「有迹」需要访问您的提醒事项，以同步行动为系统提醒。"
         }
       ],
       "expo-sqlite",
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "「减熵」需要麦克风以进行语音输入。",
-          "speechRecognitionPermission": "「减熵」需要语音识别以将语音转为文字。"
+          "microphonePermission": "「有迹」需要麦克风以进行语音输入。",
+          "speechRecognitionPermission": "「有迹」需要语音识别以将语音转为文字。"
         }
       ]
     ]

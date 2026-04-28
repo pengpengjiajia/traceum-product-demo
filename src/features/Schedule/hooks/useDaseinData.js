@@ -16,20 +16,14 @@ import {
     toggleThoughtPin,
     getTodayFocusStatsGlobal,
     getTodayFocusSessionsWithPlan,
-    getFocusDailyByRange,
-    getMoodDailyByRange,
-    getStreamDailyByRange,
     getStandaloneProjects,
     getUnlinkedHabits,
     getDiaries,
     getTodayDiaryFromPile,
     getThoughtsAndDiariesByDate,
-    getLifeTextureDailyData,
-    getLifeTextureDetailedData,
 } from '@shared/database';
 import { getStagesByGoal } from '@shared/database/plans/stages';
 import { getSoulAttribute } from '@shared/theme/constants';
-import { formatLocalDate } from '@shared/utils/date';
 import { enrichActionForDisplay, sortActionsByTime } from '../utils/actionHelpers';
 
 import { shouldShowActionOnDate } from '../utils/actionDateFilter';
@@ -37,7 +31,7 @@ import { shouldShowActionOnDate } from '../utils/actionDateFilter';
 // ── 活跃条目过滤 ──
 const activeFilter = (p) => p.status !== 'done' && p.status !== 'farewell';
 
-const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, isCheckedToday, onRefresh }) => {
+const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedToday, onRefresh }) => {
     // =============================================
     // 异步状态
     // =============================================
@@ -53,11 +47,6 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     const [todayDiary, setTodayDiary] = useState(null);
     const [standaloneProjects, setStandaloneProjects] = useState([]);
     const [standaloneHabits, setStandaloneHabits] = useState([]);
-    const [focusDailyData, setFocusDailyData] = useState([]); // [{ date, minutes }] past 14 days
-    const [moodDailyData, setMoodDailyData] = useState([]); // [{ date, avgMood }] past 28 days
-    const [streamDailyData, setStreamDailyData] = useState([]); // [{ date, colorType, minutes }] past 30 days
-    const [lifeTextureData, setLifeTextureData] = useState([]); // [{ date, thoughts, diaries }] past 30 days
-    const [lifeTextureDetailedData, setLifeTextureDetailedData] = useState([]); // [{ id, date, created_at, title, source }] past 30 days
     const [todayThoughts, setTodayThoughts] = useState([]); // 当日想法（非日记）
 
 
@@ -102,7 +91,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             setPinnedPiles(piles);
             setSelectedPileIdx(prev => Math.min(prev, Math.max(0, piles.length - 1)));
         } catch (e) {
-            console.error('加载固定想法堆失败:', e);
+            console.error('加载固定想法文件夹失败:', e);
         }
     }, []);
 
@@ -111,7 +100,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             const piles = await getAllNonDiaryPiles();
             setAllPiles(piles);
         } catch (e) {
-            console.error('加载全部想法堆失败:', e);
+            console.error('加载全部想法文件夹失败:', e);
         }
     }, []);
 
@@ -155,57 +144,6 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         }
     }, []);
 
-    const loadFocusHistory = useCallback(async () => {
-        try {
-            // 加载过去 28 天，给 EMA 足够的预热期，显示最近 14 天
-            const today = new Date();
-            const end = formatLocalDate(today);
-            const startD = new Date(today);
-            startD.setDate(startD.getDate() - 27); // 28 days
-            const start = formatLocalDate(startD);
-            const [rows, moodRows] = await Promise.all([
-                getFocusDailyByRange(start, end),
-                getMoodDailyByRange(start, end),
-            ]);
-            setFocusDailyData(rows);
-            setMoodDailyData(moodRows);
-        } catch (e) {
-            console.error('加载专注历史失败:', e);
-        }
-    }, []);
-
-    const loadStreamData = useCallback(async () => {
-        try {
-            const today = new Date();
-            const end = formatLocalDate(today);
-            const startD = new Date(today);
-            startD.setDate(startD.getDate() - 29); // 30 days
-            const start = formatLocalDate(startD);
-            const rows = await getStreamDailyByRange(start, end);
-            setStreamDailyData(rows);
-        } catch (e) {
-            console.error('加载时间河流数据失败:', e);
-        }
-    }, []);
-
-    const loadLifeTexture = useCallback(async () => {
-        try {
-            const today = new Date();
-            const end = formatLocalDate(today);
-            const startD = new Date(today);
-            startD.setDate(startD.getDate() - 29);
-            const start = formatLocalDate(startD);
-            const [rows, detailedRows] = await Promise.all([
-                getLifeTextureDailyData(start, end),
-                getLifeTextureDetailedData(start, end)
-            ]);
-            setLifeTextureData(rows);
-            setLifeTextureDetailedData(detailedRows);
-        } catch (e) {
-            console.error('加载生命纹理数据失败:', e);
-        }
-    }, []);
-
     const loadStandalone = useCallback(async () => {
         try {
             const [sp, uh] = await Promise.all([
@@ -227,24 +165,18 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             loadLinkedThoughts();
             loadPinnedPiles();
             loadFocusStats();
-            loadFocusHistory();
-            loadStreamData();
-            loadLifeTexture();
             loadStandalone();
             loadSelectedDiary();
             loadStages();
         });
         return () => handle.cancel();
     }, [
-        loadFocusHistory,
         loadFocusStats,
-        loadLifeTexture,
         loadLinkedThoughts,
         loadPinnedPiles,
         loadSelectedDiary,
         loadStages,
         loadStandalone,
-        loadStreamData,
     ]);
 
     useEffect(() => {
@@ -258,14 +190,12 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
             loadLinkedThoughts(),
             loadPinnedPiles(),
             loadFocusStats(),
-            loadFocusHistory(),
-            loadStreamData(),
             loadStandalone(),
             loadSelectedDiary(),
             loadTodayThoughts(),
             loadStages(),
         ]);
-    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadFocusHistory, loadStreamData, loadStandalone, loadSelectedDiary, loadTodayThoughts, loadStages]);
+    }, [onRefresh, loadLinkedThoughts, loadPinnedPiles, loadFocusStats, loadStandalone, loadSelectedDiary, loadTodayThoughts, loadStages]);
 
     // =============================================
     // 计算数据（useMemo）
@@ -395,24 +325,6 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
     }, [focusMinutes]);
 
     // =============================================
-    // EMA 基线计算（指数移动均线）
-    // alpha = 0.2：被计入近 5 天的努力，趋势平滑且有惯性
-    // =============================================
-    const focusEmaDailyData = useMemo(() => {
-        if (focusDailyData.length === 0) return [];
-        const ALPHA = 0.2;
-        let ema = null;
-        return focusDailyData.map(({ date, minutes }) => {
-            if (ema === null) {
-                ema = minutes; // 第一天直接用实际值初始化
-            } else {
-                ema = ALPHA * minutes + (1 - ALPHA) * ema;
-            }
-            return { date, ema: Math.round(ema * 10) / 10 };
-        });
-    }, [focusDailyData]);
-
-    // =============================================
     // 返回
     // =============================================
     return {
@@ -425,11 +337,10 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, todayStr, i
         // 计算数据
         goals, goalColorMap, allTabsMemo, selectedActions,
         allCheckInLogs, focusDisplay, childrenByParent,
-        focusDailyData, focusEmaDailyData, moodDailyData, streamDailyData, lifeTextureData, lifeTextureDetailedData,
         // 工具函数
         getGoalStats, getActiveActions, getActiveProjects,
         // 加载器
-        handleFullRefresh, loadLinkedThoughts, loadFocusStats, loadFocusHistory, loadStreamData, loadLifeTexture,
+        handleFullRefresh, loadLinkedThoughts, loadFocusStats,
         loadAllPilesForPicker, handleTogglePilePin, loadPinnedPiles,
         loadSelectedDiary, loadTodayThoughts,
     };

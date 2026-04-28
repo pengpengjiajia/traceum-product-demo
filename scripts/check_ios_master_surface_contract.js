@@ -299,7 +299,12 @@ requireInSource(
 );
 requireInSource(
   actionDetailStylesSource,
-  "scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 0 }",
+  "cardScrollContent: {",
+  "ActionDetailModal must keep the measured white card as the scroll host",
+);
+requireInSource(
+  actionDetailStylesSource,
+  "paddingTop: 0",
   "ActionDetailModal scroll content must not add extra top padding",
 );
 

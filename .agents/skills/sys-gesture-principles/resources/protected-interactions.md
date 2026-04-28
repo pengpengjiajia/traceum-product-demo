@@ -15,12 +15,6 @@
 - 长按 400ms，移动 >10px 取消长按
 - 关键：`EventBlock` PanResponder + `Gesture.Native()` 包裹
 
-## 4. 时间河流捏合缩放（TimeRiver.js）
-- `Gesture.Pinch()`，7-90天连续线性，rAF 节流
-- 关键：`pinchGesture` / `pinchRef` / `activeDaysRef`
-
----
-
 ## Gesture.Pinch 实现模板
 
 > ⚠️ **绝不使用 Responder 系统做多指手势**。必须用 `Gesture.Pinch()`。

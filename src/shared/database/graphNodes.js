@@ -2,6 +2,7 @@ import { db } from "./core";
 import { insertThought } from "./thoughts";
 import { insertItem } from "./items";
 import { THOUGHT_UNCATEGORIZED_ID, WAREHOUSE_UNCATEGORIZED_ID } from "./categories";
+import { hardDeleteThoughtTree } from "./lifecycleCleanup";
 import { getTodayDate } from "@shared/utils/date";
 
 const EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL = `
@@ -176,30 +177,9 @@ export const searchNodes = async (query) => {
 
 export const deleteNode = async (id) => {
   try {
-    await db.runAsync(
-      "DELETE FROM board_thought_items WHERE board_id = ? OR thought_id = ?",
-      id,
-      id,
-    );
-    const children = await db.getAllAsync(
-      "SELECT id FROM thoughts WHERE parent_id = ?",
-      id,
-    );
-    for (const child of children) {
-      await db.runAsync("DELETE FROM board_thought_items WHERE thought_id = ?", child.id);
-      await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
-      await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
-      await db.runAsync(
-        "DELETE FROM links WHERE source_id = ? OR target_id = ?",
-        child.id,
-        child.id,
-      );
-    }
-    await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", id);
-    await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
-    await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
-    await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
-    await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+    await db.withTransactionAsync(async () => {
+      await hardDeleteThoughtTree(db, id);
+    });
   } catch (e) {
     console.error("Error deleteNode:", e);
     throw e;

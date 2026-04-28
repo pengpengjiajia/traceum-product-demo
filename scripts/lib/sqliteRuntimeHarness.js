@@ -7,7 +7,10 @@ const rootDir = process.cwd();
 const SQLITE_BINARY = "sqlite3";
 const CURRENT_DDL_PATH = "src/shared/database/schema/databaseDdl.js";
 const CURRENT_INDEX_PATH = "src/shared/database/schema/databaseIndexes.js";
-const MIGRATION_PATH = "src/shared/database/migrations/runCoreMigrations.js";
+const MIGRATION_GUARD_PATHS = [
+  "src/shared/database/migrations/runCoreMigrations.js",
+  "src/shared/database/migrations/compatibilityColumns.js",
+];
 const BACKUP_SCHEMA_PATH = "src/shared/database/backupSchema.js";
 const PLANNING_CONFIG_PATH = "src/shared/database/planningProjectionConfig.js";
 const GOAL_FALLBACK_X = 900;
@@ -56,7 +59,7 @@ const extractPlanningBoardId = () => {
 const resolvePlanningBoardId = (boardId) => boardId || extractPlanningBoardId();
 
 const extractMigrationColumnGuards = () => {
-  const source = readSource(MIGRATION_PATH);
+  const source = MIGRATION_GUARD_PATHS.map(readSource).join("\n");
   return [...source.matchAll(
     /addColumnIfNotExists\(db,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\);/g,
   )].map((match) => ({
@@ -385,11 +388,18 @@ const ensurePlanningGoalLinksData = (dbPath) => {
 
 const getPlanningBoardLinksData = (dbPath, boardId) => {
   const cards = getPlanningBoardCardsData(dbPath, boardId);
-  if (cards.length === 0) {
+  const groups = queryRows(
+    dbPath,
+    `SELECT id FROM board_groups WHERE board_id = ${sqlLiteral(boardId)}`,
+  );
+  if (cards.length === 0 && groups.length === 0) {
     return [];
   }
 
-  const cardIds = cards.map((card) => sqlLiteral(`plan_${card.id}`));
+  const cardIds = [
+    ...cards.map((card) => sqlLiteral(`plan_${card.id}`)),
+    ...groups.map((group) => sqlLiteral(`group_${group.id}`)),
+  ];
   const inList = cardIds.join(", ");
   return queryRows(
     dbPath,
@@ -450,12 +460,165 @@ const insertRows = (dbPath, table, rows) => {
   });
 };
 
+const LEGACY_TABLE_ALIASES = {
+  thought_logs: ["thoughtLogs"],
+  moment_meta: ["momentMeta"],
+  goal_milestones: ["goalMilestones"],
+  habit_logs: ["habitLogs"],
+  plan_logs: ["planLogs"],
+  item_logs: ["itemLogs"],
+  habit_items: ["habitItems"],
+  focus_sessions: ["focusSessions"],
+  board_groups: ["boardGroups"],
+  board_notes: ["boardNotes"],
+  planning_board_items: ["planningBoardItems"],
+  board_thought_items: ["boardThoughtItems"],
+  color_labels: ["colorLabels"],
+  field_templates: ["fieldTemplates"],
+  detail_templates: ["detailTemplates"],
+};
+
+const optionalId = (value) => (value == null || value === "" ? null : String(value));
+const idSetFromRows = (rows) =>
+  new Set((rows || []).map((row) => optionalId(row.id)).filter(Boolean));
+const buildTypedIdSet = (rows, type) =>
+  new Set(
+    (rows || [])
+      .filter((row) => row.type === type)
+      .map((row) => optionalId(row.id))
+      .filter(Boolean),
+  );
+const readBackupRowsForTable = (rowsByTable, table) => {
+  if (Array.isArray(rowsByTable?.[table])) {
+    return rowsByTable[table];
+  }
+  const alias = (LEGACY_TABLE_ALIASES[table] || []).find((key) =>
+    Array.isArray(rowsByTable?.[key]),
+  );
+  return alias ? rowsByTable[alias] : [];
+};
+const clearMissingRefs = (rows, fieldMap) =>
+  (rows || []).map((row) => {
+    let nextRow = row;
+    Object.entries(fieldMap).forEach(([field, validIds]) => {
+      const id = optionalId(nextRow[field]);
+      if (id && !validIds.has(id)) {
+        nextRow = { ...nextRow, [field]: null };
+      }
+    });
+    return nextRow;
+  });
+const keepValidRefs = (rows, fieldMap) =>
+  (rows || []).filter((row) =>
+    Object.entries(fieldMap).every(([field, validIds]) => {
+      const id = optionalId(row[field]);
+      return Boolean(id && validIds.has(id));
+    }),
+  );
+const sanitizeBackupRowsForRestore = (rows) => {
+  let categoryIds = idSetFromRows(rows.categories);
+  let itemIds = idSetFromRows(rows.items);
+  let thoughtIds = idSetFromRows(rows.thoughts);
+  let planIds = idSetFromRows(rows.plans);
+  let goalIds = buildTypedIdSet(rows.plans, "goal");
+  let habitIds = buildTypedIdSet(rows.plans, "habit");
+  let stageIds = idSetFromRows(rows.stages);
+  let boardIds = buildTypedIdSet(rows.thoughts, "board");
+  let boardGroupIds = idSetFromRows(rows.board_groups);
+
+  rows.categories = clearMissingRefs(rows.categories, { parent_id: categoryIds });
+  categoryIds = idSetFromRows(rows.categories);
+
+  rows.items = clearMissingRefs(rows.items, {
+    category_id: categoryIds,
+    parent_id: itemIds,
+  });
+  itemIds = idSetFromRows(rows.items);
+
+  rows.thoughts = clearMissingRefs(rows.thoughts, {
+    parent_id: new Set([...thoughtIds, ...categoryIds]),
+    board_group_id: boardGroupIds,
+  });
+  thoughtIds = idSetFromRows(rows.thoughts);
+  boardIds = buildTypedIdSet(rows.thoughts, "board");
+
+  rows.plans = clearMissingRefs(rows.plans, {
+    parent_id: planIds,
+    stage_id: stageIds,
+    root_thought_id: thoughtIds,
+    root_item_id: itemIds,
+  });
+  planIds = idSetFromRows(rows.plans);
+  goalIds = buildTypedIdSet(rows.plans, "goal");
+  habitIds = buildTypedIdSet(rows.plans, "habit");
+
+  rows.stages = keepValidRefs(rows.stages, { plan_id: goalIds });
+  stageIds = idSetFromRows(rows.stages);
+  rows.plans = clearMissingRefs(rows.plans, { stage_id: stageIds });
+
+  rows.board_groups = keepValidRefs(rows.board_groups, { board_id: boardIds });
+  rows.board_groups = clearMissingRefs(rows.board_groups, {
+    category_id: categoryIds,
+    stage_id: stageIds,
+  });
+  boardGroupIds = idSetFromRows(rows.board_groups);
+
+  rows.thoughts = clearMissingRefs(rows.thoughts, { board_group_id: boardGroupIds });
+  thoughtIds = idSetFromRows(rows.thoughts);
+  boardIds = buildTypedIdSet(rows.thoughts, "board");
+
+  rows.thought_logs = keepValidRefs(rows.thought_logs, { thought_id: thoughtIds });
+  rows.moment_meta = keepValidRefs(rows.moment_meta, { thought_id: thoughtIds });
+  rows.moment_meta = clearMissingRefs(rows.moment_meta, { action_id: planIds });
+  rows.goal_milestones = keepValidRefs(rows.goal_milestones, { plan_id: planIds });
+  rows.habit_logs = keepValidRefs(rows.habit_logs, { plan_id: planIds });
+  rows.plan_logs = keepValidRefs(rows.plan_logs, { plan_id: planIds });
+  rows.focus_sessions = keepValidRefs(rows.focus_sessions, { plan_id: planIds });
+  rows.item_logs = keepValidRefs(rows.item_logs, { item_id: itemIds });
+  rows.item_logs = clearMissingRefs(rows.item_logs, {
+    related_id: planIds,
+    habit_id: habitIds,
+  });
+  rows.habit_items = keepValidRefs(rows.habit_items, {
+    habit_id: habitIds,
+    item_id: itemIds,
+  });
+  rows.board_notes = keepValidRefs(rows.board_notes, { board_id: boardIds });
+  rows.planning_board_items = keepValidRefs(rows.planning_board_items, {
+    board_id: boardIds,
+    plan_id: planIds,
+  });
+  rows.board_thought_items = keepValidRefs(rows.board_thought_items, {
+    board_id: boardIds,
+    thought_id: thoughtIds,
+  });
+  rows.board_thought_items = clearMissingRefs(rows.board_thought_items, {
+    board_group_id: boardGroupIds,
+  });
+
+  const validLinkNodeIds = new Set([
+    ...thoughtIds,
+    ...itemIds,
+    ...[...itemIds].map((id) => `entity_${id}`),
+    ...planIds,
+    ...[...planIds].map((id) => `plan_${id}`),
+    ...stageIds,
+    ...categoryIds,
+    ...[...boardGroupIds].map((id) => `group_${id}`),
+  ]);
+  rows.links = (rows.links || []).filter((row) => {
+    const sourceId = optionalId(row.source_id);
+    const targetId = optionalId(row.target_id);
+    return sourceId && targetId && validLinkNodeIds.has(sourceId) && validLinkNodeIds.has(targetId);
+  });
+};
+
 const restoreRowsByTable = (dbPath, rowsByTable) => {
   const backupTables = extractStringArray(BACKUP_SCHEMA_PATH, "BACKUP_TABLES");
   const clearOrder = extractStringArray(BACKUP_SCHEMA_PATH, "BACKUP_CLEAR_ORDER");
   const planningBoardId = extractPlanningBoardId();
   const normalizedRows = Object.fromEntries(
-    backupTables.map((table) => [table, Array.isArray(rowsByTable?.[table]) ? rowsByTable[table] : []]),
+    backupTables.map((table) => [table, readBackupRowsForTable(rowsByTable, table)]),
   );
 
   addColumnIfMissing(dbPath, "plans", "date", "TEXT");
@@ -467,6 +630,94 @@ const restoreRowsByTable = (dbPath, rowsByTable) => {
       planningBoardId,
     );
   }
+
+  const ensureCategoryRow = (row) => {
+    const categoryIds = new Set((normalizedRows.categories || []).map((entry) => entry.id));
+    if (!row.id || categoryIds.has(row.id)) {
+      return;
+    }
+    normalizedRows.categories = [
+      ...(normalizedRows.categories || []),
+      row,
+    ];
+  };
+
+  const oldDiaryPile = (normalizedRows.thoughts || []).find(
+    (row) => row.type === "pile" && row.status === "__diary_pile__" && row.deleted_at == null,
+  );
+  if (oldDiaryPile?.id) {
+    ensureCategoryRow({
+      id: "cat_thought_diary",
+      title: oldDiaryPile.title || "日记本",
+      parent_id: null,
+      type: "single",
+      domain: "thought",
+      display_order: 9999,
+      created_at: oldDiaryPile.created_at ?? 1700000000000,
+    });
+    normalizedRows.thoughts = (normalizedRows.thoughts || []).map((row) => {
+      if (row.id === oldDiaryPile.id) {
+        return { ...row, deleted_at: row.deleted_at ?? 1 };
+      }
+      if (row.type !== "pile" && row.parent_id === oldDiaryPile.id) {
+        return { ...row, parent_id: "cat_thought_diary" };
+      }
+      return row;
+    });
+  }
+
+  let categoryIds = new Set((normalizedRows.categories || []).map((row) => row.id));
+  let thoughtIds = new Set((normalizedRows.thoughts || []).map((row) => row.id));
+  const hasInvalidThoughtParent = (normalizedRows.thoughts || []).some((row) => {
+    const parentId = row.parent_id;
+    return (
+      row.type === "thought" &&
+      (!parentId || (!categoryIds.has(parentId) && !thoughtIds.has(parentId)))
+    );
+  });
+  if (hasInvalidThoughtParent) {
+    ensureCategoryRow({
+      id: "cat_thought_uncategorized",
+      title: "未分类",
+      parent_id: null,
+      type: "single",
+      domain: "thought",
+      display_order: -1,
+      created_at: 1700000000000,
+    });
+    categoryIds = new Set((normalizedRows.categories || []).map((row) => row.id));
+    thoughtIds = new Set((normalizedRows.thoughts || []).map((row) => row.id));
+    normalizedRows.thoughts = (normalizedRows.thoughts || []).map((row) => {
+      const parentId = row.parent_id;
+      if (
+        row.type !== "thought" ||
+        (parentId && (categoryIds.has(parentId) || thoughtIds.has(parentId)))
+      ) {
+        return row;
+      }
+      return { ...row, parent_id: "cat_thought_uncategorized" };
+    });
+  }
+
+  const needsPlanningBoard = (normalizedRows.planning_board_items || []).some(
+    (row) => row.board_id === planningBoardId,
+  );
+  if (needsPlanningBoard && !thoughtIds.has(planningBoardId)) {
+    normalizedRows.thoughts = [
+      ...(normalizedRows.thoughts || []),
+      {
+        id: planningBoardId,
+        title: "规划空间",
+        type: "board",
+        status: "__planning_board__",
+        created_at: 1700000000000,
+        updated_at: 1700000000000,
+        deleted_at: null,
+      },
+    ];
+  }
+
+  sanitizeBackupRowsForRestore(normalizedRows);
 
   clearOrder.forEach((table) => {
     if (tableExists(dbPath, table)) {

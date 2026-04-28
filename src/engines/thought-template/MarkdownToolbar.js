@@ -2,137 +2,20 @@
  * MarkdownToolbar - Markdown 格式化快捷工具栏
  *
  * 分组设计：
- * [撤销|重做] | [H B I S] | [• 1. ☐] | [❝ </> @ ─ 🎙]
+ * [撤销|重做] | [H B I S] | [• 1.] | [❝ </> @ ─ 🖼️ 🎙]
  *
  * H 按钮：点击插入 ##，长按弹出 H1/H2/H3 选择
  * 🎙 按钮：语音转文字 — 实时识别并插入光标处
  */
 import React, { useState, useRef, useCallback, useEffect, memo } from "react";
-import { View, Text, StyleSheet, ScrollView, Animated, Alert } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Animated } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
-
-// 安全导入 expo-speech-recognition（原生模块未构建时不会崩溃）
-let ExpoSpeechRecognitionModule = null;
-let useSpeechRecognitionEvent = () => {}; // no-op fallback
-try {
-  const mod = require("expo-speech-recognition");
-  ExpoSpeechRecognitionModule = mod.ExpoSpeechRecognitionModule;
-  useSpeechRecognitionEvent = mod.useSpeechRecognitionEvent;
-} catch {
-  // 原生模块未构建，STT 功能降级
-}
-
-// ── 标题级别配置 ──
-const HEADING_LEVELS = [
-  { id: "h1", label: "H1", sublabel: "大标题", syntax: "# ", size: 17, weight: "600" },
-  { id: "h2", label: "H2", sublabel: "中标题", syntax: "## ", size: 15, weight: "600" },
-  { id: "h3", label: "H3", sublabel: "小标题", syntax: "### ", size: 13, weight: "500" },
-];
-
-// ── 格式化按钮分组 ──
-const GROUPS = [
-  {
-    id: "inline",
-    items: [
-      {
-        id: "bold",
-        label: "B",
-        type: "wrap",
-        syntax: "**",
-        color: "#1C1C1E",
-        fontWeight: "600",
-        fontSize: 15,
-      },
-      {
-        id: "italic",
-        label: "I",
-        type: "wrap",
-        syntax: "*",
-        color: "#48484A",
-        fontWeight: "600",
-        fontStyle: "italic",
-        fontSize: 15,
-      },
-      {
-        id: "strikethrough",
-        label: "S",
-        type: "wrap",
-        syntax: "~~",
-        color: "#8E8E93",
-        fontWeight: "600",
-        textDecorationLine: "line-through",
-        fontSize: 15,
-      },
-    ],
-  },
-  {
-    id: "lists",
-    items: [
-      {
-        id: "unorderedList",
-        icon: "list-outline",
-        type: "prefix",
-        syntax: "- ",
-        color: "#8E8E93",
-      },
-      {
-        id: "orderedList",
-        label: "1.",
-        type: "prefix",
-        syntax: "1. ",
-        color: "#8E8E93",
-        fontWeight: "600",
-        fontSize: 13,
-      },
-      {
-        id: "taskList",
-        icon: "checkbox-outline",
-        type: "prefix",
-        syntax: "- [ ] ",
-        color: "#8E8E93",
-      },
-    ],
-  },
-  {
-    id: "extras",
-    items: [
-      {
-        id: "blockquote",
-        icon: "chatbox-outline",
-        type: "prefix",
-        syntax: "> ",
-        color: "#8E8E93",
-      },
-      {
-        id: "code",
-        icon: "code-slash-outline",
-        type: "wrap",
-        syntax: "`",
-        color: "#3C3C43",
-      },
-      {
-        id: "mention",
-        label: "@",
-        type: "insert",
-        syntax: "@",
-        color: "#416A9B",
-        fontWeight: "600",
-        fontSize: 15,
-      },
-      {
-        id: "divider",
-        icon: "remove-outline",
-        type: "insert",
-        syntax: "\n---\n",
-        color: "#8E8E93",
-      },
-    ],
-  },
-];
+import { GROUPS, HEADING_LEVELS } from "./toolbarConfig";
+import useSpeechToText from "./useSpeechToText";
 
 const ToolbarButton = memo(function ToolbarButton({ item, onPress }) {
   const handlePress = useCallback(() => onPress(item), [item, onPress]);
@@ -170,138 +53,86 @@ const MarkdownToolbar = ({
   canRedo = false,
   onPickImage,
   onPickBottomImage = null,
+  commandTargetRef = null,
+  resetSignal = 0,
+  onDismissKeyboard = null,
 }) => {
   const [showHeadingPicker, setShowHeadingPicker] = useState(false);
   const headingBtnRef = useRef(null);
+  const toolbarScrollRef = useRef(null);
 
-  // ── 语音转文字 state ──
-  const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState("");
-  const [interimText, setInterimText] = useState("");
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  // 记录开始录音时的光标位置和文本
-  const sttSnapshot = useRef({ text: "", cursorPos: 0 });
   const valueRef = useRef(value);
   const selectionRef = useRef(selection);
 
   valueRef.current = value;
   selectionRef.current = selection;
 
-  // ── 语音识别事件 ──
-  useSpeechRecognitionEvent("start", () => {
-    setIsListening(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-  });
+  const runEditorCommand = useCallback(
+    (command, payload = {}) => {
+      const target = commandTargetRef?.current;
+      if (!target?.applyMarkdownCommand) return false;
+      target.applyMarkdownCommand(command, payload);
+      target.focus?.();
+      return true;
+    },
+    [commandTargetRef],
+  );
 
-  useSpeechRecognitionEvent("end", () => {
-    setIsListening(false);
-  });
-
-  useSpeechRecognitionEvent("result", (event) => {
-    const text = event.results[0]?.transcript || "";
-    if (event.isFinal) {
-      setTranscript((prev) => prev + text);
-      setInterimText("");
-    } else {
-      setInterimText(text);
-    }
-  });
-
-  useSpeechRecognitionEvent("error", (event) => {
-    console.warn("Speech recognition error:", event.error, event.message);
-    setIsListening(false);
-    setInterimText("");
-  });
-
-  // ── 脉冲动画 ──
-  useEffect(() => {
-    if (isListening) {
-      const anim = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.3,
-            duration: 600,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 600,
-            useNativeDriver: true,
-          }),
-        ]),
-      );
-      anim.start();
-      return () => anim.stop();
-    } else {
-      pulseAnim.setValue(1);
-    }
-  }, [isListening, pulseAnim]);
-
-  // ── 开始语音识别 ──
-  const handleStartListening = useCallback(async () => {
-    if (!ExpoSpeechRecognitionModule) {
-      Alert.alert(
-        "需要重新构建",
-        "语音转文字功能需要运行 npx expo run:ios 重新构建原生应用后才能使用。",
-      );
-      return;
-    }
-    const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    if (!result.granted) {
-      console.warn("Speech recognition permissions not granted");
-      return;
-    }
-    // 保存当前文本和光标位置快照
-    sttSnapshot.current = {
-      text: valueRef.current || "",
-      cursorPos: selectionRef.current.start || 0,
-    };
-    setTranscript("");
-    setInterimText("");
-
-    ExpoSpeechRecognitionModule.start({
-      lang: "zh-CN",
-      interimResults: true,
-      continuous: true,
-      addsPunctuation: true,
-      iosTaskHint: "dictation",
-    });
-  }, []);
-
-  // ── 停止并确认插入 ──
-  const handleConfirmStt = useCallback(() => {
-    ExpoSpeechRecognitionModule.stop();
-    const finalText = transcript + interimText;
-    if (finalText.trim()) {
-      const { text, cursorPos } = sttSnapshot.current;
-      const before = text.substring(0, cursorPos);
-      const after = text.substring(cursorPos);
-      const newText = before + finalText + after;
-      const newCursorPos = cursorPos + finalText.length;
-      onChangeText?.(newText);
-      if (onSelectionUpdate) {
-        setTimeout(
-          () => onSelectionUpdate({ start: newCursorPos, end: newCursorPos }),
-          50,
-        );
+  const runFormatCommand = useCallback(
+    (type, syntax) => {
+      if (type === "wrap") {
+        if (syntax === "**") return runEditorCommand("toggleBold");
+        if (syntax === "*") return runEditorCommand("toggleItalic");
+        if (syntax === "~~") return runEditorCommand("toggleStrike");
+        if (syntax === "`") return runEditorCommand("toggleCode");
       }
-    }
-    setTranscript("");
-    setInterimText("");
-    setIsListening(false);
-  }, [transcript, interimText, onChangeText, onSelectionUpdate]);
 
-  // ── 取消语音识别 ──
-  const handleCancelStt = useCallback(() => {
-    ExpoSpeechRecognitionModule.abort();
-    setTranscript("");
-    setInterimText("");
-    setIsListening(false);
-  }, []);
+      if (type === "prefix") {
+        if (syntax === "# ") return runEditorCommand("toggleHeading", { level: 1 });
+        if (syntax === "## ") return runEditorCommand("toggleHeading", { level: 2 });
+        if (syntax === "### ") return runEditorCommand("toggleHeading", { level: 3 });
+        if (syntax === "- ") return runEditorCommand("toggleList", { kind: "bullet" });
+        if (syntax === "1. ") return runEditorCommand("toggleList", { kind: "ordered" });
+        if (syntax === "> ") return runEditorCommand("toggleQuote");
+      }
+
+      if (type === "insert") {
+        if (syntax === "@") return runEditorCommand("insertText", { text: "@" });
+        if (syntax === "\n---\n") return runEditorCommand("insertDivider");
+      }
+
+      return false;
+    },
+    [runEditorCommand],
+  );
+
+  const {
+    displayText,
+    handleCancelStt,
+    handleConfirmStt,
+    handleStartListening,
+    isListening,
+    pulseAnim,
+  } = useSpeechToText({
+    valueRef,
+    selectionRef,
+    runEditorCommand,
+    onChangeText,
+    onSelectionUpdate,
+  });
+
+  useEffect(() => {
+    if (isListening || showHeadingPicker) return;
+    requestAnimationFrame(() => {
+      toolbarScrollRef.current?.scrollTo?.({ x: 0, y: 0, animated: false });
+    });
+  }, [isListening, resetSignal, showHeadingPicker]);
 
   // ── 核心格式化逻辑 ──
   const applyFormat = useCallback(
     (type, syntax) => {
+      if (runFormatCommand(type, syntax)) return;
+
       const text = valueRef.current || "";
       const currentSelection = selectionRef.current || { start: 0, end: 0 };
       const start = currentSelection.start || 0;
@@ -370,7 +201,7 @@ const MarkdownToolbar = ({
         );
       }
     },
-    [onChangeText, onSelectionUpdate],
+    [onChangeText, onSelectionUpdate, runFormatCommand],
   );
 
   const handleFormat = useCallback(
@@ -443,13 +274,12 @@ const MarkdownToolbar = ({
     [handleFormat],
   );
 
-  // ── 语音面板内容（显示在工具栏中间的预览文字） ──
-  const displayText = transcript + interimText;
-
   return (
     <BlurView intensity={60} tint="systemChromeMaterial" style={s.blurWrap}>
       <View style={s.container}>
         <ScrollView
+          style={s.scroll}
+          ref={toolbarScrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={s.scrollContent}
@@ -588,6 +418,11 @@ const MarkdownToolbar = ({
             </>
           )}
         </ScrollView>
+        <View style={[s.group, s.dismissGroup]}>
+          <Bounceable style={s.btn} onPress={onDismissKeyboard}>
+            <Ionicons name="chevron-down" size={18} color="#8E8E93" />
+          </Bounceable>
+        </View>
       </View>
     </BlurView>
   );
@@ -599,7 +434,12 @@ const s = StyleSheet.create({
     borderTopColor: "rgba(60,60,67,0.10)",
   },
   container: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 7,
+  },
+  scroll: {
+    flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 8,
@@ -612,6 +452,10 @@ const s = StyleSheet.create({
     borderRadius: 11,
     padding: 2,
     gap: 1,
+  },
+  dismissGroup: {
+    marginRight: 8,
+    flexShrink: 0,
   },
   btn: {
     width: 32,

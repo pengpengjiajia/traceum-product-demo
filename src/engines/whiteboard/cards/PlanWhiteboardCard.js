@@ -9,6 +9,7 @@
 import React, { useState, useCallback, useMemo } from "react";
 import { View, Text, Animated, StyleSheet } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { READING } from "@shared/theme";
 import { getSoulAttribute } from "@shared/theme/constants";
 import useCardDrag from "../hooks/useCardDrag";
 import PortDot, { getPortPositions } from "./PortDot";
@@ -75,7 +76,8 @@ const PlanWhiteboardCard = ({
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
     const config = TYPE_CONFIG[planType] || TYPE_CONFIG.goal;
     const cardId = `plan_${item.id}`;
-    const { surfaceColor, washColor, borderColor } = getWhiteboardCardSurface(ac);
+    const { surfaceColor, washColor, borderColor, borderTopColor, borderBottomColor } = getWhiteboardCardSurface(ac);
+    const previewColor = ac.isDark ? ac.text1 : READING.body.color;
 
     const soulColor = getSoulAttribute(item?.color_type)?.color || config.fallbackColor;
     const isGoal = planType === "goal";
@@ -124,6 +126,8 @@ const PlanWhiteboardCard = ({
     });
     const borderStyle = getWhiteboardCardBorderStyle({
         borderColor,
+        borderTopColor,
+        borderBottomColor,
         selected,
         selectedBorderColor: soulColor + "88",
         zoomScale: zoomScaleValue,
@@ -199,7 +203,7 @@ const PlanWhiteboardCard = ({
                         </View>
 
                         {isGoal && previewText ? (
-                            <Text style={[styles.contentPreview, { color: ac.text2 }]} numberOfLines={3}>
+                            <Text style={[styles.contentPreview, { color: previewColor }]} numberOfLines={3}>
                                 {previewText}
                             </Text>
                         ) : null}
@@ -261,7 +265,7 @@ const PlanWhiteboardCard = ({
                         )}
 
                         {!compactMode && !isGoal && previewText ? (
-                            <Text style={[styles.contentPreview, { color: ac.text3 || '#999' }]} numberOfLines={2}>
+                            <Text style={[styles.contentPreview, { color: previewColor }]} numberOfLines={2}>
                                 {previewText}
                             </Text>
                         ) : null}
@@ -335,7 +339,14 @@ const styles = StyleSheet.create({
         opacity: 0.68,
     },
     metaText: { fontSize: 11, lineHeight: 15, marginTop: 5, marginBottom: 6 },
-    contentPreview: { fontSize: 11, lineHeight: 15, marginTop: 6, marginBottom: 2 },
+    contentPreview: {
+        fontSize: 13,
+        lineHeight: 18,
+        fontWeight: READING.body.fontWeight,
+        letterSpacing: READING.body.letterSpacing,
+        marginTop: 6,
+        marginBottom: 2,
+    },
     progressBar: { height: 4, borderRadius: 999, marginTop: 4, marginBottom: 8, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 999 },
     statusBadge: {

@@ -12,6 +12,12 @@ import {
 } from "./backupSchema";
 import { DEFAULT_PLANNING_BOARD_ID } from "./planningProjectionConfig";
 import { addColumnIfNotExists } from "./migrations/addColumnIfNotExists";
+import {
+  assertBackupReferentialIntegrity,
+  idSetFromRows,
+  optionalId,
+  sanitizeBackupReferentialIntegrity,
+} from "./backupIntegrity";
 
 import type {
   BackupFileExportResult,
@@ -25,9 +31,11 @@ import type {
 import type { SQLiteBindValue } from "expo-sqlite";
 
 type LegacyBackupPayloadData = Partial<BackupPayloadData> & {
+  [key: string]: unknown;
   appSettings?: BackupAppSettings;
   diaries?: BackupRow[];
   diary_mentions?: BackupRow[];
+  diaryMentions?: BackupRow[];
   imagesBase64?: Record<string, string>;
 };
 
@@ -48,6 +56,25 @@ const BACKUP_URI_PREFIXES = [
 ] as const;
 const BACKUP_URI_PATTERN =
   /(?:file|content|ph|assets-library):\/\/[^\s)"'<>]+/g;
+const THOUGHT_DIARY_CATEGORY_ID = "cat_thought_diary";
+const THOUGHT_UNCATEGORIZED_CATEGORY_ID = "cat_thought_uncategorized";
+const LEGACY_TABLE_ALIASES: Partial<Record<BackupTableName, string[]>> = {
+  thought_logs: ["thoughtLogs"],
+  moment_meta: ["momentMeta"],
+  goal_milestones: ["goalMilestones"],
+  habit_logs: ["habitLogs"],
+  plan_logs: ["planLogs"],
+  item_logs: ["itemLogs"],
+  habit_items: ["habitItems"],
+  focus_sessions: ["focusSessions"],
+  board_groups: ["boardGroups"],
+  board_notes: ["boardNotes"],
+  planning_board_items: ["planningBoardItems"],
+  board_thought_items: ["boardThoughtItems"],
+  color_labels: ["colorLabels"],
+  field_templates: ["fieldTemplates"],
+  detail_templates: ["detailTemplates"],
+};
 
 const containsBackupUri = (value: string) =>
   BACKUP_URI_PREFIXES.some((prefix) => value.includes(prefix));
@@ -148,12 +175,37 @@ const collectEmbeddedStringUris = (
   });
 };
 
+const readBackupTableRows = (
+  data: Partial<BackupPayloadData> | null | undefined,
+  table: BackupTableName,
+): BackupRow[] => {
+  const currentRows = data?.[table];
+  if (Array.isArray(currentRows)) {
+    return currentRows;
+  }
+
+  const legacyData = data as LegacyBackupPayloadData | null | undefined;
+  const alias = (LEGACY_TABLE_ALIASES[table] || []).find((legacyKey) =>
+    Array.isArray(legacyData?.[legacyKey]),
+  );
+  const aliasRows = alias ? legacyData?.[alias] : null;
+  return Array.isArray(aliasRows) ? aliasRows : [];
+};
+
 const normalizeBackupRows = (data: Partial<BackupPayloadData> | null | undefined): BackupRowsByTable =>
   Object.fromEntries(
-    backupTables.map((table) => [table, Array.isArray(data?.[table]) ? data[table] : []]),
+    backupTables.map((table) => [table, readBackupTableRows(data, table)]),
   ) as BackupRowsByTable;
 const hasRecognizedBackupTableShape = (data: LegacyBackupPayloadData) =>
-  [data.diaries, data.diary_mentions, ...backupTables.map((table) => data[table])].some(Array.isArray);
+  [
+    data.diaries,
+    data.diary_mentions,
+    data.diaryMentions,
+    ...backupTables.flatMap((table) => [
+      data[table],
+      ...(LEGACY_TABLE_ALIASES[table] || []).map((legacyKey) => data[legacyKey]),
+    ]),
+  ].some(Array.isArray);
 const mergeLegacyDiaryRows = (
   rowsByTable: BackupRowsByTable,
   data: LegacyBackupPayloadData,
@@ -161,12 +213,16 @@ const mergeLegacyDiaryRows = (
   const legacyDiaries = Array.isArray(data.diaries) ? data.diaries : [];
   const legacyDiaryMentions = Array.isArray(data.diary_mentions)
     ? data.diary_mentions
-    : [];
+    : Array.isArray(data.diaryMentions)
+      ? data.diaryMentions
+      : [];
 
   if (legacyDiaries.length === 0 && legacyDiaryMentions.length === 0) {
     return rowsByTable;
   }
 
+  const categories = [...rowsByTable.categories];
+  const categoryIds = idSetFromRows(categories);
   const thoughts = [...rowsByTable.thoughts];
   const links = [...rowsByTable.links];
 
@@ -177,6 +233,18 @@ const mergeLegacyDiaryRows = (
     ),
   );
   const diaryCreatedAtMap = new Map<string, number>();
+
+  if (legacyDiaries.length > 0 && !categoryIds.has(THOUGHT_DIARY_CATEGORY_ID)) {
+    categories.push({
+      id: THOUGHT_DIARY_CATEGORY_ID,
+      title: "日记本",
+      parent_id: null,
+      type: "single",
+      domain: "thought",
+      display_order: 9999,
+      created_at: Date.now(),
+    });
+  }
 
   legacyDiaries.forEach((row) => {
     const id = row?.id != null ? String(row.id) : null;
@@ -204,7 +272,7 @@ const mergeLegacyDiaryRows = (
       date: row.date ?? null,
       images: row.images ?? JSON.stringify([]),
       type: "thought",
-      parent_id: "cat_thought_diary",
+      parent_id: THOUGHT_DIARY_CATEGORY_ID,
       is_pinned: 0,
       deleted_at: null,
     });
@@ -237,6 +305,7 @@ const mergeLegacyDiaryRows = (
 
   return {
     ...rowsByTable,
+    categories,
     thoughts,
     links,
   };
@@ -329,6 +398,174 @@ const deriveLegacyPlanningProjectionRows = (plans: BackupRow[]) =>
             : Date.now(),
     }));
 
+const ensurePlanningBoardBackupRow = (rowsByTable: BackupRowsByTable) => {
+  const needsPlanningBoard = rowsByTable.planning_board_items.some(
+    (row) => optionalId(row.board_id) === DEFAULT_PLANNING_BOARD_ID,
+  );
+  const hasPlanningBoard = rowsByTable.thoughts.some(
+    (row) => optionalId(row.id) === DEFAULT_PLANNING_BOARD_ID,
+  );
+
+  if (!needsPlanningBoard || hasPlanningBoard) {
+    return;
+  }
+
+  const now = Date.now();
+  rowsByTable.thoughts = [
+    ...rowsByTable.thoughts,
+    {
+      id: DEFAULT_PLANNING_BOARD_ID,
+      title: "规划空间",
+      type: "board",
+      status: "__planning_board__",
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    },
+  ];
+};
+
+const ensureBackupCategoryRow = (
+  rowsByTable: BackupRowsByTable,
+  row: BackupRow,
+) => {
+  const categoryIds = idSetFromRows(rowsByTable.categories);
+  const id = optionalId(row.id);
+  if (!id || categoryIds.has(id)) {
+    return;
+  }
+  rowsByTable.categories = [...rowsByTable.categories, row];
+};
+
+const normalizeLegacyDiaryPileRows = (rowsByTable: BackupRowsByTable) => {
+  const thoughts = rowsByTable.thoughts || [];
+  const oldPile = thoughts.find(
+    (row) =>
+      row.type === "pile" &&
+      row.status === "__diary_pile__" &&
+      row.deleted_at == null,
+  );
+
+  if (!oldPile) {
+    return;
+  }
+
+  const oldPileId = optionalId(oldPile.id);
+  if (!oldPileId) {
+    return;
+  }
+
+  ensureBackupCategoryRow(rowsByTable, {
+    id: THOUGHT_DIARY_CATEGORY_ID,
+    title: oldPile.title || "日记本",
+    parent_id: null,
+    type: "single",
+    domain: "thought",
+    display_order: 9999,
+    created_at: oldPile.created_at ?? Date.now(),
+  });
+
+  const subPileIdMap = new Map<string, string>();
+  thoughts
+    .filter((row) => row.type === "pile" && optionalId(row.parent_id) === oldPileId)
+    .forEach((row, index) => {
+      const subPileId = optionalId(row.id);
+      if (!subPileId) {
+        return;
+      }
+      const newCategoryId = `cat_diary_sub_${subPileId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
+      subPileIdMap.set(subPileId, newCategoryId);
+      ensureBackupCategoryRow(rowsByTable, {
+        id: newCategoryId,
+        title: row.title || "日记",
+        parent_id: THOUGHT_DIARY_CATEGORY_ID,
+        type: "single",
+        domain: "thought",
+        display_order: index,
+        created_at: row.created_at ?? Date.now(),
+      });
+    });
+
+  rowsByTable.thoughts = thoughts.map((row) => {
+    const rowId = optionalId(row.id);
+    const parentId = optionalId(row.parent_id);
+
+    if (rowId === oldPileId || (rowId && subPileIdMap.has(rowId))) {
+      return {
+        ...row,
+        deleted_at: row.deleted_at ?? 1,
+      };
+    }
+
+    if (row.type !== "pile" && parentId === oldPileId) {
+      return {
+        ...row,
+        parent_id: THOUGHT_DIARY_CATEGORY_ID,
+      };
+    }
+
+    if (row.type !== "pile" && parentId && subPileIdMap.has(parentId)) {
+      return {
+        ...row,
+        parent_id: subPileIdMap.get(parentId) || THOUGHT_DIARY_CATEGORY_ID,
+      };
+    }
+
+    return row;
+  });
+};
+
+const normalizeBackupThoughtParents = (rowsByTable: BackupRowsByTable) => {
+  const categoryIds = idSetFromRows(rowsByTable.categories);
+  const thoughtIds = idSetFromRows(rowsByTable.thoughts);
+  const needsUncategorized = rowsByTable.thoughts.some((row) => {
+    if (row.type !== "thought") {
+      return false;
+    }
+    const parentId = optionalId(row.parent_id);
+    return !parentId || (!thoughtIds.has(parentId) && !categoryIds.has(parentId));
+  });
+
+  if (needsUncategorized) {
+    ensureBackupCategoryRow(rowsByTable, {
+      id: THOUGHT_UNCATEGORIZED_CATEGORY_ID,
+      title: "未分类",
+      parent_id: null,
+      type: "single",
+      domain: "thought",
+      display_order: -1,
+      created_at: Date.now(),
+    });
+  }
+
+  rowsByTable.thoughts = rowsByTable.thoughts.map((row) => {
+    if (row.type !== "thought") {
+      return row;
+    }
+    const parentId = optionalId(row.parent_id);
+    if (parentId && (thoughtIds.has(parentId) || categoryIds.has(parentId))) {
+      return row;
+    }
+    return {
+      ...row,
+      parent_id: THOUGHT_UNCATEGORIZED_CATEGORY_ID,
+    };
+  });
+};
+
+const normalizeBackupRowsForRoundTrip = (rowsByTable: BackupRowsByTable) => {
+  if ((rowsByTable.planning_board_items || []).length === 0) {
+    rowsByTable.planning_board_items = deriveLegacyPlanningProjectionRows(
+      rowsByTable.plans || [],
+    );
+  }
+  ensurePlanningBoardBackupRow(rowsByTable);
+  normalizeLegacyDiaryPileRows(rowsByTable);
+  normalizeBackupThoughtParents(rowsByTable);
+  sanitizeBackupReferentialIntegrity(rowsByTable);
+  assertBackupReferentialIntegrity(rowsByTable);
+};
+
 type MaterializedBackupImage = {
   uri: string;
   shouldCleanup: boolean;
@@ -362,6 +599,7 @@ const buildBackupPayload = async (): Promise<BackupPayload> => {
   await initDatabase();
 
   const rowsByTable = await loadBackupRowsByTable();
+  normalizeBackupRowsForRoundTrip(rowsByTable);
   const imagesBase64: Record<string, string> = {};
   const appSettings = Object.fromEntries(
     await AsyncStorage.multiGet(backupAppSettingKeys),
@@ -494,6 +732,8 @@ export const importDataFromJSON = async (jsonString: string): Promise<boolean> =
     );
     const uriReplacementMap: Record<string, string> = {};
 
+    normalizeBackupRowsForRoundTrip(rowsByTable);
+
     if (Object.keys(imagesBase64).length > 0) {
       const documentDirectory = FileSystem.documentDirectory;
       if (!documentDirectory) {
@@ -568,12 +808,6 @@ export const importDataFromJSON = async (jsonString: string): Promise<boolean> =
         uriReplacementMap,
       );
     });
-
-    if ((fixedRowsByTable.planning_board_items || []).length === 0) {
-      fixedRowsByTable.planning_board_items = deriveLegacyPlanningProjectionRows(
-        fixedRowsByTable.plans || [],
-      );
-    }
 
     await db.withTransactionAsync(async () => {
       for (const table of backupClearOrder) {

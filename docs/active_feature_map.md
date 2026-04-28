@@ -1,6 +1,6 @@
 # 减熵 App — 活跃功能入口地图
 
-> 更新时间：2026-04-20
+> 更新时间：2026-04-27
 > 作用：回答两个问题
 > 1. 用户当前到底能用到什么
 > 2. 每个能力从哪里进入、由哪条代码链承载
@@ -12,8 +12,8 @@
 | 入口层 | 入口 | 用户能做什么 | 真相文件 |
 |--------|------|-------------|----------|
 | Tab | Warehouse | 浏览分类胶囊、浏览实体卡片、进入实体详情、创建实体、搜索仓库、进入卡片堆/仓库白板 | `src/features/Warehouse/screens/HomeScreen.js` |
-| Tab | Schedule | 浏览时间河流、当下行动、DayRecord、打开规划详情弹窗、进入能量弧线详情 | `src/features/Schedule/screens/ScheduleScreen.js` |
-| Tab | Thoughts | 浏览想法分类胶囊、瀑布流卡片、卡片堆、进入想法详情、进入想法白板 | `src/features/Thought/screens/ThoughtsScreen.js` |
+| Tab | Schedule | 浏览周日期条、当下行动、DayRecord、打开规划详情弹窗、进入规划全景 | `src/features/Schedule/screens/ScheduleScreen.js` |
+| Tab | Thoughts | 浏览想法分类胶囊、瀑布流卡片、想法文件夹、进入想法详情、进入想法白板 | `src/features/Thought/screens/ThoughtsScreen.js` |
 
 ---
 
@@ -40,14 +40,14 @@
 
 | 页面 / 入口 | 当前活跃能力 | 关键代码 |
 |-------------|-------------|----------|
-| `ScheduleScreen` | 当下主视图、时间河流、行动流、DayRecord、弹窗编排 | `src/features/Schedule/screens/ScheduleScreen.js` |
+| `ScheduleScreen` | 当下主视图、周日期条、行动流、DayRecord、弹窗编排 | `src/features/Schedule/screens/ScheduleScreen.js` |
 | `PlanPanorama` | 规划全景、目标/阶段/项目/行动总览、进入统一规划白板 | `src/features/Schedule/screens/PlanPanoramaScreen.js` |
-| `EnergyArcDetail` | 能量弧线详情 | `src/features/Schedule/screens/EnergyArcDetailScreen.js` |
 | `FocusTimer` | 专注计时器（由 Schedule 域内弹出） | `src/features/Schedule/components/FocusTimer.js` |
 
 当前 Schedule 域的活跃产品语义：
 
 - 首页默认是真正的 `dasein` / 当下视图
+- 专注变化统一在回望页查看；当下首页只保留轻量日期切换，不承载河流/宽度/权重逻辑
 - DayRecord 是“当下记录”面板，不是独立旧编辑器壳
 - 规划详情通过 modal 协作，不是多套平行页面
 - 规划白板统一收口到 `panorama`
@@ -58,17 +58,17 @@
 
 | 页面 / 入口 | 当前活跃能力 | 关键代码 |
 |-------------|-------------|----------|
-| `ThoughtsScreen` | 分类胶囊、瀑布流、编辑模式、批量操作、堆内页入口 | `src/features/Thought/screens/ThoughtsScreen.js` |
+| `ThoughtsScreen` | 分类胶囊、瀑布流、编辑模式、批量操作、想法文件夹入口 | `src/features/Thought/screens/ThoughtsScreen.js` |
 | `BioDetail` | 想法 Markdown 编辑、块状渲染、@ 提及、种植、迭代、图谱 | `src/features/Thought/screens/BioDetailScreen.js` |
 | `ActionThoughtDetail` | 行动相关想法详情（复用 BioDetail） | `src/features/Thought/routes.js` |
 | `DiaryDetail` | 日记详情编辑页 | `src/features/Thought/routes.js` |
-| `ThoughtPile` | 堆内页 | `src/features/Thought/routes.js` |
+| `ThoughtPile` | 想法文件夹页 | `src/features/Thought/routes.js` |
 | `Whiteboard` | 想法/仓库/规划白板统一入口 | `src/features/Thought/screens/WhiteboardScreen.js` |
 
 当前 Thoughts 域的活跃产品语义：
 
 - 基本单位是**想法卡片**
-- 想法可以组成**卡片堆**
+- 想法可以组成**想法文件夹**
 - 白板是独立视图，不是旧“册子”变体
 - 固定系统分类只有**未分类**和**日记本**
 
@@ -78,9 +78,8 @@
 
 | 页面 / 入口 | 当前活跃能力 | 关键代码 |
 |-------------|-------------|----------|
-| `Profile` | 导出/恢复、回收站、回望、能量权重、未分类实体回收周期、深色模式、Apple 同步 | `src/features/Profile/screens/ProfileScreen.js` |
-| `DataCenter` | 回望与数据中心 | `src/features/Profile/screens/DataCenterScreen.js` |
-| `TagWeights` | 能量权重与颜色标签管理 | `src/features/Profile/screens/TagWeightsScreen.js` |
+| `Profile` | 导出/恢复、回收站、回望、未分类实体回收周期、深色模式、Apple 同步 | `src/features/Profile/screens/ProfileScreen.js` |
+| `DataCenter` | 时间回望：范围选择、专注变化、实体回望、旧物博物馆预览、当天做过/想过/照面/连接 | `src/features/Profile/screens/DataCenterScreen.js` |
 | `RecycleBin` | 回收站 | `src/features/Profile/screens/RecycleBinScreen.js` |
 
 当前 Profile 域的活跃产品语义：

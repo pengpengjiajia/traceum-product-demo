@@ -9,7 +9,14 @@ import { SHADOW } from "@shared/theme";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: ac.pageBg },
+    container: { flex: 1, backgroundColor: ac.pageBg, position: "relative" },
+    headerOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 10,
+    },
     header: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -19,20 +26,36 @@ export const getStyles = (ac) =>
     },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
-    content: { flex: 1, paddingHorizontal: 20 },
+    content: {
+      flex: 1,
+      position: "relative",
+    },
 
     card: {
       backgroundColor: ac.cardBg,
       borderRadius: 20,
-      padding: 16,
-      marginBottom: 16,
+      marginBottom: 0,
       shadowColor: ac.shadow,
       shadowOffset: SHADOW.light.shadowOffset,
       shadowOpacity: SHADOW.light.shadowOpacity,
       shadowRadius: SHADOW.light.shadowRadius,
-      elevation: 3,
+      elevation: 2,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
+    },
+    cardScrollContent: {
+      paddingHorizontal: 16,
+      paddingTop: 0,
+      paddingBottom: 16,
+    },
+
+    sectionLabel: {
+      fontSize: 13,
+      color: ac.text3,
+      fontWeight: "600",
+    },
+    thoughtPreviewCard: {
+      marginBottom: 0,
     },
 
     statLabel: { fontSize: 13, color: ac.text3 },
@@ -203,8 +226,8 @@ export const getStyles = (ac) =>
       color: ac.text1,
       textAlign: "center",
       letterSpacing: -0.3,
-      lineHeight: 28,
-      marginBottom: 12,
+      lineHeight: 26,
+      marginBottom: 8,
     },
     titleInput: {
       fontSize: 20,
@@ -212,8 +235,8 @@ export const getStyles = (ac) =>
       color: ac.text1,
       textAlign: "center",
       letterSpacing: -0.3,
-      lineHeight: 28,
-      marginBottom: 12,
+      lineHeight: 26,
+      marginBottom: 8,
       padding: 0,
     },
 
@@ -222,7 +245,7 @@ export const getStyles = (ac) =>
       flexDirection: "row",
       alignItems: "center",
       alignSelf: "center",
-      marginBottom: 16,
+      marginBottom: 12,
     },
     breadcrumbLabel: { fontSize: 13, marginLeft: 4 },
     breadcrumbChevron: { marginLeft: 2 },
@@ -230,16 +253,13 @@ export const getStyles = (ac) =>
     // Roots path (vision chain)
     rootsPathRow: {
       alignSelf: "center",
-      marginBottom: 12,
+      marginBottom: 10,
       backgroundColor: "#F9F5FF",
       borderRadius: 20,
       paddingHorizontal: 12,
       paddingVertical: 5,
     },
     rootsPathText: { fontSize: 11, color: "#9B8EC4", letterSpacing: 0.2 },
-
-    // ScrollView content
-    scrollContent: { paddingBottom: 100, paddingHorizontal: 16, paddingTop: 16 },
 
     // Stats row
     statsRow: {
@@ -259,20 +279,20 @@ export const getStyles = (ac) =>
       backgroundColor: ac.glassBg,
       borderRadius: 20,
       paddingHorizontal: 14,
-      paddingVertical: 6,
-      marginBottom: 4,
+      paddingVertical: 2,
+      marginBottom: 2,
     },
     detailRow: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 12,
-      borderBottomWidth: 1,
+      paddingVertical: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: ac.cardBorder,
     },
     detailRowNoBorder: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 12,
+      paddingVertical: 10,
     },
     detailIcon: { marginRight: 10 },
     detailLabel: { fontSize: 15, color: ac.text2, width: 65 },
@@ -302,12 +322,12 @@ export const getStyles = (ac) =>
     intervalText: { fontSize: 15, color: ac.text2 },
 
     // Linked items section
-    linkedSectionContainer: { marginTop: 8 },
+    linkedSectionContainer: { marginTop: 10 },
     linkedSectionHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 12,
+      marginBottom: 4,
     },
     linkedSectionTitleRow: { flexDirection: "row", alignItems: "center" },
     linkedItemBody: { flex: 1 },

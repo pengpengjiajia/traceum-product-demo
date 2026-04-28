@@ -13,7 +13,6 @@ export const SCREEN_NAMES = Object.freeze({
   Thoughts: { product: "想法", formal: "想法首页" },
   Profile: { product: "设置", formal: "设置页" },
   PlanPanorama: { product: "规划全景", formal: "规划全景页" },
-  EnergyArcDetail: { product: "时间河流", formal: "时间河流详情页" },
   AddItem: { product: "实体", formal: "实体详情页" },
   StackDetail: { product: "卡片堆", formal: "卡片堆详情页" },
   Museum: { product: "旧物博物馆", formal: "旧物博物馆页" },
@@ -21,10 +20,9 @@ export const SCREEN_NAMES = Object.freeze({
   BioDetail: { product: "想法", formal: "想法详情页" },
   ActionThoughtDetail: { product: "行动想法", formal: "行动关联想法页" },
   DiaryDetail: { product: "日记", formal: "日记页" },
-  ThoughtPile: { product: "想法堆", formal: "想法堆页" },
+  ThoughtPile: { product: "想法文件夹", formal: "想法文件夹页" },
   Whiteboard: { product: "白板", formal: "白板页" },
   DataCenter: { product: "回望", formal: "回望页" },
-  TagWeights: { product: "能量权重", formal: "能量权重页" },
   RecycleBin: { product: "回收站", formal: "回收站页" },
 });
 

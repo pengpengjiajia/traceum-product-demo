@@ -24,8 +24,8 @@
   - 使用方：[src/shared/components/domain/context-picker/contextPickerData.js](/Users/luopengjia/Downloads/APP/src/shared/components/domain/context-picker/contextPickerData.js)
 - [x] 回收一处 SQL 泄漏：`useBioEditor` 跳实体详情时改为复用 `getItem`
   - 文件：[src/engines/thought-template/useBioEditor.js](/Users/luopengjia/Downloads/APP/src/engines/thought-template/useBioEditor.js)
-- [x] 回收一处 SQL 泄漏：`DataCenterScreen` 博物馆预览改为复用数据库函数
-  - 数据入口：[src/shared/database/items/itemStats.js](/Users/luopengjia/Downloads/APP/src/shared/database/items/itemStats.js)
+- [x] 回收一处 SQL 泄漏：`DataCenterScreen` 已从博物馆预览统计改为时间回望聚合
+  - 数据入口：[src/shared/database/review.js](/Users/luopengjia/Downloads/APP/src/shared/database/review.js)
   - 使用方：[src/features/Profile/screens/DataCenterScreen.js](/Users/luopengjia/Downloads/APP/src/features/Profile/screens/DataCenterScreen.js)
 - [x] 回收一处 SQL 泄漏：`MuseumScreen` 改为复用数据库层专用告别查询
   - 数据入口：[src/shared/database/items/itemQueries.js](/Users/luopengjia/Downloads/APP/src/shared/database/items/itemQueries.js)
@@ -42,25 +42,23 @@
 ## P1 仍待处理
 
 - [x] `useBioEditor` 的初始数据加载链补本地失败保护
-- [x] `ThoughtsScreen` 的想法堆关联规划动作补失败提示
+- [x] `ThoughtsScreen` 的想法文件夹关联规划动作补失败提示
 - [x] `DataCenterScreen` 的总加载补失败提示
-- [x] `TagWeightsScreen` 的加载 / 改色 / 改名 / 调权重补失败保护，并在失败时回滚到持久化状态
 - [x] `DayRecordCard` 的关闭保存 / 快速新增想法补失败保护，卸载 flush 不再抛未处理 Promise
 - [x] `useActionDetail.lifecycle` 的标签加载 / 详情初始化 / 日志加载补失败保护
 - [x] `useProfileSettings` 的设置初始化 / 同步开关 / 回收周期补失败保护与失败回滚
-- [x] `ProfileScreen` / `DataCenterScreen` 的主屏编排已拆薄：设置菜单、回望 Tab 内容拆到独立组件；外观设置组件保留但当前不挂载，主 Screen 不再承载整页细节
+- [x] `ProfileScreen` / `DataCenterScreen` 的主屏编排已拆薄：设置菜单、回望时间线内容拆到独立组件；外观设置组件保留但当前不挂载，主 Screen 不再承载整页细节
   - 文件：[src/features/Profile/screens/ProfileScreen.js](/Users/luopengjia/Downloads/APP/src/features/Profile/screens/ProfileScreen.js)
   - 文件：[src/features/Profile/screens/DataCenterScreen.js](/Users/luopengjia/Downloads/APP/src/features/Profile/screens/DataCenterScreen.js)
   - 组件：[src/features/Profile/components/ProfileAppearanceSection.js](/Users/luopengjia/Downloads/APP/src/features/Profile/components/ProfileAppearanceSection.js)
   - 组件：[src/features/Profile/components/ProfileMenuItem.js](/Users/luopengjia/Downloads/APP/src/features/Profile/components/ProfileMenuItem.js)
-  - 组件：[src/features/Profile/components/DataCenterTabSections.js](/Users/luopengjia/Downloads/APP/src/features/Profile/components/DataCenterTabSections.js)
+  - 组件：[src/features/Profile/components/ReviewTimeline.js](/Users/luopengjia/Downloads/APP/src/features/Profile/components/ReviewTimeline.js)
 - [x] `AddItemScreen` 的状态编排已抽离到控制 hook，主 Screen 只保留布局与拼装职责
   - 文件：[src/features/Warehouse/screens/AddItemScreen.js](/Users/luopengjia/Downloads/APP/src/features/Warehouse/screens/AddItemScreen.js)
   - Hook：[src/features/Warehouse/hooks/useAddItemScreenController.js](/Users/luopengjia/Downloads/APP/src/features/Warehouse/hooks/useAddItemScreenController.js)
 
 ## P2 体验与可维护性
 
-- [x] `TagWeightsScreen` 的关键中性色（轨道 / 展开区 / 激活描边）改为主题派生，后续换色不再需要手修这些中性值
 - [x] `ProfileScreen` / `DataCenterScreen` 的关键中性色、强调色、警示色改为主题派生，后续换色不再需要逐页手修
 - [x] `ItemIdentitySection` / `HabitLogsSection` / `CustomFieldBlock` 的主要中性色、边框色、占位色改为统一 token / 主题派生，后续仓库详情页换色不再需要逐组件找十六进制
 - [x] `RecycleBinScreen` 与 `CustomCalendarModal` 的关键危险色、筛选胶囊色、弹层遮罩色回收到主题 / 语义常量

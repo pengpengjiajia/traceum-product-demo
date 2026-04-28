@@ -22,7 +22,6 @@ export default function QuietTimelinePane({
   openThoughtsTab,
   onAdd,
   todayMoments,
-  exploreTimeMins,
   pointerY,
   pointerDragY,
   pointerPanResponder,
@@ -76,7 +75,7 @@ export default function QuietTimelinePane({
             key={moment.id}
             moment={moment}
             height={height}
-            exploreTimeMins={exploreTimeMins}
+            effectiveMins={effectiveMins}
             timeRange={timeRange}
           />
         ))}

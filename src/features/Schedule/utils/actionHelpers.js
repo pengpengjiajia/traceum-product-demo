@@ -17,6 +17,7 @@
 
 import { getSoulAttribute } from '@shared/theme/constants';
 import { formatLocalDate } from '@shared/utils/date';
+import { extractMentionTitles } from '@shared/database/mentionParser';
 
 /**
  * 计算连续打卡天数
@@ -60,7 +61,39 @@ function getPlanMap(plans) {
     return _planMap;
 }
 
-const EMPTY_CTX = { contextText: null, visionId: null, visionTitle: null };
+const EMPTY_CTX = {
+    contextText: null,
+    projectId: null,
+    projectTitle: null,
+    visionId: null,
+    visionTitle: null,
+};
+
+const normalizePreviewText = (value) => String(value || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^[\s>*-]+/gm, '')
+    .replace(/[_*~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const pickActionBodyText = (action) => normalizePreviewText(
+    action.content || action.description || action.note || action.notes || '',
+);
+
+const getMentionLabels = (action) => {
+    const mentionSource = [
+        action.content,
+        action.description,
+        action.note,
+        action.notes,
+    ].filter(Boolean).join('\n');
+    return extractMentionTitles(mentionSource).slice(0, 3);
+};
 
 /**
  * 追溯行动的上下文文本（所属项目名）
@@ -78,16 +111,34 @@ function getContext(action, planMap) {
 
     if (parent.type === 'goal') {
         // 行动直接挂在目标下（无项目层），显示目标名
-        return { contextText: parent.title, visionId: parent.id, visionTitle: parent.title };
+        return {
+            contextText: parent.title,
+            projectId: null,
+            projectTitle: null,
+            visionId: parent.id,
+            visionTitle: parent.title,
+        };
     }
     if (parent.type === 'project') {
         const grandParent = parent.parent_id ? planMap.get(parent.parent_id) : null;
         // ★ 当下视角: contextText 显示项目名（直接父级）
         //   朝向视角: visionId/visionTitle 仍指向顶层目标
         if (grandParent?.type === 'goal') {
-            return { contextText: parent.title, visionId: grandParent.id, visionTitle: grandParent.title };
+            return {
+                contextText: parent.title,
+                projectId: parent.id,
+                projectTitle: parent.title,
+                visionId: grandParent.id,
+                visionTitle: grandParent.title,
+            };
         }
-        return { contextText: parent.title, visionId: null, visionTitle: null };
+        return {
+            contextText: parent.title,
+            projectId: parent.id,
+            projectTitle: parent.title,
+            visionId: null,
+            visionTitle: null,
+        };
     }
     return EMPTY_CTX;
 }
@@ -139,8 +190,13 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitM
         _streak: streak,
         _subtitle: subtitle,
         _contextText: ctx.contextText,
+        _projectId: ctx.projectId,
+        _projectTitle: ctx.projectTitle,
         _visionId: ctx.visionId,
         _visionTitle: ctx.visionTitle,
+        _bodyText: pickActionBodyText(action),
+        _locationText: action.location || null,
+        _mentionLabels: getMentionLabels(action),
         _mood: mood,
     };
 }

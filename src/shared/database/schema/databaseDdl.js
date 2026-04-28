@@ -280,13 +280,6 @@ export const DATABASE_DDL_SQL = `
     created_at INTEGER
   );
 
-  CREATE TABLE IF NOT EXISTS tag_weights (
-    tag_key TEXT PRIMARY KEY NOT NULL,
-    weight REAL DEFAULT 1.0,
-    custom_color TEXT,
-    custom_label TEXT
-  );
-
   CREATE TABLE IF NOT EXISTS field_templates (
     id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,

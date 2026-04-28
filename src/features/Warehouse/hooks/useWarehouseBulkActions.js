@@ -180,7 +180,7 @@ export default function useWarehouseBulkActions({
 
     Alert.alert(
       "删除确认",
-      `确定删除选中的 ${selectedIds.length} 个实体？此操作不可恢复。`,
+      `确定删除选中的 ${selectedIds.length} 个实体？它们会进入回收站。`,
       [
         { text: "取消", style: "cancel" },
         {

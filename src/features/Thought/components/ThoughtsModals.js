@@ -44,6 +44,7 @@ export default function ThoughtsModals({
     currentPileId, excludeIds,
     // SearchOverlay
     searchVisible, setSearchVisible,
+    searchItems,
     renderThoughtOrPile,
 }) {
     return (
@@ -156,7 +157,7 @@ export default function ThoughtsModals({
                         setMoveModalVisible(false);
                         setIsSelectionMode(false);
                         setSelectedThoughtIds(new Set());
-                        loadThoughts();
+                        await loadThoughts();
                         if (hasDiary) {
                             Alert.alert('部分移动成功', '日记暂不支持移动，仅移动了想法。');
                         } else {
@@ -175,7 +176,7 @@ export default function ThoughtsModals({
             <SearchOverlay
                 visible={searchVisible}
                 onClose={() => setSearchVisible(false)}
-                data={thoughts}
+                data={searchItems || thoughts}
                 filterFn={(item, query) => {
                     const q = query.toLowerCase();
                     return (

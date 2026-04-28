@@ -23,6 +23,7 @@ export const createBoardGroup = async (boardId, title, x, y, width, height) => {
 
 export const deleteBoardGroup = async (groupId) => {
   try {
+    const groupNodeId = `group_${groupId}`;
     await db.runAsync(
       "UPDATE thoughts SET board_group_id = NULL WHERE board_group_id = ?",
       groupId,
@@ -30,6 +31,11 @@ export const deleteBoardGroup = async (groupId) => {
     await db.runAsync(
       "UPDATE board_thought_items SET board_group_id = NULL WHERE board_group_id = ?",
       groupId,
+    );
+    await db.runAsync(
+      "DELETE FROM links WHERE link_origin = 'whiteboard' AND (source_id = ? OR target_id = ?)",
+      groupNodeId,
+      groupNodeId,
     );
     await db.runAsync("DELETE FROM board_groups WHERE id = ?", groupId);
     return true;

@@ -27,7 +27,6 @@ export default function TimedTimelinePane({
   handlePointerLayout,
   handleContainerLayout,
   effectiveMins,
-  exploreTimeMins,
   pointerY,
   pointerDragY,
   displayTime,
@@ -140,7 +139,7 @@ export default function TimedTimelinePane({
             key={moment.id}
             moment={moment}
             height={timelineMinHeight}
-            exploreTimeMins={exploreTimeMins}
+            effectiveMins={effectiveMins}
             timeRange={timeRange}
           />
         ))}

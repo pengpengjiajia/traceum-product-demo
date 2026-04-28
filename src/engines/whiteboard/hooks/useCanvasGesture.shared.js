@@ -376,6 +376,7 @@ export function createCanvasGestureHook({
             ) {
               blankGestureRef.current.longPressHandled = true;
               onBlankLongPressRef.current({
+                phase: "start",
                 pageX: blankGestureRef.current.pageX,
                 pageY: blankGestureRef.current.pageY,
                 canvasX: canvasPoint.x,
@@ -394,7 +395,15 @@ export function createCanvasGestureHook({
           const { pageX, pageY } = getPrimaryTouchPoint(event);
           blankGestureRef.current.pageX = pageX;
           blankGestureRef.current.pageY = pageY;
-          if (!scrollEnabledRef.current || blankGestureRef.current.longPressHandled) {
+          if (blankGestureRef.current.longPressHandled) {
+            onBlankLongPressRef?.current?.({
+              phase: "move",
+              pageX,
+              pageY,
+            });
+            return;
+          }
+          if (!scrollEnabledRef.current) {
             return;
           }
           if (
@@ -417,11 +426,25 @@ export function createCanvasGestureHook({
           );
         },
         onPanResponderRelease: () => {
+          if (blankGestureRef.current.longPressHandled) {
+            onBlankLongPressRef?.current?.({
+              phase: "end",
+              pageX: blankGestureRef.current.pageX,
+              pageY: blankGestureRef.current.pageY,
+            });
+          }
           clearBlankTimer();
           blankGestureRef.current.didMove = false;
           blankGestureRef.current.longPressHandled = false;
         },
         onPanResponderTerminate: () => {
+          if (blankGestureRef.current.longPressHandled) {
+            onBlankLongPressRef?.current?.({
+              phase: "cancel",
+              pageX: blankGestureRef.current.pageX,
+              pageY: blankGestureRef.current.pageY,
+            });
+          }
           clearBlankTimer();
           blankGestureRef.current.didMove = false;
           blankGestureRef.current.longPressHandled = false;

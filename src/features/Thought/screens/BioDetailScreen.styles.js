@@ -9,6 +9,17 @@ const DETAIL_TOP_BAR_SIZE = 40;
 export const BIO_DETAIL_TOP_BAR_ICON_SIZE = 22;
 const DETAIL_TOP_BAR_GAP = 8;
 const DETAIL_TOP_BAR_CLEARANCE = DETAIL_TOP_BAR_SIZE + DETAIL_TOP_BAR_GAP;
+const DETAIL_BOTTOM_CONTENT_END_PADDING = 28;
+const DETAIL_KEYBOARD_ACCESSORY_CLEARANCE = 56;
+const DETAIL_MENTION_ACTION_CLEARANCE = 76;
+const DETAIL_MENTION_SUGGESTIONS_CLEARANCE = 180;
+const DETAIL_MENTION_PANEL_GAP = 12;
+export const BIO_DETAIL_DOCUMENT_TOP_CLEARANCE = DETAIL_TOP_BAR_CLEARANCE;
+export const BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE = DETAIL_BOTTOM_CONTENT_END_PADDING;
+export const BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE = DETAIL_KEYBOARD_ACCESSORY_CLEARANCE;
+export const BIO_DETAIL_MENTION_ACTION_CLEARANCE = DETAIL_MENTION_ACTION_CLEARANCE;
+export const BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE = DETAIL_MENTION_SUGGESTIONS_CLEARANCE;
+export const BIO_DETAIL_MENTION_PANEL_GAP = DETAIL_MENTION_PANEL_GAP;
 
 export const COLORS = {
   background: "#F8F8F6",
@@ -37,12 +48,26 @@ const styles = StyleSheet.create({
     color: READING.body.color,
     minHeight: 60,
     width: "100%",
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+    includeFontPadding: false,
   },
   editorPreviewBlock: {
     minHeight: 28,
   },
+  editorReadBlock: {
+    minHeight: 60,
+  },
   editorActiveBlock: {
     minHeight: 40,
+  },
+  editorDocument: {
+    width: "100%",
+    minHeight: 180,
   },
   editorEmptyTapArea: {
     minHeight: 120,
@@ -115,6 +140,24 @@ const styles = StyleSheet.create({
   },
   bottomContainer: {
     backgroundColor: "#FFF",
+    flexShrink: 0,
+    overflow: "visible",
+  },
+  mentionAssistHost: {
+    backgroundColor: "#FFF",
+    marginBottom: 0,
+    zIndex: 2,
+    elevation: 2,
+  },
+  mentionAccessoryGap: {
+    height: DETAIL_MENTION_PANEL_GAP,
+    backgroundColor: "#FFF",
+  },
+  markdownAccessoryHost: {
+    backgroundColor: "#FFF",
+    zIndex: 1,
+    elevation: 1,
+    overflow: "hidden",
   },
   // 建议列表样式
   suggestionsContainer: {
@@ -154,18 +197,20 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#999",
   },
-  // 键盘工具栏
-  keyboardToolbar: {
+  // @提及动作栏
+  mentionActionBar: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 44,
+    minHeight: 52,
     paddingVertical: 8,
     paddingHorizontal: 16,
     backgroundColor: "#F7F7F5",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(60,60,67,0.10)",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(60,60,67,0.08)",
   },
-  toolbarCreateRow: {
+  mentionActionRow: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
@@ -176,7 +221,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(60,60,67,0.2)",
     marginHorizontal: 4,
   },
-  keyboardToolbarBtn: {
+  mentionActionBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -184,7 +229,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
   },
-  keyboardToolbarText: {
+  mentionActionText: {
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 13,
     color: "#3C3C43",
     fontWeight: "500",
@@ -514,8 +561,6 @@ const styles = StyleSheet.create({
   // Layout
   flex1: { flex: 1 },
   scrollPadTop: {
-    paddingTop: DETAIL_TOP_BAR_CLEARANCE,
-    paddingBottom: 10,
     flexGrow: 1,
   },
   heightSpacer40: { height: 40 },

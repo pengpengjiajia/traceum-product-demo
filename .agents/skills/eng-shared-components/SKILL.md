@@ -21,6 +21,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | `FloatingGlassPill` | `src/shared/components/ui/FloatingGlassPill.js` | eng-whiteboard |
 | `ToolbarIconButton` | `src/shared/components/ui/ToolbarIconButton.js` | mod-warehouse, mod-thought-editor |
 | `InlineIconButton` | `src/shared/components/ui/InlineIconButton.js` | mod-warehouse, mod-thought-editor, mod-tidal-flow |
+| `SearchOverlay` | `src/shared/components/ui/SearchOverlay.js` | mod-warehouse, mod-thought-editor, mod-schedule-homepage |
+| `BottomSheet` | `src/shared/components/ui/BottomSheet.shared.js` | mod-goal-system, mod-thought-editor, shared option/context pickers |
 | `MetaBadge` | `src/shared/components/ui/MetaBadge.js` | mod-goal-system, mod-schedule-homepage |
 | `SectionHeaderRow` | `src/shared/components/ui/SectionHeaderRow.js` | mod-warehouse, mod-goal-system, mod-thought-editor |
 | `DisclosureRow` | `src/shared/components/ui/DisclosureRow.js` | mod-warehouse, mod-goal-system |
@@ -59,6 +61,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | `spotlight` | `32` | 完整灵魂色；默认移除普通边框 | L2 `0.35`（灵魂色） | `13px` / `600` / 跟随内容对比色 |
 | 尺寸铁律 | `32` | 圆角必须等于高度 / 2 | 不允许自造第二套胶囊比例 | 不允许使用 `14px` |
 
+选中切换动效：普通 `selected` 允许 `120-180ms` 的软点亮过渡，必须同时包含“新选中项点亮”和“旧选中项灰下去”。实现方式为目标静态 token surface 常驻底层，旧状态 token surface 作为绝对覆盖层做 `opacity` 淡出，同时驱动 `PILL.shadowSelectedLayers` 的 `shadowOpacity`；状态变化后的第一帧必须直接进入过渡层，禁止先渲染静态目标态再切回过渡态造成二次闪烁；动画结束后不得替换成另一套 surface 树，必须自然露出底层静态 selected / inactive 结果，禁止留下额外边框、位移、缩放或更重阴影。`spotlight` 仍是离散高光态，不参与普通选中渐变。
+
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **moveMode 不拦截点击** | `moveMode=true` 禁止 `pointerEvents='none'`，触摸事件必须穿透到 Pressable |
@@ -67,7 +71,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **胶囊固定 32** | 高度必须固定 `32`，圆角 = `16` |
 | 🔴 | **inactive 不是裸字** | 未选中胶囊必须有极淡实体底和可见但克制的 `1px` 结构边界，禁止只留文字漂在页面上 |
 | 🔴 | **平面胶囊禁用玻璃 bevel** | 分类/过滤/模板切换胶囊禁止使用 `BlurView` 或顶部白亮边；否则浅色主题会像“没填满” |
-| 🔴 | **平面胶囊不用插值涂层** | 视觉状态必须直接切换 `inactive / selected / spotlight` 样式，不要用 `Animated.interpolate()` 给背景或边框做伪过渡 |
+| 🔴 | **平面胶囊不用颜色插值** | 视觉状态必须读取 `inactive / selected / spotlight` token；普通选中动效只能用 inactive / selected 两层 token surface 的 `opacity` 交叉淡入淡出，不要用 `Animated.interpolate()` 直接算背景或边框颜色 |
+| 🔴 | **点亮必须有灰下去** | 普通选中切换要同步做新项点亮、旧项灰下去、阴影淡入淡出；禁止改变胶囊最终尺寸、位置、边框、背景、阴影结果，禁止把 selected 升级成 spotlight |
+| 🔴 | **动画驱动隔离** | `pressScale / dragScale / selected scale / translateY / opacity` 必须保持同一 native-driver 链路；`shadowOpacity` 若需要 JS-driver，必须使用独立 `Animated.Value`，禁止和 native-driven 值相乘或共用 |
 | 🔴 | **普通选中态不再染灰** | 仓库 / 想法 / 模板切换等普通 selected 胶囊必须读取 `PILL.selectedFill*` 白色软浮卡 token；禁止回到黑色/灵魂色 alpha 灰底 |
 | 🔴 | **普通选中态必须有实体状态级阴影感** | 普通 selected 胶囊必须读取 `PILL.shadowSelectedLayers`，形成接近实体状态按钮的三层黑色弥散；禁止退回 `SHADOW.light` 导致选中态发平 |
 | 🔴 | **编辑角标走 InlineIconButton 合同** | 分类胶囊右上角的重命名/删除角标属于内容内小图标动作，默认复用 `InlineIconButton`；不要在 feature 层手写一颗 20px 的 `BlurView` 小玻璃 |
@@ -80,7 +86,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **isVisible 仅绑定编辑模式** | 严格绑定 isEditing，禁叠加 selectedIds.size > 0 |
-| 🔴 | **材质参数只读 GLASS_CONTROL** | Blur / wash / border 统一来自 `src/shared/theme/designTokens.js` 的 `GLASS_CONTROL`；禁止页面内另写第二套 `25/40`、局部强度调节或复制一份编辑栏材质 |
+| 🔴 | **材质参数只读 FLOATING_PILL** | 底部编辑胶囊的 blur / surface / wash / border / bevel 统一来自 `src/shared/theme/designTokens.js` 的 `FLOATING_PILL`，与主 TabBar 同源；禁止页面内另写第二套 `25/40`、局部强度调节或复制一份编辑栏材质 |
+| 🔴 | **编辑条是导航壳层的模式切换** | GlassEditBar 可以保留文字标签，但外壳高度、圆角、材质、阴影必须贴近底部 TabBar；禁止竖分割线、分段工具栏感或铺满全宽 |
 | 🔴 | **操作后不退出编辑** | 置顶/移动/删除后清空 selectedIds 但不退出编辑模式 |
 | 🟡 | **移动模式重置** | 退出编辑时同时重置 isMoveMode + moveTargetCatId |
 
@@ -136,13 +143,29 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **允许轻底色，不许变成第五类按钮** | 需要极淡底色或红色销毁圆点时，通过 `backgroundColor / border` 轻调；禁止页面手写新的 icon-only 结构 |
 | 🔴 | **不能冒充头部或玻璃按钮** | 顶部 header / modal 头部动作用 `ToolbarIconButton`；覆盖内容的浮动圆按钮用 `GlassAddButton`；不要混用 |
 
+## SearchOverlay 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **搜索只做搜索** | 搜索覆盖层只保留搜索框、取消和结果列表；禁止恢复状态筛选、分类筛选、结果统计或历史筛选胶囊 |
+| 🔴 | **空 query 不展示全量数据** | `query.trim()===""` 时结果列表为空，避免打开搜索页就把当前首页内容搬进搜索页 |
+| 🔴 | **过滤逻辑由调用方提供** | `SearchOverlay` 只负责 query 生命周期和列表壳层，不内置仓库状态、想法类型或规划类型等业务筛选 |
+
+## BottomSheet 铁律
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **壳层只管高度/遮罩/关闭** | `BottomSheet` 不承载业务颜色语义；业务选择器若必须锁定浅色面，只能通过 `surfaceColor` 显式传入，不要在业务层复制全屏 Modal 壳层 |
+| 🔴 | **禁止深色全屏选择器残留** | 目标/项目/实体等公共选择器必须是受控高度 sheet；不要退回 `flex:1` 黑色页面背景或大块深色列表卡 |
+
 ## MetaBadge 铁律
 
 | 级 | 铁律 | 约束 |
 |----|------|------|
-| 🔴 | **头部中心小徽章必须复用** | 目标 / 项目 / 行动 / 详情 modal 中心语义徽章统一走 `MetaBadge`，禁止页内再手写一套 `icon + 11px 文字 + 细描边` |
+| 🔴 | **头部中心小徽章必须复用** | 通用详情 modal 中心语义徽章底层统一走 `MetaBadge`，禁止页内再手写一套 `icon + 11px 文字 + 细描边`；Schedule 的行动/项目/长期目标详情必须使用下方包装层规则 |
+| 🔴 | **Schedule 详情必须走包装层** | 行动 / 项目 / 长期目标详情顶部上下文胶囊必须复用 `src/features/Schedule/components/ScheduleDetailContextBadge.js`；该包装层底层使用 `MetaBadge`，但固定为无 leading 图标、约 28px 高、「灵魂色 · 类型」+ 下拉箭头 |
 | 🔴 | **只承载元信息，不承载主操作** | 它只用于颜色标签、类型标签、轻量状态 badge；不要拿来冒充主 CTA 或切换胶囊 |
-| 🔴 | **字级固定** | `11px / 600 / letterSpacing 1.2`，前后图标分别用 `10 / 12` 附近的系统值 |
+| 🔴 | **字级默认固定** | 普通 `MetaBadge` 默认 `11px / 600 / letterSpacing 1.2`，前后图标分别用 `10 / 12` 附近的系统值；Schedule 详情上下文胶囊以 `ScheduleDetailContextBadge` 的紧凑正文级 `13 / 500 / letterSpacing 0` 合同为准 |
 
 ## SectionHeaderRow 铁律
 

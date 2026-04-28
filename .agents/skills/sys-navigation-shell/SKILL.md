@@ -22,7 +22,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 |----|------|
 | 外形 | 必须是完整椭圆胶囊：`height=56`、`radius=28`，禁止退回 20 圆角圆角矩形 |
 | 材质 | 必须是 `BlurView + surface tint + wash/bevel` 三层玻璃；读取 `FLOATING_PILL` 的 blur / surface / wash / border；禁止在页面内复制第二套玻璃参数 |
-| 图标 | 三个 icon-only Tab，不显示文字标签 |
+| 图标 | 三个 icon-only Tab，不显示文字标签；统一读取 `TAB_BAR.iconSize=24` |
 | 选中态 | 只用填充版图标 + active color 表达；禁止黄色圈、背景块、光晕、textShadow、badge |
 | 未选中态 | outline 图标 + `#8E8E93` |
 | 显隐 | 只能通过 `TabBarVisibilityContext.hide/show`；禁止页面直接改 TabBar 样式 |
@@ -32,6 +32,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **主壳只有 3 个 Tab** | Warehouse / Schedule / Thoughts；Profile 仍走 Stack |
+| 🔴 | **Schedule 必须是时间/日程语义** | 使用 `calendar/calendar-outline`；禁止 `pulse/pulse-outline`，它会被读成心跳/能量而不是当下日程 |
 | 🔴 | **选中态无装饰底座** | 不得给选中 icon 增加黄圈、淡黄底、发光底座、放大背景 |
 | 🔴 | **胶囊比例由 token 控制** | 尺寸只改 `TAB_BAR`，不要在 `AppNavigator` 里硬编码新比例 |
 | 🔴 | **材质同源** | 背景材质只读 `FLOATING_PILL`，亮暗档位只跟 `useWallpaper().isWallpaperDark` |

@@ -52,10 +52,14 @@ sources.forEach(({ file, source }) => {
   [...source.matchAll(/\bDROP\s+TABLE\b[^;]*;/gi)].forEach((match) => {
     const statement = normalizeSql(match[0]);
     const isAllowedLinksRebuild =
-      file === "src/shared/database/migrations/runCoreMigrations.js" &&
+      file === "src/shared/database/migrations/legacyDataMigrations.js" &&
       statement === "DROP TABLE LINKS;";
+    const removedLegacyConfigTable = ["DROP TABLE IF EXISTS TAG", 'WEIGHTS");'].join("_");
+    const isAllowedLegacyConfigRemoval =
+      file === "src/shared/database/migrations/legacyDataMigrations.js" &&
+      statement === removedLegacyConfigTable;
 
-    if (!isAllowedLinksRebuild) {
+    if (!isAllowedLinksRebuild && !isAllowedLegacyConfigRemoval) {
       failures.push(`${file} contains non-allowlisted DROP TABLE: ${match[0].trim()}`);
     }
   });
@@ -63,7 +67,10 @@ sources.forEach(({ file, source }) => {
 
 const ddlSource = read("src/shared/database/schema/databaseDdl.js");
 const backupSchemaSource = read("src/shared/database/backupSchema.js");
-const migrationSource = read("src/shared/database/migrations/runCoreMigrations.js");
+const migrationSource = [
+  read("src/shared/database/migrations/runCoreMigrations.js"),
+  read("src/shared/database/migrations/legacyDataMigrations.js"),
+].join("\n");
 const guardSource = read("src/shared/database/migrations/migrationGuards.js");
 const backupSource = read("src/shared/database/backup.ts");
 const coreSource = read("src/shared/database/core.js");

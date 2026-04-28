@@ -5,7 +5,7 @@
  *
  * 功能：
  * - 请求日历 & 提醒事项权限
- * - 获取/创建 App 专属日历（「减熵」日历）— 私有 helper
+ * - 获取/创建 App 专属日历（「有迹」日历）— 私有 helper
  * - 将行动同步到 Apple 日历事件 / 提醒事项
  * - 批量导入 Apple 日历事件到 App
  * - 批量导出 App 行动到 Apple 日历
@@ -27,12 +27,33 @@ import {
 import { formatLocalDate, getTodayDate } from "@shared/utils/date";
 
 // App 专属日历名称
-const APP_CALENDAR_NAME = '减熵 · 行动';
-const APP_REMINDER_CALENDAR_NAME = '减熵 · 提醒';
+const APP_CALENDAR_NAME = '有迹 · 行动';
+const APP_REMINDER_CALENDAR_NAME = '有迹 · 提醒';
+const LEGACY_APP_CALENDAR_NAMES = ['减熵 · 行动'];
+const LEGACY_APP_REMINDER_CALENDAR_NAMES = ['减熵 · 提醒'];
 
 // 缓存已获取的日历 ID，避免每次都查询
 let _cachedCalendarId = null;
 let _cachedReminderCalendarId = null;
+
+const isAppManagedCalendarTitle = (title) =>
+    title === APP_CALENDAR_NAME || LEGACY_APP_CALENDAR_NAMES.includes(title);
+
+const isAppManagedReminderTitle = (title) =>
+    title === APP_REMINDER_CALENDAR_NAME || LEGACY_APP_REMINDER_CALENDAR_NAMES.includes(title);
+
+const findAppManagedCalendar = (calendars, title, legacyTitles) =>
+    calendars.find(c => c.title === title) ||
+    calendars.find(c => legacyTitles.includes(c.title));
+
+const renameCalendarIfNeeded = async (calendar, title) => {
+    if (!calendar || calendar.title === title) return;
+    try {
+        await Calendar.updateCalendarAsync(calendar.id, { title, name: title });
+    } catch (e) {
+        console.warn('更新系统日历名称失败:', e);
+    }
+};
 
 // ==================== 权限管理 ====================
 
@@ -68,8 +89,13 @@ const getOrCreateAppCalendar = async () => {
     if (_cachedCalendarId) return _cachedCalendarId;
     try {
         const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
-        const existing = calendars.find(c => c.title === APP_CALENDAR_NAME);
+        const existing = findAppManagedCalendar(
+            calendars,
+            APP_CALENDAR_NAME,
+            LEGACY_APP_CALENDAR_NAMES,
+        );
         if (existing) {
+            await renameCalendarIfNeeded(existing, APP_CALENDAR_NAME);
             _cachedCalendarId = existing.id;
             return existing.id;
         }
@@ -106,8 +132,13 @@ const getOrCreateReminderCalendar = async () => {
     if (_cachedReminderCalendarId) return _cachedReminderCalendarId;
     try {
         const lists = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
-        const existing = lists.find(c => c.title === APP_REMINDER_CALENDAR_NAME);
+        const existing = findAppManagedCalendar(
+            lists,
+            APP_REMINDER_CALENDAR_NAME,
+            LEGACY_APP_REMINDER_CALENDAR_NAMES,
+        );
         if (existing) {
+            await renameCalendarIfNeeded(existing, APP_REMINDER_CALENDAR_NAME);
             _cachedReminderCalendarId = existing.id;
             return existing.id;
         }
@@ -157,7 +188,7 @@ export const syncActionToCalendar = async (action, dateStr) => {
 
         const notes = [
             action._contextText ? `来源: ${action._contextText}` : '',
-            `由「减熵」App 同步`,
+            `由「有迹」App 同步`,
         ].filter(Boolean).join('\n');
 
         if (action.apple_event_id) {
@@ -210,7 +241,7 @@ export const syncActionToReminder = async (action, dateStr) => {
 
         const notes = [
             action._contextText ? `来源: ${action._contextText}` : '',
-            `由「减熵」App 同步`,
+            `由「有迹」App 同步`,
         ].filter(Boolean).join('\n');
 
         if (action.apple_reminder_id) {
@@ -254,7 +285,7 @@ export const importAllAppleEvents = async () => {
     try {
         const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
         const externalCalendarIds = calendars
-            .filter(c => c.title !== APP_CALENDAR_NAME)
+            .filter(c => !isAppManagedCalendarTitle(c.title))
             .map(c => c.id);
 
         if (externalCalendarIds.length === 0) return { imported: 0, skipped: 0, errors: 0 };
@@ -340,7 +371,7 @@ export const exportAllActionsToCalendar = async () => {
 
                 const eventId = await Calendar.createEventAsync(calendarId, {
                     title: action.title, startDate, endDate,
-                    notes: `由「减熵」App 导出`,
+                    notes: `由「有迹」App 导出`,
                     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 });
 

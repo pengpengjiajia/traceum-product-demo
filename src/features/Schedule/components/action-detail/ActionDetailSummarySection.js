@@ -4,31 +4,17 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import { updatePlanUnit } from "@shared/database";
-import {
-  prompt,
-  showActionSheetWithOptions,
-} from "@shared/services/platformDialogs";
+import { prompt, showActionSheetWithOptions } from "@shared/services/platformDialogs";
 
 const BUILTIN_UNITS = ["", "次", "km", "h", "min", "页"];
 
 const ActionDetailSummarySection = ({ detail }) => {
-  const {
-    ac,
-    styles,
-    habit,
-    onUpdate,
-    isCreateMode,
-    tempUnit,
-    setTempUnit,
-    totalHours,
-    streak,
-    calculateTotalTimes,
-  } = detail;
+  const { ac, styles, habit, onUpdate, isCreateMode, tempUnit, setTempUnit } = detail;
 
   return (
     <View style={styles.detailBlock}>
       <Bounceable
-        contentStyle={styles.detailRow}
+        contentStyle={styles.detailRowNoBorder}
         onPress={() => {
           showActionSheetWithOptions(
             {
@@ -90,38 +76,6 @@ const ActionDetailSummarySection = ({ detail }) => {
           style={styles.detailChevron}
         />
       </Bounceable>
-
-      <View style={styles.detailRow}>
-        <Ionicons name="flag" size={16} color={ac.text2} style={styles.detailIcon} />
-        <Text style={styles.detailLabel}>次数</Text>
-        <Text style={styles.detailValueGreen}>{calculateTotalTimes()} 次</Text>
-      </View>
-
-      {!isCreateMode && totalHours > 0 && (
-        <View style={styles.detailRow}>
-          <Ionicons
-            name="time-outline"
-            size={18}
-            color={ac.text3}
-            style={styles.detailIcon}
-          />
-          <Text style={styles.detailLabel}>累计投入</Text>
-          <Text style={styles.detailValueGreen}>{totalHours}h</Text>
-        </View>
-      )}
-
-      {!isCreateMode && streak > 0 && (
-        <View style={styles.detailRow}>
-          <Ionicons
-            name="flame-outline"
-            size={18}
-            color={ac.text2}
-            style={styles.detailIcon}
-          />
-          <Text style={styles.detailLabel}>连续</Text>
-          <Text style={styles.detailValueGreen}>{streak} 天</Text>
-        </View>
-      )}
     </View>
   );
 };

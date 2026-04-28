@@ -45,6 +45,12 @@ const BASE_R = {
     goal: 4, category: 2, stage: 2.5, project: 2.5,
     habit: 2.5, thought: 2, diary: 2, item: 1.5, default: 2
 };
+const RINGS = {
+    planningCore: 40,
+    thoughtFirst: 120,
+    itemSecond: 240,
+    uncategorizedThird: 300,
+};
 
 function getR(n) {
     const base = n.isUncategorizedEmergent ? 1.2 : (BASE_R[n.type] || BASE_R.default);
@@ -62,11 +68,11 @@ const LAYOUT_CACHE_MAX_SIZE = 6000;
 
 function getRingRadius(type, node) {
     if (type === 'item' && node?.isUncategorizedEmergent) {
-        return 300 + (node.uncategorizedProgress || 0) * 90;
+        return RINGS.uncategorizedThird + (node.uncategorizedProgress || 0) * 90;
     }
-    if (['goal', 'project', 'habit', 'stage'].includes(type)) return 40;
-    if (['thought', 'diary'].includes(type)) return 120;
-    return 240;
+    if (['goal', 'project', 'habit', 'stage'].includes(type)) return RINGS.planningCore;
+    if (['thought', 'diary'].includes(type)) return RINGS.thoughtFirst;
+    return RINGS.itemSecond;
 }
 
 function initGraph(data) {

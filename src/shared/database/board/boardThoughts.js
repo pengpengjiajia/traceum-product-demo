@@ -102,11 +102,16 @@ export const getBoardLinks = async (boardId) => {
       "SELECT id FROM plans WHERE board_parent_id = ?",
       boardId,
     );
+    const groups = await db.getAllAsync(
+      "SELECT id FROM board_groups WHERE board_id = ?",
+      boardId,
+    );
 
     const boardCardIds = [];
     thoughts.forEach((thought) => boardCardIds.push(String(thought.id)));
     items.forEach((item) => boardCardIds.push(`entity_${item.id}`));
     plans.forEach((plan) => boardCardIds.push(`plan_${plan.id}`));
+    groups.forEach((group) => boardCardIds.push(`group_${group.id}`));
     if (boardCardIds.length === 0) return [];
 
     const placeholders = boardCardIds.map(() => "?").join(",");

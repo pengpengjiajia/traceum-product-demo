@@ -18,6 +18,8 @@ export const styles = StyleSheet.create({
   rowWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
+    width: "100%",
+    alignContent: "flex-start",
     gap: PILL_GAP,
     paddingHorizontal: 20,
   },
@@ -33,6 +35,11 @@ export const styles = StyleSheet.create({
     borderColor: PILL.inactiveBorderLight,
   },
   pillEditing: {},
+  pillPressable: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   pillText: {
     fontSize: PILL.textSize,
     fontWeight: PILL.textWeightInactive,

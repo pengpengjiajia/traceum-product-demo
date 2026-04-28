@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useCallback } from "react";
+import { Keyboard } from "react-native";
 
 import MarkdownToolbar from "@engines/thought-template/MarkdownToolbar";
 
@@ -17,7 +18,13 @@ export default function KeyboardMarkdownAccessoryBase({
   canRedo,
   onPickImage = null,
   onPickBottomImage = null,
+  commandTargetRef = null,
 }) {
+  const handleDismissKeyboard = useCallback(() => {
+    commandTargetRef?.current?.blur?.();
+    Keyboard.dismiss();
+  }, [commandTargetRef]);
+
   if (!enabled) {
     return null;
   }
@@ -34,6 +41,9 @@ export default function KeyboardMarkdownAccessoryBase({
       canRedo={canRedo}
       onPickImage={onPickImage}
       onPickBottomImage={onPickBottomImage}
+      commandTargetRef={commandTargetRef}
+      resetSignal={keyboardVisible ? 1 : 0}
+      onDismissKeyboard={handleDismissKeyboard}
     />
   );
 

@@ -39,6 +39,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **背景长按只能是添加入口** | 空白区长按若保留，双端必须一致，并且只能复用同一 `runAction` 新增链路，允许以径向菜单呈现；禁止把“进入编辑”混入空白长按菜单 | ← 2026-04-21 / 2026-04-25 |
 | 🔴 | **新增动作统一走 action hook** | 白板页的“添加想法卡片 / 便签 / 图片 / 相机 / 导入”统一从 `useWhiteboardRadialMenu.js` 暴露的 `runAction` 进入；该文件同时维护径向菜单状态，但不得把业务动作散回页面里各自手写 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **空白长按径向菜单必须包含添加想法卡片** | `boardType='thought'` 的空白区长按必须弹出径向菜单，并至少包含“添加想法卡片”动作；该动作在当前视口/长按坐标附近创建 thought card，禁止退化成只显示编辑入口或无业务功能的菜单 | ← 2026-04-25 旧功能回归固化 |
+| 🔴 | **空白长按径向菜单支持滑动松手选择** | 空白长按触发径向菜单后，手指不松开继续滑到某个圆形项必须高亮，松手或系统中断都必须自动收回；命中项才调用同一 `runAction`；不得震动；高亮态只允许黑白灰，不用紫色；`boardType='thought'` 的右上空槽必须提供“分组”并直接创建空白分组框 | ← 2026-04-27 长按滑动新增 |
 | 🔴 | **白板双端合同必须过工程门** | 改白板头部、卡片外壳、几何 helper、背景菜单、定位逻辑后，至少跑 `npm run audit:whiteboard-contract`；改 Android 收口时必须让它进入 `health:android`，否则不算真正完成双端统一 | ← 2026-04-20 合同固化 |
 | 🔴 | **圆形工具按钮走共享 GlassAddButton** | 返回按钮、定位按钮等 `36–52` 圆形毛玻璃控件必须复用 `src/shared/components/ui/GlassAddButton.js`；白板页禁止再手写一套 BlurView 小圆按钮 | ← 2026-04-17 |
 | 🔴 | **白板头部尺寸收口** | 左右圆形玻璃按钮统一 `36 × 36`；中间标题胶囊和右侧动作胶囊统一 `38` 高，禁止白板再长出 34 / 38 / 40 混搭按钮 | ← 2026-04-17 |
@@ -51,6 +52,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
 | 🔴 | **分组拖拽移动中禁止批量改卡片数组** | 分组拖拽时成员卡片只能通过 `groupDragPreview` 做轻量位移预览，松手后一次性写 DB + reload；禁止在 `handleGroupDragMove` 中 `setCards/setEntityCards/setPlanCards` 批量 map | ← 2026-04-26 大画布性能 |
+| 🔴 | **完全框内卡片随分组移动** | 分组拖拽 snapshot 必须同时包含显式成员和完全落在分组框内部的 thought / entity / plan 卡片；判断必须复用 `getWhiteboardCardFrame`，禁止只按 `board_group_id/category_id/stage_id` 旧成员关系移动 | ← 2026-04-27 分组框拖拽语义 |
 | 🟢 | **类型检测 + 导航去重** | `useBoardType()` 先异步检测；`key: wb_${pile.id}` 避免重复打开 | — |
 
 ### 引擎层（cards / hooks）
@@ -78,6 +80,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **三类卡片共用同一外壳 helper** | `WhiteboardCard` / `EntityWhiteboardCard` / `PlanWhiteboardCard` 的选中边框、基础阴影、surface/wash 统一走 `src/engines/whiteboard/cards/whiteboardCardChrome.js`；业务差异只能写在内容层，不得再各自发明壳子 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **卡片描边必须缩放不变** | 三类卡片的 rim / selected border 必须走 `getWhiteboardCardBorderStyle({ zoomScale })`；禁止直接在卡片样式里写 `StyleSheet.hairlineWidth`，否则缩小画布时描边会被 scale 到亚像素并消失 | ← 2026-04-25 缩小后卡片边框消失 |
 | 🔴 | **白板几何统一走 geometry helper** | 连线命中、分组框包围、定位回中、初始视口锚点都必须复用 `src/engines/whiteboard/whiteboardGeometry.js`；禁止在 hook / subcomponent 内继续写死 `CARD_W=170` 这类 thought-only 假设 | ← 2026-04-20 双端白板统一 |
+| 🔴 | **分组框也是可连接白板节点** | 编辑模式下 `BoardGroupFrame` 必须渲染同一套 `PortDot`，节点 ID 固定为 `group_<board_groups.id>`；其 `x/y/width/height` 必须同步到 `cardPosMap`，读取 links 时必须把分组框纳入当前白板节点集合 | ← 2026-04-27 分组框连线 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
 | 🟡 | **Stage 分组框轻结构化** | 带 `stage_id` 的规划分组框必须使用轻结构边界和中性标题，不沿用仓库/想法白板的旧棕色框语气 | ← 2026-04-18 UI0 |

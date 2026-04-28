@@ -1,12 +1,12 @@
 import { StyleSheet } from "react-native";
 import { HOME_TEXT, SHADOW } from "@shared/theme";
+import { actionFlowStyles } from "./DaseinView.actionStyles";
 import {
   durationStyles,
   panoramaEntryStyles,
   thoughtInlineStyles,
   tidalStyles,
 } from "./DaseinView.auxStyles";
-import { RAIL_W } from "./breathing-timeline/BreathingTimeline.constants";
 
 const styles = StyleSheet.create({
   root: {
@@ -52,11 +52,11 @@ const styles = StyleSheet.create({
   },
   // ===== 面包屑 =====
   seeAll: {
-    fontSize: 10,
-    color: "#007AFF",
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
+    fontSize: HOME_TEXT.micro.fontSize,
+    lineHeight: HOME_TEXT.micro.lineHeight,
+    color: HOME_TEXT.caption.color,
+    fontWeight: HOME_TEXT.micro.fontWeight,
+    letterSpacing: HOME_TEXT.micro.letterSpacing,
   },
 
   // ===== 通用分隔线 =====
@@ -65,117 +65,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(0, 0, 0, 0.06)",
   },
 
-  // ── 行动整体容器：柔白大气层面板，创造时间流的深度感 ──
-  actionsContainer: {
-    overflow: "visible",
-    paddingVertical: 12,
-  },
-
-  // ── 行动行（容器内的列表项，无独立阴影/边框） ──
-  actionRowBounceable: {
-    marginBottom: 0,
-  },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    minHeight: 48,
-    position: "relative",
-    overflow: "visible",
-  },
-
-  // ── 行动卡片（实体悬浮架构：取代全局白板的新焦点容器） ──
-  actionCard: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: 9, // ACTION_DOT_CENTER(20) - title_lineHeight/2(11) = 9 → 标题中心对齐圆点
-    paddingBottom: 12,
-    paddingLeft: 12,
-    paddingRight: 8,
-    borderRadius: 20,
-  },
-  actionCardActive: {
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-
-  // ── 行动之间的分割线 ──
-  actionDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(0,0,0,0.06)",
-    marginLeft: RAIL_W,
-    marginRight: 0,
-  },
-  timeCol: {
-    width: RAIL_W,
-    alignItems: "flex-end",
-    paddingRight: 8,
-  },
-  timeText: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#8E8E93",
-    fontVariant: ["tabular-nums"],
-    letterSpacing: -0.2,
-  },
-  durationText: {
-    fontSize: 10,
-    fontWeight: "400",
-    color: "#C7C7CC",
-    fontVariant: ["tabular-nums"],
-    marginTop: 6, // 拉开与主时间的微距
-  },
-  timeDot: {
-    fontSize: 18,
-    color: "#E5E5EA",
-    lineHeight: 20,
-  },
-
-  // 彩色竖条 (灵魂色线索，2px)
-  bar: {
-    width: 2,
-    alignSelf: "stretch",
-    borderRadius: 9999,
-    marginRight: 10,
-    marginVertical: 4,
-    overflow: "visible",
-    zIndex: 1,
-  },
-
-  // 内容体
-  actionBody: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  actionTitle: {
-    fontSize: HOME_TEXT.cardTitle.fontSize,
-    fontWeight: HOME_TEXT.cardTitle.fontWeight,
-    color: HOME_TEXT.cardTitle.color,
-    lineHeight: HOME_TEXT.cardTitle.lineHeight,
-    letterSpacing: HOME_TEXT.cardTitle.letterSpacing,
-  },
-  actionTitleDone: {
-    opacity: 0.4,
-  },
-
-  // 标签 pill — 改为细线边框风格
-  tag: {
-    alignSelf: "flex-start",
-    borderRadius: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginTop: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  tagLabel: {
-    fontSize: 9,
-    fontWeight: "500",
-    letterSpacing: 0.2,
-  },
+  ...actionFlowStyles,
 
   // ===== 想法行（关联想法仍用） =====
   thoughtRow: {
@@ -214,11 +104,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 24,
     paddingHorizontal: 20,
-    backgroundColor: "rgba(255,255,255,0.4)",
+    backgroundColor: "rgba(255,255,255,0.32)",
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: "rgba(0,0,0,0.06)",
-    borderStyle: "dashed",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.04)",
     marginHorizontal: 4,
     marginBottom: 20,
   },
@@ -296,7 +185,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   pilePillCountBadgeActive: {
-    backgroundColor: "rgba(0,122,255,0.10)",
+    backgroundColor: "rgba(28,28,30,0.06)",
   },
   pilePillCount: {
     fontSize: 10,
@@ -349,20 +238,19 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 6,
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#E5E5EA",
     alignItems: "center",
     justifyContent: "center",
   },
   pickerCheckActive: {
-    backgroundColor: "#007AFF",
-    borderColor: "#007AFF",
-    // 聚光灯铁律：shadowColor = backgroundColor
-    shadowColor: "#007AFF",
+    backgroundColor: "#1C1C1E",
+    borderColor: "#1C1C1E",
+    shadowColor: "#1C1C1E",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   pickerRowTitle: {
     fontSize: 15,
@@ -375,17 +263,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   pickerDone: {
-    backgroundColor: "#007AFF",
+    backgroundColor: "#1C1C1E",
     borderRadius: 20,
     paddingVertical: 13,
     alignItems: "center",
     marginTop: 16,
-    // 聚光灯铁律：shadowColor = backgroundColor
-    shadowColor: "#007AFF",
+    shadowColor: "#1C1C1E",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   pickerDoneText: {
     fontSize: 17,
@@ -416,22 +303,13 @@ const styles = StyleSheet.create({
   // Layout
   flex1: { flex: 1 },
   heightSpacer100: { height: 100 },
-
-  // ── 情绪选择器 ──
-  moodPickerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 4,
+  weekStripOpen: {
+    marginBottom: 22,
   },
-  moodBtn: {
-    width: 32,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moodEmoji: {
-    fontSize: 18,
+  tidalOpenSection: {
+    paddingTop: 10,
+    paddingBottom: 18,
+    paddingHorizontal: 0,
   },
 
   // Header bar
@@ -557,26 +435,6 @@ const styles = StyleSheet.create({
   },
   ltPickerBodyWrap: { flex: 1, marginLeft: 10 },
 
-  // ── 提取的内联样式（P0 性能优化）──
-  rowCenter: { flexDirection: "row", alignItems: "center", flex: 1 },
-  energyFillBase: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 20,
-  },
-  minutesOverlay: {
-    position: "absolute",
-    right: 8,
-    top: 0,
-    bottom: 0,
-    justifyContent: "center",
-    zIndex: 3,
-  },
-  minutesText: { fontSize: 17, fontWeight: "600", letterSpacing: -0.3 },
-  pastOpacity: { opacity: 0.7 },
-  flexSpacer: { flex: 1 },
-  panoramaEmptyText: { fontSize: 11, color: "#C7C7CC", marginTop: 4 },
-  statsRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  sectionMarginBottom: { marginBottom: 6 },
 });
 
 export default styles;

@@ -20,7 +20,6 @@ AppNavigator (Stack + Tab)                 sys-navigation-shell
 ├── Stack Screens
 │   ├── Profile        → ProfileScreen     (设置页)
 │   ├── PlanPanorama   → PlanPanoramaScreen mod-goal-system
-│   ├── EnergyArcDetail→ EnergyArcDetailScreen mod-tidal-flow
 │   ├── AddItem / StackDetail             mod-warehouse
 │   ├── Museum / MuseumDetail             mod-warehouse
 │   ├── BioDetail / ActionThoughtDetail   mod-thought-editor
@@ -83,15 +82,15 @@ AppNavigator (Stack + Tab)                 sys-navigation-shell
 | 表 | 主要写入方 | 主要读取方 |
 |---|-----------|-----------|
 | thoughts / thought_logs | mod-thought-editor | eng-whiteboard, mod-tidal-flow |
-| items / item_logs | mod-warehouse | eng-whiteboard(warehouse) |
+| items / item_logs | mod-warehouse | eng-whiteboard(warehouse), mod-profile-review |
 | categories | mod-warehouse | mod-thought-editor(pile分类) |
 | plans / stages / goal_milestones | mod-goal-system | eng-whiteboard(panorama), mod-tidal-flow |
 | links / links_new | eng-relationship-graph | 全局图谱查询 |
 | board_groups / board_notes | eng-whiteboard | eng-whiteboard |
 | habit_logs / habit_items | mod-goal-system | mod-tidal-flow |
-| focus_sessions | resources/focus-timer | mod-tidal-flow |
-| moment_meta | mod-tidal-flow | mod-tidal-flow(time-river) |
-| color_labels / tag_weights | sys-data-lifecycle | 全局 |
+| focus_sessions | resources/focus-timer | mod-tidal-flow, mod-profile-review |
+| moment_meta | mod-tidal-flow | mod-tidal-flow, mod-profile-review |
+| color_labels | sys-data-lifecycle | 全局 |
 | field_templates / detail_templates | mod-warehouse | mod-warehouse |
 
 ## Skill 边界契约
@@ -134,6 +133,6 @@ mod-*  → 写 HOW（产品入口 + 流程决策 + 踩坑） ← 按关键词加
 
 | 标记 | 状态 |
 |------|------|
-| calendar-views（旧 skill 名） | ❌ 已废弃删除，被 TimeRiver + TidalFlow 替代 |
+| calendar-views（旧 skill 名） | ❌ 已废弃删除，被 TidalFlow 替代 |
 | WhiteboardScreen `legacy_goal` 检测 | ⚠️ 仅保留旧 board_id 重定向兼容，不再是活跃产品路径 |
 | legacyPlanningCompat.ts | ⚠️ 遗留兼容层，仅用于旧目标白板 → 统一规划空间重定向 |

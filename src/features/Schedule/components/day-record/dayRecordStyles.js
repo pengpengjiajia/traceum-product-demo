@@ -79,6 +79,17 @@ const dayRecordStyles = StyleSheet.create({
     lineHeight: 24,
     letterSpacing: -0.2,
   },
+  diaryPreview: {
+    flex: 1,
+    paddingTop: 2,
+  },
+  diaryPreviewText: {
+    fontSize: READING.body.fontSize,
+    lineHeight: READING.body.lineHeight,
+    fontWeight: READING.body.fontWeight,
+    color: READING.body.color,
+    letterSpacing: READING.body.letterSpacing,
+  },
   thoughtsScroll: {
     flex: 1,
   },

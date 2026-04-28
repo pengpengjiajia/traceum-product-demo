@@ -26,6 +26,33 @@ import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
+const GRAPH_TIME_MIN_VALID_MS = Date.UTC(2000, 0, 1);
+const GRAPH_TIME_SECONDS_UPPER_BOUND = 10000000000;
+
+const toTimestamp = (value) => {
+    if (value == null || value === '') return null;
+    const numeric = Number(value);
+    let time = Number.isFinite(numeric) ? numeric : new Date(value).getTime();
+    if (!Number.isFinite(time) || time <= 0) return null;
+    if (time < GRAPH_TIME_SECONDS_UPPER_BOUND) time *= 1000;
+    return time < GRAPH_TIME_MIN_VALID_MS ? null : time;
+};
+
+const getLatestGraphTime = (graphData) => {
+    let latest = null;
+    graphData.nodes?.forEach((node) => {
+        [node.created_at, node.ended_at].forEach((value) => {
+            const timestamp = toTimestamp(value);
+            if (timestamp != null && (latest == null || timestamp > latest)) latest = timestamp;
+        });
+    });
+    graphData.links?.forEach((link) => {
+        const timestamp = toTimestamp(link.created_at || link.createdAt);
+        if (timestamp != null && (latest == null || timestamp > latest)) latest = timestamp;
+    });
+    return latest ?? Date.now();
+};
+
 const GraphOverlay = ({
     visible,
     peekAnim,
@@ -60,34 +87,38 @@ const GraphOverlay = ({
         return () => { cancelled = true; };
     }, [visible]);
 
-    // ★ 内存实时过滤 — 每次 rangeStart/rangeEnd 变化，useMemo 即时重算
-    const isFullRange = !timelineReady ||
-        ((rangeStart - timeRange.minTime) < 86400000 && (timeRange.maxTime - rangeEnd) < 86400000);
-
+    // ★ 内存实时过滤 — 按 rangeEnd/当前时间生成“此刻快照”，而不是全历史并集
     const displayData = useMemo(() => {
-        if (isFullRange) return initialGraphData;
+        const asOfTime = timelineReady && rangeEnd
+            ? rangeEnd
+            : getLatestGraphTime(initialGraphData);
 
-        // 过滤节点：保留 created_at 在范围内的 + 没有 created_at 的（兼容旧数据）
-        // 新增跨越时间维度的实体生命周期支持：当时间轴游标 rangeEnd 超过了实体的 ended_at (告别/迭代瞬间)，旧实体优雅谢幕。
+        // 过滤节点：保留在 asOfTime 这个时间点仍然存在的节点。
+        // 告别后的旧物有 ended_at；时间点越过 ended_at 后，旧物从当前图谱谢幕。
         const filteredNodes = initialGraphData.nodes.filter(n => {
-            // 如果节点已告别/迭代，且当前浏览的时间窗口末行 *严格大于* 它的消亡时刻，说明它在当前的"历史截图"中不该存在了。
-            if (n.ended_at && rangeEnd > n.ended_at) {
+            const createdAt = toTimestamp(n.created_at);
+            const endedAt = toTimestamp(n.ended_at);
+            if (endedAt != null && asOfTime >= endedAt) {
                 return false;
             }
-            if (!n.created_at) return true; // 无时间戳 → 始终显示
-            return n.created_at >= rangeStart && n.created_at <= rangeEnd;
+            if (createdAt == null) return true; // 无时间戳 → 兼容旧数据，始终显示
+            return createdAt <= asOfTime;
         });
 
-        // 过滤链接：保留两端都在过滤节点集中的
+        // 过滤链接：保留两端都在快照中、且关系在 asOfTime 前已经发生的链接
         const nodeIdSet = new Set(filteredNodes.map(n => String(n.id)));
         const filteredLinks = initialGraphData.links.filter(l => {
             const src = typeof l.source === 'object' ? l.source.id : l.source;
             const tgt = typeof l.target === 'object' ? l.target.id : l.target;
-            return nodeIdSet.has(String(src)) && nodeIdSet.has(String(tgt));
+            if (!nodeIdSet.has(String(src)) || !nodeIdSet.has(String(tgt))) {
+                return false;
+            }
+            const linkCreatedAt = toTimestamp(l.created_at || l.createdAt);
+            return linkCreatedAt == null || linkCreatedAt <= asOfTime;
         });
 
         return { nodes: filteredNodes, links: filteredLinks };
-    }, [initialGraphData, rangeStart, rangeEnd, isFullRange]);
+    }, [initialGraphData, rangeEnd, timelineReady]);
 
     const handleRangeChange = useCallback((start, end) => {
         setRangeStart(start);

@@ -73,14 +73,15 @@ export const updateThought = async (
   );
 };
 
-export const createThoughtPile = async (title) => {
+export const createThoughtPile = async (title, parentId = null) => {
   const id = generateId();
   const now = Date.now();
   await db.runAsync(
-    "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO thoughts (id, title, type, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     id,
     title,
     "pile",
+    parentId,
     now,
     now,
   );

@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useRef } from "react";
+
+import { searchNodes } from "@shared/database";
+
+export const EMPTY_MENTION_STATE = {
+  showSuggestions: false,
+  query: "",
+  suggestions: [],
+  groupedSuggestions: {},
+  activeLink: null,
+  activeLinkNode: null,
+};
+
+const MENTION_SEARCH_DEBOUNCE_MS = 120;
+const MENTION_TYPE_ORDER = {
+  thought: 0,
+  item: 1,
+  goal: 2,
+  project: 3,
+  habit: 4,
+  stage: 5,
+  category: 6,
+};
+
+const normalizeMentionText = (value) => String(value || "").trim().toLowerCase();
+
+const isExactTitleMatch = (item, title) =>
+  normalizeMentionText(item?.title) === normalizeMentionText(title);
+
+const mentionTypeKey = (item) => {
+  if (!item) return "";
+  return item.type === "plan" ? item.subtype : item.type;
+};
+
+const mentionResultKey = (item) =>
+  [item?.type, item?.subtype || "", item?.id || "", item?.title || ""].join(":");
+
+export function rankMentionSuggestions(results, query) {
+  const normalizedQuery = normalizeMentionText(query);
+  const seen = new Set();
+  const list = [];
+
+  (Array.isArray(results) ? results : []).forEach((item) => {
+    if (!item?.title) return;
+    const key = mentionResultKey(item);
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(item);
+  });
+
+  return list.sort((a, b) => {
+    const aTitle = normalizeMentionText(a.title);
+    const bTitle = normalizeMentionText(b.title);
+    const rankTitle = (title) => {
+      if (!normalizedQuery) return 3;
+      if (title === normalizedQuery) return 0;
+      if (title.startsWith(normalizedQuery)) return 1;
+      if (title.includes(normalizedQuery)) return 2;
+      return 3;
+    };
+    const titleRank = rankTitle(aTitle) - rankTitle(bTitle);
+    if (titleRank !== 0) return titleRank;
+
+    const typeRank =
+      (MENTION_TYPE_ORDER[mentionTypeKey(a)] ?? 99) -
+      (MENTION_TYPE_ORDER[mentionTypeKey(b)] ?? 99);
+    if (typeRank !== 0) return typeRank;
+
+    const lengthRank = String(a.title || "").length - String(b.title || "").length;
+    if (lengthRank !== 0) return lengthRank;
+
+    return String(a.title || "").localeCompare(String(b.title || ""), "zh-Hans");
+  });
+}
+
+export function findExactMentionMatch(results, query) {
+  return (Array.isArray(results) ? results : []).find((item) =>
+    isExactTitleMatch(item, query),
+  );
+}
+
+export function buildMentionState({
+  query = "",
+  results = [],
+  activeLink = null,
+  activeLinkNode = null,
+  showSuggestions = false,
+}) {
+  const rankedSuggestions = Array.isArray(results) ? results : [];
+  const activeTitle = activeLink || activeLinkNode?.title || null;
+  return {
+    showSuggestions,
+    query,
+    suggestions: rankedSuggestions,
+    groupedSuggestions: groupMentionSuggestions(rankedSuggestions),
+    activeLink: activeTitle,
+    activeLinkNode: activeLinkNode || null,
+  };
+}
+
+export function groupMentionSuggestions(results) {
+  const grouped = {};
+  if (!Array.isArray(results)) return grouped;
+
+  results.forEach((item) => {
+    if (!item) return;
+    const key = mentionTypeKey(item);
+    if (!key) return;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(item);
+  });
+  return grouped;
+}
+
+export function getMentionToolbarContent(mentionState) {
+  const activeNode = mentionState?.activeLinkNode;
+  const activeTitle = activeNode?.title || mentionState?.activeLink;
+  if (activeNode && activeTitle) {
+    return { type: "jump", query: activeTitle, node: activeNode || null };
+  }
+  if (mentionState?.showSuggestions && mentionState?.query) {
+    return { type: "create", query: mentionState.query };
+  }
+  return null;
+}
+
+export default function useMentionBridge({
+  ignoreTitle,
+  onMentionStateChange,
+}) {
+  const mentionSeqRef = useRef(0);
+  const mentionTimerRef = useRef(null);
+
+  const emitMentionState = useCallback(
+    (nextState) => {
+      onMentionStateChange?.(nextState);
+    },
+    [onMentionStateChange],
+  );
+
+  const clearMentionSearch = useCallback(() => {
+    mentionSeqRef.current += 1;
+    if (mentionTimerRef.current) {
+      clearTimeout(mentionTimerRef.current);
+      mentionTimerRef.current = null;
+    }
+  }, []);
+
+  const clearMentionState = useCallback(
+    (payload = {}) => {
+      const reason = payload?.reason;
+      if (reason === "selection-unavailable" || reason === "layout-jitter") return;
+      clearMentionSearch();
+      emitMentionState(EMPTY_MENTION_STATE);
+    },
+    [clearMentionSearch, emitMentionState],
+  );
+
+  const filterIgnoredTitle = useCallback(
+    (results) => {
+      const list = Array.isArray(results) ? results : [];
+      if (!ignoreTitle) return list;
+      return list.filter((item) => !isExactTitleMatch(item, ignoreTitle));
+    },
+    [ignoreTitle],
+  );
+
+  const handleMentionQuery = useCallback(
+    (query) => {
+      const searchText = String(query || "");
+      const requestId = mentionSeqRef.current + 1;
+      mentionSeqRef.current = requestId;
+      if (mentionTimerRef.current) {
+        clearTimeout(mentionTimerRef.current);
+      }
+
+      emitMentionState({
+        showSuggestions: true,
+        query: searchText,
+        suggestions: [],
+        groupedSuggestions: {},
+        activeLink: null,
+        activeLinkNode: null,
+      });
+
+      if (!searchText.trim()) return;
+
+      mentionTimerRef.current = setTimeout(async () => {
+        let results = [];
+        try {
+          results = filterIgnoredTitle(await searchNodes(searchText));
+        } catch (error) {
+          console.warn("[ThoughtDocumentEditor] searchNodes error:", error);
+        }
+
+        if (mentionSeqRef.current !== requestId) return;
+
+        const rankedResults = rankMentionSuggestions(results, searchText);
+        const exactQueryMatch = findExactMentionMatch(rankedResults, searchText);
+
+        emitMentionState(buildMentionState({
+          showSuggestions: true,
+          query: searchText,
+          results: rankedResults,
+          activeLink: exactQueryMatch?.title || searchText,
+          activeLinkNode: exactQueryMatch || null,
+        }));
+      }, MENTION_SEARCH_DEBOUNCE_MS);
+    },
+    [emitMentionState, filterIgnoredTitle],
+  );
+
+  const handleActiveLink = useCallback(
+    async (activeLink) => {
+      const title = String(activeLink || "").trim();
+      if (!title) {
+        clearMentionState();
+        return;
+      }
+
+      clearMentionSearch();
+      const requestId = mentionSeqRef.current + 1;
+      mentionSeqRef.current = requestId;
+
+      emitMentionState({
+        showSuggestions: true,
+        query: title,
+        suggestions: [],
+        groupedSuggestions: {},
+        activeLink: null,
+        activeLinkNode: null,
+      });
+
+      let results = [];
+      try {
+        results = filterIgnoredTitle(await searchNodes(title));
+      } catch (error) {
+        console.warn("[ThoughtDocumentEditor] active link search error:", error);
+      }
+
+      if (mentionSeqRef.current !== requestId) return;
+
+      const rankedResults = rankMentionSuggestions(results, title);
+      const exactMatch = findExactMentionMatch(rankedResults, title);
+
+      emitMentionState(buildMentionState({
+        showSuggestions: true,
+        query: title,
+        results: rankedResults,
+        activeLink: exactMatch?.title || title,
+        activeLinkNode: exactMatch || null,
+      }));
+    },
+    [clearMentionSearch, clearMentionState, emitMentionState, filterIgnoredTitle],
+  );
+
+  useEffect(
+    () => () => {
+      clearMentionSearch();
+    },
+    [clearMentionSearch],
+  );
+
+  return {
+    handleMentionQuery,
+    handleActiveLink,
+    handleMentionCleared: clearMentionState,
+  };
+}

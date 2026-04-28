@@ -196,6 +196,30 @@ export const updateCategoryTitle = async (id, title, subtitle = null) => {
   }
 };
 
+const collectItemDescendantIds = async (rootIds) => {
+  const seen = new Set(rootIds.filter(Boolean));
+  const descendants = [];
+  let frontier = [...seen];
+
+  while (frontier.length > 0) {
+    const placeholders = frontier.map(() => "?").join(",");
+    const rows = await db.getAllAsync(
+      `SELECT id FROM items WHERE parent_id IN (${placeholders})`,
+      ...frontier,
+    );
+    frontier = rows
+      .map((row) => row.id)
+      .filter((itemId) => {
+        if (!itemId || seen.has(itemId)) return false;
+        seen.add(itemId);
+        descendants.push(itemId);
+        return true;
+      });
+  }
+
+  return descendants;
+};
+
 export const deleteCategory = async (id) => {
   // 不可删除的系统分类
   if (id === THOUGHT_DIARY_ID) return false;
@@ -222,53 +246,86 @@ export const deleteCategory = async (id) => {
 
       // ── 判断 domain ──
       const catRow = await db.getFirstAsync(
-        "SELECT domain FROM categories WHERE id = ?",
+        "SELECT domain, parent_id FROM categories WHERE id = ?",
         id,
       );
       const domain = catRow?.domain || "warehouse";
 
-      for (const cId of allCategoryIds) {
-        if (domain === "thought") {
-          // 想法域：将该分类下的想法上移到父级分类（保留内容，不进回收站）
-          const thisCat = await db.getFirstAsync(
-            "SELECT parent_id FROM categories WHERE id = ?",
-            cId,
+      const placeholders = allCategoryIds.map(() => "?").join(",");
+      await db.runAsync(
+        `UPDATE board_groups SET category_id = NULL WHERE category_id IN (${placeholders})`,
+        ...allCategoryIds,
+      );
+
+      if (domain === "thought") {
+        const rootParentId = catRow?.parent_id || null;
+        const targetCategoryId =
+          rootParentId &&
+          rootParentId !== WAREHOUSE_UNCATEGORIZED_ID &&
+          !allCategoryIds.includes(rootParentId)
+            ? rootParentId
+            : THOUGHT_UNCATEGORIZED_ID;
+
+        await db.runAsync(
+          `UPDATE thoughts SET parent_id = ? WHERE parent_id IN (${placeholders})`,
+          targetCategoryId,
+          ...allCategoryIds,
+        );
+      } else {
+        // 仓库域：分类本身物理删除，实体进入回收站。
+        // 根实体迁到未分类，避免恢复时指向已删除分类造成硬孤儿。
+        const now = Date.now();
+        const directlyCategorizedItems = await db.getAllAsync(
+          `SELECT id, parent_id FROM items WHERE category_id IN (${placeholders})`,
+          ...allCategoryIds,
+        );
+        const seedItemIds = directlyCategorizedItems
+          .map((item) => item.id)
+          .filter(Boolean);
+        const descendantItemIds = await collectItemDescendantIds(seedItemIds);
+        const allItemIds = [...new Set([...seedItemIds, ...descendantItemIds])];
+
+        if (allItemIds.length > 0) {
+          const itemPlaceholders = allItemIds.map(() => "?").join(",");
+          await db.runAsync(
+            `UPDATE items
+                SET deleted_at = COALESCE(deleted_at, ?),
+                    updated_at = ?
+              WHERE id IN (${itemPlaceholders})`,
+            now,
+            now,
+            ...allItemIds,
           );
-          const parentCatId = thisCat?.parent_id || null;
-          if (
-            parentCatId === WAREHOUSE_UNCATEGORIZED_ID ||
-            parentCatId === THOUGHT_UNCATEGORIZED_ID ||
-            !parentCatId
-          ) {
-            // 归还到未分类
-            await db.runAsync(
-              "UPDATE thoughts SET parent_id = 'cat_thought_uncategorized' WHERE parent_id = ? AND deleted_at IS NULL",
-              cId,
-            );
-          } else {
-            // 归还到上级分类
-            await db.runAsync(
-              "UPDATE thoughts SET parent_id = ? WHERE parent_id = ? AND deleted_at IS NULL",
-              parentCatId,
-              cId,
-            );
-          }
-        } else {
-          // 仓库域：物理删除该分类下的实体及其关联数据
-          const items = await db.getAllAsync(
-            "SELECT id FROM items WHERE category_id = ?",
-            cId,
+        }
+
+        const topLevelItemIds = directlyCategorizedItems
+          .filter((item) => item.id && !item.parent_id)
+          .map((item) => item.id);
+        if (topLevelItemIds.length > 0) {
+          const topLevelPlaceholders = topLevelItemIds.map(() => "?").join(",");
+          await db.runAsync(
+            `UPDATE items
+                SET category_id = ?,
+                    uncategorized_since = COALESCE(uncategorized_since, ?)
+              WHERE id IN (${topLevelPlaceholders})`,
+            WAREHOUSE_UNCATEGORIZED_ID,
+            now,
+            ...topLevelItemIds,
           );
-          for (const item of items) {
-            await db.runAsync(
-              "DELETE FROM links WHERE source_id = ? OR target_id = ?",
-              item.id,
-              item.id,
-            );
-            await db.runAsync("DELETE FROM habit_items WHERE item_id = ?", item.id);
-            await db.runAsync("DELETE FROM item_logs WHERE item_id = ?", item.id);
-          }
-          await db.runAsync("DELETE FROM items WHERE category_id = ?", cId);
+        }
+
+        const childItemIds = allItemIds.filter(
+          (itemId) => !topLevelItemIds.includes(itemId),
+        );
+        if (childItemIds.length > 0) {
+          const childPlaceholders = childItemIds.map(() => "?").join(",");
+          await db.runAsync(
+            `UPDATE items
+                SET category_id = NULL,
+                    uncategorized_since = NULL
+              WHERE id IN (${childPlaceholders})`,
+            ...childItemIds,
+          );
         }
       }
 

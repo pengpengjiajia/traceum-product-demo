@@ -45,4 +45,12 @@ if (!/backgroundColor:\s*surfaceColor/.test(navigator)) {
   fail("bottom TabBar must apply FLOATING_PILL surface as a tint layer above BlurView.");
 }
 
+if (/icon(?:Outline)?:\s*"pulse(?:-outline)?"/.test(navigator)) {
+  fail("bottom TabBar Schedule icon must not use pulse; it reads as heartbeat instead of time/schedule.");
+}
+
+if (!/iconSize:\s*24/.test(tokens)) {
+  fail("TAB_BAR iconSize must stay at 24 for optical weight inside the 56px capsule.");
+}
+
 console.log("Navigation shell contract OK: bottom TabBar is a capsule with icon-only selection.");

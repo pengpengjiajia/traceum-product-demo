@@ -44,8 +44,8 @@
 | Tab | 真正入口 | 当前定位 |
 |-----|----------|----------|
 | Warehouse | `HomeScreen` | 仓库首页：分类胶囊、实体卡片、卡片堆、仓库白板入口 |
-| Schedule | `ScheduleScreen` | 规划首页：当下、时间河流、行动流、DayRecord、规划详情弹窗 |
-| Thoughts | `ThoughtsScreen` | 想法首页：分类胶囊、瀑布流卡片、卡片堆、想法白板入口 |
+| Schedule | `ScheduleScreen` | 规划首页：当下、周日期条、行动流、DayRecord、规划详情弹窗 |
+| Thoughts | `ThoughtsScreen` | 想法首页：分类胶囊、瀑布流卡片、想法文件夹、想法白板入口 |
 
 ### 2.2 二级 Stack 页面
 
@@ -53,17 +53,15 @@
 |------|--------|----------|
 | 设置页 | `Profile` | 活跃 |
 | 规划全景 | `PlanPanorama` | 活跃 |
-| 能量弧线详情 | `EnergyArcDetail` | 活跃 |
 | 实体详情 | `AddItem` | 活跃 |
 | 卡片堆详情 | `StackDetail` | 活跃 |
 | 旧物博物馆 | `Museum` / `MuseumDetail` | 活跃 |
 | 想法详情 | `BioDetail` | 活跃 |
 | 行动想法详情 | `ActionThoughtDetail` | 活跃 |
 | 日记详情 | `DiaryDetail` | 活跃 |
-| 想法堆内页 | `ThoughtPile` | 活跃 |
+| 想法文件夹页 | `ThoughtPile` | 活跃 |
 | 白板 | `Whiteboard` | 活跃 |
 | 回望 | `DataCenter` | 活跃 |
-| 能量权重 | `TagWeights` | 活跃 |
 | 回收站 | `RecycleBin` | 活跃 |
 
 > `SedimentedItems` 已删除，不再是活跃路由。
@@ -79,7 +77,6 @@
 - 数据导出 / 恢复
 - 回收站入口
 - 回望
-- 能量权重设置
 - 仓库未分类实体回收周期
 - Apple 日历 / 提醒事项同步
 
@@ -116,7 +113,7 @@
 想法系统当前活跃语义是：
 
 - `thought`：想法卡片
-- `pile`：卡片堆
+- `pile`：想法文件夹
 - `board`：白板
 
 旧 `book / booklet / 册` 不再是活跃产品类型，只允许存在于迁移或统计归一语义中。
@@ -131,7 +128,7 @@
 - `src/features/Thought/hooks/useThoughtCategories.js`
 - `src/shared/database/categories.js`
 - `src/shared/database/migrations/runCoreMigrations.js`
-- `src/shared/database/thoughts/thoughtStats.js`
+- `src/shared/database/review.js`
 
 ### 3.4 白板真相
 

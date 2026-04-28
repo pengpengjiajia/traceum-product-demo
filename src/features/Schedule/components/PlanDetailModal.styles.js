@@ -3,13 +3,19 @@ import { platformMonospaceFontFamily } from "@shared/platform/platformCapabiliti
 
 export const getStyles = (ac) =>
   StyleSheet.create({
-    modalBackdrop: { flex: 1, backgroundColor: "#000" },
+    modalBackdrop: { flex: 1, backgroundColor: ac.pageBg },
     container: {
+      flex: 1,
       backgroundColor: ac.pageBg,
-      borderTopLeftRadius: 32,
-      borderTopRightRadius: 32,
-      height: "94%",
       overflow: "hidden",
+      position: "relative",
+    },
+    headerOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 10,
     },
     moreBtn: { padding: 4 },
     content: { flex: 1 },
@@ -17,6 +23,9 @@ export const getStyles = (ac) =>
       paddingHorizontal: 16,
       paddingTop: 4,
       paddingBottom: 20,
+    },
+    cardScrollContent: {
+      padding: 20,
     },
     titleInput: {
       fontSize: 20,
@@ -48,41 +57,24 @@ export const getStyles = (ac) =>
       marginLeft: 4,
     },
     goalLinkChevron: { marginLeft: 2 },
-    rootThoughtPill: {
-      flexDirection: "row",
-      alignItems: "center",
-      alignSelf: "center",
-      marginBottom: 16,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      backgroundColor: "rgba(76,175,80,0.1)",
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: "rgba(76,175,80,0.15)",
-    },
-    rootThoughtEmoji: {
+    sectionLabel: {
       fontSize: 13,
-      marginRight: 4,
-    },
-    rootThoughtLabel: {
-      fontSize: 13,
-      color: "#3C3C43",
+      color: ac.text3,
       fontWeight: "600",
     },
-    rootThoughtTitle: {
-      fontSize: 13,
-      marginLeft: 4,
+    thoughtPreviewCard: {
+      marginBottom: 0,
     },
-    rootThoughtChevron: { marginLeft: 6 },
     card: {
       backgroundColor: ac.cardBg,
       borderRadius: 20,
-      padding: 20,
-      marginBottom: 20,
+      marginBottom: 0,
       shadowColor: ac.shadow,
       shadowOpacity: 0.04,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 6 },
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: ac.cardBorder,
     },
     thoughtsContainer: {
       backgroundColor: ac.glassBg,

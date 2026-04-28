@@ -56,6 +56,7 @@ export default function WhiteboardCanvas({
   handleGroupDragEnd,
   handleGroupDragMove,
   handleGroupDragCancel,
+  handleGroupFrameMetrics,
   groupDragPreview,
   handleGroupResize,
   boardType,
@@ -136,6 +137,7 @@ export default function WhiteboardCanvas({
         handleGroupDragEnd={handleGroupDragEnd}
         handleGroupDragMove={handleGroupDragMove}
         handleGroupDragCancel={handleGroupDragCancel}
+        handleGroupFrameMetrics={handleGroupFrameMetrics}
         handleGroupResize={handleGroupResize}
         handleEntityDragEnd={handleEntityDragEnd}
         handleEntityDragMove={handleEntityDragMove}

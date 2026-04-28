@@ -9,10 +9,11 @@ export * from './plans/index';
 export * from './graph';
 export * from './backup';
 export * from './pomodoro';
+export * from './review';
 export * from './colorLabels';
-export * from './tagWeights';
 export * from './momentOperations';
 export * from './planningProjection';
+export * from './lifecycleCleanup';
 export { getGoalIdByBoardId } from './legacyPlanningCompat';
 export {
   ensureBoardPositions,

@@ -76,8 +76,12 @@ npm run validate:skills
 当前闸门覆盖：
 
 - `.agents/skills/README.md`
+- `.agents/rules/skill.md`
 - 所有 `.agents/skills/*/SKILL.md`
 - 所有 skill markdown 中的 skill id / markdown cross-ref
+- README 中 eng/mod resource 清单与实际 `resources/*.md`
+- 每个 `resources/*.md` 是否从所属 `SKILL.md` 可发现
+- 顶层 `SKILL.md` 是否超过 500 行
 - skill 目录垃圾文件检查
 
 ## 验收标准

@@ -51,7 +51,7 @@ export default function ActionDetailLinkedEntitiesSection({
         {linkedEntityList.length === 0 ? (
           <EmptyStateBlock
             title="暂无关联实体"
-            style={{ paddingVertical: 24, paddingHorizontal: 0 }}
+            style={{ paddingVertical: 12, paddingHorizontal: 0 }}
             titleStyle={[
               styles.emptyLogText,
               { marginTop: 0, marginBottom: 0, fontWeight: "400" },

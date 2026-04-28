@@ -71,6 +71,8 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
             const dateStr = newItem.date || getTodayDate();
             let thoughtId = newItem.id;
             const existing = thoughtId ? await getThought(thoughtId) : null;
+            const parentId =
+                newItem.parent_id ?? newItem.parentId ?? THOUGHT_UNCATEGORIZED_ID;
 
             if (existing) {
                 await updateThought(
@@ -85,7 +87,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
                     newItem.images,
                     undefined,
                     undefined,
-                    THOUGHT_UNCATEGORIZED_ID,
+                    parentId,
                     newItem.color || null,
                     newItem.tag_label ?? newItem.tagLabel ?? null,
                 );

@@ -7,7 +7,7 @@ depends: []
 # 命名词典 + 数据模型
 
 > 适用场景：**涉及数据库操作、新增字段/表、变量命名**。AI 必须自动加载此 Skill。
-> 完整表结构见 `src/shared/database/core.js` DDL 统一块。
+> 完整表结构见 `src/shared/database/schema/databaseDdl.js`；长期安全合同见 `docs/database_contract.md`。
 
 ## 核心概念 → 代码映射
 
@@ -18,7 +18,7 @@ depends: []
 | 打卡 | `onCancelCheckIn()`, `isCheckedToday` | `habit_logs` | `TidalEnergyRow` |
 | 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji |
 | 种植 | `plantThought()` | `links` (thought→plan) | BioDetail |
-| 堆 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
+| 想法文件夹 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
 | 白板想法投影 | `boardThoughtItem`, `board_item_origin` | `board_thought_items` | `WhiteboardCard` |
 | 想法分类胶囊 | `activeDrawerTab`, `selectionPath` | `categories` (`domain='thought'`) | `DraggablePillRow` |
 | 此刻 | `moment` | `thoughts` (type='moment') + `moment_meta` | `MomentBubble` |
@@ -26,8 +26,8 @@ depends: []
 | 阶段 | `stage` | `stages` | — |
 | 项目 | `project` | `plans` (type='project') | — |
 | 行动 | `action`, `habit` | `plans` (type='habit') | `TidalEnergyRow` |
-| 时间河流 | `TimeRiver` | `streamDailyData` | `TimeRiver.js` |
-| 能量弧线 | `EnergyArc` | `streamDailyData` → EMA | `EnergyArc.js` |
+| 周日期条 | `WeekDateStrip` | `selectedDate` | `WeekDateStrip.js` |
+| 回望时间线 | `reviewTimeline` / `focusReview` / `entityReview` | `focus_sessions` + `thoughts` + `moment_meta` + `item_logs` + `items` + `links` | `ReviewTimeline.js` / `FocusTrendChart.js` |
 | 意识指针 | `NowPointer` | — (纯 UI) | `TidalFlowSection` |
 | 图谱 | `Graph` | `links` | `GraphOverlay` |
 | @提及 | `mention` | `links` (link_origin='mention') | `useMentionPicker` |
@@ -69,7 +69,7 @@ depends: []
 
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------|
-| `thoughts` | 想法/堆/白板/此刻 | 19 | tag_label, color, type, parent_id, board_x/y, board_group_id, deleted_at |
+| `thoughts` | 想法/想法文件夹/白板/此刻 | 19 | tag_label, color, type, parent_id, board_x/y, board_group_id, deleted_at |
 | `thought_logs` | 想法迭代归档 | 7 | thought_id, title |
 | `moment_meta` | 此刻薄扩展 | 5 | thought_id→thoughts, action_id, mood |
 
@@ -106,7 +106,6 @@ depends: []
 | `board_notes` | 白板便签 | 7 | board_id, color |
 | `board_thought_items` | 想法白板导入投影 | 7 | board_id, thought_id, x/y, board_group_id |
 | `color_labels` | 自定义颜色标签 | 5 | key, color, label |
-| `tag_weights` | 标签能量权重 | 4 | tag_key, weight |
 | `field_templates` | 字段模板（种子） | 4 | — |
 | `detail_templates` | 详情模板（种子） | 5 | — |
 | `migration_meta` | 系统迁移记录 | 2 | 非用户数据；记录 run-once 迁移 key |
@@ -190,6 +189,38 @@ items ──┬── item_logs
 
 > **🔴 警告**：具体的删除规则、回收站流转（软删）以及彻底级联清除契约，所有细节强约束均已迁移至 [sys-data-lifecycle](../sys-data-lifecycle/SKILL.md) 规则下。
 
+## 🔴 长期安全审计门
+
+| 门禁 | 作用 |
+|------|------|
+| `npm run audit:db-orphans` | 检查 `links`、白板投影、规划投影、日志、打卡、阶段、分类归属等是否出现硬孤儿 |
+| `npm run audit:db-file -- --db <path>` | 扫描真实 SQLite 数据库文件里的硬孤儿 |
+| `npm run audit:db-file -- --backup <path>` | 把备份 JSON 回放到临时库后扫描硬孤儿 |
+| `docs/database_contract.md` | 数据库长期安全的单一合同：表分层、父子关系、备份、恢复、迁移、审计门 |
+
+硬删出口优先复用 `src/shared/database/lifecycleCleanup.js`：
+
+- 想法/白板：`hardDeleteThoughtTree`
+- 实体/子实体：`hardDeleteItemTree`
+- 规划树：`hardDeletePlanTree`
+
+迁移层必须保持分工：
+
+- `compatibilityColumns.js`：只补旧库缺列。
+- `legacyDataMigrations.js`：只做历史数据清洗、旧表兼容、链接表兼容重建。
+- `seedDataMigrations.js`：只维护系统分类和默认模板种子。
+- `planningRuntimeMigrations.js`：只维护规划运行时兼容。
+- `runCoreMigrations.js`：只做编排，禁止继续堆业务 SQL。
+
+新增持久表或新增引用字段时，必须同步更新：
+
+1. `src/shared/database/schema/databaseDdl.js`
+2. `src/shared/database/backupSchema.js`
+3. 删除/恢复/硬删级联逻辑
+4. `scripts/check_database_orphan_contract.js`
+5. `docs/database_contract.md`
+6. 本 skill 与 `sys-data-lifecycle`
+
 ## ⛔ 禁止
 
 - ❌ 自创变量名（查上表对齐已有命名）
@@ -199,11 +230,13 @@ items ──┬── item_logs
 - ❌ 同一概念用多个不同字符串（如 `none` 和 `one_time` — 统一用 `none`）
 - ❌ 在 `links.target_type` 中编码关系语义（如 `item_manual`）
 - ❌ 行动↔实体关联走 links 表（应走 `habit_items`）
+- ❌ 新增引用字段但不更新 `audit:db-orphans`
 
 ## 核查清单
 
 - [ ] 🔴 变量名对齐核心概念表？
 - [ ] 🔴 新增表有 backup + delete 级联？
 - [ ] 🔴 link_origin 值在枚举内？
+- [ ] 🔴 新增引用关系是否纳入 `audit:db-orphans`？
 - [ ] 🟡 `frequency_type` 值在枚举内？
 - [ ] 🟡 行动↔实体关联走 habit_items 而非 links？

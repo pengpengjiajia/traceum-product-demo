@@ -18,7 +18,6 @@ export type BackupTableName =
   | "planning_board_items"
   | "board_thought_items"
   | "color_labels"
-  | "tag_weights"
   | "field_templates"
   | "detail_templates";
 

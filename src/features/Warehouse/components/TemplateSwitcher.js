@@ -1,8 +1,15 @@
 import React, { useRef } from "react";
-import { View, Text, ScrollView, Alert, StyleSheet } from "react-native";
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { prompt } from "@shared/services/platformDialogs";
 import { PILL, getFlatPillChrome } from "@shared/theme";
 
 const COLORS = {
@@ -10,6 +17,83 @@ const COLORS = {
 };
 
 const PILL_H = PILL.height;
+const CURRENT_TEMPLATE_NAME = "当前模板";
+const START_DATE_LABEL = "开始日期";
+const LEGACY_START_DATE_LABEL = "开始使用";
+const DEFAULT_INFO_FIELDS = [{ label: START_DATE_LABEL, type: "date" }];
+
+const genPropertyId = () =>
+  "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+
+const genFieldId = () =>
+  "field_" + Date.now() + Math.random().toString(36).substring(2, 6);
+
+const normalizeInfoLabel = (label, type) => {
+  const trimmedLabel = typeof label === "string" ? label.trim() : "";
+  if (type === "date" && trimmedLabel === LEGACY_START_DATE_LABEL) {
+    return START_DATE_LABEL;
+  }
+  return trimmedLabel;
+};
+
+const normalizeInfoFields = (fields = []) =>
+  fields
+    .map((field) => {
+      const type = field.type || "text";
+      return {
+        label: normalizeInfoLabel(field.label, type),
+        type,
+      };
+    })
+    .filter((field) => field.label);
+
+const getPropertyValuesByLabel = (properties = []) => {
+  const valuesByLabel = {};
+  properties.forEach((property) => {
+    const label = normalizeInfoLabel(property.label, property.type);
+    if (label && property.value) {
+      valuesByLabel[label] = {
+        value: property.value,
+        type: property.type || "text",
+      };
+    }
+  });
+  return valuesByLabel;
+};
+
+const buildPropertiesFromFields = (fields, valuesByLabel) =>
+  normalizeInfoFields(fields).map((field) => ({
+    id: genPropertyId(),
+    label: field.label,
+    value: valuesByLabel[field.label]?.value || "",
+    type: field.type || valuesByLabel[field.label]?.type || "text",
+  }));
+
+const getFilledBlockDataByTitle = (fields = []) => {
+  const dataByTitle = {};
+  fields.forEach((field) => {
+    if (field.title && (field.content || (field.tags && field.tags.length > 0))) {
+      dataByTitle[field.title] = {
+        content: field.content,
+        tags: field.tags || [],
+      };
+    }
+  });
+  return dataByTitle;
+};
+
+const buildBlocksFromTemplate = (blocks = [], dataByTitle) =>
+  blocks
+    .filter((block) => block.title)
+    .map((block) => ({
+      id: genFieldId(),
+      title: block.title,
+      content: dataByTitle[block.title]?.content || "",
+      tags: dataByTitle[block.title]?.tags || [],
+    }));
+
+const getFilledBlocks = (fields = [], dataByTitle) =>
+  fields.filter((field) => field.title && dataByTitle[field.title]);
 
 // 模板切换只允许普通 selected 态，不允许进入 spotlight 高光态
 const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
@@ -67,7 +151,8 @@ const TemplatePill = ({ tpl, isActive, onPress, onLongPress }) => {
 /**
  * TemplateSwitcher
  * 详情模板选择器：横向滚动显示所有预设模板 + 「新增模板」按钮。
- * 切换模板时保留当前已填写的值，并将模板字段合并到 basicProperties / customFields。
+ * 切换模板时只替换结构：字段完全来自模板 infoFields / customBlocks，
+ * 当前实体已有的同名值只保存在状态里，编辑模式不展示具体数据内容。
  *
  * 视觉铁律：TemplateSwitcher 属于平面切换胶囊，不接入 BlurView / Inner Bevel；
  * 否则浅色主题会出现“顶部像没填满”的伪玻璃感。
@@ -91,93 +176,29 @@ export default function TemplateSwitcher({
   deleteDetailTemplate,
   insertFieldTemplate,
   getFieldTemplates,
-  setPickerConfig,
-  setPickerInputValue,
-  setPickerVisible,
 }) {
   // ── 滚动保护锁（防止滑动时触发 onPress）──────────────────────────────
   const isScrollingRef = useRef(false);
-
-  const genId = () =>
-    "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+  const isSavingTemplateRef = useRef(false);
 
   const handleSelectTemplate = (tpl) => {
     // 如果正在滚动，忽略本次 press（手指还在屏幕上）
     if (isScrollingRef.current) return;
 
-    // 1. 提取当前已填写的值保护数据 (无论选中新模版还是取消旧模版，都需要保留已填基础值)
-    const currentPropValues = {};
-    basicProperties.forEach((p) => {
-      if (p.value) currentPropValues[p.label] = { value: p.value, type: p.type };
-    });
+    const currentPropValues = getPropertyValuesByLabel(basicProperties);
+    const currentBlockData = getFilledBlockDataByTitle(customFields);
 
-    const currentBlockData = {};
-    customFields.forEach((f) => {
-      if (f.content || (f.tags && f.tags.length > 0)) {
-        currentBlockData[f.title] = { content: f.content, tags: f.tags };
-      }
-    });
-
-    const coreProps = [
-      {
-        id: genId(),
-        label: "开始使用",
-        value: currentPropValues["开始使用"]?.value || "",
-        type: "date",
-      },
-      {
-        id: genId(),
-        label: "价格",
-        value: currentPropValues["价格"]?.value || "",
-        type: "price",
-      },
-    ];
-
-    // 2. 取消选中逻辑（再次点击当前处于激活态的模版）
     if (activeTemplateName === tpl.name) {
-      setActiveTemplateName("当前模板");
-      // 当取消选中模版（无模版状态）时，不要显示价格，仅保留开始使用
-      const emptyStateProps = [
-        {
-          id: genId(),
-          label: "开始使用",
-          value: currentPropValues["开始使用"]?.value || "",
-          type: "date",
-        },
-      ];
-      setBasicProperties(emptyStateProps);
-
-      // 取消选中时，保留所有自定义添加的有数据的 CustomBlock，剔除属于模版但无数据的
-      const nonTemplateBlocks = customFields.filter((f) => currentBlockData[f.title]);
-      setCustomFields(nonTemplateBlocks);
+      setActiveTemplateName(CURRENT_TEMPLATE_NAME);
+      setBasicProperties(buildPropertiesFromFields(DEFAULT_INFO_FIELDS, currentPropValues));
+      setCustomFields(getFilledBlocks(customFields, currentBlockData));
       return;
     }
 
-    // 3. 正常选中新模版逻辑
     setActiveTemplateName(tpl.name);
+    setBasicProperties(buildPropertiesFromFields(tpl.infoFields || [], currentPropValues));
+    setCustomFields(buildBlocksFromTemplate(tpl.customBlocks || [], currentBlockData));
 
-    // 4. 追加模板中的其他字段（排除已有的 开始使用 / 价格）
-    const templateProps = (tpl.infoFields || [])
-      .filter((f) => f.label !== "开始使用" && f.label !== "价格")
-      .map((f) => ({
-        id: genId(),
-        label: f.label,
-        value: currentPropValues[f.label]?.value || "",
-        type: f.type || "text",
-      }));
-
-    setBasicProperties([...coreProps, ...templateProps]);
-
-    // 4. 覆盖 customBlocks
-    const newBlocks = (tpl.customBlocks || []).map((b) => ({
-      id: "field_" + Date.now() + Math.random().toString(36).substring(2, 6),
-      title: b.title,
-      content: currentBlockData[b.title]?.content || "",
-      tags: currentBlockData[b.title]?.tags || [],
-    }));
-    setCustomFields(newBlocks);
-
-    // 5. 同步 fieldTemplates
     (tpl.customBlocks || []).forEach((block) => {
       const existing = fieldTemplates.find((ft) => ft.title === block.title);
       if (!existing) {
@@ -198,7 +219,7 @@ export default function TemplateSwitcher({
           deleteDetailTemplate(tpl.id).then(() => {
             getDetailTemplates().then((tpls) => setDetailTemplates(tpls));
             if (activeTemplateName === tpl.name) {
-              setActiveTemplateName("当前模板");
+              setActiveTemplateName(CURRENT_TEMPLATE_NAME);
             }
           });
         },
@@ -206,33 +227,48 @@ export default function TemplateSwitcher({
     ]);
   };
 
+  const handleSubmitTemplateName = async (inputValue) => {
+    const templateName = (inputValue || "").trim();
+    if (!templateName || isSavingTemplateRef.current) return;
+
+    const isDuplicate = detailTemplates.some((tpl) => tpl.name === templateName);
+    if (isDuplicate) {
+      Alert.alert("模板已存在", "请换一个名称。");
+      return;
+    }
+
+    const currentInfoFields = normalizeInfoFields(basicProperties);
+    const currentBlocks = customFields.map((f) => ({
+      title: f.title,
+      presetTags: fieldTemplates.find((ft) => ft.title === f.title)?.presetTags || [],
+    }));
+
+    try {
+      isSavingTemplateRef.current = true;
+      await insertDetailTemplate(templateName, currentInfoFields, currentBlocks);
+      const templates = await getDetailTemplates();
+      setDetailTemplates(templates);
+      setActiveTemplateName(templateName);
+    } catch (error) {
+      console.error("Failed to save detail template", error);
+      Alert.alert("保存失败", "模板保存失败，请重试。");
+    } finally {
+      isSavingTemplateRef.current = false;
+    }
+  };
+
   const handleAddTemplate = () => {
     if (isScrollingRef.current) return;
-    setPickerInputValue("");
-    setPickerConfig({
-      title: "新增模板",
-      subtitle: "请输入模板名称",
-      showInput: true,
-      options: [],
-      inputPlaceholder: "输入模板名称",
-      inputSubmitLabel: "保存",
-      onInputSubmit: (templateName) => {
-        const currentInfoFields = basicProperties.map((p) => ({
-          label: p.label,
-          type: p.type || "text",
-        }));
-        const currentBlocks = customFields.map((f) => ({
-          title: f.title,
-          presetTags: fieldTemplates.find((ft) => ft.title === f.title)?.presetTags || [],
-        }));
-        insertDetailTemplate(templateName, currentInfoFields, currentBlocks).then(() => {
-          getDetailTemplates().then((tpls) => setDetailTemplates(tpls));
-          setActiveTemplateName(templateName);
-        });
-        setPickerVisible(false);
-      },
-    });
-    setPickerVisible(true);
+    prompt(
+      "新增模板",
+      "输入模板名称",
+      [
+        { text: "取消", style: "cancel" },
+        { text: "保存", onPress: handleSubmitTemplateName },
+      ],
+      "plain-text",
+      "",
+    );
   };
 
   return (

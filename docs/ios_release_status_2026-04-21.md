@@ -1,6 +1,6 @@
-# 减熵 App — iOS 发布状态快照
+# 有迹 App — iOS 发布状态快照
 
-> 日期：2026-04-21
+> 日期：2026-04-28
 > 用途：记录本轮 iOS-first 发布窗口的真实执行结果，避免再次靠口头记忆判断“现在大概做到哪了”。
 
 关联真相源：
@@ -21,6 +21,7 @@
 - `scripts/check_ios_master_surface_contract.js`
 - `package.json` → `audit:ios-master-surface`
 - `package.json` → `health:ios-release`
+- `package.json` → `health:all` 已纳入 `audit:ios-master-surface`
 
 这意味着当前仓库已经把下面几件事从“口头约束”升级成了工程门：
 
@@ -48,7 +49,7 @@
 
 这些值现在都已对齐到：
 
-- App 名：`减熵`
+- App 名：`有迹`
 - Bundle id：`com.luopengjia.memorywarehouse`
 
 ### 1.4 最新运行证据
@@ -64,6 +65,7 @@
 本轮已确认通过：
 
 - `npm run audit:ios-master-surface`
+- `npm run audit:ios-release`
 - `npm run validate:skills`
 - `npm run health:ios-release` 的前置仓库级门：
   - `audit:platform-capabilities`
@@ -80,21 +82,20 @@
 
 ---
 
-## 2. 当前唯一明确阻断
+## 2. 当前状态
 
-当前 `health:ios-release` 停在：
+截至 2026-04-28 16:13 CST，本地仓库级发布门已更新为：
 
-- `eas.json submit.production.ios.ascAppId`
+- `eas.json submit.production.ios.ascAppId` 已填写为真实 App Store Connect App ID
+- `audit:ios-master-surface` 已修复行动详情顶部 spacer 并重新通过
+- `audit:ios-release` 已扩展到隐私政策、发布材料清单、审核说明和截图证据清单
+- `health:all` 已纳入 iOS 母版门，避免仓库健康假绿
 
-精确报错：
+当前仍不能把“本地仓库门全绿”直接等同于“已经可提审”。提审前还需要人工确认：
 
-- `eas.json submit.production.ios.ascAppId is still placeholder/missing. Fill the real App Store Connect app id before submission.`
-
-这说明：
-
-- 仓库内可控的 iOS 母版与工程门已基本就位
-- 当前剩余阻断不是页面结构问题
-- 而是 **App Store Connect 提审配置尚未补实**
+- 当前 worktree 已整理为可追溯提交
+- App Store Connect 截图、年龄分级、分类、审核说明最终版已确认
+- TestFlight 或 production build 上传状态已在 App Store Connect 后台确认
 
 ---
 
@@ -102,9 +103,9 @@
 
 要继续推进 iOS 提审，下一步只按这个顺序走：
 
-1. 在 App Store Connect 确认或创建正式 App
-2. 把真实 `ascAppId` 写入 `eas.json -> submit.production.ios.ascAppId`
-3. 回跑 `npm run health:ios-release`
+1. 回跑 `npm run health:ios-release`
+2. 回跑 `npm run health:all`
+3. 分批提交当前未提交改动，并给发布候选打 tag
 4. 通过后再做：
    - `npm run build:ios:preview`
    - `npm run build:ios:production`
@@ -116,9 +117,9 @@
 截至本快照：
 
 - **iOS 母版收口**：已进入可执行状态
-- **仓库级 iOS 发布工程门**：已打通到提审配置前一层
-- **当前外部阻断**：只剩真实 `ascAppId`
+- **仓库级 iOS 发布工程门**：已覆盖配置、母版、隐私和发布材料清单
+- **当前外部阻断**：App Store Connect 最终材料与上传状态需要人工确认
 
 所以现在不能声称“已经可提审”，但可以明确说：
 
-> 仓库内部这轮 iOS-first 收口已经推进到 **只差 App Store Connect 提交配置**。
+> 仓库内部这轮 iOS-first 收口已经推进到 **发布候选整理与 App Store Connect 最终确认阶段**。

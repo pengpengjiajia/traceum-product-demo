@@ -44,12 +44,11 @@
 | `src/shared/database/plans/index.js` | Schedule + Home 功能正常 |
 | `src/shared/database/items.js` | Home + Museum 功能正常 |
 | `src/shared/database/graph.js` | 图谱 + @引用 + 反向链接正常 |
-| `src/shared/database/pomodoro.js` | 专注计时 + 时间河流 + EnergyArcDetail 正常 |
+| `src/shared/database/pomodoro.js` | 专注计时 + 回望行动趋势正常 |
 | `src/shared/theme/designTokens.js` | 所有页面 UI 不变形 |
 | `src/shared/theme/constants.js` | 灵魂色系 + 全局主题正常 |
 | `src/shared/components/ui/Bounceable.js` | 物理弹簧触控全局生效 |
-| `src/shared/components/charts/TimeRiver.js` | 主页河流可视化正常 |
-| `src/shared/components/charts/EnergyArc.js` | 目标详情页弧线正常 |
+| `src/features/Profile/components/FocusTrendChart.js` | 回望行动趋势正常 |
 
 ## 🔴 操作逻辑先行
 

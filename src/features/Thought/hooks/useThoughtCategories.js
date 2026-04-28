@@ -266,19 +266,23 @@ export default function useThoughtCategories({
       const category = customTreeRef.current.find((entry) => String(entry.id) === String(id));
       if (!category || category.noDelete) return;
 
-      Alert.alert("确认删除", `删除「${category.title}」分类及其所有子分类？此操作不可恢复。`, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: async () => {
-            await deleteCategory(id);
-            await loadCustomCategories();
-            setSelectionPath((prev) => (prev[0] === String(id) ? [] : prev));
-            setActiveDrawerTab((prev) => (String(prev) === String(id) ? null : prev));
+      Alert.alert(
+        "确认删除",
+        `删除「${category.title}」分类及其所有子分类？其中想法会移回上级或未分类。`,
+        [
+          { text: "取消", style: "cancel" },
+          {
+            text: "删除",
+            style: "destructive",
+            onPress: async () => {
+              await deleteCategory(id);
+              await loadCustomCategories();
+              setSelectionPath((prev) => (prev[0] === String(id) ? [] : prev));
+              setActiveDrawerTab((prev) => (String(prev) === String(id) ? null : prev));
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
     [loadCustomCategories],
   );

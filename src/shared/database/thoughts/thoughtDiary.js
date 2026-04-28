@@ -1,4 +1,5 @@
 import { db } from "../core";
+import { hardDeleteThoughtTree } from "../lifecycleCleanup";
 
 import { deleteThought } from "./thoughtCrud";
 import {
@@ -174,6 +175,35 @@ const getFirstLeafDiaryCategory = async () => {
   return findFirstLeaf("cat_thought_diary");
 };
 
+const resolveDiaryTitle = (date, fallbackTitle) =>
+  date || fallbackTitle || "日记";
+
+const resolveDiaryIdForSave = async (id, date) => {
+  if (date) {
+    const [existingForDate] = await loadDiaryThoughtRows({
+      select: "t.id",
+      dateStr: date,
+      orderBy: "t.updated_at DESC, t.created_at DESC",
+      limit: 1,
+    });
+    if (existingForDate?.id) {
+      return existingForDate.id;
+    }
+  }
+
+  if (id) {
+    const existing = await db.getFirstAsync(
+      "SELECT id FROM thoughts WHERE id = ? AND deleted_at IS NULL",
+      id,
+    );
+    if (existing?.id) {
+      return existing.id;
+    }
+  }
+
+  return null;
+};
+
 export const saveDiaryToThoughtsPile = async (diaryItem) => {
   try {
     const {
@@ -188,15 +218,12 @@ export const saveDiaryToThoughtsPile = async (diaryItem) => {
     } = diaryItem;
     const tagLabel = rawTagLabel ?? camelTagLabel ?? null;
     const hasContent = hasMeaningfulMarkdownContent(content);
+    const diaryTitle = resolveDiaryTitle(date, title);
 
     if (!hasContent && id) {
       const existing = await db.getFirstAsync("SELECT id FROM thoughts WHERE id = ?", id);
       if (existing) {
-        await db.runAsync("DELETE FROM board_thought_items WHERE thought_id = ?", id);
-        await db.runAsync("DELETE FROM thoughts WHERE id = ?", id);
-        await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", id);
-        await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", id);
-        await db.runAsync("DELETE FROM links WHERE source_id = ? OR target_id = ?", id, id);
+        await hardDeleteThoughtTree(db, id);
       }
       return null;
     }
@@ -205,31 +232,29 @@ export const saveDiaryToThoughtsPile = async (diaryItem) => {
     const targetCategoryId = await getFirstLeafDiaryCategory();
     const imagesJson = JSON.stringify(images);
     const now = Date.now();
+    const targetDiaryId = await resolveDiaryIdForSave(id, date);
 
-    if (id) {
-      const existing = await db.getFirstAsync("SELECT id FROM thoughts WHERE id = ?", id);
-      if (existing) {
-        await db.runAsync(
-          "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, color = ?, tag_label = ?, parent_id = ?, updated_at = ? WHERE id = ?",
-          title,
-          content,
-          date,
-          imagesJson,
-          color || null,
-          tagLabel || null,
-          targetCategoryId,
-          now,
-          id,
-        );
-        return id;
-      }
+    if (targetDiaryId) {
+      await db.runAsync(
+        "UPDATE thoughts SET title = ?, content = ?, date = ?, images = ?, color = ?, tag_label = ?, parent_id = ?, updated_at = ? WHERE id = ?",
+        diaryTitle,
+        content,
+        date,
+        imagesJson,
+        color || null,
+        tagLabel || null,
+        targetCategoryId,
+        now,
+        targetDiaryId,
+      );
+      return targetDiaryId;
     }
 
     const newId = id || now.toString();
     await db.runAsync(
       "INSERT INTO thoughts (id, title, content, date, images, status, type, parent_id, color, tag_label, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       newId,
-      title || "无题",
+      diaryTitle,
       content,
       date,
       imagesJson,
@@ -268,89 +293,6 @@ export const getTodayDiaryFromPile = async (dateStr) => {
   } catch (e) {
     console.error("getTodayDiaryFromPile failed:", e);
     return null;
-  }
-};
-
-export const getLifeTextureDailyData = async (startDate, endDate) => {
-  try {
-    const [thoughtRows, diaryRows] = await Promise.all([
-      loadNonDiaryThoughtRows({
-        select: "t.date, COUNT(*) as cnt",
-        startDate,
-        endDate,
-        groupBy: "t.date",
-        orderBy: "t.date ASC",
-      }),
-      loadDiaryThoughtRows({
-        select: "t.date, COUNT(*) as cnt",
-        startDate,
-        endDate,
-        groupBy: "t.date",
-        orderBy: "t.date ASC",
-      }),
-    ]);
-
-    const map = {};
-    thoughtRows.forEach((row) => {
-      map[row.date] = { ...(map[row.date] || {}), thoughts: row.cnt };
-    });
-    diaryRows.forEach((row) => {
-      map[row.date] = { ...(map[row.date] || {}), diaries: row.cnt };
-    });
-
-    return Object.entries(map).map(([date, value]) => ({
-      date,
-      thoughts: value.thoughts || 0,
-      diaries: value.diaries || 0,
-    }));
-  } catch (e) {
-    console.error("getLifeTextureDailyData failed:", e);
-    return [];
-  }
-};
-
-export const getLifeTextureDetailedData = async (startDate, endDate) => {
-  try {
-    const [thoughts, diaries] = await Promise.all([
-      loadNonDiaryThoughtRows({
-        select: "t.id, t.date, t.created_at, t.title, t.content, 'thought' as source",
-        startDate,
-        endDate,
-        orderBy: "t.created_at ASC",
-      }),
-      loadDiaryThoughtRows({
-        select: "t.id, t.date, t.created_at, t.title, t.content, 'diary' as source",
-        startDate,
-        endDate,
-        orderBy: "t.created_at ASC",
-      }),
-    ]);
-
-    const combined = [...thoughts, ...diaries];
-    combined.sort((a, b) => a.created_at - b.created_at);
-
-    return combined.map((item) => {
-      const lines = (item.content || "").split("\n").filter((line) => line.trim());
-      const bodyLines = item.title
-        ? lines.filter((line) => line.trim() !== item.title.trim())
-        : lines;
-      const snippet = bodyLines.slice(0, 2).join("\n").slice(0, 80) || "";
-
-      return {
-        id: item.id,
-        date: item.date,
-        created_at: item.created_at,
-        title:
-          item.title ||
-          item.content?.split("\n")[0] ||
-          (item.source === "diary" ? "日记" : "记事"),
-        snippet,
-        source: item.source,
-      };
-    });
-  } catch (e) {
-    console.error("getLifeTextureDetailedData failed:", e);
-    return [];
   }
 };
 

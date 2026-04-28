@@ -22,7 +22,7 @@ const BTN_R = 20;
 const SEL_SHD = COLOR.textPrimary;
 
 // ─── 单个状态按钮（含完整毛玻璃材质）────────────────────────
-const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark }) => {
+const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disabled }) => {
   const glowAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
 
   useEffect(() => {
@@ -153,6 +153,8 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark }) => 
             />
             <Pressable
               onPress={onPress}
+              disabled={disabled}
+              accessibilityState={{ disabled, selected: isActive }}
               style={{
                 flex: 1,
                 alignItems: "center",
@@ -187,6 +189,7 @@ export default function StatusSection({
   setStatus,
 }) {
   const ac = useAdaptiveColors("warehouse");
+  const isFarewellLocked = status === "告别";
 
   return (
     <View style={{ marginBottom: 16, paddingHorizontal: 12 }}>
@@ -199,7 +202,7 @@ export default function StatusSection({
         }}
       >
         <Text style={styles.sectionHeading}>实体状态</Text>
-        {isBasicInfoEditing && (
+        {isBasicInfoEditing && !isFarewellLocked && (
           <InlineIconButton
             onPress={() => setStatus(null)}
             icon="close-circle-outline"
@@ -219,6 +222,7 @@ export default function StatusSection({
             isActive={status === option.key}
             onPress={() => handleStatusChange(option.key)}
             isDark={ac.isDark}
+            disabled={isFarewellLocked}
           />
         ))}
       </View>

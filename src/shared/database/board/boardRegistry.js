@@ -1,23 +1,6 @@
 import { db } from "../core";
+import { hardDeleteThoughtTree } from "../lifecycleCleanup";
 import { DEFAULT_PLANNING_BOARD_ID } from "../planningProjectionConfig";
-
-const hardDeleteBoardOwnedThoughts = async (boardId) => {
-  const children = await db.getAllAsync(
-    "SELECT id FROM thoughts WHERE parent_id = ?",
-    boardId,
-  );
-  for (const child of children) {
-    await db.runAsync("DELETE FROM thought_logs WHERE thought_id = ?", child.id);
-    await db.runAsync("DELETE FROM moment_meta WHERE thought_id = ?", child.id);
-    await db.runAsync(
-      "DELETE FROM links WHERE source_id = ? OR target_id = ?",
-      child.id,
-      child.id,
-    );
-    await db.runAsync("DELETE FROM board_thought_items WHERE thought_id = ?", child.id);
-  }
-  await db.runAsync("DELETE FROM thoughts WHERE parent_id = ?", boardId);
-};
 
 export const getOrCreatePlanningBoard = async () => {
   try {
@@ -123,15 +106,7 @@ export const cleanupSubcategoryBoards = async () => {
       "SELECT id, board_id FROM categories WHERE parent_id IS NOT NULL AND board_id IS NOT NULL",
     );
     for (const subcategory of subcategories) {
-      await hardDeleteBoardOwnedThoughts(subcategory.board_id);
-      await db.runAsync(
-        "DELETE FROM board_thought_items WHERE board_id = ?",
-        subcategory.board_id,
-      );
-      await db.runAsync(
-        "DELETE FROM thoughts WHERE id = ? AND type = 'board'",
-        subcategory.board_id,
-      );
+      await hardDeleteThoughtTree(db, subcategory.board_id);
       await db.runAsync(
         "UPDATE categories SET board_id = NULL WHERE id = ?",
         subcategory.id,
@@ -154,9 +129,7 @@ export const cleanupSubcategoryBoards = async () => {
     );
     for (const board of allBoards) {
       if (!validBoardIds.has(board.id)) {
-        await hardDeleteBoardOwnedThoughts(board.id);
-        await db.runAsync("DELETE FROM board_thought_items WHERE board_id = ?", board.id);
-        await db.runAsync("DELETE FROM thoughts WHERE id = ?", board.id);
+        await hardDeleteThoughtTree(db, board.id);
       }
     }
 

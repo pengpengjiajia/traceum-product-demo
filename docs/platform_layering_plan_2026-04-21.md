@@ -204,7 +204,7 @@
 #### P2 候选：系统弹窗与输入桥
 
 - [`src/shared/services/platformDialogs.js`](/Users/luopengjia/Downloads/APP/src/shared/services/platformDialogs.js)
-- [`src/shared/components/ui/OptionPickerModal.js`](/Users/luopengjia/Downloads/APP/src/shared/components/ui/DialogModal.js) 及相关宿主
+- [`src/shared/components/ui/PlatformDialogHost.js`](/Users/luopengjia/Downloads/APP/src/shared/components/ui/PlatformDialogHost.js)
 
 原因：
 

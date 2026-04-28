@@ -133,7 +133,7 @@ TypeScript 不是当前健康化的起点，而是**健康收尾的加固手段*
 ### P1 热点
 
 1. `src/shared/components/ui/CustomCalendarModal.js`
-2. `src/shared/components/charts/EnergyArc.js`
+2. `src/features/Profile/components/FocusTrendChart.js`
 3. `src/features/Thought/screens/ThoughtsScreen.js`
 4. `src/features/Schedule/components/GanttChart.js`
 5. `src/shared/components/charts/graphViewHtml.js`

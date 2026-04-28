@@ -16,7 +16,7 @@ const RowContainer = ({ selectable, onPress, children }) => {
   return <Bounceable onPress={onPress}>{children}</Bounceable>;
 };
 
-const ProjectNode = ({ project, selectedId, styles, targetType, onSelect }) => {
+const ProjectNode = ({ project, selectedId, styles, colors, targetType, onSelect }) => {
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("project");
   const isSelected = selectedId === project.id;
 
@@ -31,14 +31,14 @@ const ProjectNode = ({ project, selectedId, styles, targetType, onSelect }) => {
           <View
             style={[
               styles.iconBox,
-              { backgroundColor: "#007AFF", width: 24, height: 24 },
+              styles.projectIconBox,
             ]}
           >
             <Ionicons name="rocket" size={14} color="#FFF" />
           </View>
           <Text style={styles.projectTitle}>{project.title}</Text>
           {isSelected && isSelectable ? (
-            <Ionicons name="checkmark" size={18} color="#007AFF" />
+            <Ionicons name="checkmark" size={18} color={colors.accent} />
           ) : null}
         </View>
       </RowContainer>
@@ -59,16 +59,14 @@ const ProjectNode = ({ project, selectedId, styles, targetType, onSelect }) => {
                 <View
                   style={[
                     styles.iconBox,
-                    { backgroundColor: "#F4F5F9", width: 20, height: 20 },
+                    styles.softIconBox,
                   ]}
                 >
-                  <Ionicons name="bicycle" size={12} color="#007AFF" />
+                  <Ionicons name="bicycle" size={12} color={colors.accent} />
                 </View>
-                <Text style={{ fontSize: 15, color: "#B0B0B0" }}>
-                  {action.title}
-                </Text>
+                <Text style={styles.actionTitle}>{action.title}</Text>
                 {isActionSelected ? (
-                  <Ionicons name="checkmark" size={16} color="#007AFF" />
+                  <Ionicons name="checkmark" size={16} color={colors.accent} />
                 ) : null}
               </Bounceable>
             );
@@ -78,7 +76,7 @@ const ProjectNode = ({ project, selectedId, styles, targetType, onSelect }) => {
   );
 };
 
-const StageNode = ({ stageGroup, selectedId, styles, targetType, onSelect }) => {
+const StageNode = ({ stageGroup, selectedId, styles, colors, targetType, onSelect }) => {
   const { stage, projects } = stageGroup;
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("stage");
   const isSelected = selectedId === stage.id;
@@ -107,21 +105,14 @@ const StageNode = ({ stageGroup, selectedId, styles, targetType, onSelect }) => 
           <View
             style={[
               styles.iconBox,
-              {
-                backgroundColor: "#4CD964",
-                width: 20,
-                height: 20,
-                borderRadius: 6,
-              },
+              styles.stageIconBox,
             ]}
           >
             <Ionicons name="flag" size={12} color="#FFF" />
           </View>
-          <Text style={{ fontSize: 13, color: "#B0B0B0", fontWeight: "600" }}>
-            {stage.title}
-          </Text>
+          <Text style={styles.stageTitle}>{stage.title}</Text>
           {isSelected && isSelectable ? (
-            <Ionicons name="checkmark" size={18} color="#007AFF" />
+            <Ionicons name="checkmark" size={18} color={colors.accent} />
           ) : null}
         </View>
       </RowContainer>
@@ -133,6 +124,7 @@ const StageNode = ({ stageGroup, selectedId, styles, targetType, onSelect }) => 
               project={project}
               selectedId={selectedId}
               styles={styles}
+              colors={colors}
               targetType={targetType}
               onSelect={onSelect}
             />
@@ -142,7 +134,7 @@ const StageNode = ({ stageGroup, selectedId, styles, targetType, onSelect }) => 
   );
 };
 
-const VisionNode = ({ group, selectedId, styles, targetType, onSelect }) => {
+const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect }) => {
   const { vision, stages, directProjects } = group;
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("vision");
   const isSelected = selectedId === vision.id;
@@ -160,12 +152,12 @@ const VisionNode = ({ group, selectedId, styles, targetType, onSelect }) => {
             { opacity: targetType === "project" ? 1 : 0.6 },
           ]}
         >
-          <View style={[styles.iconBox, { backgroundColor: "#EAEAEA" }]}>
-            <Ionicons name="star" size={16} color="#FFF" />
+          <View style={[styles.iconBox, styles.goalIconBox]}>
+            <Ionicons name="star" size={16} color={colors.iconMuted} />
           </View>
           <Text style={styles.visionTitle}>{vision.title}</Text>
           {isSelected && isSelectable ? (
-            <Ionicons name="checkmark" size={20} color="#007AFF" />
+            <Ionicons name="checkmark" size={20} color={colors.accent} />
           ) : null}
         </View>
       </RowContainer>
@@ -176,6 +168,7 @@ const VisionNode = ({ group, selectedId, styles, targetType, onSelect }) => {
           stageGroup={stageGroup}
           selectedId={selectedId}
           styles={styles}
+          colors={colors}
           targetType={targetType}
           onSelect={onSelect}
         />
@@ -188,6 +181,7 @@ const VisionNode = ({ group, selectedId, styles, targetType, onSelect }) => {
               project={project}
               selectedId={selectedId}
               styles={styles}
+              colors={colors}
               targetType={targetType}
               onSelect={onSelect}
             />
@@ -204,6 +198,7 @@ export default function ContextPickerContextMode({
   targetType,
   selectedId,
   styles,
+  colors,
   onSelect,
   onAddNew,
   allowAddNew = false,
@@ -216,6 +211,7 @@ export default function ContextPickerContextMode({
           group={group}
           selectedId={selectedId}
           styles={styles}
+          colors={colors}
           targetType={targetType}
           onSelect={onSelect}
         />
@@ -225,8 +221,8 @@ export default function ContextPickerContextMode({
       orphanProjects.length > 0 ? (
         <View style={styles.visionGroup}>
           <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-            <View style={[styles.iconBox, { backgroundColor: "#8E8E93" }]}>
-              <Ionicons name="folder-open" size={16} color="#FFF" />
+            <View style={[styles.iconBox, styles.neutralIconBox]}>
+              <Ionicons name="folder-open" size={16} color={colors.iconMuted} />
             </View>
             <Text style={styles.visionTitle}>独立项目</Text>
           </View>
@@ -236,6 +232,7 @@ export default function ContextPickerContextMode({
               project={project}
               selectedId={selectedId}
               styles={styles}
+              colors={colors}
               targetType={targetType}
               onSelect={onSelect}
             />
@@ -246,8 +243,8 @@ export default function ContextPickerContextMode({
       {targetType === "link_action" && orphanActions.length > 0 ? (
         <View style={styles.visionGroup}>
           <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-            <View style={[styles.iconBox, { backgroundColor: "#8E8E93" }]}>
-              <Ionicons name="albums-outline" size={16} color="#FFF" />
+            <View style={[styles.iconBox, styles.neutralIconBox]}>
+              <Ionicons name="albums-outline" size={16} color={colors.iconMuted} />
             </View>
             <Text style={styles.visionTitle}>独立行动</Text>
           </View>
@@ -263,16 +260,14 @@ export default function ContextPickerContextMode({
                 <View
                   style={[
                     styles.iconBox,
-                    { backgroundColor: "#F4F5F9", width: 20, height: 20 },
+                    styles.softIconBox,
                   ]}
                 >
-                  <Ionicons name="bicycle" size={12} color="#007AFF" />
+                  <Ionicons name="bicycle" size={12} color={colors.accent} />
                 </View>
-                <Text style={{ fontSize: 15, color: "#B0B0B0" }}>
-                  {action.title}
-                </Text>
+                <Text style={styles.actionTitle}>{action.title}</Text>
                 {isSelected ? (
-                  <Ionicons name="checkmark" size={16} color="#007AFF" />
+                  <Ionicons name="checkmark" size={16} color={colors.accent} />
                 ) : null}
               </Bounceable>
             );
@@ -285,8 +280,8 @@ export default function ContextPickerContextMode({
       typeof onAddNew === "function" ? (
         <View style={styles.visionGroup}>
           <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-            <View style={[styles.iconBox, { backgroundColor: "#8E8E93" }]}>
-              <Ionicons name="flash-outline" size={16} color="#FFF" />
+            <View style={[styles.iconBox, styles.neutralIconBox]}>
+              <Ionicons name="flash-outline" size={16} color={colors.iconMuted} />
             </View>
             <Text style={styles.visionTitle}>快捷操作</Text>
           </View>
@@ -298,15 +293,13 @@ export default function ContextPickerContextMode({
             <View
               style={[
                 styles.iconBox,
-                { backgroundColor: "#F4F5F9", width: 20, height: 20 },
+                styles.softIconBox,
               ]}
             >
-              <Ionicons name="add" size={12} color="#007AFF" />
+              <Ionicons name="add" size={12} color={colors.accent} />
             </View>
-            <Text style={{ fontSize: 15, color: "#E5E5EA", flex: 1 }}>
-              新建行动
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color="#8E8E93" />
+            <Text style={styles.projectTitle}>新建行动</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.iconMuted} />
           </Bounceable>
         </View>
       ) : null}

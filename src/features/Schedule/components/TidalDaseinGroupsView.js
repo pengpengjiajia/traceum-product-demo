@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { View, Text } from "react-native";
 import { toMins } from "./breathing-timeline/BreathingTimeline.constants";
+import styles from "./DaseinView.styles";
 
 const formatMinutes = (mins) => {
   const h = Math.floor(mins / 60);
@@ -40,61 +41,52 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
             key={group.id}
             style={{ marginBottom: gi < daseinGroups.length - 1 ? 16 : 0 }}
           >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginBottom: 2,
-                paddingHorizontal: 2,
-              }}
-            >
+            <View style={styles.daseinGroupHeader}>
               <View
-                style={{
-                  width: 3,
-                  height: 16,
-                  borderRadius: 1.5,
-                  backgroundColor:
-                    group.id !== "__none__" ? group.soul?.color || "#007AFF" : "#E5E5EA",
-                  marginRight: 8,
-                }}
+                style={[
+                  styles.daseinGroupAccent,
+                  {
+                    backgroundColor:
+                      group.id !== "__none__" ? group.soul?.color || "#8E9AAF" : "#E5E5EA",
+                  },
+                ]}
               />
               <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: "600",
-                  color:
-                    group.id !== "__none__"
-                      ? ac?.text1 || "#1C1C1E"
-                      : ac?.text3 || "#8E8E93",
-                  letterSpacing: -0.2,
-                  flex: 1,
-                }}
+                style={[
+                  styles.daseinGroupTitle,
+                  {
+                    color:
+                      group.id !== "__none__"
+                        ? ac?.text1 || "#1C1C1E"
+                        : ac?.text3 || "#8E8E93",
+                  },
+                ]}
               >
                 {group.id !== "__none__" ? `→ ${group.title}` : "→ 自由生长"}
               </Text>
               <View
-                style={{
-                  backgroundColor:
-                    group.id !== "__none__"
-                      ? `${group.soul?.color || "#007AFF"}15`
-                      : ac?.isDark
-                        ? "rgba(255,255,255,0.06)"
-                        : "rgba(0,0,0,0.04)",
-                  borderRadius: 8,
-                  paddingHorizontal: 6,
-                  paddingVertical: 1,
-                }}
+                style={[
+                  styles.daseinGroupBadge,
+                  {
+                    backgroundColor:
+                      group.id !== "__none__"
+                        ? `${group.soul?.color || "#8E9AAF"}15`
+                        : ac?.isDark
+                          ? "rgba(255,255,255,0.06)"
+                          : "rgba(0,0,0,0.04)",
+                  },
+                ]}
               >
                 <Text
-                  style={{
-                    fontSize: 10,
-                    fontWeight: "600",
-                    color:
-                      group.id !== "__none__"
-                        ? group.soul?.color || "#007AFF"
-                        : ac?.text3 || "#8E8E93",
-                    fontVariant: ["tabular-nums"],
-                  }}
+                  style={[
+                    styles.daseinGroupBadgeText,
+                    {
+                      color:
+                        group.id !== "__none__"
+                          ? group.soul?.color || "#8E9AAF"
+                          : ac?.text3 || "#8E8E93",
+                    },
+                  ]}
                 >
                   {group.actions.length}
                 </Text>
@@ -104,34 +96,42 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
             {group.id !== "__none__" ? (
               timeStr !== "" && (
                 <Text
-                  style={{
-                    fontSize: 10,
-                    color: ac?.text3 || "#C7C7CC",
-                    letterSpacing: 0.3,
-                    paddingLeft: 13,
-                    marginBottom: 6,
-                    fontVariant: ["tabular-nums"],
-                  }}
+                  style={[styles.daseinGroupMeta, { color: ac?.text3 || "#C7C7CC" }]}
                 >
                   今天 {timeStr} · 占你 {pct}% 的存在
                 </Text>
               )
             ) : (
               <Text
-                style={{
-                  fontSize: 10,
-                  color: ac?.text3 || "#C7C7CC",
-                  letterSpacing: 0.3,
-                  paddingLeft: 13,
-                  marginBottom: 6,
-                  fontStyle: "italic",
-                }}
+                style={[
+                  styles.daseinGroupMeta,
+                  styles.daseinGroupFreeMeta,
+                  { color: ac?.text3 || "#C7C7CC" },
+                ]}
               >
                 不急着命名，让方向从行动中自己长出来
               </Text>
             )}
 
-            {group.actions.map((action) => renderAction(action))}
+            {(() => {
+              const timedIndexes = group.actions.reduce((indexes, action, index) => {
+                if (action.start_time) indexes.push(index);
+                return indexes;
+              }, []);
+              const firstTimedIndex = timedIndexes[0] ?? -1;
+              const lastTimedIndex = timedIndexes[timedIndexes.length - 1] ?? -1;
+
+              return group.actions.map((action, index) => (
+                <React.Fragment key={action.id}>
+                  {index > 0 && <View style={styles.actionDivider} />}
+                  {renderAction(action, {
+                    showTimeAnchor: true,
+                    isFirstTimeAnchor: index === firstTimedIndex,
+                    isLastTimeAnchor: index === lastTimedIndex,
+                  })}
+                </React.Fragment>
+              ));
+            })()}
           </View>
         );
       })}

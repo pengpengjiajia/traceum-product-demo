@@ -1,21 +1,22 @@
 import React, { useMemo } from "react";
-import { View, Text, Modal, ScrollView } from "react-native";
+import { View, Text, Modal } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
-import MetaBadge from "@shared/components/ui/MetaBadge";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { Ionicons } from "@expo/vector-icons";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
-import TimeRiver from "@shared/components/charts/TimeRiver";
-import { getSoulAttribute } from "@shared/theme/constants";
 import { getTodayDate } from "@shared/utils/date";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import useVisionDetail from "../hooks/useVisionDetail";
 import getVisionDetailStyles from "./VisionDetailModal.styles";
+import ScheduleDetailContextBadge from "./ScheduleDetailContextBadge";
+import ScheduleCenteredDetailCard from "./ScheduleCenteredDetailCard";
+import ScheduleThoughtPreviewCard from "./ScheduleThoughtPreviewCard";
+import ScheduleSwipeDismissView from "./ScheduleSwipeDismissView";
 
 const VisionDetailModal = ({
   visible,
@@ -47,14 +48,11 @@ const VisionDetailModal = ({
     setShowColorPicker,
     localColorType,
     setLocalColorType,
-    rootThought,
-    goalFocusDaily,
-    goalStreamData,
     toggleStage,
     handleAddStage,
     handleStagePress,
     handleStageLongPress,
-    handleOpenRootThought,
+    handleOpenThoughtTemplate,
     handleProjectPress,
     handleAddProjectToStage,
     handleAddOrphanProject,
@@ -69,7 +67,7 @@ const VisionDetailModal = ({
     onOpenPlan: openPlan,
     onDelete,
   });
-  const soul = getSoulAttribute(localColorType || goal?.color_type || "pure");
+  const currentColorType = localColorType || goal?.color_type || "pure";
 
   if (!visible || !goal) return null;
 
@@ -110,117 +108,25 @@ const VisionDetailModal = ({
 
   return (
     <>
-      <Modal
-        visible={visible}
-        animationType="slide"
-        onRequestClose={onClose}
-      >
-        <View style={styles.container}>
-          <PageSheetHeader
-            onClose={onClose}
-            backgroundColor={ac.pageBg}
-            borderColor="none"
-            center={
-              <MetaBadge
-                onPress={() => setShowColorPicker(true)}
-                icon="star"
-                text={`${soul.label} · 长期目标`}
-                trailingIcon="chevron-down"
-                color={soul.color}
-                backgroundColor={soul.color + "15"}
-                borderColor={soul.color + "30"}
-                iconSize={10}
-                trailingIconSize={12}
-              />
-            }
-            right={
-              <ToolbarIconButton
-                onPress={handleMoreOptions}
-                icon="ellipsis-horizontal"
-                color={ac.text2}
-              />
-            }
-          />
-
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* ════ 一卡到底：所有章节合并在一张连续卡片中 ════ */}
-            <View style={styles.card}>
+      <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+        <ScheduleSwipeDismissView onDismiss={onClose} resetKey={visible}>
+          <View style={styles.container}>
+            <ScheduleCenteredDetailCard
+              cardStyle={styles.card}
+              contentContainerStyle={styles.cardScrollContent}
+            >
               {/* ── Title ── */}
               <Text style={styles.goalTitle}>{title}</Text>
 
-              {/* ── 章节 1: 想法模板 ── */}
-              <SectionHeaderRow
-                onPress={rootThought ? handleOpenRootThought : undefined}
-                icon="leaf-outline"
-                iconSize={13}
-                iconColor={rootThought ? "#3C3C43" : "#C7C7CC"}
-                title="想法模板"
-                titleStyle={[styles.sectionLabel, !rootThought && { color: "#C7C7CC" }]}
-                style={styles.inCardSectionHeader}
-                right={
-                  rootThought ? (
-                    <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-                  ) : null
-                }
+              <ScheduleThoughtPreviewCard
+                ac={ac}
+                content={goal.content}
+                onPress={handleOpenThoughtTemplate}
               />
-              {rootThought ? (
-                <Bounceable
-                  onPress={handleOpenRootThought}
-                  contentStyle={styles.rootThoughtCard}
-                >
-                  <Text style={styles.rootThoughtTitle} numberOfLines={1}>
-                    {rootThought.title || "无题"}
-                  </Text>
-                  {rootThought.content ? (
-                    <Text style={styles.rootThoughtSnippet} numberOfLines={2}>
-                      {(rootThought.content || "")
-                        .replace(/[#*>\-`]/g, "")
-                        .replace(/\n/g, " ")
-                        .trim()}
-                    </Text>
-                  ) : null}
-                </Bounceable>
-              ) : (
-                <EmptyStateBlock
-                  title="暂无关联想法"
-                  style={{ paddingVertical: 14, paddingHorizontal: 0 }}
-                  titleStyle={[styles.emptyHint, { marginTop: 0, fontWeight: "400" }]}
-                />
-              )}
 
               <View style={styles.divider} />
 
-              {/* ── 章节 2: 投入轨迹 ── */}
-              <SectionHeaderRow
-                icon="flame"
-                iconSize={13}
-                iconColor="#3C3C43"
-                title="投入轨迹"
-                titleStyle={styles.sectionLabel}
-                style={styles.inCardSectionHeader}
-              />
-              {goalStreamData.length > 0 || goalFocusDaily.length > 0 ? (
-                <TimeRiver
-                  streamData={goalStreamData}
-                  focusDailyData={goalFocusDaily}
-                  days={28}
-                  height={90}
-                />
-              ) : (
-                <EmptyStateBlock
-                  title="暂无专注记录"
-                  style={{ paddingVertical: 16, paddingHorizontal: 0 }}
-                  titleStyle={[styles.emptyHint, { marginTop: 0, fontWeight: "400" }]}
-                />
-              )}
-
-              <View style={styles.divider} />
-
-              {/* ── 章节 3: 阶段与项目 ── */}
+              {/* ── 阶段与项目 ── */}
               <SectionHeaderRow
                 icon="layers"
                 iconSize={13}
@@ -319,7 +225,10 @@ const VisionDetailModal = ({
                       <EmptyStateBlock
                         title="暂无关联项目"
                         style={{ paddingVertical: 14, paddingHorizontal: 0 }}
-                        titleStyle={[styles.emptyHint, { marginTop: 0, fontWeight: "400" }]}
+                        titleStyle={[
+                          styles.emptyHint,
+                          { marginTop: 0, fontWeight: "400" },
+                        ]}
                       />
                     )}
                     {isExpanded && (
@@ -364,21 +273,42 @@ const VisionDetailModal = ({
                   )}
                 </>
               )}
-            </View>
+            </ScheduleCenteredDetailCard>
 
-            <View style={{ height: 40 }} />
-          </ScrollView>
-          <ColorLabelPicker
-            visible={showColorPicker}
-            onClose={() => setShowColorPicker(false)}
-            currentColorType={localColorType}
-            planId={goal.id}
-            onSelect={(newType) => {
-              setLocalColorType(newType);
-              onUpdate && onUpdate();
-            }}
-          />
-        </View>
+            <View pointerEvents="box-none" style={styles.headerOverlay}>
+              <PageSheetHeader
+                onClose={onClose}
+                closeIcon="chevron-back"
+                backgroundColor={ac.pageBg}
+                borderColor="none"
+                center={
+                  <ScheduleDetailContextBadge
+                    onPress={() => setShowColorPicker(true)}
+                    colorType={currentColorType}
+                    typeLabel="长期目标"
+                  />
+                }
+                right={
+                  <ToolbarIconButton
+                    onPress={handleMoreOptions}
+                    icon="ellipsis-horizontal"
+                    color={ac.text2}
+                  />
+                }
+              />
+            </View>
+            <ColorLabelPicker
+              visible={showColorPicker}
+              onClose={() => setShowColorPicker(false)}
+              currentColorType={localColorType}
+              planId={goal.id}
+              onSelect={(newType) => {
+                setLocalColorType(newType);
+                onUpdate && onUpdate();
+              }}
+            />
+          </View>
+        </ScheduleSwipeDismissView>
       </Modal>
 
       {/* 新建项目走 platform prompt，无需额外 Modal */}

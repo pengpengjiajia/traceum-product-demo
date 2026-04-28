@@ -12,7 +12,12 @@ import {
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
-import { updateItem, getMentionsByItemId, getItemLogs } from "@shared/database";
+import {
+  updateItem,
+  getMentionsByItemId,
+  getItemLogs,
+  getItemManualNotes,
+} from "@shared/database";
 import { calculateItemMetrics } from "@shared/utils/itemHelper";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
@@ -26,8 +31,10 @@ export default function MuseumDetailScreen({ route, navigation }) {
   // Animation for fade in
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // Dynamic mentions (linked diaries)
+  // Dynamic archive relations (manual notes, linked diaries, item logs)
   const [linkedDiaries, setLinkedDiaries] = React.useState([]);
+  const [manualNotes, setManualNotes] = React.useState([]);
+  const [usageLogs, setUsageLogs] = React.useState([]);
 
   React.useEffect(() => {
     Animated.timing(fadeAnim, {
@@ -38,10 +45,19 @@ export default function MuseumDetailScreen({ route, navigation }) {
   }, [fadeAnim]);
 
   const loadMentions = React.useCallback(async () => {
-    const data = await getMentionsByItemId(item.id);
-    const logs = await getItemLogs(item.id);
-    setLinkedDiaries(data);
-    setUsageLogs(logs);
+    try {
+      const [data, notes, logs] = await Promise.all([
+        getMentionsByItemId(item.id),
+        getItemManualNotes(item.id),
+        getItemLogs(item.id),
+      ]);
+      setLinkedDiaries(data || []);
+      setManualNotes(notes || []);
+      setUsageLogs(logs || []);
+    } catch (error) {
+      console.error("MuseumDetailScreen loadMentions failed:", error);
+      Alert.alert("加载失败", "档案记录暂时无法读取完整内容，请稍后再试。");
+    }
   }, [item.id]);
 
   useFocusEffect(
@@ -50,32 +66,85 @@ export default function MuseumDetailScreen({ route, navigation }) {
     }, [loadMentions]),
   );
 
-  const [usageLogs, setUsageLogs] = React.useState([]);
-
-  // Combine legacy bio and new linked diaries
+  // Combine legacy bio, manual entity notes, mentions, and item logs.
   const timelineEvents = React.useMemo(() => {
     const legacyBio = (item.biography || []).map((b) => ({
       ...b,
       source: "bio",
+      images: normalizeImages(b.images),
+    }));
+    const manuals = manualNotes.map((note) => ({
+      id: note.id,
+      title: note.title || "实体小记",
+      content: note.content,
+      date: note.date,
+      images: normalizeImages(note.images),
+      source: "manual",
     }));
     const linked = linkedDiaries.map((d) => ({
+      id: d.id,
+      title: d.title || null,
       content: d.content,
       date: d.date,
-      image: d.images && d.images.length > 0 ? d.images[0] : null,
+      images: normalizeImages(d.images),
       source: "diary",
     }));
     const usages = usageLogs.map((log) => ({
+      id: log.id,
+      title: log.title || null,
       content: log.content,
       date: log.date,
-      image: null,
+      images: normalizeImages(log.images),
       source: "usage",
     }));
 
-    // Merge and sort decending (newest first)
-    return [...legacyBio, ...linked, ...usages].sort(
-      (a, b) => new Date(b.date) - new Date(a.date),
+    const allEvents = [...legacyBio, ...manuals, ...linked, ...usages];
+    const uniqueEvents = [];
+    const seenKeys = new Set();
+
+    for (const entry of allEvents) {
+      const key = getTimelineEventKey(entry);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      uniqueEvents.push(entry);
+    }
+
+    // Merge and sort descending (newest first).
+    return uniqueEvents
+      .filter((entry) => hasReadableText(entry.content) || hasReadableText(entry.title))
+      .map((entry) => ({
+        ...entry,
+        image: entry.images && entry.images.length > 0 ? entry.images[0] : null,
+      }))
+      .sort((a, b) => getDateTime(b.date) - getDateTime(a.date));
+  }, [item.biography, linkedDiaries, manualNotes, usageLogs]);
+
+  const archiveProperties = React.useMemo(() => {
+    const coreLabels = new Set(["开始使用", "价格"]);
+    const props = Array.isArray(item.basicProperties) ? item.basicProperties : [];
+    return props
+      .filter((prop) => prop?.label && hasReadableText(prop.value))
+      .filter((prop) => !coreLabels.has(prop.label))
+      .map((prop) => ({
+        id: prop.id || prop.label,
+        label: prop.label,
+        value: formatPropertyValue(prop),
+      }));
+  }, [item.basicProperties]);
+
+  const archiveCustomFields = React.useMemo(() => {
+    const fields = Array.isArray(item.customFields) ? item.customFields : [];
+    return fields.filter(
+      (field) =>
+        hasReadableText(field?.content) ||
+        (Array.isArray(field?.tags) && field.tags.length > 0),
     );
-  }, [item.biography, linkedDiaries, usageLogs]);
+  }, [item.customFields]);
+
+  const hasEntityDetails =
+    hasReadableText(item.subtitle) ||
+    archiveProperties.length > 0 ||
+    archiveCustomFields.length > 0;
 
   // Format dates nicely
   const formatDate = (dateString) => {
@@ -202,6 +271,49 @@ export default function MuseumDetailScreen({ route, navigation }) {
             })()}
           </View>
 
+          {/* Original entity details */}
+          {hasEntityDetails && (
+            <View style={styles.entityDetailSection}>
+              <Text style={styles.archiveSectionHeader}>—— 原始档案 ——</Text>
+
+              {hasReadableText(item.subtitle) && (
+                <View style={styles.subtitleArchive}>
+                  <Text style={styles.subtitleLabel}>短描述</Text>
+                  <Text style={styles.subtitleValue}>{item.subtitle}</Text>
+                </View>
+              )}
+
+              {archiveProperties.length > 0 && (
+                <View style={styles.archiveGrid}>
+                  {archiveProperties.map((prop) => (
+                    <View key={prop.id} style={styles.archiveProperty}>
+                      <Text style={styles.archivePropertyLabel}>{prop.label}</Text>
+                      <Text style={styles.archivePropertyValue}>{prop.value}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {archiveCustomFields.map((field) => (
+                <View key={field.id || field.title} style={styles.archiveField}>
+                  <Text style={styles.archiveFieldTitle}>{field.title || "自定义区块"}</Text>
+                  {Array.isArray(field.tags) && field.tags.length > 0 && (
+                    <View style={styles.archiveTagRow}>
+                      {field.tags.map((tag) => (
+                        <Text key={tag} style={styles.archiveTag}>
+                          {tag}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                  {hasReadableText(field.content) && (
+                    <Text style={styles.archiveFieldContent}>{field.content}</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+
           {/* 使用统计 (Usage Stats) */}
           {usageLogs.length > 0 && (
             <View style={styles.usageSection}>
@@ -249,6 +361,10 @@ export default function MuseumDetailScreen({ route, navigation }) {
                           backgroundColor: "#5D4037",
                           borderColor: "#FFF",
                         },
+                        bio.source === "manual" && {
+                          backgroundColor: "#C48B9F",
+                          borderColor: "#FFF",
+                        },
                         bio.source === "usage" && {
                           backgroundColor: "#4CD964",
                           borderColor: "#FFF",
@@ -272,7 +388,16 @@ export default function MuseumDetailScreen({ route, navigation }) {
                         style={{ marginLeft: 6 }}
                       />
                     )}
+                    {bio.source === "manual" && (
+                      <Ionicons
+                        name="document-text-outline"
+                        size={12}
+                        color="#C48B9F"
+                        style={{ marginLeft: 6 }}
+                      />
+                    )}
                   </View>
+                  {bio.title && <Text style={styles.diaryTitle}>{bio.title}</Text>}
                   <Text style={styles.diaryContent}>{bio.content}</Text>
                   {bio.image && (
                     <Image
@@ -291,6 +416,46 @@ export default function MuseumDetailScreen({ route, navigation }) {
     </View>
   );
 }
+
+const hasReadableText = (value) => {
+  if (value === null || value === undefined) return false;
+  return String(value).trim().length > 0;
+};
+
+const getDateTime = (dateString) => {
+  if (!dateString) return 0;
+  const time = new Date(dateString).getTime();
+  return Number.isNaN(time) ? 0 : time;
+};
+
+const normalizeImages = (images) => {
+  if (Array.isArray(images)) return images.filter(Boolean);
+  if (!images || typeof images !== "string") return [];
+  try {
+    const parsed = JSON.parse(images);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch (_error) {
+    return images ? [images] : [];
+  }
+};
+
+const formatPropertyValue = (prop) => {
+  if (!prop) return "";
+  const value = String(prop.value ?? "");
+  if (prop.type === "date") return value.replace(/-/g, ".");
+  if (prop.type === "price") return `¥${value}`;
+  return value;
+};
+
+const getTimelineEventKey = (entry) => {
+  if (entry?.id) {
+    const namespace = entry.source === "usage" ? "item_log" : "thought";
+    return `${namespace}:${entry.id}`;
+  }
+  return `${entry?.source || "unknown"}:${entry?.date || ""}:${entry?.title || ""}:${
+    entry?.content || ""
+  }`;
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -462,6 +627,13 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     fontFamily: "Courier",
   },
+  diaryTitle: {
+    fontSize: 15,
+    color: "#3E2723",
+    fontWeight: "600",
+    fontFamily: "Courier",
+    marginBottom: 4,
+  },
   diaryContent: {
     fontSize: 15,
     color: "#4E342E",
@@ -523,5 +695,95 @@ const styles = StyleSheet.create({
     width: 1,
     height: 40,
     backgroundColor: "#D7CCC8",
+  },
+  entityDetailSection: {
+    backgroundColor: "rgba(255, 248, 225, 0.72)",
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#C7A56B",
+  },
+  archiveSectionHeader: {
+    fontSize: 15,
+    color: "#5D4037",
+    textAlign: "center",
+    letterSpacing: 2,
+    marginBottom: 16,
+    fontWeight: "600",
+    fontFamily: "Courier",
+  },
+  subtitleArchive: {
+    marginBottom: 16,
+  },
+  subtitleLabel: {
+    fontSize: 13,
+    color: "#8D6E63",
+    marginBottom: 5,
+    fontFamily: "Courier",
+    fontWeight: "600",
+  },
+  subtitleValue: {
+    fontSize: 16,
+    lineHeight: 23,
+    color: "#3E2723",
+    fontFamily: "Courier",
+  },
+  archiveGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  archiveProperty: {
+    width: "48%",
+    marginBottom: 16,
+  },
+  archivePropertyLabel: {
+    fontSize: 13,
+    color: "#8D6E63",
+    marginBottom: 5,
+    fontFamily: "Courier",
+    fontWeight: "600",
+  },
+  archivePropertyValue: {
+    fontSize: 16,
+    color: "#3E2723",
+    fontFamily: "Courier",
+  },
+  archiveField: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#D7CCC8",
+    paddingTop: 14,
+    marginTop: 8,
+  },
+  archiveFieldTitle: {
+    fontSize: 14,
+    color: "#8D6E63",
+    marginBottom: 8,
+    fontFamily: "Courier",
+    fontWeight: "600",
+  },
+  archiveTagRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+  },
+  archiveTag: {
+    fontSize: 12,
+    color: "#5D4037",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#BCAAA4",
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontFamily: "Courier",
+  },
+  archiveFieldContent: {
+    fontSize: 15,
+    lineHeight: 23,
+    color: "#4E342E",
+    fontFamily: "Courier",
   },
 });

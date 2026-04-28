@@ -68,7 +68,7 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 **认知立场 — 挑剔的合作者**：核心职责不是帮你确认想法，而是帮你**找到想法的漏洞**。
 
 **入口（必须）**：
-- ✅ **首先宣告模块**：输出 `🧠 探讨模式 · mod-xxx（已加载 SKILL）`（涉及具体功能模块时必须；跨模块时列出所有涉及模块；纯产品哲学讨论可省略）
+- ✅ **首先宣告模块**：输出 `🧠 探讨模式 · 对应模块（已加载 SKILL）`（涉及具体功能模块时必须；跨模块时列出所有涉及模块；纯产品哲学讨论可省略）
 - ✅ 读取 `sys-product-context`（哲学对齐）
 - ✅ 读取相关 `mod-*/SKILL.md` 中的：**UI 视图、操作逻辑、铁律表**
 - ✅ 需要时读源代码以**核实 SKILL 与实现的一致性**
@@ -220,8 +220,8 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 
 **写入前准入测试**：新开对话不看这条，AI 还能做对吗？能 → 不写；不能 → 写入。
 
-**SKILL 文件模板**：参见 `skills/README.md` → `## Skill 结构规范`。
-**违规案例库**：参见 `sys-dev-principles/resources/bug-patterns.md` → `## 蒸馏规律`。
+**SKILL 文件模板**：参见 `../skills/README.md` → `## Skill 结构规范`。
+**违规案例库**：参见 `../skills/sys-dev-principles/resources/bug-patterns.md` → `## 蒸馏规律`。
 
 ### 文件归属约定（File Ownership）
 
@@ -234,14 +234,14 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 | `features/Thought/` | `mod-thought-editor` / `eng-whiteboard` | 编辑器归 thought-editor，白板归 eng-whiteboard |
 | `features/Warehouse/` | `mod-warehouse` | — |
 | `features/Focus/` | `mod-schedule-homepage`（resources/focus-timer） | — |
-| `features/Profile/` | `mod-warehouse`（数据中心）/ `sys-data-lifecycle`（回收站） | — |
+| `features/Profile/` | `mod-profile-review` / `sys-data-lifecycle` | DataCenter/回望归 `mod-profile-review`；回收站/设置数据归 `sys-data-lifecycle` |
 | `features/Museum/` | `mod-warehouse`（museum 子资源） | — |
 | `engines/whiteboard/` | `eng-whiteboard` | — |
 | `engines/thought-template/` | `eng-thought-template` | — |
 | `shared/database/` | `sys-naming-and-data` | core.js + 所有 domain service |
 | `shared/hooks/` | `sys-dev-principles` | 通用 hook |
 | `shared/components/ui/` | `eng-shared-components` | 跨模块 UI 组件 |
-| `shared/components/charts/` | `mod-tidal-flow`（含 resources/time-river） | — |
+| `shared/components/charts/` | `eng-relationship-graph` / `mod-profile-review` / `mod-tidal-flow` | GraphView/GraphTimeline 归图谱；FocusTrend/DailyShape 使用方按模块加载 |
 | `shared/services/` | `sys-data-lifecycle` | appleSync 等外部集成 |
 | `shared/theme/` `shared/context/` | `sys-ui-design` | 主题/上下文 |
 | `shared/utils/` | `sys-dev-principles` | 工具函数 |
@@ -280,10 +280,11 @@ description: 协作协议 — 对齐 / 探讨（含设计）/ 开发 / 修复
 | 想法编辑 / BioDetail / Markdown / 自动保存 | `mod-thought-editor` | `resources/bio-detail.md` |
 | 仓库首页 / 分类胶囊 / 编辑模式 / 移动模式 | `mod-warehouse` | `resources/home-screen.md` |
 | 实体详情 / AddItem / Stack / 告别生命周期 | `mod-warehouse` | `resources/entity-detail.md` |
+| 分类层级 / N 级选择 / category_id 归属 | `mod-warehouse` | `resources/category-hierarchy.md` |
 | 博物馆 / 告别档案 / MuseumScreen | `mod-warehouse` | `resources/museum.md` |
+| 回望 / DataCenter / 专注变化 / 实体回望 / 旧物博物馆预览 | `mod-profile-review` | — |
 | 计时器 / 专注 | `mod-schedule-homepage` | `resources/focus-timer.md` |
 | 行动详情 / ActionDetail 弹窗 | `mod-schedule-homepage` | `resources/action-detail.md` |
-| 时间河流 / TimeRiver | `mod-tidal-flow` | `resources/time-river.md` |
 
 ## AI 行为准则（始终生效，不受模态影响）
 

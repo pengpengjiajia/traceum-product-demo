@@ -24,7 +24,7 @@ export const createMoment = async ({ content, timePoint, mood, date, actionId = 
     const now = Date.now();
 
     // 1. 在 thoughts 表中创建核心记录
-    // type='thought' 确保被 getLifeTextureDetailedData 查询命中（TimeRiver 寄生珠）
+    // parent_id 用于保持「此刻」记录与普通想法列表隔离
     // parent_id='__capsule_moments__' 标识为时间胶囊记录，防止混入普通想法列表
     await db.runAsync(
         `INSERT INTO thoughts (id, title, content, type, parent_id, date, images, created_at, updated_at)
@@ -63,7 +63,7 @@ export const getMomentsForDate = async (dateStr) => {
 };
 
 /**
- * 获取日期范围内的「此刻」记录（用于时间河流详情页回放）
+ * 获取日期范围内的「此刻」记录（用于回望页按日回看）
  * @param {string} startDate - 日期 "YYYY-MM-DD"
  * @param {string} endDate   - 日期 "YYYY-MM-DD"
  * @returns {Array<{ id, title, date, created_at, time_point, action_id, action_title, mood }>}

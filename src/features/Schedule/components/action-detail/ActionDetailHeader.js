@@ -2,9 +2,8 @@ import React from "react";
 import { Text } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
-import MetaBadge from "@shared/components/ui/MetaBadge";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
-import { getSoulAttribute } from "@shared/theme/constants";
+import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
 
 const ActionDetailHeader = ({ detail }) => {
   const {
@@ -19,24 +18,18 @@ const ActionDetailHeader = ({ detail }) => {
     handleCreateHabit,
   } = detail;
   const currentColor = localHabit?.color_type || habit?.color_type || "pure";
-  const soul = getSoulAttribute(currentColor);
 
   return (
     <PageSheetHeader
       onClose={onClose}
+      closeIcon="chevron-back"
       backgroundColor={ac.pageBg}
       borderColor="none"
       center={
-        <MetaBadge
+        <ScheduleDetailContextBadge
           onPress={() => setShowColorPicker(true)}
-          icon="flash"
-          text={`${soul.label} · 行动`}
-          trailingIcon="chevron-down"
-          color={soul.color}
-          backgroundColor={soul.color + "15"}
-          borderColor={soul.color + "30"}
-          iconSize={10}
-          trailingIconSize={12}
+          colorType={currentColor}
+          typeLabel="行动"
         />
       }
       right={

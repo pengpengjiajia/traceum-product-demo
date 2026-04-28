@@ -17,11 +17,23 @@ import { useItemModalPicker } from "./useItemModalPicker";
 import { useItemLifecycle } from "./useItemLifecycle";
 import { useItemNotes } from "./useItemNotes";
 
+const START_DATE_LABEL = "开始日期";
+const LEGACY_START_DATE_LABEL = "开始使用";
+
+const normalizeBasicPropertyLabel = (property) => {
+  const label = typeof property?.label === "string" ? property.label.trim() : property?.label;
+  if (property?.type === "date" && label === LEGACY_START_DATE_LABEL) {
+    return START_DATE_LABEL;
+  }
+  return label;
+};
+
 const buildBasicProperties = (item) => {
   if (item?.basicProperties && item.basicProperties.length > 0) {
     const props = item.basicProperties.map((p) => ({
       ...p,
       type: p.type || "text",
+      label: normalizeBasicPropertyLabel(p),
     }));
     const nextProps = [...props];
 
@@ -29,7 +41,7 @@ const buildBasicProperties = (item) => {
     if (!hasDateProp && item.date) {
       nextProps.unshift({
         id: "prop_date_compat",
-        label: "开始使用",
+        label: START_DATE_LABEL,
         value: item.date,
         type: "date",
       });
@@ -53,7 +65,7 @@ const buildBasicProperties = (item) => {
   return [
     {
       id: "prop_date_default",
-      label: "开始使用",
+      label: START_DATE_LABEL,
       value: item?.date || "",
       type: "date",
     },
@@ -112,7 +124,8 @@ export default function useAddItemScreenController({
   const [name, setName] = useState(item?.title || "");
   const [subtitle, setSubtitle] = useState(item?.subtitle || "");
   const [image, setImage] = useState(() => getInitialImage(item));
-  const [basicProperties, setBasicProperties] = useState(() => buildBasicProperties(item));
+  const [basicProperties, setBasicPropertiesState] = useState(() => buildBasicProperties(item));
+  const basicPropertiesRef = useRef(basicProperties);
   const [status, setStatus] = useState(item?.status || null);
   const [categories, setCategories] = useState([]);
   const [isCategoryPickerVisible, setCategoryPickerVisible] = useState(false);
@@ -128,6 +141,29 @@ export default function useAddItemScreenController({
   const [isCoolingOffEnabled, setIsCoolingOffEnabled] = useState(
     !!item?.cooling_off_date,
   );
+  const coolingOffDateRef = useRef(coolingOffDate);
+  const isCoolingOffEnabledRef = useRef(isCoolingOffEnabled);
+
+  const setBasicPropertiesSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(basicPropertiesRef.current) : nextValue;
+    basicPropertiesRef.current = resolvedValue;
+    setBasicPropertiesState(resolvedValue);
+  }, []);
+
+  const setCoolingOffDateSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(coolingOffDateRef.current) : nextValue;
+    coolingOffDateRef.current = resolvedValue;
+    setCoolingOffDate(resolvedValue);
+  }, []);
+
+  const setIsCoolingOffEnabledSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(isCoolingOffEnabledRef.current) : nextValue;
+    isCoolingOffEnabledRef.current = resolvedValue;
+    setIsCoolingOffEnabled(resolvedValue);
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -194,22 +230,16 @@ export default function useAddItemScreenController({
 
   const handleSetCoolingOff = useCallback((days) => {
     if (days === 0) {
-      setCoolingOffDate(null);
+      setCoolingOffDateSynced(null);
       return;
     }
     const targetDate = new Date();
     targetDate.setDate(targetDate.getDate() + days);
-    setCoolingOffDate(formatLocalDate(targetDate));
-  }, []);
+    setCoolingOffDateSynced(formatLocalDate(targetDate));
+  }, [setCoolingOffDateSynced]);
 
   const {
-    pickerVisible,
-    pickerConfig,
-    setPickerConfig,
-    pickerInputValue,
-    setPickerInputValue,
     openPicker,
-    closePicker,
     isCalendarVisible,
     openCalendar,
     handleDateSelect,
@@ -219,18 +249,10 @@ export default function useAddItemScreenController({
     tempImageUri,
     openCropModal,
     closeCropModal,
-  } = useItemModalPicker({ basicProperties, setBasicProperties });
-
-  const setPickerVisible = useCallback(
-    (visible) => {
-      if (visible) {
-        openPicker({});
-        return;
-      }
-      closePicker();
-    },
-    [closePicker, openPicker],
-  );
+  } = useItemModalPicker({
+    basicProperties,
+    setBasicProperties: setBasicPropertiesSynced,
+  });
 
   const {
     customFields,
@@ -245,6 +267,7 @@ export default function useAddItemScreenController({
     handleDeleteField,
     handleDeleteTag,
     handleOpenAddBlock,
+    syncActiveTemplateInfoFields,
     getDetailTemplates,
     insertDetailTemplate,
     deleteDetailTemplate,
@@ -259,9 +282,9 @@ export default function useAddItemScreenController({
   const biographyRef = useRef(biography);
   const imageRef = useRef(image);
   const customFieldsRef = useRef(customFields);
-  const basicPropertiesRef = useRef(basicProperties);
   const selectedCategoryRef = useRef(selectedCategory);
   const onSaveRef = useRef(onSave);
+  const savedItemIdRef = useRef(item?.id || null);
 
   useEffect(() => {
     nameRef.current = name;
@@ -272,60 +295,100 @@ export default function useAddItemScreenController({
     imageRef.current = image;
     customFieldsRef.current = customFields;
     basicPropertiesRef.current = basicProperties;
+    coolingOffDateRef.current = coolingOffDate;
+    isCoolingOffEnabledRef.current = isCoolingOffEnabled;
     onSaveRef.current = onSave;
+    if (item?.id) {
+      savedItemIdRef.current = item.id;
+    }
   });
 
   const isSavingRef = useRef(false);
+  const inFlightSaveRef = useRef(null);
 
   const saveData = useCallback(async () => {
-    if (isSavingRef.current) return item?.id;
+    if (isSavingRef.current) {
+      return inFlightSaveRef.current || savedItemIdRef.current || null;
+    }
     isSavingRef.current = true;
 
-    try {
-      const currentName = nameRef.current?.trim();
-      if (!currentName) return null;
+    const savePromise = (async () => {
+      try {
+        const currentName = nameRef.current?.trim();
+        if (!currentName) return null;
 
-      const newItem = {
-        id: item?.id,
-        title: currentName,
-        subtitle: subtitleRef.current,
-        image: imageRef.current,
-        date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
-        price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
-        status: statusRef.current,
-        biography: biographyRef.current,
-        customFields: customFieldsRef.current,
-        basicProperties: basicPropertiesRef.current,
-        purchaseReason: "",
-        expectedValue: "",
-        purchaseTags: [],
-        expectedTags: [],
-        cooling_off_date: isCoolingOffEnabled ? coolingOffDate : null,
-        categoryId: selectedCategoryRef.current,
-        ...(isStack
-          ? {
-              isStack: true,
-              children: stackChildrenRef.current,
-              _deletedChildIds: deletedChildIdsRef.current,
-            }
-          : {}),
-      };
+        const newItem = {
+          id: savedItemIdRef.current || item?.id,
+          title: currentName,
+          subtitle: subtitleRef.current,
+          image: imageRef.current,
+          date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
+          price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
+          status: statusRef.current,
+          biography: biographyRef.current,
+          customFields: customFieldsRef.current,
+          basicProperties: basicPropertiesRef.current,
+          purchaseReason: "",
+          expectedValue: "",
+          purchaseTags: [],
+          expectedTags: [],
+          cooling_off_date: isCoolingOffEnabledRef.current ? coolingOffDateRef.current : null,
+          categoryId: selectedCategoryRef.current,
+          ...(isStack
+            ? {
+                isStack: true,
+                children: stackChildrenRef.current,
+                _deletedChildIds: deletedChildIdsRef.current,
+              }
+            : {}),
+        };
 
-      if (onSaveRef.current) {
-        const returnedId = await onSaveRef.current(newItem);
-        if (returnedId) newItem.id = returnedId;
-      }
+        await syncActiveTemplateInfoFields(basicPropertiesRef.current);
 
-      return newItem.id;
-    } catch (e) {
-      console.error("[AddItem] saveData failed:", e);
-      return null;
-    } finally {
-      setTimeout(() => {
+        if (onSaveRef.current) {
+          const returnedId = await onSaveRef.current(newItem);
+          if (returnedId) newItem.id = returnedId;
+          if (!returnedId && newItem.id) {
+            await updateItemDB(newItem);
+          }
+        } else if (newItem.id) {
+          await updateItemDB(newItem);
+        }
+
+        if (newItem.id) {
+          savedItemIdRef.current = newItem.id;
+        }
+
+        return newItem.id;
+      } catch (e) {
+        console.error("[AddItem] saveData failed:", e);
+        return null;
+      } finally {
         isSavingRef.current = false;
-      }, 300);
+        inFlightSaveRef.current = null;
+      }
+    })();
+
+    inFlightSaveRef.current = savePromise;
+    return savePromise;
+  }, [isStack, item?.id, syncActiveTemplateInfoFields]);
+
+  const handleToggleBasicInfoEditing = useCallback(async () => {
+    if (!isBasicInfoEditing) {
+      setIsBasicInfoEditing(true);
+      return;
     }
-  }, [coolingOffDate, isCoolingOffEnabled, isStack, item?.id]);
+
+    const savedId = await saveData();
+    if (savedId) {
+      setIsBasicInfoEditing(false);
+    }
+  }, [isBasicInfoEditing, saveData]);
+
+  const handleGoBack = useCallback(async () => {
+    await saveData();
+    navigation.goBack();
+  }, [navigation, saveData]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", () => {
@@ -412,7 +475,7 @@ export default function useAddItemScreenController({
     setStatus,
     statusRef,
     basicPropertiesRef,
-    setBasicProperties,
+    setBasicProperties: setBasicPropertiesSynced,
     saveData,
     navigation,
     onDelete,
@@ -438,7 +501,7 @@ export default function useAddItemScreenController({
         handleDelete={handleDelete}
         handleStatusChange={handleStatusChange}
         basicProperties={basicProperties}
-        setBasicProperties={setBasicProperties}
+        setBasicProperties={setBasicPropertiesSynced}
         setCategoryPickerVisible={setCategoryPickerVisible}
         setStatus={setStatus}
       />
@@ -449,7 +512,7 @@ export default function useAddItemScreenController({
       handleStatusChange,
       initialStatus,
       isBasicInfoEditing,
-      setBasicProperties,
+      setBasicPropertiesSynced,
       status,
     ],
   );
@@ -461,6 +524,8 @@ export default function useAddItemScreenController({
     isBasicInfoExpanded,
     isBasicInfoEditing,
     setIsBasicInfoEditing,
+    handleToggleBasicInfoEditing,
+    handleGoBack,
     name,
     setName,
     subtitle,
@@ -468,7 +533,7 @@ export default function useAddItemScreenController({
     image,
     setImage,
     basicProperties,
-    setBasicProperties,
+    setBasicProperties: setBasicPropertiesSynced,
     status,
     setStatus,
     categories,
@@ -483,18 +548,11 @@ export default function useAddItemScreenController({
     expandedHabit,
     setExpandedHabit,
     isCoolingOffEnabled,
-    setIsCoolingOffEnabled,
+    setIsCoolingOffEnabled: setIsCoolingOffEnabledSynced,
     coolingOffDate,
-    setCoolingOffDate,
+    setCoolingOffDate: setCoolingOffDateSynced,
     handleSetCoolingOff,
-    pickerVisible,
-    pickerConfig,
-    setPickerConfig,
-    pickerInputValue,
-    setPickerInputValue,
     openPicker,
-    closePicker,
-    setPickerVisible,
     isCalendarVisible,
     openCalendar,
     handleDateSelect,
@@ -515,6 +573,7 @@ export default function useAddItemScreenController({
     handleDeleteField,
     handleDeleteTag,
     handleOpenAddBlock,
+    syncActiveTemplateInfoFields,
     getDetailTemplates,
     insertDetailTemplate,
     deleteDetailTemplate,

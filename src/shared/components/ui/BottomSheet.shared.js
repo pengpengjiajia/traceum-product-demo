@@ -4,6 +4,7 @@
  * 纯壳层组件，零业务逻辑：
  *   Modal(transparent) + Animated.spring + PanResponder 拖拽关闭
  *   内容通过 children 注入
+ *   surfaceColor 可按业务需要覆盖卡片面色，默认仍走自适应主题
  *
  * 平台差异只允许通过 keyboardEvents 注入：
  *   iOS    → keyboardWillShow / keyboardWillHide
@@ -33,6 +34,7 @@ export default function BottomSheetBase({
   onBeforeClose,
   height = 0.65,
   showGrabber = true,
+  surfaceColor,
   children,
   keyboardEvents,
 }) {
@@ -182,7 +184,7 @@ export default function BottomSheetBase({
           style={[
             styles.card,
             {
-              backgroundColor: ac.isDark ? "#1C1C1E" : "#FFFFFF",
+              backgroundColor: surfaceColor || (ac.isDark ? "#1C1C1E" : "#FFFFFF"),
               maxHeight: SCREEN_HEIGHT - (insets.top || 20) - 20,
               paddingBottom: keyboardHeight > 0 ? 8 : insets.bottom || 16,
               transform: [{ translateY: slideAnim }],

@@ -29,15 +29,13 @@ export default function ItemDetailsSection({
   deleteDetailTemplate,
   insertFieldTemplate,
   getFieldTemplates,
-  setPickerConfig,
-  setPickerInputValue,
-  setPickerVisible,
   openCalendar,
   openPicker,
   handleUpdateField,
   handleDeleteField,
   handleDeleteTag,
   handleOpenAddBlock,
+  syncActiveTemplateInfoFields,
   isCoolingOffEnabled,
   setIsCoolingOffEnabled,
   coolingOffDate,
@@ -54,6 +52,7 @@ export default function ItemDetailsSection({
         title="详细信息"
         expanded={isBasicInfoExpanded}
         chevronColor="#666"
+        pressScaleTo={1}
         style={{ marginBottom: isBasicInfoExpanded ? 15 : 0 }}
         titleStyle={[styles.sectionHeading, { marginBottom: 0 }]}
       />
@@ -77,9 +76,6 @@ export default function ItemDetailsSection({
               deleteDetailTemplate={deleteDetailTemplate}
               insertFieldTemplate={insertFieldTemplate}
               getFieldTemplates={getFieldTemplates}
-              setPickerConfig={setPickerConfig}
-              setPickerInputValue={setPickerInputValue}
-              setPickerVisible={setPickerVisible}
             />
           )}
 
@@ -90,6 +86,7 @@ export default function ItemDetailsSection({
               isBasicInfoEditing={isBasicInfoEditing}
               onOpenCalendar={openCalendar}
               openPicker={openPicker}
+              onStructureChange={syncActiveTemplateInfoFields}
             />
           )}
 

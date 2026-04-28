@@ -32,9 +32,14 @@ const styles = StyleSheet.create({
   screenSafeArea: {
     flex: 1,
   },
+  screenTopBoundary: {
+    flex: 1,
+  },
+  screenScroll: {
+    flex: 1,
+  },
   screenScrollContent: {
-    paddingTop: 4,
-    paddingBottom: 120,
+    paddingBottom: 0,
   },
   inlineHeader: {
     height: 40,
@@ -51,7 +56,7 @@ const styles = StyleSheet.create({
   },
   mainCardContent: {
     paddingTop: 20,
-    paddingBottom: 36,
+    paddingBottom: 18,
   },
   addStatusRow: {
     paddingHorizontal: 12,

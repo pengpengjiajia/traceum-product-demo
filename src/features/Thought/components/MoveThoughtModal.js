@@ -52,8 +52,8 @@ const MoveThoughtModal = ({
 
     const handleCreateNewPile = () => {
         prompt(
-            "新建想法堆",
-            "请输入想法堆名称",
+            "新建想法文件夹",
+            "请输入想法文件夹名称",
             [
                 { text: "取消", style: "cancel" },
                 {
@@ -105,7 +105,7 @@ const MoveThoughtModal = ({
                                 <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.06)' : '#F4F5F9' }]}>
                                     <Ionicons name="home" size={20} color={ac.text2} />
                                 </View>
-                                <Text style={[styles.itemTitle, { color: ac.text1 }]}>移出到仓库 (根目录)</Text>
+                                <Text style={[styles.itemTitle, { color: ac.text1 }]}>移出到想法首页</Text>
                             </Bounceable>
                         )}
 
@@ -117,16 +117,16 @@ const MoveThoughtModal = ({
                             <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(99,211,136,0.12)' : 'rgba(60,60,67,0.08)' }]}>
                                 <Ionicons name="add" size={22} color="#4CAF50" />
                             </View>
-                            <Text style={[styles.itemTitle, { color: '#3C3C43' }]}>新建想法堆...</Text>
+                            <Text style={[styles.itemTitle, { color: '#3C3C43' }]}>新建想法文件夹...</Text>
                         </Bounceable>
 
                         {/* Divider */}
                         <View style={[styles.divider, { backgroundColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]} />
-                        <Text style={[styles.sectionHeader, { color: ac.text3 }]}>现有想法堆</Text>
+                        <Text style={[styles.sectionHeader, { color: ac.text3 }]}>现有想法文件夹</Text>
 
                         {/* Piles List */}
                         {piles.length === 0 ? (
-                            <Text style={styles.emptyText}>没有其他可用的想法堆</Text>
+                            <Text style={styles.emptyText}>没有其他可用的想法文件夹</Text>
                         ) : (
                             piles.map(pile => (
                                 <Bounceable
@@ -135,7 +135,7 @@ const MoveThoughtModal = ({
                                     contentStyle={[styles.itemRow, { paddingLeft: 20 + (pile.level * 24), borderBottomColor: ac.isDark ? 'rgba(255,255,255,0.04)' : '#F4F5F9' }]}
                                 >
                                     <View style={[styles.iconBox, { backgroundColor: ac.isDark ? 'rgba(255,152,0,0.12)' : '#FFF3E0', width: 32, height: 32 }]}>
-                                        <Ionicons name="layers" size={16} color="#FF9800" />
+                                        <Ionicons name="folder-open-outline" size={16} color="#FF9800" />
                                     </View>
                                     <Text style={[styles.itemTitle, { color: ac.text1 }]} numberOfLines={1}>
                                         {pile.title}

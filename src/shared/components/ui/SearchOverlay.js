@@ -1,7 +1,7 @@
 /**
  * SearchOverlay.js
  *
- * 模块化搜索覆盖层 — 全屏 Modal，各页面传入自己的数据 + 过滤 + 渲染函数。
+ * 模块化搜索覆盖层 — 全屏 Modal，各页面传入自己的数据、过滤和渲染函数。
  * 使用方式：
  *   <SearchOverlay
  *     visible={searchVisible}
@@ -20,7 +20,6 @@ import {
     Text,
     TextInput,
     FlatList,
-    ScrollView,
     Modal,
     StyleSheet,
     Keyboard,
@@ -44,54 +43,37 @@ const SearchOverlay = ({
     columnWrapperStyle,
     ListHeaderComponent,
     contentContainerStyle,
-    filters,         // [{ label: '正在使用', value: '正在使用' }, ...]
-    onFilterChange,  // (activeFilter) => void
 }) => {
     const [query, setQuery] = useState("");
-    const [activeFilter, setActiveFilter] = useState(null);
     const inputRef = useRef(null);
-    const onFilterChangeRef = useRef(onFilterChange);
     const insets = useSafeAreaInsets();
     const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;
-
-    useEffect(() => {
-        onFilterChangeRef.current = onFilterChange;
-    }, [onFilterChange]);
 
     // 每次打开时清空搜索词并聚焦
     useEffect(() => {
         if (visible) {
             setQuery("");
-            setActiveFilter(null);
-            onFilterChangeRef.current?.(null);
             setTimeout(() => inputRef.current?.focus(), 200);
         }
     }, [visible]);
 
     // 过滤数据
     const filtered = useMemo(() => {
-        if (!query.trim()) return data;
+        const trimmedQuery = query.trim();
+        if (!trimmedQuery) return [];
         if (!filterFn) {
             // 默认：按 title 模糊匹配
-            const q = query.toLowerCase();
+            const q = trimmedQuery.toLowerCase();
             return data.filter((item) => item.title?.toLowerCase().includes(q));
         }
-        return data.filter((item) => filterFn(item, query));
+        return data.filter((item) => filterFn(item, trimmedQuery));
     }, [data, query, filterFn]);
 
     const handleClose = useCallback(() => {
         Keyboard.dismiss();
         setQuery("");
-        setActiveFilter(null);
-        onFilterChange?.(null);
         onClose?.();
-    }, [onClose, onFilterChange]);
-
-    const handleFilterPress = useCallback((filterValue) => {
-        const newFilter = activeFilter === filterValue ? null : filterValue;
-        setActiveFilter(newFilter);
-        onFilterChange?.(newFilter);
-    }, [activeFilter, onFilterChange]);
+    }, [onClose]);
 
     if (!visible) return null;
 
@@ -138,48 +120,6 @@ const SearchOverlay = ({
                     </Bounceable>
                 </View>
 
-                {/* 过滤标签条 */}
-                {filters && filters.length > 0 && (
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        style={{ paddingHorizontal: 16, paddingBottom: 8 }}
-                        contentContainerStyle={{ gap: 8 }}
-                    >
-                        {filters.map((f) => (
-                            <Bounceable
-                                key={f.value}
-                                onPress={() => handleFilterPress(f.value)}
-                                style={{
-                                    paddingHorizontal: 14,
-                                    paddingVertical: 6,
-                                    borderRadius: 20,
-                                    backgroundColor: activeFilter === f.value ? '#007AFF' : '#EFEFF0',
-                                }}
-                            >
-                                <Text style={{
-                                    fontSize: 13,
-                                    color: activeFilter === f.value ? '#FFF' : '#666',
-                                    fontWeight: activeFilter === f.value ? '600' : '400',
-                                }}>
-                                    {f.label}
-                                </Text>
-                            </Bounceable>
-                        ))}
-                    </ScrollView>
-                )}
-
-                {/* 结果统计 */}
-                {query.trim() !== "" && (
-                    <View style={styles.resultHint}>
-                        <Text style={styles.resultHintText}>
-                            {filtered.length > 0
-                                ? `找到 ${filtered.length} 个结果`
-                                : "没有找到匹配的内容"}
-                        </Text>
-                    </View>
-                )}
-
                 {/* 点击空白收起键盘 */}
                 <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
                     <View style={{ flex: 1 }}>
@@ -202,10 +142,9 @@ const SearchOverlay = ({
                             removeClippedSubviews={true}
                             ListHeaderComponent={ListHeaderComponent}
                             ListEmptyComponent={
-                                query.trim() === "" ? (
+                                query.trim() !== "" ? (
                                     <View style={styles.emptyPrompt}>
-                                        <Ionicons name="search-outline" size={48} color="#D1D1D6" />
-                                        <Text style={styles.emptyPromptText}>输入关键词开始搜索</Text>
+                                        <Text style={styles.emptyPromptText}>没有找到匹配的内容</Text>
                                     </View>
                                 ) : null
                             }
@@ -255,15 +194,6 @@ const styles = StyleSheet.create({
         color: "#007AFF",
         // system font (no fontFamily needed)
     },
-    resultHint: {
-        paddingHorizontal: 20,
-        paddingBottom: 8,
-    },
-    resultHintText: {
-        fontSize: 13,
-        color: "#8E8E93",
-        // system font (no fontFamily needed)
-    },
     emptyPrompt: {
         alignItems: "center",
         justifyContent: "center",
@@ -272,7 +202,6 @@ const styles = StyleSheet.create({
     emptyPromptText: {
         fontSize: 15,
         color: "#C7C7CC",
-        marginTop: 16,
         // system font (no fontFamily needed)
     },
 });

@@ -14,6 +14,7 @@ import {
     getActionLinkedThoughts,
     createActionThought,
     saveDiaryToThoughtsPile,
+    deleteFocusSessionsByPlanDate,
     saveFocusSession,
 } from '@shared/database';
 import { syncMentionLinks } from "@shared/database";
@@ -23,13 +24,11 @@ const useDaseinHandlers = ({
     navigation,
     selectedDate,
     todayStr,
-    exploreTimeMins,
     habitLogs,
     todayDiary,
     onCheckIn,
     onRefresh,
     loadFocusStats,
-    loadFocusHistory,
     loadSelectedDiary,
 }) => {
     // =============================================
@@ -116,8 +115,7 @@ const useDaseinHandlers = ({
     const handleCancelCheckIn = useCallback(async (action) => {
         await onCheckIn(action.id, selectedDate);
         loadFocusStats();
-        loadFocusHistory();
-    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory]);
+    }, [onCheckIn, selectedDate, loadFocusStats]);
 
     const handleEnergyFill = useCallback(async (actionId, minutes) => {
         const dateStr = selectedDate || getTodayDate();
@@ -125,10 +123,11 @@ const useDaseinHandlers = ({
         if (!isAlreadyChecked) {
             await onCheckIn(actionId, dateStr);
         }
+        await deleteFocusSessionsByPlanDate(actionId, dateStr);
         await saveFocusSession(actionId, minutes * 60, null, 'checkin', null, dateStr);
         loadFocusStats();
-        loadFocusHistory();
-    }, [onCheckIn, selectedDate, loadFocusStats, loadFocusHistory, habitLogs]);
+        onRefresh?.();
+    }, [onCheckIn, selectedDate, loadFocusStats, onRefresh, habitLogs]);
 
     const handleDurationClose = useCallback(() => {
         setDurationPickerVisible(false);
@@ -140,30 +139,22 @@ const useDaseinHandlers = ({
         setDurationPickerVisible(false);
         setPendingCheckIn(null);
         loadFocusStats();
-        loadFocusHistory();
-    }, [loadFocusStats, loadFocusHistory]);
+    }, [loadFocusStats]);
 
     // =============================================
     // D. Diary（日记入口 — 依赖 todayDiary，在此统一管理）
     // =============================================
     const handleDiaryPress = useCallback(() => {
-        const d = new Date(selectedDate + 'T00:00:00');
-        const mo = d.getMonth() + 1;
-        const day = d.getDate();
-        const dateTitle = `${mo}月${day}日`;
+        const dateTitle = selectedDate;
 
         let hm = null;
-        if (exploreTimeMins !== null) {
-            const hh = Math.floor(exploreTimeMins / 60);
-            const mm = exploreTimeMins % 60;
-            hm = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-        } else if (selectedDate === todayStr) {
+        if (selectedDate === todayStr) {
             const now = new Date();
             hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         }
 
         const timeAnchor = hm ? `#### ${hm}\n\n` : '';
-        const diaryTitle = todayDiary?.title || dateTitle;
+        const diaryTitle = dateTitle;
 
         let bioItem;
         if (todayDiary) {
@@ -183,7 +174,7 @@ const useDaseinHandlers = ({
                 const curContent = item.content || '';
                 const savedId = await saveDiaryToThoughtsPile({
                     id: item.id || null,
-                    title: item.title || diaryTitle,
+                    title: diaryTitle,
                     content: curContent,
                     date: selectedDate,
                     images: item.images || [],
@@ -197,7 +188,7 @@ const useDaseinHandlers = ({
                 return null;
             },
         });
-    }, [todayDiary, selectedDate, todayStr, navigation, loadSelectedDiary, onRefresh, exploreTimeMins]);
+    }, [todayDiary, selectedDate, todayStr, navigation, loadSelectedDiary, onRefresh]);
 
     // =============================================
     // 返回

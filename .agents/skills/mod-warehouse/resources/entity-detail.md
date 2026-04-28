@@ -33,7 +33,7 @@
 
 共享组件影响门禁：
 
-- `ToolbarIconButton`、`InlineIconButton`、`InlineCreateAction`、`GlassCard`、`Bounceable`、`OptionPickerModal`、`CustomCalendarModal` 若被修改，必须检查实体详情页是否受影响。
+- `ToolbarIconButton`、`InlineIconButton`、`InlineCreateAction`、`GlassCard`、`Bounceable`、`CustomCalendarModal` 若被修改，必须检查实体详情页是否受影响。
 - 修改共享视觉 token (`GLASS` / `SHADOW` / `PILL` / `FONT`) 时，必须回看实体详情截图或明确说明不会影响本页。
 - 禁止为了其他页面“顺手”改实体详情文件。
 
@@ -52,17 +52,23 @@
 
 ```jsx
 <View style={screenRoot}>
-  <SafeAreaView edges={["top", "bottom"]}>
-    <ScrollView keyboardShouldPersistTaps="handled">
-      <InlineHeader />      // 随内容上滑离屏
-      <GlassCard>
-        <ItemIdentitySection />
-        <StatusSection | AddStatusAction | StackChildrenCarousel />
-        <ItemDetailsSection />
-        <ItemNotesSection />
-        <DeleteButton />
-      </GlassCard>
-    </ScrollView>
+  <SafeAreaView edges={["left", "right"]}>
+    <View style={{ paddingTop: insets.top }}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <InlineHeader />      // 随内容上滑离屏
+        <GlassCard>
+          <ItemIdentitySection />
+          <StatusSection | AddStatusAction | StackChildrenCarousel />
+          <ItemDetailsSection />
+          <ItemNotesSection />
+          <DeleteButton />
+        </GlassCard>
+      </ScrollView>
+    </View>
     <AddItemScreenModals />
   </SafeAreaView>
 </View>
@@ -74,11 +80,19 @@
 |------|------|
 | 页面背景 | `#F4F5F9` |
 | Native header | `headerShown: false` |
-| SafeArea | `edges={["top", "bottom"]}` |
-| ScrollView | `keyboardShouldPersistTaps="handled"` |
-| Scroll content | `paddingTop: 4`, `paddingBottom: 120` |
+| SafeArea | 只保留左右 `edges={["left", "right"]}`，禁止用上下 SafeArea 裁切内容 |
+| ScrollView | `keyboardShouldPersistTaps="handled"`, `contentInsetAdjustmentBehavior="never"`, `automaticallyAdjustContentInsets={false}` |
+| Top boundary | ScrollView 外层 `screenTopBoundary` 加 `paddingTop: insets.top` |
+| Scroll content | `paddingTop: 12`, `paddingBottom: 28` |
 | 主卡 | `GlassCard`, `borderRadius: 20`, `marginHorizontal: 16`, `marginBottom: 20` |
-| 主卡内容 | `paddingTop: 20`, `paddingBottom: 36` |
+| 主卡内容 | `paddingTop: 20`, `paddingBottom: 18` |
+
+边界合同：
+
+- 实体详情页顶部必须保留 safe-area 边界，避免内联 header 或主卡滑到状态栏下。
+- 底部不叠加 `insets.bottom` 形成硬边界，只保留轻收尾 padding，让内容自然靠近 Home 指示条。
+- 禁止恢复 `edges={["top", "bottom"]}` 造成顶部灰条或底部灰色安全区硬截断。
+- 主白卡高度由内容自然决定；禁止强行设置 `minHeight` 或负 `marginBottom` 拉长卡片，避免短内容下出现莫名底部空白。
 
 ## 顶部工具行
 
@@ -89,7 +103,9 @@
 | 容器 | `height: 40`, `marginHorizontal: 16`, `marginBottom: 6`, 横向两端对齐 |
 | 左按钮 | `ToolbarIconButton icon="chevron-back"`，点击 `navigation.goBack()` |
 | 右按钮 | `ToolbarIconButton icon="create-outline"`；编辑态为 `checkmark` |
-| 右按钮颜色 | 非编辑 `COLORS.primaryText`；编辑 `#0A84FF` |
+| 右按钮颜色 | 始终 `COLORS.primaryText`，禁止编辑态蓝色高亮 |
+| 退出编辑 | 点击编辑态 `checkmark` 必须先 `await saveData()`，保存成功后再退出编辑态；不能只切换本地 UI |
+| 顶部返回 | 必须先 `await saveData()` 再 `navigation.goBack()`，避免刚编辑完返回后首页拿旧数据 |
 | hitSlop | `{ top: 10, bottom: 10, left: 10, right: 10 }` |
 
 禁止：
@@ -142,6 +158,13 @@
 | 有图状态 | `Image source={image}` 字符串，`contentFit="cover"` |
 | 点击 | 调用 `handleAddImage()` → 选择图片 → `ImageCropModal` |
 
+裁剪手势合同：
+
+- `ImageCropModal` 必须使用 `react-native-gesture-handler` + `react-native-reanimated` 的 UI 线程手势。
+- 单指拖动与双指缩放必须拆分为独立手势；双指缩放必须按手指焦点补偿位移，避免图片在缩放时漂移。
+- 禁止退回 `PanResponder` + JS `Animated.Value` 实现自由裁剪拖拽/缩放。
+- 裁剪页顶部 `取消` / `完成` 是黑底上的可用文字按钮，必须保持白色亮态；只有真实禁用状态才允许降亮。
+
 ### 组合实体封面
 
 | 参数 | 值 |
@@ -167,6 +190,7 @@
 | `null` 非编辑 | 不渲染 |
 | `null` 编辑 | `InlineCreateAction label="添加实体状态"`，点击设为 `正在使用` |
 | 非 `null` | 渲染 `StatusSection` 三按钮 |
+| `告别` | 渲染 `StatusSection` 三按钮但只读，不允许切换或清空 |
 | Stack | 永不渲染实体状态 |
 
 状态按钮视觉合同：
@@ -183,7 +207,7 @@
 - Pressable 内容 `paddingVertical: 12`。
 - 视觉质感必须与仓库 / 想法页 `DraggablePillRow` 的普通选中态同源：选中白色软浮卡 + 三层黑色弥散阴影，未选中极淡体块 + 柔和边界。
 - 状态说明文案：`13px`, `#8E8E93`, `textAlign: center`, `fontStyle: italic`, `minHeight: 18`。
-- 清空状态只在编辑模式显示 `InlineIconButton icon="close-circle-outline"`。
+- 清空状态只在编辑模式且 `status !== "告别"` 时显示 `InlineIconButton icon="close-circle-outline"`。
 
 状态功能合同：
 
@@ -192,6 +216,7 @@
 | `正在使用` | 直接设为 `正在使用` |
 | `冷落期` | 设为 `冷落期`，若无“开始落灰”则注入日期属性 |
 | `告别` | 不直接切换，打开 `FarewellModal` |
+| 已是 `告别` 后点击任意状态 | 无操作，禁止从告别实体改回其他状态 |
 | 再点当前状态 | 无操作 |
 
 禁止：
@@ -248,24 +273,36 @@
 固定合同：
 
 - 容器：`paddingHorizontal: 12`, `paddingBottom: 6`, `paddingTop: 0`。
-- 标题：必须走 `DisclosureRow`，标题样式复用 `styles.sectionHeading`。
+- 标题：必须走 `DisclosureRow`，标题样式复用 `styles.sectionHeading`，点击时 `pressScaleTo={1}` 禁止缩放。
 - 展开动画：`toggleBasicInfo()` 必须使用 `LayoutAnimation.Presets.easeInEaseOut`。
 - Android LayoutAnimation 只能通过 `enableLayoutAnimationExperimental()` 共享 helper 开启。
 
 ## 属性网格
 
-`PropertyGrid` 管理 `basicProperties`。
+`PropertyGrid` 管理 `basicProperties`。新增数据项入口只暴露 `日期 / 价格 / 自定义`；历史 `number` 类型仍兼容渲染，但不再作为新增入口展示。
+
+编辑态 / 内容态边界：
+
+- 编辑态只编辑结构：显示字段 label、删除按钮、添加数据项入口；禁止显示或填写具体值。
+- 非编辑态才显示 / 填写具体值（日期选择、价格输入、自定义文本输入）。
+- 模板切换发生在编辑态，所以模板只决定字段结构，不携带或展示实体数据内容。
+- 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`；否则模板只是临时套用，不算真正保存。
+- 默认日期字段统一命名为 `开始日期`；历史字段名 `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `开始日期`。
+- `basicProperties` 的 setter 必须同步更新 `basicPropertiesRef.current`；退出编辑后保存读取 ref，禁止只靠 render 后的 `useEffect` 同步，否则刚输入完点勾会丢字段或值。
 
 | 元素 | 合同 |
 |------|------|
-| 容器 | row wrap，`justifyContent: space-between`, `paddingLeft: 8` |
-| 单项 | `width: "48%"`, `marginBottom: 20` |
-| 标签 | `13px #666`，编辑态点击可重命名 |
+| 容器 | row wrap，`justifyContent: space-between`, `alignItems: flex-start`, `paddingLeft: 8` |
+| 单项 | `width: "48%"`, `marginBottom: 18` |
+| 编辑态单项 | `height: 24`；字段项和“添加数据项”必须复用同一单元高度 |
+| 标签行 | 固定 `height: 24`, `marginBottom: 6`, row center |
+| 标签 | `FONT.caption / lineHeight 18 / #666`，编辑态点击可重命名 |
 | 删除标签按钮 | 编辑态显示 `InlineIconButton icon="close-circle"` |
-| 日期值 | 有值 `FONT.h3`；无值 `FONT.body/400/#8E8E93` |
-| 数字 / 价格 / 文本值 | `20px #1C1C1E` |
-| 价格前缀 | `¥`，20px |
-| 添加数据项 | 编辑态显示 `InlineCreateAction label="添加数据项"` |
+| 值行 | 固定 `height: 34`；日期 / 价格 / 自定义文本 / 历史数字必须共用同一值行高度，禁止各类型单独写高度 |
+| 日期值 | 有值 `20px / lineHeight 28`；无值 `FONT.body / lineHeight 24 / 400 / #8E8E93` |
+| 历史数字 / 价格 / 自定义文本值 | `20px / lineHeight 28 / #1C1C1E`, `padding: 0`, `includeFontPadding: false`, `textAlignVertical: center` |
+| 价格值 | 必须用单个 `TextInput` 渲染 `¥ 0.00` / `¥ value`；禁止拆成 `Text(¥)` + `TextInput`，否则基线会错位 |
+| 添加数据项 | 编辑态显示 `InlineCreateAction label="添加数据项"`；系统 ActionSheet 只显示纯文本选项，不拼 emoji 图标；必须包在同样 `width: "48%"` 的单元里，高度 `24`，左对齐当前列，颜色使用次文字灰，禁止蓝色 |
 
 新增数据项合同：
 
@@ -273,14 +310,16 @@
 |------|------|
 | 日期 | 输入 label 后添加 `{ type: "date" }` |
 | 价格 | 全实体只允许一个 price；若已有则 Alert |
-| 数字 | 输入 label 后添加 `{ type: "number" }` |
-| 文本 | 输入 label 后添加 `{ type: "text" }` |
+| 自定义 | 输入 label 后添加 `{ type: "text" }` |
 
 禁止：
 
 - 禁止绕过 `openPicker` 另写弹窗。
+- 禁止在 `ActionSheetIOS` 选项文案里拼 emoji 图标；简单系统选项保持纯文本。
 - 禁止多个价格项。
 - 禁止删除按钮用自造 icon-only 组件。
+- 禁止在属性网格内重新堆内联样式；新增类型必须复用固定标签行和值行，避免编辑态错位。
+- 禁止编辑态渲染 `TextInput` / 日期值；模板结构编辑和数据内容填写必须分离。
 
 ## 模板切换
 
@@ -293,15 +332,20 @@
 - 选中态只允许普通 selected，不允许 spotlight 高光态。
 - `ScrollView` horizontal，`contentContainerStyle: { paddingHorizontal: 25, gap: 12, paddingVertical: 10 }`。
 - “新增模版”按钮高度等于 `PILL.height`，白底，虚线边框，`13/500/#8E8E93`。
+- 点击“新增模版”使用 `@shared/services/platformDialogs.prompt` 系统输入；禁止自造输入弹窗或复用底部 sheet。
 
 功能合同：
 
 - 点击当前激活模板 = 取消选中，回到“当前模板”。
-- 切换模板必须保留已有字段值。
-- 核心字段保留：`开始使用`，选中模板时还保留 / 注入 `价格`。
-- 模板字段合并到 `basicProperties`。
-- 模板自定义区块合并到 `customFields`。
-- 新模板保存当前 `basicProperties` 和 `customFields` 结构。
+- 切换模板只替换结构：`basicProperties` 必须精确来自 `tpl.infoFields`，禁止额外注入 `价格` 或其它“核心字段”。
+- 同名字段已有值可以留在 state 中，但编辑态不得展示；退出编辑态后才显示/填写数据内容。
+- 取消选中模板时回到默认结构：仅 `开始日期(date)`，并保留已有同名值。
+- 模板自定义区块由 `tpl.customBlocks` 精确生成；仅同名已有内容可保留。
+- 新模板只保存当前 `basicProperties` 和 `customFields` 的结构（label/type/title/presetTags），禁止保存 value/content 作为模板数据。
+- 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板；值输入不写回模板。
+- 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
+- `activeTemplateName` / `detailTemplates` 必须有 ref 真相源；模板选择后立刻新增数据项时，结构写回必须读 ref，禁止读旧 render 闭包导致写回失效。
+- 新模板名称必须 `trim()`；空名称不可保存；重名必须提示并阻止保存。
 - 长按模板删除，删除后刷新模板列表；若删除当前模板则回到“当前模板”。
 - 水平滚动时必须用 `isScrollingRef` 防误触。
 
@@ -346,6 +390,8 @@
 
 `ItemNotesSection` 在 `status === "待购买"` 时不渲染。
 
+容器固定 `paddingHorizontal: 12`, `paddingTop: 6`, `paddingBottom: 4`。空态时禁止在“留白，也是一种记录”下方继续堆叠大底部留白。
+
 结构顺序固定：
 
 1. `SectionHeaderRow title="实体小记"` + 右侧 `InlineIconButton add-circle-outline`。
@@ -378,7 +424,7 @@
 - `shadowOpacity: 0.05`, `shadowRadius: 2`, `elevation: 1`。
 - 正文最多 3 行。
 - 图片缩略图 `60 x 60`, `borderRadius: 8`, 横向滚动。
-- 空状态文案：`留白，也是一种记录`，走 `HOME_TEXT.caption`。
+- 空状态文案：`留白，也是一种记录`，走 `HOME_TEXT.caption`；容器 `paddingTop: 24`, `paddingBottom: 4`，避免主卡底部空白过大。
 
 ## 行动记录区
 
@@ -436,8 +482,9 @@
 
 功能合同：
 
-- 前任点击：`navigation.push("AddItem", { item: predecessor, categoryTitle: "前任", onSave, onDelete })`。
-- 继任点击：`navigation.push("AddItem", { item: successor, categoryTitle: "继任", onSave, onDelete })`。
+- predecessor 用户侧显示为「旧物」，点击：`navigation.push("AddItem", { item: predecessor, categoryTitle: "旧物", onSave, onDelete })`。
+- successor 用户侧显示为「接替」，点击：`navigation.push("AddItem", { item: successor, categoryTitle: "接替", onSave, onDelete })`。
+- 禁止使用「继任」作为用户可见标签，也禁止为接替实体自动追加 `（继任）` 标题后缀；实体标题保持真实物品名，接替语义由关系表达。
 - 禁止使用 `navigate`，避免同路由详情串页。
 
 ## 删除实体
@@ -459,11 +506,12 @@
 
 ## 弹窗协调
 
-`AddItemScreenModals` 只负责组合弹窗，不持有业务状态。
+`AddItemScreenModals` 只负责组合弹窗，不持有业务状态。单行输入 / 简单选项选择不再渲染业务自造底部 sheet，统一走 `@shared/services/platformDialogs`。
 
 | 弹窗 | 触发 | 合同 |
 |------|------|------|
-| `OptionPickerModal` | 添加数据项 / 添加区块 / 模板 | 由 `pickerConfig` 驱动，禁止业务层新造 Picker |
+| `platformDialogs.showActionSheetWithOptions` | 添加数据项 / 添加区块选项 | iOS 走系统 `ActionSheetIOS`；fallback 由共享平台宿主负责 |
+| `platformDialogs.prompt` | 新增详情模板 / 新建区块 / 命名数据项 | iOS 走系统 `Alert.prompt`；输入必须 `trim()`，空名称不保存 |
 | `ImageCropModal` | 选择封面图后 | 裁剪确认后必须通过 `persistImageUri(croppedUri, "item")` 写入 app documentDirectory，再 `setImage(permanentPath)` |
 | `CategoryPickerModal` | 分类选择 | 选中后 `setSelectedCategory(categoryId)`、关闭弹窗、`setStatus("正在使用")` |
 | `CustomCalendarModal` | 日期属性 | `title="选择日期"`，三列年/月/日滚轮，`onDateSelect("YYYY-MM-DD")` 回写当前属性 |
@@ -511,10 +559,13 @@
 
 - `name` 为空时不保存，返回 `null`。
 - `isSavingRef` 必须防止双重保存。
-- `beforeRemove` 必须触发 `saveData()`。
+- `beforeRemove` 只做兜底 `void saveData()`；native-stack 下禁止 `preventDefault()` 后异步 dispatch 原 action，否则会触发 “screen was removed natively” 警告。
 - `onSave` 必须负责 DB 写入；若返回 id，必须回填 `newItem.id`。
+- 若详情页由非首页入口打开导致 `onSave` 缺失，已有实体保存必须 fallback 到 `updateItemDB(newItem)`，禁止出现“返回 id 但未写库”的假保存。
+- `saveData()` 遇到并发保存时必须返回并等待当前 in-flight promise，禁止直接返回旧 id；否则点勾保存未完成又返回首页会丢失刚新增的数据项。
+- 首次保存新实体后必须把返回 id 写入 `savedItemIdRef`，同一详情页后续保存必须 update 同一实体，禁止因为 `route.params.item` 仍为空而重复 insert 或丢结构。
 - 组合实体保存时必须带 `children` 和 `_deletedChildIds`。
-- 状态、图片、字段、分类必须通过 ref 读取当前值，避免闭包旧值。
+- 状态、图片、字段、分类、冷静期（`cooling_off_date`）必须通过 ref 读取当前值，避免闭包旧值。
 - 保存已有实体时不得因为调用方字段不完整而把照片覆盖为空；数据库层必须防御 partial update。
 
 ## 告别生命周期
@@ -543,6 +594,9 @@ statusRef.current = "告别"
 saveData()
 若有反思/图片 → addItemLog(type="farewell")
 iterateItem(savedId, categoryId)
+旧物必须保留/写入 basicProperties: 告别日期 = today
+新实体 title 默认沿用真实物品名，不追加（继任）
+links 写入 source=旧物、target=接替实体、link_origin='system'
 关闭 FarewellModal
 StackActions.pop(1)
 setTimeout(50ms) → navigate("Museum")

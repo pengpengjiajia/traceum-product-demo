@@ -2,7 +2,7 @@
  * WhiteboardScreen — 无限画布白板（编排层）
  *
  * 支持三种活跃白板类型：
- *   1. thought   — 想法堆白板（普通模式）
+ *   1. thought   — 想法文件夹白板（普通模式）
  *   2. warehouse — 仓库白板（子分类→分组框，实体→卡片）
  *   3. panorama  — 全景规划空间
  *
@@ -148,6 +148,8 @@ export default function WhiteboardScreen({ navigation, route }) {
     openRadialMenuAt,
     closeRadialMenu,
     handleRadialSelect,
+    handleRadialGestureMove,
+    handleRadialGestureEnd,
   } = useWhiteboardRadialMenu({
     boardId: board?.id,
     boardType,
@@ -155,6 +157,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     editMode,
     loadCards,
     loadNotes,
+    loadGroups,
     setScrollEnabled,
     setImportVisible,
     setImportInitialTab,
@@ -211,6 +214,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     handleGroupDragEnd,
     handleGroupDragMove,
     handleGroupDragCancel,
+    handleGroupFrameMetrics,
     groupDragPreview,
     handleNoteDragEnd,
     handleNoteEdit,
@@ -243,11 +247,29 @@ export default function WhiteboardScreen({ navigation, route }) {
   });
 
   const handleBlankLongPress = useCallback((payload) => {
+    if (payload?.phase === "move") {
+      handleRadialGestureMove(payload);
+      return;
+    }
+    if (payload?.phase === "end") {
+      handleRadialGestureEnd(payload);
+      return;
+    }
+    if (payload?.phase === "cancel") {
+      closeRadialMenu();
+      return;
+    }
     if (editMode) {
       return;
     }
     openRadialMenuAt(payload);
-  }, [editMode, openRadialMenuAt]);
+  }, [
+    closeRadialMenu,
+    editMode,
+    handleRadialGestureEnd,
+    handleRadialGestureMove,
+    openRadialMenuAt,
+  ]);
   onBlankLongPressRef.current = handleBlankLongPress;
 
   const totalCards = useMemo(
@@ -352,6 +374,7 @@ export default function WhiteboardScreen({ navigation, route }) {
         handleGroupDragEnd={handleGroupDragEnd}
         handleGroupDragMove={handleGroupDragMove}
         handleGroupDragCancel={handleGroupDragCancel}
+        handleGroupFrameMetrics={handleGroupFrameMetrics}
         groupDragPreview={groupDragPreview}
         handleGroupResize={handleGroupResize}
         boardType={boardType}
@@ -385,6 +408,7 @@ export default function WhiteboardScreen({ navigation, route }) {
           y={radialMenu.y}
           anim={radialAnim}
           items={radialItems}
+          activeKey={radialMenu.activeKey}
           onSelect={handleRadialSelect}
           onDismiss={closeRadialMenu}
         />

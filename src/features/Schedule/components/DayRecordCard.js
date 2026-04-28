@@ -19,17 +19,13 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   View,
-  Keyboard,
   KeyboardAvoidingView,
+  Pressable,
+  Text,
   Alert,
 } from "react-native";
 import LiveMarkdownEditor from "@engines/thought-template/LiveMarkdownEditor";
-import {
-  THOUGHT_UNCATEGORIZED_ID,
-  hasMeaningfulMarkdownContent,
-  saveDiaryToThoughtsPile,
-  insertThought,
-} from "@shared/database";
+import { hasMeaningfulMarkdownContent } from "@shared/database";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
 import {
   screenKeyboardAvoidBehavior,
@@ -40,17 +36,15 @@ import DayRecordContextBar from "./day-record/DayRecordContextBar";
 import DayRecordThoughtsTab from "./day-record/DayRecordThoughtsTab";
 import s from "./day-record/dayRecordStyles";
 import {
-  buildThoughtTitleFromExcerpt,
-  DEBOUNCE_MS,
+  createDayRecordThought,
   DIARY_ACCESSORY_ID,
-  syncThoughtMentionsBestEffort,
 } from "./day-record/dayRecordShared";
+import useDayRecordDiaryState from "./day-record/useDayRecordDiaryState";
 
 const DayRecordCard = ({
   todayDiary,
   todayThoughts = [],
   selectedDate,
-  diaryHintText,
   onClose,
   onDiarySaved,
   onThoughtSaved,
@@ -61,24 +55,34 @@ const DayRecordCard = ({
   // ── Tab 状态：'diary' | 'thoughts' ──
   const [activeTab, setActiveTab] = useState(initialTab);
 
-  // ── 日记编辑状态 ──
-  const [localContent, setLocalContent] = useState(todayDiary?.content || "");
-  const [contentSelection, setContentSelection] = useState({ start: 0, end: 0 });
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-
-  // undo/redo
-  const undoStackRef = useRef([]);
-  const redoStackRef = useRef([]);
-  const isUndoRedoRef = useRef(false);
-
-  // debounce + Ref-Sync
-  const debounceRef = useRef(null);
-  const contentRef = useRef(todayDiary?.content || "");
-  const diaryIdRef = useRef(todayDiary?.id || null);
-  const selectedDateRef = useRef(selectedDate);
-  const onDiarySavedRef = useRef(onDiarySaved);
-  const methodsRef = useRef(null);
-  const skipUnmountFlushRef = useRef(false);
+  const {
+    localContent,
+    contentSelection,
+    setContentSelection,
+    keyboardVisible,
+    isDiaryEditing,
+    setIsDiaryEditing,
+    methodsRef,
+    saveNow,
+    handleTextChange,
+    handleUndo,
+    handleRedo,
+    canUndo,
+    canRedo,
+    clearDiarySaveTimer,
+    getDiaryDraft,
+    hasDiaryRecord,
+    skipUnmountFlush,
+    dismissDiaryEditor,
+    diaryPreviewChildren,
+    shouldShowDiaryEditor,
+    enterDiaryEditing,
+  } = useDayRecordDiaryState({
+    todayDiary,
+    selectedDate,
+    onDiarySaved,
+    initiallyEditing: initialTab === "diary",
+  });
 
   // ── 快速想法输入 ──
   const [quickThought, setQuickThought] = useState("");
@@ -87,105 +91,10 @@ const DayRecordCard = ({
   const extractFeedbackTimerRef = useRef(null);
 
   useEffect(() => {
-    selectedDateRef.current = selectedDate;
-  }, [selectedDate]);
-  useEffect(() => {
-    onDiarySavedRef.current = onDiarySaved;
-  }, [onDiarySaved]);
-
-  // ── 键盘监听 ──
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
     return () => {
-      show.remove();
-      hide.remove();
+      clearTimeout(extractFeedbackTimerRef.current);
     };
   }, []);
-
-  // ── todayDiary 外部变化同步（仅空时同步一次）──
-  useEffect(() => {
-    if (todayDiary?.content && localContent === "") {
-      setLocalContent(todayDiary.content);
-      contentRef.current = todayDiary.content;
-    }
-    if (todayDiary?.id) diaryIdRef.current = todayDiary.id;
-  }, [todayDiary, localContent]);
-
-  // ── 日记保存 ──
-  const saveNow = useCallback(
-    async ({ showAlert = false } = {}) => {
-      try {
-        const content = contentRef.current;
-        const hasDiaryContent = hasMeaningfulMarkdownContent(content);
-        const savedId = await saveDiaryToThoughtsPile({
-          id: diaryIdRef.current,
-          title: content.split("\n")[0]?.slice(0, 40) || "日记",
-          content,
-          date: selectedDateRef.current,
-          images: [],
-        });
-
-        if (savedId) {
-          diaryIdRef.current = savedId;
-          await syncThoughtMentionsBestEffort(savedId, content);
-        } else if (!hasDiaryContent) {
-          diaryIdRef.current = null;
-        }
-
-        onDiarySavedRef.current?.();
-        return true;
-      } catch (e) {
-        console.error("DayRecordCard saveNow failed:", e);
-        if (showAlert) {
-          Alert.alert("保存失败", "今日记录暂时没有保存成功，请稍后再试。");
-        }
-        return false;
-      }
-    },
-    [],
-  );
-
-  const handleTextChange = useCallback(
-    (text) => {
-      if (!isUndoRedoRef.current) {
-        undoStackRef.current.push(localContent);
-        if (undoStackRef.current.length > 200) undoStackRef.current.shift();
-        redoStackRef.current = [];
-      }
-      setLocalContent(text);
-      contentRef.current = text;
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        void saveNow();
-      }, DEBOUNCE_MS);
-    },
-    [localContent, saveNow],
-  );
-
-  const handleUndo = useCallback(() => {
-    if (undoStackRef.current.length === 0) return;
-    isUndoRedoRef.current = true;
-    redoStackRef.current.push(localContent);
-    const prev = undoStackRef.current.pop();
-    setLocalContent(prev);
-    contentRef.current = prev;
-    setTimeout(() => {
-      isUndoRedoRef.current = false;
-    }, 50);
-  }, [localContent]);
-
-  const handleRedo = useCallback(() => {
-    if (redoStackRef.current.length === 0) return;
-    isUndoRedoRef.current = true;
-    undoStackRef.current.push(localContent);
-    const next = redoStackRef.current.pop();
-    setLocalContent(next);
-    contentRef.current = next;
-    setTimeout(() => {
-      isUndoRedoRef.current = false;
-    }, 50);
-  }, [localContent]);
 
   // ── 快速新增想法 ──
   const handleAddThought = useCallback(async () => {
@@ -193,16 +102,7 @@ const DayRecordCard = ({
     const text = quickThought.trim();
 
     try {
-      const thoughtId = await insertThought(
-        buildThoughtTitleFromExcerpt(text),
-        text,
-        selectedDate,
-        [], // images
-        "seed",
-        "thought",
-        THOUGHT_UNCATEGORIZED_ID,
-      );
-      await syncThoughtMentionsBestEffort(thoughtId, text);
+      await createDayRecordThought(text, selectedDate);
       setQuickThought("");
       onThoughtSaved?.();
     } catch (e) {
@@ -212,12 +112,12 @@ const DayRecordCard = ({
   }, [quickThought, selectedDate, onThoughtSaved]);
 
   const handleCommitAndClose = useCallback(async () => {
-    clearTimeout(debounceRef.current);
+    clearDiarySaveTimer();
 
-    const diaryDraft = contentRef.current || "";
+    const diaryDraft = getDiaryDraft();
     const hasThoughtDraft = hasMeaningfulMarkdownContent(quickThought);
     const thoughtDraft = hasThoughtDraft ? quickThought.trim() : "";
-    const hadDiaryRecord = !!diaryIdRef.current || !!todayDiary?.id;
+    const hadDiaryRecord = hasDiaryRecord() || !!todayDiary?.id;
     const hasDiaryDraft = hasMeaningfulMarkdownContent(diaryDraft);
     const shouldProcessDiary = hasDiaryDraft || hadDiaryRecord;
 
@@ -228,16 +128,7 @@ const DayRecordCard = ({
 
     if (hasThoughtDraft) {
       try {
-        const thoughtId = await insertThought(
-          buildThoughtTitleFromExcerpt(thoughtDraft),
-          thoughtDraft,
-          selectedDate,
-          [],
-          "seed",
-          "thought",
-          THOUGHT_UNCATEGORIZED_ID,
-        );
-        await syncThoughtMentionsBestEffort(thoughtId, thoughtDraft);
+        await createDayRecordThought(thoughtDraft, selectedDate);
         setQuickThought("");
         onThoughtSaved?.();
       } catch (e) {
@@ -247,53 +138,29 @@ const DayRecordCard = ({
       }
     }
 
-    skipUnmountFlushRef.current = true;
+    if (activeTab === "diary" && isDiaryEditing) {
+      dismissDiaryEditor();
+      return;
+    }
+
+    skipUnmountFlush();
     onClose?.();
-  }, [quickThought, todayDiary, saveNow, selectedDate, onThoughtSaved, onClose]);
+  }, [
+    activeTab,
+    isDiaryEditing,
+    quickThought,
+    todayDiary,
+    clearDiarySaveTimer,
+    getDiaryDraft,
+    hasDiaryRecord,
+    saveNow,
+    dismissDiaryEditor,
+    skipUnmountFlush,
+    selectedDate,
+    onThoughtSaved,
+    onClose,
+  ]);
 
-  // ── 卸载时 flush ──
-  useEffect(() => {
-    return () => {
-      clearTimeout(extractFeedbackTimerRef.current);
-      clearTimeout(debounceRef.current);
-
-      if (skipUnmountFlushRef.current) {
-        return;
-      }
-
-      const diaryContent = contentRef.current || "";
-      const hasDiaryDraft = hasMeaningfulMarkdownContent(diaryContent);
-      const hadDiaryRecord = !!diaryIdRef.current;
-      if (!hasDiaryDraft && !hadDiaryRecord) {
-        return;
-      }
-
-      saveDiaryToThoughtsPile({
-        id: diaryIdRef.current,
-        title: diaryContent.split("\n")[0]?.slice(0, 40) || "日记",
-        content: diaryContent,
-        date: selectedDateRef.current,
-        images: [],
-      })
-        .then(async (savedId) => {
-          if (savedId && savedId !== diaryIdRef.current) {
-            diaryIdRef.current = savedId;
-          }
-          if (savedId) {
-            await syncThoughtMentionsBestEffort(savedId, diaryContent);
-          } else if (!hasMeaningfulMarkdownContent(diaryContent)) {
-            diaryIdRef.current = null;
-          }
-          onDiarySavedRef.current?.();
-        })
-        .catch((e) => {
-          console.error("DayRecordCard unmount save failed:", e);
-        });
-    };
-  }, []);
-
-  const canUndo = undoStackRef.current.length > 0;
-  const canRedo = redoStackRef.current.length > 0;
   const rawSelectionText = useMemo(() => {
     const start = Math.min(contentSelection.start || 0, contentSelection.end || 0);
     const end = Math.max(contentSelection.start || 0, contentSelection.end || 0);
@@ -317,15 +184,7 @@ const DayRecordCard = ({
     if (!selectedDiaryText) return;
 
     try {
-      const thoughtId = await insertThought(
-        buildThoughtTitleFromExcerpt(selectedDiaryText),
-        selectedDiaryText,
-        selectedDate,
-        [],
-        "seed",
-        "thought",
-      );
-      await syncThoughtMentionsBestEffort(thoughtId, selectedDiaryText);
+      await createDayRecordThought(selectedDiaryText, selectedDate);
       onThoughtSaved?.();
 
       const collapsed = {
@@ -345,7 +204,14 @@ const DayRecordCard = ({
       console.error("DayRecordCard handleExtractThought failed:", e);
       Alert.alert("摘录失败", "这段内容暂时没有摘成想法，请稍后再试。");
     }
-  }, [selectedDiaryText, selectedDate, onThoughtSaved, contentSelection]);
+  }, [
+    selectedDiaryText,
+    selectedDate,
+    onThoughtSaved,
+    contentSelection,
+    setContentSelection,
+    methodsRef,
+  ]);
 
   return (
     <KeyboardAvoidingView
@@ -369,25 +235,30 @@ const DayRecordCard = ({
             selectedDiaryText={selectedDiaryText}
             onExtractThought={handleExtractThought}
             extractFeedback={extractFeedback}
-            showDiaryHint={!hasMeaningfulMarkdownContent(localContent)}
-            diaryHintText={diaryHintText}
             ac={ac}
             borderColor={borderColor}
           />
         )}
 
-        {activeTab === "diary" ? (
+        {activeTab === "diary" && shouldShowDiaryEditor ? (
           <LiveMarkdownEditor
             style={s.editor}
             value={localContent}
             onChangeText={handleTextChange}
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
-            placeholder={diaryHintText || "此刻想记点什么…"}
+            showStyledPreview={false}
+            placeholder="此刻想记点什么…"
             placeholderTextColor={ac?.text3 || "#C7C7CC"}
-            autoFocus={activeTab === "diary"}
+            autoFocus={activeTab === "diary" && isDiaryEditing}
+            onFocus={() => setIsDiaryEditing(true)}
+            onBlur={() => setIsDiaryEditing(false)}
             inputAccessoryViewID={supportsKeyboardAccessory ? DIARY_ACCESSORY_ID : undefined}
           />
+        ) : activeTab === "diary" ? (
+          <Pressable style={s.diaryPreview} onPress={enterDiaryEditing}>
+            <Text style={s.diaryPreviewText}>{diaryPreviewChildren}</Text>
+          </Pressable>
         ) : (
           <DayRecordThoughtsTab
             thoughtInputRef={thoughtInputRef}

@@ -24,22 +24,49 @@ export default function useThoughtsScreenActions({
   selectedThoughtIds,
   setSelectedThoughtIds,
   thoughts,
+  displayItems,
   setIsSelectionMode,
   setIsEditing,
   loadThoughts,
   loadPlans,
+  loadTabContent,
   setSelectedPlan,
   setIsVisionDetailVisible,
+  handleSaveFromDetail,
+  handleDeleteFromDetail,
   handleSubCategoryDelete,
   handleSubCategoryAdd,
 }) {
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
   const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
+  const operationItems = displayItems || thoughts;
+
+  const selectedItems = useMemo(
+    () =>
+      Array.from(selectedThoughtIds)
+        .map((id) => operationItems.find((thought) => thought.id === id))
+        .filter(Boolean),
+    [operationItems, selectedThoughtIds],
+  );
+
+  const refreshThoughtLists = useCallback(async () => {
+    await loadThoughts();
+    if (!currentPile && activeDrawerTab && activeDrawerTab !== THOUGHT_UNCATEGORIZED_ID) {
+      await loadTabContent?.(activeDrawerTab);
+    }
+  }, [activeDrawerTab, currentPile, loadTabContent, loadThoughts]);
+
+  const resolveCurrentContainerId = useCallback(() => {
+    if (currentPile?.id) return currentPile.id;
+    if (activeDrawerTab) return activeDrawerTab;
+    return THOUGHT_UNCATEGORIZED_ID;
+  }, [activeDrawerTab, currentPile?.id]);
+
   const handleCreatePile = useCallback(() => {
     prompt(
-      "新建想法堆",
-      "请输入想法堆名称",
+      "新建想法文件夹",
+      "请输入想法文件夹名称",
       [
         { text: "取消", style: "cancel" },
         {
@@ -47,70 +74,92 @@ export default function useThoughtsScreenActions({
           onPress: async (text) => {
             if (!text || !text.trim()) return;
             const validName = text.trim();
-            const pileId = await createThoughtPile(validName);
-            const idsToMove = Array.from(selectedThoughtIds);
+            const pileId = await createThoughtPile(validName, resolveCurrentContainerId());
+            const idsToMove = selectedItems.map((item) => item.id);
+            if (idsToMove.length === 0) return;
             await updateThoughtsParent(idsToMove, pileId);
             setSelectedThoughtIds(new Set());
-            loadThoughts();
+            await refreshThoughtLists();
             Alert.alert("已创建", `成功归档 ${idsToMove.length} 个想法到 "${validName}"`);
           },
         },
       ],
       "plain-text",
     );
-  }, [selectedThoughtIds, setSelectedThoughtIds, loadThoughts]);
+  }, [
+    refreshThoughtLists,
+    resolveCurrentContainerId,
+    selectedItems,
+    setSelectedThoughtIds,
+  ]);
 
   const handleAddThought = useCallback(() => {
+    const isInsidePile = !!currentPile;
     const isSystemTab = !activeDrawerTab || activeDrawerTab === THOUGHT_UNCATEGORIZED_ID;
-    const isBuiltinPile = currentPile;
-    const parentId = isSystemTab
-      ? THOUGHT_UNCATEGORIZED_ID
-      : isBuiltinPile
-        ? currentPile.id
+    const parentId = isInsidePile
+      ? currentPile.id
+      : isSystemTab
+        ? THOUGHT_UNCATEGORIZED_ID
         : activeDrawerTab;
 
     navigation.navigate("BioDetail", {
       bioItem: null,
-      onSave: null,
-      onDelete: null,
+      onSave: handleSaveFromDetail
+        ? async (newItem) => {
+            const savedId = await handleSaveFromDetail({
+              ...newItem,
+              parent_id: parentId,
+              parentId,
+            });
+            if (!isInsidePile && parentId && parentId !== THOUGHT_UNCATEGORIZED_ID) {
+              await loadTabContent?.(parentId);
+            }
+            return savedId;
+          }
+        : null,
+      onDelete: handleDeleteFromDetail || null,
       defaultParentId: parentId,
     });
-  }, [activeDrawerTab, currentPile, navigation]);
+  }, [
+    activeDrawerTab,
+    currentPile,
+    handleDeleteFromDetail,
+    handleSaveFromDetail,
+    loadTabContent,
+    navigation,
+  ]);
 
   const handleBatchDelete = useCallback(() => {
-    Alert.alert("确认删除", `将删除选中的 ${selectedThoughtIds.size} 项，无法恢复`, [
+    Alert.alert("确认删除", `将删除选中的 ${selectedThoughtIds.size} 项，它们会进入回收站。`, [
       { text: "取消", style: "cancel" },
       {
         text: "删除",
         style: "destructive",
         onPress: async () => {
-          for (const id of Array.from(selectedThoughtIds)) {
-            const item = thoughts.find((thought) => thought.id === id);
-            if (!item) continue;
+          for (const item of selectedItems) {
             if (item.type === "diary") {
-              await deleteDiary(id);
+              await deleteDiary(item.id);
             } else {
-              await deleteThought(id);
+              await deleteThought(item.id);
             }
           }
           setSelectedThoughtIds(new Set());
-          loadThoughts();
+          await refreshThoughtLists();
         },
       },
     ]);
-  }, [selectedThoughtIds, thoughts, setSelectedThoughtIds, loadThoughts]);
+  }, [refreshThoughtLists, selectedItems, selectedThoughtIds.size, setSelectedThoughtIds]);
 
   const handleBatchPin = useCallback(
     async (isPinned) => {
       try {
         const idsToPin = [];
         let hasDiary = false;
-        for (const id of Array.from(selectedThoughtIds)) {
-          const item = thoughts.find((thought) => thought.id === id);
+        for (const item of selectedItems) {
           if (item?.type === "diary") {
             hasDiary = true;
           } else if (item) {
-            idsToPin.push(id);
+            idsToPin.push(item.id);
           }
         }
 
@@ -119,7 +168,7 @@ export default function useThoughtsScreenActions({
         }
 
         setSelectedThoughtIds(new Set());
-        loadThoughts();
+        await refreshThoughtLists();
 
         if (hasDiary) {
           Alert.alert("部分操作成功", "日记暂不支持置顶，仅处理了想法。");
@@ -129,7 +178,7 @@ export default function useThoughtsScreenActions({
         Alert.alert("操作失败", "出了点小问题，再试一次？");
       }
     },
-    [selectedThoughtIds, thoughts, setSelectedThoughtIds, loadThoughts],
+    [refreshThoughtLists, selectedItems, setSelectedThoughtIds],
   );
 
   const handleAddVision = useCallback(() => {
@@ -179,12 +228,10 @@ export default function useThoughtsScreenActions({
     loadPileLinkedPlans();
   }, [loadPileLinkedPlans]);
 
-  const editBarPinLabel = useMemo(() => {
-    const selectedItems = Array.from(selectedThoughtIds)
-      .map((id) => thoughts.find((thought) => thought.id === id))
-      .filter(Boolean);
-    return selectedItems.length > 0 && selectedItems.every((thought) => thought.is_pinned === 1);
-  }, [selectedThoughtIds, thoughts]);
+  const editBarPinLabel = useMemo(
+    () => selectedItems.length > 0 && selectedItems.every((thought) => thought.is_pinned === 1),
+    [selectedItems],
+  );
 
   const handleThoughtsEditToggle = useCallback(() => {
     if (isSelectionMode) {
@@ -217,7 +264,7 @@ export default function useThoughtsScreenActions({
 
   const handleSubPillDeletePrompt = useCallback(
     (id, label) => {
-      Alert.alert("确认删除", `删除子栏「${label}」及其所有内容？此操作不可恢复。`, [
+      Alert.alert("确认删除", `删除子栏「${label}」？其中想法会移回上级或未分类。`, [
         { text: "取消", style: "cancel" },
         {
           text: "删除",
@@ -287,5 +334,6 @@ export default function useThoughtsScreenActions({
     handleSubPillAddPrompt,
     handleUnlinkPilePlan,
     loadPileLinkedPlans,
+    refreshThoughtLists,
   };
 }

@@ -15,147 +15,286 @@
  *   就是产品哲学说的「弧线自己会呼吸」。
  *   数据来源：action._mood（由 enrichActionForDisplay 注入）
  *
- * ── 能量滑动手势 ──
- *   左滑行动行 → 能量条填充 → 松手触发打卡 + 情绪选择
+ * ── 行动时长 Scrubber ──
+ *   横向拖动行动行 → 外置 Scrubber 预览本次投入时长 → 松手提交。
+ *   卡片本身保持稳定；情绪只在提交后作为轻量反馈入口出现。
  *
  * v4: 情绪呼吸灵魂色 + 指针提升到 TidalFlowSection
  */
 
-import React, { useCallback, useMemo } from 'react';
-import { View, Text, Animated } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import React, { useCallback } from 'react';
+import { StyleSheet, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import useEnergySwipe from '../hooks/useEnergySwipe';
+import useActionDurationScrub from '../hooks/useActionDurationScrub';
+import ActionDurationScrubber from './ActionDurationScrubber';
 import Bounceable from '@shared/components/ui/Bounceable';
 import styles, { thoughtInlineStyles } from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { extractMentionTitles } from '@shared/database/mentionParser';
 import {
     RAIL_W, RAIL_DOT_TOP, RAIL_DOT_SIZE,
 } from './breathing-timeline/BreathingTimeline.constants';
 
-const MOOD_OPTIONS = [
-    { value: 1, emoji: '😣', label: '吃力' },
-    { value: 2, emoji: '😐', label: '一般' },
-    { value: 3, emoji: '😊', label: '顺畅' },
-    { value: 4, emoji: '🔥', label: '超棒' },
-];
+const moodBarOpacity = {
+    1: 0.3,
+    2: 0.55,
+    3: 0.8,
+    4: 1,
+};
 
+const withAlpha = (color, alpha = "18") => {
+    if (typeof color !== "string") return "rgba(60,60,67,0.06)";
+    if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
+    if (/^#[0-9A-Fa-f]{8}$/.test(color)) return `${color.slice(0, 7)}${alpha}`;
+    return "rgba(60,60,67,0.06)";
+};
 
+const normalizeCardText = (value) => String(value || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^[\s>*-]+/gm, '')
+    .replace(/[_*~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const firstMeaningfulThoughtText = (linkedThoughts = []) => {
+    const thought = linkedThoughts.find((item) =>
+        normalizeCardText(item?.content || item?.title),
+    );
+    return normalizeCardText(thought?.content || thought?.title || '');
+};
+
+const getActionCardDescription = (action, linkedThoughts, actionTitle) => {
+    const directText = normalizeCardText(
+        action?._bodyText || action?.content || action?.description || '',
+    );
+    const fallbackText = firstMeaningfulThoughtText(linkedThoughts);
+    const text = directText || fallbackText;
+    if (!text || text === actionTitle) return '';
+    return text;
+};
+
+const compactMetaText = (value, maxLength = 18) => {
+    const text = normalizeCardText(value);
+    if (text.length <= maxLength) return text;
+    return `${text.slice(0, maxLength)}…`;
+};
+
+const getMentionLabels = (action, linkedThoughts = []) => {
+    const existing = Array.isArray(action?._mentionLabels) ? action._mentionLabels : [];
+    if (existing.length > 0) return existing;
+
+    const source = [
+        action?.content,
+        action?.description,
+        ...linkedThoughts.flatMap((thought) => [thought?.title, thought?.content]),
+    ].filter(Boolean).join('\n');
+    return extractMentionTitles(source);
+};
+
+const getActionMetaItems = (action, linkedThoughts) => {
+    const items = [];
+    const locationText = compactMetaText(action?._locationText || action?.location, 16);
+    const projectText = compactMetaText(action?._projectTitle || action?._contextText, 18);
+    const mentionLabels = getMentionLabels(action, linkedThoughts);
+
+    if (locationText) {
+        items.push({ key: 'location', icon: 'location-sharp', label: locationText });
+    }
+    if (projectText) {
+        items.push({ key: 'project', icon: 'folder-outline', label: projectText });
+    }
+    if (mentionLabels.length > 0) {
+        const visibleMentions = mentionLabels.slice(0, 2).map((label) => `@${label}`);
+        const extra = mentionLabels.length > 2 ? ` +${mentionLabels.length - 2}` : '';
+        items.push({
+            key: 'mentions',
+            icon: 'people-outline',
+            label: `${visibleMentions.join(' · ')}${extra}`,
+        });
+    }
+
+    return items.slice(0, 3);
+};
+
+const formatActionDuration = (action) => {
+    if (!action?.start_time || !action?.end_time) return "";
+    const [sh, sm] = action.start_time.split(":").map(Number);
+    const [eh, em] = action.end_time.split(":").map(Number);
+    const mins = eh * 60 + em - (sh * 60 + sm);
+    if (!Number.isFinite(mins) || mins <= 0) return "";
+    if (mins >= 60) {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m > 0 ? `${h}h${m}m` : `${h}h`;
+    }
+    return `${mins}m`;
+};
 
 // ── 通用行动行（无时间轴版本）──
-export const ActionRow = React.memo(({ action, onPress, onCheckIn, selectedDate, onEnergyFill, onScrollLock, onCancelCheckIn }) => {
+export const ActionRow = React.memo(({
+    action,
+    onPress,
+    onCheckIn,
+    selectedDate,
+    onEnergyFill,
+    onScrollLock,
+    onCancelCheckIn,
+    showTimeAnchor = false,
+    isFirstTimeAnchor = false,
+    isLastTimeAnchor = false,
+    isCurrent = false,
+    linkedThoughts = [],
+}) => {
     const checked = action._isChecked;
-    const color = action._soul?.color || '#007AFF';
-    const hasTime = action.start_time;
+    const color = action._soul?.color || '#8E9AAF';
+    const startTime = action.start_time || "—";
+    const durationLabel = formatActionDuration(action);
     const actionTitle = action.title?.trim() || "行动";
-
-    const tagLabel = action._contextText || '';
+    const soulBarOpacity = moodBarOpacity[action._mood] ?? 1;
+    const shouldShowTimeAnchor = showTimeAnchor && !!action.start_time;
+    const cardDescription = getActionCardDescription(action, linkedThoughts, actionTitle);
+    const metaItems = getActionMetaItems(action, linkedThoughts);
     const ac = useAdaptiveColors('schedule');
 
     const {
-        fillWidth, fillOpacity, isDragging, displayMinutes, isInCancelZone,
+        scrubX, isScrubbing, displayMinutes,
         showMoodPicker, moodFade, handleMoodSelect,
-        panHandlers, onRowLayout,
-    } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
-
-    // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
-    const nativeGesture = useMemo(() => Gesture.Native(), []);
+        panHandlers, onGestureLayout, onScrubLayout,
+    } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
 
     return (
         <View style={styles.actionRow}>
-            <GestureDetector gesture={nativeGesture}>
             <View
-                onLayout={onRowLayout}
                 style={[styles.actionRowBounceable, { overflow: 'visible', flex: 1 }]}
-                {...panHandlers}
             >
-                <View style={styles.rowCenter}>
+                <View
+                    style={[
+                        styles.actionRowSurface,
+                    ]}
+                >
                     <View style={styles.timeCol}>
-                        {hasTime ? (
+                        {shouldShowTimeAnchor ? (
                             <>
-                                <Text style={[styles.timeText, { color: ac.text2 }]}>{action.start_time}</Text>
-                            </>
-                        ) : (
-                            <Text style={styles.timeDot}>·</Text>
-                        )}
-                    </View>
-
-                    <View style={[styles.actionCard, { position: "relative", minWidth: 0 }]}>
-                        <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 0 }]}>
-                            <Text
-                                style={[
-                                    styles.actionTitle,
-                                    { color: ac.text1 },
-                                    checked && styles.actionTitleDone,
-                                ]}
-                                numberOfLines={1}
-                            >
-                                {actionTitle}
-                            </Text>
-                            {tagLabel ? (
                                 <View
                                     style={[
-                                        styles.tag,
-                                        {
-                                            borderColor: ac?.isDark
-                                                ? "rgba(255,255,255,0.1)"
-                                                : "rgba(0,0,0,0.06)",
-                                            backgroundColor: ac?.isDark
-                                                ? "rgba(255,255,255,0.04)"
-                                                : "rgba(0,0,0,0.02)",
-                                        },
+                                        styles.timeAnchorLine,
+                                        isFirstTimeAnchor && styles.timeAnchorLineFirst,
+                                        isLastTimeAnchor && styles.timeAnchorLineLast,
                                     ]}
-                                >
-                                    <Text
-                                        style={[styles.tagLabel, { color: ac?.text3 || "#8E8E93" }]}
-                                        numberOfLines={1}
-                                    >
-                                        {tagLabel}
-                                    </Text>
-                                </View>
+                                />
+                                <View
+                                    style={[
+                                        styles.timeAnchorDot,
+                                        { backgroundColor: color },
+                                        isCurrent && styles.timeAnchorDotCurrent,
+                                    ]}
+                                />
+                            </>
+                        ) : null}
+                        <View style={styles.actionTimeStack}>
+                            <Text
+                                style={[styles.timeText, { color: ac.text2 }]}
+                                numberOfLines={1}
+                            >
+                                {startTime}
+                            </Text>
+                            {durationLabel ? (
+                                <Text style={styles.durationText} numberOfLines={1}>
+                                    {durationLabel}
+                                </Text>
                             ) : null}
                         </View>
+                    </View>
 
-                        {/* ★ 能量条填充层 — 朝向视图也贴在卡片内容区内，不挤压标题宽度 */}
-                        <Animated.View
+                    <View
+                        onLayout={onGestureLayout}
+                        style={[
+                            styles.actionAnchorCard,
+                            isCurrent && styles.actionAnchorCardCurrent,
+                            checked && styles.actionAnchorCardDone,
+                            checked && { backgroundColor: withAlpha(color) },
+                            { position: "relative", minWidth: 0 },
+                        ]}
+                        {...panHandlers}
+                    >
+                        <View
+                            pointerEvents="none"
                             style={[
-                                styles.energyFillBase,
+                                styles.bar,
                                 {
-                                    width: fillWidth,
-                                    opacity: fillOpacity,
-                                    backgroundColor: color + "18",
-                                    shadowColor: color,
-                                    shadowOffset: { width: 0, height: 0 },
-                                    shadowOpacity: 0.35,
-                                    shadowRadius: 14,
-                                    elevation: 6,
+                                    backgroundColor: color,
+                                    opacity: soulBarOpacity,
                                 },
                             ]}
                         />
+                        <View style={styles.actionBody}>
+                            <Bounceable
+                                onPress={() => onPress?.(action, 'habit')}
+                                scaleTo={0.97}
+                                style={styles.actionBodyPressable}
+                            >
+                                <View style={styles.actionContentStack}>
+                                    <Text
+                                        style={[
+                                            styles.actionTitle,
+                                            { color: ac.text1 },
+                                            checked && styles.actionTitleDone,
+                                        ]}
+                                        numberOfLines={1}
+                                    >
+                                        {actionTitle}
+                                    </Text>
+                                    {cardDescription ? (
+                                        <Text
+                                            style={[styles.actionDescription, { color: ac.text2 }]}
+                                            numberOfLines={2}
+                                        >
+                                            {cardDescription}
+                                        </Text>
+                                    ) : null}
+                                    {metaItems.length > 0 ? (
+                                        <View style={styles.actionMetaRow}>
+                                            {metaItems.map((item) => (
+                                                <View key={item.key} style={styles.actionMetaItem}>
+                                                    <Ionicons
+                                                        name={item.icon}
+                                                        size={12}
+                                                        color={ac.text3}
+                                                        style={styles.actionMetaIcon}
+                                                    />
+                                                    <Text
+                                                        style={[styles.actionMetaText, { color: ac.text3 }]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {item.label}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    ) : null}
+                                </View>
+                            </Bounceable>
+                        </View>
                     </View>
 
-                    {isDragging && (isInCancelZone ? (
-                        <View style={styles.minutesOverlay}>
-                            <Text style={[styles.minutesText, { color: '#FF3B30' }]}>取消</Text>
-                        </View>
-                    ) : displayMinutes > 0 ? (
-                        <View style={styles.minutesOverlay}>
-                            <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
-                        </View>
-                    ) : null)}
-
                 </View>
+                <ActionDurationScrubber
+                    active={isScrubbing}
+                    color={color}
+                    scrubX={scrubX}
+                    displayMinutes={displayMinutes}
+                    onLayout={onScrubLayout}
+                    showMoodPicker={showMoodPicker}
+                    moodFade={moodFade}
+                    onMoodSelect={handleMoodSelect}
+                    style={styles.durationScrubListOffset}
+                />
             </View>
-            </GestureDetector>
-            {showMoodPicker && (
-                <Animated.View style={[styles.moodPickerRow, { opacity: moodFade }]}>
-                    {MOOD_OPTIONS.map(m => (
-                        <Bounceable key={m.value} onPress={() => handleMoodSelect(m.value)} scaleTo={0.85} style={styles.moodBtn}>
-                            <Text style={styles.moodEmoji}>{m.emoji}</Text>
-                        </Bounceable>
-                    ))}
-                </Animated.View>
-            )}
         </View>
     );
 });
@@ -169,35 +308,29 @@ const TidalEnergyRow = React.memo(({
     linkedThoughts, onThoughtPress,
     onPointerLayout,
 }) => {
-    const color = action._soul?.color || '#007AFF';
+    const color = action._soul?.color || '#8E9AAF';
     const checked = action._isChecked;
 
     const ac = useAdaptiveColors('schedule');
 
     const {
-        fillWidth, fillOpacity, isDragging, displayMinutes, isInCancelZone,
+        scrubX, isScrubbing, displayMinutes,
         showMoodPicker, moodFade, handleMoodSelect,
-        panHandlers, onRowLayout,
-    } = useEnergySwipe({ action, checked, selectedDate, onEnergyFill, onPress, onScrollLock, onCancelCheckIn });
-
-    // ★ 告知 RNGH：此区域由 PanResponder 管理，不要干预
-    const nativeGesture = useMemo(() => Gesture.Native(), []);
+        panHandlers, onGestureLayout, onScrubLayout,
+    } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
 
     // ── 行高测量：必须放在最外层 View，才能得到相对于容器的正确 y ──
     const onOuterLayout = useCallback((e) => {
-        onRowLayout?.(e);
         onPointerLayout?.(action.id, e.nativeEvent.layout);
-    }, [onRowLayout, onPointerLayout, action.id]);
+    }, [onPointerLayout, action.id]);
 
     return (
         <View onLayout={onOuterLayout}>
-            <GestureDetector gesture={nativeGesture}>
             <View
                 style={[
                     styles.actionRow,
                     { overflow: 'visible' },
                 ]}
-                {...panHandlers}
             >
                     {/* ── Rail 列：时间 + 轴线合并 ── */}
                     <View style={{
@@ -246,13 +379,12 @@ const TidalEnergyRow = React.memo(({
                                 width: 18,
                                 height: 18,
                                 borderRadius: 9,
-                                borderWidth: 1.5,
+                                borderWidth: StyleSheet.hairlineWidth,
                                 borderColor: checked ? '#C7C7CC' : '#E5E5EA',
                                 backgroundColor: checked ? '#F4F5F9' : 'transparent',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                             }}>
-                                {checked && <Ionicons name="checkmark" size={12} color="#AEAEB2" />}
                             </View>
                         )}
                     </View>
@@ -262,55 +394,44 @@ const TidalEnergyRow = React.memo(({
                     <View style={[
                         styles.actionCard,
                         { position: 'relative' }
-                    ]}>
+                    ]} onLayout={onGestureLayout} {...panHandlers}>
                         {/* 文本与标签内容区 */}
-                        <View style={[styles.actionBody, { zIndex: 2, paddingLeft: 0 }]}>
-                            <Text 
-                                style={[
-                                    styles.actionTitle, 
-                                    { color: ac.text1 }, 
-                                    checked && styles.actionTitleDone
-                                ]} 
-                                numberOfLines={1}
-                            >
-                                {action.title}
-                            </Text>
-                            {action._contextText ? (
-                                <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
-                                    <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{action._contextText}</Text>
-                                </View>
-                            ) : null}
-                        </View>
-
-                        {/* ★ 能量条填充层 — 移入卡片内，紧贴内壁 */}
-                        <Animated.View style={[
-                            styles.energyFillBase,
-                            { width: fillWidth, opacity: fillOpacity, backgroundColor: color + '18',
-                              shadowColor: color, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
-                        ]} />
-                    </View>
-
-                    {/* 拖拽时显示分钟数 / 取消区显示"取消" */}
-                    {isDragging && (isInCancelZone ? (
-                        <View style={styles.minutesOverlay}>
-                            <Text style={[styles.minutesText, { color: '#FF3B30' }]}>取消</Text>
-                        </View>
-                    ) : displayMinutes > 0 ? (
-                        <View style={styles.minutesOverlay}>
-                            <Text style={[styles.minutesText, { color }]}>{displayMinutes}m</Text>
-                        </View>
-                    ) : null)}
-                </View>
-            </GestureDetector>
-            {showMoodPicker && (
-                <Animated.View style={[styles.moodPickerRow, { opacity: moodFade }]}>
-                    {MOOD_OPTIONS.map(m => (
-                        <Bounceable key={m.value} onPress={() => handleMoodSelect(m.value)} scaleTo={0.85} style={styles.moodBtn}>
-                            <Text style={styles.moodEmoji}>{m.emoji}</Text>
+                        <Bounceable
+                            onPress={() => onPress?.(action, 'habit')}
+                            scaleTo={0.97}
+                            style={[styles.actionBody, { paddingLeft: 0 }]}
+                        >
+                            <View>
+                                <Text
+                                    style={[
+                                        styles.actionTitle,
+                                        { color: ac.text1 },
+                                        checked && styles.actionTitleDone
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    {action.title}
+                                </Text>
+                                {action._contextText ? (
+                                    <View style={[styles.tag, { borderColor: ac?.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)', backgroundColor: ac?.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }]}>
+                                        <Text style={[styles.tagLabel, { color: ac?.text3 || '#8E8E93' }]} numberOfLines={1}>{action._contextText}</Text>
+                                    </View>
+                                ) : null}
+                            </View>
                         </Bounceable>
-                    ))}
-                </Animated.View>
-            )}
+                    </View>
+                </View>
+            <ActionDurationScrubber
+                active={isScrubbing}
+                color={color}
+                scrubX={scrubX}
+                displayMinutes={displayMinutes}
+                onLayout={onScrubLayout}
+                showMoodPicker={showMoodPicker}
+                moodFade={moodFade}
+                onMoodSelect={handleMoodSelect}
+                style={styles.durationScrubTimelineOffset}
+            />
 
             {/* ── 行动关联想法 · 内联显示 ── */}
             {linkedThoughts && linkedThoughts.length > 0 && (

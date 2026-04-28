@@ -91,7 +91,6 @@
 文件：
 
 - `src/shared/database/migrations/runCoreMigrations.js`
-- `src/shared/database/thoughts/thoughtStats.js`
 
 现状：
 
@@ -240,4 +239,3 @@
 
 > 代码库还不是“零 legacy token”，  
 > 但已经基本脱离“旧功能仍在真实运行”的危险阶段。
-

@@ -166,9 +166,11 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
   const accentColor = ac.isDark ? "#FF6B6B" : "#FF3B30";
 
   const [isRendered, setIsRendered] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
   const [draftDate, setDraftDate] = useState(() => toDateParts(selectedDate));
 
   const animProgress = useRef(new Animated.Value(0)).current;
+  const isClosingRef = useRef(false);
 
   const years = useMemo(
     () => Array.from({ length: YEAR_END - YEAR_START + 1 }, (_, index) => YEAR_START + index),
@@ -185,19 +187,6 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
   );
 
   useEffect(() => {
-    if (!visible) return;
-    setIsRendered(true);
-    setDraftDate(toDateParts(selectedDate));
-    animProgress.setValue(0);
-    Animated.spring(animProgress, {
-      toValue: 1,
-      friction: 7,
-      tension: 80,
-      useNativeDriver: true,
-    }).start();
-  }, [animProgress, selectedDate, visible]);
-
-  useEffect(() => {
     setDraftDate((prev) => {
       const maxDay = getDaysInMonth(prev.year, prev.month);
       if (prev.day <= maxDay) return prev;
@@ -205,20 +194,71 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     });
   }, [draftDate.month, draftDate.year]);
 
-  const handleClose = useCallback(() => {
+  const closeWithAnimation = useCallback((notifyParent = true) => {
+    if (isClosingRef.current) {
+      return;
+    }
+    isClosingRef.current = true;
     Animated.timing(animProgress, {
       toValue: 0,
       duration: 180,
       useNativeDriver: true,
     }).start(() => {
+      isClosingRef.current = false;
       setIsRendered(false);
-      onClose?.();
+      setIsConfirming(false);
+      if (notifyParent) {
+        onClose?.();
+      }
     });
   }, [animProgress, onClose]);
 
-  const handleConfirm = useCallback(() => {
-    onDateSelect?.(buildDateString(draftDate));
-  }, [draftDate, onDateSelect]);
+  useEffect(() => {
+    if (visible) {
+      if (!isRendered) {
+        isClosingRef.current = false;
+        setIsRendered(true);
+        setIsConfirming(false);
+        setDraftDate(toDateParts(selectedDate));
+        animProgress.setValue(0);
+        Animated.spring(animProgress, {
+          toValue: 1,
+          friction: 7,
+          tension: 80,
+          useNativeDriver: true,
+        }).start();
+      }
+      return;
+    }
+
+    if (isRendered) {
+      closeWithAnimation(false);
+    }
+  }, [animProgress, closeWithAnimation, isRendered, selectedDate, visible]);
+
+  const handleClose = useCallback(() => {
+    closeWithAnimation(true);
+  }, [closeWithAnimation]);
+
+  const handleConfirm = useCallback(async () => {
+    if (isConfirming) {
+      return;
+    }
+
+    const nextDate = buildDateString(draftDate);
+    setIsConfirming(true);
+    try {
+      const result = await onDateSelect?.(nextDate);
+      if (result === false) {
+        setIsConfirming(false);
+        return;
+      }
+      closeWithAnimation(true);
+    } catch (error) {
+      console.error("[CustomCalendarModal] confirm failed:", error);
+      setIsConfirming(false);
+    }
+  }, [closeWithAnimation, draftDate, isConfirming, onDateSelect]);
 
   const updateDraft = useCallback((patch) => {
     setDraftDate((prev) => {
@@ -304,14 +344,19 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
           </View>
 
           <View style={styles.actions}>
-            <Bounceable onPress={handleClose} contentStyle={styles.cancelButton}>
+            <Bounceable
+              onPress={handleClose}
+              disabled={isConfirming}
+              contentStyle={styles.cancelButton}
+            >
               <Text style={[styles.cancelText, { color: ac.text2 }]}>取消</Text>
             </Bounceable>
             <Bounceable
               onPress={handleConfirm}
+              disabled={isConfirming}
               contentStyle={[styles.confirmButton, { backgroundColor: accentColor }]}
             >
-              <Text style={styles.confirmText}>确定</Text>
+              <Text style={styles.confirmText}>{isConfirming ? "保存中" : "确定"}</Text>
             </Bounceable>
           </View>
         </Animated.View>

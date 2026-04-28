@@ -15,10 +15,14 @@ const addItemControllerSource = readSource(
   "src/features/Warehouse/hooks/useAddItemScreenController.js",
 );
 const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
+const itemLifecycleSource = readSource("src/shared/database/items/itemLifecycle.js");
 const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
 const itemLogsSource = readSource("src/shared/database/items/itemLogs.js");
 const planLinksSource = readSource("src/shared/database/plans/links.js");
 const graphMentionsSource = readSource("src/shared/database/graphMentions.js");
+const itemNotesSectionSource = readSource(
+  "src/features/Warehouse/components/ItemNotesSection.js",
+);
 
 const failures = [];
 
@@ -29,6 +33,12 @@ const requireInSource = (source, snippet, label) => {
 };
 
 [
+  "const ENTITY_DETAIL_TOP_CONTENT_GAP = 12;",
+  "const ENTITY_DETAIL_BOTTOM_CONTENT_GAP = 28;",
+  "styles.screenTopBoundary",
+  "{ paddingTop: insets.top }",
+  "paddingTop: ENTITY_DETAIL_TOP_CONTENT_GAP",
+  "paddingBottom: ENTITY_DETAIL_BOTTOM_CONTENT_GAP",
   "getItemLogs(item.id),",
   "getItemHabitDetails(item.id),",
   "setAutoLogs(logs || []);",
@@ -68,6 +78,30 @@ const requireInSource = (source, snippet, label) => {
 );
 
 [
+  "coolingOffDateRef.current",
+  "isCoolingOffEnabledRef.current ? coolingOffDateRef.current : null",
+].forEach((snippet) =>
+  requireInSource(
+    addItemControllerSource,
+    snippet,
+    `useAddItemScreenController.js missing ref-sync cooling-off snippet: ${snippet}`,
+  ),
+);
+
+[
+  "UPDATE items\n         SET deleted_at = ?, updated_at = ?",
+  "WHERE parent_id IN (${placeholders}) AND deleted_at IS NULL",
+  "AND l.link_origin = 'system'",
+  "AND i.deleted_at IS NULL",
+].forEach((snippet) =>
+  requireInSource(
+    itemLifecycleSource,
+    snippet,
+    `itemLifecycle.js missing lifecycle safety snippet: ${snippet}`,
+  ),
+);
+
+[
   "action_type IS NULL OR action_type NOT IN ('use', 'action_checkin')",
   "ORDER BY date DESC, created_at DESC",
 ].forEach((snippet) =>
@@ -92,11 +126,28 @@ const requireInSource = (source, snippet, label) => {
 [
   "WHERE l.target_id = ? AND l.target_type = 'item'",
   "AND l.link_origin = 'manual'",
+  "AND t.deleted_at IS NULL",
+  "JOIN plans stage_plan ON stage_plan.id = s.plan_id",
+  "AND stage_plan.deleted_at IS NULL",
+  "AND p.deleted_at IS NULL",
+  "AND i.deleted_at IS NULL",
 ].forEach((snippet) =>
   requireInSource(
     graphMentionsSource,
     snippet,
     `graphMentions.js missing warehouse detail smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const thoughtMentions = mentionedDiaries.filter",
+  "thoughtMentions.length > 0",
+  "thoughtMentions.map",
+].forEach((snippet) =>
+  requireInSource(
+    itemNotesSectionSource,
+    snippet,
+    `ItemNotesSection.js missing backlink render guard snippet: ${snippet}`,
   ),
 );
 

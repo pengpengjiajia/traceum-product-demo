@@ -12,6 +12,8 @@ import {
   mapPlanNodes,
   mapStageNodes,
   mapThoughtNodes,
+  normalizeGraphTimestamp,
+  parseEndedAtFromBasicProperties,
   traverseConnectedNodes,
 } from "./graphData.helpers";
 
@@ -104,28 +106,68 @@ export const getGraphData = async () => {
 
 export const getGraphTimeRange = async () => {
   try {
-    const queries = [
-      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM thoughts WHERE title IS NOT NULL AND title != '' AND title != '无题' AND created_at IS NOT NULL",
-      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM items WHERE created_at IS NOT NULL",
-      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM plans WHERE created_at IS NOT NULL",
-      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM stages WHERE created_at IS NOT NULL",
-      "SELECT MIN(created_at) as mn, MAX(created_at) as mx FROM categories WHERE created_at IS NOT NULL",
+    const nodeTimeQueries = [
+      "SELECT created_at FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND title != '无题' AND created_at IS NOT NULL",
+      "SELECT created_at FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
+      "SELECT created_at FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
+      "SELECT created_at FROM stages WHERE title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
+      "SELECT created_at FROM categories WHERE title IS NOT NULL AND title != '' AND title != '未分类' AND created_at IS NOT NULL",
     ];
-    const results = await Promise.all(queries.map(async (sql) => {
-      try {
-        return await db.getFirstAsync(sql);
-      } catch (_) {
-        // table may lack created_at
-        return null;
-      }
-    }));
-    let minTime = Infinity;
+    const eventTimeQueries = [
+      "SELECT created_at FROM links WHERE created_at IS NOT NULL",
+    ];
+    const [nodeTimeRows, eventTimeRows, farewellItems] = await Promise.all([
+      Promise.all(nodeTimeQueries.map(async (sql) => {
+        try {
+          return await db.getAllAsync(sql);
+        } catch {
+          // table may lack created_at
+          return [];
+        }
+      })),
+      Promise.all(eventTimeQueries.map(async (sql) => {
+        try {
+          return await db.getAllAsync(sql);
+        } catch {
+          return [];
+        }
+      })),
+      db.getAllAsync(
+        "SELECT basic_properties FROM items WHERE deleted_at IS NULL AND status = '告别' AND basic_properties IS NOT NULL",
+      ).catch(() => []),
+    ]);
+    let minNodeTime = Infinity;
+    let minEventTime = Infinity;
     let maxTime = -Infinity;
-    results.forEach((result) => {
-      if (result?.mn != null && result.mn < minTime) minTime = result.mn;
-      if (result?.mx != null && result.mx > maxTime) maxTime = result.mx;
+
+    const recordMaxTime = (time) => {
+      if (time > maxTime) maxTime = time;
+    };
+    const recordNodeTime = (value) => {
+      const time = normalizeGraphTimestamp(value);
+      if (time == null) return;
+      if (time < minNodeTime) minNodeTime = time;
+      recordMaxTime(time);
+    };
+    const recordEventTime = (value) => {
+      const time = normalizeGraphTimestamp(value);
+      if (time == null) return;
+      if (time < minEventTime) minEventTime = time;
+      recordMaxTime(time);
+    };
+
+    nodeTimeRows.flat().forEach((row) => {
+      recordNodeTime(row?.created_at);
+    });
+    eventTimeRows.flat().forEach((row) => {
+      recordEventTime(row?.created_at);
+    });
+    farewellItems.forEach((item) => {
+      recordEventTime(parseEndedAtFromBasicProperties(item.basic_properties));
     });
 
+    let minTime = minNodeTime;
+    if (minTime === Infinity) minTime = minEventTime;
     if (minTime === Infinity) minTime = Date.now() - 365 * 24 * 60 * 60 * 1000;
     if (maxTime === -Infinity) maxTime = Date.now();
     return { minTime, maxTime };

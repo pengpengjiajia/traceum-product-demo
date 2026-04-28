@@ -30,7 +30,6 @@ import ThoughtsScreen from "@features/Thought/screens/ThoughtsScreen";
 import ScheduleScreen from "@features/Schedule/screens/ScheduleScreen";
 import ProfileScreen from "@features/Profile/screens/ProfileScreen";
 import PlanPanoramaScreen from "@features/Schedule/screens/PlanPanoramaScreen";
-import EnergyArcDetailScreen from "@features/Schedule/screens/EnergyArcDetailScreen";
 
 // Feature 路由配置
 import { museumRoutes } from "@features/Warehouse/routes";
@@ -54,8 +53,8 @@ const TAB_CONFIG = {
     color: "#1C1C1E",
   },
   Thoughts: {
-    icon: "bulb",
-    iconOutline: "bulb-outline",
+    icon: "document-text",
+    iconOutline: "document-text-outline",
     color: "#1C1C1E",
   },
   Schedule: {
@@ -356,19 +355,6 @@ export default function AppNavigator() {
               component={PlanPanoramaScreen}
               options={{
                 headerShown: false,
-              }}
-            />
-
-            {/* 能量弧线详情 */}
-            <Stack.Screen
-              name="EnergyArcDetail"
-              component={EnergyArcDetailScreen}
-              options={{
-                title: getScreenProductName("EnergyArcDetail"),
-                headerShown: true,
-                headerShadowVisible: false,
-                headerStyle: { backgroundColor: ac.pageBg },
-                headerBackTitle: "返回",
               }}
             />
 

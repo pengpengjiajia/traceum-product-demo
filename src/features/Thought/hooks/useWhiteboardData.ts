@@ -25,6 +25,10 @@ import {
   getPlanningBoardLinks,
 } from "@shared/database";
 import { WHITEBOARD_CANVAS_CENTER } from "@engines/whiteboard/whiteboardCanvasConfig";
+import {
+  getWhiteboardGroupNodeId,
+  isWhiteboardGroupNodeId,
+} from "@engines/whiteboard/whiteboardGeometry";
 import type { PlanningBoardCard } from "@shared/database/planningProjection.types";
 
 import type {
@@ -62,6 +66,26 @@ const syncCardPositions = (
     if (card.board_x != null && card.board_y != null) {
       cardPosMap[`${keyPrefix}${card.id}`] = { x: card.board_x, y: card.board_y };
     }
+  });
+};
+
+const syncGroupPositions = (
+  cardPosMap: Record<string, WhiteboardViewportPosition>,
+  groups: WhiteboardGroup[],
+) => {
+  Object.keys(cardPosMap).forEach((cardId) => {
+    if (isWhiteboardGroupNodeId(cardId)) {
+      delete cardPosMap[cardId];
+    }
+  });
+
+  groups.forEach((group) => {
+    cardPosMap[getWhiteboardGroupNodeId(group.id)] = {
+      x: group.x,
+      y: group.y,
+      width: group.width,
+      height: group.height,
+    };
   });
 };
 
@@ -135,7 +159,10 @@ export default function useWhiteboardData({
 
   const loadGroups = useCallback(async () => {
     if (!board?.id) return;
-    setGroups((await getBoardGroups(board.id)) as WhiteboardGroup[]);
+    const data = (await getBoardGroups(board.id)) as WhiteboardGroup[];
+    syncGroupPositions(cardPosMap.current, data);
+    setGroups(data);
+    setLinksVersion((value) => value + 1);
   }, [board?.id]);
 
   const loadNotes = useCallback(async () => {

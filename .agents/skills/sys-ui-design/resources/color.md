@@ -91,7 +91,7 @@
 
 | 色值群 | 归属模块 | 声明位置 |
 |--------|---------|---------|
-| TimeRiver 图表色 | `mod-tidal-flow` | SKILL.md |
+| 专注趋势图表色 | `Profile/DataCenter` | ReviewTimeline / FocusTrendChart |
 | 时间指针渐变 | `mod-tidal-flow` | SKILL.md |
 | 时间轴色温 | `mod-tidal-flow` | SKILL.md |
 | 灵魂色卡（30 色） | `eng-shared-components` | ColorLabelPicker |
@@ -102,7 +102,7 @@
 
 > **策展制**：不提供自由取色器，所有颜色均为策展调配。
 
-白名单载体：行动竖条(2px bar)、标签边框、能量条、时间河流、选中态光晕。
+白名单载体：行动竖条(2px bar)、标签边框、能量条、专注趋势柱、选中态光晕。
 
 | 色系 | 特征 | HSL 约束 |
 |------|------|---------| 

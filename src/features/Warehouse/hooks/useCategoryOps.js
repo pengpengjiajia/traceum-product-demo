@@ -162,7 +162,7 @@ export function useCategoryOps({ categories, loadData, navigation }) {
             setTimeout(() => openStackModal(categoryId), 50);
         } else if (action === "delete") {
             setTimeout(() => {
-                Alert.alert("确认删除?", "删除该栏将清空其中所有内容，且不可恢复。", [
+                Alert.alert("确认删除?", "删除该栏及其子栏后，下面的实体会进入回收站。", [
                     { text: "取消", style: "cancel" },
                     { text: "确认删除", style: "destructive", onPress: () => handleDeleteCategory(categoryId) },
                 ]);

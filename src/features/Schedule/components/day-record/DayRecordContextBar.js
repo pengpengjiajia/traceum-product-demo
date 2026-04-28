@@ -11,11 +11,13 @@ const DayRecordContextBar = React.memo(function DayRecordContextBar({
   selectedDiaryText,
   onExtractThought,
   extractFeedback,
-  showDiaryHint,
-  diaryHintText,
   ac,
   borderColor,
 }) {
+  if (!hasExtractableSelection && !extractFeedback) {
+    return null;
+  }
+
   return (
     <View style={s.contextRow}>
       {hasExtractableSelection ? (
@@ -48,10 +50,6 @@ const DayRecordContextBar = React.memo(function DayRecordContextBar({
       ) : extractFeedback ? (
         <Text style={[s.contextMeta, { color: ac?.text3 || "#8E8E93" }]}>
           {extractFeedback}
-        </Text>
-      ) : showDiaryHint && diaryHintText ? (
-        <Text style={[s.contextHint, { color: ac?.text3 || "#8E8E93" }]}>
-          {diaryHintText}
         </Text>
       ) : (
         <View style={s.contextSpacer} />

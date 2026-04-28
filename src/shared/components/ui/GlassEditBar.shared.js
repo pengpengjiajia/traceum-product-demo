@@ -14,9 +14,9 @@ import React, { useRef, useEffect } from "react";
 import { View, StyleSheet, Animated } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { GLASS_CONTROL, SHADOW } from "@shared/theme";
+import { FLOATING_PILL, SHADOW } from "@shared/theme";
 
-const BAR_HEIGHT = 64;
+const BAR_HEIGHT = 60;
 const BAR_RADIUS = BAR_HEIGHT / 2;
 const BASE_OPACITY = SHADOW.medium.shadowOpacity;
 const BASE_RADIUS = SHADOW.medium.shadowRadius;
@@ -33,26 +33,43 @@ const GlassEditBarBase = ({
   const { isWallpaperDark } = useWallpaper();
   const defaultBottom = insets.bottom > 0 ? insets.bottom - 16 : 6;
   const finalBottom = bottom !== undefined ? bottom : defaultBottom;
-  const borderColor = isWallpaperDark
-    ? GLASS_CONTROL.borderColorDark
-    : GLASS_CONTROL.borderColor;
-  const borderBottomColor = isWallpaperDark
-    ? GLASS_CONTROL.borderBottomColorDark
-    : GLASS_CONTROL.borderBottomColor;
+  const shouldUseDenseBlur = Boolean(BlurComponent);
+  const borderColor = shouldUseDenseBlur
+    ? isWallpaperDark
+      ? FLOATING_PILL.borderColorDark
+      : FLOATING_PILL.borderColor
+    : isWallpaperDark
+      ? FLOATING_PILL.fallbackBorderColorDark
+      : FLOATING_PILL.fallbackBorderColor;
+  const borderBottomColor = shouldUseDenseBlur
+    ? isWallpaperDark
+      ? FLOATING_PILL.borderBottomColorDark
+      : FLOATING_PILL.borderBottomColor
+    : borderColor;
   const blurIntensity = isWallpaperDark
-    ? GLASS_CONTROL.blurIntensityDark
-    : GLASS_CONTROL.blurIntensityLight;
-  const blurTint = isWallpaperDark ? GLASS_CONTROL.tintDark : GLASS_CONTROL.tintLight;
-  const washColor = isWallpaperDark ? GLASS_CONTROL.washDark : GLASS_CONTROL.washLight;
-  const surfaceColor = isWallpaperDark
-    ? GLASS_CONTROL.surfaceDark
-    : GLASS_CONTROL.surfaceLight;
+    ? FLOATING_PILL.blurIntensityDark
+    : FLOATING_PILL.blurIntensityLight;
+  const blurTint = isWallpaperDark ? FLOATING_PILL.tintDark : FLOATING_PILL.tintLight;
+  const washColor = shouldUseDenseBlur
+    ? isWallpaperDark
+      ? FLOATING_PILL.washDark
+      : FLOATING_PILL.washLight
+    : isWallpaperDark
+      ? FLOATING_PILL.fallbackWashDark
+      : FLOATING_PILL.fallbackWashLight;
+  const surfaceColor = shouldUseDenseBlur
+    ? isWallpaperDark
+      ? FLOATING_PILL.surfaceDark
+      : FLOATING_PILL.surfaceLight
+    : isWallpaperDark
+      ? FLOATING_PILL.fallbackSurfaceDark
+      : FLOATING_PILL.fallbackSurfaceLight;
   const bevelTopColor = isWallpaperDark
-    ? "rgba(255, 255, 255, 0.4)"
-    : "rgba(255, 255, 255, 0.7)";
+    ? FLOATING_PILL.bevelTopColorDark
+    : FLOATING_PILL.bevelTopColorLight;
   const bevelBottomColor = isWallpaperDark
-    ? "rgba(0, 0, 0, 0.3)"
-    : "rgba(0, 0, 0, 0.05)";
+    ? FLOATING_PILL.bevelBottomColorDark
+    : FLOATING_PILL.bevelBottomColorLight;
 
   const translateY = useRef(new Animated.Value(200)).current;
   const activeAnim = useRef(null);
@@ -112,6 +129,13 @@ const GlassEditBarBase = ({
             <View
               style={[
                 StyleSheet.absoluteFill,
+                { backgroundColor: surfaceColor },
+              ]}
+              pointerEvents="none"
+            />
+            <View
+              style={[
+                StyleSheet.absoluteFill,
                 styles.glassWash,
                 { backgroundColor: washColor },
               ]}
@@ -138,8 +162,8 @@ const GlassEditBarBase = ({
 const styles = StyleSheet.create({
   positionWrap: {
     position: "absolute",
-    left: 16,
-    right: 16,
+    left: 24,
+    right: 24,
     height: BAR_HEIGHT,
     borderCurve: "continuous",
   },
@@ -192,17 +216,27 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 8,
+    justifyContent: "space-evenly",
+    paddingHorizontal: 10,
   },
 });
 
-export const EDIT_BAR_BTN = { alignItems: "center", paddingHorizontal: 16 };
-export const EDIT_BAR_DIVIDER = {
-  width: 1,
-  height: 28,
-  backgroundColor: "rgba(0,0,0,0.08)",
+export const EDIT_BAR_BTN = {
+  alignItems: "center",
+  justifyContent: "center",
+  minWidth: 58,
+  height: 52,
+  paddingHorizontal: 8,
 };
-export const EDIT_BAR_TEXT = { fontSize: 13, fontWeight: "600", marginTop: 2 };
+export const EDIT_BAR_DIVIDER = {
+  display: "none",
+};
+export const EDIT_BAR_TEXT = {
+  fontSize: 12,
+  fontWeight: "500",
+  lineHeight: 16,
+  marginTop: 2,
+  letterSpacing: 0,
+};
 
 export default GlassEditBarBase;

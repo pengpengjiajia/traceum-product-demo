@@ -195,6 +195,7 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
   handleGroupDragEnd,
   handleGroupDragMove,
   handleGroupDragCancel,
+  handleGroupFrameMetrics,
   handleGroupResize,
   handleEntityDragEnd,
   handleEntityDragMove,
@@ -258,7 +259,12 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
           onDragEnd={handleGroupDragEnd}
           onDragMove={handleGroupDragMove}
           onDragCancel={handleGroupDragCancel}
+          onFrameMetricsChange={handleGroupFrameMetrics}
           onResize={handleGroupResize}
+          editMode={editMode}
+          onPortDragStart={handlePortDragStart}
+          onPortDragMove={handlePortDragMove}
+          onPortDragEnd={handlePortDragEnd}
           setScrollEnabled={setScrollEnabled}
           zoomScaleRef={scale}
         />

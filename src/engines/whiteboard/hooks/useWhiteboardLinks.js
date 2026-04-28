@@ -15,6 +15,7 @@ import { prompt } from "@shared/services/platformDialogs";
 import {
     getWhiteboardCardHeight,
     getWhiteboardCardWidth,
+    isWhiteboardGroupNodeId,
 } from "../whiteboardGeometry";
 
 const LINK_HEIGHT_REFRESH_THROTTLE_MS = 60;
@@ -23,6 +24,7 @@ const LINK_HEIGHT_REFRESH_THROTTLE_MS = 60;
 
 function getLinkType(id) {
     const s = String(id);
+    if (isWhiteboardGroupNodeId(s)) return 'group';
     if (s.startsWith('entity_')) return 'item';
     if (s.startsWith('plan_')) return 'plan';
     return 'thought';
@@ -32,8 +34,8 @@ function getLinkType(id) {
 function portXY(id, port, cardPosMap, cardHeightMap) {
     const p = cardPosMap.current[String(id)];
     if (!p) return null;
-    const w = getWhiteboardCardWidth(id);
-    const h = getWhiteboardCardHeight(id, cardHeightMap);
+    const w = p.width || getWhiteboardCardWidth(id);
+    const h = p.height || getWhiteboardCardHeight(id, cardHeightMap);
     switch (port) {
         case 'right':  return { x: p.x + w,   y: p.y + h / 2 };
         case 'left':   return { x: p.x,       y: p.y + h / 2 };
@@ -46,9 +48,9 @@ function portXY(id, port, cardPosMap, cardHeightMap) {
 export function bestPorts(id1, id2, cardPosMap, cardHeightMap) {
     const p1 = cardPosMap.current[String(id1)], p2 = cardPosMap.current[String(id2)];
     if (!p1 || !p2) return { sp: 'top', tp: 'top' };
-    const w1 = getWhiteboardCardWidth(id1), w2 = getWhiteboardCardWidth(id2);
-    const h1 = getWhiteboardCardHeight(id1, cardHeightMap);
-    const h2 = getWhiteboardCardHeight(id2, cardHeightMap);
+    const w1 = p1.width || getWhiteboardCardWidth(id1), w2 = p2.width || getWhiteboardCardWidth(id2);
+    const h1 = p1.height || getWhiteboardCardHeight(id1, cardHeightMap);
+    const h2 = p2.height || getWhiteboardCardHeight(id2, cardHeightMap);
     const dx = (p2.x + w2 / 2) - (p1.x + w1 / 2);
     const dy = (p2.y + h2 / 2) - (p1.y + h1 / 2);
     if (Math.abs(dx) > Math.abs(dy)) {

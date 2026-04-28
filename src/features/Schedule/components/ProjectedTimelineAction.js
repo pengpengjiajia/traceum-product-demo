@@ -1,21 +1,14 @@
 import React, { useCallback, useMemo } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Bounceable from "@shared/components/ui/Bounceable";
-import useEnergySwipe from "../hooks/useEnergySwipe";
+import useActionDurationScrub from "../hooks/useActionDurationScrub";
+import ActionDurationScrubber from "./ActionDurationScrubber";
 import {
   ACTION_DOT_CENTER,
   RAIL_W,
 } from "./breathing-timeline/BreathingTimeline.constants";
-import styles from "./DaseinView.styles";
 import { PROJECTED_ACTION_LABEL_H } from "./tidal-flow/timelineLayout";
-
-const MOOD_OPTIONS = [
-  { value: 1, emoji: "😣" },
-  { value: 2, emoji: "😐" },
-  { value: 3, emoji: "😊" },
-  { value: 4, emoji: "🔥" },
-];
 
 export default function ProjectedTimelineAction({
   row,
@@ -23,7 +16,6 @@ export default function ProjectedTimelineAction({
   onPress,
   onEnergyFill,
   onScrollLock,
-  onCancelCheckIn,
   linkedThoughts,
   onThoughtPress,
   onPointerLayout,
@@ -41,37 +33,34 @@ export default function ProjectedTimelineAction({
   const connectorH = Math.abs(labelCenterY - dotY);
 
   const {
-    fillWidth,
-    fillOpacity,
-    isDragging,
+    scrubX,
+    isScrubbing,
     displayMinutes,
-    isInCancelZone,
     showMoodPicker,
     moodFade,
     handleMoodSelect,
     panHandlers,
-    onRowLayout,
-  } = useEnergySwipe({
+    onGestureLayout,
+    onScrubLayout,
+  } = useActionDurationScrub({
     action,
     checked,
     selectedDate,
     onEnergyFill,
-    onPress,
     onScrollLock,
-    onCancelCheckIn,
   });
 
   const nativeGesture = useMemo(() => Gesture.Native(), []);
 
   const handleActionLayout = useCallback(
     (event) => {
-      onRowLayout?.(event);
+      onGestureLayout?.(event);
       onPointerLayout?.(action.id, {
         y: dotY - 1,
         height: 2,
       });
     },
-    [action.id, dotY, onPointerLayout, onRowLayout],
+    [action.id, dotY, onGestureLayout, onPointerLayout],
   );
 
   return (
@@ -171,34 +160,23 @@ export default function ProjectedTimelineAction({
           }}
           {...panHandlers}
         >
-          <View
+          <Bounceable
+            onPress={() => onPress?.(action, "habit")}
+            scaleTo={0.97}
             style={{
               alignSelf: "flex-start",
               maxWidth: "100%",
-              minHeight: 40,
-              justifyContent: "center",
-              borderRadius: 20,
-              paddingHorizontal: 8,
-              paddingVertical: 4,
-              overflow: "hidden",
             }}
           >
-            <Animated.View
-              style={[
-                styles.energyFillBase,
-                {
-                  width: fillWidth,
-                  opacity: fillOpacity,
-                  backgroundColor: `${color}18`,
-                  shadowColor: color,
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: 0.25,
-                  shadowRadius: 10,
-                  elevation: 4,
-                },
-              ]}
-            />
-            <View style={{ zIndex: 2, minWidth: 0 }}>
+            <View
+              style={{
+                minHeight: 40,
+                justifyContent: "center",
+                borderRadius: 20,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+              }}
+            >
               <View
                 style={{
                   flexDirection: "row",
@@ -294,53 +272,26 @@ export default function ProjectedTimelineAction({
                 </View>
               )}
             </View>
-          </View>
+          </Bounceable>
         </View>
       </GestureDetector>
 
-      {isDragging && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.minutesOverlay,
-            {
-              top: labelTop,
-              bottom: "auto",
-              height: PROJECTED_ACTION_LABEL_H,
-            },
-          ]}
-        >
-          <Text style={[styles.minutesText, { color: isInCancelZone ? "#FF3B30" : color }]}>
-            {isInCancelZone ? "取消" : displayMinutes > 0 ? `${displayMinutes}m` : ""}
-          </Text>
-        </View>
-      )}
-
-      {showMoodPicker && (
-        <Animated.View
-          style={[
-            styles.moodPickerRow,
-            {
-              position: "absolute",
-              left: RAIL_W + 28,
-              top: labelTop + PROJECTED_ACTION_LABEL_H,
-              opacity: moodFade,
-              zIndex: zIndex + 1,
-            },
-          ]}
-        >
-          {MOOD_OPTIONS.map((mood) => (
-            <Bounceable
-              key={mood.value}
-              onPress={() => handleMoodSelect(mood.value)}
-              scaleTo={0.85}
-              style={styles.moodBtn}
-            >
-              <Text style={styles.moodEmoji}>{mood.emoji}</Text>
-            </Bounceable>
-          ))}
-        </Animated.View>
-      )}
+      <ActionDurationScrubber
+        active={isScrubbing}
+        color={color}
+        scrubX={scrubX}
+        displayMinutes={displayMinutes}
+        onLayout={onScrubLayout}
+        showMoodPicker={showMoodPicker}
+        moodFade={moodFade}
+        onMoodSelect={handleMoodSelect}
+        style={{
+          position: "absolute",
+          left: RAIL_W + 30,
+          right: 16,
+          top: labelTop + PROJECTED_ACTION_LABEL_H + 4,
+        }}
+      />
     </View>
   );
 }

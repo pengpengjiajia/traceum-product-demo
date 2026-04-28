@@ -34,7 +34,7 @@ function removeInlineImageFromContent(text, previewImage) {
   const source = text || "";
   if (!source || !previewImage?.uri) return source;
 
-  const { raw, globalStart, globalEnd, uri } = previewImage;
+  const { raw, globalStart, globalEnd, uri, imageIndex } = previewImage;
 
   if (
     raw &&
@@ -47,6 +47,22 @@ function removeInlineImageFromContent(text, previewImage) {
     );
   }
 
+  const regex = new RegExp(INLINE_IMAGE_REGEX.source, "g");
+  let match;
+  let currentImageIndex = 0;
+  while ((match = regex.exec(source)) !== null) {
+    if (
+      Number.isInteger(imageIndex) &&
+      currentImageIndex === imageIndex &&
+      match[1] === uri
+    ) {
+      return cleanupAfterImageRemoval(
+        source.slice(0, match.index) + source.slice(match.index + match[0].length),
+      );
+    }
+    currentImageIndex += 1;
+  }
+
   if (raw) {
     const rawIndex = source.indexOf(raw);
     if (rawIndex >= 0) {
@@ -56,8 +72,7 @@ function removeInlineImageFromContent(text, previewImage) {
     }
   }
 
-  const regex = new RegExp(INLINE_IMAGE_REGEX.source, "g");
-  let match;
+  regex.lastIndex = 0;
   while ((match = regex.exec(source)) !== null) {
     if (match[1] === uri) {
       return cleanupAfterImageRemoval(
@@ -161,13 +176,12 @@ export default function BioDetailScreen({ route, navigation }) {
     );
     const hideSub = Keyboard.addListener("keyboardDidHide", () => {
       setKeyboardVisible(false);
-      setIsEditMode(false);
     });
     return () => {
       showSub.remove();
       hideSub.remove();
     };
-  }, [setIsEditMode, setKeyboardVisible]);
+  }, [setKeyboardVisible]);
 
   // ── beforeRemove：页面被移除时自动保存（覆盖右滑返回、goBack 等所有场景）──
   useEffect(() => {
@@ -447,9 +461,9 @@ export default function BioDetailScreen({ route, navigation }) {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["left", "right"]}>
       <KeyboardAvoidingView
-        style={styles.flex1}
+        style={[styles.flex1, { paddingTop: insets.top }]}
         behavior={screenKeyboardAvoidBehavior}
         keyboardVerticalOffset={0}
       >

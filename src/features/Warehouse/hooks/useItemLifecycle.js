@@ -10,7 +10,7 @@ import { getTodayDate } from "@shared/utils/date";
  * - 状态切换（冷落期/告别时注入日期属性）
  * - 告别反思 Modal 状态
  * - 确认告别（写入 item_log）
- * - 告别并迭代（创建继任实体 + 导航）
+ * - 告别并迭代（创建接替实体 + 导航）
  * - 删除实体
  */
 export function useItemLifecycle({
@@ -31,6 +31,7 @@ export function useItemLifecycle({
 
     // 简化后的状态切换：点击状态后直接注入对应的日期数据项到 basicProperties
     const handleStatusChange = useCallback((newStatus) => {
+        if (status === "告别") return;
         if (newStatus === status) return;
 
         // 告别时弹出反思 Modal，不直接切换状态
@@ -131,7 +132,7 @@ export function useItemLifecycle({
         setStatus, statusRef, basicPropertiesRef, setBasicProperties, setAutoLogs,
     ]);
 
-    // 告别并迭代：告别旧实体 + 创建继任实体 + 跳转
+    // 告别并迭代：告别旧实体 + 创建接替实体 + 跳转
     const handleFarewellAndIterate = useCallback(async () => {
         // 🔴 关键：迭代前先同步标记告别状态到 ref，确保 saveData 持久化时状态正确
         setStatus("告别");
@@ -184,7 +185,7 @@ export function useItemLifecycle({
         setFarewellImages([]);
 
         if (newId) {
-            // 迭代完成后跳转到旧物博物馆，陪伴被淘汰的前任实体
+            // 迭代完成后跳转到旧物博物馆，陪伴已告别的旧物
             try {
                 navigation.dispatch(StackActions.pop(1));
             } catch (_error) {

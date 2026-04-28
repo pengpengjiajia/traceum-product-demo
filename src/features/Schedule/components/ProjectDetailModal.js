@@ -15,7 +15,6 @@ import {
   updatePlanStartDate,
   updatePlanEndDate,
   deleteProject,
-  getOrCreatePlanningBoard,
 } from "@shared/database";
 import { calculateStreak } from "../utils/actionHelpers";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
@@ -26,6 +25,7 @@ import { getStyles } from "./ProjectDetailModal.styles";
 import ProjectDetailHeader from "./project-detail/ProjectDetailHeader";
 import ProjectDetailBody from "./project-detail/ProjectDetailBody";
 import ProjectDetailAuxModals from "./project-detail/ProjectDetailAuxModals";
+import ScheduleSwipeDismissView from "./ScheduleSwipeDismissView";
 
 const STATUS_MAP = {
   todo: { label: "待开始", color: "#8E8E93", bg: "#F4F5F9", icon: "hourglass-outline" },
@@ -109,7 +109,6 @@ const ProjectDetailModal = ({
     }
     setGoal(goalData);
     setStage(stageData);
-
     const habitsData = await getHabitsByProject(project.id);
     const taggedHabits = await Promise.all(
       habitsData.map(async (habit) => {
@@ -231,8 +230,13 @@ const ProjectDetailModal = ({
             updatedItem.images,
           );
           await updatePlanStartDate(project.id, updatedItem.date);
-          await syncMentionLinks(project.id, project.type || "project", updatedItem.content || "");
+          await syncMentionLinks(
+            project.id,
+            project.type || "project",
+            updatedItem.content || "",
+          );
           onUpdate && onUpdate();
+          return project.id;
         },
       });
     }, 350);
@@ -293,11 +297,13 @@ const ProjectDetailModal = ({
       }
       try {
         setLocalStartDate(dateStr);
-        setIsEditingStartDate(false);
         await updatePlanStartDate(project.id, dateStr);
         onUpdate && onUpdate();
+        return true;
       } catch (error) {
         console.error("[handleSaveStartDate] Error:", error);
+        Alert.alert("保存失败", "开始日期暂时无法保存，请稍后重试。");
+        return false;
       }
     },
     [onUpdate, project],
@@ -310,11 +316,13 @@ const ProjectDetailModal = ({
       }
       try {
         setLocalEndDate(dateStr);
-        setIsEditingEndDate(false);
         await updatePlanEndDate(project.id, dateStr);
         onUpdate && onUpdate();
+        return true;
       } catch (error) {
         console.error("[handleSaveEndDate] Error:", error);
+        Alert.alert("保存失败", "结束日期暂时无法保存，请稍后重试。");
+        return false;
       }
     },
     [onUpdate, project],
@@ -349,21 +357,6 @@ const ProjectDetailModal = ({
     [loadDeepData, onUpdate, project],
   );
 
-  const handleOpenWhiteboard = useCallback(async () => {
-    const board = await getOrCreatePlanningBoard();
-    if (!board?.id) {
-      return;
-    }
-
-    onClose && onClose();
-    setTimeout(() => {
-      navigation.navigate("Whiteboard", {
-        board,
-        boardType: "panorama",
-      });
-    }, 350);
-  }, [navigation, onClose]);
-
   if (!project) {
     return null;
   }
@@ -386,7 +379,7 @@ const ProjectDetailModal = ({
     onOpenPlan,
     onOpenHabit,
     handleMoreOptions,
-    handleOpenWhiteboard,
+    handleOpenThoughtTemplate: handleEditProject,
     handleGoalSelect: () => setShowContextPicker(true),
     handleCreateAction,
     handleLinkExistingAction,
@@ -409,16 +402,16 @@ const ProjectDetailModal = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <View style={styles.container}>
-        <ProjectDetailHeader detail={detail} />
-        <ProjectDetailBody detail={detail} />
-        <ProjectDetailAuxModals detail={detail} />
-      </View>
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+      <ScheduleSwipeDismissView onDismiss={onClose} resetKey={visible}>
+        <View style={styles.container}>
+          <ProjectDetailBody detail={detail} />
+          <View pointerEvents="box-none" style={styles.headerOverlay}>
+            <ProjectDetailHeader detail={detail} />
+          </View>
+          <ProjectDetailAuxModals detail={detail} />
+        </View>
+      </ScheduleSwipeDismissView>
     </Modal>
   );
 };

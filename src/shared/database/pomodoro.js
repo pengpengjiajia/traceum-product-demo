@@ -108,59 +108,6 @@ export const getTodayFocusSessionsWithPlan = async () => {
 };
 
 /**
- * 获取日期范围内的专注记录（含行动名称）
- * 用于时间河流详情页按日期回放具体行动。
- * @param {string} startDate - 'YYYY-MM-DD'
- * @param {string} endDate   - 'YYYY-MM-DD'
- * @returns {Array<{ id, date, plan_id, plan_title, color_type, duration, mode, note, created_at }>}
- */
-export const getFocusSessionsByRange = async (startDate, endDate) => {
-    try {
-        return await db.getAllAsync(
-            `SELECT fs.id, fs.date, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
-                    p.title as plan_title, p.color_type
-             FROM focus_sessions fs
-             LEFT JOIN plans p ON fs.plan_id = p.id
-             WHERE fs.date >= ? AND fs.date <= ?
-             ORDER BY fs.date DESC, fs.created_at DESC`,
-            startDate,
-            endDate,
-        );
-    } catch (e) {
-        console.error("getFocusSessionsByRange failed:", e);
-        return [];
-    }
-};
-
-/**
- * 获取日期范围内每天的专注分钟数汇总
- * 用于 EnergyArc 能量弧线的数据驱动
- * @param {string} startDate - 'YYYY-MM-DD'
- * @param {string} endDate   - 'YYYY-MM-DD'
- * @returns {Array<{ date: string, minutes: number }>}
- */
-export const getFocusDailyByRange = async (startDate, endDate) => {
-    try {
-        const rows = await db.getAllAsync(
-            `SELECT fs.date,
-                    CAST(COALESCE(SUM(fs.duration * COALESCE(tw.weight, 1.0)), 0) AS REAL) / 60.0 as minutes
-             FROM focus_sessions fs
-             LEFT JOIN plans p ON fs.plan_id = p.id
-             LEFT JOIN tag_weights tw ON p.color_type = tw.tag_key
-             WHERE fs.date >= ? AND fs.date <= ?
-             GROUP BY fs.date
-             ORDER BY fs.date ASC`,
-            startDate,
-            endDate,
-        );
-        return rows.map(r => ({ date: r.date, minutes: Math.round(r.minutes) }));
-    } catch (e) {
-        console.error('getFocusDailyByRange failed:', e);
-        return [];
-    }
-};
-
-/**
  * 删除某行动某天的所有打卡产生的专注记录（mode = 'checkin'）
  */
 export const deleteFocusSessionsByPlanDate = async (planId, date) => {
@@ -176,147 +123,210 @@ export const deleteFocusSessionsByPlanDate = async (planId, date) => {
     }
 };
 
-/**
- * 获取某长期目标下所有行动在日期范围内每天的专注分钟数
- * 包含直接挂在目标上的行动和挂在目标下项目上的行动
- * @param {string} goalId - 长期目标 ID
- * @param {string} startDate - 'YYYY-MM-DD'
- * @param {string} endDate   - 'YYYY-MM-DD'
- * @returns {Array<{ date: string, minutes: number }>}
- */
-export const getGoalFocusDailyByRange = async (goalId, startDate, endDate) => {
-    try {
-        const rows = await db.getAllAsync(
-            `SELECT fs.date,
-                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
-             FROM focus_sessions fs
-             WHERE fs.plan_id IN (
-                 SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
-                 UNION
-                 SELECT id FROM plans WHERE type = 'habit' AND parent_id IN (
-                     SELECT id FROM plans WHERE parent_id = ? AND type = 'project'
-                 )
-             )
-             AND fs.date >= ? AND fs.date <= ?
-             GROUP BY fs.date
-             ORDER BY fs.date ASC`,
-            goalId, goalId, startDate, endDate,
-        );
-        return rows.map(r => ({ date: r.date, minutes: Math.round(r.minutes) }));
-    } catch (e) {
-        console.error('getGoalFocusDailyByRange failed:', e);
-        return [];
+const toDate = (dateStr) => new Date(`${dateStr}T00:00:00`);
+
+const formatDateFromLocalDate = (date) => {
+    const year = String(date.getFullYear());
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
+const buildDailyWindow = (startDate, endDate, dailyRows) => {
+    const byDate = new Map(
+        (dailyRows || []).map((row) => [
+            row.date,
+            {
+                date: row.date,
+                minutes: Math.round(row.minutes || 0),
+                sessionCount: row.sessionCount || 0,
+            },
+        ]),
+    );
+    const days = [];
+    const cursor = toDate(startDate);
+    const end = toDate(endDate);
+
+    while (cursor <= end) {
+        const date = formatDateFromLocalDate(cursor);
+        days.push(byDate.get(date) || { date, minutes: 0, sessionCount: 0 });
+        cursor.setDate(cursor.getDate() + 1);
     }
+
+    return days;
+};
+
+const groupRowsBy = (rows, key) =>
+    (rows || []).reduce((acc, row) => {
+        const value = row[key];
+        if (!value) return acc;
+        if (!acc[value]) acc[value] = [];
+        acc[value].push(row);
+        return acc;
+    }, {});
+
+const getPlanPath = (row) => {
+    const project =
+        row.parent_type === "project"
+            ? { id: row.parent_id, title: row.parent_title }
+            : null;
+    const goal =
+        row.parent_type === "goal"
+            ? { id: row.parent_id, title: row.parent_title }
+            : row.grand_type === "goal"
+                ? { id: row.grand_id, title: row.grand_title }
+                : null;
+
+    return { project, goal };
 };
 
 /**
- * 时间河流数据：按灵魂色分组的每日专注分钟数
+ * 回望页专注回放数据：近一段时间的日趋势 + 每日行动、规划、实体、想法关联。
  * @param {string} startDate - 'YYYY-MM-DD'
  * @param {string} endDate   - 'YYYY-MM-DD'
- * @returns {Array<{ date: string, colorType: string, minutes: number }>}
  */
-export const getStreamDailyByRange = async (startDate, endDate) => {
+export const getFocusReviewByRange = async (startDate, endDate) => {
     try {
-        const rows = await db.getAllAsync(
-            `SELECT fs.date,
-                    COALESCE(p.color_type, 'pure') as colorType,
-                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
-             FROM focus_sessions fs
-             LEFT JOIN plans p ON fs.plan_id = p.id
-             WHERE fs.date >= ? AND fs.date <= ?
-             GROUP BY fs.date, COALESCE(p.color_type, 'pure')
-             ORDER BY fs.date ASC`,
-            startDate, endDate,
-        );
-        return rows.map(r => ({
-            date: r.date,
-            colorType: r.colorType || 'pure',
-            minutes: Math.round(r.minutes * 10) / 10,
-        }));
-    } catch (e) {
-        console.error('getStreamDailyByRange failed:', e);
-        return [];
-    }
-};
-
-/**
- * 目标范围的时间河流数据：按灵魂色分组的每日专注分钟数（限定在某目标下）
- * 包含直接挂在目标上的行动和挂在目标下项目上的行动
- * @param {string} goalId - 长期目标 ID
- * @param {string} startDate - 'YYYY-MM-DD'
- * @param {string} endDate   - 'YYYY-MM-DD'
- * @returns {Array<{ date: string, colorType: string, minutes: number }>}
- */
-export const getGoalStreamDailyByRange = async (goalId, startDate, endDate) => {
-    try {
-        const rows = await db.getAllAsync(
-            `SELECT fs.date,
-                    COALESCE(p.color_type, 'pure') as colorType,
-                    CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as minutes
-             FROM focus_sessions fs
-             LEFT JOIN plans p ON fs.plan_id = p.id
-             WHERE fs.plan_id IN (
-                 SELECT id FROM plans WHERE parent_id = ? AND type = 'habit'
-                 UNION
-                 SELECT id FROM plans WHERE type = 'habit' AND parent_id IN (
-                     SELECT id FROM plans WHERE parent_id = ? AND type = 'project'
-                 )
-             )
-             AND fs.date >= ? AND fs.date <= ?
-             GROUP BY fs.date, COALESCE(p.color_type, 'pure')
-             ORDER BY fs.date ASC`,
-            goalId, goalId, startDate, endDate,
-        );
-        return rows.map(r => ({
-            date: r.date,
-            colorType: r.colorType || 'pure',
-            minutes: Math.round(r.minutes * 10) / 10,
-        }));
-    } catch (e) {
-        console.error('getGoalStreamDailyByRange failed:', e);
-        return [];
-    }
-};
-
-/**
- * 「行动」Tab 统计数据
- * 返回累计专注时长（分钟）、Top5 行动分布、近6月月度趋势
- */
-export const getFocusStats = async () => {
-    try {
-        const [totalRow, topActions, monthlyRows] = await Promise.all([
-            // 累计专注总秒数
-            db.getFirstAsync(
-                `SELECT COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions`
-            ),
-            // Top 5 行动专注分布（按总时长）
+        const [dailyRows, sessionRows] = await Promise.all([
             db.getAllAsync(
-                `SELECT p.title, p.color_type,
-                        CAST(SUM(fs.duration) AS REAL) / 60.0 as minutes
-                 FROM focus_sessions fs
-                 LEFT JOIN plans p ON fs.plan_id = p.id
-                 WHERE p.title IS NOT NULL
-                 GROUP BY fs.plan_id
-                 ORDER BY minutes DESC
-                 LIMIT 5`
-            ),
-            // 近6月月度专注趋势（分钟）
-            db.getAllAsync(
-                `SELECT strftime('%Y-%m', date) as month,
-                        CAST(SUM(duration) AS REAL) / 60.0 as minutes
+                `SELECT date,
+                        CAST(COALESCE(SUM(duration), 0) AS REAL) / 60.0 as minutes,
+                        COUNT(*) as sessionCount
                  FROM focus_sessions
-                 WHERE date >= date('now', '-6 months')
-                 GROUP BY month ORDER BY month ASC`
+                 WHERE date >= ? AND date <= ?
+                 GROUP BY date
+                 ORDER BY date ASC`,
+                startDate,
+                endDate,
+            ),
+            db.getAllAsync(
+                `SELECT fs.id, fs.date, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
+                        action.title as action_title,
+                        COALESCE(action.color_type, 'pure') as color_type,
+                        parent.id as parent_id,
+                        parent.title as parent_title,
+                        parent.type as parent_type,
+                        grand.id as grand_id,
+                        grand.title as grand_title,
+                        grand.type as grand_type
+                 FROM focus_sessions fs
+                 LEFT JOIN plans action
+                   ON fs.plan_id = action.id AND action.deleted_at IS NULL
+                 LEFT JOIN plans parent
+                   ON action.parent_id = parent.id AND parent.deleted_at IS NULL
+                 LEFT JOIN plans grand
+                   ON parent.parent_id = grand.id AND grand.deleted_at IS NULL
+                 WHERE fs.date >= ? AND fs.date <= ?
+                 ORDER BY fs.date DESC, fs.created_at DESC`,
+                startDate,
+                endDate,
             ),
         ]);
 
+        const actionIds = [
+            ...new Set(sessionRows.map((row) => row.plan_id).filter(Boolean)),
+        ];
+        let itemRows = [];
+        let thoughtRows = [];
+
+        if (actionIds.length > 0) {
+            const placeholders = actionIds.map(() => "?").join(",");
+            [itemRows, thoughtRows] = await Promise.all([
+                db.getAllAsync(
+                    `SELECT hi.habit_id as action_id,
+                            i.id,
+                            i.title,
+                            hi.unit as link_unit
+                     FROM habit_items hi
+                     INNER JOIN items i ON i.id = hi.item_id
+                     WHERE hi.habit_id IN (${placeholders})
+                       AND i.deleted_at IS NULL
+                     ORDER BY i.updated_at DESC, i.created_at DESC`,
+                    ...actionIds,
+                ),
+                db.getAllAsync(
+                    `SELECT l.source_id as action_id,
+                            t.id,
+                            t.title,
+                            t.content,
+                            t.date,
+                            t.type,
+                            t.created_at
+                     FROM links l
+                     INNER JOIN thoughts t ON t.id = l.target_id
+                     WHERE l.source_type = 'habit'
+                       AND l.target_type = 'thought'
+                       AND l.source_id IN (${placeholders})
+                       AND t.date >= ? AND t.date <= ?
+                       AND t.deleted_at IS NULL
+                     ORDER BY t.date DESC, t.created_at DESC`,
+                    ...actionIds,
+                    startDate,
+                    endDate,
+                ),
+            ]);
+        }
+
+        const itemsByAction = groupRowsBy(itemRows, "action_id");
+        const thoughtsByActionDate = (thoughtRows || []).reduce((acc, row) => {
+            const key = `${row.action_id}:${row.date}`;
+            if (!acc[key]) acc[key] = [];
+            acc[key].push(row);
+            return acc;
+        }, {});
+        const daysByDate = {};
+
+        buildDailyWindow(startDate, endDate, dailyRows).forEach((day) => {
+            daysByDate[day.date] = { ...day, sessions: [] };
+        });
+
+        sessionRows.forEach((row) => {
+            const { project, goal } = getPlanPath(row);
+            const actionId = row.plan_id;
+            const session = {
+                id: row.id,
+                date: row.date,
+                actionId,
+                actionTitle: row.action_title || "未命名行动",
+                colorType: row.color_type || "pure",
+                minutes: Math.round((row.duration || 0) / 60),
+                mode: row.mode,
+                note: row.note,
+                createdAt: row.created_at,
+                project,
+                goal,
+                items: (itemsByAction[actionId] || []).map((item) => ({
+                    id: item.id,
+                    title: item.title,
+                    unit: item.link_unit,
+                })),
+                thoughts: (thoughtsByActionDate[`${actionId}:${row.date}`] || []).map((thought) => ({
+                    id: thought.id,
+                    title: thought.title,
+                    content: thought.content,
+                    type: thought.type,
+                    date: thought.date,
+                })),
+            };
+
+            if (!daysByDate[row.date]) {
+                daysByDate[row.date] = {
+                    date: row.date,
+                    minutes: session.minutes,
+                    sessionCount: 1,
+                    sessions: [],
+                };
+            }
+            daysByDate[row.date].sessions.push(session);
+        });
+
         return {
-            totalMinutes: Math.round((totalRow?.totalSeconds || 0) / 60),
-            topActions: topActions.map(r => ({ ...r, minutes: Math.round(r.minutes) })),
-            monthlyTrend: monthlyRows.map(r => ({ ...r, minutes: Math.round(r.minutes) })),
+            dailyTrend: buildDailyWindow(startDate, endDate, dailyRows),
+            days: Object.values(daysByDate).sort((a, b) => b.date.localeCompare(a.date)),
+            daysByDate,
         };
     } catch (e) {
-        console.error('getFocusStats failed:', e);
-        return null;
+        console.error("getFocusReviewByRange failed:", e);
+        return { dailyTrend: [], days: [], daysByDate: {} };
     }
 };

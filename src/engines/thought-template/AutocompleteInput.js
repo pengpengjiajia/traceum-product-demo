@@ -5,8 +5,8 @@
  * 1. @提及触发 - 输入 @ 后开始搜索建议
  * 2. 分类建议 - 按想法/实体/目标/项目/行动分类显示
  * 3. Smart Backspace - 删除 @链接 时整体删除
- * 4. 高亮渲染 - @链接 显示为蓝色
- * 5. 光标检测 - 光标在 @链接 内时触发跳转选项
+ * 4. 光标检测 - 光标在 @链接 内时触发跳转选项
+ * 5. 可选 styledChildren - 由上层决定是否提供富文本预览
  */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -75,12 +75,11 @@ const AutocompleteInput = ({
   const [query, setQuery] = useState("");
   const [, setShowSuggestions] = useState(false);
   const [, setSuggestions] = useState([]);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [activeLink, setActiveLink] = useState(null);
 
   // Ref 用于追踪最新值，避免闭包过期问题
   const callbackRef = useRef(onMentionStateChange);
-  const selectionRef = useRef(selection);
+  const selectionRef = useRef({ start: 0, end: 0 });
   const valueRef = useRef(value);
   const skipNextCheckRef = useRef(false); // 用于跳过 Smart Backspace 后的检查
   const lastMentionRef = useRef(null); // 保存最后一次有效的 @mention 上下文
@@ -89,7 +88,6 @@ const AutocompleteInput = ({
 
   // 更新 ref
   callbackRef.current = onMentionStateChange;
-  selectionRef.current = selection;
   valueRef.current = value;
 
   // ==================== 工具函数 ====================
@@ -458,7 +456,6 @@ const AutocompleteInput = ({
         createNode: handleCreateNode,
         // 供 MarkdownToolbar 更新光标位置
         setSelection: (sel) => {
-          setSelection(sel);
           selectionRef.current = sel;
           inputRef.current?.setNativeProps?.({ selection: sel });
         },
@@ -483,7 +480,6 @@ const AutocompleteInput = ({
     onChangeText: handleTextChange,
     onSelectionChange: (e) => {
       const newSel = e.nativeEvent.selection;
-      setSelection(newSel);
       selectionRef.current = newSel;
       if (skipNextCheckRef.current) {
         skipNextCheckRef.current = false;
@@ -497,7 +493,6 @@ const AutocompleteInput = ({
     placeholderTextColor,
     autoFocus,
     value,
-    selection,
     ...inputProps,
     multiline,
     ...(multilineBridgeProps || {}),

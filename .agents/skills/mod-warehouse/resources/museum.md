@@ -24,11 +24,24 @@ MuseumScreen:
     <Image filter=sepia />
   </View>
   <Text fontFamily='Courier'>                                  ← 打字机字体
-    档案信息 / 使用履历 / 记忆碎片
+    档案信息 / 原始档案 / 使用履历 / 记忆碎片
   </Text>
   <TouchableOpacity>[取出]</TouchableOpacity>                   ← 恢复为使用中/冷落期
 </ScrollView>
 ```
+
+数据源：
+
+- `route.params.item`：只读展示实体主档案，包括封面、标题、短描述、`basicProperties`、`customFields`。
+- `getItemManualNotes(item.id)`：实体详情页「实体小记」的手动小记，必须进入「记忆碎片」时间线。
+- `getMentionsByItemId(item.id)`：日记/想法中的 @提及片段，作为被提及记忆。
+- `getItemLogs(item.id)`：告别反思、自动日志等实体日志。
+
+展示约束：
+
+- MuseumDetail 是只读档案页，只补展示，不复用 AddItemScreen 的编辑组件，不改变实体详情保存链路。
+- 旧字段 `biography` 仅作兼容；新实体小记以 `links.link_origin='manual'` 关联的 thought 为准。
+- 「原始档案」展示从实体详情页带来的短描述、非核心 `basicProperties`（跳过已在档案信息中出现的「开始使用」「价格」）和自定义区块。
 
 ## 铁律
 

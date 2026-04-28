@@ -9,48 +9,13 @@ export const SOUL_COLORS = {
   life:     { color: '#C4A882', label: '生活', desc: 'Life' },
 };
 
-// 兼容导出：供 TagWeightsScreen 等外部使用的调色板（莫兰迪 10 色）
-export const CUSTOM_PALETTE_OPTIONS = [
-  '#8E9AAF','#9B8EC4','#7BAF9E','#C4A882','#C48B9F',
-  '#7E9BB7','#CC9B7A','#6FA3A3','#B8A9C9','#A3B18A',
-];
-
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6,8}$/;
 
 // 旧 key → 兼容映射（历史数据中的 pure/work/study 等 key 安全降级）
 const _LEGACY_FALLBACK = { color: '#8E9AAF', label: '默认', desc: 'Default' };
 
-// ── 运行时覆盖缓存 ──
-// 由 loadSoulOverrides() 在启动时 / TagWeightsScreen 保存后调用
-// 格式: { tagKey: { color, label } }
-let _soulOverrides = {};
-
 /**
- * 加载 tag_weights 表中的自定义颜色/名称覆盖到内存缓存
- * 调用时机：App 启动 + TagWeightsScreen 保存后
- */
-export const loadSoulOverrides = async () => {
-  try {
-    // 延迟导入避免循环依赖
-    const { getAllTagWeights } = require('../database/tagWeights');
-    const weights = await getAllTagWeights();
-    const overrides = {};
-    Object.entries(weights).forEach(([key, val]) => {
-      if (val.customColor || val.customLabel) {
-        overrides[key] = {
-          color: val.customColor || null,
-          label: val.customLabel || null,
-        };
-      }
-    });
-    _soulOverrides = overrides;
-  } catch {
-    // 静默失败，使用默认值
-  }
-};
-
-/**
- * 解析颜色类型字符串（带覆盖缓存）
+ * 解析颜色类型字符串
  * @param {string} typeStr - 预设 key（如 'work'）或自定义格式 "custom|#HEX|标签名"
  * @returns {{ color: string, label: string, isCustom?: boolean }}
  */
@@ -82,14 +47,6 @@ export const getSoulAttribute = (typeStr) => {
 
   // 预设颜色 + 覆盖（旧 key 如 pure/work 安全降级到 _LEGACY_FALLBACK）
   const base = SOUL_COLORS[typeStr] || _LEGACY_FALLBACK;
-  const override = _soulOverrides[typeStr];
-  if (override) {
-    return {
-      ...base,
-      color: override.color || base.color,
-      label: override.label || base.label,
-    };
-  }
   return base;
 };
 

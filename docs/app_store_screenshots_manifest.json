@@ -1,0 +1,17 @@
+{
+  "updatedAt": "2026-04-28",
+  "purpose": "Repository-side screenshot evidence for iOS release readiness audit.",
+  "iosScreenshots": [
+    {
+      "path": "docs/device-smoke-artifacts/ios-simulator-2026-04-25.png",
+      "device": "iOS simulator",
+      "surface": "main app surface"
+    },
+    {
+      "path": "docs/device-smoke-artifacts/ios-simulator-db-bootstrap-2026-04-25.png",
+      "device": "iOS simulator",
+      "surface": "database bootstrap surface"
+    }
+  ],
+  "finalSubmissionNote": "Final App Store Connect screenshots must be captured from the release build and checked manually before submission."
+}
