@@ -8,8 +8,8 @@
 - App 名称：有迹
 - Bundle ID：`com.luopengjia.memorywarehouse`
 - 版本号：`1.0.0`
-- iOS Build Number：`4`
-- Android Version Code：`4`
+- iOS Build Number：`5`
+- Android Version Code：`5`
 - 副标题：把物品、想法与行动连成生活轨迹
 - 关键词：个人记录, 日记, 行动计划, 物品管理, 白板, 自我认知
 - 主分类：效率
