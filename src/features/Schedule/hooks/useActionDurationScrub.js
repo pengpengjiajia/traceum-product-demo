@@ -14,7 +14,7 @@ import { getTodayDate } from "@shared/utils/date";
 const AXIS_LOCK_PX = 12;
 const AXIS_LOCK_RATIO = 1.4;
 const DEFAULT_MAX_MINUTES = 60;
-const COMMIT_FEEDBACK_HIDE_MS = 4200;
+const COMMIT_FEEDBACK_FADE_MS = 720;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -102,6 +102,7 @@ export default function useActionDurationScrub({
 
   const beginScrub = useCallback(
     (gestureState) => {
+      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
       activeRef.current = true;
       const initialMinutes = checked ? maxMinutes : 0;
       const initialRatio = initialMinutes / maxMinutes;
@@ -111,11 +112,12 @@ export default function useActionDurationScrub({
 
       setIsScrubbing(true);
       setShowMoodPicker(false);
+      moodFade.setValue(0);
       onScrollLock?.(true);
       setPreviewFromRatio(initialRatio + gestureState.dx / Math.max(gestureWidthRef.current, 1));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
-    [checked, maxMinutes, onScrollLock, setPreviewFromRatio],
+    [checked, maxMinutes, moodFade, onScrollLock, setPreviewFromRatio],
   );
 
   const finishScrub = useCallback(async () => {
@@ -131,19 +133,17 @@ export default function useActionDurationScrub({
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         await onEnergyFill?.(action.id, minutes);
         setShowMoodPicker(true);
-        Animated.timing(moodFade, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }).start();
+        moodFade.setValue(1);
         if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-        moodTimerRef.current = setTimeout(() => {
-          Animated.timing(moodFade, {
-            toValue: 0,
-            duration: 180,
-            useNativeDriver: true,
-          }).start(() => setShowMoodPicker(false));
-        }, COMMIT_FEEDBACK_HIDE_MS);
+        Animated.timing(moodFade, {
+          toValue: 0,
+          duration: COMMIT_FEEDBACK_FADE_MS,
+          useNativeDriver: true,
+        }).start(() => {
+          setShowMoodPicker(false);
+          setDisplayMinutes(0);
+          setScrubRatio(0);
+        });
       } catch (error) {
         console.error("Action duration scrub commit failed:", error);
       }
@@ -157,9 +157,11 @@ export default function useActionDurationScrub({
     onScrollLock?.(false);
     activeRef.current = false;
     setIsScrubbing(false);
+    setShowMoodPicker(false);
+    moodFade.setValue(0);
     setDisplayMinutes(0);
     setScrubRatio(0);
-  }, [onScrollLock, setScrubRatio]);
+  }, [moodFade, onScrollLock, setScrubRatio]);
 
   const shouldClaimHorizontal = useCallback((gestureState) => {
     const absDx = Math.abs(gestureState.dx);

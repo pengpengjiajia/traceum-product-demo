@@ -43,9 +43,10 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **白板双端合同必须过工程门** | 改白板头部、卡片外壳、几何 helper、背景菜单、定位逻辑后，至少跑 `npm run audit:whiteboard-contract`；改 Android 收口时必须让它进入 `health:android`，否则不算真正完成双端统一 | ← 2026-04-20 合同固化 |
 | 🔴 | **圆形工具按钮走共享 GlassAddButton** | 返回按钮、定位按钮等 `36–52` 圆形毛玻璃控件必须复用 `src/shared/components/ui/GlassAddButton.js`；白板页禁止再手写一套 BlurView 小圆按钮 | ← 2026-04-17 |
 | 🔴 | **白板头部尺寸收口** | 左右圆形玻璃按钮统一 `36 × 36`；中间标题胶囊和右侧动作胶囊统一 `38` 高，禁止白板再长出 34 / 38 / 40 混搭按钮 | ← 2026-04-17 |
-| 🔴 | **panorama 白板走 schedule 视觉语义** | `boardType='panorama'` 时，配色 / 卡片语气 / 分组框语气必须与规划全景一致，禁止继续沿用 thought 白板的紫色或棕色语气 | ← 2026-04-18 UI0 |
+| 🔴 | **panorama 白板走 schedule 视觉语义** | `boardType='panorama'` 时，规划卡片语气与规划全景一致；阶段分组框不做蓝色或灵魂色特化，必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉 | ← 2026-04-18 UI0 / 2026-04-28 |
 | 🔴 | **panorama 摘要下沉到底部状态浮层** | 全景白板的规模摘要与缩放状态优先放在底部定位浮层，不再挤占头部第二颗摘要胶囊 | ← 2026-04-18 UI0 |
 | 🟡 | **panorama 定位 = 回到内容中心** | 统一规划白板的 locate 动作应回到内容中心，而不是跳到左上角边界 | ← 2026-04-18 UI0 |
+| 🔴 | **panorama 空 Stage 不生成分组框** | `boardType='panorama'` 只渲染包含项目的阶段分组；默认补出的空阶段和历史重复 `stage_id` 分组必须在布局准备阶段清理，不得靠渲染层隐藏 | ← 2026-04-28 |
 | 🔴 | **WhiteboardPreview 渲染三铁律** | ①禁内联骨架版 ②`overflow:hidden`必须是 fullSizeCard 直接父级 ③fullSizeCard 写死 `position:absolute,top:0,left:0` | ← 白屏 |
 | 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但仍必须把空白长按添加挂回画布。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 |
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
@@ -81,9 +82,10 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **卡片描边必须缩放不变** | 三类卡片的 rim / selected border 必须走 `getWhiteboardCardBorderStyle({ zoomScale })`；禁止直接在卡片样式里写 `StyleSheet.hairlineWidth`，否则缩小画布时描边会被 scale 到亚像素并消失 | ← 2026-04-25 缩小后卡片边框消失 |
 | 🔴 | **白板几何统一走 geometry helper** | 连线命中、分组框包围、定位回中、初始视口锚点都必须复用 `src/engines/whiteboard/whiteboardGeometry.js`；禁止在 hook / subcomponent 内继续写死 `CARD_W=170` 这类 thought-only 假设 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **分组框也是可连接白板节点** | 编辑模式下 `BoardGroupFrame` 必须渲染同一套 `PortDot`，节点 ID 固定为 `group_<board_groups.id>`；其 `x/y/width/height` 必须同步到 `cardPosMap`，读取 links 时必须把分组框纳入当前白板节点集合 | ← 2026-04-27 分组框连线 |
+| 🔴 | **白板连线只读写白板语义来源** | 普通白板 `getBoardLinks` 只读 `link_origin='whiteboard'`；规划白板 `getPlanningBoardLinks` 只读 `whiteboard` + 系统目标项目线 `auto_goal_project`；两者都必须保证两端属于当前白板节点集合。重连、删除、修改 label 必须把 `whiteboard` 传入 `deleteLink` / `updateLinkLabel` | ← 2026-04-28 关系语义污染收口 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
-| 🟡 | **Stage 分组框轻结构化** | 带 `stage_id` 的规划分组框必须使用轻结构边界和中性标题，不沿用仓库/想法白板的旧棕色框语气 | ← 2026-04-18 UI0 |
+| 🟡 | **Stage 分组框不特化** | 带 `stage_id` 的规划分组框必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉；禁止蓝色底、schedule 配色、灵魂色边界或“阶段分组”特殊提示 | ← 2026-04-28 |
 | 🟡 | **boardTitle 来源** | 必须用 `pile.title`，禁 `goalBoard?.title` 或 `goal.title` | ← 2026-03-29 踩坑 |
 | 🟡 | **WhiteboardPreview 矢量缩放** | 被 Bounceable 包裹时必须 `shouldRasterizeIOS={true}` + `rasterizationScale={PixelRatio.get()}` | ← 文字锯齿 |
 

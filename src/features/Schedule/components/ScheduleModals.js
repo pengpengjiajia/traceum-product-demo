@@ -127,7 +127,7 @@ export default function ScheduleModals({
         plan={selectedPlan}
         onProjectPress={(proj) => {
           setSelectedPlan(null);
-          setTimeout(() => setSelectedProject(proj), 100);
+          setSelectedProject(proj);
         }}
         onDelete={scheduleData.handleDeletePlan}
       />
@@ -184,29 +184,18 @@ export default function ScheduleModals({
                 updatedItem.content || "",
               );
               loadPlans();
-              setSelectedProject((prev) => ({
-                ...prev,
-                title: updatedItem.title,
-                content: updatedItem.content,
-                start_date: updatedItem.date,
-                images: updatedItem.images,
-              }));
               return project.id;
             },
           });
         }}
         onOpenHabit={(habit) => {
           setSelectedProject(null);
-          setTimeout(() => {
-            setSelectedPlan(habit);
-            setIsHabitDetailVisible(true);
-          }, 100);
+          setSelectedPlan(habit);
+          setIsHabitDetailVisible(true);
         }}
         onAddHabit={(projectId) => {
           setSelectedProject(null);
-          setTimeout(() => {
-            handleOpenHabitCreator(projectId);
-          }, 100);
+          handleOpenHabitCreator(projectId);
         }}
       />
 

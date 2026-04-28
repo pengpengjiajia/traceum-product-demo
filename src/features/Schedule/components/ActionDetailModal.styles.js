@@ -54,8 +54,15 @@ export const getStyles = (ac) =>
       color: ac.text3,
       fontWeight: "600",
     },
-    thoughtPreviewCard: {
+    actionPlainTextBox: {
+      minHeight: 32,
+      justifyContent: "center",
       marginBottom: 0,
+    },
+    actionPlainText: {
+      fontSize: 13,
+      lineHeight: 20,
+      fontWeight: "400",
     },
 
     statLabel: { fontSize: 13, color: ac.text3 },

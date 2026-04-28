@@ -61,7 +61,7 @@ export type CheckInCallback = (
 
 export interface UseActionDetailParams {
   visible: boolean;
-  onClose: () => void;
+  onClose: (afterClose?: () => void) => void;
   habit?: HabitLike | null;
   parentPlan?: ParentPlanLike | null;
   habitLogs?: Set<string> | null;

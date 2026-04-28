@@ -30,11 +30,15 @@ import { enableLayoutAnimationExperimental } from "@shared/platform/layoutAnimat
 
 enableLayoutAnimationExperimental();
 
+const PANORAMA_SCOPE_CURRENT = "current";
+const PANORAMA_SCOPE_ALL = "all";
+
 const PlanPanoramaScreen = ({ navigation }) => {
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getStyles(ac), [ac]);
   const insets = useSafeAreaInsets();
   const todayStr = useMemo(() => getTodayDate(), []);
+  const [panoramaScope, setPanoramaScope] = useState(PANORAMA_SCOPE_CURRENT);
 
   const scheduleData = useScheduleData(() => {});
   const { plans, habitLogs, loadPlans, loadHabitLogs } = scheduleData;
@@ -52,7 +56,11 @@ const PlanPanoramaScreen = ({ navigation }) => {
     return unsubscribe;
   }, [navigation, loadPlans, loadHabitLogs]);
 
-  const { goalGroups, getActiveActions } = usePlanPanoramaData({ plans });
+  const { goalGroups, hasAnyPlans } = usePlanPanoramaData({
+    plans,
+    scope: panoramaScope,
+    dateStr: todayStr,
+  });
   const noopSetUpgradeSourceHabit = useCallback(() => {}, []);
   const { handleCreateHabitSubmit } = usePlanActions({
     loadPlans,
@@ -115,50 +123,18 @@ const PlanPanoramaScreen = ({ navigation }) => {
     }
   }, [navigation]);
 
+  const handleTogglePanoramaScope = useCallback(() => {
+    setPanoramaScope((currentScope) =>
+      currentScope === PANORAMA_SCOPE_CURRENT
+        ? PANORAMA_SCOPE_ALL
+        : PANORAMA_SCOPE_CURRENT,
+    );
+  }, []);
+
   const handleOpenHabitCreator = useCallback((projectId) => {
     setParentPlanId(projectId || null);
     setIsHabitCreateModalVisible(true);
   }, []);
-
-  const panoramaSummary = useMemo(() => {
-    const totals = goalGroups.reduce(
-      (acc, group) => {
-        acc.goals += 1;
-        acc.stages += group.stages.length;
-
-        group.stages.forEach((stage) => {
-          acc.projects += stage.projects.length;
-          stage.projects.forEach((project) => {
-            acc.actions += getActiveActions(project.id).length;
-          });
-        });
-
-        group.looseChildren.forEach((child) => {
-          if (child.type === "project") {
-            acc.projects += 1;
-            acc.actions += getActiveActions(child.item.id).length;
-            return;
-          }
-
-          if (child.type === "action") {
-            acc.actions += 1;
-          }
-        });
-
-        return acc;
-      },
-      { goals: 0, stages: 0, projects: 0, actions: 0 },
-    );
-
-    return [
-      totals.goals > 0 ? `${totals.goals} 个目标` : null,
-      totals.stages > 0 ? `${totals.stages} 个阶段` : null,
-      totals.projects > 0 ? `${totals.projects} 个项目` : null,
-      totals.actions > 0 ? `${totals.actions} 个行动` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  }, [goalGroups, getActiveActions]);
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
@@ -167,17 +143,19 @@ const PlanPanoramaScreen = ({ navigation }) => {
         ac={ac}
         topInset={insets.top}
         onBack={() => navigation.goBack()}
+        scope={panoramaScope}
+        onToggleScope={handleTogglePanoramaScope}
         handleOpenPlanningBoard={handleOpenPlanningBoard}
         handleAddGoal={handleAddGoal}
-        summary={panoramaSummary}
       />
 
       <PlanPanoramaListView
         styles={styles}
         ac={ac}
+        scope={panoramaScope}
         goalGroups={goalGroups}
+        hasAnyPlans={hasAnyPlans}
         onOpenPlanDetail={onOpenPlanDetail}
-        getActiveActions={getActiveActions}
         isCheckedToday={isCheckedToday}
       />
 
@@ -192,7 +170,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         onProjectPress={(project) => {
           setIsVisionDetailVisible(false);
           setSelectedPlan(null);
-          setTimeout(() => setSelectedProject(project), 100);
+          setSelectedProject(project);
         }}
         onDelete={scheduleData.handleDeletePlan}
       />
@@ -236,30 +214,19 @@ const PlanPanoramaScreen = ({ navigation }) => {
                 updatedItem.content || "",
               );
               loadPlans();
-              setSelectedProject((prev) => ({
-                ...prev,
-                title: updatedItem.title,
-                content: updatedItem.content,
-                start_date: updatedItem.date,
-                images: updatedItem.images,
-              }));
               return project.id;
             },
           });
         }}
         onOpenHabit={(habit) => {
           setSelectedProject(null);
-          setTimeout(() => {
-            setSelectedPlan(habit);
-            getHabitLinkedItems(habit.id).then((items) => setSelectedPlanItems(items));
-            setIsHabitDetailVisible(true);
-          }, 100);
+          setSelectedPlan(habit);
+          getHabitLinkedItems(habit.id).then((items) => setSelectedPlanItems(items));
+          setIsHabitDetailVisible(true);
         }}
         onAddHabit={(projectId) => {
           setSelectedProject(null);
-          setTimeout(() => {
-            handleOpenHabitCreator(projectId);
-          }, 100);
+          handleOpenHabitCreator(projectId);
         }}
       />
 

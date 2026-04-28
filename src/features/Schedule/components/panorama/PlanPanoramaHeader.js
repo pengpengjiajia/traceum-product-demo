@@ -2,15 +2,20 @@ import React from "react";
 import { View, Text } from "react-native";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
+const SCOPE_ALL = "all";
+
 export default function PlanPanoramaHeader({
   styles,
   ac,
   topInset = 0,
   onBack,
+  scope,
+  onToggleScope,
   handleOpenPlanningBoard,
   handleAddGoal,
-  summary,
 }) {
+  const isAllScope = scope === SCOPE_ALL;
+
   return (
     <View style={[styles.headerBlock, { paddingTop: topInset + 8 }]}>
       <View style={styles.topBar}>
@@ -26,6 +31,12 @@ export default function PlanPanoramaHeader({
 
         <View style={styles.headerActions}>
           <ToolbarIconButton
+            onPress={onToggleScope}
+            icon={isAllScope ? "layers" : "layers-outline"}
+            color={isAllScope ? ac.text1 : ac.text2}
+            style={styles.viewToggle}
+          />
+          <ToolbarIconButton
             onPress={handleOpenPlanningBoard}
             icon="map-outline"
             color={ac.text1}
@@ -39,12 +50,6 @@ export default function PlanPanoramaHeader({
           />
         </View>
       </View>
-
-      {summary ? (
-        <Text style={styles.headerSummary} numberOfLines={1}>
-          {summary}
-        </Text>
-      ) : null}
     </View>
   );
 }

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { View, Modal, Alert } from "react-native";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { View, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
   updateProjectStatus,
@@ -25,7 +25,7 @@ import { getStyles } from "./ProjectDetailModal.styles";
 import ProjectDetailHeader from "./project-detail/ProjectDetailHeader";
 import ProjectDetailBody from "./project-detail/ProjectDetailBody";
 import ProjectDetailAuxModals from "./project-detail/ProjectDetailAuxModals";
-import ScheduleSwipeDismissView from "./ScheduleSwipeDismissView";
+import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
 
 const STATUS_MAP = {
   todo: { label: "待开始", color: "#8E8E93", bg: "#F4F5F9", icon: "hourglass-outline" },
@@ -57,6 +57,10 @@ const ProjectDetailModal = ({
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getStyles(ac), [ac]);
+  const closeRef = useRef(onClose);
+  const closeWithTransition = useCallback((afterClose) => {
+    closeRef.current?.(afterClose);
+  }, []);
 
   const [actions, setActions] = useState([]);
   const [goal, setGoal] = useState(null);
@@ -210,9 +214,7 @@ const ProjectDetailModal = ({
       type: "project",
     };
 
-    onClose && onClose();
-
-    setTimeout(() => {
+    closeWithTransition(() => {
       if (typeof onEditProject === "function") {
         onEditProject(project);
         return;
@@ -239,8 +241,8 @@ const ProjectDetailModal = ({
           return project.id;
         },
       });
-    }, 350);
-  }, [navigation, onClose, onEditProject, onUpdate, project]);
+    });
+  }, [closeWithTransition, navigation, onEditProject, onUpdate, project]);
 
   const handleDeleteProject = useCallback(() => {
     if (!project) {
@@ -259,7 +261,7 @@ const ProjectDetailModal = ({
             try {
               await deleteProject(project.id);
               onUpdate && onUpdate();
-              onClose && onClose();
+              closeWithTransition();
             } catch (error) {
               console.error("删除项目失败:", error);
               Alert.alert("错误", "删除失败，请重试");
@@ -268,7 +270,7 @@ const ProjectDetailModal = ({
         },
       ],
     );
-  }, [onClose, onUpdate, project]);
+  }, [closeWithTransition, onUpdate, project]);
 
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
@@ -329,8 +331,19 @@ const ProjectDetailModal = ({
   );
 
   const handleCreateAction = useCallback(() => {
-    onAddHabit && onAddHabit(project.id);
-  }, [onAddHabit, project?.id]);
+    closeWithTransition(() => {
+      onAddHabit && onAddHabit(project.id);
+    });
+  }, [closeWithTransition, onAddHabit, project?.id]);
+
+  const handleOpenHabitWithTransition = useCallback(
+    (habit) => {
+      closeWithTransition(() => {
+        onOpenHabit && onOpenHabit(habit);
+      });
+    },
+    [closeWithTransition, onOpenHabit],
+  );
 
   const handleLinkExistingAction = useCallback(async () => {
     const unlinked = await getUnlinkedHabits();
@@ -374,10 +387,10 @@ const ProjectDetailModal = ({
     localEndDate,
     localColorType,
     themeColor,
-    onClose,
+    onClose: closeWithTransition,
     onUpdate,
     onOpenPlan,
-    onOpenHabit,
+    onOpenHabit: handleOpenHabitWithTransition,
     handleMoreOptions,
     handleOpenThoughtTemplate: handleEditProject,
     handleGoalSelect: () => setShowContextPicker(true),
@@ -402,17 +415,21 @@ const ProjectDetailModal = ({
   };
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
-      <ScheduleSwipeDismissView onDismiss={onClose} resetKey={visible}>
-        <View style={styles.container}>
-          <ProjectDetailBody detail={detail} />
-          <View pointerEvents="box-none" style={styles.headerOverlay}>
-            <ProjectDetailHeader detail={detail} />
+    <ScheduleHorizontalDetailModal visible={visible} onClose={onClose}>
+      {({ requestClose }) => {
+        closeRef.current = requestClose;
+
+        return (
+          <View style={styles.container}>
+            <ProjectDetailBody detail={detail} />
+            <View pointerEvents="box-none" style={styles.headerOverlay}>
+              <ProjectDetailHeader detail={detail} />
+            </View>
+            <ProjectDetailAuxModals detail={detail} />
           </View>
-          <ProjectDetailAuxModals detail={detail} />
-        </View>
-      </ScheduleSwipeDismissView>
-    </Modal>
+        );
+      }}
+    </ScheduleHorizontalDetailModal>
   );
 };
 

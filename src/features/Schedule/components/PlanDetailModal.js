@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { View, Modal, Alert } from "react-native";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { View, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
   getAllGoals,
@@ -15,7 +15,7 @@ import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import PlanDetailHeader from "./plan-detail/PlanDetailHeader";
 import PlanDetailBody from "./plan-detail/PlanDetailBody";
-import ScheduleSwipeDismissView from "./ScheduleSwipeDismissView";
+import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
 import { getStyles } from "./PlanDetailModal.styles";
 
 const parseImages = (rawImages) => {
@@ -52,6 +52,10 @@ const PlanDetailModal = ({
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getStyles(ac), [ac]);
+  const closeRef = useRef(onClose);
+  const closeWithTransition = useCallback((afterClose) => {
+    closeRef.current?.(afterClose);
+  }, []);
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -111,12 +115,12 @@ const PlanDetailModal = ({
           style: "destructive",
           onPress: () => {
             onDelete && onDelete(plan.id);
-            onClose();
+            closeWithTransition();
           },
         },
       ],
     );
-  }, [onClose, onDelete, plan]);
+  }, [closeWithTransition, onDelete, plan]);
 
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
@@ -195,8 +199,7 @@ const PlanDetailModal = ({
       type: plan.type || "project",
     };
 
-    onClose && onClose();
-    setTimeout(() => {
+    closeWithTransition(() => {
       navigation.navigate("BioDetail", {
         bioItem,
         onSave: async (updatedItem) => {
@@ -220,8 +223,17 @@ const PlanDetailModal = ({
           return plan.id;
         },
       });
-    }, 350);
-  }, [content, endDate, navigation, onClose, onUpdate, plan, startDate, title]);
+    });
+  }, [
+    closeWithTransition,
+    content,
+    endDate,
+    navigation,
+    onUpdate,
+    plan,
+    startDate,
+    title,
+  ]);
 
   const handleContextSelect = useCallback(
     async (ctx) => {
@@ -279,75 +291,79 @@ const PlanDetailModal = ({
     startStr && endStr ? `${startStr} - ${endStr}` : startStr || endStr || "设定周期";
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <ScheduleSwipeDismissView onDismiss={onClose} resetKey={visible}>
-          <View style={[styles.container, { backgroundColor: ac.pageBg }]}>
-            <PlanDetailBody
-              ac={ac}
-              styles={styles}
-              title={title}
-              isEditing={isEditing}
-              onChangeTitle={setTitle}
-              onSaveTitle={handleSave}
-              currentGoal={currentGoal}
-              content={content}
-              onOpenGoalPicker={() => setShowContextPicker(true)}
-              onOpenThoughtTemplate={handleOpenThoughtTemplate}
-              plan={plan}
-              dateRange={dateRange}
-              onOpenCalendar={openCalendar}
-              progressPercent={progressPercent}
-              checkedHabits={checkedHabits}
-              activeHabits={activeHabits}
-              visibleHabits={visibleHabits}
-              archivedHabits={archivedHabits}
-              isHistoryVisible={isHistoryVisible}
-              onToggleHistory={() => setIsHistoryVisible((prev) => !prev)}
-              onAddHabit={onAddHabit}
-              onUpgradeHabit={onUpgradeHabit}
-              onCheckInHabit={onCheckInHabit}
-              onHabitPress={onHabitPress}
-            />
+    <ScheduleHorizontalDetailModal visible={visible} onClose={onClose}>
+      {({ requestClose }) => {
+        closeRef.current = requestClose;
 
-            <View pointerEvents="box-none" style={styles.headerOverlay}>
-              <PlanDetailHeader
+        return (
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.container, { backgroundColor: ac.pageBg }]}>
+              <PlanDetailBody
                 ac={ac}
-                colorType={localColorType}
-                onClose={onClose}
-                onMoreOptions={handleMoreOptions}
-                onOpenColorPicker={() => setShowColorPicker(true)}
+                styles={styles}
+                title={title}
+                isEditing={isEditing}
+                onChangeTitle={setTitle}
+                onSaveTitle={handleSave}
+                currentGoal={currentGoal}
+                content={content}
+                onOpenGoalPicker={() => setShowContextPicker(true)}
+                onOpenThoughtTemplate={handleOpenThoughtTemplate}
+                plan={plan}
+                dateRange={dateRange}
+                onOpenCalendar={openCalendar}
+                progressPercent={progressPercent}
+                checkedHabits={checkedHabits}
+                activeHabits={activeHabits}
+                visibleHabits={visibleHabits}
+                archivedHabits={archivedHabits}
+                isHistoryVisible={isHistoryVisible}
+                onToggleHistory={() => setIsHistoryVisible((prev) => !prev)}
+                onAddHabit={onAddHabit}
+                onUpgradeHabit={onUpgradeHabit}
+                onCheckInHabit={onCheckInHabit}
+                onHabitPress={onHabitPress}
+              />
+
+              <View pointerEvents="box-none" style={styles.headerOverlay}>
+                <PlanDetailHeader
+                  ac={ac}
+                  colorType={localColorType}
+                  onClose={requestClose}
+                  onMoreOptions={handleMoreOptions}
+                  onOpenColorPicker={() => setShowColorPicker(true)}
+                />
+              </View>
+
+              <CustomCalendarModal
+                visible={isCalendarVisible}
+                onClose={() => setIsCalendarVisible(false)}
+                onDateSelect={handleDateSelect}
+                selectedDate={targetDateField === "start" ? startDate : endDate}
+                title={calendarTitle}
+              />
+
+              <ContextPicker
+                visible={showContextPicker}
+                onClose={() => setShowContextPicker(false)}
+                onSelect={handleContextSelect}
+                mode="context"
+                targetType="project"
+                selectedId={plan.stage_id || plan.parent_id}
+              />
+
+              <ColorLabelPicker
+                visible={showColorPicker}
+                onClose={() => setShowColorPicker(false)}
+                currentColorType={localColorType}
+                planId={plan.id}
+                onSelect={handleColorSelect}
               />
             </View>
-
-            <CustomCalendarModal
-              visible={isCalendarVisible}
-              onClose={() => setIsCalendarVisible(false)}
-              onDateSelect={handleDateSelect}
-              selectedDate={targetDateField === "start" ? startDate : endDate}
-              title={calendarTitle}
-            />
-
-            <ContextPicker
-              visible={showContextPicker}
-              onClose={() => setShowContextPicker(false)}
-              onSelect={handleContextSelect}
-              mode="context"
-              targetType="project"
-              selectedId={plan.stage_id || plan.parent_id}
-            />
-
-            <ColorLabelPicker
-              visible={showColorPicker}
-              onClose={() => setShowColorPicker(false)}
-              currentColorType={localColorType}
-              planId={plan.id}
-              onSelect={handleColorSelect}
-            />
           </View>
-        </ScheduleSwipeDismissView>
-      </View>
-    </Modal>
+        );
+      }}
+    </ScheduleHorizontalDetailModal>
   );
 };
 

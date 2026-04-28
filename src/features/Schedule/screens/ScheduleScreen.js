@@ -10,7 +10,6 @@ import {
   insertPlan,
   checkInHabit,
   addItemLog,
-  getEntityLinks,
   addProject,
   getHabitLinkedItems,
   getGraphData,
@@ -260,7 +259,7 @@ export default function ScheduleScreen({ navigation, route }) {
     await checkInHabit(planId, date, value, unit);
 
     // --- 实体关联：记录使用日志 ---
-    const linkedItems = await getEntityLinks(planId);
+    const linkedItems = await getHabitLinkedItems(planId);
     if (linkedItems.length > 0) {
       const title = plan ? plan.title : "未知任务";
       const valueStr = value && unit ? ` ${value}${unit}` : "";

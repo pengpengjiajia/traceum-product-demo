@@ -1,7 +1,4 @@
-import type {
-  GoalRecord,
-  ProjectRecord,
-} from "@shared/database/contracts";
+import type { GoalRecord, ProjectRecord } from "@shared/database/contracts";
 
 export type NavigationLike = {
   navigate: (screen: string, params?: Record<string, unknown>) => void;
@@ -32,7 +29,7 @@ export type GoalLike = GoalRecord & {
 export interface UseVisionDetailParams {
   goal: GoalLike | null;
   visible: boolean;
-  onClose?: () => void;
+  onClose?: (afterClose?: () => void) => void;
   onUpdate?: () => void;
   onOpenPlan?: (project: ProjectRecord) => void;
   onDelete?: (goalId: string) => void;
@@ -46,7 +43,7 @@ export interface VisionBioItem {
   images: string[];
 }
 
-export type GetBacklinksFn = (projectId: string) => Promise<ThoughtLike[]>;
+export type LoadProjectBacklinksFn = (projectId: string) => Promise<ThoughtLike[]>;
 
 export type GroupedProjectsResult = {
   grouped: Record<string, ProjectRecord[]>;

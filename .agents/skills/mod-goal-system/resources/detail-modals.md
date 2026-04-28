@@ -8,12 +8,13 @@
 - 胶囊高度约 28px，文字走紧凑正文级 `13 / 500 / letterSpacing 0`。
 - 主体白卡统一走 `ScheduleCenteredDetailCard`。
 - `PageSheetHeader` 作为 `headerOverlay` 悬浮覆盖，不参与正文布局；三类详情左侧统一显示 `closeIcon="chevron-back"` 返回按钮；中间胶囊必须由 Header 的绝对居中层保持视觉居中，不受左右按钮宽度影响。
-- Modal 根节点统一包 `ScheduleSwipeDismissView`，只支持向右横滑返回；只在明显向右横向滑动时接管，纵向滚动不能被抢；三类详情必须传 `resetKey={visible}`，避免一次滑出后下次打开仍处于关闭锁定态。
-- 三类详情 Modal 禁止使用默认 `animationType="slide"`，避免关闭时出现向下返回语义。
+- Modal 根节点统一用 `ScheduleHorizontalDetailModal`，负责根 Modal、横向进退动画和右滑返回：进入从右向左滑入，退出向右滑出；只在明显向右横向滑动时接管，纵向滚动不能被抢。
+- 三类详情根 Modal 不做渐入渐出或下滑转场，统一使用 `animationType="none"`；点击进入下一层详情 / 想法模板 / 行动创建时必须调用 `requestClose(afterClose)`，等当前页向右退出完成后再打开下一页，禁止 `setTimeout` 拼接。
 - 白卡必须像实体详情页主卡一样由内容自然撑高：短内容在整屏中动态居中，长内容自然变长并由外层页面 ScrollView 滚动承载。
 - 禁止 `onContentSizeChange` 测量后反写 `height/maxHeight/top`，也禁止让白卡内部 ScrollView 截断内容。
 - 白卡主标题必须居中；长期目标 / 项目 / 行动详情都遵守同一标题位置合同。
-- 白卡顶部的想法入口统一渲染唯一一个 `ScheduleThoughtPreviewCard`：不显示“想法模板”标题行，卡片内部不重复目标 / 项目 / 行动标题，只显示当前对象 `content` 的一行正文预览；视觉表面必须复用想法首页普通 `ThoughtCard` 的白卡、rim light、顶亮底暗边和 L1 阴影；点击卡片进入当前对象的 BioDetail 模板，保存后写回 `plans` 并同步 @mention。
+- 目标 / 项目白卡顶部的想法入口统一渲染唯一一个 `ScheduleThoughtPreviewCard`：不显示“想法模板”标题行，卡片内部不重复目标 / 项目标题，只显示当前对象 `content` 的一行正文预览；视觉表面必须复用想法首页普通 `ThoughtCard` 的白卡、rim light、顶亮底暗边和 L1 阴影；点击卡片进入当前对象的 BioDetail 模板，保存后写回 `plans` 并同步 @mention。
+- 行动详情不进入想法模板，也不渲染 `ScheduleThoughtPreviewCard`；只在标题下方显示一行普通正文文本，空内容显示“暂无正文”。
 - 详情白卡内禁止再出现“思考与规划”“进入统一规划空间”等规划白板入口；规划空间入口只保留在全景规划路径。
 
 ## VisionDetailModal
@@ -79,13 +80,12 @@ PageSheetHeader
 ScheduleCenteredDetailCard
   centered title
   project breadcrumb / ContextPicker
-  ScheduleThoughtPreviewCard(content = action.content, onPress -> BioDetail action template)
+  plain action content text (one line, no BioDetail navigation)
   schedule attributes
   linked entities
 ```
 
-- 行动也必须有想法正文预览卡；不允许只有时间、频率、地点等执行属性。
-- 行动想法预览卡点击进入当前行动 BioDetail 模板；创建态未落库前不打开模板。
+- 行动详情只展示普通正文文本；不允许从这里跳当前行动 BioDetail 模板。
 - 行动详情不展示次数、累计投入、连续天数等历史统计；这些属于回望/复盘语义。
 
 ## ContextPicker

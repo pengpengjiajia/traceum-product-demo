@@ -96,6 +96,7 @@ const lifecycleSource = readSource(
 const designTokensSource = readSource("src/shared/theme/designTokens.js");
 const contractDocSource = readSource("docs/whiteboard_dual_platform_contract.md");
 const docsReadmeSource = readSource("docs/README.md");
+const whiteboardSkillSource = readSource(".agents/skills/eng-whiteboard/SKILL.md");
 
 [
   '"audit:whiteboard-contract": "node scripts/check_whiteboard_contract.js"',
@@ -618,6 +619,9 @@ requireNotInSources(
   "getWhiteboardCardWidth",
   "isWhiteboardGroupNodeId",
   "return 'group';",
+  "getLinkType(oldLink.target_id),\n            'whiteboard',",
+  "getLinkType(oldLink.source_id),",
+  "updateLinkLabel(\n                    String(link.source_id),\n                    String(link.target_id),\n                    text?.trim() || '',\n                    'whiteboard',",
 ].forEach((snippet) =>
   requireInSource(
     linksSource,
@@ -648,6 +652,9 @@ requireNotInSources(
   "getWhiteboardGroupNodeId(group.id)",
   "editMode && Object.entries(ports)",
   "onFrameMetricsChange",
+  "GROUP_FRAME_BORDER",
+  "GROUP_FRAME_WASH",
+  "GROUP_FRAME_RIM",
 ].forEach((snippet) =>
   requireInSource(
     boardGroupFrameSource,
@@ -657,7 +664,24 @@ requireNotInSources(
 );
 
 [
+  "isPlanningStageGroup",
+  "styles.planningFrame",
+  "styles.planningTitleBar",
+  "rgba(10,132,255,0.03)",
+  "阶段分组",
+].forEach((snippet) =>
+  requireNotInSource(
+    boardGroupFrameSource,
+    snippet,
+    `BoardGroupFrame must not special-case stage groups: ${snippet}`,
+  ),
+);
+
+[
   "groups.forEach((group) => boardCardIds.push(`group_${group.id}`));",
+  "WHERE link_origin = 'whiteboard'",
+  "AND source_id IN (${placeholders})",
+  "AND target_id IN (${placeholders})",
 ].forEach((snippet) =>
   requireInSource(
     boardThoughtsSource,
@@ -679,6 +703,9 @@ requireNotInSources(
 [
   "SELECT id FROM board_groups WHERE board_id = ?",
   "groups.map((group) => `group_${group.id}`)",
+  "WHERE link_origin IN ('whiteboard', 'auto_goal_project')",
+  "AND source_id IN (${placeholders})",
+  "AND target_id IN (${placeholders})",
 ].forEach((snippet) =>
   requireInSource(
     planningProjectionLinksSource,
@@ -735,11 +762,25 @@ requireNotInSources(
   "## 交互合同",
   "## 真机验收清单",
   "## 工程门",
+  "分组框统一使用普通中性灰虚线框",
+  "空 Stage 与历史重复 `stage_id` 分组必须在布局准备阶段清理",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
     snippet,
     `whiteboard_dual_platform_contract.md missing section: ${snippet}`,
+  ),
+);
+
+[
+  "Stage 分组框不特化",
+  "panorama 空 Stage 不生成分组框",
+  "复用普通 `BoardGroupFrame` 的中性灰分组框视觉",
+].forEach((snippet) =>
+  requireInSource(
+    whiteboardSkillSource,
+    snippet,
+    `eng-whiteboard skill missing neutral stage group contract: ${snippet}`,
   ),
 );
 

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Bounceable from "@shared/components/ui/Bounceable";
 import useActionDurationScrub from "../hooks/useActionDurationScrub";
-import ActionDurationScrubber from "./ActionDurationScrubber";
+import ActionDurationScrubber, { ActionDurationProgressFill } from "./ActionDurationScrubber";
 import {
   ACTION_DOT_CENTER,
   RAIL_W,
@@ -38,10 +38,8 @@ export default function ProjectedTimelineAction({
     displayMinutes,
     showMoodPicker,
     moodFade,
-    handleMoodSelect,
     panHandlers,
     onGestureLayout,
-    onScrubLayout,
   } = useActionDurationScrub({
     action,
     checked,
@@ -175,13 +173,23 @@ export default function ProjectedTimelineAction({
                 borderRadius: 20,
                 paddingHorizontal: 8,
                 paddingVertical: 4,
+                position: "relative",
               }}
             >
+              <ActionDurationProgressFill
+                active={isScrubbing}
+                color={color}
+                feedbackFade={moodFade}
+                feedbackVisible={showMoodPicker}
+                scrubX={scrubX}
+              />
               <View
                 style={{
                   flexDirection: "row",
                   alignItems: "baseline",
                   minWidth: 0,
+                  zIndex: 1,
+                  paddingRight: isScrubbing || showMoodPicker ? 74 : 0,
                 }}
               >
                 {!showTimeLabel && (
@@ -210,6 +218,9 @@ export default function ProjectedTimelineAction({
                       : ac?.text1 || "#1C1C1E",
                     letterSpacing: -0.2,
                     opacity: checked ? 0.62 : 1,
+                    textDecorationLine: checked ? "line-through" : "none",
+                    textDecorationStyle: "solid",
+                    textDecorationColor: ac?.text3 || "#8E8E93",
                   }}
                   numberOfLines={1}
                 >
@@ -271,27 +282,24 @@ export default function ProjectedTimelineAction({
                   )}
                 </View>
               )}
+              <ActionDurationScrubber
+                active={isScrubbing}
+                color={color}
+                displayMinutes={displayMinutes}
+                feedbackFade={moodFade}
+                showMoodPicker={showMoodPicker}
+                style={{
+                  position: "absolute",
+                  right: 8,
+                  top: "50%",
+                  marginTop: -16,
+                  zIndex: 4,
+                }}
+              />
             </View>
           </Bounceable>
         </View>
       </GestureDetector>
-
-      <ActionDurationScrubber
-        active={isScrubbing}
-        color={color}
-        scrubX={scrubX}
-        displayMinutes={displayMinutes}
-        onLayout={onScrubLayout}
-        showMoodPicker={showMoodPicker}
-        moodFade={moodFade}
-        onMoodSelect={handleMoodSelect}
-        style={{
-          position: "absolute",
-          left: RAIL_W + 30,
-          right: 16,
-          top: labelTop + PROJECTED_ACTION_LABEL_H + 4,
-        }}
-      />
     </View>
   );
 }

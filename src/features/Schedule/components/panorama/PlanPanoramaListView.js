@@ -4,6 +4,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 
 const MAX_ACTION_PREVIEW = 2;
+const SCOPE_ALL = "all";
 
 const withAlpha = (color, alpha) => {
   if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
@@ -26,7 +27,14 @@ const ProjectRow = ({
     <Bounceable
       onPress={() => onOpenPlanDetail(project, "project")}
       scaleTo={0.98}
-      contentStyle={styles.projectRow}
+      contentStyle={[
+        styles.projectRow,
+        {
+          backgroundColor: withAlpha(color, "06"),
+          borderColor: withAlpha(color, "12"),
+        },
+        project.isCurrent === false && styles.nonCurrentItem,
+      ]}
     >
       <View style={[styles.projectBullet, { backgroundColor: color }]} />
       <View style={styles.projectBody}>
@@ -75,7 +83,10 @@ const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) 
   <Bounceable
     onPress={() => onOpenPlanDetail(action, "habit")}
     scaleTo={0.98}
-    contentStyle={styles.actionRow}
+    contentStyle={[
+      styles.actionRow,
+      action.isCurrent === false && styles.nonCurrentItem,
+    ]}
   >
     <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "70") }]} />
     <Text
@@ -93,11 +104,18 @@ const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) 
 export default function PlanPanoramaListView({
   styles,
   ac,
+  scope,
   goalGroups,
+  hasAnyPlans,
   onOpenPlanDetail,
-  getActiveActions,
   isCheckedToday,
 }) {
+  const isAllScope = scope === SCOPE_ALL;
+  const emptyTitle = hasAnyPlans && !isAllScope ? "当前没有展开的方向" : "方向会自然浮现";
+  const emptyHint = hasAnyPlans && !isAllScope
+    ? "点右上角范围按钮查看全部"
+    : "点击右上角 + 创建你的第一个目标";
+
   return (
     <ScrollView
       contentContainerStyle={styles.scrollContent}
@@ -114,7 +132,10 @@ export default function PlanPanoramaListView({
               <Bounceable
                 onPress={() => onOpenPlanDetail(goal, "goal")}
                 scaleTo={0.98}
-                contentStyle={styles.goalHeader}
+                contentStyle={[
+                  styles.goalHeader,
+                  goal.isCurrent === false && styles.nonCurrentItem,
+                ]}
               >
                 <View style={[styles.goalDot, { backgroundColor: color }]} />
                 <Text style={styles.goalTitle} numberOfLines={2}>
@@ -138,7 +159,11 @@ export default function PlanPanoramaListView({
                           ]}
                         >
                           <Text
-                            style={[styles.stageLabel, { color: ac.text3 }]}
+                            style={[
+                              styles.stageLabel,
+                              { color: ac.text3 },
+                              stage.isCurrent === false && styles.nonCurrentItem,
+                            ]}
                             numberOfLines={1}
                           >
                             {stageTitle}
@@ -153,12 +178,19 @@ export default function PlanPanoramaListView({
                         style={[
                           styles.stageFrame,
                           stageIndex > 0 && styles.stageBlockGap,
-                          { borderColor: withAlpha(color, "26") },
+                          {
+                            backgroundColor: withAlpha(color, "05"),
+                            borderColor: withAlpha(color, "20"),
+                          },
                         ]}
                       >
                         <View style={styles.stageHeader}>
                           <Text
-                            style={[styles.stageLabel, { color }]}
+                            style={[
+                              styles.stageLabel,
+                              { color },
+                              stage.isCurrent === false && styles.nonCurrentItem,
+                            ]}
                             numberOfLines={1}
                           >
                             {stageTitle}
@@ -173,7 +205,7 @@ export default function PlanPanoramaListView({
                           <ProjectRow
                             key={project.id}
                             project={project}
-                            actions={getActiveActions(project.id)}
+                            actions={project.actions || []}
                             isCheckedToday={isCheckedToday}
                             styles={styles}
                             color={color}
@@ -189,6 +221,10 @@ export default function PlanPanoramaListView({
                       style={[
                         styles.stageFrame,
                         stages.length > 0 && styles.stageBlockGap,
+                        {
+                          backgroundColor: withAlpha(color, "04"),
+                          borderColor: withAlpha(color, "16"),
+                        },
                       ]}
                     >
                       <View style={styles.stageHeader}>
@@ -205,7 +241,7 @@ export default function PlanPanoramaListView({
                         <ProjectRow
                           key={child.item.id}
                           project={child.item}
-                          actions={getActiveActions(child.item.id)}
+                          actions={child.item.actions || []}
                           isCheckedToday={isCheckedToday}
                           styles={styles}
                           color={color}
@@ -221,6 +257,10 @@ export default function PlanPanoramaListView({
                         styles.stageFrame,
                         (stages.length > 0 || looseProjects.length > 0)
                           && styles.stageBlockGap,
+                        {
+                          backgroundColor: withAlpha(color, "04"),
+                          borderColor: withAlpha(color, "16"),
+                        },
                       ]}
                     >
                       <View style={styles.stageHeader}>
@@ -255,8 +295,8 @@ export default function PlanPanoramaListView({
           icon="telescope-outline"
           iconSize={48}
           iconColor={ac.text3}
-          title="方向会自然浮现"
-          hint="点击右上角 + 创建你的第一个目标"
+          title={emptyTitle}
+          hint={emptyHint}
           style={styles.emptyState}
           titleStyle={styles.emptyText}
           hintStyle={styles.emptyHint}

@@ -304,10 +304,10 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   heightSpacer100: { height: 100 },
   weekStripOpen: {
-    marginBottom: 22,
+    marginBottom: 10,
   },
   tidalOpenSection: {
-    paddingTop: 10,
+    paddingTop: 0,
     paddingBottom: 18,
     paddingHorizontal: 0,
   },

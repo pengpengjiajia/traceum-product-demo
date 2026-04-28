@@ -1,8 +1,13 @@
 import { StyleSheet } from "react-native";
 import { HOME_TEXT } from "@shared/theme";
 
-const ACTION_TIME_COL_W = 86;
-const ACTION_CONTENT_LEFT = ACTION_TIME_COL_W;
+const ACTION_TIME_COL_W = 34;
+const ACTION_HEADER_TO_FIRST_ANCHOR_GAP = 8;
+const ACTION_TIME_TO_CARD_GAP = 2;
+const ACTION_ROW_GAP = 22;
+const ACTION_CARD_MIN_H = 76;
+const ACTION_CARD_PAD_V = 12;
+const ACTION_CARD_PAD_H = 20;
 
 export const actionFlowStyles = {
   // ── 行动整体容器：柔白大气层面板，创造时间流的深度感 ──
@@ -18,7 +23,6 @@ export const actionFlowStyles = {
   actionRow: {
     flexDirection: "row",
     alignItems: "stretch",
-    minHeight: 170,
     position: "relative",
     overflow: "visible",
   },
@@ -26,9 +30,8 @@ export const actionFlowStyles = {
     flex: 1,
     flexDirection: "row",
     alignItems: "stretch",
-    minHeight: 170,
     borderRadius: 20,
-    paddingVertical: 8,
+    paddingVertical: 0,
     paddingRight: 0,
     overflow: "visible",
   },
@@ -58,55 +61,60 @@ export const actionFlowStyles = {
 
   // ── 行动之间的分割线 ──
   actionDivider: {
-    height: 20,
+    height: ACTION_ROW_GAP,
     backgroundColor: "transparent",
     marginLeft: 0,
     marginRight: 0,
   },
   timeCol: {
     width: ACTION_TIME_COL_W,
-    minHeight: 154,
-    justifyContent: "center",
+    justifyContent: "flex-start",
     alignItems: "flex-start",
     paddingLeft: 0,
     paddingRight: 0,
     position: "relative",
   },
+  actionTimelineContent: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 0,
+  },
   actionTimeStack: {
+    minHeight: 21,
+    flexDirection: "row",
     alignItems: "flex-start",
-    justifyContent: "center",
-    marginLeft: 31,
+    justifyContent: "flex-start",
+    gap: 8,
+    marginBottom: ACTION_TIME_TO_CARD_GAP,
   },
   timeAnchorLine: {
     position: "absolute",
-    top: -6,
-    bottom: -6,
-    left: 10,
+    top: -14,
+    bottom: -26,
+    left: 9,
     width: StyleSheet.hairlineWidth,
     borderRadius: 20,
-    backgroundColor: "rgba(60,60,67,0.12)",
+    backgroundColor: "rgba(60,60,67,0.10)",
   },
   timeAnchorLineFirst: {
-    top: "50%",
+    top: 9,
   },
   timeAnchorLineLast: {
-    bottom: "50%",
+    bottom: 132,
   },
   timeAnchorDot: {
     position: "absolute",
-    left: 6.5,
-    top: "50%",
+    left: 5.5,
+    top: 7,
     width: 7,
     height: 7,
-    marginTop: -3.5,
     borderRadius: 3.5,
     backgroundColor: "#C7C7CC",
   },
   timeAnchorDotCurrent: {
-    left: 5.5,
+    left: 4.5,
     width: 9,
     height: 9,
-    marginTop: -4.5,
     borderRadius: 4.5,
     backgroundColor: "#1C1C1E",
   },
@@ -117,15 +125,15 @@ export const actionFlowStyles = {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 154,
-    paddingTop: 20,
-    paddingBottom: 20,
-    paddingLeft: 20,
-    paddingRight: 20,
+    minHeight: ACTION_CARD_MIN_H,
+    paddingTop: ACTION_CARD_PAD_V,
+    paddingBottom: ACTION_CARD_PAD_V,
+    paddingLeft: ACTION_CARD_PAD_H,
+    paddingRight: ACTION_CARD_PAD_H,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255,255,255,0.96)",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(60,60,67,0.06)",
+    borderColor: "rgba(60,60,67,0.055)",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.06,
@@ -139,37 +147,30 @@ export const actionFlowStyles = {
     borderColor: "rgba(60,60,67,0.05)",
   },
   timeText: {
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "600",
     color: "#8E8E93",
     fontVariant: ["tabular-nums"],
-    letterSpacing: 0,
+    letterSpacing: 0.8,
   },
   durationText: {
     fontSize: 12,
-    lineHeight: 15,
+    lineHeight: 17,
     fontWeight: "500",
     color: "#C7C7CC",
     fontVariant: ["tabular-nums"],
-    marginTop: 1,
+    marginTop: 0,
   },
-  // 彩色竖条 (灵魂色线索，3px)
-  bar: {
-    width: 3,
-    alignSelf: "stretch",
-    borderRadius: 9999,
-    marginRight: 12,
-    marginVertical: 4,
-    overflow: "visible",
-    zIndex: 1,
-  },
-
   // 内容体
   actionBody: {
     flex: 1,
     minWidth: 0,
     justifyContent: "center",
+    zIndex: 1,
+  },
+  actionBodyScrubbing: {
+    paddingRight: 74,
   },
   actionBodyPressable: {
     alignSelf: "stretch",
@@ -187,12 +188,16 @@ export const actionFlowStyles = {
     letterSpacing: 0,
   },
   actionTitleDone: {
-    opacity: 0.56,
+    color: "#8E8E93",
+    opacity: 0.72,
+    textDecorationLine: "line-through",
+    textDecorationStyle: "solid",
+    textDecorationColor: "#8E8E93",
   },
   actionDescription: {
-    marginTop: 6,
+    marginTop: 4,
     fontSize: HOME_TEXT.caption.fontSize,
-    lineHeight: 20,
+    lineHeight: 18,
     fontWeight: "500",
     letterSpacing: 0,
   },
@@ -200,8 +205,8 @@ export const actionFlowStyles = {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 10,
-    marginTop: 12,
+    gap: 7,
+    marginTop: 6,
   },
   actionMetaItem: {
     flexDirection: "row",
@@ -239,7 +244,7 @@ export const actionFlowStyles = {
     overflow: "visible",
   },
   nowActionList: {
-    marginTop: 2,
+    marginTop: ACTION_HEADER_TO_FIRST_ANCHOR_GAP,
     overflow: "visible",
   },
 
@@ -333,21 +338,26 @@ export const actionFlowStyles = {
   // ── 行动时长 Scrubber（独立于行动卡片，不覆盖内容）──
   durationScrubWrap: {
     overflow: "visible",
-    paddingTop: 4,
-    paddingBottom: 6,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   durationMinutesOnlyWrap: {
     alignItems: "center",
   },
-  durationScrubListOffset: {
-    marginLeft: ACTION_CONTENT_LEFT,
-    marginRight: 10,
-    marginTop: -2,
+  durationCardProgressFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 20,
+    zIndex: 0,
   },
-  durationScrubTimelineOffset: {
-    marginLeft: ACTION_CONTENT_LEFT,
-    marginRight: 8,
-    marginTop: -2,
+  durationScrubCardPill: {
+    position: "absolute",
+    right: 14,
+    top: "50%",
+    marginTop: -16,
+    zIndex: 4,
   },
   durationMinutesOnlyPill: {
     minWidth: 58,
@@ -359,7 +369,7 @@ export const actionFlowStyles = {
     backgroundColor: "rgba(255,255,255,0.92)",
     borderWidth: StyleSheet.hairlineWidth,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 3,
   },

@@ -4,8 +4,7 @@ const path = require("path");
 const rootDir = process.cwd();
 const srcDir = path.join(rootDir, "src");
 
-const read = (relativePath) =>
-  fs.readFileSync(path.join(rootDir, relativePath), "utf8");
+const read = (relativePath) => fs.readFileSync(path.join(rootDir, relativePath), "utf8");
 
 const collectFiles = (dir) => {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -45,20 +44,46 @@ const requireAbsent = (source, snippet, label, failures) => {
 };
 
 const planPanoramaSource = read("src/features/Schedule/screens/PlanPanoramaScreen.js");
+const scheduleModalsSource = read("src/features/Schedule/components/ScheduleModals.js");
 const planPanoramaDataSource = read("src/features/Schedule/hooks/usePlanPanoramaData.js");
+const planPanoramaHeaderSource = read(
+  "src/features/Schedule/components/panorama/PlanPanoramaHeader.js",
+);
+const planPanoramaListSource = read(
+  "src/features/Schedule/components/panorama/PlanPanoramaListView.js",
+);
+const planPanoramaStylesSource = read(
+  "src/features/Schedule/screens/PlanPanoramaScreen.styles.js",
+);
+const visionDetailSource = read("src/features/Schedule/components/VisionDetailModal.js");
+const horizontalDetailModalSource = read(
+  "src/features/Schedule/components/ScheduleHorizontalDetailModal.js",
+);
 const planDetailSource = read("src/features/Schedule/components/PlanDetailModal.js");
 const planDetailBodySource = read(
   "src/features/Schedule/components/plan-detail/PlanDetailBody.js",
 );
-const projectDetailSource = read("src/features/Schedule/components/ProjectDetailModal.js");
+const projectDetailSource = read(
+  "src/features/Schedule/components/ProjectDetailModal.js",
+);
 const projectDetailBodySource = read(
   "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
 );
 const whiteboardScreenSource = read("src/features/Thought/screens/WhiteboardScreen.js");
+const actionDetailSource = read("src/features/Schedule/components/ActionDetailModal.js");
+const actionDetailContentSource = read(
+  "src/features/Schedule/components/action-detail/ActionDetailContent.js",
+);
 const boardTypeSource = read("src/features/Thought/hooks/useBoardType.ts");
 const legacyCompatSource = read("src/shared/database/legacyPlanningCompat.ts");
+const planningProjectionLayoutSource = read(
+  "src/shared/database/planningProjectionLayout.ts",
+);
 const planningContractSource = read("docs/planning_database_contract.md");
 const panoramaSkillSource = read(".agents/skills/mod-goal-system/resources/panorama.md");
+const detailModalSkillSource = read(
+  ".agents/skills/mod-goal-system/resources/detail-modals.md",
+);
 const failures = [];
 
 requireInSource(
@@ -75,14 +100,38 @@ requireInSource(
 );
 requireInSource(
   planPanoramaSource,
-  "usePlanPanoramaData({ plans })",
+  "usePlanPanoramaData({",
   "PlanPanoramaScreen is not using the planning-specific panorama data hook",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "scope: panoramaScope",
+  "PlanPanoramaScreen is not passing the current/all scope into panorama data",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "dateStr: todayStr",
+  "PlanPanoramaScreen is not passing today's date into panorama data",
   failures,
 );
 requireAbsent(
   planPanoramaSource,
   "useDaseinData",
   "PlanPanoramaScreen must not depend on Dasein homepage data",
+  failures,
+);
+requireAbsent(
+  planPanoramaSource,
+  "panoramaSummary",
+  "PlanPanoramaScreen must not render the low-information panorama summary",
+  failures,
+);
+requireAbsent(
+  planPanoramaStylesSource,
+  "headerSummary",
+  "PlanPanoramaScreen styles still contain the removed panorama summary row",
   failures,
 );
 requireAbsent(
@@ -113,6 +162,48 @@ requireInSource(
   planPanoramaDataSource,
   "getStagesByGoal",
   "usePlanPanoramaData is not loading stages directly for planning panorama",
+  failures,
+);
+requireInSource(
+  planPanoramaDataSource,
+  "shouldShowActionOnDate",
+  "usePlanPanoramaData is not using the shared action date filter for current scope",
+  failures,
+);
+requireInSource(
+  planPanoramaHeaderSource,
+  'icon={isAllScope ? "layers" : "layers-outline"}',
+  "PlanPanoramaHeader is missing the right-side current/all scope toggle",
+  failures,
+);
+requireInSource(
+  planPanoramaListSource,
+  "project.actions || []",
+  "PlanPanoramaListView should render actions prepared by usePlanPanoramaData",
+  failures,
+);
+requireInSource(
+  planningProjectionLayoutSource,
+  "const activeStageIds = new Set<string>();",
+  "planningProjectionLayout must track active stage groups explicitly",
+  failures,
+);
+requireInSource(
+  planningProjectionLayoutSource,
+  "if (projects.length === 0)",
+  "planningProjectionLayout must skip empty stage groups",
+  failures,
+);
+requireInSource(
+  planningProjectionLayoutSource,
+  "deleteInactiveStageGroups(resolvedBoardId, activeStageIds)",
+  "planningProjectionLayout must clean empty/inactive stage group projections",
+  failures,
+);
+requireInSource(
+  planningProjectionLayoutSource,
+  "cleanupBoardGroupProjection(group.id)",
+  "planningProjectionLayout must remove duplicate stage groups through group cleanup",
   failures,
 );
 
@@ -150,6 +241,83 @@ requireAbsent(
   planDetailBodySource,
   "onOpenWhiteboard",
   "PlanDetailBody still renders a deprecated whiteboard entry",
+  failures,
+);
+
+[
+  ["VisionDetailModal", visionDetailSource],
+  ["PlanDetailModal", planDetailSource],
+  ["ProjectDetailModal", projectDetailSource],
+  ["ActionDetailModal", actionDetailSource],
+].forEach(([label, source]) => {
+  requireInSource(
+    source,
+    "ScheduleHorizontalDetailModal",
+    `${label} is not using the unified horizontal detail modal`,
+    failures,
+  );
+  requireAbsent(
+    source,
+    'animationType="fade"',
+    `${label} root modal still uses fade transition`,
+    failures,
+  );
+});
+
+requireInSource(
+  horizontalDetailModalSource,
+  'animationType="none"',
+  "ScheduleHorizontalDetailModal root modal should enter without fade/slide transition",
+  failures,
+);
+requireInSource(
+  horizontalDetailModalSource,
+  "onMoveShouldSetPanResponderCapture",
+  "ScheduleHorizontalDetailModal should capture right-swipe gestures from nested content",
+  failures,
+);
+requireInSource(
+  horizontalDetailModalSource,
+  "if (!finished)",
+  "ScheduleHorizontalDetailModal should ignore interrupted close animations",
+  failures,
+);
+requireInSource(
+  horizontalDetailModalSource,
+  "const afterClose = closeCallbackRef.current;",
+  "ScheduleHorizontalDetailModal should run afterClose only after exit animation",
+  failures,
+);
+
+requireAbsent(
+  scheduleModalsSource,
+  "setSelectedProject((prev) => ({",
+  "ScheduleModals must not reopen ProjectDetail after BioDetail save",
+  failures,
+);
+requireAbsent(
+  planPanoramaSource,
+  "setSelectedProject((prev) => ({",
+  "PlanPanoramaScreen must not reopen ProjectDetail after BioDetail save",
+  failures,
+);
+
+requireAbsent(
+  actionDetailSource,
+  'navigation.navigate("BioDetail"',
+  "ActionDetailModal must not route action body text to BioDetail",
+  failures,
+);
+requireAbsent(
+  actionDetailContentSource,
+  "ScheduleThoughtPreviewCard",
+  "ActionDetailContent must render plain action body text instead of the thought preview card",
+  failures,
+);
+requireInSource(
+  actionDetailContentSource,
+  "actionPlainTextBox",
+  "ActionDetailContent is missing the plain action text block",
   failures,
 );
 
@@ -247,6 +415,42 @@ requireInSource(
   "mod-goal-system panorama contract still treats Gantt as an active entry",
   failures,
 );
+requireInSource(
+  panoramaSkillSource,
+  "禁止常驻规模摘要",
+  "mod-goal-system panorama contract still allows the removed scale summary",
+  failures,
+);
+requireInSource(
+  panoramaSkillSource,
+  "当前 / 全部",
+  "mod-goal-system panorama contract is missing the current/all scope toggle",
+  failures,
+);
+requireInSource(
+  panoramaSkillSource,
+  "空阶段不占画布",
+  "mod-goal-system panorama contract is missing the empty-stage projection rule",
+  failures,
+);
+requireInSource(
+  panoramaSkillSource,
+  "同一个 `board_id + stage_id` 只能保留一个分组框",
+  "mod-goal-system panorama contract is missing the stage-group dedupe rule",
+  failures,
+);
+requireInSource(
+  detailModalSkillSource,
+  'animationType="none"',
+  "mod-goal-system detail contract is missing the no-transition modal rule",
+  failures,
+);
+requireInSource(
+  detailModalSkillSource,
+  "行动详情不进入想法模板",
+  "mod-goal-system detail contract is missing the plain action text rule",
+  failures,
+);
 
 const allowedLegacyGoalFiles = new Set([
   "src/features/Thought/components/whiteboard/WhiteboardCanvas.js",
@@ -263,7 +467,9 @@ collectFiles(srcDir).forEach((filePath) => {
   const source = fs.readFileSync(filePath, "utf8");
 
   if (source.includes("legacy_goal") && !allowedLegacyGoalFiles.has(relativePath)) {
-    failures.push(`Unexpected legacy_goal usage outside compatibility boundary: ${relativePath}`);
+    failures.push(
+      `Unexpected legacy_goal usage outside compatibility boundary: ${relativePath}`,
+    );
   }
 
   const disallowedWhiteboardGoalRoute =
@@ -282,5 +488,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Planning surface contract OK: panorama board is the active planning surface, detail modals route to BioDetail, and legacy goal boards are constrained to redirect-only compatibility paths.",
+  "Planning surface contract OK: panorama board is active, goal/project details route to BioDetail, action detail stays plain text, and legacy goal boards are constrained to redirect-only compatibility paths.",
 );

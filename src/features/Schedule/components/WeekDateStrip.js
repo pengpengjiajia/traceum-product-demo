@@ -2,11 +2,14 @@ import React, { useMemo } from "react";
 import { Text, View, StyleSheet } from "react-native";
 
 import Bounceable from "@shared/components/ui/Bounceable";
-import { COLOR, FONT, RADIUS } from "@shared/theme";
+import { COLOR, FONT, getFlatPillChrome } from "@shared/theme";
 import { formatLocalDate } from "@shared/utils/date";
 
 const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_PLATE_W = 38;
+const DAY_PLATE_H = 42;
+const DAY_PLATE_RADIUS = 16;
 
 function parseDate(dateStr) {
   const date = new Date(`${dateStr}T00:00:00`);
@@ -41,17 +44,17 @@ export default function WeekDateStrip({
     });
   }, [selectedDate, todayStr]);
 
-  const accent = ac?.accent || "#0A84FF";
   const primaryText = ac?.text1 || COLOR.textPrimary;
   const secondaryText = ac?.text2 || COLOR.textSecondary;
+  const selectedChrome = getFlatPillChrome({ state: "selected", tintColor: primaryText });
 
   return (
     <View style={styles.wrap}>
       {days.map((day) => {
         const isSelected = day.dateStr === selectedDate;
         const isToday = day.dateStr === todayStr;
-        const textColor = isSelected ? "#FFFFFF" : isToday ? accent : primaryText;
-        const weekdayColor = isSelected ? "rgba(255,255,255,0.86)" : secondaryText;
+        const textColor = primaryText;
+        const weekdayColor = secondaryText;
 
         return (
           <Bounceable
@@ -68,10 +71,11 @@ export default function WeekDateStrip({
                 styles.dayPlate,
                 isToday && !isSelected && styles.dayPlateToday,
                 isSelected && {
-                  backgroundColor: accent,
-                  shadowColor: accent,
-                  shadowOpacity: 0.18,
-                  shadowRadius: 12,
+                  backgroundColor: selectedChrome.backgroundColor,
+                  borderColor: selectedChrome.borderColor,
+                  borderTopColor: selectedChrome.borderTopColor,
+                  borderBottomColor: selectedChrome.borderBottomColor,
+                  ...selectedChrome.shadowStyle,
                 },
               ]}
             >
@@ -86,7 +90,7 @@ export default function WeekDateStrip({
                   backgroundColor: isToday
                     ? isSelected
                       ? "#FFFFFF"
-                      : accent
+                      : "rgba(60,60,67,0.42)"
                     : "transparent",
                   opacity: isSelected ? 0.86 : 0.7,
                 },
@@ -123,16 +127,20 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   dayPlate: {
-    width: 56,
-    height: 56,
-    borderRadius: RADIUS.standard,
+    width: DAY_PLATE_W,
+    height: DAY_PLATE_H,
+    borderRadius: DAY_PLATE_RADIUS,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "transparent",
+    borderCurve: "continuous",
     shadowOffset: { width: 0, height: 0 },
   },
   dayPlateToday: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(10,132,255,0.20)",
+    borderWidth: 1,
+    borderColor: "rgba(60,60,67,0.16)",
+    backgroundColor: "rgba(255,255,255,0.38)",
   },
   dayText: {
     fontSize: FONT.h3,

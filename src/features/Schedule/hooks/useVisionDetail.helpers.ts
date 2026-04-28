@@ -4,7 +4,7 @@ import type {
 } from "@shared/database/contracts";
 
 import type {
-  GetBacklinksFn,
+  LoadProjectBacklinksFn,
   GroupedProjectsResult,
   StageThoughtGroup,
   StageThoughtProjectGroup,
@@ -56,19 +56,19 @@ export const loadStageThoughtGroups = async ({
   stageData,
   grouped,
   orphans,
-  getBacklinks,
+  loadProjectBacklinks,
 }: {
   stageData: StageRecord[];
   grouped: Record<string, ProjectRecord[]>;
   orphans: ProjectRecord[];
-  getBacklinks: GetBacklinksFn;
+  loadProjectBacklinks: LoadProjectBacklinksFn;
 }): Promise<StageThoughtGroup[]> => {
   const stageGroups = await Promise.all(
     stageData.map(async (stage) => {
       const projects = grouped[stage.id] || [];
       const projectThoughtResults = await Promise.allSettled(
         projects.map(async (project) => {
-          const thoughts = await getBacklinks(String(project.id));
+          const thoughts = await loadProjectBacklinks(String(project.id));
           if (thoughts.length === 0) {
             return null;
           }
@@ -85,7 +85,7 @@ export const loadStageThoughtGroups = async ({
 
   const orphanThoughtResults = await Promise.allSettled(
     orphans.map(async (project) => {
-      const thoughts = await getBacklinks(String(project.id));
+      const thoughts = await loadProjectBacklinks(String(project.id));
       if (thoughts.length === 0) {
         return null;
       }

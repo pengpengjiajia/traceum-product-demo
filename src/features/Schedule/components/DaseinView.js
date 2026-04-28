@@ -264,11 +264,11 @@ const DaseinView = ({
 
   const avgMood = useMemo(() => {
     const checked = selectedActions.filter(
-      (a) => isCheckedToday(a.id) && a._lastMood > 0,
+      (a) => a._isChecked && a._mood > 0,
     );
     if (checked.length === 0) return null;
-    return checked.reduce((s, a) => s + a._lastMood, 0) / checked.length;
-  }, [selectedActions, isCheckedToday]);
+    return checked.reduce((s, a) => s + a._mood, 0) / checked.length;
+  }, [selectedActions]);
 
   const diaryHintText = useMemo(
     () =>

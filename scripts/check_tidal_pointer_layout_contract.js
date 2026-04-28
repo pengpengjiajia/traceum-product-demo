@@ -204,12 +204,28 @@ if (!/dayHit:\s*\{[\s\S]{0,80}flex:\s*1/.test(weekStrip)) {
   fail("WeekDateStrip must keep seven equal-width day columns that fill the row.");
 }
 
-if (!/dayPlate:\s*\{[\s\S]{0,140}width:\s*56[\s\S]{0,80}height:\s*56[\s\S]{0,100}borderRadius:\s*RADIUS\.standard/.test(weekStrip)) {
-  fail("WeekDateStrip selected day must be a rounded square plate, not a circular date button.");
+if (!/const\s+DAY_PLATE_RADIUS\s*=\s*16/.test(weekStrip)) {
+  fail("WeekDateStrip selected-day corner radius must stay squircle-like and aligned with the UI radius token.");
+}
+
+if (!/dayPlate:\s*\{[\s\S]{0,140}width:\s*DAY_PLATE_W[\s\S]{0,80}height:\s*DAY_PLATE_H[\s\S]{0,100}borderRadius:\s*DAY_PLATE_RADIUS/.test(weekStrip)) {
+  fail("WeekDateStrip selected day must be a compact rounded square plate, not a circular or oversized date button.");
 }
 
 if (/dayCircle|RADIUS\.pill/.test(weekStrip)) {
   fail("WeekDateStrip must not restore the old circular selected-day visual.");
+}
+
+if (!/const\s+DAY_PLATE_W\s*=\s*38/.test(weekStrip) || !/const\s+DAY_PLATE_H\s*=\s*42/.test(weekStrip)) {
+  fail("WeekDateStrip selected day must stay compact at 38x42.");
+}
+
+if (!/dayPlateToday:\s*\{[\s\S]{0,80}borderWidth:\s*1[\s\S]{0,100}rgba\(60,60,67,0\.16\)/.test(weekStrip)) {
+  fail("WeekDateStrip today outline must use a neutral gray outline, not blue.");
+}
+
+if (/#0A84FF|rgba\(10,132,255|isToday\s*\?\s*accent/.test(weekStrip)) {
+  fail("WeekDateStrip must not use blue for selected/today date states.");
 }
 
 if (!/resolveTimelineHeight/.test(model) || !/resolveTimelineHeight/.test(layout)) {
@@ -276,6 +292,7 @@ for (const token of ["actionTrackLine", "actionTrackDot", "timeDot"]) {
 
 for (const token of [
   "timeCol",
+  "actionTimelineContent",
   "actionTimeStack",
   "timeAnchorLine",
   "timeAnchorDot",
@@ -283,31 +300,101 @@ for (const token of [
   "actionAnchorCard",
   "actionDescription",
   "actionMetaRow",
-  "bar",
 ]) {
   if (!energyRow.includes(token)) {
-    fail(`ActionRow must keep the shared time-column + soul-bar contract (${token}).`);
+    fail(`ActionRow must keep the shared time-anchor + floating-card contract (${token}).`);
   }
   if (!actionStyles.includes(token)) {
     fail(`DaseinView.actionStyles.js must own action-row visual token ${token}.`);
   }
 }
 
+if (/styles\.bar|\bbar:\s*\{/.test(energyRow + actionStyles)) {
+  fail("ActionRow must not render an inner color bar; soul color belongs to the time anchor, not inside the floating card.");
+}
+
+if (!/const\s+ACTION_TIME_COL_W\s*=\s*34/.test(actionStyles)) {
+  fail("ActionRow time rail must stay compact so floating action cards start near the timeline, not after a wide left gutter.");
+}
+
+if (!/const\s+ACTION_CARD_MIN_H\s*=\s*76/.test(actionStyles)) {
+  fail("ActionRow floating cards must keep the 76px compact base height and grow from content, not reserve large empty space.");
+}
+
+if (!/const\s+ACTION_HEADER_TO_FIRST_ANCHOR_GAP\s*=\s*8/.test(actionStyles)) {
+  fail("ActionRow title-to-first-anchor spacing must stay short so the date title and action list read as one section.");
+}
+
+if (!/const\s+ACTION_TIME_TO_CARD_GAP\s*=\s*2/.test(actionStyles)) {
+  fail("ActionRow time anchor must stay close to its floating card.");
+}
+
+if (!/const\s+ACTION_ROW_GAP\s*=\s*22/.test(actionStyles)) {
+  fail("ActionRow rows must use the fixed 22px breathing gap instead of ad-hoc separators.");
+}
+
+if (/actionRow:\s*\{[\s\S]{0,120}minHeight:\s*170/.test(actionStyles) || /actionRowSurface:\s*\{[\s\S]{0,160}minHeight:\s*170/.test(actionStyles)) {
+  fail("ActionRow must not restore the old fixed large row height; floating cards must size from content.");
+}
+
+if (/actionAnchorCard:\s*\{[\s\S]{0,240}minHeight:\s*132/.test(actionStyles)) {
+  fail("ActionRow floating cards must not restore the oversized 132px compact-card baseline.");
+}
+
+if (/actionAnchorCard:\s*\{[\s\S]{0,200}\bheight:\s*\d+/.test(actionStyles)) {
+  fail("ActionRow floating cards must not use fixed height; use minHeight plus natural content growth.");
+}
+
 if (/actionCheckMark|<Ionicons\s+name=["']checkmark["']/.test(energyRow + actionStyles)) {
   fail("ActionRow must not render an extra completion check mark; minutes feedback is enough.");
 }
 
+if (/checked\s*&&\s*\{\s*backgroundColor/.test(energyRow + projectedAction)) {
+  fail("ActionRow completion state must not paint the whole card with a gray/tint background.");
+}
+
+if (
+  !/actionTitleDone:\s*\{[\s\S]{0,160}textDecorationLine:\s*["']line-through["']/.test(
+    actionStyles,
+  ) ||
+  !/actionTitleDone:\s*\{[\s\S]{0,160}color:\s*["']#8E8E93["']/.test(actionStyles)
+) {
+  fail("ActionRow completion state must gray and strike through the action title.");
+}
+
+if (!/textDecorationLine:\s*checked\s*\?\s*["']line-through["']/.test(projectedAction)) {
+  fail("Projected timeline action completion state must strike through the action title.");
+}
+
 if (
   !/durationMinutesOnlyPill/.test(durationScrubberComponent) ||
-  !/durationScrubValue/.test(durationScrubberComponent)
+  !/durationScrubValue/.test(durationScrubberComponent) ||
+  !/ActionDurationProgressFill/.test(durationScrubberComponent) ||
+  !/durationCardProgressFill/.test(durationScrubberComponent) ||
+  !/feedbackFade/.test(durationScrubberComponent) ||
+  !/scrubX/.test(durationScrubberComponent)
 ) {
-  fail("ActionDurationScrubber must render only the minutes pill feedback.");
+  fail("ActionDurationScrubber must provide card-integrated drag progress plus the minutes pill feedback.");
+}
+
+if (!/COMMIT_FEEDBACK_FADE_MS/.test(durationScrub) || /COMMIT_FEEDBACK_HIDE_MS/.test(durationScrub)) {
+  fail("Action duration release feedback must fade out immediately instead of lingering as a static state.");
+}
+
+for (const token of ["durationCardProgressFill", "durationScrubCardPill"]) {
+  if (!actionStyles.includes(token)) {
+    fail(`DaseinView.actionStyles.js must own card-integrated duration visual token ${token}.`);
+  }
 }
 
 for (const token of [
   "MOOD_OPTIONS",
   "durationMoodRow",
   "durationMoodButton",
+  "durationScrubListOffset",
+  "durationScrubTimelineOffset",
+  "durationProgressTrack",
+  "durationProgressFill",
   "durationScrubRail",
   "durationScrubTick",
   "durationScrubThumb",
@@ -315,10 +402,6 @@ for (const token of [
   if (durationScrubberComponent.includes(token)) {
     fail(`ActionDurationScrubber must not restore redundant duration feedback UI (${token}).`);
   }
-}
-
-if (!/const\s+ACTION_CONTENT_LEFT\s*=\s*ACTION_TIME_COL_W\s*;/.test(actionStyles)) {
-  fail("ActionRow side content must align directly after the time column, without the old rail gutter.");
 }
 
 if (!/DaseinView\.actionStyles/.test(daseinStyles) || !/actionFlowStyles/.test(daseinStyles)) {
@@ -469,8 +552,12 @@ if (
   fail("duration scrubber must axis-lock horizontal movement before locking parent scroll.");
 }
 
-if (/energyFillBase/.test(energyRow + projectedAction)) {
-  fail("duration progress must render as an external scrubber, not as a fill overlay inside action cards.");
+if (/durationScrubListOffset|durationScrubTimelineOffset/.test(energyRow + projectedAction)) {
+  fail("duration progress must not render as a separate track below the action card.");
+}
+
+if (!/ActionDurationProgressFill/.test(energyRow) || !/ActionDurationProgressFill/.test(projectedAction)) {
+  fail("action rows and projected timeline actions must use the card-integrated duration progress fill.");
 }
 
 if (!/ActionDurationScrubber/.test(energyRow) || !/ActionDurationScrubber/.test(projectedAction)) {

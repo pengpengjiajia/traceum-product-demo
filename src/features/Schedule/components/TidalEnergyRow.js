@@ -2,22 +2,16 @@
  * TidalEnergyRow.js — 潮汐流行动行 + 通用行动行
  * 从 DaseinView.js 提取，减轻主文件体积
  *
- * ── 情绪呼吸（灵魂色竖条的明暗） ──
+ * ── 情绪呼吸（时间锚点的灵魂色） ──
  *   产品哲学连接三维度：行为 + 情绪 + 愿景。
- *   用户打卡选择的情绪（😣😐😊🔥）不应消失——
- *   它通过灵魂色竖条（styles.bar）的 opacity 静默回响：
- *     🔥 超棒 → opacity 1.0  （饱满发光）
- *     😊 顺畅 → opacity 0.8  （明亮）
- *     😐 一般 → opacity 0.55 （减淡）
- *     😣 吃力 → opacity 0.3  （冷却消隐）
- *     未记录 → opacity 1.0  （默认满色）
- *   用户不需要读数字。上午竖条饱满、下午暗淡——
- *   就是产品哲学说的「弧线自己会呼吸」。
+ *   用户打卡选择的情绪（😣😐😊🔥）不应挤进卡片内部。
+ *   行动卡只承载行动本身；灵魂色收在左侧时间锚点上，
+ *   保持时间流可读，也避免卡片变成任务管理器色块。
  *   数据来源：action._mood（由 enrichActionForDisplay 注入）
  *
  * ── 行动时长 Scrubber ──
- *   横向拖动行动行 → 外置 Scrubber 预览本次投入时长 → 松手提交。
- *   卡片本身保持稳定；情绪只在提交后作为轻量反馈入口出现。
+ *   横向拖动行动行 → 行动卡自身显示临时进度填充 → 松手提交。
+ *   卡片排版保持稳定；情绪不进入横向手势反馈。
  *
  * v4: 情绪呼吸灵魂色 + 指针提升到 TidalFlowSection
  */
@@ -26,7 +20,7 @@ import React, { useCallback } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import useActionDurationScrub from '../hooks/useActionDurationScrub';
-import ActionDurationScrubber from './ActionDurationScrubber';
+import ActionDurationScrubber, { ActionDurationProgressFill } from './ActionDurationScrubber';
 import Bounceable from '@shared/components/ui/Bounceable';
 import styles, { thoughtInlineStyles } from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
@@ -34,20 +28,6 @@ import { extractMentionTitles } from '@shared/database/mentionParser';
 import {
     RAIL_W, RAIL_DOT_TOP, RAIL_DOT_SIZE,
 } from './breathing-timeline/BreathingTimeline.constants';
-
-const moodBarOpacity = {
-    1: 0.3,
-    2: 0.55,
-    3: 0.8,
-    4: 1,
-};
-
-const withAlpha = (color, alpha = "18") => {
-    if (typeof color !== "string") return "rgba(60,60,67,0.06)";
-    if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
-    if (/^#[0-9A-Fa-f]{8}$/.test(color)) return `${color.slice(0, 7)}${alpha}`;
-    return "rgba(60,60,67,0.06)";
-};
 
 const normalizeCardText = (value) => String(value || '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -155,7 +135,6 @@ export const ActionRow = React.memo(({
     const startTime = action.start_time || "—";
     const durationLabel = formatActionDuration(action);
     const actionTitle = action.title?.trim() || "行动";
-    const soulBarOpacity = moodBarOpacity[action._mood] ?? 1;
     const shouldShowTimeAnchor = showTimeAnchor && !!action.start_time;
     const cardDescription = getActionCardDescription(action, linkedThoughts, actionTitle);
     const metaItems = getActionMetaItems(action, linkedThoughts);
@@ -163,8 +142,8 @@ export const ActionRow = React.memo(({
 
     const {
         scrubX, isScrubbing, displayMinutes,
-        showMoodPicker, moodFade, handleMoodSelect,
-        panHandlers, onGestureLayout, onScrubLayout,
+        showMoodPicker, moodFade,
+        panHandlers, onGestureLayout,
     } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
 
     return (
@@ -196,6 +175,9 @@ export const ActionRow = React.memo(({
                                 />
                             </>
                         ) : null}
+                    </View>
+
+                    <View style={styles.actionTimelineContent}>
                         <View style={styles.actionTimeStack}>
                             <Text
                                 style={[styles.timeText, { color: ac.text2 }]}
@@ -209,91 +191,89 @@ export const ActionRow = React.memo(({
                                 </Text>
                             ) : null}
                         </View>
-                    </View>
 
-                    <View
-                        onLayout={onGestureLayout}
-                        style={[
-                            styles.actionAnchorCard,
-                            isCurrent && styles.actionAnchorCardCurrent,
-                            checked && styles.actionAnchorCardDone,
-                            checked && { backgroundColor: withAlpha(color) },
-                            { position: "relative", minWidth: 0 },
-                        ]}
-                        {...panHandlers}
-                    >
                         <View
-                            pointerEvents="none"
+                            onLayout={onGestureLayout}
                             style={[
-                                styles.bar,
-                                {
-                                    backgroundColor: color,
-                                    opacity: soulBarOpacity,
-                                },
+                                styles.actionAnchorCard,
+                                isCurrent && styles.actionAnchorCardCurrent,
+                                checked && styles.actionAnchorCardDone,
+                                { position: "relative", minWidth: 0 },
                             ]}
-                        />
-                        <View style={styles.actionBody}>
-                            <Bounceable
-                                onPress={() => onPress?.(action, 'habit')}
-                                scaleTo={0.97}
-                                style={styles.actionBodyPressable}
+                            {...panHandlers}
+                        >
+                            <ActionDurationProgressFill
+                                active={isScrubbing}
+                                color={color}
+                                feedbackFade={moodFade}
+                                feedbackVisible={showMoodPicker}
+                                scrubX={scrubX}
+                            />
+                            <View
+                                style={[
+                                    styles.actionBody,
+                                    (isScrubbing || showMoodPicker) && styles.actionBodyScrubbing,
+                                ]}
                             >
-                                <View style={styles.actionContentStack}>
-                                    <Text
-                                        style={[
-                                            styles.actionTitle,
-                                            { color: ac.text1 },
-                                            checked && styles.actionTitleDone,
-                                        ]}
-                                        numberOfLines={1}
-                                    >
-                                        {actionTitle}
-                                    </Text>
-                                    {cardDescription ? (
+                                <Bounceable
+                                    onPress={() => onPress?.(action, 'habit')}
+                                    scaleTo={0.97}
+                                    style={styles.actionBodyPressable}
+                                >
+                                    <View style={styles.actionContentStack}>
                                         <Text
-                                            style={[styles.actionDescription, { color: ac.text2 }]}
-                                            numberOfLines={2}
+                                            style={[
+                                                styles.actionTitle,
+                                                { color: ac.text1 },
+                                                checked && styles.actionTitleDone,
+                                            ]}
+                                            numberOfLines={1}
                                         >
-                                            {cardDescription}
+                                            {actionTitle}
                                         </Text>
-                                    ) : null}
-                                    {metaItems.length > 0 ? (
-                                        <View style={styles.actionMetaRow}>
-                                            {metaItems.map((item) => (
-                                                <View key={item.key} style={styles.actionMetaItem}>
-                                                    <Ionicons
-                                                        name={item.icon}
-                                                        size={12}
-                                                        color={ac.text3}
-                                                        style={styles.actionMetaIcon}
-                                                    />
-                                                    <Text
-                                                        style={[styles.actionMetaText, { color: ac.text3 }]}
-                                                        numberOfLines={1}
-                                                    >
-                                                        {item.label}
-                                                    </Text>
-                                                </View>
-                                            ))}
-                                        </View>
-                                    ) : null}
-                                </View>
-                            </Bounceable>
+                                        {cardDescription ? (
+                                            <Text
+                                                style={[styles.actionDescription, { color: ac.text2 }]}
+                                                numberOfLines={3}
+                                            >
+                                                {cardDescription}
+                                            </Text>
+                                        ) : null}
+                                        {metaItems.length > 0 ? (
+                                            <View style={styles.actionMetaRow}>
+                                                {metaItems.map((item) => (
+                                                    <View key={item.key} style={styles.actionMetaItem}>
+                                                        <Ionicons
+                                                            name={item.icon}
+                                                            size={12}
+                                                            color={ac.text3}
+                                                            style={styles.actionMetaIcon}
+                                                        />
+                                                        <Text
+                                                            style={[styles.actionMetaText, { color: ac.text3 }]}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {item.label}
+                                                        </Text>
+                                                    </View>
+                                                ))}
+                                            </View>
+                                        ) : null}
+                                    </View>
+                                </Bounceable>
+                            </View>
+                            <ActionDurationScrubber
+                                active={isScrubbing}
+                                color={color}
+                                displayMinutes={displayMinutes}
+                                feedbackFade={moodFade}
+                                showMoodPicker={showMoodPicker}
+                                style={styles.durationScrubCardPill}
+                            />
                         </View>
                     </View>
 
                 </View>
-                <ActionDurationScrubber
-                    active={isScrubbing}
-                    color={color}
-                    scrubX={scrubX}
-                    displayMinutes={displayMinutes}
-                    onLayout={onScrubLayout}
-                    showMoodPicker={showMoodPicker}
-                    moodFade={moodFade}
-                    onMoodSelect={handleMoodSelect}
-                    style={styles.durationScrubListOffset}
-                />
             </View>
         </View>
     );
@@ -315,8 +295,8 @@ const TidalEnergyRow = React.memo(({
 
     const {
         scrubX, isScrubbing, displayMinutes,
-        showMoodPicker, moodFade, handleMoodSelect,
-        panHandlers, onGestureLayout, onScrubLayout,
+        showMoodPicker, moodFade,
+        panHandlers, onGestureLayout,
     } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
 
     // ── 行高测量：必须放在最外层 View，才能得到相对于容器的正确 y ──
@@ -395,11 +375,22 @@ const TidalEnergyRow = React.memo(({
                         styles.actionCard,
                         { position: 'relative' }
                     ]} onLayout={onGestureLayout} {...panHandlers}>
+                        <ActionDurationProgressFill
+                            active={isScrubbing}
+                            color={color}
+                            feedbackFade={moodFade}
+                            feedbackVisible={showMoodPicker}
+                            scrubX={scrubX}
+                        />
                         {/* 文本与标签内容区 */}
                         <Bounceable
                             onPress={() => onPress?.(action, 'habit')}
                             scaleTo={0.97}
-                            style={[styles.actionBody, { paddingLeft: 0 }]}
+                            style={[
+                                styles.actionBody,
+                                { paddingLeft: 0 },
+                                (isScrubbing || showMoodPicker) && styles.actionBodyScrubbing,
+                            ]}
                         >
                             <View>
                                 <Text
@@ -419,19 +410,16 @@ const TidalEnergyRow = React.memo(({
                                 ) : null}
                             </View>
                         </Bounceable>
+                        <ActionDurationScrubber
+                            active={isScrubbing}
+                            color={color}
+                            displayMinutes={displayMinutes}
+                            feedbackFade={moodFade}
+                            showMoodPicker={showMoodPicker}
+                            style={styles.durationScrubCardPill}
+                        />
                     </View>
                 </View>
-            <ActionDurationScrubber
-                active={isScrubbing}
-                color={color}
-                scrubX={scrubX}
-                displayMinutes={displayMinutes}
-                onLayout={onScrubLayout}
-                showMoodPicker={showMoodPicker}
-                moodFade={moodFade}
-                onMoodSelect={handleMoodSelect}
-                style={styles.durationScrubTimelineOffset}
-            />
 
             {/* ── 行动关联想法 · 内联显示 ── */}
             {linkedThoughts && linkedThoughts.length > 0 && (

@@ -3,10 +3,34 @@ import { Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
-import ScheduleThoughtPreviewCard from "../ScheduleThoughtPreviewCard";
 import ActionDetailLinkedEntitiesSection from "./ActionDetailLinkedEntitiesSection";
 import ActionDetailScheduleSection from "./ActionDetailScheduleSection";
 import ActionDetailSummarySection from "./ActionDetailSummarySection";
+
+const normalizeActionText = (value) => {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  return value
+    .replace(/<[^>]*>/g, "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^#{1,6}\s*/, "")
+        .replace(/^>\s*/, "")
+        .replace(/^[-*+]\s+/, "")
+        .replace(/^\d+[.)]\s+/, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[*_~`]/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+};
 
 const ActionDetailContent = ({ detail }) => {
   const {
@@ -28,12 +52,13 @@ const ActionDetailContent = ({ detail }) => {
     content,
     displayParent,
     handleSaveTitle,
-    handleOpenThoughtTemplate,
     setPickerMode,
     setShowContextPicker,
   } = detail;
 
   const linkedEntityList = isCreateMode ? createLinkedItems : linkedItems;
+  const actionText = normalizeActionText(isCreateMode ? createNote : content);
+  const hasActionText = actionText.length > 0;
 
   return (
     <ScheduleCenteredDetailCard
@@ -101,12 +126,14 @@ const ActionDetailContent = ({ detail }) => {
         </View>
       )}
 
-      <ScheduleThoughtPreviewCard
-        ac={ac}
-        content={isCreateMode ? createNote : content}
-        onPress={!isCreateMode ? handleOpenThoughtTemplate : undefined}
-        style={styles.thoughtPreviewCard}
-      />
+      <View style={styles.actionPlainTextBox}>
+        <Text
+          style={[styles.actionPlainText, { color: hasActionText ? ac.text2 : ac.text3 }]}
+          numberOfLines={1}
+        >
+          {hasActionText ? actionText : "暂无正文"}
+        </Text>
+      </View>
 
       <View style={styles.sectionDivider} />
 

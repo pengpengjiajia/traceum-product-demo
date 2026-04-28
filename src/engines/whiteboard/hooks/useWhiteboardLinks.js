@@ -117,7 +117,13 @@ export default function useWhiteboardLinks({
     }, [cardHeightMap, scheduleLinksVersionUpdate]);
 
     const handleLinkReconnect = useCallback(async (oldLink, end, newTargetId) => {
-        await deleteLink(String(oldLink.source_id), String(oldLink.target_id), getLinkType(oldLink.target_id));
+        await deleteLink(
+            String(oldLink.source_id),
+            String(oldLink.target_id),
+            getLinkType(oldLink.target_id),
+            'whiteboard',
+            getLinkType(oldLink.source_id),
+        );
         const srcId = end === 'source' ? String(newTargetId) : String(oldLink.source_id);
         const tgtId = end === 'source' ? String(oldLink.target_id) : String(newTargetId);
         const { sp, tp } = bestPorts(srcId, tgtId, cardPosMap, cardHeightMap);
@@ -126,7 +132,13 @@ export default function useWhiteboardLinks({
     }, [loadLinks, cardPosMap, cardHeightMap]);
 
     const handleLinkDelete = useCallback(async (oldLink) => {
-        await deleteLink(String(oldLink.source_id), String(oldLink.target_id), getLinkType(oldLink.target_id));
+        await deleteLink(
+            String(oldLink.source_id),
+            String(oldLink.target_id),
+            getLinkType(oldLink.target_id),
+            'whiteboard',
+            getLinkType(oldLink.source_id),
+        );
         loadLinks();
     }, [loadLinks]);
 
@@ -134,7 +146,12 @@ export default function useWhiteboardLinks({
         prompt('连线标注', '输入关系描述', [
             { text: '取消', style: 'cancel' },
             { text: '保存', onPress: async (text) => {
-                await updateLinkLabel(String(link.source_id), String(link.target_id), text?.trim() || '');
+                await updateLinkLabel(
+                    String(link.source_id),
+                    String(link.target_id),
+                    text?.trim() || '',
+                    'whiteboard',
+                );
                 loadLinks();
             }},
         ], 'plain-text', link.label || '');

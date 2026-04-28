@@ -19,6 +19,7 @@ import { prompt, showActionSheetWithOptions } from "@shared/services/platformDia
 import { getTodayDate } from "@shared/utils/date";
 
 import type { ProjectRecord, StageRecord } from "@shared/database/contracts";
+import type { BacklinkRecord } from "@shared/database/relationshipTypes";
 import {
   formatVisionDate,
   groupProjectsByStage,
@@ -32,6 +33,11 @@ import type {
   UseVisionDetailParams,
   VisionBioItem,
 } from "./useVisionDetail.types";
+
+const toThoughtLike = (backlink: BacklinkRecord): ThoughtLike => ({
+  ...backlink,
+  id: String(backlink.id),
+});
 
 export default function useVisionDetail({
   goal,
@@ -92,8 +98,8 @@ export default function useVisionDetail({
         stageData,
         grouped,
         orphans,
-        getBacklinks: async (projectId) =>
-          ((await getBacklinks(projectId)) as ThoughtLike[]) || [],
+        loadProjectBacklinks: async (projectId) =>
+          (await getBacklinks(projectId, "project")).map(toThoughtLike),
       });
       setStageThoughts(stageThoughtsArr);
     } catch (e) {
@@ -131,8 +137,7 @@ export default function useVisionDetail({
 
   const handleStagePress = useCallback(
     (stage: StageRecord & { start_date?: string | null; end_date?: string | null }) => {
-      onClose && onClose();
-      setTimeout(() => {
+      onClose?.(() => {
         const bioItem: VisionBioItem = {
           id: `stage_${stage.id}`,
           title: stage.title || "",
@@ -156,7 +161,7 @@ export default function useVisionDetail({
           },
           onDelete: null,
         });
-      }, 350);
+      });
     },
     [navigation, onClose, onUpdate],
   );
@@ -249,8 +254,7 @@ export default function useVisionDetail({
       type: goal.type || "goal",
     };
 
-    onClose && onClose();
-    setTimeout(() => {
+    onClose?.(() => {
       navigation.navigate("BioDetail", {
         bioItem,
         onSave: async (newItem: VisionBioItem) => {
@@ -268,13 +272,14 @@ export default function useVisionDetail({
         },
         onDelete: null,
       });
-    }, 350);
+    });
   }, [goal, navigation, onClose, onUpdate, title]);
 
   const handleProjectPress = useCallback(
     (project: ProjectRecord) => {
-      onClose && onClose();
-      onOpenPlan && onOpenPlan(project);
+      onClose?.(() => {
+        onOpenPlan && onOpenPlan(project);
+      });
     },
     [onClose, onOpenPlan],
   );

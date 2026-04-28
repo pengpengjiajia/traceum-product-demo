@@ -9,12 +9,12 @@ export const getStyles = (ac) =>
     },
     scrollContent: {
       paddingHorizontal: 16,
-      paddingTop: 0,
+      paddingTop: 2,
       paddingBottom: 20,
     },
     headerBlock: {
       paddingHorizontal: 20,
-      marginBottom: 12,
+      marginBottom: 14,
     },
     topBar: {
       position: "relative",
@@ -25,8 +25,8 @@ export const getStyles = (ac) =>
     },
     navTitle: {
       position: "absolute",
-      left: 72,
-      right: 72,
+      left: 112,
+      right: 112,
       textAlign: "center",
       fontSize: 20,
       lineHeight: 26,
@@ -34,19 +34,10 @@ export const getStyles = (ac) =>
       color: ac.text1,
       letterSpacing: -0.3,
     },
-    headerSummary: {
-      marginTop: 2,
-      textAlign: "center",
-      fontSize: HOME_TEXT.micro.fontSize,
-      lineHeight: HOME_TEXT.micro.lineHeight,
-      fontWeight: HOME_TEXT.micro.fontWeight,
-      color: ac.text3,
-      letterSpacing: HOME_TEXT.micro.letterSpacing,
-    },
     headerActions: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
+      gap: 8,
     },
     viewToggle: {
       width: 36,
@@ -56,9 +47,9 @@ export const getStyles = (ac) =>
     },
     goalSection: {
       position: "relative",
-      marginBottom: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
+      marginBottom: 14,
+      paddingHorizontal: 18,
+      paddingVertical: 16,
       borderRadius: RADIUS.standard,
       borderCurve: "continuous",
       backgroundColor: ac.cardBg,
@@ -76,13 +67,13 @@ export const getStyles = (ac) =>
       paddingVertical: 1,
     },
     goalDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      marginRight: 12,
+      width: 9,
+      height: 9,
+      borderRadius: 4.5,
+      marginRight: 13,
     },
     goalTree: {
-      marginTop: 10,
+      marginTop: 12,
     },
     goalTitle: {
       fontSize: 20,
@@ -93,15 +84,16 @@ export const getStyles = (ac) =>
       flex: 1,
     },
     stageFrame: {
-      paddingHorizontal: 10,
-      paddingVertical: 9,
+      paddingHorizontal: 11,
+      paddingVertical: 10,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
       borderRadius: RADIUS.standard,
       borderCurve: "continuous",
     },
     stageLabelOnly: {
-      paddingVertical: 2,
+      paddingTop: 10,
+      paddingBottom: 2,
     },
     stageHeader: {
       flexDirection: "row",
@@ -131,8 +123,8 @@ export const getStyles = (ac) =>
       flexDirection: "row",
       alignItems: "flex-start",
       marginTop: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 9,
+      paddingHorizontal: 11,
+      paddingVertical: 10,
       borderRadius: RADIUS.standard,
       borderCurve: "continuous",
       borderWidth: StyleSheet.hairlineWidth,
@@ -141,7 +133,7 @@ export const getStyles = (ac) =>
     },
     projectBullet: {
       width: 3,
-      minHeight: 28,
+      minHeight: 30,
       alignSelf: "stretch",
       borderRadius: 2,
       marginRight: 10,
@@ -171,7 +163,7 @@ export const getStyles = (ac) =>
     },
     actionPreviewList: {
       marginTop: 8,
-      paddingTop: 7,
+      paddingTop: 8,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: ac.divider,
     },
@@ -213,6 +205,9 @@ export const getStyles = (ac) =>
     actionDone: {
       textDecorationLine: "line-through",
       color: ac.text3,
+    },
+    nonCurrentItem: {
+      opacity: 0.64,
     },
     emptyState: {
       alignItems: "center",

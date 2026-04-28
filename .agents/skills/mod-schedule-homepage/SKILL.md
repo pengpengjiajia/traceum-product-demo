@@ -46,10 +46,12 @@ ScheduleScreen.js ── 编排层（壁纸 + hook 集成 + route.params）
 ## 弹窗间跳转规则
 
 ```
-VisionDetail.onProjectPress → 关闭 → setTimeout(100ms) → 打开 ProjectDetail
-ProjectDetail.onOpenHabit   → 关闭 → setTimeout(100ms) → 打开 ActionDetail
-ProjectDetail.onAddHabit    → 关闭 → setTimeout(100ms) → 打开创建弹窗
+VisionDetail.onProjectPress → requestClose(afterClose) → 打开 ProjectDetail
+ProjectDetail.onOpenHabit   → requestClose(afterClose) → 打开 ActionDetail
+ProjectDetail.onAddHabit    → requestClose(afterClose) → 打开创建弹窗
 ```
+
+三类详情统一复用 `ScheduleHorizontalDetailModal`，由详情组件自己完成“进入从右向左、退出向右”的横向转场；编排层只在 afterClose 里切换目标状态，禁止再用固定毫秒数延迟拼接。
 
 ## 首页日期数据流（DaseinView 中间人）
 
@@ -96,7 +98,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 
 | 级 | 铁律 | 约束 | 来源 |
 |----|------|------|------|
-| 🔴 | **弹窗跳转延迟** | 先关闭 → setTimeout(100ms) → 再打开 | ← iOS Modal 层叠冲突 |
+| 🔴 | **弹窗跳转闭环** | 先 `requestClose(afterClose)` 完成当前详情横向退出 → 再打开下一详情；禁止 `setTimeout(100ms)` 拼接 | ← 方向错乱/层叠竞态 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
 | 🔴 | **DaseinView 中间人** | WeekDateStrip↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
 | 🔴 | **日期选择不下沉到行动排版** | `selectedDate` 只能筛选当天行动与标题上下文，禁止驱动指针/布局算法 | ← 日期控件推动行动 |

@@ -21,7 +21,7 @@ const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
 );
 const importModalSource = readSource("src/features/Thought/components/ImportCardModal.js");
-const graphNodesSource = readSource("src/shared/database/graphNodes.js");
+const graphNodesSource = readSource("src/shared/database/graphNodes.ts");
 const thoughtQueriesSource = readSource("src/shared/database/thoughts/thoughtQueries.js");
 
 [
