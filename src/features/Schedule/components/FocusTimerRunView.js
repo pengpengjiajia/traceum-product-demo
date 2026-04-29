@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { COLOR } from "@shared/theme";
 import s from "./FocusTimer.styles";
 
 const FocusTimerRunView = ({
@@ -34,10 +35,14 @@ const FocusTimerRunView = ({
 
   return (
     <Modal visible={visible} animationType="fade">
-      <View style={{ flex: 1, backgroundColor: "#F4F5F9" }}>
+      <View style={{ flex: 1, backgroundColor: COLOR.background }}>
         <SafeAreaView style={s.runRoot}>
           <View style={s.runHeader}>
-            <ToolbarIconButton onPress={onCloseAttempt} icon="close" color="#999" />
+            <ToolbarIconButton
+              onPress={onCloseAttempt}
+              icon="close"
+              color={COLOR.textSecondary}
+            />
             <Text style={s.runHeaderTitle} numberOfLines={1}>
               {selectedAction?.title || habit?.title || "专注"}
             </Text>
@@ -56,7 +61,7 @@ const FocusTimerRunView = ({
               ]}
             />
             <View style={s.ringCenter}>
-              <Text style={[s.timeText, { color: themeColor }]}>{displayTime}</Text>
+              <Text style={s.timeText}>{displayTime}</Text>
               <Text style={s.timeLabel}>
                 {mode === "pomodoro"
                   ? pomodoroLabel
@@ -75,13 +80,13 @@ const FocusTimerRunView = ({
                 value={note}
                 onChangeText={setNote}
                 placeholder="写下一句话…（可跳过）"
-                placeholderTextColor="#CCC"
+                placeholderTextColor={COLOR.textDisabled}
                 multiline
                 maxLength={200}
                 autoFocus
               />
               <Bounceable
-                style={[s.saveBtn, { backgroundColor: themeColor }]}
+                style={s.saveBtn}
                 onPress={onSaveAndClose}
               >
                 <Text style={s.saveBtnText}>
@@ -96,26 +101,26 @@ const FocusTimerRunView = ({
               {isRunning && (
                 <View style={s.runControls}>
                   <Bounceable
-                    style={[s.ctrlBtn, { backgroundColor: "#1C1C1E" }]}
+                    style={[s.ctrlBtn, { backgroundColor: COLOR.textPrimary }]}
                     onPress={onPause}
                   >
-                    <Ionicons name="pause" size={24} color="#FFF" />
+                    <Ionicons name="pause" size={24} color={COLOR.card} />
                     <Text style={s.ctrlBtnText}>暂停</Text>
                   </Bounceable>
                   {mode === "stopwatch" && (
                     <Bounceable
-                      style={[s.ctrlBtn, { backgroundColor: "#3C3C43" }]}
+                      style={[s.ctrlBtn, { backgroundColor: COLOR.icon }]}
                       onPress={onFinish}
                     >
-                      <Ionicons name="checkmark" size={24} color="#FFF" />
+                      <Ionicons name="checkmark" size={24} color={COLOR.card} />
                       <Text style={s.ctrlBtnText}>完成</Text>
                     </Bounceable>
                   )}
                   <Bounceable
-                    style={[s.ctrlBtn, { backgroundColor: "#FF3B30" }]}
+                    style={[s.ctrlBtn, { backgroundColor: COLOR.danger }]}
                     onPress={onStop}
                   >
-                    <Ionicons name="stop" size={24} color="#FFF" />
+                    <Ionicons name="stop" size={24} color={COLOR.card} />
                     <Text style={s.ctrlBtnText}>放弃</Text>
                   </Bounceable>
                 </View>
@@ -123,34 +128,34 @@ const FocusTimerRunView = ({
 
               {!isRunning && elapsed === 0 && (
                 <Bounceable
-                  style={[s.bigStartBtn, { backgroundColor: themeColor }]}
+                  style={s.bigStartBtn}
                   onPress={onResume}
                 >
-                  <Ionicons name="play" size={28} color="#FFF" />
+                  <Ionicons name="play" size={28} color={COLOR.card} />
                 </Bounceable>
               )}
 
               {!isRunning && elapsed > 0 && !isFinished && (
                 <View style={s.runControls}>
                   <Bounceable
-                    style={[s.ctrlBtn, { backgroundColor: themeColor }]}
+                    style={[s.ctrlBtn, { backgroundColor: COLOR.textPrimary }]}
                     onPress={onResume}
                   >
-                    <Ionicons name="play" size={24} color="#FFF" />
+                    <Ionicons name="play" size={24} color={COLOR.card} />
                     <Text style={s.ctrlBtnText}>继续</Text>
                   </Bounceable>
                   <Bounceable
-                    style={[s.ctrlBtn, { backgroundColor: "#3C3C43" }]}
+                    style={[s.ctrlBtn, { backgroundColor: COLOR.icon }]}
                     onPress={onFinish}
                   >
-                    <Ionicons name="checkmark" size={24} color="#FFF" />
+                    <Ionicons name="checkmark" size={24} color={COLOR.card} />
                     <Text style={s.ctrlBtnText}>完成</Text>
                   </Bounceable>
                   <Bounceable
-                    style={[s.ctrlBtn, { backgroundColor: "#FF3B30" }]}
+                    style={[s.ctrlBtn, { backgroundColor: COLOR.danger }]}
                     onPress={onStop}
                   >
-                    <Ionicons name="stop" size={24} color="#FFF" />
+                    <Ionicons name="stop" size={24} color={COLOR.card} />
                     <Text style={s.ctrlBtnText}>放弃</Text>
                   </Bounceable>
                 </View>

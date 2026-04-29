@@ -1,9 +1,10 @@
 import React, { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
+import Bounceable from "@shared/components/ui/Bounceable";
 import FocusTrendChart from "./FocusTrendChart";
 import ReviewEntitySection from "./ReviewEntitySection";
-import ReviewRangeSelector from "./ReviewRangeSelector";
 import {
   collectConnections,
   formatFocusMinutes,
@@ -15,6 +16,7 @@ import {
   buildPlanningProgress,
   buildTextRecords,
   countUniqueConnections,
+  flattenTextRecords,
   getMomentMeta,
   getRangeLabel,
   hasDaySignal,
@@ -116,6 +118,168 @@ const RangeStory = ({ lines, metrics, colors, accentColor, lineColor }) => {
   );
 };
 
+const TextPillRow = ({ values, colors, lineColor }) => {
+  const visible = (values || []).filter(Boolean).slice(0, 4);
+  if (!visible.length) return null;
+
+  return (
+    <View style={localStyles.textPillRow}>
+      {visible.map((value, index) => (
+        <View
+          key={`${value}-${index}`}
+          style={[
+            localStyles.textPill,
+            { backgroundColor: colors.background, borderColor: lineColor },
+          ]}
+        >
+          <Text style={[localStyles.textPillText, { color: colors.secondaryText }]} numberOfLines={1}>
+            {value}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+};
+
+const ProgressSection = ({ plans, colors, accentColor, lineColor }) => {
+  const visible = (plans || []).slice(0, 3);
+  if (!visible.length) return null;
+
+  return (
+    <JourneySection title="本段推进" colors={colors}>
+      <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+        {visible.map((plan, index) => {
+          const meta = [
+            formatFocusMinutes(plan.minutes),
+            plan.sessionCount ? `${plan.sessionCount} 次行动` : null,
+            plan.goalTitle,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+
+          return (
+            <View
+              key={`${plan.type}-${plan.id}`}
+              style={[
+                localStyles.progressRow,
+                index < visible.length - 1 && {
+                  borderBottomColor: lineColor,
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+            >
+              <View style={localStyles.progressHeader}>
+                <Text style={[localStyles.progressTitle, { color: colors.primaryText }]} numberOfLines={1}>
+                  {plan.title}
+                </Text>
+                {meta ? (
+                  <Text style={[localStyles.progressMeta, { color: accentColor }]} numberOfLines={1}>
+                    {meta}
+                  </Text>
+                ) : null}
+              </View>
+              <TextPillRow
+                values={[
+                  ...(plan.actions || []),
+                  ...(plan.items || []),
+                  ...(plan.thoughts || []),
+                ]}
+                colors={colors}
+                lineColor={lineColor}
+              />
+            </View>
+          );
+        })}
+      </View>
+    </JourneySection>
+  );
+};
+
+const EmergingTextSection = ({ records, colors, lineColor, navigation }) => {
+  const visible = (records || []).slice(0, 3);
+  if (!visible.length) return null;
+
+  return (
+    <JourneySection title="本段浮现" colors={colors}>
+      <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+        <View style={localStyles.recordList}>
+          {visible.map((entry) => renderTextRecord(entry, colors, lineColor, navigation))}
+        </View>
+      </View>
+    </JourneySection>
+  );
+};
+
+const SpaceEntryRow = ({ entry, colors, accentColor, lineColor, isLast }) => (
+  <Bounceable
+    scaleTo={0.97}
+    onPress={entry.onPress}
+    style={[
+      localStyles.spaceRow,
+      !isLast && { borderBottomColor: lineColor, borderBottomWidth: StyleSheet.hairlineWidth },
+    ]}
+  >
+    <Ionicons name={entry.icon} size={20} color={colors.secondaryText} />
+    <View style={localStyles.spaceTextBlock}>
+      <Text style={[localStyles.spaceTitle, { color: colors.primaryText }]}>{entry.title}</Text>
+      <Text style={[localStyles.spaceSubtitle, { color: colors.secondaryText }]} numberOfLines={1}>
+        {entry.subtitle}
+      </Text>
+    </View>
+    <Ionicons name="chevron-forward" size={17} color={accentColor} />
+  </Bounceable>
+);
+
+const CompleteSpaceSection = ({ colors, accentColor, lineColor, navigation, museumCount }) => {
+  const entries = [
+    {
+      key: "planning",
+      title: "规划全景",
+      subtitle: "目标、项目与行动",
+      icon: "flag-outline",
+      onPress: () => navigation?.navigate("PlanPanorama"),
+    },
+    {
+      key: "warehouse",
+      title: "实体仓库",
+      subtitle: "所有仍在照面的实体",
+      icon: "cube-outline",
+      onPress: () => navigation?.navigate("Main", { screen: "Warehouse" }),
+    },
+    {
+      key: "museum",
+      title: "旧物博物馆",
+      subtitle: museumCount > 0 ? `${museumCount} 件馆藏` : "告别档案",
+      icon: "archive-outline",
+      onPress: () => navigation?.navigate("Museum"),
+    },
+    {
+      key: "thoughts",
+      title: "想法",
+      subtitle: "想法、日记与此刻",
+      icon: "bulb-outline",
+      onPress: () => navigation?.navigate("Main", { screen: "Thoughts" }),
+    },
+  ];
+
+  return (
+    <JourneySection title="完整空间" colors={colors}>
+      <View style={[localStyles.spacePanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+        {entries.map((entry, index) => (
+          <SpaceEntryRow
+            key={entry.key}
+            entry={entry}
+            colors={colors}
+            accentColor={accentColor}
+            lineColor={lineColor}
+            isLast={index === entries.length - 1}
+          />
+        ))}
+      </View>
+    </JourneySection>
+  );
+};
+
 const DailyJournalSection = ({
   selectedDay,
   selectedMeta,
@@ -209,11 +373,11 @@ export default function ReviewTimeline({
     days.find((day) => day.date === selectedDate) || days[days.length - 1] || null;
   const selectedMeta = getDateMeta(selectedDay?.date);
   const rangeLabel = getRangeLabel(rangeOptions, activeRangeId);
-  const trendHasFocus = (focusReview?.dailyTrend || []).some(
-    (day) => (day.minutes || 0) > 0,
-  );
+  const trend = focusReview?.dailyTrend || [];
+  const hasTimeLens = trend.length > 0 || Boolean(rangeOptions?.length);
   const rangeStats = useMemo(() => summarizeRange(days, entityReview), [days, entityReview]);
   const plans = useMemo(() => buildPlanningProgress(days), [days]);
+  const textRecords = useMemo(() => flattenTextRecords(days), [days]);
   const connectionCount = useMemo(() => countUniqueConnections(days), [days]);
   const selectedDayHasSignal = hasDaySignal(selectedDay);
   const narrative = useMemo(
@@ -230,7 +394,6 @@ export default function ReviewTimeline({
   );
 
   const metrics = [
-    { label: "专注", value: formatFocusMinutes(rangeStats.totalMinutes) },
     { label: "行动", value: rangeStats.sessionCount ? `${rangeStats.sessionCount}` : null },
     { label: "记录", value: rangeStats.recordCount ? `${rangeStats.recordCount}` : null },
     { label: "实体", value: rangeStats.entityCount ? `${rangeStats.entityCount}` : null },
@@ -238,26 +401,40 @@ export default function ReviewTimeline({
 
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={localStyles.topArea}>
-        {rangeOptions?.length ? (
-          <ReviewRangeSelector
-            options={rangeOptions}
-            activeId={activeRangeId}
-            onChange={onRangeChange}
+      <JourneySection title="最近回望" meta={rangeLabel} colors={colors}>
+        <View style={localStyles.topArea}>
+          {hasTimeLens ? (
+            <View style={[localStyles.softPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+              <FocusTrendChart
+                data={trend}
+                selectedDate={selectedDay?.date}
+                onSelectDate={onSelectDate}
+                colors={colors}
+                accentColor={accentColor}
+                lineColor={lineColor}
+                rangeOptions={rangeOptions}
+                activeRangeId={activeRangeId}
+                onRangeChange={onRangeChange}
+              />
+            </View>
+          ) : null}
+
+          <RangeStory
+            lines={narrative}
+            metrics={metrics}
             colors={colors}
             accentColor={accentColor}
             lineColor={lineColor}
           />
-        ) : null}
+        </View>
+      </JourneySection>
 
-        <RangeStory
-          lines={narrative}
-          metrics={metrics}
-          colors={colors}
-          accentColor={accentColor}
-          lineColor={lineColor}
-        />
-      </View>
+      <ProgressSection
+        plans={plans}
+        colors={colors}
+        accentColor={accentColor}
+        lineColor={lineColor}
+      />
 
       {entityReview ? (
         <ReviewEntitySection
@@ -269,34 +446,33 @@ export default function ReviewTimeline({
         />
       ) : null}
 
-      {trendHasFocus || selectedDayHasSignal ? (
-        <JourneySection title="时间游记" meta={selectedMeta.label} colors={colors}>
-          <View style={localStyles.journalStack}>
-            {trendHasFocus ? (
-              <View style={[localStyles.softPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-                <FocusTrendChart
-                  data={focusReview.dailyTrend}
-                  selectedDate={selectedDay?.date}
-                  onSelectDate={onSelectDate}
-                  colors={colors}
-                  accentColor={accentColor}
-                  lineColor={lineColor}
-                />
-              </View>
-            ) : null}
-            {selectedDayHasSignal ? (
-              <DailyJournalSection
-                selectedDay={selectedDay}
-                selectedMeta={selectedMeta}
-                colors={colors}
-                accentColor={accentColor}
-                lineColor={lineColor}
-                navigation={navigation}
-              />
-            ) : null}
-          </View>
+      <EmergingTextSection
+        records={textRecords}
+        colors={colors}
+        lineColor={lineColor}
+        navigation={navigation}
+      />
+
+      {selectedDayHasSignal ? (
+        <JourneySection title="每日证据" meta={selectedMeta.label} colors={colors}>
+          <DailyJournalSection
+            selectedDay={selectedDay}
+            selectedMeta={selectedMeta}
+            colors={colors}
+            accentColor={accentColor}
+            lineColor={lineColor}
+            navigation={navigation}
+          />
         </JourneySection>
       ) : null}
+
+      <CompleteSpaceSection
+        colors={colors}
+        accentColor={accentColor}
+        lineColor={lineColor}
+        navigation={navigation}
+        museumCount={entityReview?.museumCount || 0}
+      />
 
       <View style={localStyles.footerSpace} />
     </ScrollView>
@@ -306,7 +482,6 @@ export default function ReviewTimeline({
 const localStyles = StyleSheet.create({
   topArea: {
     gap: 14,
-    marginBottom: 24,
   },
   section: {
     marginBottom: 26,
@@ -375,8 +550,52 @@ const localStyles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  journalStack: {
-    gap: 10,
+  listPanel: {
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  progressRow: {
+    gap: 8,
+    paddingVertical: 12,
+  },
+  progressHeader: {
+    gap: 4,
+  },
+  progressTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  progressMeta: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+  },
+  textPillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  textPill: {
+    maxWidth: "100%",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  textPillText: {
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "500",
+  },
+  recordList: {
+    gap: 14,
+    paddingVertical: 12,
   },
   dailyPanel: {
     borderRadius: 20,
@@ -393,6 +612,34 @@ const localStyles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 23,
     fontWeight: "600",
+  },
+  spacePanel: {
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  spaceRow: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  spaceTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  spaceTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  spaceSubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
   },
   footerSpace: {
     height: 40,

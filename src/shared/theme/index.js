@@ -17,6 +17,7 @@ export {
   GLASS_CONTROL,
   FLOATING_PILL,
   PILL,
+  getFloatingGlassMaterial,
   getFlatPillChrome,
   TAB_BAR,
 } from "./designTokens";

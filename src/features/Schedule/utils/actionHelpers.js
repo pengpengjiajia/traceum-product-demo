@@ -15,7 +15,7 @@
  *              数据来源：habitMoods[planId][dateStr]
  */
 
-import { getSoulAttribute } from '@shared/theme/constants';
+import { getColorLabelParts, getSoulAttribute } from '@shared/theme/constants';
 import { formatLocalDate } from '@shared/utils/date';
 import { extractMentionTitles } from '@shared/database/mentionParser';
 
@@ -143,6 +143,26 @@ function getContext(action, planMap) {
     return EMPTY_CTX;
 }
 
+const getExplicitSoulType = (colorType) => {
+    const parts = getColorLabelParts(colorType);
+    return parts.color ? colorType : null;
+};
+
+function resolveActionSoul(action, planMap) {
+    const ownColorType = getExplicitSoulType(action.color_type);
+    if (ownColorType) return getSoulAttribute(ownColorType);
+
+    const parent = action.parent_id ? planMap.get(action.parent_id) : null;
+    const parentColorType = getExplicitSoulType(parent?.color_type);
+    if (parentColorType) return getSoulAttribute(parentColorType);
+
+    const grandParent = parent?.parent_id ? planMap.get(parent.parent_id) : null;
+    const grandParentColorType = getExplicitSoulType(grandParent?.color_type);
+    if (grandParentColorType) return getSoulAttribute(grandParentColorType);
+
+    return getSoulAttribute(action.color_type);
+}
+
 /**
  * 为行动添加显示所需的附加字段
  * 
@@ -155,7 +175,7 @@ function getContext(action, planMap) {
 export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitMoods) {
     const planMap = getPlanMap(plans);
     const streak = calculateStreak(action.id, habitLogs);
-    const soul = getSoulAttribute(action.color_type);
+    const soul = resolveActionSoul(action, planMap);
 
     // 频率文本
     const freqMap = {

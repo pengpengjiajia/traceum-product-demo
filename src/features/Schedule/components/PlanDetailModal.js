@@ -48,6 +48,7 @@ const PlanDetailModal = ({
   isCreateMode = false,
   onCreate,
   onUpgradeHabit,
+  nativeStack = false,
 }) => {
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
@@ -199,7 +200,7 @@ const PlanDetailModal = ({
       type: plan.type || "project",
     };
 
-    closeWithTransition(() => {
+    const openEditor = () => {
       navigation.navigate("BioDetail", {
         bioItem,
         onSave: async (updatedItem) => {
@@ -223,12 +224,20 @@ const PlanDetailModal = ({
           return plan.id;
         },
       });
-    });
+    };
+
+    if (nativeStack) {
+      openEditor();
+      return;
+    }
+
+    closeWithTransition(openEditor);
   }, [
     closeWithTransition,
     content,
     endDate,
     navigation,
+    nativeStack,
     onUpdate,
     plan,
     startDate,
@@ -291,7 +300,11 @@ const PlanDetailModal = ({
     startStr && endStr ? `${startStr} - ${endStr}` : startStr || endStr || "设定周期";
 
   return (
-    <ScheduleHorizontalDetailModal visible={visible} onClose={onClose}>
+    <ScheduleHorizontalDetailModal
+      visible={visible}
+      onClose={onClose}
+      nativeStack={nativeStack}
+    >
       {({ requestClose }) => {
         closeRef.current = requestClose;
 

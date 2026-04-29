@@ -6,6 +6,7 @@
 
 import { StyleSheet } from "react-native";
 import { SHADOW } from "@shared/theme";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -44,9 +45,9 @@ export const getStyles = (ac) =>
       borderColor: ac.cardBorder,
     },
     cardScrollContent: {
-      paddingHorizontal: 16,
-      paddingTop: 0,
-      paddingBottom: 16,
+      paddingHorizontal: SCHEDULE_DETAIL_CARD_SPACING.contentX,
+      paddingTop: SCHEDULE_DETAIL_CARD_SPACING.contentTop,
+      paddingBottom: SCHEDULE_DETAIL_CARD_SPACING.contentBottom,
     },
 
     sectionLabel: {
@@ -55,15 +56,20 @@ export const getStyles = (ac) =>
       fontWeight: "600",
     },
     actionPlainTextBox: {
-      minHeight: 32,
-      justifyContent: "center",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.noteMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       marginBottom: 0,
+      paddingHorizontal: 2,
     },
     actionPlainText: {
       fontSize: 13,
       lineHeight: 20,
       fontWeight: "400",
+      flex: 1,
     },
+    actionPlainTextChevron: { marginLeft: 8 },
 
     statLabel: { fontSize: 13, color: ac.text3 },
 
@@ -234,7 +240,7 @@ export const getStyles = (ac) =>
       textAlign: "center",
       letterSpacing: -0.3,
       lineHeight: 26,
-      marginBottom: 8,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     titleInput: {
       fontSize: 20,
@@ -243,7 +249,7 @@ export const getStyles = (ac) =>
       textAlign: "center",
       letterSpacing: -0.3,
       lineHeight: 26,
-      marginBottom: 8,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
       padding: 0,
     },
 
@@ -252,7 +258,7 @@ export const getStyles = (ac) =>
       flexDirection: "row",
       alignItems: "center",
       alignSelf: "center",
-      marginBottom: 12,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
     breadcrumbLabel: { fontSize: 13, marginLeft: 4 },
     breadcrumbChevron: { marginLeft: 2 },
@@ -281,7 +287,11 @@ export const getStyles = (ac) =>
     statBoxFlex: { flex: 1 },
 
     // Detail card sections
-    sectionDivider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 8 },
+    sectionDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: ac.cardBorder,
+      marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
+    },
     detailBlock: {
       backgroundColor: ac.glassBg,
       borderRadius: 20,

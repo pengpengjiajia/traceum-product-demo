@@ -33,14 +33,13 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
       >
         {hasContextTitle ? (
           <Animated.Text
-            style={{
-              opacity: titleFade,
-              fontSize: 15,
-              lineHeight: 22,
-              fontWeight: "600",
-              color: ac?.text1 || "#1C1C1E",
-              letterSpacing: 0,
-            }}
+            style={[
+              styles.sectionTitle,
+              {
+                opacity: titleFade,
+                color: ac?.text1 || "#1C1C1E",
+              },
+            ]}
             numberOfLines={1}
           >
             {titleText}

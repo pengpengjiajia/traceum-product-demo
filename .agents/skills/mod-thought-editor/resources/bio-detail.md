@@ -109,8 +109,10 @@ WebView selection/input
 | 🔴 P0 | @双链双态分离 | 已完成 `.mention` 通过 DOM token 上报跳转态；普通文本 `@query` 上报候选态。禁止让已完成链接重新走候选检测，也禁止把正在输入的普通文字包进 `.mention` |
 | 🔴 P0 | @光标命中边界 | 普通 `@query` 扫描必须排除已完成 `.mention` 内部的 `@`；只有折叠光标真正落在原子 token 上才显示跳转态，选区或 token 外普通文字不得触发 |
 | 🔴 P0 | @块级边界 | 普通 `@query` 只能在当前 Markdown 块内扫描；段落、引用、列表项、图片块之间允许连续选择复制，但不得合并成同一个 @token |
-| 🔴 P0 | @点击落点稳定 | 点击已完成 `.mention` 必须阻止默认 selection 跳到下一块，并把 caret 折叠到该 token 右侧同一块内后上报跳转态 |
-| 🔴 P0 | @选择后关闭面板 | 选择候选 / 新建节点后必须立即清空 `mentionState`；WebView 插入后发 `mentionCleared`，避免建议/跳转面板残留或附件栈变高导致页面自动下滑 |
+| 🔴 P0 | @边缘不继承 | 已完成 `.mention` 不得用全局 offset include-edge 判断跳转态；下一块开头不能继承上一块 token，只允许 DOM 命中或刚点击 token 的同块右侧落点保持跳转 |
+| 🔴 P0 | @点击落点稳定 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
+| 🔴 P0 | @点击不推页 | 点击/触碰 `.mention` 或当前活动 `@query` 触发面板时必须带 `suppressAccessoryAutoScroll`，附件栈只更新 padding/面板，不主动 `scrollTo` 推动页面；正常键入 @ 仍可避让 |
+| 🔴 P0 | @选择后关闭面板 | 选择候选 / 新建节点后必须立即清空 `mentionState`；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换，避免光标跳到下一块、建议/跳转面板残留或附件栈变高导致页面自动下滑 |
 | 🔴 P0 | @候选全域搜索 | `searchNodes` 必须跨 thought/item/plan/stage/category 检索并排序后截取；禁止 DB 早期 `LIMIT 20` 造成实体、目标、阶段、项目、行动、分类候选消失 |
 | 🔴 P0 | @状态不得被滚动误清 | WebView selection 不在编辑器内时，`emitMentionState` 必须直接 return；只有 selection 明确在编辑器内且不在 @ token 上，才允许发 `mentionCleared` |
 | 🔴 P0 | @状态机集中 | WebView 的 `mentionQueryChanged` / `activeLinkChanged` / `mentionCleared` 必须交给 `useMentionBridge`；清理事件要带 reason，布局抖动不能清空 @双链状态 |

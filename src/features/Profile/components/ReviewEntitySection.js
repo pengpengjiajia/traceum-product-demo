@@ -29,7 +29,7 @@ const mergeRangeEntities = (createdItems, touchedItems) => {
   return [...byId.values()].slice(0, 12);
 };
 
-const buildEntityMarks = (item, compact = false) => {
+const buildEntityMarks = (item) => {
   const marks = [];
   if (item.isNew) marks.push("新照面");
   if (item.logCount > 0) marks.push(`${item.logCount} 次照面`);
@@ -37,17 +37,16 @@ const buildEntityMarks = (item, compact = false) => {
   if (item.focusMinutes > 0) marks.push(formatFocusMinutes(item.focusMinutes));
   if (item.linkCount > 0) marks.push(`${item.linkCount} 条想法`);
   if (item.status === "告别") marks.push("馆藏");
-  return marks.slice(0, compact ? 2 : 3).filter(Boolean);
+  return marks.slice(0, 3).filter(Boolean);
 };
 
 const EntityTile = ({
   item,
   colors,
   lineColor,
-  compact = false,
   onPress,
 }) => {
-  const marks = buildEntityMarks(item, compact);
+  const marks = buildEntityMarks(item);
 
   return (
     <Bounceable
@@ -56,7 +55,6 @@ const EntityTile = ({
       onPress={onPress}
       style={[
         styles.entityTile,
-        compact && styles.entityTileCompact,
         { backgroundColor: colors.card, borderColor: lineColor, shadowColor: colors.primaryText },
       ]}
     >
@@ -111,76 +109,42 @@ export default function ReviewEntitySection({
 }) {
   const createdItems = entityReview?.createdItems || [];
   const touchedItems = entityReview?.touchedItems || [];
-  const museumItems = entityReview?.museumItems || [];
-  const museumCount = entityReview?.museumCount || 0;
   const protagonistItems = useMemo(
     () => mergeRangeEntities(createdItems, touchedItems),
     [createdItems, touchedItems],
   );
 
-  if (!protagonistItems.length && !museumItems.length && !museumCount) return null;
+  if (!protagonistItems.length) return null;
 
   return (
     <View style={styles.section}>
-      {protagonistItems.length ? (
-        <View style={styles.block}>
-          <SectionHeader
-            title="本段主角"
-            colors={colors}
-            accentColor={accentColor}
-          />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.stripContent}
-          >
-            {protagonistItems.map((item) => (
-              <EntityTile
-                key={item.id}
-                item={item}
-                colors={colors}
-                lineColor={lineColor}
-                onPress={() =>
-                  navigation?.navigate("AddItem", {
-                    item,
-                    categoryTitle: "实体详情",
-                  })
-                }
-              />
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      {museumItems.length || museumCount ? (
-        <View style={styles.block}>
-          <SectionHeader
-            title="旧物博物馆"
-            actionLabel="进入"
-            onAction={() => navigation?.navigate("Museum")}
-            colors={colors}
-            accentColor={accentColor}
-          />
-          {museumItems.length ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.stripContent}
-            >
-              {museumItems.map((item) => (
-                <EntityTile
-                  key={item.id}
-                  item={{ ...item, status: "告别" }}
-                  compact
-                  colors={colors}
-                  lineColor={lineColor}
-                  onPress={() => navigation?.navigate("MuseumDetail", { item })}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
-        </View>
-      ) : null}
+      <View style={styles.block}>
+        <SectionHeader
+          title="本段照面"
+          colors={colors}
+          accentColor={accentColor}
+        />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.stripContent}
+        >
+          {protagonistItems.map((item) => (
+            <EntityTile
+              key={item.id}
+              item={item}
+              colors={colors}
+              lineColor={lineColor}
+              onPress={() =>
+                navigation?.navigate("AddItem", {
+                  item,
+                  categoryTitle: "实体详情",
+                })
+              }
+            />
+          ))}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -220,8 +184,8 @@ const styles = StyleSheet.create({
     paddingRight: 16,
   },
   entityTile: {
-    width: 142,
-    minHeight: 158,
+    width: 132,
+    minHeight: 142,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 10,
@@ -231,13 +195,9 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  entityTileCompact: {
-    width: 118,
-    minHeight: 138,
-  },
   entityImage: {
     width: "100%",
-    height: 74,
+    height: 62,
     borderRadius: 16,
   },
   entityImageFallback: {

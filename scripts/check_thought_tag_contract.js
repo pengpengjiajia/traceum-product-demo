@@ -19,6 +19,12 @@ const rejectInSource = (source, snippet, label) => {
   }
 };
 
+const rejectInSourceMatch = (source, pattern, label) => {
+  if (pattern.test(source)) {
+    failures.push(label);
+  }
+};
+
 const ddl = read("src/shared/database/schema/databaseDdl.js");
 const migrations = [
   read("src/shared/database/migrations/runCoreMigrations.js"),
@@ -29,9 +35,15 @@ const editor = read("src/engines/thought-template/useBioEditor.js");
 const detail = read("src/features/Thought/screens/BioDetailScreen.js");
 const modals = read("src/features/Thought/components/bio-detail/BioDetailModals.js");
 const picker = read("src/shared/components/domain/ColorLabelPicker.js");
+const selectionPill = read("src/shared/components/ui/SelectionPill.js");
+const draggablePill = read("src/features/Warehouse/components/DraggablePill.js");
 const backup = read("src/shared/database/backup.ts");
 const bioSkill = read(".agents/skills/mod-thought-editor/resources/bio-detail.md");
 const namingSkill = read(".agents/skills/sys-naming-and-data/SKILL.md");
+const sharedSkill = read(".agents/skills/eng-shared-components/SKILL.md");
+const actionDetailSkill = read(
+  ".agents/skills/mod-schedule-homepage/resources/action-detail.md",
+);
 
 requireInSource(ddl, "tag_label TEXT", "thoughts DDL must include tag_label");
 requireInSource(
@@ -83,6 +95,106 @@ requireInSource(
   picker,
   'mode === "thoughtTag"',
   "ColorLabelPicker must support thoughtTag mode",
+);
+requireInSource(
+  picker,
+  'SelectionPill from "@shared/components/ui/SelectionPill"',
+  "ColorLabelPicker must reuse SelectionPill for tag/color chips",
+);
+requireInSource(
+  picker,
+  'BottomSheet from "@shared/components/ui/BottomSheet"',
+  "ColorLabelPicker must reuse the shared BottomSheet boundary",
+);
+requireInSource(
+  picker,
+  "selected={!showAddSection && currentColorType === key}",
+  "ColorLabelPicker preset chips must clear selection while add mode is open",
+);
+requireInSource(
+  picker,
+  "selected={!showAddSection && isSelected}",
+  "ColorLabelPicker custom chips must clear selection while add mode is open",
+);
+requireInSource(
+  picker,
+  "selected={showAddSection}",
+  "ColorLabelPicker add pill must highlight when add mode is open",
+);
+requireInSource(
+  picker,
+  "surfaceStyle={!showAddSection ? styles.addPillSurface : null}",
+  "ColorLabelPicker add pill must drop dashed action styling while selected",
+);
+requireInSource(
+  picker,
+  "const CHIP_SHADOW_GUARD = 14;",
+  "ColorLabelPicker must reserve top space for selected pill shadows",
+);
+requireInSource(
+  picker,
+  "paddingTop: CHIP_SHADOW_GUARD",
+  "ColorLabelPicker sheet content must apply the selected-pill shadow guard",
+);
+requireInSource(
+  picker,
+  "style={styles.scrollFrame}",
+  "ColorLabelPicker scroll frame must reserve horizontal space for selected pill shadows",
+);
+requireInSource(
+  picker,
+  "paddingHorizontal: CHIP_SHADOW_GUARD",
+  "ColorLabelPicker sheet content must apply left/right selected-pill shadow guards",
+);
+rejectInSourceMatch(
+  picker,
+  /const handleSelectPreset[\s\S]*?onClose\(\);[\s\S]*?catch/,
+  "ColorLabelPicker preset selection must save in place instead of closing the sheet",
+);
+rejectInSourceMatch(
+  picker,
+  /const handleSelectCustom[\s\S]*?onClose\(\);[\s\S]*?catch/,
+  "ColorLabelPicker custom selection must save in place instead of closing the sheet",
+);
+rejectInSourceMatch(
+  picker,
+  /const handleAddCustom[\s\S]*?onClose\(\);[\s\S]*?catch/,
+  "ColorLabelPicker custom label creation must reveal the saved selection instead of closing the sheet",
+);
+rejectInSource(
+  picker,
+  "SpotlightChip",
+  "ColorLabelPicker must not keep a local chip implementation",
+);
+requireInSource(
+  selectionPill,
+  "SelectionPillSurface",
+  "SelectionPill must expose the shared surface used by draggable and non-draggable pills",
+);
+requireInSource(
+  draggablePill,
+  "SelectionPillSurface",
+  "DraggablePill must reuse SelectionPillSurface so home pills and sheet pills stay visually coupled",
+);
+requireInSource(
+  selectionPill,
+  "selectedChrome.shadowLayers",
+  "SelectionPill must preserve selected shadow layer semantics",
+);
+requireInSource(
+  selectionPill,
+  "duration: 150",
+  "SelectionPill selected animation must keep the shared soft-light timing",
+);
+requireInSource(
+  sharedSkill,
+  "SelectionPill",
+  "shared components skill must document SelectionPill",
+);
+requireInSource(
+  actionDetailSkill,
+  "色标选择胶囊同源点亮",
+  "action detail skill must document ColorLabelPicker pill reuse",
 );
 requireInSource(
   backup,

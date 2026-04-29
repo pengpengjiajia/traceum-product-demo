@@ -109,10 +109,12 @@ export default function ScheduleScreen({ navigation, route }) {
   const [selectedPlanItems, setSelectedPlanItems] = useState([]);
 
   // Schedule Data Hook
-  // 当打卡需要量化输入时，打开详情弹窗让用户填写
+  // 当打卡需要量化输入时，进入原生 Stack 详情页让用户填写
   const scheduleData = useScheduleData((plan) => {
-    setSelectedPlan(plan);
-    setIsHabitDetailVisible(true);
+    navigation.navigate("SchedulePlanDetail", {
+      detailType: "habit",
+      plan,
+    });
   });
   const { plans, loadPlans, loadHabitLogs } = scheduleData;
 
@@ -291,8 +293,10 @@ export default function ScheduleScreen({ navigation, route }) {
           await loadPlans();
 
           if (newPlan) {
-            setSelectedPlan(newPlan);
-            setIsVisionDetailVisible(true);
+            navigation.navigate("SchedulePlanDetail", {
+              detailType: "goal",
+              plan: newPlan,
+            });
           }
         }
       });

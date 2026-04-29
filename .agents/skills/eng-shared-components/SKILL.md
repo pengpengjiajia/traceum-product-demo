@@ -30,6 +30,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | `InlineCreateAction` | `src/shared/components/ui/InlineCreateAction.js` | mod-warehouse, mod-goal-system |
 | `CustomCalendarModal` | `src/shared/components/ui/CustomCalendarModal.js` | mod-warehouse, mod-thought-editor, mod-goal-system, mod-schedule-homepage |
 | `DraggablePillRow` | `src/features/Warehouse/components/DraggablePillRow.js` | mod-warehouse, mod-thought-editor |
+| `SelectionPill` | `src/shared/components/ui/SelectionPill.js` | non-draggable 分类/标签/色板切换胶囊 |
 | `GlassEditBar` | `src/shared/components/ui/GlassEditBar.js` | mod-warehouse, mod-thought-editor |
 | `GlassCard` | `src/shared/components/ui/GlassCard.js` | mod-warehouse, mod-tidal-flow, schedule detail |
 | `ItemCard` | `src/features/Warehouse/components/ItemCard.js` | mod-warehouse |
@@ -56,7 +57,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 | 状态 | 高度 | 背景 / 边框 | 阴影 | 文字 |
 |------|------|-------------|------|------|
-| `inactive` | `32` | 极淡灰体块 + 柔和 `1px` 结构边界；禁止裸字悬空，也禁止硬线框 | L0 | `13px` / `500` / `textSecondary` |
+| `inactive` | `32` | 浅色主题用比旧版更淡的极淡灰体块 + 柔和 `1px` 结构边界；禁止裸字悬空，也禁止重灰实体块或硬线框 | L0 | `13px` / `500` / `textSecondary` |
 | `selected` | `32` | 接近实体状态选中态的白色软浮卡；干净白面 + 顶部微亮边 + 底部轻压边 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于 spotlight | `13px` / `600` / `textPrimary` |
 | `spotlight` | `32` | 完整灵魂色；默认移除普通边框 | L2 `0.35`（灵魂色） | `13px` / `600` / 跟随内容对比色 |
 | 尺寸铁律 | `32` | 圆角必须等于高度 / 2 | 不允许自造第二套胶囊比例 | 不允许使用 `14px` |
@@ -69,7 +70,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **moveMode 无灰显** | `moveMode=true` 禁止修改 opacity |
 | 🔴 | **编辑与移动互斥** | PanResponder 拖拽排序仅在 `isEditing && !moveMode` 时挂载 |
 | 🔴 | **胶囊固定 32** | 高度必须固定 `32`，圆角 = `16` |
-| 🔴 | **inactive 不是裸字** | 未选中胶囊必须有极淡实体底和可见但克制的 `1px` 结构边界，禁止只留文字漂在页面上 |
+| 🔴 | **inactive 不是裸字** | 未选中胶囊必须有比旧版更淡的极淡灰体块和可见但克制的 `1px` 结构边界，禁止只留文字漂在页面上，也禁止恢复重灰实体块 |
 | 🔴 | **平面胶囊禁用玻璃 bevel** | 分类/过滤/模板切换胶囊禁止使用 `BlurView` 或顶部白亮边；否则浅色主题会像“没填满” |
 | 🔴 | **平面胶囊不用颜色插值** | 视觉状态必须读取 `inactive / selected / spotlight` token；普通选中动效只能用 inactive / selected 两层 token surface 的 `opacity` 交叉淡入淡出，不要用 `Animated.interpolate()` 直接算背景或边框颜色 |
 | 🔴 | **点亮必须有灰下去** | 普通选中切换要同步做新项点亮、旧项灰下去、阴影淡入淡出；禁止改变胶囊最终尺寸、位置、边框、背景、阴影结果，禁止把 selected 升级成 spotlight |
@@ -80,6 +81,22 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🟡 | **activeId 控制高亮** | 组件内部不做选中逻辑，只做渲染 |
 | 🔴 | **selected 与 spotlight 分离** | 普通选中态不得默认升级成高亮悬浮态；只有系统高光胶囊才能使用 L2 |
 | 🔴 | **胶囊文字 13** | 文字统一 `13px / 500`，禁止回到 `14px` 孤岛字号 |
+
+## SelectionPill 铁律
+
+`SelectionPill` 是 `DraggablePillRow` 视觉状态机的非拖拽版本，服务底部 sheet、详情页标签、色板分组、模板切换等“点击选择”场景。它与 `DraggablePill` 共用 `SelectionPillSurface`，业务层只传 `selected/state`，不在页面里手写 `Pressable + View + Text` 的胶囊。
+
+| 级 | 铁律 | 约束 |
+|----|------|------|
+| 🔴 | **非拖拽选择胶囊必须复用** | 色标、标签、筛选、色板分组这类点击选择项默认使用 `SelectionPill`；只有可拖拽排序分类才使用 `DraggablePillRow` |
+| 🔴 | **点亮逻辑同源** | selected / inactive 必须走 `SelectionPillSurface` 的两层 token surface 交叉淡入淡出：选中 `150ms`，退出 `130ms`，并驱动 `PILL.shadowSelectedLayers` 阴影淡入淡出 |
+| 🔴 | **选中不靠符号补救** | 普通选中态由白色软浮卡和三层弥散阴影表达；不要再用 `✓`、蓝色实心、灰色染色块弥补状态不清 |
+| 🔴 | **inactive 不像 disabled** | 未选中只读 `getFlatPillChrome(inactive)`，禁止把普通可点击项做成低透明、浅灰不可点或虚弱裸字 |
+| 🔴 | **动作胶囊与业务选项互斥** | `+ 添加`、`新增模板`、`添加标签` 这类展开/创建动作如果作为同一行的当前模式入口，展开态可以 selected，但必须让同组业务选项全部 inactive；禁止动作和业务项双选。展开后不要继续叠虚线动作边界，未展开态才保留动作语义 |
+| 🔴 | **首行阴影不被裁切** | `SelectionPill` selected 有三层弥散阴影；放在 BottomSheet / ScrollView 顶部首行时，调用方必须预留顶部 shadow guard，禁止让阴影在 sheet 顶部被裁成一条直线 |
+| 🔴 | **首尾阴影不被裁切** | `SelectionPill` 放在可滚动或 wrap 容器中时，左右两侧也必须预留 shadow guard；禁止首个/末个 selected 胶囊的阴影被 ScrollView 内容边界切断 |
+| 🟡 | **选择不自动关闭 Sheet** | 胶囊选择器里的业务选项点击后只保存并更新 selected，保持 sheet 打开；退出交给顶部遮罩/空白区域或显式关闭动作，避免用户连续选择时被打断 |
+| 🟡 | **状态真相在调用方** | 组件不推断业务选中项；`currentColorType`、`activePalette`、`activeId` 等由调用方持有并传入 |
 
 ## GlassEditBar 铁律
 
@@ -108,7 +125,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **只服务悬浮覆盖场景** | 只有覆盖内容的圆形按钮才允许接入 `GlassAddButton`；首页/列表页顶部裸工具图标不要误用成毛玻璃 |
 | 🔴 | **单一圆面** | 结构只允许 `BlurView + Glass Wash + Rim Light + icon`，禁止叠 `Inner Bevel` 或顶部白亮边 |
 | 🔴 | **L2 三层阴影收在 shared** | `GlassAddButton.shared.js` 必须使用 L2 三层弥散阴影（氛围光 / 弥散光 / 本影）；禁止 feature 页面给单个玻璃按钮补局部阴影 |
-| 🔴 | **玻璃参数唯一来源** | `GlassAddButton` 的 blur / surface / wash / border 统一来自 `GLASS_CONTROL`；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择。当前不存在 `WallpaperContext.glassIntensity` 用户入口 |
+| 🔴 | **玻璃参数唯一来源** | `GlassAddButton` 的 blur / surface / wash / border / bevel 必须通过 `getFloatingGlassMaterial()` 读取 `FLOATING_PILL`，与底部 TabBar、`FloatingGlassPill` 同源；`GLASS_CONTROL` 只保留默认尺寸 / icon 尺寸兼容。亮暗档位只由 `useWallpaper().isWallpaperDark` 选择，当前不存在 `WallpaperContext.glassIntensity` 用户入口 |
 | 🔴 | **shared/ios/android 三段分层** | 圆形玻璃按钮的结构真相放 `GlassAddButton.shared.js`；dense blur 只在 `GlassAddButton.ios.js` 注入；Android 只允许单面 fallback 壳层 |
 | 🔴 | **Android 不准硬上 dense blur** | 安卓端若出现双圈、内缩边或糊边，必须在共享组件内退化为 `single-surface fallback`（同源 token 的单层材质面），禁止在页面局部再叠第二个圆或单独修一页 |
 | 🟡 | **尺寸通过 size prop 收口** | 默认圆形工具为 `36`；BioDetail 阅读详情顶部返回/更多为 `40`；FAB 可到 `52`。尺寸变化只通过 `size/iconSize`，不要页面手写圆面样式 |
@@ -120,7 +137,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 |----|------|------|
 | 🔴 | **浮动玻璃胶囊必须复用** | 白板顶部标题胶囊、白板工具胶囊等浮动玻璃胶囊必须复用 `FloatingGlassPill`，禁止页面内再手写一套 BlurView 胶囊 |
 | 🔴 | **白板标题胶囊是真值源** | 浮动胶囊高度固定 `38`、圆角固定 `19`、描边使用更清楚的结构边界；它不同于 `DraggablePillRow` 的 32 高平面切换胶囊 |
-| 🔴 | **浮动胶囊参数同源** | `FloatingGlassPill` 统一读取 `FLOATING_PILL` token；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择，禁止页内再造独立强度开关 |
+| 🔴 | **浮动胶囊参数同源** | `FloatingGlassPill` 统一通过 `getFloatingGlassMaterial()` 读取 `FLOATING_PILL` token；亮暗档位只由 `useWallpaper().isWallpaperDark` 选择，禁止页内再造独立强度开关 |
 | 🔴 | **overlay 用于覆盖画布的可辨认玻璃** | `FloatingGlassPill materialVariant="overlay"` 只用于白板头部等覆盖点阵/内容的场景；它必须降低浅色 surface、提高 blur 强度并保留结构 rim，避免白底上退化成普通白色实底 |
 | 🔴 | **shared/ios/android 三段分层** | 浮动玻璃胶囊的结构真相放 `FloatingGlassPill.shared.js`；iOS dense blur 与 Android fallback 分别停留在各自平台入口 |
 | 🔴 | **Android 胶囊同样单面退化** | 安卓端浮动胶囊若材质层叠产生双轮廓，只能在 `FloatingGlassPill` 内退化为单层材质面；禁止白板、详情页各写一套平台特判 |

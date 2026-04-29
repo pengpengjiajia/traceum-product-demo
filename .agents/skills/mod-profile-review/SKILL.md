@@ -1,6 +1,6 @@
 ---
 name: mod-profile-review
-description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、FocusTrendChart、实体回望、旧物博物馆预览或回望聚合数据时必须参照
+description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、FocusTrendChart、本段实体回望、完整空间入口或回望聚合数据时必须参照
 ---
 
 # Profile 回望页
@@ -14,22 +14,20 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 | 回望页入口与范围加载 | `src/features/Profile/screens/DataCenterScreen.js` |
 | 回望页面编排与游记模型 | `src/features/Profile/components/ReviewTimeline.js`, `src/features/Profile/components/ReviewTimeline.model.js` |
 | 专注变化与日期选择 | `src/features/Profile/components/FocusTrendChart.js` |
-| 实体回望与旧物博物馆预览 | `src/features/Profile/components/ReviewEntitySection.js` |
+| 本段实体回望与完整空间入口 | `src/features/Profile/components/ReviewEntitySection.js`, `src/features/Profile/components/ReviewTimeline.js` |
 | 当日做过/想过/照面/连接 | `src/features/Profile/components/ReviewDaySections.js` |
 | 回望聚合查询 | `src/shared/database/review.js`, `src/shared/database/pomodoro.js` |
 
 ## 页面结构合同
 
-回望页必须是“时间游记”，不是指标中心。默认收敛为三块，禁止把每类数据都铺成独立大区块：
+回望页必须是“时间游记”，不是指标中心。默认收敛为两部分：最近回望 + 完整空间。禁止把规划 / 实体 / 想法拆成三个并列统计中心，也禁止把完整空间做成第二套内容流。
 
-1. 范围选择：近 7 日 / 近 30 日 / 近 90 日，作为全页时间镜头，不包进大白卡。
-2. 这一段：用短句总结范围内的行动、实体、想法和连接痕迹；数字只能服务叙事，禁止 KPI 化。
-3. 本段主角：范围内相关实体、新照面、行动关联实体、想法关联实体；旧物博物馆只做馆藏预览和入口，不在回望页重做馆藏详情。
-4. 时间游记：专注趋势作为唯一日期选择入口；选中日期的做过 / 想过 / 照面 / 连接作为证据层。
+1. 最近回望：按近 7 日 / 近 30 日 / 近 90 日回看这段时间真实发生的行动、实体、想法、此刻和连接。时间范围选择必须和专注趋势放在同一张图里；这一段、推进、照面、浮现、每日证据都服务同一个时间片段。
+2. 完整空间：只提供长期空间入口，不展示列表内容。允许入口为规划全景、实体仓库、旧物博物馆、想法；关系图谱只有在稳定路由存在时才加入。完整空间不受当前时间范围影响。
 
-想法、规划推进、暗线连接可以进入“这一段”的短句和“每日游记”的证据层，默认不各自占一个顶层大区块。只有用户明确要求展开深度分析时，才允许临时增加对应分区。
+最近回望内部可以有“本段推进 / 本段照面 / 本段浮现 / 每日证据”，但这些是同一时间镜头下的证据层，不是独立模块入口。旧物博物馆不得出现在最近回望内容流里，只能作为完整空间入口。
 
-禁止新增第二套日期选择器。`FocusTrendChart` 已经承担日期选择，不能再恢复 `ReviewDateRail`。
+禁止新增第二套日期选择器或第二套范围选择器。`FocusTrendChart` 已经承担范围选择与日期选择，不能再恢复 `ReviewDateRail`，也不能把 `ReviewRangeSelector` 单独放在页面顶部。
 空数据直接沉默，不显示“暂无”“这一天很安静”等压力空态。
 
 ## 数据合同
@@ -57,7 +55,7 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 - 禁止恢复 `TagWeights`、能量权重设置、灵魂色权重配置入口。
 - 禁止恢复「拥有 / 行动 / 创作」三 Tab 统计中心。
 - 禁止把专注变化放回当下首页大图形。
-- 禁止删除实体维度或旧物博物馆入口。
+- 禁止删除本段实体维度或完整空间里的旧物博物馆入口。
 - 禁止在回望页内修改实体详情或博物馆详情内部逻辑。
 
 ## 跨模块边界

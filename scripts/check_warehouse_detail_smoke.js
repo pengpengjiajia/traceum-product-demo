@@ -11,8 +11,20 @@ const {
 } = require("./lib/sqliteRuntimeHarness");
 
 const addItemScreenSource = readSource("src/features/Warehouse/screens/AddItemScreen.js");
+const addItemStylesSource = readSource(
+  "src/features/Warehouse/screens/AddItemScreen.styles.js",
+);
 const addItemControllerSource = readSource(
   "src/features/Warehouse/hooks/useAddItemScreenController.js",
+);
+const itemLifecycleHookSource = readSource(
+  "src/features/Warehouse/hooks/useItemLifecycle.js",
+);
+const itemTemplateHookSource = readSource(
+  "src/features/Warehouse/hooks/useItemTemplate.js",
+);
+const templateSwitcherSource = readSource(
+  "src/features/Warehouse/components/TemplateSwitcher.js",
 );
 const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
 const itemLifecycleSource = readSource("src/shared/database/items/itemLifecycle.js");
@@ -54,6 +66,21 @@ const requireInSource = (source, snippet, label) => {
     failures.push(`Warehouse detail flow missing smoke snippet: ${snippet}`);
   }
 });
+
+[
+  "export const ENTITY_DETAIL_SPACING = {",
+  "cardTop: 32,",
+  "sectionX: 16,",
+  "identityTitleLine: 38,",
+  "paddingTop: ENTITY_DETAIL_SPACING.cardTop",
+  "paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX",
+].forEach((snippet) =>
+  requireInSource(
+    addItemStylesSource,
+    snippet,
+    `AddItemScreen.styles.js missing entity detail spacing contract snippet: ${snippet}`,
+  ),
+);
 
 [
   "SELECT * FROM items WHERE id = ? AND deleted_at IS NULL",
@@ -108,11 +135,72 @@ const requireInSource = (source, snippet, label) => {
   "WHERE parent_id IN (${placeholders}) AND deleted_at IS NULL",
   "AND l.link_origin = 'system'",
   "AND i.deleted_at IS NULL",
+  "snapshot = {}",
+  "resolveSourceProperties(original, snapshot)",
+  "buildSuccessorProperties(sourceProperties, today)",
+  "db.withTransactionAsync(async () => {",
+  "detail_template_id = ?",
+  "detail_template_id, uncategorized_since",
 ].forEach((snippet) =>
   requireInSource(
     itemLifecycleSource,
     snippet,
     `itemLifecycle.js missing lifecycle safety snippet: ${snippet}`,
+  ),
+);
+
+[
+  "customFieldsRef,",
+  "activeTemplateIdRef,",
+  "selectedCategoryRef,",
+  "pendingTemplateStructureRef",
+  "if (pendingTemplateStructureRef.current) {",
+].forEach((snippet) =>
+  requireInSource(
+    addItemControllerSource,
+    snippet,
+    `useAddItemScreenController.js missing farewell iteration snapshot prop: ${snippet}`,
+  ),
+);
+
+if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPropertiesRef.current);")) {
+  failures.push(
+    "useAddItemScreenController.js must not sync detail template structure on every saveData call.",
+  );
+}
+
+[
+  "basicProperties: basicPropertiesRef.current",
+  "customFields: customFieldsRef?.current || []",
+  "detailTemplateId: currentDetailTemplateId",
+  "iterateItem(savedId, categoryId, undefined, {",
+].forEach((snippet) =>
+  requireInSource(
+    itemLifecycleHookSource,
+    snippet,
+    `useItemLifecycle.js missing farewell iteration live snapshot snippet: ${snippet}`,
+  ),
+);
+
+[
+  'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  ".filter((property) => !isLifecycleInfoField(property))",
+].forEach((snippet) =>
+  requireInSource(
+    itemTemplateHookSource,
+    snippet,
+    `useItemTemplate.js missing lifecycle-field template filter snippet: ${snippet}`,
+  ),
+);
+
+[
+  'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  ".filter((field) => !isLifecycleInfoField(field))",
+].forEach((snippet) =>
+  requireInSource(
+    templateSwitcherSource,
+    snippet,
+    `TemplateSwitcher.js missing lifecycle-field template filter snippet: ${snippet}`,
   ),
 );
 

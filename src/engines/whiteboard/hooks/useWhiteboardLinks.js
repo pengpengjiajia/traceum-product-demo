@@ -3,6 +3,7 @@
  *
  * 【架构】
  *   - 固定端口：创建连线时用 O(1) 方向判定存入 source_port/target_port
+ *   - 同源多连：source 端点二次拖拽新增分支，不替换原连线
  *   - 拖拽冻结：handleDragMove 只写 ref，drag end 一次性刷新
  *   - per-link SVG：每条连线独立小 SVG（LinkCurve, React.memo）
  *   - 存量兼容：无端口字段的旧连线用动态 O(1) 计算，不写回 DB
@@ -117,6 +118,33 @@ export default function useWhiteboardLinks({
     }, [cardHeightMap, scheduleLinksVersionUpdate]);
 
     const handleLinkReconnect = useCallback(async (oldLink, end, newTargetId) => {
+        if (end === 'source') {
+            const srcId = String(oldLink.source_id);
+            const tgtId = String(newTargetId);
+            if (srcId === tgtId) {
+                loadLinks();
+                return;
+            }
+            const ports = bestPorts(srcId, tgtId, cardPosMap, cardHeightMap);
+            await createWhiteboardLink(
+                srcId,
+                getLinkType(srcId),
+                tgtId,
+                getLinkType(tgtId),
+                oldLink.source_port || ports.sp,
+                ports.tp,
+            );
+            loadLinks();
+            return;
+        }
+
+        const srcId = String(oldLink.source_id);
+        const tgtId = String(newTargetId);
+        if (srcId === tgtId) {
+            loadLinks();
+            return;
+        }
+
         await deleteLink(
             String(oldLink.source_id),
             String(oldLink.target_id),
@@ -124,8 +152,6 @@ export default function useWhiteboardLinks({
             'whiteboard',
             getLinkType(oldLink.source_id),
         );
-        const srcId = end === 'source' ? String(newTargetId) : String(oldLink.source_id);
-        const tgtId = end === 'source' ? String(oldLink.target_id) : String(newTargetId);
         const { sp, tp } = bestPorts(srcId, tgtId, cardPosMap, cardHeightMap);
         await createWhiteboardLink(srcId, getLinkType(srcId), tgtId, getLinkType(tgtId), sp, tp);
         loadLinks();

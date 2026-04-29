@@ -288,6 +288,93 @@ export const FLOATING_PILL = {
   overlayFallbackBorderColorDark: "rgba(255,255,255,0.18)",
 };
 
+export const getFloatingGlassMaterial = ({
+  isDark = false,
+  materialVariant = "default",
+  supportsDenseBlur = true,
+} = {}) => {
+  const isOverlayMaterial = materialVariant === "overlay";
+  const shouldUseDenseBlur = Boolean(supportsDenseBlur);
+
+  const borderColor = shouldUseDenseBlur
+    ? isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayBorderColorDark
+        : FLOATING_PILL.borderColorDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayBorderColor
+        : FLOATING_PILL.borderColor
+    : isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackBorderColorDark
+        : FLOATING_PILL.fallbackBorderColorDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackBorderColor
+        : FLOATING_PILL.fallbackBorderColor;
+  const borderBottomColor = shouldUseDenseBlur
+    ? isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayBorderBottomColorDark
+        : FLOATING_PILL.borderBottomColorDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayBorderBottomColor
+        : FLOATING_PILL.borderBottomColor
+    : borderColor;
+  const surfaceColor = shouldUseDenseBlur
+    ? isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlaySurfaceDark
+        : FLOATING_PILL.surfaceDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlaySurfaceLight
+        : FLOATING_PILL.surfaceLight
+    : isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackSurfaceDark
+        : FLOATING_PILL.fallbackSurfaceDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackSurfaceLight
+        : FLOATING_PILL.fallbackSurfaceLight;
+  const washColor = shouldUseDenseBlur
+    ? isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayWashDark
+        : FLOATING_PILL.washDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayWashLight
+        : FLOATING_PILL.washLight
+    : isDark
+      ? isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackWashDark
+        : FLOATING_PILL.fallbackWashDark
+      : isOverlayMaterial
+        ? FLOATING_PILL.overlayFallbackWashLight
+        : FLOATING_PILL.fallbackWashLight;
+  const blurIntensity = isDark
+    ? isOverlayMaterial
+      ? FLOATING_PILL.overlayBlurIntensityDark
+      : FLOATING_PILL.blurIntensityDark
+    : isOverlayMaterial
+      ? FLOATING_PILL.overlayBlurIntensityLight
+      : FLOATING_PILL.blurIntensityLight;
+
+  return {
+    shouldUseDenseBlur,
+    blurIntensity,
+    blurTint: isDark ? FLOATING_PILL.tintDark : FLOATING_PILL.tintLight,
+    surfaceColor,
+    washColor,
+    borderColor,
+    borderBottomColor,
+    bevelTopColor: isDark
+      ? FLOATING_PILL.bevelTopColorDark
+      : FLOATING_PILL.bevelTopColorLight,
+    bevelBottomColor: isDark
+      ? FLOATING_PILL.bevelBottomColorDark
+      : FLOATING_PILL.bevelBottomColorLight,
+  };
+};
+
 export const PILL = {
   height: 32,
   radius: 16,
@@ -295,7 +382,7 @@ export const PILL = {
   textWeight: FONT.medium,
   textWeightInactive: FONT.medium,
   textWeightActive: FONT.semibold,
-  inactiveFillLight: "rgba(60,60,67,0.035)",
+  inactiveFillLight: "rgba(60,60,67,0.022)",
   inactiveFillDark: "rgba(255,255,255,0.10)",
   inactiveBorderLight: "rgba(60,60,67,0.075)",
   inactiveBorderDark: "rgba(255,255,255,0.20)",
@@ -398,11 +485,14 @@ export const getFlatPillChrome = ({
 export const TAB_BAR = {
   height: 56,
   radius: 28,
-  itemSize: 36,
-  paddingHorizontal: 28,
-  paddingVertical: 10,
-  gap: 36,
+  itemSize: 42,
+  paddingHorizontal: 24,
+  paddingVertical: 7,
+  gap: 34,
   iconSize: 24,
+  activeIndicatorWidth: 18,
+  activeIndicatorHeight: 2,
+  activeIndicatorBottom: 4,
 };
 
 // =============================================

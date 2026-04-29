@@ -8,10 +8,14 @@ import React, { useRef, useEffect } from "react";
 import { View, Text, Image, Animated, Easing } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
-import { getSoulAttribute } from "@shared/theme/constants";
+import { GLASS, getSoulAttribute } from "@shared/theme";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
+
+const FOLDER_RIM_COLOR = GLASS.borderColor;
+const FOLDER_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
+const FOLDER_BEVEL_TOP_COLOR = GLASS.bevelTopColorLight;
 
 function ThoughtCard({
   item,
@@ -93,123 +97,89 @@ function ThoughtCard({
               <Svg
                 width="100%"
                 height="100%"
-                viewBox="0 0 166 142"
+                viewBox="0 0 166 124"
                 style={styles.folderSvg}
                 pointerEvents="none"
               >
                 <Defs>
                   <LinearGradient id="folderRearLayerGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.94" />
-                    <Stop offset="1" stopColor="#F1F1F3" stopOpacity="0.62" />
+                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.96" />
+                    <Stop offset="1" stopColor="#F1F1F3" stopOpacity="0.64" />
                   </LinearGradient>
                   <LinearGradient id="folderInnerCardGrad" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
-                    <Stop offset="0.62" stopColor="#F7F7F8" stopOpacity="0.82" />
-                    <Stop offset="1" stopColor="#EFEFF1" stopOpacity="0.58" />
+                    <Stop offset="0.7" stopColor="#F7F7F8" stopOpacity="0.82" />
+                    <Stop offset="1" stopColor="#EFEFF1" stopOpacity="0.54" />
                   </LinearGradient>
                   <LinearGradient id="folderPocketGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
-                    <Stop offset="0.56" stopColor="#FAFAFB" stopOpacity="0.94" />
-                    <Stop offset="1" stopColor="#F0F0F2" stopOpacity="0.88" />
+                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+                    <Stop offset="0.56" stopColor="#FFFFFF" stopOpacity="0.99" />
+                    <Stop offset="1" stopColor="#F4F4F6" stopOpacity="0.96" />
                   </LinearGradient>
                 </Defs>
-                <Rect
-                  x="7"
-                  y="3"
-                  width="152"
-                  height="118"
-                  rx="23"
+                <Path
+                  d="M12 10C12 7 16 5 22 5H145C156 5 163 13 163 23V106C163 117 155 123 140 123H28C15 123 8 117 8 106V24C8 17 9 12 12 10Z"
                   fill="url(#folderRearLayerGrad)"
-                  stroke="rgba(60,60,67,0.08)"
+                  stroke={FOLDER_RIM_COLOR}
+                  strokeOpacity="0.22"
                   strokeWidth="1"
                 />
                 <Path
-                  d="M18 5H148C154 5 158 10 159 18"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.82)"
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                />
-                <Rect
-                  x="22"
-                  y="24"
-                  width="124"
-                  height="74"
-                  rx="14"
+                  d="M25 24H141C149 24 154 30 154 38V67C154 74 148 78 139 78H27C18 78 12 74 12 67V38C12 30 17 24 25 24Z"
                   fill="url(#folderInnerCardGrad)"
-                  stroke="rgba(60,60,67,0.09)"
+                  stroke={FOLDER_RIM_COLOR}
+                  strokeOpacity="0.24"
                   strokeWidth="1"
                 />
-                <Path
-                  d="M31 25H138C143 25 146 29 147 35"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.94)"
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                />
                 <Rect
-                  x="36"
-                  y="43"
-                  width="5"
-                  height="5"
-                  rx="2.5"
+                  x="31"
+                  y="36"
+                  width="4.5"
+                  height="4.5"
+                  rx="2.25"
                   fill="#D1D1D6"
-                  opacity="0.52"
+                  opacity="0.34"
                 />
                 <Rect
-                  x="49"
-                  y="44"
-                  width="72"
-                  height="3"
-                  rx="1.5"
-                  fill="#D1D1D6"
-                  opacity="0.54"
-                />
-                <Rect
-                  x="36"
-                  y="57"
-                  width="5"
-                  height="5"
-                  rx="2.5"
-                  fill="#D1D1D6"
-                  opacity="0.36"
-                />
-                <Rect
-                  x="49"
-                  y="58"
-                  width="55"
+                  x="44"
+                  y="37"
+                  width="77"
                   height="3"
                   rx="1.5"
                   fill="#D1D1D6"
                   opacity="0.34"
                 />
+                <Rect
+                  x="44"
+                  y="50"
+                  width="62"
+                  height="3"
+                  rx="1.5"
+                  fill="#D1D1D6"
+                  opacity="0.16"
+                />
                 <Path
-                  d="M8 66C8 56 20 50 37 50H127C142 50 149 63 158 56V118C158 133 148 141 132 141H34C18 141 8 132 8 117V66Z"
+                  d="M2 55C2 49 15 45 30 45C43 45 50 53 60 56C63 57 67 57 71 57H105C109 57 113 57 116 56C126 53 133 45 146 45C158 45 164 52 164 63V100C164 116 153 123 136 123H30C13 123 2 116 2 100V55Z"
                   fill="url(#folderPocketGrad)"
-                  stroke="rgba(60,60,67,0.14)"
+                  stroke={FOLDER_RIM_COLOR}
+                  strokeOpacity="0.8"
                   strokeWidth="1"
                 />
                 <Path
-                  d="M15 65C15 59 27 54 39 54H126C140 54 148 66 157 60"
+                  d="M12 54C17 50 23 49 31 49C42 49 49 55 60 58C63 59 67 59 71 59H105C109 59 113 59 116 58C127 55 134 49 145 49C153 49 158 52 160 58"
                   fill="none"
-                  stroke="rgba(255,255,255,0.95)"
+                  stroke={FOLDER_BEVEL_TOP_COLOR}
+                  strokeOpacity="0.72"
                   strokeWidth="1.2"
                   strokeLinecap="round"
                 />
                 <Path
-                  d="M22 139C27 141 32 142 39 142H130C144 142 153 135 155 123"
+                  d="M20 121C27 123 35 124 43 124H131C148 124 158 118 161 105"
                   fill="none"
-                  stroke="rgba(60,60,67,0.07)"
+                  stroke={FOLDER_RIM_BOTTOM_COLOR}
+                  strokeOpacity="0.58"
                   strokeWidth="1"
                   strokeLinecap="round"
-                />
-                <Path
-                  d="M12 66C12 60 24 55 38 54"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.66)"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  opacity="0.28"
                 />
               </Svg>
               <Text style={styles.folderCardTitle} numberOfLines={1}>
@@ -225,12 +195,12 @@ function ThoughtCard({
                 </View>
               )}
               {item.is_pinned === 1 && !isSelectionMode && (
-                <Ionicons
-                  name="pin"
-                  size={15}
-                  color="#3C3C43"
-                  style={styles.folderPin}
-                />
+                <View style={styles.folderPin} pointerEvents="none">
+                  <View style={styles.folderPinNeedle} />
+                  <View style={styles.folderPinHead}>
+                    <View style={styles.folderPinDot} />
+                  </View>
+                </View>
               )}
               {count > 0 && (
                 <Text style={styles.folderCountText}>

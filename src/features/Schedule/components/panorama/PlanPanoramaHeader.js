@@ -1,5 +1,5 @@
-import React from "react";
-import { View, Text } from "react-native";
+import React, { useMemo } from "react";
+import { Animated, View, Text } from "react-native";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 const SCOPE_ALL = "all";
@@ -10,11 +10,31 @@ export default function PlanPanoramaHeader({
   topInset = 0,
   onBack,
   scope,
+  scopeTransition,
   onToggleScope,
   handleOpenPlanningBoard,
-  handleAddGoal,
 }) {
   const isAllScope = scope === SCOPE_ALL;
+  const scopeToggleAnimatedStyle = useMemo(() => {
+    if (!scopeTransition) {
+      return null;
+    }
+
+    return {
+      opacity: scopeTransition.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.45, 1],
+      }),
+      transform: [
+        {
+          scale: scopeTransition.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0.92, 1],
+          }),
+        },
+      ],
+    };
+  }, [scopeTransition]);
 
   return (
     <View style={[styles.headerBlock, { paddingTop: topInset + 8 }]}>
@@ -30,21 +50,17 @@ export default function PlanPanoramaHeader({
         <Text style={styles.navTitle}>规划全景</Text>
 
         <View style={styles.headerActions}>
-          <ToolbarIconButton
-            onPress={onToggleScope}
-            icon={isAllScope ? "layers" : "layers-outline"}
-            color={isAllScope ? ac.text1 : ac.text2}
-            style={styles.viewToggle}
-          />
+          <Animated.View style={scopeToggleAnimatedStyle}>
+            <ToolbarIconButton
+              onPress={onToggleScope}
+              icon={isAllScope ? "layers" : "layers-outline"}
+              color={isAllScope ? ac.text1 : ac.text2}
+              style={styles.viewToggle}
+            />
+          </Animated.View>
           <ToolbarIconButton
             onPress={handleOpenPlanningBoard}
             icon="map-outline"
-            color={ac.text1}
-            style={styles.viewToggle}
-          />
-          <ToolbarIconButton
-            onPress={handleAddGoal}
-            icon="add"
             color={ac.text1}
             style={styles.viewToggle}
           />

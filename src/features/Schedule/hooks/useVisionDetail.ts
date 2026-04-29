@@ -46,6 +46,7 @@ export default function useVisionDetail({
   onUpdate,
   onOpenPlan,
   onDelete,
+  nativeStack = false,
 }: UseVisionDetailParams) {
   const navigation = useNavigation<NavigationLike>();
 
@@ -137,15 +138,14 @@ export default function useVisionDetail({
 
   const handleStagePress = useCallback(
     (stage: StageRecord & { start_date?: string | null; end_date?: string | null }) => {
-      onClose?.(() => {
-        const bioItem: VisionBioItem = {
-          id: `stage_${stage.id}`,
-          title: stage.title || "",
-          content: stage.description || "",
-          date: stage.start_date || getTodayDate(),
-          images: [],
-        };
-
+      const bioItem: VisionBioItem = {
+        id: `stage_${stage.id}`,
+        title: stage.title || "",
+        content: stage.description || "",
+        date: stage.start_date || getTodayDate(),
+        images: [],
+      };
+      const openEditor = () => {
         navigation.navigate("BioDetail", {
           bioItem,
           onSave: async (newItem: VisionBioItem) => {
@@ -161,9 +161,16 @@ export default function useVisionDetail({
           },
           onDelete: null,
         });
-      });
+      };
+
+      if (nativeStack) {
+        openEditor();
+        return;
+      }
+
+      onClose?.(openEditor);
     },
-    [navigation, onClose, onUpdate],
+    [nativeStack, navigation, onClose, onUpdate],
   );
 
   const handleStageLongPress = useCallback(
@@ -254,7 +261,7 @@ export default function useVisionDetail({
       type: goal.type || "goal",
     };
 
-    onClose?.(() => {
+    const openEditor = () => {
       navigation.navigate("BioDetail", {
         bioItem,
         onSave: async (newItem: VisionBioItem) => {
@@ -272,16 +279,28 @@ export default function useVisionDetail({
         },
         onDelete: null,
       });
-    });
-  }, [goal, navigation, onClose, onUpdate, title]);
+    };
+
+    if (nativeStack) {
+      openEditor();
+      return;
+    }
+
+    onClose?.(openEditor);
+  }, [goal, nativeStack, navigation, onClose, onUpdate, title]);
 
   const handleProjectPress = useCallback(
     (project: ProjectRecord) => {
+      if (nativeStack) {
+        onOpenPlan && onOpenPlan(project);
+        return;
+      }
+
       onClose?.(() => {
         onOpenPlan && onOpenPlan(project);
       });
     },
-    [onClose, onOpenPlan],
+    [nativeStack, onClose, onOpenPlan],
   );
 
   const handleAddProjectToStage = useCallback(

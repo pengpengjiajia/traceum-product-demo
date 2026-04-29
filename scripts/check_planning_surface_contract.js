@@ -44,7 +44,13 @@ const requireAbsent = (source, snippet, label, failures) => {
 };
 
 const planPanoramaSource = read("src/features/Schedule/screens/PlanPanoramaScreen.js");
+const appNavigatorSource = read("src/navigation/AppNavigator.js");
+const scheduleRoutesSource = read("src/features/Schedule/routes.js");
+const schedulePlanDetailSource = read(
+  "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
+);
 const scheduleModalsSource = read("src/features/Schedule/components/ScheduleModals.js");
+const planNavigationSource = read("src/shared/hooks/usePlanNavigation.ts");
 const planPanoramaDataSource = read("src/features/Schedule/hooks/usePlanPanoramaData.js");
 const planPanoramaHeaderSource = read(
   "src/features/Schedule/components/panorama/PlanPanoramaHeader.js",
@@ -71,6 +77,21 @@ const projectDetailBodySource = read(
 );
 const whiteboardScreenSource = read("src/features/Thought/screens/WhiteboardScreen.js");
 const actionDetailSource = read("src/features/Schedule/components/ActionDetailModal.js");
+const scheduleDetailSpacingSource = read(
+  "src/features/Schedule/components/scheduleDetailSpacing.js",
+);
+const actionDetailStylesSource = read(
+  "src/features/Schedule/components/ActionDetailModal.styles.js",
+);
+const planDetailStylesSource = read(
+  "src/features/Schedule/components/PlanDetailModal.styles.js",
+);
+const projectDetailStylesSource = read(
+  "src/features/Schedule/components/ProjectDetailModal.styles.js",
+);
+const visionDetailStylesSource = read(
+  "src/features/Schedule/components/VisionDetailModal.styles.js",
+);
 const actionDetailContentSource = read(
   "src/features/Schedule/components/action-detail/ActionDetailContent.js",
 );
@@ -96,6 +117,54 @@ requireInSource(
   planPanoramaSource,
   'navigation.navigate("Whiteboard", { board, boardType: "panorama" });',
   "PlanPanoramaScreen is not opening Whiteboard with boardType='panorama'",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "Math.max(insets.bottom + 16, 24)",
+  "PlanPanoramaScreen FAB must use the pushed-page safe-area bottom guard",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "showActionSheetWithOptions",
+  "PlanPanoramaScreen FAB must open a create menu instead of only creating goals",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  'options: ["长期目标", "项目", "行动", "取消"]',
+  "PlanPanoramaScreen create menu must expose goal/project/action entries",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "const handleSelectProjectGoal = useCallback",
+  "PlanPanoramaScreen project creation must ask for a parent goal",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "const handleSelectActionProject = useCallback",
+  "PlanPanoramaScreen action creation must ask for a parent project",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  'detailType: "habit-create"',
+  "PlanPanoramaScreen action creation must route to the native action creator",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "行动需要归属到项目",
+  "PlanPanoramaScreen must not silently create orphan actions from the FAB",
+  failures,
+);
+requireAbsent(
+  planPanoramaStylesSource,
+  "bottom: 90",
+  "PlanPanoramaScreen FAB must not copy the tab-bar homepage bottom offset",
   failures,
 );
 requireInSource(
@@ -141,15 +210,27 @@ requireAbsent(
   failures,
 );
 requireInSource(
-  planPanoramaSource,
-  "handleOpenHabitCreator(projectId)",
-  "PlanPanoramaScreen project detail add-action callback is not opening the action creator",
+  schedulePlanDetailSource,
+  "onAddHabit={(projectId) => openHabitCreator(projectId)}",
+  "SchedulePlanDetailScreen project detail add-action callback is not opening the native action creator",
   failures,
 );
 requireInSource(
   planPanoramaSource,
-  "parentPlan={plans.find((plan) => plan.id === parentPlanId)}",
-  "PlanPanoramaScreen action creator is not bound to the selected project parent",
+  "parentPlanId: parentProject?.id || projectOrId || null",
+  "PlanPanoramaScreen action creator route is not bound to the selected project parent",
+  failures,
+);
+requireInSource(
+  schedulePlanDetailSource,
+  "parentPlan={parentPlan}",
+  "SchedulePlanDetailScreen native action creator is not receiving the selected project parent",
+  failures,
+);
+requireAbsent(
+  planPanoramaSource,
+  "isHabitCreateModalVisible",
+  "PlanPanoramaScreen still owns the legacy local action create modal instead of routing natively",
   failures,
 );
 requireInSource(
@@ -177,9 +258,87 @@ requireInSource(
   failures,
 );
 requireInSource(
+  planPanoramaSource,
+  "const scopeTransition = useRef(new Animated.Value(1)).current;",
+  "PlanPanoramaScreen is missing the animated current/all scope transition value",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);",
+  "PlanPanoramaScreen must animate current/all list height changes",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  "duration: 140",
+  "PlanPanoramaScreen scope toggle must use the Tidal 140ms fade rhythm",
+  failures,
+);
+requireInSource(
+  planPanoramaHeaderSource,
+  "scopeTransition.interpolate",
+  "PlanPanoramaHeader must animate the current/all toggle affordance",
+  failures,
+);
+requireInSource(
+  planPanoramaStylesSource,
+  "panoramaListTransition",
+  "PlanPanoramaScreen styles missing scope-transition wrapper style",
+  failures,
+);
+requireInSource(
   planPanoramaListSource,
   "project.actions || []",
   "PlanPanoramaListView should render actions prepared by usePlanPanoramaData",
+  failures,
+);
+requireInSource(
+  appNavigatorSource,
+  "scheduleRoutes",
+  "AppNavigator is not injecting Schedule native stack detail routes",
+  failures,
+);
+requireInSource(
+  scheduleRoutesSource,
+  'name: "SchedulePlanDetail"',
+  "Schedule routes are missing SchedulePlanDetail",
+  failures,
+);
+requireInSource(
+  scheduleRoutesSource,
+  'presentation: "card"',
+  "SchedulePlanDetail must use native stack card presentation",
+  failures,
+);
+requireInSource(
+  schedulePlanDetailSource,
+  "<VisionDetailModal",
+  "SchedulePlanDetailScreen is not hosting the goal detail component",
+  failures,
+);
+requireInSource(
+  schedulePlanDetailSource,
+  "nativeStack",
+  "SchedulePlanDetailScreen is not using nativeStack detail content mode",
+  failures,
+);
+requireInSource(
+  schedulePlanDetailSource,
+  'navigation.push("SchedulePlanDetail"',
+  "SchedulePlanDetailScreen must push nested project/action details on the native stack",
+  failures,
+);
+requireInSource(
+  planNavigationSource,
+  'navigation.navigate("SchedulePlanDetail"',
+  "usePlanNavigation must open planning details through the native stack route",
+  failures,
+);
+requireInSource(
+  planPanoramaSource,
+  'navigation.navigate("SchedulePlanDetail"',
+  "PlanPanoramaScreen must open planning details through the native stack route",
   failures,
 );
 requireInSource(
@@ -266,6 +425,12 @@ requireAbsent(
 
 requireInSource(
   horizontalDetailModalSource,
+  "nativeStack",
+  "ScheduleHorizontalDetailModal is missing native stack content mode",
+  failures,
+);
+requireInSource(
+  horizontalDetailModalSource,
   'animationType="none"',
   "ScheduleHorizontalDetailModal root modal should enter without fade/slide transition",
   failures,
@@ -302,24 +467,61 @@ requireAbsent(
   failures,
 );
 
-requireAbsent(
+requireInSource(
   actionDetailSource,
   'navigation.navigate("BioDetail"',
-  "ActionDetailModal must not route action body text to BioDetail",
+  "ActionDetailModal must route the one-line note entry to BioDetail",
   failures,
 );
 requireAbsent(
   actionDetailContentSource,
   "ScheduleThoughtPreviewCard",
-  "ActionDetailContent must render plain action body text instead of the thought preview card",
+  "ActionDetailContent must render the lightweight one-line note entry instead of the thought preview card",
   failures,
 );
 requireInSource(
   actionDetailContentSource,
   "actionPlainTextBox",
-  "ActionDetailContent is missing the plain action text block",
+  "ActionDetailContent is missing the one-line action note entry",
   failures,
 );
+requireInSource(
+  actionDetailContentSource,
+  "添加备注",
+  "ActionDetailContent must use 添加备注 as the empty note entry",
+  failures,
+);
+requireInSource(
+  actionDetailContentSource,
+  "numberOfLines={1}",
+  "ActionDetailContent note entry must stay one line by default",
+  failures,
+);
+requireInSource(
+  scheduleDetailSpacingSource,
+  "contentTop: 30,",
+  "Schedule detail cards must define a shared top padding token",
+  failures,
+);
+[
+  ["ActionDetailModal.styles.js", actionDetailStylesSource],
+  ["PlanDetailModal.styles.js", planDetailStylesSource],
+  ["ProjectDetailModal.styles.js", projectDetailStylesSource],
+  ["VisionDetailModal.styles.js", visionDetailStylesSource],
+].forEach(([label, source]) => {
+  requireInSource(
+    source,
+    "SCHEDULE_DETAIL_CARD_SPACING.contentTop",
+    `${label} must use the shared detail-card top spacing token`,
+    failures,
+  );
+  requireInSource(
+    source,
+    "SCHEDULE_DETAIL_CARD_SPACING.contentX",
+    `${label} must use the shared detail-card horizontal spacing token`,
+    failures,
+  );
+});
 
 requireInSource(
   projectDetailSource,
@@ -440,15 +642,27 @@ requireInSource(
   failures,
 );
 requireInSource(
-  detailModalSkillSource,
-  'animationType="none"',
-  "mod-goal-system detail contract is missing the no-transition modal rule",
+  panoramaSkillSource,
+  "禁止复制仓库 / 想法首页为避开 TabBar 使用的 `bottom:90`",
+  "mod-goal-system panorama contract is missing the pushed-page FAB height rule",
+  failures,
+);
+requireInSource(
+  panoramaSkillSource,
+  "新增规划菜单：长期目标 / 项目 / 行动",
+  "mod-goal-system panorama contract is missing the FAB create-menu rule",
   failures,
 );
 requireInSource(
   detailModalSkillSource,
-  "行动详情不进入想法模板",
-  "mod-goal-system detail contract is missing the plain action text rule",
+  "SchedulePlanDetail",
+  "mod-goal-system detail contract is missing the native stack detail route rule",
+  failures,
+);
+requireInSource(
+  detailModalSkillSource,
+  "添加备注",
+  "mod-goal-system detail contract is missing the one-line action note rule",
   failures,
 );
 
@@ -488,5 +702,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Planning surface contract OK: panorama board is active, goal/project details route to BioDetail, action detail stays plain text, and legacy goal boards are constrained to redirect-only compatibility paths.",
+  "Planning surface contract OK: panorama board is active, planning details use native stack right-swipe, goal/project/action notes route to BioDetail, and legacy goal boards are constrained to redirect-only compatibility paths.",
 );

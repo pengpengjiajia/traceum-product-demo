@@ -7,7 +7,7 @@
  * 交互模型：
  *   - 短按 (<200ms) = onPress（打开想法模板 / BioDetail）
  *   - 长按 250ms 不移动 = onLongPress（打开详情弹窗）
- *   - 长按 200ms + 移动 = 拖拽；200ms 前的轻微位移只取消长按动作，不取消拖拽准备
+ *   - 静止按住 200ms 后再移动 = 拖拽；200ms 前发生滑动则取消卡片拖拽，让白板平移接管
  *
  * 用法：
  *   const { pan, posState, elevated, zIdx, scaleAnim } = useCardDrag({
@@ -69,6 +69,7 @@ export default function useCardDrag({
     }, [initialX, initialY]);
 
     const didMove = useRef(false);
+    const gestureCancelled = useRef(false);
     const startPos = useRef({ x: 0, y: 0 });
     const gestureActive = useRef(false);
     const longPressTimer = useRef(null);
@@ -112,11 +113,12 @@ export default function useCardDrag({
                 gestureActive.current = true;
                 isDragging.current = false;
                 didMove.current = false;
+                gestureCancelled.current = false;
                 longPressHandled.current = false;
                 dragFeedbackActive.current = false;
                 // 200ms: 准备拖拽；有长按动作且未移动时先静默等待 250ms 的详情触发。
                 longPressTimer.current = setTimeout(() => {
-                    if (!gestureActive.current) return;
+                    if (!gestureActive.current || gestureCancelled.current || didMove.current) return;
                     if (!onLongPressRef.current || editModeRef.current || didMove.current) {
                         activateDrag();
                     } else {
@@ -137,11 +139,14 @@ export default function useCardDrag({
                     }
                 }, LONG_PRESS_ACTION_MS);
             },
-            onPanResponderTerminationRequest: () => false,
+            onPanResponderTerminationRequest: () => !isDragging.current,
             onPanResponderMove: (_, gs) => {
                 const movedEnough = Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL;
                 if (!isDragging.current) {
                     if (movedEnough) {
+                        gestureCancelled.current = true;
+                        gestureActive.current = false;
+                        clearTimeout(longPressTimer.current);
                         clearTimeout(longPressActionTimer.current);
                         didMove.current = true;
                     }
@@ -164,6 +169,12 @@ export default function useCardDrag({
                 gestureActive.current = false;
                 clearTimeout(longPressTimer.current);
                 clearTimeout(longPressActionTimer.current);
+                if (gestureCancelled.current) {
+                    gestureCancelled.current = false;
+                    didMove.current = false;
+                    setScrollEnabledRef.current?.(true);
+                    return;
+                }
                 if (longPressHandled.current) {
                     if (isDragging.current) deactivateDrag();
                     return;
@@ -190,6 +201,7 @@ export default function useCardDrag({
             },
             onPanResponderTerminate: () => {
                 gestureActive.current = false;
+                gestureCancelled.current = false;
                 clearTimeout(longPressTimer.current);
                 clearTimeout(longPressActionTimer.current);
                 if (isDragging.current) deactivateDrag();

@@ -33,6 +33,7 @@ export interface UseVisionDetailParams {
   onUpdate?: () => void;
   onOpenPlan?: (project: ProjectRecord) => void;
   onDelete?: (goalId: string) => void;
+  nativeStack?: boolean;
 }
 
 export interface VisionBioItem {

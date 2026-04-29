@@ -1,15 +1,11 @@
 import React from "react";
 import { View, Text } from "react-native";
 
-import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 import s from "./dayRecordStyles";
 
 const DayRecordHeader = React.memo(function DayRecordHeader({
-  activeTab,
-  onChangeTab,
-  todayThoughtsCount,
   hasDraftToCommit,
   onCommit,
   ac,
@@ -17,43 +13,9 @@ const DayRecordHeader = React.memo(function DayRecordHeader({
   return (
     <View style={s.header}>
       <View style={s.tabRow}>
-        <Bounceable
-          onPress={() => onChangeTab("diary")}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text
-            style={[
-              s.tabText,
-              {
-                color:
-                  activeTab === "diary"
-                    ? ac?.text1 || "#1C1C1E"
-                    : ac?.text3 || "#AEAEB2",
-              },
-            ]}
-          >
-            日记
-          </Text>
-        </Bounceable>
-        <View style={[s.tabDot, { backgroundColor: ac?.text3 || "#AEAEB2" }]} />
-        <Bounceable
-          onPress={() => onChangeTab("thoughts")}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text
-            style={[
-              s.tabText,
-              {
-                color:
-                  activeTab === "thoughts"
-                    ? ac?.text1 || "#1C1C1E"
-                    : ac?.text3 || "#AEAEB2",
-              },
-            ]}
-          >
-            想法{todayThoughtsCount > 0 ? ` · ${todayThoughtsCount}` : ""}
-          </Text>
-        </Bounceable>
+        <Text style={[s.tabText, { color: ac?.text1 || "#1C1C1E" }]}>
+          日记
+        </Text>
       </View>
       <ToolbarIconButton
         onPress={onCommit}

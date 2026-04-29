@@ -13,6 +13,7 @@ export const SCREEN_NAMES = Object.freeze({
   Thoughts: { product: "想法", formal: "想法首页" },
   Profile: { product: "设置", formal: "设置页" },
   PlanPanorama: { product: "规划全景", formal: "规划全景页" },
+  SchedulePlanDetail: { product: "规划详情", formal: "规划详情页" },
   AddItem: { product: "实体", formal: "实体详情页" },
   StackDetail: { product: "卡片堆", formal: "卡片堆详情页" },
   Museum: { product: "旧物博物馆", formal: "旧物博物馆页" },

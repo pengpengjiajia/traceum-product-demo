@@ -1,8 +1,8 @@
 /**
  * FocusTimer.js
  * 
- * 专注计时器 — SoloPro 风格
- * 设置界面：深色主题 + 滚轮选时 + 横滑关联行动
+ * 专注计时器
+ * 设置界面：浅色 token 体系 + 滚轮选时 + 横滑关联行动
  * 计时界面：全屏沉浸 + 圆环进度
  * 完成：自动打卡 + 可选感悟记录
  */
@@ -13,6 +13,7 @@ import * as Haptics from "expo-haptics";
 
 import { saveFocusSession } from "@shared/database";
 import { getSoulAttribute } from "@shared/theme/constants";
+import { COLOR } from "@shared/theme";
 import { formatLocalDate, getTodayDate } from "@shared/utils/date";
 import { POMODORO_PRESETS, formatTime } from "./FocusTimer.constants";
 import FocusTimerRunView from "./FocusTimerRunView";
@@ -348,7 +349,7 @@ const FocusTimer = ({
 
   const themeColor =
     getSoulAttribute(selectedAction?.color_type || habit?.color_type || "health")?.color ||
-    "#007AFF";
+    COLOR.action;
 
   if (phase === "setup") {
     return (

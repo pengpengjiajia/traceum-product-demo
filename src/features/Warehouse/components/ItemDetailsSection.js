@@ -2,7 +2,10 @@ import React from "react";
 import { View } from "react-native";
 import DisclosureRow from "@shared/components/ui/DisclosureRow";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
-import styles, { COLORS } from "../screens/AddItemScreen.styles";
+import styles, {
+  COLORS,
+  ENTITY_DETAIL_SPACING,
+} from "../screens/AddItemScreen.styles";
 import CustomFieldBlock from "./CustomFieldBlock";
 import IterationLinksSection from "./IterationLinksSection";
 import TemplateSwitcher from "./TemplateSwitcher";
@@ -48,14 +51,22 @@ export default function ItemDetailsSection({
   route,
 }) {
   return (
-    <View style={{ paddingHorizontal: 12, paddingBottom: 6, paddingTop: 0 }}>
+    <View
+      style={{
+        paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX,
+        paddingBottom: 8,
+        paddingTop: 2,
+      }}
+    >
       <DisclosureRow
         onPress={toggleBasicInfo}
         title="详细信息"
         expanded={isBasicInfoExpanded}
         chevronColor="#666"
         pressScaleTo={1}
-        style={{ marginBottom: isBasicInfoExpanded ? 15 : 0 }}
+        style={{
+          marginBottom: isBasicInfoExpanded ? ENTITY_DETAIL_SPACING.detailExpandedGap : 0,
+        }}
         titleStyle={[styles.sectionHeading, { marginBottom: 0 }]}
       />
 

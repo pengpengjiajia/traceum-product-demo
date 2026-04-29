@@ -71,9 +71,11 @@
 - thought 白板径向菜单必须包含“分组”槽位，用于在长按坐标附近直接创建空白分组框。
 - 编辑模式必须由右侧编辑按钮进入；进入后显示连接端口、连线端点和选中/分组/删除工具。
 - thought / entity / plan 卡片和分组框都必须使用同一套端口拖拽链路；分组框节点 ID 固定为 `group_<board_groups.id>`。
+- 同一个 thought / entity / plan / group 节点允许同时连向多个不同目标；从已有连线的 source 端点继续拖到新卡片时必须新增分支，不能替换掉原连线。
 
 ### 分组拖拽
 
+- thought / entity / plan 卡片必须先静止长按到阈值才允许拖拽；如果在阈值前发生滑动，必须取消卡片拖拽并允许白板平移接管，避免滑动页面时误移动卡片。
 - 分组拖拽开始时只建立成员卡片位置 snapshot。
 - snapshot 必须同时包含显式成员和完全落在分组框内部的 thought / entity / plan 卡片；完全在框内的卡片随分组框一起移动。
 - 移动过程中通过 `groupDragPreview` 给成员卡片做位移预览，禁止在 move 阶段批量 `setCards / setEntityCards / setPlanCards`。
@@ -90,7 +92,7 @@
 - `WhiteboardScreen` 继续只 import `useCanvasGesture` 这一个统一接口；若手势实现需要分平台，必须只下沉到 `useCanvasGesture.ios.js / useCanvasGesture.android.js`，不能把平台差异抬回页面编排层。
 - `jumpTo()`、`getViewportCenter()`、空白区拖动、双指缩放必须通过同一套 hook API 暴露；实现层可按平台分别维护 native scroll offset 或 transform ref。
 - `viewportBounds` 必须由同一套 hook API 暴露；iOS 从 native scroll offset + zoomScale 反推，Android 从 translate + scale 反推。
-- iOS 使用原生 `ScrollView` 缩放时，仍必须通过 `backgroundPanHandlers` 保留空白长按添加；移动超过阈值必须取消长按并允许 ScrollView 接管。
+- iOS 使用原生 `ScrollView` 缩放时，仍必须通过 `backgroundPanHandlers` 保留空白长按添加；该长按只能用被动 `touch` 监听观察空白触摸，不能用 responder 在触摸开始时抢占原生平移；移动超过阈值必须取消长按并让 ScrollView 立即接管。
 - 空白区手势宿主必须是整张 canvas 根层；如果把背景手势藏在被内容层完全覆盖的下层 sibling，Android 会直接退化成“白板看得见但几乎没功能”。
 - 如果单指平移和双指 pinch 使用两套 responder，单指 responder 在 `touches.length > 1` 时必须立刻让位并停止写 `translate`；禁止 pinch 与 pan 同时写同一套 transform。
 

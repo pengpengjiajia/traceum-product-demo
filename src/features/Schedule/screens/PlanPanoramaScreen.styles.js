@@ -10,7 +10,13 @@ export const getStyles = (ac) =>
     scrollContent: {
       paddingHorizontal: 16,
       paddingTop: 2,
-      paddingBottom: 20,
+      paddingBottom: 120,
+    },
+    panoramaListTransition: {
+      flex: 1,
+    },
+    panoramaScroll: {
+      flex: 1,
     },
     headerBlock: {
       paddingHorizontal: 20,
@@ -44,6 +50,10 @@ export const getStyles = (ac) =>
       height: 36,
       alignItems: "center",
       justifyContent: "center",
+    },
+    fabButton: {
+      position: "absolute",
+      right: 20,
     },
     goalSection: {
       position: "relative",

@@ -2,6 +2,8 @@ import { db } from "../core";
 
 import { safeParseJson } from "./itemShared";
 
+const DEPRECATED_BUILT_IN_DETAIL_TEMPLATE_IDS = ["dt_daily", "dt_electronics", "dt_fashion"];
+
 export const getFieldTemplates = async () => {
   try {
     const result = await db.getAllAsync(
@@ -42,7 +44,8 @@ export const updateFieldTemplate = async (id, title, presetTags = []) => {
 export const getDetailTemplates = async () => {
   try {
     const result = await db.getAllAsync(
-      "SELECT * FROM detail_templates ORDER BY created_at ASC",
+      "SELECT * FROM detail_templates WHERE id NOT IN (?, ?, ?) ORDER BY created_at ASC",
+      ...DEPRECATED_BUILT_IN_DETAIL_TEMPLATE_IDS,
     );
     return result.map((template) => ({
       ...template,

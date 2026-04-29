@@ -114,10 +114,11 @@ export default function PlanPanoramaListView({
   const emptyTitle = hasAnyPlans && !isAllScope ? "当前没有展开的方向" : "方向会自然浮现";
   const emptyHint = hasAnyPlans && !isAllScope
     ? "点右上角范围按钮查看全部"
-    : "点击右上角 + 创建你的第一个目标";
+    : "点击右下角 + 创建你的第一个目标";
 
   return (
     <ScrollView
+      style={styles.panoramaScroll}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >

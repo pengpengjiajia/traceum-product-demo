@@ -2,28 +2,29 @@
  * PlanPanoramaScreen — 规划全景
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Alert, Animated, LayoutAnimation, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScheduleData } from "../hooks/useScheduleData";
 import usePlanPanoramaData from "../hooks/usePlanPanoramaData";
-import VisionDetailModal from "../components/VisionDetailModal";
-import ProjectDetailModal from "../components/ProjectDetailModal";
-import ActionDetailModal from "../components/ActionDetailModal";
 import PlanPanoramaHeader from "../components/panorama/PlanPanoramaHeader";
 import PlanPanoramaListView from "../components/panorama/PlanPanoramaListView";
+import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import {
-  linkHabitToItem,
-  getHabitLinkedItems,
-  updatePlanDetails,
-  updatePlanStartDate,
-  syncMentionLinks,
   insertPlan,
+  addProject,
+  getPlanById,
   getOrCreatePlanningBoard,
 } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
-import { usePlanActions } from "@shared/hooks/usePlanActions";
-import { prompt } from "@shared/services/platformDialogs";
+import { prompt, showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import { getStyles } from "./PlanPanoramaScreen.styles";
 import { enableLayoutAnimationExperimental } from "@shared/platform/layoutAnimation";
@@ -39,9 +40,10 @@ const PlanPanoramaScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const todayStr = useMemo(() => getTodayDate(), []);
   const [panoramaScope, setPanoramaScope] = useState(PANORAMA_SCOPE_CURRENT);
+  const scopeTransition = useRef(new Animated.Value(1)).current;
+  const scopeTransitioningRef = useRef(false);
 
-  const scheduleData = useScheduleData(() => {});
-  const { plans, habitLogs, loadPlans, loadHabitLogs } = scheduleData;
+  const { plans, habitLogs, loadPlans, loadHabitLogs } = useScheduleData(() => {});
 
   const isCheckedToday = useCallback(
     (id) => habitLogs[id]?.has(todayStr) || false,
@@ -61,60 +63,136 @@ const PlanPanoramaScreen = ({ navigation }) => {
     scope: panoramaScope,
     dateStr: todayStr,
   });
-  const noopSetUpgradeSourceHabit = useCallback(() => {}, []);
-  const { handleCreateHabitSubmit } = usePlanActions({
-    loadPlans,
-    upgradeSourceHabit: null,
-    setUpgradeSourceHabit: noopSetUpgradeSourceHabit,
-  });
-
+  const availableGoals = useMemo(
+    () =>
+      plans.filter(
+        (plan) =>
+          plan.type === "goal" &&
+          plan.status !== "done" &&
+          plan.status !== "farewell",
+      ),
+    [plans],
+  );
+  const availableProjects = useMemo(
+    () =>
+      plans.filter(
+        (plan) =>
+          plan.type === "project" &&
+          plan.status !== "done" &&
+          plan.status !== "farewell",
+      ),
+    [plans],
+  );
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
-  const handleAddGoal = useCallback(() => {
+  const handlePromptAddGoal = useCallback(() => {
     prompt(
       "新增长期目标",
       "输入目标名称：",
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "创建",
-          onPress: async (name) => {
-            const title = name?.trim();
-            if (title) {
-              const created = await insertPlan("goal", title, null, null, null);
-              if (created) {
-                await loadPlans();
-              }
-            }
-          },
-        },
-      ],
+      async (name) => {
+        const title = name?.trim();
+        if (!title) {
+          return;
+        }
+
+        const created = await insertPlan(
+          "goal",
+          title,
+          "",
+          todayStr,
+          null,
+          null,
+          0,
+          "pure",
+          null,
+          null,
+          null,
+        );
+        await loadPlans();
+        if (created) {
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "goal",
+            plan: created,
+          });
+        }
+      },
       "plain-text",
       "",
     );
-  }, [loadPlans]);
+  }, [loadPlans, navigation, todayStr]);
 
-  const [selectedPlan, setSelectedPlan] = useState(null);
-  const [selectedProject, setSelectedProject] = useState(null);
-  const [isVisionDetailVisible, setIsVisionDetailVisible] = useState(false);
-  const [isHabitDetailVisible, setIsHabitDetailVisible] = useState(false);
-  const [isHabitCreateModalVisible, setIsHabitCreateModalVisible] = useState(false);
-  const [parentPlanId, setParentPlanId] = useState(null);
-  const [selectedPlanItems, setSelectedPlanItems] = useState([]);
+  const handlePromptAddProject = useCallback(
+    (goalId = null) => {
+      const parentGoal = goalId
+        ? availableGoals.find((goal) => goal.id === goalId)
+        : null;
+      prompt(
+        "新增项目",
+        parentGoal ? `归属：${parentGoal.title}` : "不关联长期目标",
+        async (name) => {
+          const title = name?.trim();
+          if (!title) {
+            return;
+          }
 
-  const onOpenPlanDetail = useCallback((plan, type) => {
-    setSelectedPlan(plan);
-    if (type === "goal") {
-      setIsVisionDetailVisible(true);
-    } else if (type === "project") {
-      setSelectedProject(plan);
-    } else if (type === "habit") {
-      getHabitLinkedItems(plan.id).then((items) => setSelectedPlanItems(items));
-      setIsHabitDetailVisible(true);
-    }
-  }, []);
+          const projectId = await addProject(goalId, title, null, "", null, todayStr);
+          await loadPlans();
+          const createdProject = await getPlanById(projectId);
+          if (createdProject) {
+            navigation.navigate("SchedulePlanDetail", {
+              detailType: "project",
+              plan: createdProject,
+            });
+          }
+        },
+        "plain-text",
+        "",
+      );
+    },
+    [availableGoals, loadPlans, navigation, todayStr],
+  );
+
+  const handleSelectProjectGoal = useCallback(() => {
+    const goalOptions = availableGoals.map((goal) => goal.title);
+    const standaloneIndex = goalOptions.length;
+    const cancelIndex = goalOptions.length + 1;
+
+    showActionSheetWithOptions(
+      {
+        title: "新增项目",
+        message: "选择项目所属长期目标",
+        options: [...goalOptions, "不关联长期目标", "取消"],
+        cancelButtonIndex: cancelIndex,
+      },
+      (selectedIndex) => {
+        if (selectedIndex === cancelIndex) {
+          return;
+        }
+
+        const goalId =
+          selectedIndex === standaloneIndex
+            ? null
+            : availableGoals[selectedIndex]?.id || null;
+        setTimeout(() => handlePromptAddProject(goalId), 260);
+      },
+    );
+  }, [availableGoals, handlePromptAddProject]);
+
+  const onOpenPlanDetail = useCallback(
+    (plan, type) => {
+      if (!plan) {
+        return;
+      }
+
+      navigation.navigate("SchedulePlanDetail", {
+        detailType: type || plan.type,
+        plan,
+      });
+    },
+    [navigation],
+  );
 
   const handleOpenPlanningBoard = useCallback(async () => {
     const board = await getOrCreatePlanningBoard();
@@ -124,160 +202,170 @@ const PlanPanoramaScreen = ({ navigation }) => {
   }, [navigation]);
 
   const handleTogglePanoramaScope = useCallback(() => {
-    setPanoramaScope((currentScope) =>
-      currentScope === PANORAMA_SCOPE_CURRENT
-        ? PANORAMA_SCOPE_ALL
-        : PANORAMA_SCOPE_CURRENT,
-    );
-  }, []);
+    if (scopeTransitioningRef.current) {
+      return;
+    }
 
-  const handleOpenHabitCreator = useCallback((projectId) => {
-    setParentPlanId(projectId || null);
-    setIsHabitCreateModalVisible(true);
-  }, []);
+    scopeTransitioningRef.current = true;
+    Animated.timing(scopeTransition, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished) {
+        scopeTransitioningRef.current = false;
+        return;
+      }
+
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setPanoramaScope((currentScope) =>
+        currentScope === PANORAMA_SCOPE_CURRENT
+          ? PANORAMA_SCOPE_ALL
+          : PANORAMA_SCOPE_CURRENT,
+      );
+
+      Animated.timing(scopeTransition, {
+        toValue: 1,
+        duration: 140,
+        useNativeDriver: true,
+      }).start(() => {
+        scopeTransitioningRef.current = false;
+      });
+    });
+  }, [scopeTransition]);
+
+  const listTransitionStyle = useMemo(() => ({
+    opacity: scopeTransition,
+    transform: [
+      {
+        translateY: scopeTransition.interpolate({
+          inputRange: [0, 1],
+          outputRange: [6, 0],
+        }),
+      },
+    ],
+  }), [scopeTransition]);
+  const fabBottom = useMemo(
+    () => Math.max(insets.bottom + 16, 24),
+    [insets.bottom],
+  );
+
+  const handleOpenHabitCreator = useCallback(
+    (projectOrId) => {
+      const parentProject =
+        typeof projectOrId === "object"
+          ? projectOrId
+          : plans.find((plan) => plan.id === projectOrId) || null;
+
+      navigation.navigate("SchedulePlanDetail", {
+        detailType: "habit-create",
+        parentPlanId: parentProject?.id || projectOrId || null,
+        parentPlan: parentProject,
+      });
+    },
+    [navigation, plans],
+  );
+
+  const handleSelectActionProject = useCallback(() => {
+    if (availableProjects.length === 0) {
+      Alert.alert("先创建项目", "行动需要归属到项目。", [
+        { text: "取消", style: "cancel" },
+        {
+          text: "新增项目",
+          onPress: () => setTimeout(handleSelectProjectGoal, 260),
+        },
+      ]);
+      return;
+    }
+
+    if (availableProjects.length === 1) {
+      handleOpenHabitCreator(availableProjects[0]);
+      return;
+    }
+
+    const projectOptions = availableProjects.map((project) => {
+      const parentGoal = project.parent_id
+        ? plans.find((plan) => plan.id === project.parent_id)
+        : null;
+      return parentGoal ? `${parentGoal.title} / ${project.title}` : project.title;
+    });
+    const cancelIndex = projectOptions.length;
+
+    showActionSheetWithOptions(
+      {
+        title: "新增行动",
+        message: "选择行动所属项目",
+        options: [...projectOptions, "取消"],
+        cancelButtonIndex: cancelIndex,
+      },
+      (selectedIndex) => {
+        if (selectedIndex === cancelIndex) {
+          return;
+        }
+
+        const selectedProject = availableProjects[selectedIndex];
+        if (selectedProject) {
+          handleOpenHabitCreator(selectedProject);
+        }
+      },
+    );
+  }, [
+    availableProjects,
+    handleOpenHabitCreator,
+    handleSelectProjectGoal,
+    plans,
+  ]);
+
+  const handleOpenCreateMenu = useCallback(() => {
+    showActionSheetWithOptions(
+      {
+        title: "新增规划",
+        options: ["长期目标", "项目", "行动", "取消"],
+        cancelButtonIndex: 3,
+      },
+      (selectedIndex) => {
+        if (selectedIndex === 0) {
+          setTimeout(handlePromptAddGoal, 260);
+        } else if (selectedIndex === 1) {
+          handleSelectProjectGoal();
+        } else if (selectedIndex === 2) {
+          handleSelectActionProject();
+        }
+      },
+    );
+  }, [handlePromptAddGoal, handleSelectActionProject, handleSelectProjectGoal]);
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+    <View style={styles.container}>
       <PlanPanoramaHeader
         styles={styles}
         ac={ac}
         topInset={insets.top}
         onBack={() => navigation.goBack()}
         scope={panoramaScope}
+        scopeTransition={scopeTransition}
         onToggleScope={handleTogglePanoramaScope}
         handleOpenPlanningBoard={handleOpenPlanningBoard}
-        handleAddGoal={handleAddGoal}
       />
 
-      <PlanPanoramaListView
-        styles={styles}
-        ac={ac}
-        scope={panoramaScope}
-        goalGroups={goalGroups}
-        hasAnyPlans={hasAnyPlans}
-        onOpenPlanDetail={onOpenPlanDetail}
-        isCheckedToday={isCheckedToday}
-      />
+      <Animated.View style={[styles.panoramaListTransition, listTransitionStyle]}>
+        <PlanPanoramaListView
+          styles={styles}
+          ac={ac}
+          scope={panoramaScope}
+          goalGroups={goalGroups}
+          hasAnyPlans={hasAnyPlans}
+          onOpenPlanDetail={onOpenPlanDetail}
+          isCheckedToday={isCheckedToday}
+        />
+      </Animated.View>
 
-      <VisionDetailModal
-        visible={isVisionDetailVisible}
-        onClose={() => {
-          setIsVisionDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        plan={selectedPlan}
-        onProjectPress={(project) => {
-          setIsVisionDetailVisible(false);
-          setSelectedPlan(null);
-          setSelectedProject(project);
-        }}
-        onDelete={scheduleData.handleDeletePlan}
-      />
-
-      <ProjectDetailModal
-        visible={!!selectedProject}
-        onClose={() => {
-          setSelectedProject(null);
-          loadPlans();
-        }}
-        project={selectedProject}
-        onUpdate={loadPlans}
-        onEditProject={(project) => {
-          const bioItem = {
-            id: project.id,
-            title: project.title,
-            content: project.content,
-            date: project.start_date || getTodayDate(),
-            images: project.images
-              ? typeof project.images === "string"
-                ? JSON.parse(project.images)
-                : project.images
-              : [],
-            type: "project",
-          };
-          navigation.navigate("BioDetail", {
-            bioItem,
-            onSave: async (updatedItem) => {
-              await updatePlanDetails(
-                project.id,
-                updatedItem.title,
-                updatedItem.content,
-                updatedItem.date,
-                project.end_date || null,
-                updatedItem.images,
-              );
-              await updatePlanStartDate(project.id, updatedItem.date);
-              await syncMentionLinks(
-                project.id,
-                project.type || "project",
-                updatedItem.content || "",
-              );
-              loadPlans();
-              return project.id;
-            },
-          });
-        }}
-        onOpenHabit={(habit) => {
-          setSelectedProject(null);
-          setSelectedPlan(habit);
-          getHabitLinkedItems(habit.id).then((items) => setSelectedPlanItems(items));
-          setIsHabitDetailVisible(true);
-        }}
-        onAddHabit={(projectId) => {
-          setSelectedProject(null);
-          handleOpenHabitCreator(projectId);
-        }}
-      />
-
-      <ActionDetailModal
-        visible={isHabitCreateModalVisible}
-        onClose={() => {
-          setIsHabitCreateModalVisible(false);
-          setParentPlanId(null);
-          loadPlans();
-        }}
-        isCreateMode={true}
-        parentPlan={plans.find((plan) => plan.id === parentPlanId)}
-        onCreate={handleCreateHabitSubmit}
-        onUpdate={loadPlans}
-      />
-
-      <ActionDetailModal
-        visible={isHabitDetailVisible}
-        onClose={() => {
-          setIsHabitDetailVisible(false);
-          setSelectedPlan(null);
-          loadPlans();
-        }}
-        habit={selectedPlan}
-        linkedItems={selectedPlanItems}
-        onCheckIn={async (planId, date, value, unit) => {
-          await scheduleData.performCheckIn?.(planId, date, value, unit, selectedPlan);
-          scheduleData.loadHabitLogs();
-        }}
-        onUpdateItems={async (newItems) => {
-          setSelectedPlanItems(newItems);
-          if (selectedPlan) {
-            const currentIds = selectedPlanItems.map((item) => item.id);
-            for (const item of newItems) {
-              if (!currentIds.includes(item.id)) {
-                await linkHabitToItem(selectedPlan.id, item.id);
-              }
-            }
-            const refreshed = await getHabitLinkedItems(selectedPlan.id);
-            setSelectedPlanItems(refreshed);
-          }
-        }}
-        onUpdate={() => {
-          loadPlans();
-          if (selectedPlan) {
-            getHabitLinkedItems(selectedPlan.id).then((items) =>
-              setSelectedPlanItems(items),
-            );
-          }
-        }}
-        onDelete={scheduleData.handleDeletePlan}
+      <GlassIconButton
+        onPress={handleOpenCreateMenu}
+        icon="add"
+        size={52}
+        iconSize={28}
+        style={[styles.fabButton, { bottom: fabBottom }]}
       />
     </View>
   );

@@ -108,25 +108,23 @@ export default function FarewellModal({
 
       {/* 按钮区域 */}
       <View style={{ gap: 10 }}>
-        {item?.id && (
-          <Bounceable
-            onPress={onFarewellAndIterate}
-            contentStyle={{
-              backgroundColor: "#1C1C1E",
-              borderRadius: 20,
-              paddingVertical: 14,
-              alignItems: "center",
-              flexDirection: "row",
-              justifyContent: "center",
-              gap: 8,
-            }}
-          >
-            <Ionicons name="repeat" size={17} color="#FFF" />
-            <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "600" }}>
-              告别并迭代
-            </Text>
-          </Bounceable>
-        )}
+        <Bounceable
+          onPress={onFarewellAndIterate}
+          contentStyle={{
+            backgroundColor: "#1C1C1E",
+            borderRadius: 20,
+            paddingVertical: 14,
+            alignItems: "center",
+            flexDirection: "row",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
+          <Ionicons name="repeat" size={17} color="#FFF" />
+          <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "600" }}>
+            告别并迭代
+          </Text>
+        </Bounceable>
 
         <Bounceable
           onPress={onConfirmFarewell}

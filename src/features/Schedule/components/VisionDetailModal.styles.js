@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 
 export default function getVisionDetailStyles(ac) {
   return StyleSheet.create({
@@ -29,9 +30,9 @@ export default function getVisionDetailStyles(ac) {
     content: { flex: 1, paddingHorizontal: 20 },
     scrollContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 },
     cardScrollContent: {
-      paddingHorizontal: 16,
-      paddingTop: 22,
-      paddingBottom: 16,
+      paddingHorizontal: SCHEDULE_DETAIL_CARD_SPACING.contentX,
+      paddingTop: SCHEDULE_DETAIL_CARD_SPACING.contentTop,
+      paddingBottom: SCHEDULE_DETAIL_CARD_SPACING.contentBottom,
     },
 
     card: {
@@ -49,7 +50,7 @@ export default function getVisionDetailStyles(ac) {
     divider: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: ac.cardBorder,
-      marginVertical: 16,
+      marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
     },
     inCardSectionHeader: {
       flexDirection: "row",
@@ -89,7 +90,7 @@ export default function getVisionDetailStyles(ac) {
       color: ac.text1,
       textAlign: "center",
       letterSpacing: 0,
-      marginBottom: 20,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
 
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },

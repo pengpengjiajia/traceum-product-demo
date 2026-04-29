@@ -26,6 +26,10 @@ const ThoughtDocumentEditor = ({
 - 已完成的 `@mention` 在 DOM 中是 `contenteditable=false` 原子 token，带 `data-title/data-raw`；只 token 变蓝，前后输入的普通文字不得进入同一个 span。
 - @query 检测必须与 `getSelectionOffsets()` 使用同一套 `Range.toString()` 文本，避免 `innerText` 与 Range offset 不一致导致候选面板不出现。
 - @mention 状态分两路：DOM 命中 `.mention` 原子 token 时只上报跳转态；普通文本 `@query` 才上报候选态，并在 `compositionend` 后刷新以覆盖中文输入法。
+- 已完成 `.mention` 的跳转态不能用全局 text offset 的 include-edge 兜底；块边界处下一段开头不得继承上一块 token。只允许 DOM 命中 `.mention` 或刚点击该 token 且 caret 仍在其同块右侧落点时保持跳转态。
+- 普通 `@query` 检测结果必须携带当前块内 DOM Range；选择 @候选后只能用该 Range 原地替换 `@query` 并把 caret 折叠到 token 后空格，禁止再用全局 offset 选中或反查光标位置。
+- 点击已完成 `.mention` 不能只 `setStartAfter(span)`；块尾 `contenteditable=false` 在 iOS WebView 可能把 selection 纠正到上一段。必须插入/复用同块文本落点承接 caret，再上报跳转态；点击当前活动 `@query` 时用该 query 的当前块 DOM Range 折叠到末尾。
+- 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，WebView 事件必须带 `suppressAccessoryAutoScroll`，让附件栈只更新 padding 和面板，不主动 `scrollTo` 推动页面；正常键入 @ 不带该标记。
 
 ## 图片合同
 

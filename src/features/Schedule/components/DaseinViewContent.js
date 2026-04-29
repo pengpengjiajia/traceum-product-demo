@@ -71,6 +71,7 @@ const DaseinViewContent = ({
             selectedDate={selectedDate}
             todayStr={todayStr}
             onSelectDate={setSelectedDate}
+            onScrollLock={wrappedScrollLock}
             ac={ac}
           />
         </View>

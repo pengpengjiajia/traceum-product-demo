@@ -216,12 +216,12 @@ export default function ThoughtDocumentEditor({
       }
 
       if (type === "mentionQueryChanged") {
-        handleMentionQuery(payload.query);
+        handleMentionQuery(payload.query, payload);
         return;
       }
 
       if (type === "activeLinkChanged") {
-        handleActiveLink(payload.activeLink);
+        handleActiveLink(payload.activeLink, payload);
         return;
       }
 

@@ -85,7 +85,7 @@
 | Top boundary | ScrollView 外层 `screenTopBoundary` 加 `paddingTop: insets.top` |
 | Scroll content | `paddingTop: 12`, `paddingBottom: 28` |
 | 主卡 | `GlassCard`, `borderRadius: 20`, `marginHorizontal: 16`, `marginBottom: 20` |
-| 主卡内容 | `paddingTop: 20`, `paddingBottom: 18` |
+| 主卡内容 | 必须读取 `ENTITY_DETAIL_SPACING.cardTop/cardBottom`，当前为 `paddingTop: 32`, `paddingBottom: 22` |
 
 边界合同：
 
@@ -93,6 +93,28 @@
 - 底部不叠加 `insets.bottom` 形成硬边界，只保留轻收尾 padding，让内容自然靠近 Home 指示条。
 - 禁止恢复 `edges={["top", "bottom"]}` 造成顶部灰条或底部灰色安全区硬截断。
 - 主白卡高度由内容自然决定；禁止强行设置 `minHeight` 或负 `marginBottom` 拉长卡片，避免短内容下出现莫名底部空白。
+
+### 实体详情间距规范
+
+实体详情页间距必须以 `src/features/Warehouse/screens/AddItemScreen.styles.js` 的 `ENTITY_DETAIL_SPACING` 为单一来源，禁止在身份区、状态区、详细信息区继续新增散落 magic number。
+
+| Token | 用途 | 当前值 |
+|------|------|------|
+| `cardTop` | 主白卡内容顶部到实体标题 | `32` |
+| `cardBottom` | 主白卡自然收尾 | `22` |
+| `sectionX` | 主卡内 section 横向内边距 | `16` |
+| `sectionGap` | 身份/状态/详情等主 section 之间的纵向间距 | `24` |
+| `sectionHeaderGap` | section 标题到内容 | `12` |
+| `identityTitleLine` | 实体标题行高，防止大字号贴顶或高度塌陷 | `38` |
+| `identityTitleBottom` | 实体标题到短描述 | `8` |
+| `identityToMedia` | 身份文字块到封面图 | `18` |
+| `mediaToNextSection` | 封面图到后续 section | `30` |
+
+视觉判定：
+
+- 实体标题不能贴住主白卡顶部；短标题、长标题、空封面和有封面状态都必须保留可感知呼吸。
+- section 横向内容必须与状态区/详情区对齐，避免 `12/16/20/35` 混用导致左右节奏乱。
+- 只允许内容自然撑高卡片；不要用 `minHeight`、负 margin 或额外底部空白模拟高度。
 
 ## 顶部工具行
 
@@ -127,6 +149,7 @@
 | 控件 | `TextInput` |
 | placeholder | `输入实体名称` |
 | fontSize | `32` |
+| lineHeight | `ENTITY_DETAIL_SPACING.identityTitleLine`，当前 `38` |
 | 对齐 | `textAlign: "center"` |
 | 宽度 | `100%` |
 | padding | `0`，水平 `20` |
@@ -288,6 +311,7 @@
 - 模板切换发生在编辑态，所以模板只决定字段结构，不携带或展示实体数据内容。
 - 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`，并立即保存当前实体的 `basic_properties`；否则模板只是临时套用，不算真正保存。
 - 非编辑态填写日期 / 价格 / 自定义文本值后，必须防抖自动保存当前实体；具体值只写入实体 `basic_properties.value`，禁止写回模板库。
+- `saveData()` 不能每次保存都调用 `syncActiveTemplateInfoFields(basicPropertiesRef.current)`；模板结构写回只允许由明确的结构变更触发，并通过 `pendingTemplateStructureRef` 等待未完成的结构同步。
 - 默认日期字段统一命名为 `开始日期`；历史字段名 `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `开始日期`。
 - `basicProperties` 的 setter 必须同步更新 `basicPropertiesRef.current`；退出编辑后保存读取 ref，禁止只靠 render 后的 `useEffect` 同步，否则刚输入完点勾会丢字段或值。
 - 自动保存必须具备并发保护：若保存进行中又发生新的输入或结构变更，必须排队进行下一次保存，禁止直接复用旧 `inFlightSave` 导致后一次更改丢失。
@@ -295,15 +319,16 @@
 | 元素 | 合同 |
 |------|------|
 | 容器 | row wrap，`justifyContent: space-between`, `alignItems: flex-start`, `paddingLeft: 8` |
-| 单项 | `width: "48%"`, 非编辑态固定 `height: 44`, `marginBottom: 10` |
+| 单项 | `width: "48%"`, 非编辑态固定 `height: 48`, `marginBottom: 10` |
 | 编辑态单项 | `height: 20`；字段项和“添加数据项”必须复用同一单元高度 |
 | 标签行 | 固定 `height: 20`, `marginBottom: 2`, row center |
 | 标签 | `FONT.caption / lineHeight 18 / #666`，编辑态点击可重命名 |
 | 删除标签按钮 | 编辑态显示 `InlineIconButton icon="close-circle"` |
-| 值行 | 固定 `height: 22`；日期 / 价格 / 自定义文本 / 历史数字必须共用同一 `valueRow`，禁止裸 `TextInput` 或各类型单独写高度 |
-| 日期值 | 有值必须对齐小记卡片标题：`13px / lineHeight 18 / 600 / #1C1C1E`；无值 `13px / lineHeight 18 / 500 / #8E8E93`；`includeFontPadding: false` |
-| 历史数字 / 价格 / 自定义文本值 | 必须对齐小记卡片标题：`13px / lineHeight 18 / 600 / #1C1C1E`, `padding: 0`, `includeFontPadding: false`, `textAlignVertical: center` |
-| 价格值 | 必须用单个 `TextInput` 渲染 `¥ 0.00` / `¥ value`；禁止拆成 `Text(¥)` + `TextInput`，否则基线会错位 |
+| 值行 | 固定 `height: 26`；日期 / 价格 / 自定义文本 / 历史数字必须共用同一 `valueRow`，禁止裸 `TextInput` 或各类型单独写高度 |
+| 日期值 | 有值 `15px / lineHeight 21 / 600 / #1C1C1E`；无值 `15px / lineHeight 21 / 500 / #8E8E93`；`includeFontPadding: false` |
+| 历史数字 / 价格 / 自定义文本值 | `15px / lineHeight 21 / 600 / #1C1C1E`, `padding: 0`, `includeFontPadding: false`, `textAlignVertical: center`；输入型值必须做 `translateY: -1` 基线补偿，保证价格/文本与日期值同一视觉基线 |
+| 价格 / 历史数字光学补偿 | iOS `TextInput` 数字字形视觉偏矮，价格 / 历史数字输入允许在同一值行内使用 `16px / lineHeight 22`，只用于补偿字面高度，禁止扩大行高或影响自定义文本 |
+| 价格值 | 输入仍必须由单个透明文本 `TextInput` 承接键盘和保存，屏幕显示用同规格 `Text` 覆盖渲染 `0.00` / `value`，规避 iOS `TextInput` 数字字形偏矮；显示值不带 `¥/￥` 符号；输入清洗仍需兼容用户粘贴 `¥/￥` 并只保存数字；禁止拆成 `Text(¥)` + `TextInput`，否则基线会错位 |
 | 添加数据项 | 编辑态显示 `InlineCreateAction label="添加数据项"`；系统 ActionSheet 只显示纯文本选项，不拼 emoji 图标；必须包在同样 `width: "48%"` 的单元里，高度 `20`，左对齐当前列，颜色使用次文字灰，禁止蓝色 |
 
 新增数据项合同：
@@ -334,7 +359,8 @@
 - 选中态只允许普通 selected，不允许 spotlight 高光态。
 - `ScrollView` horizontal，`contentContainerStyle: { paddingHorizontal: 25, gap: 12, paddingVertical: 10 }`。
 - 禁止渲染“模板 / 模版”说明文字；模板区只显示一行胶囊。
-- 胶囊顺序固定：`自定义`、系统/用户详情模板、`新增模板`。
+- 胶囊顺序固定：`自定义`、内置详情模板、用户新增详情模板、`新增模板`。
+- 内置详情模板只保留 `书籍`（`id='dt_book'`）；旧内置 `电子产品(dt_electronics)`、`服饰(dt_fashion)`、`dt_daily` 必须从读取层过滤并由迁移清理，禁止再显示。
 - “自定义”是默认模式，不是模板记录；实体落库时必须写为 `items.detail_template_id = NULL`，不得在 `detail_templates` 中创建“自定义”模板。
 - 右侧胶囊才是真实详情模板；选中态必须以 `detail_template_id` / template `id` 为准，禁止用模板名称或字段结构反推当前模板。
 - 点击“自定义”只解除模板绑定，不重置字段；字段删除必须由用户显式删除。
@@ -350,6 +376,7 @@
 - 新模板只保存当前 `basicProperties` 和 `customFields` 的结构（label/type/title/presetTags），禁止保存 value/content 作为模板数据；模板创建成功后必须刷新模板列表并触发实体自动保存。
 - 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板并自动保存实体；值输入只自动保存实体，不写回模板。
 - 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
+- `开始落灰`、`告别日期` 是实体生命周期字段，不属于详情模板结构；保存、告别、新增模板、模板写回时都不得写入 `detail_templates.info_fields`。
 - `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
 - 右上角勾保存、返回保存、模板切换自动保存都必须持久化 `detailTemplateId`；重新进入实体详情后必须按该 id 恢复模板选中态和对应数据项结构。
 - 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `开始日期`。
@@ -524,6 +551,12 @@
 | `CustomCalendarModal` | 日期属性 | `title="选择日期"`，三列年/月/日滚轮，`onDateSelect("YYYY-MM-DD")` 回写当前属性 |
 | `FarewellModal` | 点击告别 | 仅通过生命周期 hook 确认告别 / 告别并迭代 |
 
+`FarewellModal` 按钮合同：
+
+- 必须同时显示「告别并迭代」和「仅告别」。
+- 「告别并迭代」不得用 `item?.id` 等 route 参数条件隐藏；生命周期 hook 会先 `saveData()` 获取真实 id，失败时由 hook `Alert`。
+- 「告别并迭代」是主动作，黑底白字；「仅告别」是次动作，浅灰底。
+
 图片保存铁律：
 
 - 裁剪后的临时 URI 必须通过 `@shared/utils/persistImageUris.persistImageUri` 复制到 app documentDirectory，禁止在页面里重复拼 `FileSystem.documentDirectory`。
@@ -600,8 +633,14 @@ statusRef.current = "告别"
 注入 告别日期
 saveData()
 若有反思/图片 → addItemLog(type="farewell")
-iterateItem(savedId, categoryId)
-旧物必须保留/写入 basicProperties: 告别日期 = today
+iterateItem(savedId, categoryId, undefined, {
+  basicProperties: basicPropertiesRef.current,
+  customFields: customFieldsRef.current,
+  detailTemplateId: activeTemplateIdRef.current === CUSTOM_DETAIL_MODE ? null : activeTemplateIdRef.current,
+})
+旧物必须保留当前 ref 快照里的全部 basicProperties/customFields/detailTemplateId，只额外补齐 basicProperties: 告别日期 = today
+禁止 iterateItem 重新读取旧 DB 快照后覆盖原实体详情；DB 读值只能作为无快照时的 fallback
+接替实体继承旧物的数据项/自定义区块结构，但不继承具体 value/content；开始日期可自动填 today
 新实体 title 默认沿用真实物品名，不追加（继任）
 links 写入 source=旧物、target=接替实体、link_origin='system'
 关闭 FarewellModal
@@ -612,6 +651,8 @@ setTimeout(50ms) → navigate("Museum")
 铁律：
 
 - React state 异步，告别前必须同步写 `statusRef.current` 和 `basicPropertiesRef.current`。
+- `iterateItem` 必须在同一 transaction 内完成旧物更新、接替实体创建、system link 写入；任一步失败不得留下半条迭代链。
+- 旧物详情数据是数据生命周期红线：告别并迭代不得丢失原实体已保存或当前页面 ref 中的任何数据项值、模板绑定、自定义区块内容。
 - 失败时必须 Alert，不允许静默丢失。
 - 跨 Tab 告别必须先 pop 再 navigate。
 

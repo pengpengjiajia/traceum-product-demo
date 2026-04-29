@@ -78,8 +78,10 @@ const AutocompleteInput = ({
 - 已完成 `.mention` 由 DOM 原子 token 识别并上报 `activeLinkChanged`；正在输入的普通 `@query` 才走文本 token 检测和 `mentionQueryChanged`。
 - 普通 `@query` 检测必须排除已完成 `.mention` 内部的 `@`；只有折叠光标真正落在原子 token 上才进入“跳转到”状态。
 - 普通 `@query` 只能在当前 Markdown 块内检测；跨块复制保持可用，但下一段、引用块、列表项或图片后的文字不能被并入同一个 query。
-- 点击已完成 `.mention` 时必须阻止默认 selection 跳块，把 caret 折叠到 token 右侧同一块内，再上报跳转态。
-- 选择候选或新建节点后必须先关闭 `mentionState`；WebView 插入 token 后把 caret 放到 token 后空格并发送 `mentionCleared`，避免建议/跳转面板残留和页面自动下滑。
+- 已完成 `.mention` 不得用全局 text offset 的 include-edge 判断跳转态；下一块开头必须清除上一块 @状态，只允许 DOM token 命中或刚点击 token 的同块右侧落点保持跳转。
+- 点击已完成 `.mention` 或当前活动 `@query` 时必须阻止默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾，再上报对应跳转/候选态。
+- 点击/触碰 `.mention` 或当前活动 `@query` 触发面板时必须带 `suppressAccessoryAutoScroll`，防止附件栈主动 `scrollTo` 把页面整体下推；正常键入 @ 时不带该标记。
+- 选择候选或新建节点后必须先关闭 `mentionState`；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换 `@query`，避免全局 offset 回找导致光标跳到下一块、建议/跳转面板残留和页面自动下滑。
 - 光标位于 `@标题` 末尾但还没输入空格时，仍按精确命中处理为 `activeLink`，但不能隐藏其它类型候选；应同时保留 `suggestions/groupedSuggestions`。
 - WebView mention 识别必须按中文/英文标点与空白作为边界；点击已渲染的 `.mention` 文本必须主动上报 `activeLinkChanged`。
 - 已完成/已渲染 `.mention` 必须是不可编辑原子 token；如果用户在 token 前输入文字，文字必须留在 token 外侧并保持正文颜色。

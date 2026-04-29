@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { COLOR } from "@shared/theme";
 import RetroactiveForm from "./RetroactiveForm";
 import { WheelPicker } from "./FocusWheelPicker";
 import { POMODORO_PRESETS } from "./FocusTimer.constants";
@@ -51,7 +52,7 @@ const FocusTimerSetupView = ({
             <ToolbarIconButton
               onPress={onClose}
               icon="close"
-              color="rgba(0,0,0,0.4)"
+              color={COLOR.textSecondary}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             />
             <Text style={s.setupTitle}>专注</Text>
@@ -60,30 +61,34 @@ const FocusTimerSetupView = ({
 
           <View style={s.modeTabs}>
             {MODE_TABS.map((tab) => (
-              <Bounceable key={tab.key} style={s.modeTab} onPress={() => setMode(tab.key)}>
-                <Text
-                  style={[s.modeTabText, mode === tab.key && s.modeTabTextActive]}
-                >
+              <Bounceable
+                key={tab.key}
+                style={s.modeTab}
+                onPress={() => setMode(tab.key)}
+              >
+                <Text style={[s.modeTabText, mode === tab.key && s.modeTabTextActive]}>
                   {tab.label}
                 </Text>
-                {mode === tab.key && (
-                  <View style={[s.modeTabBar, { backgroundColor: themeColor }]} />
-                )}
+                {mode === tab.key && <View style={s.modeTabBar} />}
               </Bounceable>
             ))}
           </View>
 
           <View style={s.setupContent}>
             {mode === "countdown" && (
-              <View style={s.wheelArea}>
+              <View style={s.durationPanel}>
                 <WheelPicker selectedValue={targetMinutes} onValueChange={setTargetMinutes} />
-                <Text style={s.wheelUnit}>分钟</Text>
+                <View style={s.durationUnitPill}>
+                  <Text style={s.wheelUnit}>分钟</Text>
+                </View>
               </View>
             )}
 
             {mode === "stopwatch" && (
               <View style={s.stopwatchHint}>
-                <Ionicons name="infinite" size={40} color="rgba(255,255,255,0.12)" />
+                <View style={s.stopwatchMark}>
+                  <Ionicons name="infinite" size={30} color={COLOR.textSecondary} />
+                </View>
                 <Text style={s.stopwatchText}>自由计时，随时结束</Text>
               </View>
             )}
@@ -104,27 +109,16 @@ const FocusTimerSetupView = ({
                       key={preset.label}
                       style={[
                         s.pomodoroCard,
-                        isActive && {
-                          borderColor: themeColor,
-                          backgroundColor: `${themeColor}18`,
-                        },
+                        isActive && s.pomodoroCardActive,
+                        isActive && { borderColor: themeColor },
                       ]}
                       onPress={() => setPomodoroPreset(index)}
                     >
-                      <Text
-                        style={[s.pomodoroCardTitle, isActive && { color: themeColor }]}
-                      >
-                        {preset.label}
-                      </Text>
+                      <Text style={s.pomodoroCardTitle}>{preset.label}</Text>
                       <Text style={s.pomodoroCardSub}>
                         {preset.work}' × {preset.sets}组 × {preset.rest}' 休息
                       </Text>
-                      <Text
-                        style={[
-                          s.pomodoroCardTotal,
-                          isActive && { color: `${themeColor}AA` },
-                        ]}
-                      >
+                      <Text style={s.pomodoroCardTotal}>
                         总计 ≈ {totalMinutes} 分钟
                       </Text>
                     </Bounceable>
@@ -139,15 +133,17 @@ const FocusTimerSetupView = ({
                 retroEnd={retroEnd}
                 onChangeStart={setRetroStart}
                 onChangeEnd={setRetroEnd}
-                themeColor={themeColor}
               />
             )}
           </View>
 
           <View style={s.actionSection}>
-            <Text style={s.actionSectionTitle}>
-              {selectedAction ? "• 关联行动" : "• 选择行动"}
-            </Text>
+            <View style={s.actionSectionHeader}>
+              <Text style={s.actionSectionTitle}>关联行动</Text>
+              <Text style={s.actionSelectedLabel} numberOfLines={1}>
+                {selectedAction?.title || "未选择"}
+              </Text>
+            </View>
             {availableActions.length > 0 ? (
               <ScrollView
                 horizontal
@@ -157,7 +153,7 @@ const FocusTimerSetupView = ({
                 {availableActions.map((action) => {
                   const isSelected = selectedAction?.id === action.id;
                   const actionColor =
-                    getSoulAttribute(action.color_type)?.color || "#007AFF";
+                    getSoulAttribute(action.color_type)?.color || COLOR.icon;
 
                   return (
                     <Bounceable
@@ -165,9 +161,9 @@ const FocusTimerSetupView = ({
                       style={[
                         s.actionChip,
                         isSelected && {
-                          backgroundColor: `${actionColor}20`,
                           borderColor: actionColor,
                         },
+                        isSelected && s.actionChipSelected,
                         action._isChecked && { opacity: 0.4 },
                         { marginRight: 8 },
                       ]}
@@ -175,7 +171,10 @@ const FocusTimerSetupView = ({
                     >
                       <View style={[s.actionChipDot, { backgroundColor: actionColor }]} />
                       <Text
-                        style={[s.actionChipText, isSelected && { color: "#FFF" }]}
+                        style={[
+                          s.actionChipText,
+                          isSelected && s.actionChipTextSelected,
+                        ]}
                         numberOfLines={1}
                       >
                         {action.title}
@@ -184,7 +183,7 @@ const FocusTimerSetupView = ({
                         <Ionicons
                           name="checkmark-circle"
                           size={14}
-                          color="#3C3C43"
+                          color={COLOR.icon}
                           style={{ marginLeft: 4 }}
                         />
                       )}
@@ -198,13 +197,13 @@ const FocusTimerSetupView = ({
           </View>
 
           <Bounceable
-            style={[s.startBtn, { backgroundColor: themeColor }]}
+            style={s.startBtn}
             onPress={onPrimaryAction}
           >
             <Ionicons
               name={mode === "retroactive" ? "checkmark" : "play"}
               size={18}
-              color="#FFF"
+              color={COLOR.card}
             />
             <Text style={s.startBtnText}>
               {mode === "retroactive" ? "保存补录" : "开始专注"}

@@ -1,5 +1,6 @@
 import { db } from "../core";
 import { getTodayDate } from "@shared/utils/date";
+import { generateId } from "@shared/utils/idGen";
 import {
   WAREHOUSE_UNCATEGORIZED_ID,
   normalizeWarehouseCategoryId,
@@ -7,6 +8,133 @@ import {
 } from "../categories";
 
 import { getNextDisplayOrderForCategory } from "./itemShared";
+
+const START_DATE_LABEL = "开始日期";
+const LEGACY_START_DATE_LABEL = "开始使用";
+const FAREWELL_DATE_LABEL = "告别日期";
+
+const safeParseJsonArray = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+};
+
+const cloneArray = (value) => {
+  if (!Array.isArray(value)) return [];
+  return value.map((entry) => ({ ...entry }));
+};
+
+const normalizePropertyLabel = (label, type) => {
+  const trimmedLabel = typeof label === "string" ? label.trim() : "";
+  if (type === "date" && trimmedLabel === LEGACY_START_DATE_LABEL) {
+    return START_DATE_LABEL;
+  }
+  return trimmedLabel;
+};
+
+const normalizeProperty = (property) => {
+  const type = property?.type || "text";
+  return {
+    ...property,
+    id: property?.id || generateId("prop_"),
+    type,
+    label: normalizePropertyLabel(property?.label, type),
+    value: property?.value ?? "",
+  };
+};
+
+const normalizeProperties = (properties) =>
+  cloneArray(properties)
+    .map(normalizeProperty)
+    .filter((property) => property.label);
+
+const resolveSourceProperties = (original, snapshot) => {
+  if (Array.isArray(snapshot?.basicProperties)) {
+    return normalizeProperties(snapshot.basicProperties);
+  }
+  return normalizeProperties(safeParseJsonArray(original.basic_properties));
+};
+
+const resolveSourceCustomFields = (original, snapshot) => {
+  if (Array.isArray(snapshot?.customFields)) {
+    return cloneArray(snapshot.customFields);
+  }
+  return safeParseJsonArray(original.custom_fields);
+};
+
+const resolveSourceTemplateId = (original, snapshot) => {
+  if (Object.prototype.hasOwnProperty.call(snapshot || {}, "detailTemplateId")) {
+    return snapshot.detailTemplateId || null;
+  }
+  return original.detail_template_id || null;
+};
+
+const withFarewellDate = (properties, today) => {
+  const nextProperties = normalizeProperties(properties);
+  const farewellIndex = nextProperties.findIndex(
+    (property) => property.label === FAREWELL_DATE_LABEL,
+  );
+
+  if (farewellIndex >= 0) {
+    if (!nextProperties[farewellIndex].value) {
+      nextProperties[farewellIndex] = {
+        ...nextProperties[farewellIndex],
+        value: today,
+        type: "date",
+      };
+    }
+    return nextProperties;
+  }
+
+  return [
+    ...nextProperties,
+    {
+      id: generateId("prop_"),
+      label: FAREWELL_DATE_LABEL,
+      value: today,
+      type: "date",
+    },
+  ];
+};
+
+const buildSuccessorProperties = (properties, today) => {
+  const nextProperties = normalizeProperties(properties)
+    .filter((property) => property.label !== FAREWELL_DATE_LABEL)
+    .map((property) => {
+      const label = normalizePropertyLabel(property.label, property.type);
+      return {
+        ...property,
+        id: generateId("prop_"),
+        label,
+        value:
+          property.type === "date" && label === START_DATE_LABEL ? today : "",
+      };
+    });
+
+  const hasStartDate = nextProperties.some(
+    (property) => property.type === "date" && property.label === START_DATE_LABEL,
+  );
+  if (!hasStartDate) {
+    nextProperties.unshift({
+      id: generateId("prop_"),
+      label: START_DATE_LABEL,
+      value: today,
+      type: "date",
+    });
+  }
+
+  return nextProperties;
+};
+
+const deriveDateValue = (properties, fallback = "") =>
+  properties.find((property) => property.type === "date")?.value || fallback || "";
+
+const derivePriceValue = (properties, fallback = "") =>
+  properties.find((property) => property.type === "price")?.value || fallback || "";
 
 export const cleanupUnnamedItems = async () => {
   try {
@@ -91,7 +219,7 @@ export const expireUncategorizedItemsToRecycleBin = async (maxAgeDays) => {
   }
 };
 
-export const iterateItem = async (itemId, categoryId, newTitle) => {
+export const iterateItem = async (itemId, categoryId, newTitle, snapshot = {}) => {
   try {
     const original = await db.getFirstAsync("SELECT * FROM items WHERE id = ?", itemId);
     if (!original) {
@@ -101,103 +229,85 @@ export const iterateItem = async (itemId, categoryId, newTitle) => {
 
     const today = getTodayDate();
     const now = Date.now();
-    let originalBasicProperties = [];
-    try {
-      originalBasicProperties = original.basic_properties
-        ? JSON.parse(original.basic_properties)
-        : [];
-      if (!Array.isArray(originalBasicProperties)) {
-        originalBasicProperties = [];
-      }
-    } catch {
-      originalBasicProperties = [];
-    }
-    if (!originalBasicProperties.some((property) => property.label === "告别日期")) {
-      originalBasicProperties.push({
-        id:
-          "prop_" +
-          Date.now().toString(36) +
-          Math.random().toString(36).substring(2, 6),
-        label: "告别日期",
-        value: today,
-        type: "date",
-      });
-    }
-    await db.runAsync(
-      "UPDATE items SET status = ?, basic_properties = ?, updated_at = ? WHERE id = ?",
-      "告别",
-      JSON.stringify(originalBasicProperties),
-      now,
-      itemId,
-    );
+    const sourceProperties = resolveSourceProperties(original, snapshot);
+    const originalBasicProperties = withFarewellDate(sourceProperties, today);
+    const originalCustomFields = resolveSourceCustomFields(original, snapshot);
+    const detailTemplateId = resolveSourceTemplateId(original, snapshot);
 
     const targetCategory = normalizeWarehouseCategoryId(
       categoryId || original.category_id,
     );
     const nextOrder = await getNextDisplayOrderForCategory(targetCategory);
-    const newId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
+    const newId = generateId();
     const uncategorizedSince = resolveUncategorizedSince({
       nextCategoryId: targetCategory,
       now,
     });
 
-    let inheritedFields = [];
-    try {
-      const originalFields = original.custom_fields
-        ? JSON.parse(original.custom_fields)
-        : [];
-      inheritedFields = originalFields.map((field) => ({
-        ...field,
-        id:
-          "field_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
-        content: "",
-      }));
-    } catch (_error) {
-      inheritedFields = [];
-    }
+    const inheritedFields = originalCustomFields.map((field) => ({
+      ...field,
+      id: generateId("field_"),
+      content: "",
+    }));
+    const newBasicProperties = buildSuccessorProperties(sourceProperties, today);
+    const successorDate = deriveDateValue(newBasicProperties, today);
+    const successorPrice = derivePriceValue(newBasicProperties);
+    const originalDate = deriveDateValue(originalBasicProperties, original.date);
+    const originalPrice = derivePriceValue(originalBasicProperties, original.price);
 
-    const newBasicProperties = [
-      { id: "prop_date_default", label: "开始使用", value: today, type: "date" },
-      { id: "prop_price_default", label: "价格", value: "", type: "price" },
-    ];
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE items
+         SET status = ?, date = ?, price = ?, custom_fields = ?, basic_properties = ?, detail_template_id = ?, updated_at = ?
+         WHERE id = ?`,
+        "告别",
+        originalDate,
+        originalPrice,
+        JSON.stringify(originalCustomFields),
+        JSON.stringify(originalBasicProperties),
+        detailTemplateId,
+        now,
+        itemId,
+      );
 
-    await db.runAsync(
-      `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties, uncategorized_since)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      newId,
-      targetCategory,
-      original.parent_id,
-      newTitle || original.title,
-      "",
-      null,
-      today,
-      "",
-      "正在使用",
-      0,
-      "[]",
-      now,
-      null,
-      nextOrder,
-      "",
-      "",
-      "[]",
-      "[]",
-      JSON.stringify(inheritedFields),
-      JSON.stringify(newBasicProperties),
-      uncategorizedSince,
-    );
+      await db.runAsync(
+        `INSERT INTO items (id, category_id, parent_id, title, subtitle, image, date, price, status, is_stack, biography, created_at, dusty_date, display_order, purchase_reason, expected_value, purchase_tags, expected_tags, custom_fields, basic_properties, detail_template_id, uncategorized_since)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        newId,
+        targetCategory,
+        original.parent_id,
+        newTitle || original.title,
+        "",
+        null,
+        successorDate,
+        successorPrice,
+        "正在使用",
+        0,
+        "[]",
+        now,
+        null,
+        nextOrder,
+        "",
+        "",
+        "[]",
+        "[]",
+        JSON.stringify(inheritedFields),
+        JSON.stringify(newBasicProperties),
+        detailTemplateId,
+        uncategorizedSince,
+      );
 
-    const linkId = Date.now().toString() + Math.random().toString(36).substr(2, 5);
-    await db.runAsync(
-      "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      linkId,
-      itemId,
-      "item",
-      newId,
-      "item",
-      "system",
-      now,
-    );
+      await db.runAsync(
+        "INSERT OR IGNORE INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        generateId(),
+        itemId,
+        "item",
+        newId,
+        "item",
+        "system",
+        now,
+      );
+    });
 
     return newId;
   } catch (e) {

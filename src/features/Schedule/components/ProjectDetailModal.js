@@ -53,6 +53,7 @@ const ProjectDetailModal = ({
   onOpenHabit,
   onAddHabit,
   onEditProject,
+  nativeStack = false,
 }) => {
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
@@ -214,7 +215,7 @@ const ProjectDetailModal = ({
       type: "project",
     };
 
-    closeWithTransition(() => {
+    const openEditor = () => {
       if (typeof onEditProject === "function") {
         onEditProject(project);
         return;
@@ -241,8 +242,15 @@ const ProjectDetailModal = ({
           return project.id;
         },
       });
-    });
-  }, [closeWithTransition, navigation, onEditProject, onUpdate, project]);
+    };
+
+    if (nativeStack) {
+      openEditor();
+      return;
+    }
+
+    closeWithTransition(openEditor);
+  }, [closeWithTransition, nativeStack, navigation, onEditProject, onUpdate, project]);
 
   const handleDeleteProject = useCallback(() => {
     if (!project) {
@@ -331,18 +339,28 @@ const ProjectDetailModal = ({
   );
 
   const handleCreateAction = useCallback(() => {
+    if (nativeStack) {
+      onAddHabit && onAddHabit(project);
+      return;
+    }
+
     closeWithTransition(() => {
       onAddHabit && onAddHabit(project.id);
     });
-  }, [closeWithTransition, onAddHabit, project?.id]);
+  }, [closeWithTransition, nativeStack, onAddHabit, project]);
 
   const handleOpenHabitWithTransition = useCallback(
     (habit) => {
+      if (nativeStack) {
+        onOpenHabit && onOpenHabit(habit);
+        return;
+      }
+
       closeWithTransition(() => {
         onOpenHabit && onOpenHabit(habit);
       });
     },
-    [closeWithTransition, onOpenHabit],
+    [closeWithTransition, nativeStack, onOpenHabit],
   );
 
   const handleLinkExistingAction = useCallback(async () => {
@@ -415,7 +433,11 @@ const ProjectDetailModal = ({
   };
 
   return (
-    <ScheduleHorizontalDetailModal visible={visible} onClose={onClose}>
+    <ScheduleHorizontalDetailModal
+      visible={visible}
+      onClose={onClose}
+      nativeStack={nativeStack}
+    >
       {({ requestClose }) => {
         closeRef.current = requestClose;
 

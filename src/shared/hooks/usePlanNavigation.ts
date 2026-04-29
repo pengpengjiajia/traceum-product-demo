@@ -88,11 +88,6 @@ export const usePlanNavigation = ({
   plans,
   thoughts,
   diaries,
-  setSelectedPlan,
-  setSelectedProject,
-  setIsVisionDetailVisible,
-  setIsHabitDetailVisible,
-  setIsPlanDetailVisible,
   handleAddVision,
   handleAddStandaloneProject,
   loadPlans,
@@ -111,49 +106,62 @@ export const usePlanNavigation = ({
 
       if (targetType === "goal") {
         if (plan) {
-          setSelectedPlan(plan as PlanLike);
-          setIsVisionDetailVisible(true);
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "goal",
+            plan,
+          });
         } else {
           handleAddVision();
         }
       } else if (targetType === "project") {
         if (plan) {
-          setSelectedProject(plan as PlanLike);
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "project",
+            plan,
+          });
         } else {
           handleAddStandaloneProject();
         }
       } else if (targetType === "habit") {
-        setSelectedPlan(plan as PlanLike);
-        setIsHabitDetailVisible(true);
+        if (plan) {
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "habit",
+            plan,
+          });
+        }
       } else if (targetType === "stage") {
         const stage = plan as StageLike | null;
         const goalId = stage?.parent_id || stage?.plan_id;
         if (stage && goalId) {
           const goal = plans.find((entry) => entry.id === goalId);
           if (goal) {
-            setSelectedPlan(goal);
-            setIsVisionDetailVisible(true);
+            navigation.navigate("SchedulePlanDetail", {
+              detailType: "goal",
+              plan: goal,
+            });
           } else {
             getPlanById(goalId).then((loadedGoal) => {
               if (loadedGoal) {
-                setSelectedPlan(loadedGoal as PlanLike);
-                setIsVisionDetailVisible(true);
+                navigation.navigate("SchedulePlanDetail", {
+                  detailType: "goal",
+                  plan: loadedGoal as PlanLike,
+                });
               }
             });
           }
         }
       } else {
-        setSelectedPlan(plan as PlanLike | null);
-        setIsPlanDetailVisible(true);
+        if (plan) {
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "plan",
+            plan,
+          });
+        }
       }
     },
     [
+      navigation,
       plans,
-      setSelectedPlan,
-      setSelectedProject,
-      setIsVisionDetailVisible,
-      setIsHabitDetailVisible,
-      setIsPlanDetailVisible,
       handleAddVision,
       handleAddStandaloneProject,
     ],
@@ -161,8 +169,6 @@ export const usePlanNavigation = ({
 
   const handleOpenStageDetail = useCallback(
     (stage: StageLike) => {
-      setIsVisionDetailVisible(false);
-
       const stageAsBioItem: BioEditableItem = {
         id: stage.id,
         title: stage.title,
@@ -201,7 +207,7 @@ export const usePlanNavigation = ({
         },
       });
     },
-    [navigation, setIsVisionDetailVisible, loadPlans],
+    [navigation, loadPlans],
   );
 
   const handleMentionClick = useCallback(

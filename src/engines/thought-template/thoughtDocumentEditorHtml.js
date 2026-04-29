@@ -51,6 +51,8 @@ export function buildThoughtDocumentEditorHtml({
       var lastMarkdown = null;
       var lastMentionKey = "";
       var activeMention = null;
+      var clickedMentionNode = null;
+      var suppressNextMentionAutoScroll = false;
       var applyingExternalContent = false;
       var imageSourceMap = config.imageSourceMap || {};
 
@@ -435,11 +437,13 @@ export function buildThoughtDocumentEditorHtml({
       function plainText() {
         var range = document.createRange(); range.selectNodeContents(editor); return range.toString();
       }
-      function currentBlockTextRange(text) {
-        var block = currentBlock(); if (!block) return { start: 0, end: text.length };
-        var range = document.createRange(); range.selectNodeContents(editor); range.setEndBefore(block);
-        var start = range.toString().length;
-        return { start: start, end: start + (block.textContent || "").length };
+      function currentBlockTextRange(text, block) {
+        block = block || currentBlock(); if (!block) return { start: 0, end: text.length };
+        var range = document.createRange(); range.selectNodeContents(editor); range.setEndBefore(block); var start = range.toString().length; return { start: start, end: start + (block.textContent || "").length };
+      }
+      function rangeForBlockText(block, start, end) {
+        var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); var current = 0; var range = document.createRange(); var started = false; var node;
+        while ((node = walker.nextNode())) { var length = node.nodeValue.length; if (!started && current + length >= start) { range.setStart(node, Math.max(0, start - current)); started = true; } if (started && current + length >= end) { range.setEnd(node, Math.max(0, end - current)); return range; } current += length; } return null;
       }
       function normalizeMentionSpans() {
         Array.prototype.forEach.call(editor.querySelectorAll(".mention"), function (node) {
@@ -451,10 +455,7 @@ export function buildThoughtDocumentEditorHtml({
           if (text === raw) return;
           var tokenIndex = text.lastIndexOf(raw);
           var tokenLength = raw.length;
-          if (tokenIndex < 0) {
-            var plainRaw = "@" + title;
-            tokenIndex = text.lastIndexOf(plainRaw); tokenLength = plainRaw.length; raw = plainRaw;
-          }
+          if (tokenIndex < 0) { var plainRaw = "@" + title; tokenIndex = text.lastIndexOf(plainRaw); tokenLength = plainRaw.length; raw = plainRaw; }
           if (tokenIndex < 0) return;
           var before = text.slice(0, tokenIndex);
           var after = text.slice(tokenIndex + tokenLength);
@@ -470,24 +471,25 @@ export function buildThoughtDocumentEditorHtml({
           parent.removeChild(node);
         });
       }
-      function mentionNodeAtTextOffset(offset, includeEdge) {
+      function mentionNodeAtTextOffset(offset) {
         var cursor = Number(offset) || 0; var nodes = editor.querySelectorAll(".mention");
         for (var i = 0; i < nodes.length; i += 1) {
           var range = document.createRange(); range.selectNodeContents(editor); range.setEndBefore(nodes[i]);
           var start = range.toString().length; var end = start + (nodes[i].textContent || "").length;
-          if (includeEdge ? cursor >= start && cursor <= end : cursor >= start && cursor < end) return nodes[i];
+          if (cursor >= start && cursor < end) return nodes[i];
         }
         return null;
       }
       function mentionTokenAroundOffset(offset) {
-        var text = plainText(); var cursor = Math.max(0, Math.min(Number(offset) || 0, text.length));
-        var blockRange = currentBlockTextRange(text);
+        var text = plainText(); var cursor = Math.max(0, Math.min(Number(offset) || 0, text.length)); var block = currentBlock(); if (!block) return null;
+        var blockRange = currentBlockTextRange(text, block);
         if (cursor < blockRange.start || cursor > blockRange.end) return null;
         var blockText = text.slice(blockRange.start, blockRange.end); var localCursor = cursor - blockRange.start;
         var bracketMention = bracketMentionAroundOffset(blockText, localCursor);
         if (bracketMention) {
+          bracketMention.range = rangeForBlockText(block, bracketMention.atOffset, bracketMention.endOffset); bracketMention.block = block;
           bracketMention.atOffset += blockRange.start; bracketMention.endOffset += blockRange.start; bracketMention.cursor = cursor;
-          return mentionNodeAtTextOffset(bracketMention.atOffset, false) ? null : bracketMention;
+          return mentionNodeAtTextOffset(bracketMention.atOffset) ? null : bracketMention;
         }
         var atIndex = -1; var index = Math.max(0, localCursor - 1);
         while (index >= 0) {
@@ -498,13 +500,13 @@ export function buildThoughtDocumentEditorHtml({
         }
         if (atIndex < 0) return null;
         atIndex += blockRange.start;
-        if (mentionNodeAtTextOffset(atIndex, false)) return null;
+        if (mentionNodeAtTextOffset(atIndex)) return null;
         var end = atIndex + 1;
         while (end < blockRange.end && text[end] !== "@" && !isMentionBoundaryChar(text[end])) end += 1;
         if (cursor < atIndex + 1 || cursor > end) return null;
         var title = text.slice(atIndex + 1, end);
         if (!title) return null;
-        return { query: title, atOffset: atIndex, endOffset: end, cursor: cursor };
+        return { query: title, atOffset: atIndex, endOffset: end, cursor: cursor, block: block, range: rangeForBlockText(block, atIndex - blockRange.start, end - blockRange.start) };
       }
 
       function bracketMentionAroundOffset(text, cursor) {
@@ -538,11 +540,7 @@ export function buildThoughtDocumentEditorHtml({
         return null;
       }
 
-      function mentionAtOffset(offset) {
-        var mention = mentionTokenAroundOffset(offset);
-        if (!mention || mention.cursor < mention.atOffset + 1 || mention.cursor > mention.endOffset) return null;
-        return mention;
-      }
+      function mentionAtOffset(offset) { var mention = mentionTokenAroundOffset(offset); if (!mention || mention.cursor < mention.atOffset + 1 || mention.cursor > mention.endOffset) return null; return mention; }
 
       function closestMentionNode(node) {
         var el = node && node.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
@@ -553,10 +551,9 @@ export function buildThoughtDocumentEditorHtml({
         return null;
       }
 
-      function selectionMentionNode() {
-        var selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
-        return closestMentionNode(selection.anchorNode);
+      function selectionMentionNode() { var selection = window.getSelection(); if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null; return closestMentionNode(selection.anchorNode); }
+      function clickedMentionNodeAtCaret() {
+        var selection = window.getSelection(); if (!clickedMentionNode || !selection || selection.rangeCount === 0 || !selection.isCollapsed) return null; var range = selection.getRangeAt(0); var next = clickedMentionNode.nextSibling; return next && range.startContainer === next && range.startOffset <= 1 ? clickedMentionNode : null;
       }
 
       function mentionTitleFromNode(node) {
@@ -572,7 +569,7 @@ export function buildThoughtDocumentEditorHtml({
       }
 
       function clearMentionState() {
-        activeMention = null;
+        activeMention = null; clickedMentionNode = null;
         if (lastMentionKey !== "clear") {
           lastMentionKey = "clear";
           post("mentionCleared", { reason: "cursor-outside-token" });
@@ -584,24 +581,27 @@ export function buildThoughtDocumentEditorHtml({
         var selection = window.getSelection();
         if (!selection.isCollapsed) { clearMentionState(); return; }
         var offsets = getSelectionOffsets();
-        var selectedMentionNode = selectionMentionNode() || mentionNodeAtTextOffset(offsets.end, true);
+        var selectedMentionNode = selectionMentionNode() || clickedMentionNodeAtCaret();
         if (selectedMentionNode) {
+          activeMention = null;
           var selectedMentionTitle = mentionTitleFromNode(selectedMentionNode);
           var selectedMentionKey = "active:" + selectedMentionTitle + ":selection";
           if (selectedMentionTitle && selectedMentionKey !== lastMentionKey) {
             lastMentionKey = selectedMentionKey;
-            post("activeLinkChanged", { activeLink: selectedMentionTitle });
+            post("activeLinkChanged", { activeLink: selectedMentionTitle, suppressAccessoryAutoScroll: selectedMentionNode === clickedMentionNode });
           }
           return;
         }
         var mention = mentionAtOffset(offsets.end);
         var key;
         if (mention) {
+          clickedMentionNode = null;
           activeMention = mention;
           key = "query:" + mention.query + ":" + mention.atOffset + ":" + mention.endOffset;
+          var suppressAutoScroll = suppressNextMentionAutoScroll; suppressNextMentionAutoScroll = false;
           if (key !== lastMentionKey) {
             lastMentionKey = key;
-            post("mentionQueryChanged", { query: mention.query });
+            post("mentionQueryChanged", { query: mention.query, suppressAccessoryAutoScroll: suppressAutoScroll });
           }
           return;
         }
@@ -633,7 +633,12 @@ export function buildThoughtDocumentEditorHtml({
         selection.addRange(range);
         saveSelection();
       }
-
+      function placeSelectionRange(range) {
+        var selection = window.getSelection(); if (!selection || !range) return false; selection.removeAllRanges(); selection.addRange(range); saveSelection(); updateActiveBlock(); return true;
+      }
+      function placeCursorAfterMentionNode(node) {
+        var next = node.nextSibling; if (!next || next.nodeType !== Node.TEXT_NODE) { next = document.createTextNode(" "); node.parentNode.insertBefore(next, node.nextSibling); } var range = document.createRange(); range.setStart(next, next.nodeValue.charAt(0) === " " ? 1 : 0); range.collapse(true); return placeSelectionRange(range);
+      }
       function normalizeMarkdownShortcut() {
         var block = currentBlock();
         if (!block || !/^(P|DIV)$/.test(block.tagName)) return false;
@@ -707,13 +712,11 @@ export function buildThoughtDocumentEditorHtml({
 
       function replaceActiveMention(title) {
         restoreSelection();
-        var offsets = getSelectionOffsets();
-        var mention = mentionAtOffset(offsets.end) || activeMention;
-        if (mention) {
-          setSelectionOffsets(mention.atOffset, mention.endOffset);
-        }
-        document.execCommand("insertHTML", false, mentionSpanHtml("@" + title, title) + " ");
-        if (mention) setSelectionOffsets(mention.atOffset + ("@" + title + " ").length, mention.atOffset + ("@" + title + " ").length);
+        var offsets = getSelectionOffsets(); var mention = mentionAtOffset(offsets.end) || activeMention;
+        var selection = window.getSelection(); if (!mention || !mention.range || !selection) return; selection.removeAllRanges(); selection.addRange(mention.range);
+        var span = document.createElement("span"); var space = document.createTextNode(" "); var fragment = document.createDocumentFragment();
+        span.className = "mention"; span.setAttribute("contenteditable", "false"); span.setAttribute("data-title", title); span.setAttribute("data-raw", "@" + title); span.textContent = "@" + title; fragment.appendChild(span); fragment.appendChild(space);
+        var range = selection.getRangeAt(0); range.deleteContents(); range.insertNode(fragment); range.setStart(space, 1); range.collapse(true); selection.removeAllRanges(); selection.addRange(range);
         activeMention = null; lastMentionKey = "clear"; post("mentionCleared", { reason: "cursor-outside-token" });
       }
 
@@ -840,25 +843,21 @@ export function buildThoughtDocumentEditorHtml({
         post("blurred", {});
       });
 
-      document.addEventListener("selectionchange", function () {
-        saveSelection();
-        updateActiveBlock();
-      });
-
+      document.addEventListener("selectionchange", function () { saveSelection(); updateActiveBlock(); });
       ["keyup", "compositionend", "mouseup", "touchend"].forEach(function (eventName) {
-        editor.addEventListener(eventName, function () {
-          saveSelection();
-          updateActiveBlock();
-        });
+        editor.addEventListener(eventName, function () { saveSelection(); updateActiveBlock(); });
       });
       editor.addEventListener("click", function (event) {
         var mentionNode = closestMentionNode(event.target);
         if (mentionNode) {
-          event.preventDefault(); event.stopPropagation(); editor.focus(); var mentionRange = document.createRange(); mentionRange.setStartAfter(mentionNode); mentionRange.collapse(true);
-          var mentionSelection = window.getSelection(); mentionSelection.removeAllRanges(); mentionSelection.addRange(mentionRange); saveSelection(); updateActiveBlock();
+          event.preventDefault(); event.stopPropagation(); editor.focus(); clickedMentionNode = mentionNode; placeCursorAfterMentionNode(mentionNode);
           var title = mentionTitleFromNode(mentionNode);
-          if (title && lastMentionKey !== "active:" + title + ":selection") { lastMentionKey = "active:" + title + ":selection"; post("activeLinkChanged", { activeLink: title }); }
+          if (title && lastMentionKey !== "active:" + title + ":selection") { lastMentionKey = "active:" + title + ":selection"; post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true }); }
           return;
+        }
+        var clickBlock = closestBlock(event.target);
+        if (activeMention?.range && activeMention.block && clickBlock === activeMention.block) {
+          event.preventDefault(); event.stopPropagation(); editor.focus(); suppressNextMentionAutoScroll = true; var activeRange = activeMention.range.cloneRange(); activeRange.collapse(false); placeSelectionRange(activeRange); return;
         }
         var figure = event.target.closest && event.target.closest(".image-block");
         if (!figure) return;

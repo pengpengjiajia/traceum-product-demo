@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Dimensions, Modal, PanResponder, StyleSheet } from "react-native";
+import { Animated, Dimensions, Modal, PanResponder, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
 const ENTER_DURATION = 220;
@@ -14,6 +14,7 @@ const ScheduleHorizontalDetailModal = ({
   visible,
   onClose,
   disabled = false,
+  nativeStack = false,
   children,
 }) => {
   const [mounted, setMounted] = useState(visible);
@@ -68,6 +69,14 @@ const ScheduleHorizontalDetailModal = ({
       });
     },
     [onClose, translateX],
+  );
+
+  const nativeRequestClose = useCallback(
+    (afterClose) => {
+      onClose?.();
+      afterClose?.();
+    },
+    [onClose],
   );
 
   const animateBack = useCallback(() => {
@@ -146,7 +155,15 @@ const ScheduleHorizontalDetailModal = ({
     [animateBack, requestClose, shouldStartDismissGesture, translateX],
   );
 
-  const content = typeof children === "function" ? children({ requestClose }) : children;
+  const requestCloseForContent = nativeStack ? nativeRequestClose : requestClose;
+  const content =
+    typeof children === "function"
+      ? children({ requestClose: requestCloseForContent })
+      : children;
+
+  if (nativeStack) {
+    return <View style={styles.container}>{content}</View>;
+  }
 
   return (
     <Modal visible={mounted} animationType="none" onRequestClose={requestClose}>

@@ -25,6 +25,7 @@ import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
+const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
 const normalizeInfoLabel = (label, type) => {
   const trimmedLabel = typeof label === "string" ? label.trim() : "";
@@ -34,8 +35,14 @@ const normalizeInfoLabel = (label, type) => {
   return trimmedLabel;
 };
 
+const isLifecycleInfoField = (property) =>
+  LIFECYCLE_INFO_LABELS.has(
+    normalizeInfoLabel(property?.label, property?.type || "text"),
+  );
+
 const normalizeInfoFields = (properties = []) =>
   properties
+    .filter((property) => !isLifecycleInfoField(property))
     .map((property) => {
       const type = property.type || "text";
       return {

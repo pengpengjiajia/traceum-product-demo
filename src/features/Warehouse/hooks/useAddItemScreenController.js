@@ -357,6 +357,7 @@ export default function useAddItemScreenController({
   const isSavingRef = useRef(false);
   const inFlightSaveRef = useRef(null);
   const saveQueuedRef = useRef(false);
+  const pendingTemplateStructureRef = useRef(null);
 
   const saveData = useCallback(async () => {
     if (autoSaveTimerRef.current) {
@@ -410,7 +411,13 @@ export default function useAddItemScreenController({
               : {}),
           };
 
-          await syncActiveTemplateInfoFields(basicPropertiesRef.current);
+          if (pendingTemplateStructureRef.current) {
+            const pendingTemplateStructure = pendingTemplateStructureRef.current;
+            await syncActiveTemplateInfoFields(pendingTemplateStructure);
+            if (pendingTemplateStructureRef.current === pendingTemplateStructure) {
+              pendingTemplateStructureRef.current = null;
+            }
+          }
 
           if (onSaveRef.current) {
             const returnedId = await onSaveRef.current(newItem);
@@ -449,7 +456,12 @@ export default function useAddItemScreenController({
 
   const handlePropertyStructureChange = useCallback(
     (nextBasicProperties) => {
-      void syncActiveTemplateInfoFields(nextBasicProperties);
+      pendingTemplateStructureRef.current = nextBasicProperties;
+      void syncActiveTemplateInfoFields(nextBasicProperties).finally(() => {
+        if (pendingTemplateStructureRef.current === nextBasicProperties) {
+          pendingTemplateStructureRef.current = null;
+        }
+      });
       scheduleImmediateAutoSave();
     },
     [scheduleImmediateAutoSave, syncActiveTemplateInfoFields],
@@ -557,6 +569,9 @@ export default function useAddItemScreenController({
     setStatus,
     statusRef,
     basicPropertiesRef,
+    customFieldsRef,
+    activeTemplateIdRef,
+    selectedCategoryRef,
     setBasicProperties: setBasicPropertiesSynced,
     saveData,
     navigation,

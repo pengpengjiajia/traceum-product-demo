@@ -85,6 +85,7 @@ export function buildMentionState({
   activeLink = null,
   activeLinkNode = null,
   showSuggestions = false,
+  suppressAccessoryAutoScroll = false,
 }) {
   const rankedSuggestions = Array.isArray(results) ? results : [];
   const activeTitle = activeLink || activeLinkNode?.title || null;
@@ -95,6 +96,7 @@ export function buildMentionState({
     groupedSuggestions: groupMentionSuggestions(rankedSuggestions),
     activeLink: activeTitle,
     activeLinkNode: activeLinkNode || null,
+    suppressAccessoryAutoScroll,
   };
 }
 
@@ -166,8 +168,9 @@ export default function useMentionBridge({
   );
 
   const handleMentionQuery = useCallback(
-    (query) => {
+    (query, options = {}) => {
       const searchText = String(query || "");
+      const suppressAccessoryAutoScroll = Boolean(options?.suppressAccessoryAutoScroll);
       const requestId = mentionSeqRef.current + 1;
       mentionSeqRef.current = requestId;
       if (mentionTimerRef.current) {
@@ -181,6 +184,7 @@ export default function useMentionBridge({
         groupedSuggestions: {},
         activeLink: null,
         activeLinkNode: null,
+        suppressAccessoryAutoScroll,
       });
 
       if (!searchText.trim()) return;
@@ -204,6 +208,7 @@ export default function useMentionBridge({
           results: rankedResults,
           activeLink: exactQueryMatch?.title || searchText,
           activeLinkNode: exactQueryMatch || null,
+          suppressAccessoryAutoScroll,
         }));
       }, MENTION_SEARCH_DEBOUNCE_MS);
     },
@@ -211,8 +216,9 @@ export default function useMentionBridge({
   );
 
   const handleActiveLink = useCallback(
-    async (activeLink) => {
+    async (activeLink, options = {}) => {
       const title = String(activeLink || "").trim();
+      const suppressAccessoryAutoScroll = Boolean(options?.suppressAccessoryAutoScroll);
       if (!title) {
         clearMentionState();
         return;
@@ -229,6 +235,7 @@ export default function useMentionBridge({
         groupedSuggestions: {},
         activeLink: null,
         activeLinkNode: null,
+        suppressAccessoryAutoScroll,
       });
 
       let results = [];
@@ -249,6 +256,7 @@ export default function useMentionBridge({
         results: rankedResults,
         activeLink: exactMatch?.title || title,
         activeLinkNode: exactMatch || null,
+        suppressAccessoryAutoScroll,
       }));
     },
     [clearMentionSearch, clearMentionState, emitMentionState, filterIgnoredTitle],

@@ -99,17 +99,29 @@ try {
         id, source_id, source_type, target_id, target_type, link_origin,
         source_port, target_port, created_at
       )
-      VALUES (
-        'lnk_runtime_whiteboard',
-        'thought_runtime_open',
-        'thought',
-        'entity_item_runtime_root',
-        'item',
-        'whiteboard',
-        'right',
-        'left',
-        1700000100007
-      );
+      VALUES
+        (
+          'lnk_runtime_whiteboard',
+          'thought_runtime_open',
+          'thought',
+          'entity_item_runtime_root',
+          'item',
+          'whiteboard',
+          'right',
+          'left',
+          1700000100007
+        ),
+        (
+          'lnk_runtime_whiteboard_branch',
+          'thought_runtime_open',
+          'thought',
+          'plan_project_runtime_board',
+          'plan',
+          'whiteboard',
+          'right',
+          'left',
+          1700000100010
+        );
       `,
     );
 
@@ -178,6 +190,7 @@ try {
         FROM links
        WHERE source_id IN ('thought_runtime_open', 'entity_item_runtime_root', 'plan_project_runtime_board')
          AND target_id IN ('thought_runtime_open', 'entity_item_runtime_root', 'plan_project_runtime_board')
+       ORDER BY target_id ASC
       `,
     );
 
@@ -212,11 +225,15 @@ try {
     }
 
     if (
-      boardLinks.length !== 1 ||
+      boardLinks.length !== 2 ||
       boardLinks[0].source_id !== "thought_runtime_open" ||
       boardLinks[0].target_id !== "entity_item_runtime_root" ||
       boardLinks[0].source_port !== "right" ||
-      boardLinks[0].target_port !== "left"
+      boardLinks[0].target_port !== "left" ||
+      boardLinks[1].source_id !== "thought_runtime_open" ||
+      boardLinks[1].target_id !== "plan_project_runtime_board" ||
+      boardLinks[1].source_port !== "right" ||
+      boardLinks[1].target_port !== "left"
     ) {
       failures.push(`whiteboard links mismatch (${JSON.stringify(boardLinks)})`);
     }
@@ -234,5 +251,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Whiteboard open smoke OK: top-level category boards, descendant entity projection, thought cards, and whiteboard links remain readable from SQLite runtime fixtures.",
+  "Whiteboard open smoke OK: top-level category boards, descendant entity projection, thought cards, same-source whiteboard branches, and whiteboard links remain readable from SQLite runtime fixtures.",
 );

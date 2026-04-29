@@ -8,8 +8,6 @@ import {
 } from "../breathing-timeline/BreathingTimeline.constants";
 import { resolveTimelineHeight } from "./timelineLayout";
 
-const weekDayNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
 export default function useTidalTimelineModel({
   selectedActions,
   timedActions,
@@ -51,8 +49,7 @@ export default function useTidalTimelineModel({
   const selectedDateLabel = useMemo(() => {
     if (isToday || !selectedDate) return null;
     const [, month, day] = selectedDate.split("-");
-    const date = new Date(`${selectedDate}T00:00:00`);
-    return `${parseInt(month, 10)}/${parseInt(day, 10)} ${weekDayNames[date.getDay()]}`;
+    return `${parseInt(month, 10)}月${parseInt(day, 10)}日`;
   }, [isToday, selectedDate]);
 
   const daseinGroups = useMemo(() => {

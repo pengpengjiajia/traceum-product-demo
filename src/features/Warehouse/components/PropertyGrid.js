@@ -13,9 +13,9 @@ const COLORS = {
 
 const LABEL_ROW_HEIGHT = 20;
 const LABEL_VALUE_GAP = 2;
-const VALUE_ROW_HEIGHT = 22;
-const VALUE_FONT_SIZE = 13;
-const VALUE_LINE_HEIGHT = 18;
+const VALUE_ROW_HEIGHT = 26;
+const VALUE_FONT_SIZE = 15;
+const VALUE_LINE_HEIGHT = 21;
 const VALUE_FONT_WEIGHT = "600";
 const PROPERTY_ITEM_HEIGHT = LABEL_ROW_HEIGHT + LABEL_VALUE_GAP + VALUE_ROW_HEIGHT;
 const PROPERTY_ITEM_MARGIN_BOTTOM = 10;
@@ -141,9 +141,6 @@ export default function PropertyGrid({
   };
 
   const getInputValue = (prop) => {
-    if (prop.type === "price") {
-      return prop.value ? `¥ ${prop.value}` : "";
-    }
     return prop.value ? String(prop.value) : "";
   };
 
@@ -174,12 +171,45 @@ export default function PropertyGrid({
       );
     }
 
-    if (prop.type === "number" || prop.type === "price") {
+    if (prop.type === "price") {
+      const value = getInputValue(prop);
+      return (
+        <View style={[styles.valueRow, styles.priceValueRow]}>
+          <TextInput
+            style={[styles.valueInput, styles.priceHiddenInput]}
+            placeholder=""
+            keyboardType="numeric"
+            value={value}
+            caretHidden
+            selectionColor="transparent"
+            onChangeText={(text) =>
+              updatePropertyValue(index, normalizeInputValue(prop, text))
+            }
+          />
+          <Text
+            pointerEvents="none"
+            style={[
+              styles.valueText,
+              value ? styles.valueFilled : styles.valueEmpty,
+            ]}
+          >
+            {value || "0.00"}
+          </Text>
+        </View>
+      );
+    }
+
+    if (prop.type === "number") {
       return (
         <View style={styles.valueRow}>
           <TextInput
-            style={[styles.valueInput, styles.numericInput]}
-            placeholder={prop.type === "price" ? "¥ 0.00" : "0"}
+            style={[
+              styles.valueInput,
+              styles.textInputBaseline,
+              styles.numericValueInput,
+              styles.numericInput,
+            ]}
+            placeholder="0"
             placeholderTextColor={COLORS.secondaryText}
             keyboardType="numeric"
             value={getInputValue(prop)}
@@ -194,7 +224,7 @@ export default function PropertyGrid({
     return (
       <View style={styles.valueRow}>
         <TextInput
-          style={[styles.valueInput, styles.textInput]}
+          style={[styles.valueInput, styles.textInputBaseline, styles.textInput]}
           placeholder="——"
           placeholderTextColor={COLORS.secondaryText}
           value={prop.value}
@@ -310,6 +340,9 @@ const styles = StyleSheet.create({
     height: VALUE_ROW_HEIGHT,
     justifyContent: "center",
   },
+  priceValueRow: {
+    position: "relative",
+  },
   valueText: {
     letterSpacing: 0,
     includeFontPadding: false,
@@ -338,8 +371,19 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
   },
+  textInputBaseline: {
+    transform: [{ translateY: -1 }],
+  },
+  priceHiddenInput: {
+    ...StyleSheet.absoluteFillObject,
+    color: "transparent",
+  },
   numericInput: {
     flex: 1,
+  },
+  numericValueInput: {
+    fontSize: VALUE_FONT_SIZE + 1,
+    lineHeight: VALUE_LINE_HEIGHT + 1,
   },
   textInput: {
     width: "100%",

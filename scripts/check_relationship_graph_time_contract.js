@@ -88,7 +88,9 @@ assert(
 );
 
 assert(
-  itemLifecycle.includes('label: "告别日期"'),
+  itemLifecycle.includes('FAREWELL_DATE_LABEL = "告别日期"') &&
+    itemLifecycle.includes("label: FAREWELL_DATE_LABEL") &&
+    itemLifecycle.includes("const originalBasicProperties = withFarewellDate(sourceProperties, today)"),
   "iterateItem must persist a farewell date on the old item.",
 );
 assert(

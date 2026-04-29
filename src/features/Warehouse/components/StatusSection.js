@@ -10,7 +10,10 @@
 import React, { useRef, useEffect } from "react";
 import { View, Text, Animated, Pressable, StyleSheet } from "react-native";
 import { BlurView } from "expo-blur";
-import styles, { STATUS_OPTIONS_STANDARD } from "../screens/AddItemScreen.styles";
+import styles, {
+  ENTITY_DETAIL_SPACING,
+  STATUS_OPTIONS_STANDARD,
+} from "../screens/AddItemScreen.styles";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { COLOR, GLASS, PILL, SHADOW } from "@shared/theme";
@@ -192,16 +195,21 @@ export default function StatusSection({
   const isFarewellLocked = status === "告别";
 
   return (
-    <View style={{ marginBottom: 16, paddingHorizontal: 12 }}>
+    <View
+      style={{
+        marginBottom: ENTITY_DETAIL_SPACING.sectionGap,
+        paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX,
+      }}
+    >
       <View
         style={{
           flexDirection: "row",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 10,
+          marginBottom: ENTITY_DETAIL_SPACING.sectionHeaderGap,
         }}
       >
-        <Text style={styles.sectionHeading}>实体状态</Text>
+        <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>实体状态</Text>
         {isBasicInfoEditing && !isFarewellLocked && (
           <InlineIconButton
             onPress={() => setStatus(null)}

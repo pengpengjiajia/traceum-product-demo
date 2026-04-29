@@ -24,6 +24,22 @@ export const STATUS_OPTIONS_STANDARD = [
   { key: "告别", icon: "👋", label: "告别" },
 ];
 
+export const ENTITY_DETAIL_SPACING = {
+  cardTop: 32,
+  cardBottom: 22,
+  sectionX: 16,
+  sectionGap: 24,
+  sectionHeaderGap: 12,
+  identityTop: 2,
+  identityTitleLine: 38,
+  identityTitleBottom: 8,
+  identityToMedia: 18,
+  mediaToNextSection: 30,
+  detailExpandedGap: 14,
+  templateRowY: 8,
+  templateRowBottom: 16,
+};
+
 const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
@@ -55,12 +71,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   mainCardContent: {
-    paddingTop: 20,
-    paddingBottom: 18,
+    paddingTop: ENTITY_DETAIL_SPACING.cardTop,
+    paddingBottom: ENTITY_DETAIL_SPACING.cardBottom,
   },
   addStatusRow: {
-    paddingHorizontal: 12,
-    marginBottom: 6,
+    paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX,
+    marginBottom: ENTITY_DETAIL_SPACING.sectionGap,
   },
   addStatusAction: {
     paddingVertical: 10,

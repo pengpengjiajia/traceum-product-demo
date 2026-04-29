@@ -10,7 +10,7 @@
  * 2. 当下区块（行动列表·第一眼 = 你的存在）
  *
  * v6: 首页仅保留轻量周日期条，复杂专注趋势移入回望
- *   - ActionRow / TidalEnergyRow → TidalEnergyRow.js
+ *   - shared ActionRow → TidalEnergyRow.js
  *   - 当下区块 → TidalFlowSection.js
  *   - 日记弹出 → DiarySheetContent.js
  *   - 图谱/设置手势 → useOverlayGesture.js
@@ -104,12 +104,9 @@ const DaseinView = ({
     onRefresh,
   });
 
-  // ---- 潮汐流预计算：供当下时间轴分支渲染使用 ----
-  const { timedActions, untimedActions } = useMemo(
-    () => ({
-      timedActions: selectedActions.filter((a) => a.start_time),
-      untimedActions: selectedActions.filter((a) => !a.start_time),
-    }),
+  // ---- 潮汐流预计算：主行动列表由 TidalNowStripPane 统一接收 selectedActions ----
+  const timedActions = useMemo(
+    () => selectedActions.filter((a) => a.start_time),
     [selectedActions],
   );
 
@@ -211,11 +208,9 @@ const DaseinView = ({
     if (selectedDate === todayStr) return null;
 
     const d = new Date(selectedDate + "T00:00:00");
-    const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
     const m = d.getMonth() + 1;
     const day = d.getDate();
-    const w = weekdays[d.getDay()];
-    return `${m}月${day}日 周${w}`;
+    return `${m}月${day}日`;
   }, [selectedDate, todayStr]);
 
   // ---- 仪表盘预计算（避免 JSX 内 .filter/.reduce）----
@@ -345,7 +340,6 @@ const DaseinView = ({
         wrappedScrollLock={wrappedScrollLock}
         selectedActions={selectedActions}
         timedActions={timedActions}
-        untimedActions={untimedActions}
         todayStr={todayStr}
         nowStr={nowStr}
         exploreLabel={exploreLabel}

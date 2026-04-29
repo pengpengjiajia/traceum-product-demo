@@ -128,6 +128,7 @@ export function createCanvasGestureHook({
     const [scrollEnabledState, setScrollEnabledState] = useState(true);
     const scrollEnabledRef = useRef(true);
     const [zoomPercent, setZoomPercent] = useState(100);
+    const zoomPercentRef = useRef(100);
     const [viewportBounds, setViewportBounds] = useState(
       WHITEBOARD_DEFAULT_VIEWPORT_BOUNDS,
     );
@@ -142,7 +143,11 @@ export function createCanvasGestureHook({
 
     const syncZoomPercent = useCallback((nextScale) => {
       const percent = Math.round(nextScale * 100);
-      setZoomPercent((prev) => (Math.abs(prev - percent) >= 2 ? percent : prev));
+      if (Math.abs(zoomPercentRef.current - percent) < 2) {
+        return;
+      }
+      zoomPercentRef.current = percent;
+      setZoomPercent(percent);
     }, []);
 
     const syncViewportBounds = useCallback((translateX, translateY, scale) => {

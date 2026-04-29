@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import ReviewRangeSelector from "./ReviewRangeSelector";
 
 const WEEK_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -33,10 +34,16 @@ export default function FocusTrendChart({
   colors,
   accentColor,
   lineColor,
+  rangeOptions,
+  activeRangeId,
+  onRangeChange,
 }) {
   const trend = data || [];
   const selected = trend.find((day) => day.date === selectedDate) || trend[trend.length - 1];
   const selectedMinutes = formatMinutes(selected?.minutes);
+  const totalMinutes = formatMinutes(
+    trend.reduce((sum, day) => sum + (day.minutes || 0), 0),
+  );
   const maxMinutes = Math.max(...trend.map((day) => day.minutes || 0), 1);
   const activeDays = trend.filter((day) => (day.minutes || 0) > 0).length;
   const lastSeven = trend.slice(-7);
@@ -46,81 +53,126 @@ export default function FocusTrendChart({
     return Math.round(total / lastSeven.length);
   }, [lastSeven]);
 
-  if (!trend.length || activeDays === 0) return null;
+  if (!trend.length && !rangeOptions?.length) return null;
 
   return (
     <View>
-      <View style={styles.header}>
-        <Text style={[styles.selectedValue, { color: accentColor }]}>
-          {formatSelectedDate(selected?.date)}
-          {selectedMinutes ? ` · ${selectedMinutes}` : ""}
-        </Text>
-      </View>
+      {rangeOptions?.length ? (
+        <ReviewRangeSelector
+          options={rangeOptions}
+          activeId={activeRangeId}
+          onChange={onRangeChange}
+          colors={colors}
+          accentColor={accentColor}
+          lineColor={lineColor}
+        />
+      ) : null}
 
-      <View style={styles.chartRow}>
-        {trend.map((day) => {
-          const minutes = day.minutes || 0;
-          const isSelected = day.date === selected?.date;
-          const hasValue = minutes > 0;
-          const height = hasValue ? Math.max((minutes / maxMinutes) * 72, 4) : 2;
+      {activeDays > 0 ? (
+        <View style={styles.chartBlock}>
+          <View style={styles.header}>
+            <View style={styles.totalBlock}>
+              {totalMinutes ? (
+                <Text style={[styles.totalValue, { color: colors.primaryText }]}>
+                  {totalMinutes}
+                </Text>
+              ) : null}
+              <Text style={[styles.totalLabel, { color: colors.secondaryText }]}>
+                专注
+              </Text>
+            </View>
+            <Text style={[styles.selectedValue, { color: accentColor }]}>
+              {formatSelectedDate(selected?.date)}
+              {selectedMinutes ? ` · ${selectedMinutes}` : ""}
+            </Text>
+          </View>
 
-          return (
-            <Bounceable
-              key={day.date}
-              onPress={() => onSelectDate?.(day.date)}
-              style={styles.barTouch}
-              hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
-              scaleTo={0.9}
-            >
-              <View
-                style={[
-                  styles.bar,
-                  {
-                    height,
-                    backgroundColor: hasValue ? accentColor : lineColor,
-                    opacity: isSelected ? 1 : hasValue ? 0.5 : 0.35,
-                  },
-                ]}
-              />
-              <View
-                style={[
-                  styles.selectedTick,
-                  {
-                    backgroundColor: isSelected ? accentColor : "transparent",
-                  },
-                ]}
-              />
-            </Bounceable>
-          );
-        })}
-      </View>
+          <View style={styles.chartRow}>
+            {trend.map((day) => {
+              const minutes = day.minutes || 0;
+              const isSelected = day.date === selected?.date;
+              const hasValue = minutes > 0;
+              const height = hasValue ? Math.max((minutes / maxMinutes) * 72, 4) : 2;
 
-      <View style={styles.axisRow}>
-        <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-          {formatShortDate(trend[0]?.date)}
-        </Text>
-        <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-          {lastSevenAverage > 0 ? `近7日平均 ${formatMinutes(lastSevenAverage)}` : ""}
-        </Text>
-        <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-          {formatShortDate(trend[trend.length - 1]?.date)}
-        </Text>
-      </View>
+              return (
+                <Bounceable
+                  key={day.date}
+                  onPress={() => onSelectDate?.(day.date)}
+                  style={styles.barTouch}
+                  hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
+                  scaleTo={0.9}
+                >
+                  <View
+                    style={[
+                      styles.bar,
+                      {
+                        height,
+                        backgroundColor: hasValue ? accentColor : lineColor,
+                        opacity: isSelected ? 1 : hasValue ? 0.5 : 0.35,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.selectedTick,
+                      {
+                        backgroundColor: isSelected ? accentColor : "transparent",
+                      },
+                    ]}
+                  />
+                </Bounceable>
+              );
+            })}
+          </View>
+
+          <View style={styles.axisRow}>
+            <Text style={[styles.axisText, { color: colors.secondaryText }]}>
+              {formatShortDate(trend[0]?.date)}
+            </Text>
+            <Text style={[styles.axisText, { color: colors.secondaryText }]}>
+              {lastSevenAverage > 0 ? `近7日平均 ${formatMinutes(lastSevenAverage)}` : ""}
+            </Text>
+            <Text style={[styles.axisText, { color: colors.secondaryText }]}>
+              {formatShortDate(trend[trend.length - 1]?.date)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  chartBlock: {
+    marginTop: 14,
+  },
   header: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
     gap: 12,
     marginBottom: 14,
   },
+  totalBlock: {
+    flexShrink: 0,
+  },
+  totalValue: {
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: "700",
+  },
+  totalLabel: {
+    marginTop: 2,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "500",
+  },
   selectedValue: {
+    flexShrink: 1,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "600",
+    textAlign: "right",
   },
   chartRow: {
     height: 92,

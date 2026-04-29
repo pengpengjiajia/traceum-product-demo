@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.luopengjia.memorywarehouse",
-      "buildNumber": "5",
+      "buildNumber": "8",
       "infoPlist": {
         "NSCameraUsageDescription": "「有迹」需要相机拍照记录您的物品。",
         "NSPhotoLibraryUsageDescription": "「有迹」需要访问相册以选择和保存图片。",

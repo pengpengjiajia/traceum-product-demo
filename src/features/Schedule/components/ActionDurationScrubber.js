@@ -3,18 +3,10 @@ import { Animated, Text, View } from "react-native";
 import styles from "./DaseinView.styles";
 
 const withAlpha = (color, alpha, fallback) => {
-  if (typeof color === "string" && /^#[0-9A-Fa-f]{6}$/.test(color)) {
-    return `${color}${alpha}`;
+  if (typeof color === "string" && /^#[0-9A-Fa-f]{6,8}$/.test(color)) {
+    return `${color.slice(0, 7)}${alpha}`;
   }
   return fallback;
-};
-
-const resolveFeedbackColor = (color) => {
-  const normalized = typeof color === "string" ? color.toUpperCase() : "";
-  if (["#8E9AAF", "#8EA0B8", "#8E8E93"].includes(normalized)) {
-    return "#7FB7A6";
-  }
-  return color;
 };
 
 export function ActionDurationProgressFill({
@@ -26,7 +18,7 @@ export function ActionDurationProgressFill({
 }) {
   if (!active && !feedbackVisible) return null;
 
-  const progressColor = resolveFeedbackColor(color);
+  const progressColor = color || "#7FB7A6";
   const feedbackScale =
     feedbackFade?.interpolate?.({
       inputRange: [0, 1],
@@ -39,7 +31,7 @@ export function ActionDurationProgressFill({
       style={[
         styles.durationCardProgressFill,
         {
-          backgroundColor: withAlpha(progressColor, "22", "rgba(127,183,166,0.12)"),
+          backgroundColor: withAlpha(progressColor, "2E", "rgba(127,183,166,0.18)"),
           opacity: active ? 1 : feedbackFade || 0,
           transform: [{ scaleX: active ? 1 : feedbackScale }],
           width: scrubX,

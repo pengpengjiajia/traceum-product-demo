@@ -1,7 +1,7 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { FLOATING_PILL, SHADOW } from "@shared/theme";
+import { FLOATING_PILL, SHADOW, getFloatingGlassMaterial } from "@shared/theme";
 
 const FloatingGlassPillBase = React.memo(
   ({
@@ -16,69 +16,11 @@ const FloatingGlassPillBase = React.memo(
   }) => {
     const { isWallpaperDark } = useWallpaper();
     const radius = height / 2;
-    const isOverlayMaterial = materialVariant === "overlay";
-    const shouldUseDenseBlur = supportsDenseBlur && Boolean(BlurComponent);
-    const borderColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayBorderColorDark
-          : FLOATING_PILL.borderColorDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayBorderColor
-          : FLOATING_PILL.borderColor
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackBorderColorDark
-          : FLOATING_PILL.fallbackBorderColorDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackBorderColor
-          : FLOATING_PILL.fallbackBorderColor;
-    const borderBottomColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayBorderBottomColorDark
-          : FLOATING_PILL.borderBottomColorDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayBorderBottomColor
-          : FLOATING_PILL.borderBottomColor
-      : borderColor;
-    const surfaceColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlaySurfaceDark
-          : FLOATING_PILL.surfaceDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlaySurfaceLight
-          : FLOATING_PILL.surfaceLight
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackSurfaceDark
-          : FLOATING_PILL.fallbackSurfaceDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackSurfaceLight
-          : FLOATING_PILL.fallbackSurfaceLight;
-    const washColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayWashDark
-          : FLOATING_PILL.washDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayWashLight
-          : FLOATING_PILL.washLight
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackWashDark
-          : FLOATING_PILL.fallbackWashDark
-        : isOverlayMaterial
-          ? FLOATING_PILL.overlayFallbackWashLight
-          : FLOATING_PILL.fallbackWashLight;
-    const blurIntensity = isWallpaperDark
-      ? isOverlayMaterial
-        ? FLOATING_PILL.overlayBlurIntensityDark
-        : FLOATING_PILL.blurIntensityDark
-      : isOverlayMaterial
-        ? FLOATING_PILL.overlayBlurIntensityLight
-        : FLOATING_PILL.blurIntensityLight;
+    const glassMaterial = getFloatingGlassMaterial({
+      isDark: isWallpaperDark,
+      materialVariant,
+      supportsDenseBlur: supportsDenseBlur && Boolean(BlurComponent),
+    });
 
     return (
       <View
@@ -95,23 +37,45 @@ const FloatingGlassPillBase = React.memo(
               minWidth,
               height,
               borderRadius: radius,
-              backgroundColor: surfaceColor,
-              borderColor,
-              borderBottomColor,
+              backgroundColor: "transparent",
+              borderColor: glassMaterial.borderColor,
+              borderBottomColor: glassMaterial.borderBottomColor,
             },
           ]}
         >
-          {shouldUseDenseBlur && BlurComponent ? (
+          {glassMaterial.shouldUseDenseBlur && BlurComponent ? (
             <BlurComponent
-              tint={isWallpaperDark ? FLOATING_PILL.tintDark : FLOATING_PILL.tintLight}
-              intensity={blurIntensity}
+              tint={glassMaterial.blurTint}
+              intensity={glassMaterial.blurIntensity}
               style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
             />
           ) : null}
           <View
             style={[
               StyleSheet.absoluteFill,
-              { borderRadius: radius, backgroundColor: washColor },
+              { borderRadius: radius, backgroundColor: glassMaterial.surfaceColor },
+            ]}
+            pointerEvents="none"
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: radius, backgroundColor: glassMaterial.washColor },
+            ]}
+            pointerEvents="none"
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: radius,
+                borderTopWidth: StyleSheet.hairlineWidth * 2,
+                borderTopColor: glassMaterial.bevelTopColor,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: glassMaterial.bevelBottomColor,
+                borderLeftColor: "transparent",
+                borderRightColor: "transparent",
+              },
             ]}
             pointerEvents="none"
           />

@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { platformMonospaceFontFamily } from "@shared/platform/platformCapabilities";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -25,7 +26,9 @@ export const getStyles = (ac) =>
       paddingBottom: 20,
     },
     cardScrollContent: {
-      padding: 20,
+      paddingHorizontal: SCHEDULE_DETAIL_CARD_SPACING.contentX,
+      paddingTop: SCHEDULE_DETAIL_CARD_SPACING.contentTop,
+      paddingBottom: SCHEDULE_DETAIL_CARD_SPACING.contentBottom,
     },
     titleInput: {
       fontSize: 20,
@@ -34,7 +37,7 @@ export const getStyles = (ac) =>
       textAlign: "center",
       letterSpacing: -0.3,
       lineHeight: 28,
-      marginBottom: 12,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
       padding: 0,
     },
     titleText: {
@@ -44,13 +47,13 @@ export const getStyles = (ac) =>
       textAlign: "center",
       letterSpacing: -0.3,
       lineHeight: 28,
-      marginBottom: 12,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     goalLink: {
       flexDirection: "row",
       alignItems: "center",
       alignSelf: "center",
-      marginBottom: 16,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
     goalLinkText: {
       fontSize: 13,
@@ -98,7 +101,7 @@ export const getStyles = (ac) =>
     divider: {
       height: 1,
       backgroundColor: ac.cardBorder,
-      marginVertical: 16,
+      marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
     },
     dateSection: {
       flexDirection: "row",

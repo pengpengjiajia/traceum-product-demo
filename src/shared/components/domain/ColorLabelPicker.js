@@ -1,21 +1,19 @@
 /**
  * ColorLabelPicker — 策展色板选择器
  *
- * 上层：预设模板浮卡（复用 DraggablePillRow 三层聚光灯 + BlurView 样式）
+ * 标签与色板分组统一复用 SelectionPill 的平面选择胶囊。
  * 下层（+添加展开）：三色系标签切换 + 10 色一行方块
  */
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
-  Modal,
   TextInput,
   Alert,
   ScrollView,
   StyleSheet,
   Pressable,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { SOUL_COLORS } from "@shared/theme/constants";
 import {
   getCustomColorLabels,
@@ -24,8 +22,8 @@ import {
   updatePlanColorType,
 } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
-import Bounceable from "@shared/components/ui/Bounceable";
-import { PILL, getFlatPillChrome } from "@shared/theme";
+import SelectionPill from "@shared/components/ui/SelectionPill";
+import BottomSheet from "@shared/components/ui/BottomSheet";
 
 // ── 三色系色卡（各 10 色，全色相覆盖）──
 const COLOR_SYSTEMS = [
@@ -79,51 +77,7 @@ const COLOR_SYSTEMS = [
   },
 ];
 
-const CHIP_H = 36;
-
-// ── 标签芯片（中性灰，无颜色）──
-const SpotlightChip = ({ label, isSelected, isDark, onPress, onLongPress }) => {
-  const chrome = getFlatPillChrome({
-    isDark,
-    state: isSelected ? "selected" : "inactive",
-  });
-
-  return (
-    <Bounceable onPress={onPress} onLongPress={onLongPress}>
-      <View
-        style={[
-          styles.chip,
-          {
-            backgroundColor: chrome.backgroundColor,
-            borderColor: chrome.borderColor,
-            borderTopColor: chrome.borderColor,
-            borderBottomColor: chrome.borderBottomColor,
-          },
-        ]}
-      >
-        {isSelected && (
-          <Ionicons
-            name="checkmark"
-            size={13}
-            color={isDark ? "#F4F5F9" : "#3C3C43"}
-            style={{ marginRight: 4 }}
-          />
-        )}
-        <Text
-          style={[
-            styles.chipText,
-            {
-              color: isDark ? "#F4F5F9" : "#3C3C43",
-              fontWeight: isSelected ? "600" : "500",
-            },
-          ]}
-        >
-          {label}
-        </Text>
-      </View>
-    </Bounceable>
-  );
-};
+const CHIP_SHADOW_GUARD = 14;
 
 const ColorLabelPicker = ({
   visible,
@@ -171,7 +125,9 @@ const ColorLabelPicker = ({
         label: SOUL_COLORS[key]?.label || key,
         source: "preset",
       });
-      onClose();
+      setShowAddSection(false);
+      setCustomColorInput("");
+      setCustomLabelInput("");
     } catch (e) {
       console.error("[ColorLabelPicker] handleSelectPreset failed:", e);
       Alert.alert("保存失败", "颜色标签保存失败，请稍后重试。");
@@ -192,7 +148,9 @@ const ColorLabelPicker = ({
         label: labelRow?.label || null,
         source: "custom",
       });
-      onClose();
+      setShowAddSection(false);
+      setCustomColorInput("");
+      setCustomLabelInput("");
     } catch (e) {
       console.error("[ColorLabelPicker] handleSelectCustom failed:", e);
       Alert.alert("保存失败", "颜色标签保存失败，请稍后重试。");
@@ -219,7 +177,6 @@ const ColorLabelPicker = ({
       setCustomColorInput("");
       setCustomLabelInput("");
       setShowAddSection(false);
-      onClose();
     } catch (e) {
       console.error("[ColorLabelPicker] handleAddCustom failed:", e);
       Alert.alert("创建失败", "自定义颜色标签创建失败，请稍后重试。");
@@ -229,21 +186,14 @@ const ColorLabelPicker = ({
   if (!visible) return null;
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-      transparent={true}
+      onClose={onClose}
+      height={0.48}
+      showGrabber
+      surfaceColor={ac.isDark ? "#1C1C1E" : "#FFFFFF"}
     >
-      {/* 半透明背景，点击收起 */}
-      <Pressable style={styles.backdrop} onPress={onClose} />
-
-      {/* 紧凑底部卡片 */}
-      <View
-        style={[styles.sheetCard, { backgroundColor: ac.isDark ? "#1C1C1E" : "#FFFFFF" }]}
-      >
-        {/* 拖杆 */}
-        <View style={styles.handleBar} />
+      <View style={styles.sheetContent}>
         {isThoughtTagMode ? (
           <Text style={[styles.sheetTitle, { color: ac.text1 }]}>选择想法标签</Text>
         ) : null}
@@ -251,16 +201,17 @@ const ColorLabelPicker = ({
         {/* 标签行 */}
         <ScrollView
           ref={scrollRef}
+          style={styles.scrollFrame}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 8 }}
+          contentContainerStyle={styles.scrollContent}
         >
           <View style={styles.chipWrap}>
             {!isThoughtTagMode
               ? Object.entries(SOUL_COLORS).map(([key, val]) => (
-                  <SpotlightChip
+                  <SelectionPill
                     key={key}
                     label={val.label}
-                    isSelected={currentColorType === key}
+                    selected={!showAddSection && currentColorType === key}
                     isDark={ac.isDark}
                     onPress={() => handleSelectPreset(key)}
                   />
@@ -272,10 +223,10 @@ const ColorLabelPicker = ({
                 ? currentLabel === ul.label && currentColorType === ul.color
                 : currentColorType === ulKey;
               return (
-                <SpotlightChip
+                <SelectionPill
                   key={ul.key}
                   label={ul.label}
-                  isSelected={isSelected}
+                  selected={!showAddSection && isSelected}
                   isDark={ac.isDark}
                   onPress={() => handleSelectCustom(ulKey)}
                   onLongPress={() => {
@@ -305,33 +256,18 @@ const ColorLabelPicker = ({
               </Text>
             ) : null}
             {/* + 添加 */}
-            <Pressable
+            <SelectionPill
+              label={isThoughtTagMode ? "添加标签" : "添加"}
+              prefix="+"
+              selected={showAddSection}
+              isDark={ac.isDark}
               onPress={() => {
                 setShowAddSection(!showAddSection);
                 setCustomColorInput("");
                 setCustomLabelInput("");
               }}
-            >
-              <View
-                style={[
-                  styles.chip,
-                  {
-                    borderStyle: "dashed",
-                    borderColor: ac.isDark
-                      ? "rgba(255,255,255,0.3)"
-                      : "rgba(150,150,150,0.3)",
-                    backgroundColor: ac.isDark
-                      ? "rgba(255,255,255,0.05)"
-                      : "rgba(0,0,0,0.02)",
-                  },
-                ]}
-              >
-                <Ionicons name="add" size={16} color={ac.text3} />
-                <Text style={{ fontSize: 13, color: ac.text3, marginLeft: 2 }}>
-                  {isThoughtTagMode ? "添加标签" : "添加"}
-                </Text>
-              </View>
-            </Pressable>
+              surfaceStyle={!showAddSection ? styles.addPillSurface : null}
+            />
           </View>
 
           {/* 添加自定义展开区 */}
@@ -340,35 +276,15 @@ const ColorLabelPicker = ({
               <View style={styles.paletteTabs}>
                 {COLOR_SYSTEMS.map((sys) => {
                   const isActive = activePalette === sys.label;
-                  const chrome = getFlatPillChrome({
-                    isDark: ac.isDark,
-                    state: isActive ? "selected" : "inactive",
-                  });
 
                   return (
-                    <Pressable
+                    <SelectionPill
                       key={sys.label}
+                      label={sys.label}
+                      selected={isActive}
+                      isDark={ac.isDark}
                       onPress={() => setActivePalette(sys.label)}
-                      style={[
-                        styles.paletteTab,
-                        {
-                          backgroundColor: chrome.backgroundColor,
-                          borderColor: chrome.borderColor,
-                          borderTopColor: chrome.borderColor,
-                          borderBottomColor: chrome.borderBottomColor,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          color: isActive ? ac.text1 : ac.text3,
-                          fontWeight: isActive ? "600" : "500",
-                        }}
-                      >
-                        {sys.label}
-                      </Text>
-                    </Pressable>
+                    />
                   );
                 })}
               </View>
@@ -438,7 +354,9 @@ const ColorLabelPicker = ({
             <Pressable
               onPress={() => {
                 onClear?.();
-                onClose();
+                setShowAddSection(false);
+                setCustomColorInput("");
+                setCustomLabelInput("");
               }}
               style={styles.clearBtn}
             >
@@ -447,47 +365,26 @@ const ColorLabelPicker = ({
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  // \u5e95\u90e8\u5c0f\u5361\u7247\u5e03\u5c40
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.25)",
-  },
-  sheetCard: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderCurve: "continuous",
+  sheetContent: {
     paddingHorizontal: 20,
-    paddingBottom: 34, // \u5b89\u5168\u533a
-    maxHeight: "60%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 20,
   },
-  handleBar: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(60,60,67,0.25)",
-    alignSelf: "center",
-    marginTop: 12,
-    marginBottom: 16,
+  scrollFrame: {
+    marginHorizontal: -CHIP_SHADOW_GUARD,
+  },
+  scrollContent: {
+    paddingTop: CHIP_SHADOW_GUARD,
+    paddingHorizontal: CHIP_SHADOW_GUARD,
+    paddingBottom: 12,
   },
   sheetTitle: {
     fontSize: 17,
     fontWeight: "600",
     textAlign: "center",
-    marginTop: -4,
     marginBottom: 16,
   },
   chipWrap: {
@@ -497,21 +394,9 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     overflow: "visible",
   },
-  chip: {
-    height: CHIP_H,
-    flexDirection: "row",
-    paddingHorizontal: 18,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: CHIP_H / 2,
-    borderCurve: "continuous",
-    overflow: "hidden",
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: PILL.inactiveBorderLight,
-    borderBottomColor: PILL.inactiveBorderBottomLight,
+  addPillSurface: {
+    borderStyle: "dashed",
   },
-  chipText: { fontSize: 15 },
   emptyHint: {
     width: "100%",
     fontSize: 14,
@@ -520,14 +405,6 @@ const styles = StyleSheet.create({
   },
   addSection: { marginBottom: 16 },
   paletteTabs: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  paletteTab: {
-    height: PILL.height,
-    paddingHorizontal: 12,
-    borderRadius: PILL.radius,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderCurve: "continuous",
-  },
   paletteRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
   paletteBlock: { width: 31, height: 31, borderRadius: 7 },
   inputRow: { flexDirection: "row", alignItems: "center" },

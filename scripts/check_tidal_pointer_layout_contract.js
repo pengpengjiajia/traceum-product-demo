@@ -102,13 +102,16 @@ const actionStylesPath = path.join(
   root,
   "src/features/Schedule/components/DaseinView.actionStyles.js",
 );
+const actionHelpersPath = path.join(
+  root,
+  "src/features/Schedule/utils/actionHelpers.js",
+);
 
 const pane = fs.readFileSync(panePath, "utf8");
 const layout = fs.readFileSync(layoutPath, "utf8");
 const markers = fs.readFileSync(markersPath, "utf8");
 const quietPane = fs.readFileSync(quietPanePath, "utf8");
 const timedPane = fs.readFileSync(timedPanePath, "utf8");
-const untimedPanel = fs.readFileSync(untimedPanelPath, "utf8");
 const nowStrip = fs.readFileSync(nowStripPath, "utf8");
 const flow = fs.readFileSync(flowPath, "utf8");
 const dasein = fs.readFileSync(daseinPath, "utf8");
@@ -126,6 +129,7 @@ const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
 const projectedAction = fs.readFileSync(projectedActionPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
 const actionStyles = fs.readFileSync(actionStylesPath, "utf8");
+const actionHelpers = fs.readFileSync(actionHelpersPath, "utf8");
 
 function fail(message) {
   console.error(`Tidal pointer layout contract failed: ${message}`);
@@ -138,6 +142,10 @@ if (fs.existsSync(legacyPartsPath)) {
 
 if (fs.existsSync(legacyEnergySwipePath)) {
   fail("useEnergySwipe.js must stay deleted; horizontal duration adjustment belongs to useActionDurationScrub.js.");
+}
+
+if (fs.existsSync(untimedPanelPath)) {
+  fail("UntimedActionsPanel.js must stay deleted; untimed actions belong to TidalNowStripPane + shared ActionRow.");
 }
 
 if (/TidalTimelinePane\.parts/.test(pane + content + model)) {
@@ -224,6 +232,39 @@ if (!/dayPlateToday:\s*\{[\s\S]{0,80}borderWidth:\s*1[\s\S]{0,100}rgba\(60,60,67
   fail("WeekDateStrip today outline must use a neutral gray outline, not blue.");
 }
 
+if (/todayDot|selectedDot|dateDot/.test(weekStrip)) {
+  fail("WeekDateStrip must not render bottom dots; selected/today state is expressed by the date plate only.");
+}
+
+if (
+  !/Animated\.timing\(selectedProgress/.test(weekStrip) ||
+  !/SELECT_IN_MS\s*=\s*150/.test(weekStrip) ||
+  !/SELECT_OUT_MS\s*=\s*130/.test(weekStrip) ||
+  !/selectedChrome\.shadowLayers/.test(weekStrip)
+) {
+  fail("WeekDateStrip selected date must use the same discrete white spotlight transition as shared home pills.");
+}
+
+if (
+  !/PanResponder\.create/.test(weekStrip) ||
+  !/WEEK_SWIPE_ACTIVATE_DX\s*=\s*14/.test(weekStrip) ||
+  !/WEEK_SWIPE_COMMIT_RATIO\s*=\s*0\.68/.test(weekStrip) ||
+  !/toValue:\s*exitX/.test(weekStrip) ||
+  !/weekDragX\.setValue\(enterX\)/.test(weekStrip) ||
+  !/shiftWeek\(dx\s*>\s*0\s*\?\s*-1\s*:\s*1\)/.test(weekStrip)
+) {
+  fail("WeekDateStrip must page by full-width horizontal week swipes: right = previous week, left = next week.");
+}
+
+if (
+  !/onScrollLock/.test(weekStrip) ||
+  !/setWeekSwipeLocked\(true\)/.test(weekStrip) ||
+  !/setWeekSwipeLocked\(false\)/.test(weekStrip) ||
+  !/onScrollLock=\{wrappedScrollLock\}/.test(content)
+) {
+  fail("WeekDateStrip horizontal swipes must lock parent vertical scroll and overlay gestures until release.");
+}
+
 if (/#0A84FF|rgba\(10,132,255|isToday\s*\?\s*accent/.test(weekStrip)) {
   fail("WeekDateStrip must not use blue for selected/today date states.");
 }
@@ -244,12 +285,16 @@ if (!/TimedTimelinePane/.test(timedPane) || !/NowPointerOverlay/.test(timedPane)
   fail("TimedTimelinePane.js must own timed riverbed rendering with the shared pointer overlay.");
 }
 
-if (!/UntimedActionsPanel/.test(untimedPanel) || !/TidalEnergyRow/.test(untimedPanel)) {
-  fail("UntimedActionsPanel.js must own untimed action list rendering.");
-}
-
 if (/TidalEnergyRow|ProjectedTimelineAction|FullDayRail|NaturalMarker|MomentMarker|NowPointerOverlay/.test(pane)) {
   fail("TidalTimelinePane.js must stay a pure branch router, not a renderer.");
+}
+
+if (/UntimedActionsPanel/.test(pane + content + flow + dasein + nowStrip)) {
+  fail("UntimedActionsPanel must not be reintroduced; TidalNowStripPane owns timed and untimed action rows.");
+}
+
+if (/\buntimedActions\b/.test(dasein + content + flow + pane + nowStrip)) {
+  fail("the current-action chain must not split out untimedActions; pass selectedActions into TidalNowStripPane and sort there.");
 }
 
 if (!/TidalNowStripPane/.test(pane)) {
@@ -262,6 +307,10 @@ if (/QuietTimelinePane|TimedTimelinePane|UntimedActionsPanel/.test(pane)) {
 
 if (!/ActionRow/.test(nowStrip) || !/nowActionList/.test(nowStrip)) {
   fail("TidalNowStripPane.js must own the stable action-row list.");
+}
+
+if (!/aHasTime/.test(nowStrip) || !/bHasTime/.test(nowStrip) || !/showTimeAnchor/.test(nowStrip)) {
+  fail("TidalNowStripPane.js must sort timed and untimed actions together and render them through ActionRow anchors.");
 }
 
 if (/NowPointerOverlay|FullDayRail|TimedTimelinePane|QuietTimelinePane/.test(nowStrip)) {
@@ -278,6 +327,14 @@ if (/nowActionMetaRow|nowActionTimeText|nowActionColorDot|getActionTimeLabel/.te
 
 if (/nowActionThoughtPill|nowActionThoughtText/.test(nowStrip + actionStyles)) {
   fail("linked action thoughts must render inside the floating action card, not as a separate outside pill.");
+}
+
+if (!/export\s+const\s+ActionRow/.test(energyRow)) {
+  fail("TidalEnergyRow.js must expose the shared action row as a named ActionRow export.");
+}
+
+if (/export\s+default|const\s+TidalEnergyRow|function\s+TidalEnergyRow|thoughtInlineStyles|RAIL_DOT_TOP|RAIL_DOT_SIZE/.test(energyRow)) {
+  fail("TidalEnergyRow.js must not keep the legacy default row branch; all current action rows share ActionRow.");
 }
 
 if (!/renderAction\s*\(\s*action\b/.test(daseinGroups)) {
@@ -377,6 +434,14 @@ if (
   fail("ActionDurationScrubber must provide card-integrated drag progress plus the minutes pill feedback.");
 }
 
+if (/resolveFeedbackColor/.test(durationScrubberComponent)) {
+  fail("ActionDurationScrubber must not substitute neutral/legacy colors during drag; progress fill must use the resolved action soul color.");
+}
+
+if (!/backgroundColor:\s*withAlpha\(progressColor,\s*["']2E["']/.test(durationScrubberComponent)) {
+  fail("ActionDurationScrubber drag fill must stay visible and be derived from the action soul color.");
+}
+
 if (!/COMMIT_FEEDBACK_FADE_MS/.test(durationScrub) || /COMMIT_FEEDBACK_HIDE_MS/.test(durationScrub)) {
   fail("Action duration release feedback must fade out immediately instead of lingering as a static state.");
 }
@@ -455,6 +520,14 @@ if (
 
 if (/displayedTitle\s*===\s*["'](?:朝向|当下)["']/.test(header)) {
   fail("TidalFlowHeader.js must not use displayedTitle text to decide view-mode controls.");
+}
+
+if (/const\s+weekdays\s*=|weekDayNames|周\$\{[A-Za-z_$][\w$]*\}/.test(dasein + model)) {
+  fail("date exploration labels must use M月D日 only and must not append weekday text.");
+}
+
+if (!/hasContextTitle\s*\?\s*\(\s*<Animated\.Text[\s\S]*styles\.sectionTitle/.test(header)) {
+  fail("date exploration title must reuse DaseinView.styles.sectionTitle typography.");
 }
 
 if (/radio-button-on-outline|timer-outline/.test(header)) {
@@ -558,6 +631,15 @@ if (/durationScrubListOffset|durationScrubTimelineOffset/.test(energyRow + proje
 
 if (!/ActionDurationProgressFill/.test(energyRow) || !/ActionDurationProgressFill/.test(projectedAction)) {
   fail("action rows and projected timeline actions must use the card-integrated duration progress fill.");
+}
+
+if (
+  !/function\s+resolveActionSoul/.test(actionHelpers) ||
+  !/getExplicitSoulType\(parent\?\.color_type\)/.test(actionHelpers) ||
+  !/getExplicitSoulType\(grandParent\?\.color_type\)/.test(actionHelpers) ||
+  !/const\s+soul\s*=\s*resolveActionSoul\(action,\s*planMap\)/.test(actionHelpers)
+) {
+  fail("action display enrichment must inherit project/goal soul color when an action has no explicit soul color.");
 }
 
 if (!/ActionDurationScrubber/.test(energyRow) || !/ActionDurationScrubber/.test(projectedAction)) {

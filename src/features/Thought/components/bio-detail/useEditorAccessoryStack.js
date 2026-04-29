@@ -21,6 +21,7 @@ export default function useEditorAccessoryStack({
   const [mentionPanelHeight, setMentionPanelHeight] = useState(0);
   const [markdownToolbarHeight, setMarkdownToolbarHeight] = useState(0);
   const showMentionSuggestions = Boolean(mentionState?.showSuggestions);
+  const suppressAccessoryAutoScroll = Boolean(mentionState?.suppressAccessoryAutoScroll);
   const hasSuggestionRows =
     showMentionSuggestions && Array.isArray(mentionState?.suggestions) &&
     mentionState.suggestions.length > 0;
@@ -67,7 +68,7 @@ export default function useEditorAccessoryStack({
     previousBottomAccessoryClearanceRef.current = bottomAccessoryClearance;
     const delta = bottomAccessoryClearance - previousClearance;
 
-    if (!keyboardVisible || delta <= 0) return undefined;
+    if (!keyboardVisible || suppressAccessoryAutoScroll || delta <= 0) return undefined;
 
     const nextScrollY = scrollYRef.current + delta + 12;
     const scrollAboveAccessoryStack = () => {
@@ -83,7 +84,7 @@ export default function useEditorAccessoryStack({
 
     const timer = setTimeout(scrollAboveAccessoryStack, 80);
     return () => clearTimeout(timer);
-  }, [bottomAccessoryClearance, keyboardVisible]);
+  }, [bottomAccessoryClearance, keyboardVisible, suppressAccessoryAutoScroll]);
 
   const handleDocumentScroll = useCallback(
     (event) => {

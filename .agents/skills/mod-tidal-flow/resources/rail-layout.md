@@ -1,31 +1,27 @@
 # Rail 与行动投影
 
-## Rail 是坐标真相源
+## Rail 是历史坐标真相源
 
-所有定时行动、自然标记、Moment、当前意识指针都必须通过 `dayTimeToY` 投影到同一条 Rail。行动列表 layout 只能服务于触感或文字避让，不能反推时间坐标。
+历史呼吸轴、自然标记、Moment、当前意识指针仍必须通过 `dayTimeToY` 投影到同一条 Rail。首页当下主视图不再用 Rail 撑开当天行动，而是用 `TidalNowStripPane -> ActionRow` 的行动锚点列表承载当天具体行动。
 
 ## 高度策略
 
-- 当下卡片有基础高度下限，保证无行动时仍有完整日内河床。
-- 定时行动越多，Rail 根据行动密度增高；如果超过首屏，交给页面纵向滚动。
-- 行动之间的真实时间间隔必须有高度，禁止把定时行动压成普通列表。
-- 完全没有行动时只显示 Rail、自然标记、当前指针；禁止显示居中空态、CTA 或压力文案。
-- 有行动但没有定时行动时，显示空河床 + 未定时行动面板；这不是“没有行动”。
+- 首页当下主视图没有行动时保持安静空白，禁止显示居中空态、CTA 或压力文案。
+- 定时行动按开始时间排序；未定时行动跟随其后进入同一个 `ActionRow` 列表，不能再开独立面板。
+- 行动之间使用固定呼吸 gap，时间差只在开始时间/时长锚点中表达，不再用 Rail 高度撑开列表。
+- 行动越多，列表自然增长并交给页面纵向滚动。
 
 ## 投影层规则
 
-- 行动圆点是真实时间点，标题/标签是可读文字层。
-- 密集行动只允许文字层避让，圆点不得被移动。
-- `packProjectedActionRows` 禁止接收 `pointerY/effectiveMins`。
-- 指针遮挡行动时只能调整指针视觉层，不能让指针推动行动排版。
+- `TidalNowStripPane` 只能排序并渲染 `ActionRow`，禁止恢复独立时间河床、当前指针胶囊、旧未定时行动面板或第二套行动卡。
+- `ActionRow` 是当下、朝向、未定时行动的唯一行动行视觉合同。
+- 历史/旧投影工具若仍存在，只能服务非首页主行动列表；不得被 `TidalTimelinePane` 重新接回主链路。
 
 ## 路由结构
 
 `TidalTimelinePane` 只能做分支路由：
 
-- `QuietTimelinePane`：无定时行动或空河床。
-- `TimedTimelinePane`：定时行动投影 + 指针 overlay。
-- `UntimedActionsPanel`：未定时行动列表。
+- `TidalNowStripPane`：当下主视图，统一承载定时与未定时行动。
 - `TidalDaseinGroupsView`：朝向分组。
 
-禁止在 `TidalTimelinePane` 里直接渲染 Rail、指针、投影行动或行动卡。
+禁止在 `TidalTimelinePane` 里直接渲染 Rail、指针、投影行动或行动卡；禁止恢复 `UntimedActionsPanel`。

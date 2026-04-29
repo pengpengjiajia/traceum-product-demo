@@ -9,6 +9,8 @@ import React, { useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
+import { COLOR, FONT, RADIUS } from "@shared/theme";
+
 const ITEM_HEIGHT = 50;
 const VISIBLE_ITEMS = 3;
 const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
@@ -63,6 +65,7 @@ export const WheelPicker = ({ selectedValue, onValueChange }) => {
             <View style={wheelStyles.highlight} pointerEvents="none" />
             <ScrollView
                 ref={scrollRef}
+                style={wheelStyles.scroll}
                 showsVerticalScrollIndicator={false}
                 snapToInterval={ITEM_HEIGHT}
                 decelerationRate="fast"
@@ -99,7 +102,7 @@ export const pad2 = (n) => String(n).padStart(2, '0');
 const wheelStyles = StyleSheet.create({
     container: {
         height: WHEEL_HEIGHT,
-        width: 140,
+        width: 112,
         alignSelf: 'center',
         position: 'relative',
     },
@@ -109,8 +112,15 @@ const wheelStyles = StyleSheet.create({
         left: 0,
         right: 0,
         height: ITEM_HEIGHT,
-        backgroundColor: 'rgba(0,0,0,0.05)',
-        borderRadius: 20,
+        backgroundColor: COLOR.background,
+        borderRadius: RADIUS.standard,
+        borderCurve: "continuous",
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: COLOR.divider,
+        zIndex: 0,
+    },
+    scroll: {
+        position: 'relative',
         zIndex: 1,
     },
     item: {
@@ -120,14 +130,14 @@ const wheelStyles = StyleSheet.create({
     },
     itemText: {
         fontSize: 32,
-        fontWeight: '300',
-        color: 'rgba(0,0,0,0.18)',
+        fontWeight: FONT.regular,
+        color: COLOR.textDisabled,
         fontVariant: ['tabular-nums'],
     },
     itemTextSelected: {
-        color: '#1C1C1E',
-        fontWeight: '400',
-        fontSize: 36,
+        color: COLOR.textPrimary,
+        fontWeight: FONT.regular,
+        fontSize: 38,
     },
     itemTextDim: {
         fontSize: 28,

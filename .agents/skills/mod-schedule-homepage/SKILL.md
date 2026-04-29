@@ -15,7 +15,7 @@ ScheduleScreen.js ── 编排层（壁纸 + hook 集成 + route.params）
   ├── ScheduleView.js ── 视图路由 + 行动过滤 + Apple 同步
   │     viewMode='dasein' → DaseinView（当下页，唯一默认视图）
   │     viewMode='action' → Calendar/Week/Month（入口封存）
-  └── ScheduleModals.js ── 5 个 Modal 编排
+  └── ScheduleModals.js ── 创建 / 搜索等遗留 Modal 编排；目标/项目/行动详情主路径走 native stack
 ```
 
 ## Schedule 子域边界（发布前结构口径）
@@ -28,30 +28,30 @@ ScheduleScreen.js ── 编排层（壁纸 + hook 集成 + route.params）
 | 行动详情 | 单个行动的时间/频率/灵魂色/关联实体/打卡编辑 | `src/features/Schedule/components/action-detail/`, `src/features/Schedule/hooks/useActionDetail.ts` | 状态机在 hook，Modal 只组装头部/内容/辅助弹窗 |
 | 当下记录 | 日记和快速想法输入、保存、摘录 | `src/features/Schedule/components/DayRecordCard.js`, `src/features/Schedule/components/day-record/dayRecordShared.js` | 视图组件只编排输入与提交；想法创建统一走 `dayRecordShared.createDayRecordThought` |
 | 专注计时 | 专注 setup/run、完成写入 | `src/features/Schedule/components/FocusTimer.js`, `src/features/Schedule/hooks/useDaseinHandlers.js` | 番茄钟只负责执行，不反向驱动时间轴布局 |
-| 目标/项目详情 | goal/project/plan 弹窗详情 | `src/features/Schedule/components/VisionDetailModal.js`, `src/features/Schedule/components/ProjectDetailModal.js`, `src/features/Schedule/components/PlanDetailModal.js`, `src/features/Schedule/components/plan-detail/`, `src/features/Schedule/components/project-detail/` | 详情弹窗不拥有首页视图状态 |
+| 目标/项目详情 | goal/project/plan 原生详情页 | `src/features/Schedule/screens/SchedulePlanDetailScreen.js`, `src/features/Schedule/routes.js`, `src/features/Schedule/components/VisionDetailModal.js`, `src/features/Schedule/components/ProjectDetailModal.js`, `src/features/Schedule/components/PlanDetailModal.js` | 首页只发起 `SchedulePlanDetail` 路由，不持有详情页主导航手势 |
 | 规划全景 | 规划空间列表/Gantt/全景入口 | `src/features/Schedule/screens/PlanPanoramaScreen.js`, `src/features/Schedule/components/panorama/` | 规划空间是规划投影视图，不是当下行动场 |
 
 结构优化优先顺序：先硬化边界和审计，再瘦身局部热点；禁止为了降行数做跨子域搬迁。
 
-## 弹窗路由（`usePlanNavigation.handleOpenPlanDetail`）
+## 详情路由（`usePlanNavigation.handleOpenPlanDetail`）
 
-| type | 打开的弹窗 |
+| type | 打开的路由 |
 |------|-----------|
-| `'goal'` | VisionDetailModal |
-| `'project'` | ProjectDetailModal |
-| `'habit'` | ActionDetailModal |
-| `'stage'` | VisionDetailModal（带阶段定位） |
-| 其他 | PlanDetailModal |
+| `'goal'` | `navigation.navigate("SchedulePlanDetail", { detailType: "goal", plan })` |
+| `'project'` | `navigation.navigate("SchedulePlanDetail", { detailType: "project", plan })` |
+| `'habit'` | `navigation.navigate("SchedulePlanDetail", { detailType: "habit", plan })` |
+| `'stage'` | 加载所属 goal 后打开 `SchedulePlanDetail` |
+| 其他 | `SchedulePlanDetail` 的 `detailType: "plan"` |
 
-## 弹窗间跳转规则
+## 详情间跳转规则
 
 ```
-VisionDetail.onProjectPress → requestClose(afterClose) → 打开 ProjectDetail
-ProjectDetail.onOpenHabit   → requestClose(afterClose) → 打开 ActionDetail
-ProjectDetail.onAddHabit    → requestClose(afterClose) → 打开创建弹窗
+VisionDetail.onProjectPress → navigation.push("SchedulePlanDetail", project)
+ProjectDetail.onOpenHabit   → navigation.push("SchedulePlanDetail", habit)
+ProjectDetail.onAddHabit    → navigation.push("SchedulePlanDetail", habit-create)
 ```
 
-三类详情统一复用 `ScheduleHorizontalDetailModal`，由详情组件自己完成“进入从右向左、退出向右”的横向转场；编排层只在 afterClose 里切换目标状态，禁止再用固定毫秒数延迟拼接。
+长期目标 / 项目 / 行动详情统一复用 native stack 的从右进入、右滑返回；禁止用首页 state 切换或 RN `Modal`/PanResponder 模拟这三类详情的主导航。
 
 ## 首页日期数据流（DaseinView 中间人）
 
@@ -98,7 +98,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 
 | 级 | 铁律 | 约束 | 来源 |
 |----|------|------|------|
-| 🔴 | **弹窗跳转闭环** | 先 `requestClose(afterClose)` 完成当前详情横向退出 → 再打开下一详情；禁止 `setTimeout(100ms)` 拼接 | ← 方向错乱/层叠竞态 |
+| 🔴 | **详情路由闭环** | 三类详情主路径走 `SchedulePlanDetail` native stack；下一层用 `navigation.push`，返回交给系统右滑/返回按钮 | ← 方向错乱/层叠竞态 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
 | 🔴 | **DaseinView 中间人** | WeekDateStrip↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
 | 🔴 | **日期选择不下沉到行动排版** | `selectedDate` 只能筛选当天行动与标题上下文，禁止驱动指针/布局算法 | ← 日期控件推动行动 |
@@ -119,7 +119,8 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 |------|------|
 | `src/features/Schedule/screens/ScheduleScreen.js` | 编排层 |
 | `src/features/Schedule/components/ScheduleView.js` | 视图路由 + 行动过滤 |
-| `src/features/Schedule/components/ScheduleModals.js` | 5 个 Modal 编排 |
+| `src/features/Schedule/components/ScheduleModals.js` | 创建 / 搜索等遗留 Modal 编排 |
+| `src/features/Schedule/screens/SchedulePlanDetailScreen.js` | 长期目标 / 项目 / 行动详情原生 Stack 宿主 |
 | `src/features/Schedule/components/DaseinView.js` | 当下页主视图 |
 | `src/features/Schedule/components/ActionDetailModal.js` | 行动详情弹窗 |
 | `src/features/Schedule/components/FocusTimer.js` | 专注计时器 |
@@ -128,7 +129,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 | `src/features/Schedule/hooks/useDaseinHandlers.js` | 当下页事件处理 |
 | `src/features/Schedule/hooks/useActionDetail.ts` | 行动详情状态机 |
 | `src/features/Schedule/hooks/useVisionDetail.ts` | 目标详情状态管理 |
-| `src/shared/hooks/usePlanNavigation.ts` | 弹窗路由分发 |
+| `src/shared/hooks/usePlanNavigation.ts` | 规划详情路由分发 |
 
 ## 交叉引用
 

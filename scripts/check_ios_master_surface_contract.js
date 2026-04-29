@@ -304,8 +304,8 @@ requireInSource(
 );
 requireInSource(
   actionDetailStylesSource,
-  "paddingTop: 0",
-  "ActionDetailModal scroll content must not add extra top padding",
+  "paddingTop: SCHEDULE_DETAIL_CARD_SPACING.contentTop",
+  "ActionDetailModal scroll content must use the shared detail-card top spacing token",
 );
 
 if (failures.length > 0) {

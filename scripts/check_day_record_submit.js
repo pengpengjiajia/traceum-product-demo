@@ -32,29 +32,46 @@ const thoughtsFocusRefreshSource = readSource(
 
 [
   'import DayRecordHeader from "./day-record/DayRecordHeader";',
-  'import DayRecordThoughtsTab from "./day-record/DayRecordThoughtsTab";',
   'import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";',
   'import useDayRecordDiaryState from "./day-record/useDayRecordDiaryState";',
-  "const hasThoughtDraft = hasMeaningfulMarkdownContent(quickThought);",
+  "initiallyEditing: true,",
   "const hasDiaryDraft = hasMeaningfulMarkdownContent(diaryDraft);",
   "const shouldProcessDiary = hasDiaryDraft || hadDiaryRecord;",
   "const saved = await saveNow({ showAlert: true });",
-  "createDayRecordThought(text, selectedDate);",
-  "createDayRecordThought(thoughtDraft, selectedDate);",
-  "createDayRecordThought(selectedDiaryText, selectedDate);",
+  "if (isDiaryEditing) {",
+  "dismissDiaryEditor();",
   "skipUnmountFlush();",
   "onClose?.();",
   "hasMeaningfulMarkdownContent(localContent)",
-  "hasMeaningfulMarkdownContent(quickThought)",
   "onCommit={handleCommitAndClose}",
   "placeholder=\"此刻想记点什么…\"",
   "showStyledPreview={false}",
+  "enabled",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     dayRecordCardSource,
     snippet,
     `DayRecord submit contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "DayRecordThoughtsTab",
+  "DayRecordContextBar",
+  "createDayRecordThought",
+  "quickThought",
+  "activeTab",
+  "selectedDiaryText",
+  "摘成想法",
+  "记录想法",
+  "想法{",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    dayRecordCardSource,
+    snippet,
+    `DayRecord card must stay diary-only: ${snippet}`,
   ),
 );
 
@@ -97,7 +114,7 @@ const thoughtsFocusRefreshSource = readSource(
 [
   'icon="checkmark"',
   "onPress={onCommit}",
-  "todayThoughtsCount > 0 ?",
+  "日记",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -108,19 +125,43 @@ const thoughtsFocusRefreshSource = readSource(
 );
 
 [
+  "onChangeTab",
+  "todayThoughtsCount",
+  "activeTab",
+  "想法",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    dayRecordHeaderSource,
+    snippet,
+    `DayRecord header must not expose a thoughts tab: ${snippet}`,
+  ),
+);
+
+[
   "export const DEBOUNCE_MS = 1500;",
   'export const DIARY_ACCESSORY_ID = "dayRecordDiaryAccessory";',
-  "export const buildThoughtTitleFromExcerpt =",
   "export const syncThoughtMentionsBestEffort = async",
-  "export const createDayRecordThought = async",
-  "THOUGHT_UNCATEGORIZED_ID,",
-  "insertThought(",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     dayRecordSharedSource,
     snippet,
     `DayRecord shared contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "buildThoughtTitleFromExcerpt",
+  "createDayRecordThought",
+  "THOUGHT_UNCATEGORIZED_ID",
+  "insertThought(",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    dayRecordSharedSource,
+    snippet,
+    `DayRecord shared must not create ordinary thoughts from the diary panel: ${snippet}`,
   ),
 );
 
@@ -193,5 +234,5 @@ const thoughtsFocusRefreshSource = readSource(
 exitIfFailures(
   "DayRecord submit smoke",
   failures,
-  "DayRecord submit smoke OK: explicit commit saves diary/thought drafts, diary writes upsert by date, and same-day diary edits stay synchronized.",
+  "DayRecord submit smoke OK: explicit commit saves diary only, diary writes upsert by date, and same-day diary edits stay synchronized.",
 );

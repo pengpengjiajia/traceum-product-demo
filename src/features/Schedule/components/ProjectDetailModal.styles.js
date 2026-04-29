@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -27,7 +28,11 @@ export const getStyles = (ac) =>
     moreBtn: { padding: 4 },
     content: { flex: 1 },
     scrollContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 },
-    cardScrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16 },
+    cardScrollContent: {
+      paddingHorizontal: SCHEDULE_DETAIL_CARD_SPACING.contentX,
+      paddingTop: SCHEDULE_DETAIL_CARD_SPACING.contentTop,
+      paddingBottom: SCHEDULE_DETAIL_CARD_SPACING.contentBottom,
+    },
     card: {
       backgroundColor: ac.cardBg,
       borderRadius: 20,
@@ -61,10 +66,10 @@ export const getStyles = (ac) =>
       textAlign: "center",
       letterSpacing: -0.3,
       lineHeight: 28,
-      marginBottom: 8,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     projectPathRow: {
-      marginBottom: 16,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
       opacity: 0.9,
     },
     projectPathText: {
@@ -97,7 +102,11 @@ export const getStyles = (ac) =>
     dateTextMain: { fontSize: 15, fontWeight: "600" },
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: { fontSize: 13, fontWeight: "500" },
-    divider: { height: 1, backgroundColor: ac.cardBorder, marginVertical: 16 },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: ac.cardBorder,
+      marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
+    },
     sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: "600" },
     percentText: { fontSize: 18, color: ac.text1, fontWeight: "600" },
     progressBarBg: {

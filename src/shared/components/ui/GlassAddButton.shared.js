@@ -3,7 +3,7 @@ import { View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { GLASS_CONTROL, SHADOW } from "@shared/theme";
+import { GLASS_CONTROL, SHADOW, getFloatingGlassMaterial } from "@shared/theme";
 
 const GlassIconButtonBase = React.memo(
   ({
@@ -25,71 +25,14 @@ const GlassIconButtonBase = React.memo(
   }) => {
     const { isWallpaperDark } = useWallpaper();
     const radius = size / 2;
-    const isOverlayMaterial = materialVariant === "overlay";
     const defaultIconColor = isWallpaperDark ? "#E5E5EA" : "#3C3C43";
     const finalIconColor = iconColor || defaultIconColor;
-    const shouldUseDenseBlur = !active && supportsDenseBlur && Boolean(BlurComponent);
-    const surfaceColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.14)"
-          : GLASS_CONTROL.surfaceDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.62)"
-          : GLASS_CONTROL.surfaceLight
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(46,46,54,0.82)"
-          : GLASS_CONTROL.fallbackSurfaceDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.88)"
-          : GLASS_CONTROL.fallbackSurfaceLight;
-    const washColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.36)"
-          : GLASS_CONTROL.washDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.04)"
-          : GLASS_CONTROL.washLight
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.05)"
-          : GLASS_CONTROL.fallbackWashDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.02)"
-          : GLASS_CONTROL.fallbackWashLight;
-    const blurIntensity = isWallpaperDark
-      ? isOverlayMaterial
-        ? 54
-        : GLASS_CONTROL.blurIntensityDark
-      : isOverlayMaterial
-        ? 48
-        : GLASS_CONTROL.blurIntensityLight;
-    const borderColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.22)"
-          : GLASS_CONTROL.borderColorDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.46)"
-          : GLASS_CONTROL.borderColor
-      : isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.18)"
-          : GLASS_CONTROL.fallbackBorderColorDark
-        : isOverlayMaterial
-          ? "rgba(255,255,255,0.34)"
-          : GLASS_CONTROL.fallbackBorderColor;
-    const borderBottomColor = shouldUseDenseBlur
-      ? isWallpaperDark
-        ? isOverlayMaterial
-          ? "rgba(255,255,255,0.14)"
-          : GLASS_CONTROL.borderBottomColorDark
-        : isOverlayMaterial
-          ? "rgba(0,0,0,0.04)"
-          : GLASS_CONTROL.borderBottomColor
-      : borderColor;
+    const canUseDenseBlur = !active && supportsDenseBlur && Boolean(BlurComponent);
+    const glassMaterial = getFloatingGlassMaterial({
+      isDark: isWallpaperDark,
+      materialVariant,
+      supportsDenseBlur: canUseDenseBlur,
+    });
 
     return (
       <Bounceable
@@ -135,35 +78,55 @@ const GlassIconButtonBase = React.memo(
                         borderBottomColor: activeColor,
                       }
                     : {
-                        backgroundColor: surfaceColor,
-                        borderColor,
-                        borderBottomColor,
+                        backgroundColor: "transparent",
+                        borderColor: glassMaterial.borderColor,
+                        borderBottomColor: glassMaterial.borderBottomColor,
                       },
                 ]}
               >
-                {!active && shouldUseDenseBlur && BlurComponent ? (
+                {!active && glassMaterial.shouldUseDenseBlur && BlurComponent ? (
                   <>
                     <BlurComponent
-                      tint={
-                        isWallpaperDark ? GLASS_CONTROL.tintDark : GLASS_CONTROL.tintLight
-                      }
-                      intensity={blurIntensity}
+                      tint={glassMaterial.blurTint}
+                      intensity={glassMaterial.blurIntensity}
                       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
-                    />
-                    <View
-                      style={[
-                        StyleSheet.absoluteFill,
-                        { borderRadius: radius, backgroundColor: washColor },
-                      ]}
-                      pointerEvents="none"
                     />
                   </>
                 ) : null}
-                {!active && !shouldUseDenseBlur ? (
+                {!active ? (
                   <View
                     style={[
                       StyleSheet.absoluteFill,
-                      { borderRadius: radius, backgroundColor: washColor },
+                      {
+                        borderRadius: radius,
+                        backgroundColor: glassMaterial.surfaceColor,
+                      },
+                    ]}
+                    pointerEvents="none"
+                  />
+                ) : null}
+                {!active ? (
+                  <View
+                    style={[
+                      StyleSheet.absoluteFill,
+                      { borderRadius: radius, backgroundColor: glassMaterial.washColor },
+                    ]}
+                    pointerEvents="none"
+                  />
+                ) : null}
+                {!active ? (
+                  <View
+                    style={[
+                      StyleSheet.absoluteFill,
+                      {
+                        borderRadius: radius,
+                        borderTopWidth: StyleSheet.hairlineWidth * 2,
+                        borderTopColor: glassMaterial.bevelTopColor,
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: glassMaterial.bevelBottomColor,
+                        borderLeftColor: "transparent",
+                        borderRightColor: "transparent",
+                      },
                     ]}
                     pointerEvents="none"
                   />

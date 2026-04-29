@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useTheme } from "@shared/context/ThemeContext";
 import { SHADOW } from "@shared/theme";
+import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 
 export default function ItemIdentitySection({
   name,
@@ -179,12 +180,14 @@ const styles = StyleSheet.create({
   headerBlock: {
     alignItems: "center",
     paddingHorizontal: 20,
-    marginBottom: 16,
+    marginTop: ENTITY_DETAIL_SPACING.identityTop,
+    marginBottom: ENTITY_DETAIL_SPACING.identityToMedia,
   },
   titleInput: {
     fontSize: 32,
+    lineHeight: ENTITY_DETAIL_SPACING.identityTitleLine,
     textAlign: "center",
-    marginBottom: 4,
+    marginBottom: ENTITY_DETAIL_SPACING.identityTitleBottom,
     paddingHorizontal: 20,
     width: "100%",
     padding: 0,
@@ -217,7 +220,7 @@ const styles = StyleSheet.create({
   },
   imageBlock: {
     marginHorizontal: 35,
-    marginBottom: 32,
+    marginBottom: ENTITY_DETAIL_SPACING.mediaToNextSection,
   },
   mediaShell: {
     width: "100%",

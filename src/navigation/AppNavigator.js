@@ -35,12 +35,22 @@ import PlanPanoramaScreen from "@features/Schedule/screens/PlanPanoramaScreen";
 import { museumRoutes } from "@features/Warehouse/routes";
 import { thoughtRoutes } from "@features/Thought/routes";
 import { profileRoutes } from "@features/Profile/routes";
+import { scheduleRoutes } from "@features/Schedule/routes";
 import Bounceable from "@shared/components/ui/Bounceable";
-import { FLOATING_PILL, TAB_BAR } from "@shared/theme";
+import {
+  FLOATING_PILL,
+  TAB_BAR,
+  getFloatingGlassMaterial,
+} from "@shared/theme";
 import { getScreenProductName } from "@shared/navigation/screenNames";
 
 // 合并所有 Feature 路由
-const featureRoutes = [...museumRoutes, ...thoughtRoutes, ...profileRoutes];
+const featureRoutes = [
+  ...museumRoutes,
+  ...thoughtRoutes,
+  ...profileRoutes,
+  ...scheduleRoutes,
+];
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -71,31 +81,16 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
   const tabBarVis = useTabBarVisibility();
   const ac = useAdaptiveColors();
   const { isWallpaperDark } = useWallpaper();
+  const glassMaterial = getFloatingGlassMaterial({
+    isDark: isWallpaperDark,
+    supportsDenseBlur: true,
+  });
   const translateY =
     tabBarVis?.hideAnim?.interpolate({
       inputRange: [0, 1],
       outputRange: [0, 100],
       extrapolate: "clamp",
     }) || 0;
-  const blurIntensity = isWallpaperDark
-    ? FLOATING_PILL.blurIntensityDark
-    : FLOATING_PILL.blurIntensityLight;
-  const blurTint = isWallpaperDark ? FLOATING_PILL.tintDark : FLOATING_PILL.tintLight;
-  const washColor = isWallpaperDark ? FLOATING_PILL.washDark : FLOATING_PILL.washLight;
-  const surfaceColor = isWallpaperDark
-    ? FLOATING_PILL.surfaceDark
-    : FLOATING_PILL.surfaceLight;
-  const borderColor = isWallpaperDark ? FLOATING_PILL.borderColorDark : FLOATING_PILL.borderColor;
-  const borderBottomColor = isWallpaperDark
-    ? FLOATING_PILL.borderBottomColorDark
-    : FLOATING_PILL.borderBottomColor;
-  const bevelTopColor = isWallpaperDark
-    ? FLOATING_PILL.bevelTopColorDark
-    : FLOATING_PILL.bevelTopColorLight;
-  const bevelBottomColor = isWallpaperDark
-    ? FLOATING_PILL.bevelBottomColorDark
-    : FLOATING_PILL.bevelBottomColorLight;
-
   return (
     <Animated.View
       style={{ height: 0, overflow: "visible", transform: [{ translateY }] }}
@@ -112,26 +107,29 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
             <View
               style={[
                 capsuleStyles.capsule,
-                { borderColor, borderBottomColor },
+                {
+                  borderColor: glassMaterial.borderColor,
+                  borderBottomColor: glassMaterial.borderBottomColor,
+                },
               ]}
             >
               <BlurView
-                tint={blurTint}
-                intensity={blurIntensity}
+                tint={glassMaterial.blurTint}
+                intensity={glassMaterial.blurIntensity}
                 style={capsuleStyles.blur}
               />
               <View
                 pointerEvents="none"
                 style={[
                   StyleSheet.absoluteFill,
-                  { backgroundColor: surfaceColor },
+                  { backgroundColor: glassMaterial.surfaceColor },
                 ]}
               />
               <View
                 pointerEvents="none"
                 style={[
                   StyleSheet.absoluteFill,
-                  { backgroundColor: washColor },
+                  { backgroundColor: glassMaterial.washColor },
                 ]}
               />
               <View
@@ -139,9 +137,9 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                   StyleSheet.absoluteFill,
                   {
                     borderTopWidth: StyleSheet.hairlineWidth * 2,
-                    borderTopColor: bevelTopColor,
+                    borderTopColor: glassMaterial.bevelTopColor,
                     borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: bevelBottomColor,
+                    borderBottomColor: glassMaterial.bevelBottomColor,
                     borderLeftColor: "transparent",
                     borderRightColor: "transparent",
                   },
@@ -184,6 +182,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                       key={route.key}
                       iconName={isFocused ? config.icon : config.iconOutline}
                       color={isFocused ? activeColor : inactiveColor}
+                      isFocused={isFocused}
                       onPress={onPress}
                       onLongPress={onLongPress}
                     />
@@ -199,10 +198,21 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
 };
 
 // --- 单个 Tab 按钮 ---
-const CapsuleTabItem = ({ iconName, color, onPress, onLongPress }) => {
+const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) => {
   return (
     <Bounceable onPress={onPress} onLongPress={onLongPress} style={capsuleStyles.tabItem}>
-      <Ionicons name={iconName} size={TAB_BAR.iconSize} color={color} />
+      <Ionicons
+        name={iconName}
+        size={TAB_BAR.iconSize}
+        color={color}
+        style={capsuleStyles.tabIcon}
+      />
+      {isFocused && (
+        <View
+          pointerEvents="none"
+          style={[capsuleStyles.activeIndicator, { backgroundColor: color }]}
+        />
+      )}
     </Bounceable>
   );
 };
@@ -264,6 +274,18 @@ const capsuleStyles = StyleSheet.create({
     justifyContent: "center",
     width: TAB_BAR.itemSize,
     height: TAB_BAR.itemSize,
+    position: "relative",
+    overflow: "visible",
+  },
+  activeIndicator: {
+    position: "absolute",
+    bottom: TAB_BAR.activeIndicatorBottom,
+    width: TAB_BAR.activeIndicatorWidth,
+    height: TAB_BAR.activeIndicatorHeight,
+    borderRadius: TAB_BAR.activeIndicatorHeight / 2,
+  },
+  tabIcon: {
+    zIndex: 1,
   },
 });
 

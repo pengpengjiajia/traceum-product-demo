@@ -33,6 +33,7 @@
 
 - 逻辑画布尺寸、中心点、缩放上下限、网格 tile 尺寸统一来自 `whiteboardCanvasConfig.js`。
 - iOS 的 `viewportBounds` 由 native `contentOffset + zoomScale + layoutMeasurement` 反推。
+- iOS 空白长按只能用被动 `touch` 监听挂在 canvas 上观察触摸，禁止用 responder 抢占触摸开始；否则原生 `ScrollView` 单指平移会先卡住再接管。
 - Android/shared 的 `viewportBounds` 由 `translateX / translateY / scale + viewportRef` 反推。
 - `GridLines` 只能按 `viewportBounds + buffer` 生成可见 tile；禁止恢复全画布 `GRID_TILES`。
 - 最小缩放必须保留，不能支持无限缩小到一次性显示完整 12000 逻辑画布。

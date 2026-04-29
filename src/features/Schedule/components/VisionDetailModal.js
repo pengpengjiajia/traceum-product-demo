@@ -30,6 +30,7 @@ const VisionDetailModal = ({
   onOpenHabit,
   onAddProject,
   onDelete,
+  nativeStack = false,
 }) => {
   // 兼容两种调用方式: goal= 或 plan=
   const goal = goalProp || plan;
@@ -70,6 +71,7 @@ const VisionDetailModal = ({
     onUpdate,
     onOpenPlan: openPlan,
     onDelete,
+    nativeStack,
   });
   const currentColorType = localColorType || goal?.color_type || "pure";
 
@@ -112,7 +114,11 @@ const VisionDetailModal = ({
 
   return (
     <>
-      <ScheduleHorizontalDetailModal visible={visible} onClose={onClose}>
+      <ScheduleHorizontalDetailModal
+        visible={visible}
+        onClose={onClose}
+        nativeStack={nativeStack}
+      >
         {({ requestClose }) => {
           closeRef.current = requestClose;
 

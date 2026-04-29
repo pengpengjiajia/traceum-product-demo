@@ -23,6 +23,27 @@ const BLANK_MOVE_CANCEL = 8;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+const getPrimaryTouch = (event, fallback = {}) => {
+  const nativeEvent = event?.nativeEvent || {};
+  const touch =
+    nativeEvent.touches?.[0] ||
+    nativeEvent.changedTouches?.[0] ||
+    nativeEvent;
+
+  return {
+    pageX: touch.pageX ?? nativeEvent.pageX ?? fallback.pageX ?? 0,
+    pageY: touch.pageY ?? nativeEvent.pageY ?? fallback.pageY ?? 0,
+    locationX: touch.locationX ?? nativeEvent.locationX ?? fallback.locationX ?? 0,
+    locationY: touch.locationY ?? nativeEvent.locationY ?? fallback.locationY ?? 0,
+  };
+};
+
+const isDirectCanvasTouch = (event) => {
+  const nativeTarget = event?.nativeEvent?.target;
+  const currentTarget = event?.currentTarget;
+  return nativeTarget == null || currentTarget == null || nativeTarget === currentTarget;
+};
+
 export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
   const { width: windowWidth, height: windowHeight } = Dimensions.get("window");
   const initialTarget = {
@@ -47,10 +68,12 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
     locationY: 0,
     moved: false,
     longPressHandled: false,
+    tracking: false,
   });
 
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [zoomPercent, setZoomPercent] = useState(100);
+  const zoomPercentRef = useRef(100);
   const [viewportBounds, setViewportBounds] = useState(() =>
     getWhiteboardScrollViewportBounds({
       offsetX: initialTarget.x,
@@ -66,7 +89,11 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
 
   const syncZoomPercent = useCallback((nextScale) => {
     const percent = Math.round((nextScale || 1) * 100);
-    setZoomPercent((prev) => (Math.abs(prev - percent) >= 2 ? percent : prev));
+    if (Math.abs(zoomPercentRef.current - percent) < 2) {
+      return;
+    }
+    zoomPercentRef.current = percent;
+    setZoomPercent(percent);
   }, []);
 
   const syncViewportBounds = useCallback((offset, scale, viewport) => {
@@ -172,12 +199,21 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
 
   const backgroundPanHandlers = useMemo(
     () => ({
-      onStartShouldSetResponder: (event) =>
-        scrollEnabled &&
-        (event?.nativeEvent?.touches?.length || 0) <= 1,
-      onMoveShouldSetResponder: () => false,
-      onResponderGrant: (event) => {
-        const { pageX, pageY, locationX, locationY } = event.nativeEvent;
+      onTouchStart: (event) => {
+        clearBlankLongPress();
+        const touchCount = event?.nativeEvent?.touches?.length || 0;
+        if (!scrollEnabled || touchCount > 1 || !isDirectCanvasTouch(event)) {
+          blankGestureRef.current = {
+            ...blankGestureRef.current,
+            timer: null,
+            moved: false,
+            longPressHandled: false,
+            tracking: false,
+          };
+          return;
+        }
+
+        const { pageX, pageY, locationX, locationY } = getPrimaryTouch(event);
         blankGestureRef.current = {
           timer: null,
           startPageX: pageX,
@@ -188,10 +224,11 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
           locationY,
           moved: false,
           longPressHandled: false,
+          tracking: true,
         };
         blankGestureRef.current.timer = setTimeout(() => {
           const gesture = blankGestureRef.current;
-          if (gesture.moved) {
+          if (gesture.moved || !gesture.tracking) {
             return;
           }
           gesture.longPressHandled = true;
@@ -204,9 +241,19 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
           });
         }, BLANK_LONG_PRESS_MS);
       },
-      onResponderMove: (event) => {
+      onTouchMove: (event) => {
         const gesture = blankGestureRef.current;
-        const { pageX, pageY } = event.nativeEvent;
+        if (!gesture.tracking && !gesture.longPressHandled) {
+          return;
+        }
+        if ((event?.nativeEvent?.touches?.length || 0) > 1) {
+          gesture.moved = true;
+          gesture.tracking = false;
+          clearBlankLongPress();
+          return;
+        }
+
+        const { pageX, pageY } = getPrimaryTouch(event, gesture);
         if (gesture.longPressHandled) {
           gesture.pageX = pageX;
           gesture.pageY = pageY;
@@ -228,8 +275,11 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         gesture.pageX = pageX;
         gesture.pageY = pageY;
       },
-      onResponderRelease: () => {
+      onTouchEnd: (event) => {
         const gesture = blankGestureRef.current;
+        const { pageX, pageY } = getPrimaryTouch(event, gesture);
+        gesture.pageX = pageX;
+        gesture.pageY = pageY;
         if (gesture.longPressHandled) {
           onBlankLongPressRef?.current?.({
             phase: "end",
@@ -239,9 +289,13 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         }
         clearBlankLongPress();
         gesture.longPressHandled = false;
+        gesture.tracking = false;
       },
-      onResponderTerminate: () => {
+      onTouchCancel: (event) => {
         const gesture = blankGestureRef.current;
+        const { pageX, pageY } = getPrimaryTouch(event);
+        gesture.pageX = pageX;
+        gesture.pageY = pageY;
         if (gesture.longPressHandled) {
           onBlankLongPressRef?.current?.({
             phase: "cancel",
@@ -251,8 +305,8 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         }
         clearBlankLongPress();
         gesture.longPressHandled = false;
+        gesture.tracking = false;
       },
-      onResponderTerminationRequest: () => true,
     }),
     [clearBlankLongPress, onBlankLongPressRef, scrollEnabled],
   );

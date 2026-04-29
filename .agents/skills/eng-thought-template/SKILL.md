@@ -51,8 +51,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 双态分离 | WebView 必须先用 DOM 判断光标/点击是否在已完成 `.mention` 原子 token 上，命中则只上报 `activeLinkChanged`；普通文本中的 `@query` 才上报 `mentionQueryChanged`，避免已完成链接和正在输入的候选态互相污染 |
 | @mention 光标命中 | WebView 扫描普通 `@query` 时必须排除已完成 `.mention` 内部的 `@`；只有折叠光标落在原子 token 上才显示跳转态，普通文字前后不得误触发 |
 | @mention 块边界 | 普通 `@query` 只能在当前 Markdown 块内扫描；段落、引用、列表项、图片等块之间可连续复制，但不得被同一个 @token 吃进去 |
-| @mention 点击落点 | 点击已完成 `.mention` 必须阻止 WebView 默认 selection 跳块，并把 caret 折叠到该 token 右侧同一块内后再上报跳转态 |
-| @mention 选择后收尾 | 选择候选 / 新建后必须立即关闭 MentionAssistPanel；WebView 插入 token 后把 caret 放到 token 后空格并发 `mentionCleared`，禁止面板残留或触发附件栈自动下滑 |
+| @mention 边缘不继承 | 已完成 `.mention` 的跳转态不得用全局 text offset 的 include-edge 判断；下一块开头即使 offset 紧贴上一块 token，也必须清掉上一块 @状态 |
+| @mention 点击落点 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止 WebView 默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
+| @mention 选择后收尾 | 选择候选 / 新建后必须立即关闭 MentionAssistPanel；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换 `@query`；禁止用全局 offset 重新选中或回找光标 |
 | @mention 中文 IME 兜底 | BioDetail WebView 除 `input/selectionchange` 外，必须在 `compositionend`、`keyup`、`mouseup/touchend` 后刷新 mention 状态，避免中文输入法组合态结束后候选面板不出现 |
 | @mention 精确命中即跳转态 | 光标在 `@标题` 末尾时，如果 `searchNodes(query)` 精确命中，RN 桥层必须设置结构化 `activeLinkNode` 与兼容字段 `activeLink`；同时保留 `suggestions/groupedSuggestions`，不能因为一个精确命中就隐藏其它类型候选 |
 | @mention 点击可跳转态 | WebView 渲染出的 `.mention` 文本点击后必须上报 `activeLinkChanged`；不能只依赖键盘输入过程触发 |
@@ -60,6 +61,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 清理必须带语义 | WebView 只在明确离开 @token 时发 `mentionCleared`，payload reason 为 `cursor-outside-token`；`selection-unavailable` / `layout-jitter` 等布局原因必须被 `useMentionBridge` 忽略 |
 | @mention 面板一体化 | 搜索结果和新建/跳转动作必须在同一个 assist panel 中；动作条作为 suggestions footer，禁止再做第二条 `keyboardToolbar` 挤在 MarkdownToolbar 上方 |
 | @mention 面板层级隔离 | `MentionAssistPanel` 与 `KeyboardMarkdownAccessory` 必须分别包在独立 host；@动作条 host 层级高于 MarkdownToolbar，并保留真实底部间隔，避免 Toolbar BlurView 视觉压住新建/跳转行 |
+| @mention 点击不推页 | 点击/触碰已完成 `.mention` 或当前活动 `@query` 只允许显示跳转/候选面板，不允许触发附件栈主动 `scrollTo` 把页面内容整体下推；正常键入 @ 时仍保留必要避让 |
 | @mention 跳转用结构化节点 | `MentionAssistPanel` 点击“跳转到”时优先传 `activeLinkNode`，`handleJumpToEntity` 直接按 `{id,type,subtype,title}` 水合跳转；只有 legacy 字符串才允许二次 `searchNodes(title)` |
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |

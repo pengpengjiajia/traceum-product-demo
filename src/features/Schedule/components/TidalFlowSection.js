@@ -43,7 +43,6 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   todayStr,
   nowStr,
   todayDiary,
-  todayThoughts = [],
   diaryHintText,
   actionThoughtsMap,
   // callbacks
@@ -53,7 +52,6 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   onCancelCheckIn,
   onDiaryPress,
   onDiarySaved,
-  onThoughtSaved,
   onThoughtPress,
   onStartFocus,
   onPileSettings,
@@ -81,7 +79,6 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
 
   const {
     isDiaryView,
-    recordCardTab,
     fadeAnim,
     closeRecordPanel,
     openDiaryTab,
@@ -120,13 +117,9 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
             <Animated.View style={{ opacity: fadeAnim, flex: 1 }}>
               <DayRecordCard
                 todayDiary={todayDiary}
-                todayThoughts={todayThoughts}
                 selectedDate={selectedDate}
                 onClose={closeRecordPanel}
                 onDiarySaved={onDiarySaved}
-                onThoughtSaved={onThoughtSaved}
-                onThoughtPress={onThoughtPress}
-                initialTab={recordCardTab}
                 ac={ac}
               />
             </Animated.View>

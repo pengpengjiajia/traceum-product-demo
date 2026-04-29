@@ -12,6 +12,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { PILL, getFlatPillChrome } from "@shared/theme";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
+import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 
 const COLORS = {
   secondaryText: "#8E8E93",
@@ -21,6 +22,7 @@ const PILL_H = PILL.height;
 const CUSTOM_MODE_PILL = { id: CUSTOM_DETAIL_MODE, name: "自定义" };
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
+const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
 const genPropertyId = () =>
   "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
@@ -36,8 +38,12 @@ const normalizeInfoLabel = (label, type) => {
   return trimmedLabel;
 };
 
+const isLifecycleInfoField = (field) =>
+  LIFECYCLE_INFO_LABELS.has(normalizeInfoLabel(field?.label, field?.type || "text"));
+
 const normalizeInfoFields = (fields = []) =>
   fields
+    .filter((field) => !isLifecycleInfoField(field))
     .map((field) => {
       const type = field.type || "text";
       return {
@@ -338,7 +344,7 @@ export default function TemplateSwitcher({
 
 const styles = StyleSheet.create({
   templateSwitcher: {
-    marginBottom: 15,
+    marginBottom: ENTITY_DETAIL_SPACING.templateRowBottom,
     overflow: "visible",
   },
   templateScroll: {
@@ -348,7 +354,7 @@ const styles = StyleSheet.create({
   templateRow: {
     paddingHorizontal: 25,
     gap: 12,
-    paddingVertical: 10,
+    paddingVertical: ENTITY_DETAIL_SPACING.templateRowY,
   },
   addTemplateButton: {
     height: PILL_H,

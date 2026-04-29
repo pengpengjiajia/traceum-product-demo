@@ -65,6 +65,7 @@ const entityCardSource = readSource(
   "src/engines/whiteboard/cards/EntityWhiteboardCard.js",
 );
 const planCardSource = readSource("src/engines/whiteboard/cards/PlanWhiteboardCard.js");
+const cardDragSource = readSource("src/engines/whiteboard/hooks/useCardDrag.js");
 const cardChromeSource = readSource("src/engines/whiteboard/cards/whiteboardCardChrome.js");
 const geometrySource = readSource("src/engines/whiteboard/whiteboardGeometry.js");
 const canvasConfigSource = readSource(
@@ -145,15 +146,26 @@ if (headerOverlayMentions.length < 3) {
 
 [
   "materialVariant = \"default\"",
-  "const isOverlayMaterial = materialVariant === \"overlay\"",
-  "isOverlayMaterial",
-  "FLOATING_PILL.overlaySurfaceLight",
-  "FLOATING_PILL.overlayBlurIntensityLight",
+  "getFloatingGlassMaterial",
+  "materialVariant,",
 ].forEach((snippet) =>
   requireInSource(
     floatingPillSource,
     snippet,
     `FloatingGlassPill missing overlay material support: ${snippet}`,
+  ),
+);
+
+[
+  "export const getFloatingGlassMaterial",
+  "const isOverlayMaterial = materialVariant === \"overlay\"",
+  "FLOATING_PILL.overlaySurfaceLight",
+  "FLOATING_PILL.overlayBlurIntensityLight",
+].forEach((snippet) =>
+  requireInSource(
+    designTokensSource,
+    snippet,
+    `FloatingGlassPill material helper missing overlay material support: ${snippet}`,
   ),
 );
 
@@ -327,11 +339,25 @@ requireSectionNotInSource(
   "viewportBounds",
   "backgroundPanHandlers",
   "onBlankLongPressRef",
+  "onTouchStart",
+  "isDirectCanvasTouch",
+  "zoomPercentRef",
 ].forEach((snippet) =>
   requireInSource(
     canvasGestureIosSource,
     snippet,
     `useCanvasGesture.ios missing native iOS viewport snippet: ${snippet}`,
+  ),
+);
+
+[
+  "onStartShouldSetResponder",
+  "onResponderGrant",
+].forEach((snippet) =>
+  requireNotInSource(
+    canvasGestureIosSource,
+    snippet,
+    `useCanvasGesture.ios background long-press must not block native ScrollView pan: ${snippet}`,
   ),
 );
 
@@ -368,6 +394,18 @@ requireSectionNotInSource(
     `PlanWhiteboardCard missing shared chrome helper snippet: ${snippet}`,
   );
 });
+
+[
+  "gestureCancelled",
+  "onPanResponderTerminationRequest: () => !isDragging.current",
+  "clearTimeout(longPressTimer.current)",
+].forEach((snippet) =>
+  requireInSource(
+    cardDragSource,
+    snippet,
+    `useCardDrag must require a settled long press before moving cards: ${snippet}`,
+  ),
+);
 
 [
   "WHITEBOARD_CARD_BORDER_SCREEN_WIDTH",
@@ -619,6 +657,8 @@ requireNotInSources(
   "getWhiteboardCardWidth",
   "isWhiteboardGroupNodeId",
   "return 'group';",
+  "if (end === 'source') {",
+  "oldLink.source_port || ports.sp",
   "getLinkType(oldLink.target_id),\n            'whiteboard',",
   "getLinkType(oldLink.source_id),",
   "updateLinkLabel(\n                    String(link.source_id),\n                    String(link.target_id),\n                    text?.trim() || '',\n                    'whiteboard',",
@@ -717,6 +757,7 @@ requireNotInSources(
 [
   "CREATE TABLE IF NOT EXISTS board_thought_items",
   "PRIMARY KEY (board_id, thought_id)",
+  "UNIQUE(source_id, source_type, target_id, target_type, link_origin)",
 ].forEach((snippet) =>
   requireInSource(
     databaseDdlSource,

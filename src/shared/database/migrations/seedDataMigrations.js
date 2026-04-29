@@ -1,4 +1,27 @@
 export const seedDefaultTemplates = async (db) => {
+  const now = Date.now();
+  const bookDetailTemplate = {
+    id: "dt_book",
+    name: "书籍",
+    info_fields: [{ label: "作者" }, { label: "出版社" }, { label: "ISBN" }],
+    custom_blocks: [
+      {
+        title: "阅读动机",
+        presetTags: [
+          "#兴趣爱好",
+          "#职业发展",
+          "#朋友推荐",
+          "#畅销榜单",
+          "#经典必读",
+        ],
+      },
+      {
+        title: "核心收获",
+        presetTags: ["#认知升级", "#方法论", "#灵感启发", "#实用技能"],
+      },
+    ],
+  };
+
   try {
     const templateCount = await db.getFirstAsync(
       "SELECT COUNT(*) as count FROM field_templates",
@@ -30,93 +53,37 @@ export const seedDefaultTemplates = async (db) => {
       "SELECT COUNT(*) as count FROM detail_templates",
     );
     if (detailTemplateCount && detailTemplateCount.count === 0) {
-      const now = Date.now();
-      const templates = [
-        {
-          id: "dt_electronics",
-          name: "电子产品",
-          info_fields: [
-            { label: "品牌" },
-            { label: "型号" },
-            { label: "序列号" },
-            { label: "保修期至" },
-          ],
-          custom_blocks: [
-            {
-              title: "购买动机",
-              presetTags: [
-                "#日常使用",
-                "#提升效率",
-                "#增加幸福感",
-                "#冲动消费",
-                "#替换旧物",
-              ],
-            },
-          ],
-        },
-        {
-          id: "dt_fashion",
-          name: "服饰",
-          info_fields: [
-            { label: "品牌" },
-            { label: "尺码" },
-            { label: "颜色" },
-            { label: "材质" },
-          ],
-          custom_blocks: [
-            {
-              title: "购买动机",
-              presetTags: ["#日常使用", "#收藏纪念", "#礼物馈赠", "#冲动消费"],
-            },
-            {
-              title: "搭配场景",
-              presetTags: ["#日常通勤", "#正式场合", "#休闲出行", "#运动健身"],
-            },
-          ],
-        },
-        {
-          id: "dt_book",
-          name: "书籍",
-          info_fields: [{ label: "作者" }, { label: "出版社" }, { label: "ISBN" }],
-          custom_blocks: [
-            {
-              title: "阅读动机",
-              presetTags: [
-                "#兴趣爱好",
-                "#职业发展",
-                "#朋友推荐",
-                "#畅销榜单",
-                "#经典必读",
-              ],
-            },
-            {
-              title: "核心收获",
-              presetTags: ["#认知升级", "#方法论", "#灵感启发", "#实用技能"],
-            },
-          ],
-        },
-      ];
-
-      for (const template of templates) {
-        await db.runAsync(
-          "INSERT INTO detail_templates (id, name, info_fields, custom_blocks, created_at) VALUES (?, ?, ?, ?, ?)",
-          template.id,
-          template.name,
-          JSON.stringify(template.info_fields),
-          JSON.stringify(template.custom_blocks),
-          now,
-        );
-      }
+      await db.runAsync(
+        "INSERT INTO detail_templates (id, name, info_fields, custom_blocks, created_at) VALUES (?, ?, ?, ?, ?)",
+        bookDetailTemplate.id,
+        bookDetailTemplate.name,
+        JSON.stringify(bookDetailTemplate.info_fields),
+        JSON.stringify(bookDetailTemplate.custom_blocks),
+        now,
+      );
     }
   } catch (error) {
     console.warn("Detail template seed:", error);
   }
 
   try {
-    await db.runAsync("DELETE FROM detail_templates WHERE id = 'dt_daily'");
-    await db.runAsync(
-      "UPDATE detail_templates SET name = '服饰' WHERE id = 'dt_fashion' AND name = '奢侈服饰'",
-    );
+    await db.withTransactionAsync(async () => {
+      await db.runAsync("DELETE FROM detail_templates WHERE id = 'dt_daily'");
+      await db.runAsync(
+        "UPDATE items SET detail_template_id = NULL WHERE detail_template_id IN ('dt_electronics', 'dt_fashion')",
+      );
+      await db.runAsync(
+        "DELETE FROM detail_templates WHERE id IN ('dt_electronics', 'dt_fashion')",
+      );
+      await db.runAsync(
+        "INSERT OR IGNORE INTO detail_templates (id, name, info_fields, custom_blocks, created_at) VALUES (?, ?, ?, ?, ?)",
+        bookDetailTemplate.id,
+        bookDetailTemplate.name,
+        JSON.stringify(bookDetailTemplate.info_fields),
+        JSON.stringify(bookDetailTemplate.custom_blocks),
+        now,
+      );
+    });
   } catch (_error) {
     // Ignore local migration drift.
   }

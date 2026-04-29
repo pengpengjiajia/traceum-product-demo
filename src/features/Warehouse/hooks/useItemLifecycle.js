@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import { StackActions } from '@react-navigation/native';
 import { addItemLog, getItemLogs, iterateItem } from "@shared/database";
 import { getTodayDate } from "@shared/utils/date";
+import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 /**
  * useItemLifecycle
@@ -19,6 +20,9 @@ export function useItemLifecycle({
     setStatus,
     statusRef,
     basicPropertiesRef,
+    customFieldsRef,
+    activeTemplateIdRef,
+    selectedCategoryRef,
     setBasicProperties,
     saveData,
     navigation,
@@ -176,9 +180,17 @@ export function useItemLifecycle({
             );
         }
 
-        // 调用迭代函数
-        const categoryId = item?.category_id || null;
-        const newId = await iterateItem(savedId, categoryId);
+        // 调用迭代函数时传入当前页面 ref 快照，避免 DB 旧快照覆盖原实体详情数据。
+        const categoryId = selectedCategoryRef?.current || item?.category_id || null;
+        const currentDetailTemplateId =
+            activeTemplateIdRef?.current && activeTemplateIdRef.current !== CUSTOM_DETAIL_MODE
+                ? activeTemplateIdRef.current
+                : null;
+        const newId = await iterateItem(savedId, categoryId, undefined, {
+            basicProperties: basicPropertiesRef.current,
+            customFields: customFieldsRef?.current || [],
+            detailTemplateId: currentDetailTemplateId,
+        });
 
         setShowFarewellModal(false);
         setFarewellReflection('');
@@ -199,7 +211,8 @@ export function useItemLifecycle({
         }
     }, [
         item, farewellReflection, farewellImages,
-        saveData, setStatus, statusRef, basicPropertiesRef, setBasicProperties, navigation,
+        saveData, setStatus, statusRef, basicPropertiesRef, customFieldsRef,
+        activeTemplateIdRef, selectedCategoryRef, setBasicProperties, navigation,
     ]);
 
     // 删除实体

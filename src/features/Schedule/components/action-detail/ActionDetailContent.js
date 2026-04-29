@@ -52,6 +52,7 @@ const ActionDetailContent = ({ detail }) => {
     content,
     displayParent,
     handleSaveTitle,
+    handleOpenThoughtTemplate,
     setPickerMode,
     setShowContextPicker,
   } = detail;
@@ -126,14 +127,26 @@ const ActionDetailContent = ({ detail }) => {
         </View>
       )}
 
-      <View style={styles.actionPlainTextBox}>
+      <Bounceable
+        disabled={isCreateMode}
+        onPress={handleOpenThoughtTemplate}
+        contentStyle={styles.actionPlainTextBox}
+      >
         <Text
           style={[styles.actionPlainText, { color: hasActionText ? ac.text2 : ac.text3 }]}
           numberOfLines={1}
         >
-          {hasActionText ? actionText : "暂无正文"}
+          {hasActionText ? actionText : "添加备注"}
         </Text>
-      </View>
+        {!isCreateMode && (
+          <Ionicons
+            name="chevron-forward"
+            size={15}
+            color={ac.text3}
+            style={styles.actionPlainTextChevron}
+          />
+        )}
+      </Bounceable>
 
       <View style={styles.sectionDivider} />
 
