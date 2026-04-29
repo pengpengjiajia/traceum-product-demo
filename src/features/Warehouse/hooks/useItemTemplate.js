@@ -139,19 +139,21 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
 
   // ── 删除区块内的某个 Tag，并同步更新模板库 ──
   const handleDeleteTag = useCallback((fieldIndex, deletedTag, fieldTemplatesSnapshot) => {
+    const targetTitle = customFieldsRef.current[fieldIndex]?.title;
     setCustomFields(prev => {
+      if (!prev[fieldIndex]) return prev;
       const arr = [...prev];
       arr[fieldIndex] = { ...arr[fieldIndex], tags: arr[fieldIndex].tags.filter(t => t !== deletedTag) };
       return arr;
     });
-    const matchedTemplate = fieldTemplatesSnapshot.find(t => t.title === fieldTemplatesSnapshot[fieldIndex]?.title);
+    const matchedTemplate = fieldTemplatesSnapshot.find(t => t.title === targetTitle);
     if (matchedTemplate && matchedTemplate.presetTags.includes(deletedTag)) {
       const newPresetTags = matchedTemplate.presetTags.filter(t => t !== deletedTag);
       updateFieldTemplate(matchedTemplate.id, matchedTemplate.title, newPresetTags).then(() => {
         getFieldTemplates().then(tpls => setFieldTemplates(tpls));
       });
     }
-  }, []);
+  }, [setCustomFields]);
 
   // ── 打开「添加自定义区块」选择器 ──
   const handleOpenAddBlock = useCallback(() => {

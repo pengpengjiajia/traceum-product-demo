@@ -30,7 +30,7 @@ const ThoughtDocumentEditor = ({
 - 普通 `@query` 检测结果必须携带当前块内 DOM Range；选择 @候选后只能用该 Range 原地替换 `@query` 并把 caret 折叠到 token 后空格，禁止再用全局 offset 选中或反查光标位置。
 - 点击已完成 `.mention` 不能只 `setStartAfter(span)`；块尾 `contenteditable=false` 在 iOS WebView 可能把 selection 纠正到上一段。必须插入/复用同块文本落点承接 caret，再上报跳转态；点击当前活动 `@query` 时用该 query 的当前块 DOM Range 折叠到末尾。
 - 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，必须在 `touchstart/pointerdown` 阶段先标记 `suppressAccessoryAutoScroll`，避免后续 `touchend/selectionchange` 先触发无抑制的附件栈滚动；正常键入 @ 不带该标记。
-- BioDetail 的底部附件栈必须整体绝对定位覆盖在键盘上方；`MentionAssistPanel` 可以在栈内正常排在 MarkdownToolbar 上方，但底部栈不能参与 `ScrollView` 的纵向布局，否则面板出现时会触发视口重排并把正文推下去。
+- MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 overlay，并用实测 toolbar 高度贴在工具栏上方。@面板不能作为普通 View 插在 `ScrollView` 与 MarkdownToolbar 之间，否则出现时会触发视口重排并把正文推下去。
 
 ## 图片合同
 
