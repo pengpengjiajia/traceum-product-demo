@@ -98,6 +98,7 @@ const requireInSource = (source, snippet, label) => {
   "detail_template_id",
   "item.detailTemplateId || null",
   "resolveItemImage(item, currentItem.image || null)",
+  'pickJsonValue(item, currentItem, "biography", "biography")',
   "category_id = ?, uncategorized_since = ?, updated_at = ?",
 ].forEach((snippet) =>
   requireInSource(
@@ -120,6 +121,14 @@ const requireInSource = (source, snippet, label) => {
 );
 
 [
+  "getItem,",
+  "const hasFullDetailPayload = (item) => {",
+  "Array.isArray(item.basicProperties) && item.basicProperties.length > 0",
+  "Array.isArray(item.customFields) && item.customFields.length > 0",
+  "hydratePartialRouteItem",
+  "setBasicPropertiesSynced(nextBasicProperties)",
+  "setCustomFields(nextCustomFields)",
+  "setActiveTemplateId(nextTemplateId)",
   "coolingOffDateRef.current",
   "isCoolingOffEnabledRef.current ? coolingOffDateRef.current : null",
 ].forEach((snippet) =>
@@ -141,6 +150,9 @@ const requireInSource = (source, snippet, label) => {
   "db.withTransactionAsync(async () => {",
   "detail_template_id = ?",
   "detail_template_id, uncategorized_since",
+  "SELECT i.*",
+  "mapItemRecord(predecessor)",
+  "mapItemRecord(successor)",
 ].forEach((snippet) =>
   requireInSource(
     itemLifecycleSource,
@@ -155,6 +167,11 @@ const requireInSource = (source, snippet, label) => {
   "selectedCategoryRef,",
   "pendingTemplateStructureRef",
   "if (pendingTemplateStructureRef.current) {",
+  "routeItemHydrationPromiseRef",
+  "routeItemHydrationFailedRef",
+  "await routeItemHydrationPromiseRef.current",
+  "if (routeItemHydrationFailedRef.current) {",
+  "const hydrationPromise = hydratePartialRouteItem();",
 ].forEach((snippet) =>
   requireInSource(
     addItemControllerSource,
@@ -330,6 +347,38 @@ try {
         'manual',
         1700000200009
       );
+
+      INSERT INTO items (
+        id, category_id, title, subtitle, image, biography, created_at, updated_at,
+        purchase_tags, expected_tags, custom_fields, basic_properties, detail_template_id, uncategorized_since
+      )
+      VALUES (
+        'item_runtime_successor',
+        'cat_runtime_detail',
+        '运行中实体',
+        '',
+        NULL,
+        '[]',
+        1700000200010,
+        1700000200010,
+        '[]',
+        '[]',
+        '[{"id":"field_runtime_next","title":"观察","content":"","tags":["稳定"]}]',
+        '[{"id":"prop_runtime_next","label":"开始日期","value":"2026-04-19","type":"date"}]',
+        'dt_runtime_detail',
+        1700000200010
+      );
+
+      INSERT INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at)
+      VALUES (
+        'lnk_runtime_iteration',
+        'item_runtime_detail',
+        'item',
+        'item_runtime_successor',
+        'item',
+        'system',
+        1700000200011
+      );
       `,
     );
 
@@ -394,6 +443,19 @@ try {
       `,
     );
 
+    const iterationSuccessor = queryFirst(
+      dbPath,
+      `
+      SELECT i.*
+        FROM links l JOIN items i ON l.target_id = i.id
+       WHERE l.source_id = 'item_runtime_detail'
+         AND l.source_type = 'item'
+         AND l.target_type = 'item'
+         AND l.link_origin = 'system'
+         AND i.deleted_at IS NULL
+      `,
+    );
+
     if (
       !mappedItem ||
       mappedItem.title !== "运行中实体" ||
@@ -428,6 +490,18 @@ try {
     if (manualNotes.length !== 1 || manualNotes[0].id !== "thought_runtime_manual_note") {
       failures.push(`warehouse detail manual notes mismatch (${JSON.stringify(manualNotes)})`);
     }
+
+    if (
+      !iterationSuccessor ||
+      iterationSuccessor.id !== "item_runtime_successor" ||
+      safeParseJson(iterationSuccessor.custom_fields, []).length !== 1 ||
+      safeParseJson(iterationSuccessor.basic_properties, []).length !== 1 ||
+      iterationSuccessor.detail_template_id !== "dt_runtime_detail"
+    ) {
+      failures.push(
+        `warehouse detail iteration link hydrate mismatch (${JSON.stringify(iterationSuccessor)})`,
+      );
+    }
   } finally {
     removeTempDb(dir);
   }
@@ -442,5 +516,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Warehouse detail smoke OK: item hydrate, filtered logs, linked habit aggregation, and manual note queries remain readable from SQLite runtime fixtures.",
+  "Warehouse detail smoke OK: item hydrate, iteration links, filtered logs, linked habit aggregation, and manual note queries remain readable from SQLite runtime fixtures.",
 );

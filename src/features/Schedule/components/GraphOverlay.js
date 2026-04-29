@@ -65,7 +65,8 @@ const GraphOverlay = ({
 
     // ═══ 时间轴状态 ═══
     const [timeRange, setTimeRange] = useState({ minTime: 0, maxTime: 0 });
-    const [asOfTime, setAsOfTime] = useState(0);
+    const [rangeStart, setRangeStart] = useState(0);
+    const [rangeEnd, setRangeEnd] = useState(0);
     const [timelineReady, setTimelineReady] = useState(false);
 
     // 当 visible 变为 true 时加载时间范围
@@ -79,19 +80,21 @@ const GraphOverlay = ({
             const range = await getGraphTimeRange();
             if (cancelled) return;
             setTimeRange(range);
-            setAsOfTime(range.maxTime);
+            setRangeStart(range.minTime);
+            setRangeEnd(range.maxTime);
             setTimelineReady(true);
         })();
         return () => { cancelled = true; };
     }, [visible]);
 
-    // ★ 内存实时过滤 — 按时间游标生成“此刻快照”，而不是全历史并集
+    // ★ 内存实时过滤 — 按时间窗口过滤，右端点作为生命周期快照时间
     const displayData = useMemo(() => {
-        const snapshotTime = timelineReady && asOfTime
-            ? asOfTime
+        const snapshotTime = timelineReady && rangeEnd
+            ? rangeEnd
             : getLatestGraphTime(initialGraphData);
+        const windowStart = timelineReady && rangeStart ? rangeStart : null;
 
-        // 过滤节点：保留在 asOfTime 这个时间点仍然存在的节点。
+        // 过滤节点：保留在窗口内出现，并在 snapshotTime 这个时间点仍然存在的节点。
         // 告别后的旧物有 ended_at；时间点越过 ended_at 后，旧物从当前图谱谢幕。
         const filteredNodes = initialGraphData.nodes.filter(n => {
             const createdAt = toTimestamp(n.created_at);
@@ -100,10 +103,11 @@ const GraphOverlay = ({
                 return false;
             }
             if (createdAt == null) return true; // 无时间戳 → 兼容旧数据，始终显示
-            return createdAt <= snapshotTime;
+            if (createdAt > snapshotTime) return false;
+            return windowStart == null || createdAt >= windowStart;
         });
 
-        // 过滤链接：保留两端都在快照中、且关系在 snapshotTime 前已经发生的链接
+        // 过滤链接：保留两端都在窗口中、且关系在当前时间窗口内已经发生的链接
         const nodeIdSet = new Set(filteredNodes.map(n => String(n.id)));
         const filteredLinks = initialGraphData.links.filter(l => {
             const src = typeof l.source === 'object' ? l.source.id : l.source;
@@ -112,14 +116,17 @@ const GraphOverlay = ({
                 return false;
             }
             const linkCreatedAt = toTimestamp(l.created_at || l.createdAt);
-            return linkCreatedAt == null || linkCreatedAt <= snapshotTime;
+            if (linkCreatedAt == null) return true;
+            if (linkCreatedAt > snapshotTime) return false;
+            return windowStart == null || linkCreatedAt >= windowStart;
         });
 
         return { nodes: filteredNodes, links: filteredLinks };
-    }, [asOfTime, initialGraphData, timelineReady]);
+    }, [initialGraphData, rangeEnd, rangeStart, timelineReady]);
 
-    const handleTimeChange = useCallback((time) => {
-        setAsOfTime(time);
+    const handleRangeChange = useCallback((start, end) => {
+        setRangeStart(start);
+        setRangeEnd(end);
     }, []);
 
     // 不可见且 peekAnim 为 0 时不渲染
@@ -168,8 +175,9 @@ const GraphOverlay = ({
                     <GraphTimeline
                         minTime={timeRange.minTime}
                         maxTime={timeRange.maxTime}
-                        valueTime={asOfTime}
-                        onTimeChange={handleTimeChange}
+                        startTime={rangeStart}
+                        endTime={rangeEnd}
+                        onRangeChange={handleRangeChange}
                         visible={visible}
                     />
                 </View>

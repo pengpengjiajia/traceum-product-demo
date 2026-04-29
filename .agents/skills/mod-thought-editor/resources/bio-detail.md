@@ -120,6 +120,7 @@ WebView selection/input
 | 🔴 P0 | @跳转优先结构化节点 | “跳转到”动作优先传 `activeLinkNode`，按 id/type 直接水合；只有旧字符串入口才二次搜索，避免同名/近似标题导致双链状态反复消失 |
 | 🔴 P0 | @面板不做第二键盘栏 | 搜索结果和新建/跳转动作属于同一个 mention assist panel；新建/跳转动作是面板 footer，禁止单独插一条 `keyboardToolbar` 挤在 MarkdownToolbar 和建议列表之间 |
 | 🔴 P0 | @面板与工具栏层级隔离 | `MentionAssistPanel` 必须包在 `mentionAssistHost`，MarkdownToolbar 必须包在 `markdownAccessoryHost`；前者 zIndex 高于后者，并保留真实底部间隔，防止 BlurView 视觉压住新建/跳转行 |
+| 🔴 P0 | @面板不参与页面布局 | `bottomContainer` 必须整体绝对定位在页面底部，`mentionAssistHost` 在底部栈内排在 MarkdownToolbar 上方；不能让 @面板增加页面布局高度，否则出现面板会压缩 `ScrollView` 视口并导致正文自动下滑 |
 | 🔴 P0 | 图片双落点 | 图片按钮同时支持文中图片和底部图片；文中图片必须完整显示且点击可进入删除 |
 | 🔴 P0 | 想法标签不是灵魂色 | BioDetail 只能暴露“添加/设置标签”；保存 `tag_label` + `color`，不能恢复“设置灵魂色” |
 | 🔴 P0 | @建议面板禁空文案 | 无匹配时只显示新建入口，不显示空状态文字 |

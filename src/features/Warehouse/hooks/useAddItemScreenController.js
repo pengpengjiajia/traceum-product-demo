@@ -4,6 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 
 import {
   getCategoriesWithItems,
+  getItem,
   getItemHabitDetails,
   getItemLogs,
   updateItem as updateItemDB,
@@ -93,6 +94,18 @@ const buildBasicProperties = (item) => {
 
 const getInitialImage = (item) =>
   item?.image ?? item?.image_uri ?? item?.imageUri ?? null;
+
+const hasFullDetailPayload = (item) => {
+  if (!item?.id) return true;
+  return (
+    (Array.isArray(item.basicProperties) && item.basicProperties.length > 0) ||
+    typeof item.basic_properties === "string" ||
+    (Array.isArray(item.customFields) && item.customFields.length > 0) ||
+    typeof item.custom_fields === "string" ||
+    Object.prototype.hasOwnProperty.call(item, "detailTemplateId") ||
+    Object.prototype.hasOwnProperty.call(item, "detail_template_id")
+  );
+};
 
 export default function useAddItemScreenController({
   item,
@@ -337,6 +350,9 @@ export default function useAddItemScreenController({
   const selectedCategoryRef = useRef(selectedCategory);
   const onSaveRef = useRef(onSave);
   const savedItemIdRef = useRef(item?.id || null);
+  const hydratedRouteItemIdRef = useRef(null);
+  const routeItemHydrationPromiseRef = useRef(null);
+  const routeItemHydrationFailedRef = useRef(false);
 
   useEffect(() => {
     nameRef.current = name;
@@ -359,10 +375,93 @@ export default function useAddItemScreenController({
   const saveQueuedRef = useRef(false);
   const pendingTemplateStructureRef = useRef(null);
 
+  useEffect(() => {
+    if (!item?.id || hasFullDetailPayload(item)) {
+      routeItemHydrationFailedRef.current = false;
+      return undefined;
+    }
+    if (hydratedRouteItemIdRef.current === item.id) return undefined;
+
+    let isCancelled = false;
+    hydratedRouteItemIdRef.current = item.id;
+    routeItemHydrationFailedRef.current = false;
+
+    const hydratePartialRouteItem = async () => {
+      try {
+        const fullItem = await getItem(item.id);
+        if (isCancelled) return;
+        if (!fullItem) {
+          routeItemHydrationFailedRef.current = true;
+          return;
+        }
+
+        const nextBasicProperties = buildBasicProperties(fullItem);
+        const nextCustomFields = Array.isArray(fullItem.customFields)
+          ? fullItem.customFields
+          : [];
+        const nextTemplateId = fullItem.detailTemplateId || CUSTOM_DETAIL_MODE;
+        const nextImage = getInitialImage(fullItem);
+
+        nameRef.current = fullItem.title || "";
+        subtitleRef.current = fullItem.subtitle || "";
+        statusRef.current = fullItem.status || null;
+        biographyRef.current = fullItem.biography || [];
+        selectedCategoryRef.current = fullItem.category_id || categoryId || null;
+        imageRef.current = nextImage;
+        savedItemIdRef.current = fullItem.id;
+        coolingOffDateRef.current = fullItem.cooling_off_date || null;
+        isCoolingOffEnabledRef.current = !!fullItem.cooling_off_date;
+
+        setName(fullItem.title || "");
+        setSubtitle(fullItem.subtitle || "");
+        setStatus(fullItem.status || null);
+        setBiography(fullItem.biography || []);
+        setSelectedCategory(fullItem.category_id || categoryId || null);
+        setImage(nextImage);
+        setCoolingOffDateSynced(fullItem.cooling_off_date || null);
+        setIsCoolingOffEnabledSynced(!!fullItem.cooling_off_date);
+        setBasicPropertiesSynced(nextBasicProperties);
+        setCustomFields(nextCustomFields);
+        setActiveTemplateId(nextTemplateId);
+      } catch (error) {
+        routeItemHydrationFailedRef.current = true;
+        console.error("[AddItem] hydrate partial route item failed:", error);
+      }
+    };
+
+    const hydrationPromise = hydratePartialRouteItem();
+    routeItemHydrationPromiseRef.current = hydrationPromise;
+    void hydrationPromise.finally(() => {
+      if (routeItemHydrationPromiseRef.current === hydrationPromise) {
+        routeItemHydrationPromiseRef.current = null;
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    categoryId,
+    item,
+    setActiveTemplateId,
+    setBasicPropertiesSynced,
+    setCoolingOffDateSynced,
+    setCustomFields,
+    setIsCoolingOffEnabledSynced,
+  ]);
+
   const saveData = useCallback(async () => {
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
+    }
+
+    if (routeItemHydrationPromiseRef.current) {
+      await routeItemHydrationPromiseRef.current;
+    }
+
+    if (routeItemHydrationFailedRef.current) {
+      return savedItemIdRef.current || item?.id || null;
     }
 
     if (isSavingRef.current) {

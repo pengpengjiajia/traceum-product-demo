@@ -11,6 +11,7 @@ import {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    position: "relative",
   },
   scroll: {
     paddingHorizontal: 24, // ★ 全局神圣 24px 基准线
@@ -146,6 +147,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   }, // ===== Independent Thought Cards =====
+
+  // ── 当下添加行动 FAB：复用想法页 GlassAddButton，只负责固定定位 ──
+  actionAddFab: {
+    position: "absolute",
+    bottom: 90,
+    right: 20,
+    zIndex: 40,
+    elevation: 20,
+  },
 
   // ===== Pile Pill Tabs =====
   pilePill: {

@@ -605,6 +605,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   "DETAIL_MENTION_ACTION_CLEARANCE = 76",
   "DETAIL_MENTION_PANEL_GAP = 12",
+  "bottomContainer: {",
+  "bottom: 0",
+  "position: \"absolute\"",
   "mentionAssistHost: {",
   "mentionAccessoryGap: {",
   "markdownAccessoryHost: {",

@@ -208,6 +208,17 @@ if (/DaseinGlassCard/.test(content)) {
   fail("DaseinViewContent.js must not wrap the week strip or tidal flow in parent glass cards; only actions float.");
 }
 
+if (
+  !content.includes('@shared/components/ui/GlassAddButton') ||
+  !content.includes('style={styles.actionAddFab}') ||
+  !content.includes('icon="add"') ||
+  !content.includes('size={52}') ||
+  !content.includes('onAdd?.()') ||
+  !/actionAddFab:\s*\{[\s\S]{0,120}position:\s*"absolute"[\s\S]{0,120}bottom:\s*90[\s\S]{0,80}right:\s*20/.test(daseinStyles)
+) {
+  fail("DaseinViewContent must reuse the shared GlassAddButton as the fixed bottom-right action-add FAB.");
+}
+
 if (!/dayHit:\s*\{[\s\S]{0,80}flex:\s*1/.test(weekStrip)) {
   fail("WeekDateStrip must keep seven equal-width day columns that fill the row.");
 }

@@ -7,7 +7,7 @@ import {
   resolveUncategorizedSince,
 } from "../categories";
 
-import { getNextDisplayOrderForCategory } from "./itemShared";
+import { getNextDisplayOrderForCategory, mapItemRecord } from "./itemShared";
 
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
@@ -319,7 +319,7 @@ export const iterateItem = async (itemId, categoryId, newTitle, snapshot = {}) =
 export const getItemIterationLinks = async (itemId) => {
   try {
     const successor = await db.getFirstAsync(
-      `SELECT i.id, i.title, i.image, i.status
+      `SELECT i.*
        FROM links l JOIN items i ON l.target_id = i.id
        WHERE l.source_id = ?
          AND l.source_type = 'item'
@@ -330,7 +330,7 @@ export const getItemIterationLinks = async (itemId) => {
     );
 
     const predecessor = await db.getFirstAsync(
-      `SELECT i.id, i.title, i.image, i.status
+      `SELECT i.*
        FROM links l JOIN items i ON l.source_id = i.id
        WHERE l.target_id = ?
          AND l.source_type = 'item'
@@ -340,7 +340,10 @@ export const getItemIterationLinks = async (itemId) => {
       itemId,
     );
 
-    return { predecessor: predecessor || null, successor: successor || null };
+    return {
+      predecessor: predecessor ? mapItemRecord(predecessor) : null,
+      successor: successor ? mapItemRecord(successor) : null,
+    };
   } catch (e) {
     console.error("getItemIterationLinks error:", e);
     return { predecessor: null, successor: null };

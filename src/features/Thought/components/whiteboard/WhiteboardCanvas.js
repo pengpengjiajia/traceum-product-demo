@@ -166,11 +166,13 @@ export default function WhiteboardCanvas({
           scrollEventThrottle={16}
           contentContainerStyle={styles.canvas}
         >
-          <View
-            style={styles.canvas}
-            onLayout={handleCanvasLayout}
-            {...backgroundPanHandlers}
-          >
+          <View style={styles.canvas} onLayout={handleCanvasLayout}>
+            <View
+              style={styles.canvasTouchLayer}
+              pointerEvents="auto"
+              collapsable={false}
+              {...backgroundPanHandlers}
+            />
             {canvasContent}
           </View>
         </ScrollView>

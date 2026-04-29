@@ -340,7 +340,6 @@ requireSectionNotInSource(
   "backgroundPanHandlers",
   "onBlankLongPressRef",
   "onTouchStart",
-  "isDirectCanvasTouch",
   "zoomPercentRef",
 ].forEach((snippet) =>
   requireInSource(
@@ -351,8 +350,31 @@ requireSectionNotInSource(
 );
 
 [
+  "canvasTouchLayer",
+  "{...backgroundPanHandlers}",
+].forEach((snippet) =>
+  requireInSource(
+    canvasSource,
+    snippet,
+    `WhiteboardCanvas missing iOS blank touch layer snippet: ${snippet}`,
+  ),
+);
+
+[
+  "canvasTouchLayer",
+  "WHITEBOARD_CANVAS_SIZE",
+].forEach((snippet) =>
+  requireInSource(
+    screenStylesSource,
+    snippet,
+    `Whiteboard styles missing iOS blank touch layer snippet: ${snippet}`,
+  ),
+);
+
+[
   "onStartShouldSetResponder",
   "onResponderGrant",
+  "isDirectCanvasTouch",
 ].forEach((snippet) =>
   requireNotInSource(
     canvasGestureIosSource,

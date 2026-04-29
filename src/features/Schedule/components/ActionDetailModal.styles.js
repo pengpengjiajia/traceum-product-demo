@@ -411,7 +411,4 @@ export const getStyles = (ac) =>
     timePickerTab: { padding: 10 },
     timePickerTabText: { color: "#007AFF", fontWeight: "600" },
 
-    // Create button in header
-    createHeaderBtn: { paddingHorizontal: 4, paddingVertical: 4 },
-    createHeaderBtnText: { fontSize: 17, fontWeight: "600", color: "#007AFF" },
   });

@@ -2,7 +2,7 @@
  * GraphTimeline — 极简精致时间轴
  *
  * 设计哲学：克制、触感、精炼。
- * 较短的固定宽度在顶部居中，包含轨道本色、高亮进度，以及一个可拖拽的时间游标。
+ * 较短的固定宽度在顶部居中，包含轨道本色、高亮选区，以及两个可拖拽的时间端点。
  * 折叠态化为优雅的 iOS 风格小提示条。
  */
 
@@ -12,15 +12,13 @@ import * as Haptics from "expo-haptics";
 import { useTheme } from "@shared/context/ThemeContext";
 import Bounceable from "@shared/components/ui/Bounceable";
 
-// 居中，固定优雅长度
 const TRACK_W = 260;
-const TRACK_H = 1; // 极细底轨
-const ACTIVE_TRACK_H = 2; // 稍微明显的活跃轨
-const DOT_SIZE = 12; // 纯色触感点
-const DOT_HIT = 56; // 扩大触摸热区
+const TRACK_H = 1;
+const ACTIVE_TRACK_H = 2;
+const DOT_SIZE = 12;
+const DOT_HIT = 56;
+const MIN_GAP_PX = 18;
 const LABEL_W = 96;
-
-// 顶部边距
 const TOP_OFFSET = 12;
 
 const fmt = (ts) => {
@@ -30,22 +28,22 @@ const fmt = (ts) => {
   return `${d.getFullYear()}.${m}.${day}`;
 };
 
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
 const GraphTimeline = ({
   minTime,
   maxTime,
-  valueTime,
-  onTimeChange,
+  startTime,
+  endTime,
+  onRangeChange,
   visible = true,
 }) => {
   const { theme } = useTheme();
-  // Default to a monochrome text color for 'no color', and use primary for 'spotlight'
   const COLORS = theme?.colors || {
     text: "#1C1C1E",
     primary: "#6C5CE7",
-    border: "rgba(0,0,0,0.1)",
   };
   const isDark = theme?.dark;
-  // ★ 颜色安全兜底 — interpolate outputRange 不允许 undefined
   const safeText = COLORS.text || "#1C1C1E";
   const safePrimary = COLORS.primary || "#6C5CE7";
 
@@ -53,9 +51,9 @@ const GraphTimeline = ({
   const [collapsed, setCollapsed] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const expandAnim = useRef(new Animated.Value(0)).current; // 0=collapsed, 1=expanded
-
-  const activeAnim = useRef(new Animated.Value(0)).current;
+  const expandAnim = useRef(new Animated.Value(0)).current;
+  const leftActiveAnim = useRef(new Animated.Value(0)).current;
+  const rightActiveAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
@@ -72,7 +70,6 @@ const GraphTimeline = ({
     setCollapsed(next);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (next) {
-      // 收起：快速干脆，无回弹
       Animated.timing(expandAnim, {
         toValue: 0,
         duration: 200,
@@ -80,7 +77,6 @@ const GraphTimeline = ({
         useNativeDriver: true,
       }).start();
     } else {
-      // 展开：弹性自然
       Animated.spring(expandAnim, {
         toValue: 1,
         useNativeDriver: true,
@@ -90,9 +86,8 @@ const GraphTimeline = ({
     }
   }, [collapsed, expandAnim]);
 
-  const clampPx = useCallback((px) => Math.max(0, Math.min(TRACK_W, px)), []);
   const clampTime = useCallback(
-    (time) => Math.max(minTime, Math.min(maxTime, time)),
+    (time) => clamp(time, minTime, maxTime),
     [maxTime, minTime],
   );
   const timeToPx = useCallback(
@@ -100,59 +95,109 @@ const GraphTimeline = ({
     [clampTime, minTime, span],
   );
   const pxToTime = useCallback(
-    (px) => minTime + (clampPx(px) / TRACK_W) * span,
-    [clampPx, minTime, span],
+    (px) => minTime + (clamp(px, 0, TRACK_W) / TRACK_W) * span,
+    [minTime, span],
   );
 
-  const currentTime = clampTime(valueTime ?? maxTime);
-  const valuePx = timeToPx(currentTime);
-  const labelLeft = Math.max(0, Math.min(TRACK_W - LABEL_W, valuePx - LABEL_W / 2));
+  const rawStart = clampTime(startTime ?? minTime);
+  const rawEnd = clampTime(endTime ?? maxTime);
+  const currentStart = Math.min(rawStart, rawEnd);
+  const currentEnd = Math.max(rawStart, rawEnd);
+  const leftPx = timeToPx(currentStart);
+  const rightPx = timeToPx(currentEnd);
 
-  const dragStart = useRef({ value: 0 });
+  const labelTop = DOT_HIT / 2 + 13;
+  const leftLabelLeft = clamp(leftPx - LABEL_W / 2, 0, TRACK_W - LABEL_W);
+  const rightLabelLeft = clamp(rightPx - LABEL_W / 2, 0, TRACK_W - LABEL_W);
+  const labelsOverlap = Math.abs(rightLabelLeft - leftLabelLeft) < LABEL_W - 8;
 
+  const dragType = useRef(null);
+  const dragStart = useRef({ left: 0, right: 0 });
+  const leftPxRef = useRef(leftPx);
+  const rightPxRef = useRef(rightPx);
   const pxToTimeRef = useRef(pxToTime);
-  const cbRef = useRef(onTimeChange);
-  pxToTimeRef.current = pxToTime;
-  cbRef.current = onTimeChange;
+  const cbRef = useRef(onRangeChange);
 
-  const commitPx = useCallback((px) => {
-    cbRef.current?.(pxToTimeRef.current(clampPx(px)));
-  }, [clampPx]);
+  leftPxRef.current = leftPx;
+  rightPxRef.current = rightPx;
+  pxToTimeRef.current = pxToTime;
+  cbRef.current = onRangeChange;
+
+  const emitRange = useCallback((nextLeft, nextRight) => {
+    cbRef.current?.(
+      pxToTimeRef.current(clamp(nextLeft, 0, TRACK_W)),
+      pxToTimeRef.current(clamp(nextRight, 0, TRACK_W)),
+    );
+  }, []);
+
+  const setActiveHandle = useCallback((type) => {
+    Animated.spring(type === "left" ? leftActiveAnim : rightActiveAnim, {
+      toValue: 1,
+      useNativeDriver: false,
+      speed: 14,
+      bounciness: 2,
+    }).start();
+  }, [leftActiveAnim, rightActiveAnim]);
+
+  const releaseHandles = useCallback(() => {
+    [leftActiveAnim, rightActiveAnim].forEach((anim) => {
+      Animated.spring(anim, {
+        toValue: 0,
+        useNativeDriver: false,
+        speed: 20,
+        bounciness: 0,
+      }).start();
+    });
+  }, [leftActiveAnim, rightActiveAnim]);
+
+  const commitHandlePx = useCallback((type, px, baseLeft, baseRight) => {
+    if (type === "left") {
+      const nextLeft = clamp(px, 0, baseRight - MIN_GAP_PX);
+      emitRange(nextLeft, baseRight);
+      return;
+    }
+    const nextRight = clamp(px, baseLeft + MIN_GAP_PX, TRACK_W);
+    emitRange(baseLeft, nextRight);
+  }, [emitRange]);
 
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
-        const px = Math.max(0, Math.min(TRACK_W, e.nativeEvent.locationX));
-        dragStart.current = { value: px };
-        commitPx(px);
+        const px = clamp(e.nativeEvent.locationX, 0, TRACK_W);
+        const leftDistance = Math.abs(px - leftPxRef.current);
+        const rightDistance = Math.abs(px - rightPxRef.current);
+        const type = leftDistance <= rightDistance ? "left" : "right";
+
+        dragType.current = type;
+        dragStart.current = {
+          left: leftPxRef.current,
+          right: rightPxRef.current,
+        };
+        commitHandlePx(type, px, dragStart.current.left, dragStart.current.right);
+        setActiveHandle(type);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        Animated.spring(activeAnim, {
-          toValue: 1,
-          useNativeDriver: false, // backgroundColor/shadow 必须 false
-          speed: 14,
-          bounciness: 2,
-        }).start();
       },
       onPanResponderMove: (_, gs) => {
-        commitPx(dragStart.current.value + gs.dx);
+        if (!dragType.current) return;
+        const startPx =
+          dragType.current === "left" ? dragStart.current.left : dragStart.current.right;
+        commitHandlePx(
+          dragType.current,
+          startPx + gs.dx,
+          dragStart.current.left,
+          dragStart.current.right,
+        );
       },
       onPanResponderRelease: () => {
-        Animated.spring(activeAnim, {
-          toValue: 0,
-          useNativeDriver: false,
-          speed: 20,
-          bounciness: 0,
-        }).start();
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); // 松手轻震
+        dragType.current = null;
+        releaseHandles();
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       },
       onPanResponderTerminate: () => {
-        Animated.spring(activeAnim, {
-          toValue: 0,
-          useNativeDriver: false,
-          speed: 20,
-        }).start();
+        dragType.current = null;
+        releaseHandles();
       },
     }),
   ).current;
@@ -161,7 +206,6 @@ const GraphTimeline = ({
 
   return (
     <Animated.View style={[styles.wrap, { opacity: fadeAnim }]}>
-      {/* 折叠态：优雅的小抓手 dash */}
       <Animated.View
         style={{
           opacity: expandAnim.interpolate({
@@ -170,12 +214,8 @@ const GraphTimeline = ({
             extrapolate: "clamp",
           }),
           transform: [
-            {
-              scaleX: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 2] }),
-            },
-            {
-              scaleY: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-            },
+            { scaleX: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 2] }) },
+            { scaleY: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
             { translateY: TOP_OFFSET },
           ],
           position: "absolute",
@@ -197,18 +237,11 @@ const GraphTimeline = ({
         </Bounceable>
       </Animated.View>
 
-      {/* 展开态：线 + 当前时间游标 */}
-      {/* 聚光灯祖先必须 overflow: 'visible' */}
       <Animated.View
         style={{
           opacity: expandAnim,
           transform: [
-            {
-              scale: expandAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.95, 1],
-              }),
-            },
+            { scale: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
             {
               translateY: expandAnim.interpolate({
                 inputRange: [0, 1],
@@ -221,11 +254,9 @@ const GraphTimeline = ({
           overflow: "visible",
         }}
       >
-        {/* 顶部隐形点击区，用于折叠 */}
         <Bounceable onPress={toggleCollapse} style={styles.collapseHit} />
 
         <View style={[styles.trackWrap, { width: TRACK_W }]} {...pan.panHandlers}>
-          {/* 底轨道: 极弱无色 */}
           <View
             style={[
               styles.trackBg,
@@ -233,20 +264,22 @@ const GraphTimeline = ({
             ]}
           />
 
-          {/* 活跃段（高亮线）: 没操作时无色黑灰，操作任一点时变 primary */}
           <Animated.View
             style={[
               styles.trackActive,
               {
-                left: 0,
-                width: valuePx,
-                backgroundColor: activeAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [safeText, safePrimary],
+                left: leftPx,
+                width: Math.max(0, rightPx - leftPx),
+                backgroundColor: Animated.add(
+                  leftActiveAnim,
+                  rightActiveAnim,
+                ).interpolate({
+                  inputRange: [0, 1, 2],
+                  outputRange: [safeText, safePrimary, safePrimary],
                 }),
-                opacity: activeAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.55, 1],
+                opacity: Animated.add(leftActiveAnim, rightActiveAnim).interpolate({
+                  inputRange: [0, 1, 2],
+                  outputRange: [0.55, 1, 1],
                 }),
               },
             ]}
@@ -256,41 +289,54 @@ const GraphTimeline = ({
             style={[
               styles.dot,
               {
-                left: valuePx - DOT_SIZE / 2,
+                left: leftPx - DOT_SIZE / 2,
                 transform: [
                   {
-                    scale: activeAnim.interpolate({
+                    scale: leftActiveAnim.interpolate({
                       inputRange: [0, 1],
                       outputRange: [1, 1.35],
                     }),
                   },
                 ],
-                backgroundColor: activeAnim.interpolate({
+                backgroundColor: leftActiveAnim.interpolate({
                   inputRange: [0, 1],
                   outputRange: [safeText, safePrimary],
-                }),
-                shadowColor: safePrimary,
-                shadowOpacity: activeAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.15, 0.55],
-                }),
-                shadowRadius: activeAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [3, 16],
                 }),
               },
             ]}
           />
+          <Animated.View
+            style={[
+              styles.dot,
+              {
+                left: rightPx - DOT_SIZE / 2,
+                transform: [
+                  {
+                    scale: rightActiveAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [1, 1.35],
+                    }),
+                  },
+                ],
+                backgroundColor: rightActiveAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [safeText, safePrimary],
+                }),
+              },
+            ]}
+          />
+
           <Animated.Text
             style={[
               styles.time,
               {
-                left: labelLeft,
+                left: leftLabelLeft,
+                top: labelTop,
                 color: safeText,
                 opacity: isDark ? 0.6 : 0.45,
                 transform: [
                   {
-                    translateY: activeAnim.interpolate({
+                    translateY: leftActiveAnim.interpolate({
                       inputRange: [0, 1],
                       outputRange: [0, 4],
                     }),
@@ -299,7 +345,28 @@ const GraphTimeline = ({
               },
             ]}
           >
-            {fmt(currentTime)}
+            {fmt(currentStart)}
+          </Animated.Text>
+          <Animated.Text
+            style={[
+              styles.time,
+              {
+                left: rightLabelLeft,
+                top: labelsOverlap ? labelTop + 18 : labelTop,
+                color: safeText,
+                opacity: isDark ? 0.7 : 0.55,
+                transform: [
+                  {
+                    translateY: rightActiveAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, 4],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            {fmt(currentEnd)}
           </Animated.Text>
         </View>
       </Animated.View>
@@ -315,7 +382,6 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 50,
   },
-  // ─── 折叠提示条 ───
   dashPill: {
     paddingVertical: 10,
   },
@@ -325,7 +391,6 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "rgba(0,0,0,0.18)",
   },
-  // ─── 展开态 ───
   collapseHit: {
     position: "absolute",
     top: -20,
@@ -334,7 +399,7 @@ const styles = StyleSheet.create({
     height: 20,
   },
   trackWrap: {
-    height: DOT_HIT + 24,
+    height: DOT_HIT + 48,
     justifyContent: "flex-start",
   },
   trackBg: {
@@ -365,7 +430,6 @@ const styles = StyleSheet.create({
   },
   time: {
     position: "absolute",
-    top: DOT_HIT / 2 + 13,
     width: LABEL_W,
     textAlign: "center",
     fontSize: 11,

@@ -9,7 +9,7 @@ import InlineIconButton from "@shared/components/ui/InlineIconButton";
 
 /**
  * FarewellModal
- * 告别反思弹窗：支持写入文字反思、选图，以及「告别并迭代」/「仅告别」两种操作。
+ * 告别反思弹窗：支持写入文字反思、选图，以及「告别并更新」/「仅告别」两种操作。
  */
 export default function FarewellModal({
   visible,
@@ -122,7 +122,7 @@ export default function FarewellModal({
         >
           <Ionicons name="repeat" size={17} color="#FFF" />
           <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "600" }}>
-            告别并迭代
+            告别并更新
           </Text>
         </Bounceable>
 

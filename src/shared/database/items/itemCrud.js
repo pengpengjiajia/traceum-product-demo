@@ -112,7 +112,7 @@ export const updateItem = async (item) => {
     pickValue(item, currentItem, "date", "date", ""),
     pickValue(item, currentItem, "price", "price", ""),
     pickValue(item, currentItem, "status", "status", null),
-    "[]",
+    pickJsonValue(item, currentItem, "biography", "biography"),
     pickValue(item, currentItem, "dustyDate", "dusty_date", null),
     pickValue(item, currentItem, "purchaseReason", "purchase_reason", "") || "",
     pickValue(item, currentItem, "expectedValue", "expected_value", "") || "",

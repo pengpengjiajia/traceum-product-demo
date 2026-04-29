@@ -65,6 +65,16 @@ export default function useEditorAccessoryStack({
     [bottomAccessoryClearance],
   );
 
+  const mentionAssistOverlayStyle = useMemo(
+    () => [
+      styles.mentionAssistOverlay,
+      {
+        bottom: keyboardAccessoryClearance,
+      },
+    ],
+    [keyboardAccessoryClearance],
+  );
+
   useEffect(() => {
     const previousClearance = previousBottomAccessoryClearanceRef.current;
     previousBottomAccessoryClearanceRef.current = bottomAccessoryClearance;
@@ -114,6 +124,7 @@ export default function useEditorAccessoryStack({
   return {
     scrollRef,
     documentContentStyle,
+    mentionAssistOverlayStyle,
     handleDocumentScroll,
     handleMentionPanelLayout,
     handleMarkdownToolbarLayout,

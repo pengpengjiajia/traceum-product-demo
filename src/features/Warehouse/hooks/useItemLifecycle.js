@@ -11,7 +11,7 @@ import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
  * - 状态切换（冷落期/告别时注入日期属性）
  * - 告别反思 Modal 状态
  * - 确认告别（写入 item_log）
- * - 告别并迭代（创建接替实体 + 导航）
+ * - 告别并更新（创建接替实体 + 导航）
  * - 删除实体
  */
 export function useItemLifecycle({
@@ -136,7 +136,7 @@ export function useItemLifecycle({
         setStatus, statusRef, basicPropertiesRef, setBasicProperties, setAutoLogs,
     ]);
 
-    // 告别并迭代：告别旧实体 + 创建接替实体 + 跳转
+    // 告别并更新：告别旧实体 + 创建接替实体 + 跳转
     const handleFarewellAndIterate = useCallback(async () => {
         // 🔴 关键：迭代前先同步标记告别状态到 ref，确保 saveData 持久化时状态正确
         setStatus("告别");
@@ -164,7 +164,7 @@ export function useItemLifecycle({
         }
 
         if (!savedId) {
-            Alert.alert("提示", "保存实体失败，无法进行迭代");
+            Alert.alert("提示", "保存实体失败，无法进行更新");
             return;
         }
 
@@ -174,7 +174,7 @@ export function useItemLifecycle({
                 savedId,
                 "farewell",
                 null,
-                farewellReflection.trim() || "告别实体（迭代）",
+                farewellReflection.trim() || "告别实体（更新）",
                 today,
                 farewellImages.length > 0 ? farewellImages : null,
             );
@@ -197,7 +197,7 @@ export function useItemLifecycle({
         setFarewellImages([]);
 
         if (newId) {
-            // 迭代完成后跳转到旧物博物馆，陪伴已告别的旧物
+            // 更新完成后跳转到旧物博物馆，陪伴已告别的旧物
             try {
                 navigation.dispatch(StackActions.pop(1));
             } catch (_error) {
@@ -207,7 +207,7 @@ export function useItemLifecycle({
                 navigation.navigate("Museum");
             }, 50);
         } else {
-            Alert.alert("迭代失败", "请重试");
+            Alert.alert("更新失败", "请重试");
         }
     }, [
         item, farewellReflection, farewellImages,

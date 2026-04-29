@@ -48,7 +48,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🟡 | **panorama 定位 = 回到内容中心** | 统一规划白板的 locate 动作应回到内容中心，而不是跳到左上角边界 | ← 2026-04-18 UI0 |
 | 🔴 | **panorama 空 Stage 不生成分组框** | `boardType='panorama'` 只渲染包含项目的阶段分组；默认补出的空阶段和历史重复 `stage_id` 分组必须在布局准备阶段清理，不得靠渲染层隐藏 | ← 2026-04-28 |
 | 🔴 | **WhiteboardPreview 渲染三铁律** | ①禁内联骨架版 ②`overflow:hidden`必须是 fullSizeCard 直接父级 ③fullSizeCard 写死 `position:absolute,top:0,left:0` | ← 白屏 |
-| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但空白长按只能用被动 touch 监听挂回画布，禁止 responder 抢占原生平移。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 / 2026-04-29 iOS 平移手感 |
+| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但空白长按只能用专门的 canvas 空白触摸层承接被动 touch 监听，禁止 responder 抢占原生平移，也禁止靠 `target === currentTarget` 这类脆弱判断识别空白。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 / 2026-04-29 iOS 平移手感 / 2026-04-30 空白长按回归 |
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |

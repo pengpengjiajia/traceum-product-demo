@@ -106,6 +106,7 @@ function BioDetailBody({
   const {
     scrollRef,
     documentContentStyle,
+    mentionAssistOverlayStyle,
     handleDocumentScroll,
     handleMentionPanelLayout,
     handleMarkdownToolbarLayout,
@@ -347,23 +348,6 @@ function BioDetailBody({
       </ScrollView>
 
       <View style={styles.bottomContainer}>
-        {showMentionAssistPanel && (
-          <View
-            style={styles.mentionAssistHost}
-            onLayout={handleMentionPanelLayout}
-          >
-            <MentionAssistPanel
-              mentionState={mentionState}
-              toolbarContent={toolbarContent}
-              onSelectSuggestion={handleSelectSuggestion}
-              onCreateNewThought={handleCreateNewThought}
-              onCreateNewEntity={handleCreateNewEntity}
-              onJumpToEntity={handleJumpToEntity}
-            />
-            <View style={styles.mentionAccessoryGap} pointerEvents="none" />
-          </View>
-        )}
-
         <View
           style={styles.markdownAccessoryHost}
           onLayout={handleMarkdownToolbarLayout}
@@ -385,6 +369,25 @@ function BioDetailBody({
           />
         </View>
       </View>
+
+      {showMentionAssistPanel && (
+        <View pointerEvents="box-none" style={mentionAssistOverlayStyle}>
+          <View
+            style={styles.mentionAssistHost}
+            onLayout={handleMentionPanelLayout}
+          >
+            <MentionAssistPanel
+              mentionState={mentionState}
+              toolbarContent={toolbarContent}
+              onSelectSuggestion={handleSelectSuggestion}
+              onCreateNewThought={handleCreateNewThought}
+              onCreateNewEntity={handleCreateNewEntity}
+              onJumpToEntity={handleJumpToEntity}
+            />
+            <View style={styles.mentionAccessoryGap} pointerEvents="none" />
+          </View>
+        </View>
+      )}
     </View>
   );
 }

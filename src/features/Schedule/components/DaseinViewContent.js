@@ -5,6 +5,7 @@ import TidalFlowSection from "./TidalFlowSection";
 import WeekDateStrip from "./WeekDateStrip";
 import { TIDAL_TIMELINE_MIN_HEIGHT } from "./tidal-flow/timelineLayout";
 import { supportsScrollBounce } from "@shared/platform/platformCapabilities";
+import GlassIconButton from "@shared/components/ui/GlassAddButton";
 
 const DaseinViewContent = ({
   ac,
@@ -115,6 +116,16 @@ const DaseinViewContent = ({
 
         <View style={styles.heightSpacer100} />
       </ScrollView>
+
+      {!isDaseinView && typeof onAdd === "function" ? (
+        <GlassIconButton
+          onPress={() => onAdd?.()}
+          icon="add"
+          size={52}
+          iconSize={28}
+          style={styles.actionAddFab}
+        />
+      ) : null}
     </View>
   );
 };

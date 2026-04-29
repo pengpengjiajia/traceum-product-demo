@@ -380,6 +380,7 @@
 - `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
 - 右上角勾保存、返回保存、模板切换自动保存都必须持久化 `detailTemplateId`；重新进入实体详情后必须按该 id 恢复模板选中态和对应数据项结构。
 - 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `开始日期`。
+- 任何入口传入 AddItem 的 `route.params.item` 若只有 `id/title/image/status` 等半截数据，AddItem 必须先 `getItem(id)` 补全 `basicProperties/customFields/detailTemplateId` 再展示；空 `basicProperties/customFields` 数组不能被当成完整详情 payload。`saveData()` 必须等待该水合 Promise 完成后才能写库；水合失败时禁止保存当前默认字段。禁止用半截 item 初始化详情页后保存，避免把完整实体覆盖成默认“开始日期”。
 - 新模板名称必须 `trim()`；空名称不可保存；重名必须提示并阻止保存。
 - 长按模板删除，删除后刷新模板列表；数据库层必须同时清空所有实体上的 `detail_template_id` 绑定，当前页若选中该模板则回到“自定义”并自动保存解除绑定。
 - 水平滚动时必须用 `isScrollingRef` 防误触。
@@ -549,13 +550,13 @@
 | `ImageCropModal` | 选择封面图后 | 裁剪确认后必须通过 `persistImageUri(croppedUri, "item")` 写入 app documentDirectory，再 `setImage(permanentPath)` |
 | `CategoryPickerModal` | 分类选择 | 选中后 `setSelectedCategory(categoryId)`、关闭弹窗、`setStatus("正在使用")` |
 | `CustomCalendarModal` | 日期属性 | `title="选择日期"`，三列年/月/日滚轮，`onDateSelect("YYYY-MM-DD")` 回写当前属性 |
-| `FarewellModal` | 点击告别 | 仅通过生命周期 hook 确认告别 / 告别并迭代 |
+| `FarewellModal` | 点击告别 | 仅通过生命周期 hook 确认告别 / 告别并更新 |
 
 `FarewellModal` 按钮合同：
 
-- 必须同时显示「告别并迭代」和「仅告别」。
-- 「告别并迭代」不得用 `item?.id` 等 route 参数条件隐藏；生命周期 hook 会先 `saveData()` 获取真实 id，失败时由 hook `Alert`。
-- 「告别并迭代」是主动作，黑底白字；「仅告别」是次动作，浅灰底。
+- 必须同时显示「告别并更新」和「仅告别」。
+- 「告别并更新」不得用 `item?.id` 等 route 参数条件隐藏；生命周期 hook 会先 `saveData()` 获取真实 id，失败时由 hook `Alert`。
+- 「告别并更新」是主动作，黑底白字；「仅告别」是次动作，浅灰底。
 
 图片保存铁律：
 
@@ -625,7 +626,7 @@ StackActions.pop(1)
 setTimeout(50ms) → navigate("Museum")
 ```
 
-### 告别并迭代
+### 告别并更新
 
 ```txt
 setStatus("告别")
@@ -652,15 +653,17 @@ setTimeout(50ms) → navigate("Museum")
 
 - React state 异步，告别前必须同步写 `statusRef.current` 和 `basicPropertiesRef.current`。
 - `iterateItem` 必须在同一 transaction 内完成旧物更新、接替实体创建、system link 写入；任一步失败不得留下半条迭代链。
-- 旧物详情数据是数据生命周期红线：告别并迭代不得丢失原实体已保存或当前页面 ref 中的任何数据项值、模板绑定、自定义区块内容。
+- 旧物详情数据是数据生命周期红线：告别并更新不得丢失原实体已保存或当前页面 ref 中的任何数据项值、模板绑定、自定义区块内容。
+- `getItemIterationLinks()` 必须返回完整实体记录并经过 `mapItemRecord()` 水合；禁止只查询 `id/title/image/status` 后直接传给 AddItem，否则点击“旧物/接替”会丢失详情字段显示。
+- 从“旧物/接替”卡片进入 AddItem 时，即使传入对象已被历史代码裁剪，页面也必须二次 `getItem(id)` 水合，并且所有自动保存、返回保存、右上角保存都必须等待水合完成；水合失败时宁可不保存，也不能把默认结构写回旧物。
 - 失败时必须 Alert，不允许静默丢失。
 - 跨 Tab 告别必须先 pop 再 navigate。
 
 ## 实体小记写入流程
 
 ```txt
-insertItem(item)       ← 首次创建时：biography[] → insertThought + createLink，只允许迁移一次
-updateItem(item)       ← 后续保存：biography 字段永远是 []，不再处理
+insertItem(item)       ← 首次创建时：biography[] → insertThought + createLink，只允许迁移一次，落库 biography 为 []
+updateItem(item)       ← 后续保存：默认保留已有 legacy biography；只有调用方显式传 biography 时才更新，禁止无条件清空
 goToAddBio/goToEditBio ← 运行时增删小记：insertThought/updateThought/deleteNode + manual link
 ```
 
@@ -757,7 +760,7 @@ detail_templates / field_templates:
 | 🔴 P0 | **受保护页面门禁** | 未明确提及实体详情页时，不得修改受保护文件或通过共享组件改变本页表现 |
 | 🔴 P0 | **图片 source 格式** | `source={path}` 字符串，禁止 `source={{ uri: path }}` |
 | 🔴 P0 | **分类保存优先级** | `insertItem` 必须用 `item.categoryId !== undefined ? item.categoryId : categoryId` |
-| 🔴 P0 | **biography 只迁移一次** | `insertItem` 完成迁移后，`updateItem` 永远不再处理 biography |
+| 🔴 P0 | **biography 只迁移一次** | `insertItem` 完成迁移后存空；`updateItem` 必须保留 legacy biography，禁止因为普通保存把旧小记清空 |
 | 🔴 P0 | **Stack 子实体告别即剔除** | `handleUpdateChild` 必须 `.filter()` 而非仅 `.map()` |
 | 🔴 P0 | **Stack 移除不是删除** | 从组合移除只清关系/从当前 children 移除，禁止软删除实体 |
 | 🔴 P0 | **isSavingRef 并发锁** | 防止 beforeRemove + 手动告别双重保存竞态 |

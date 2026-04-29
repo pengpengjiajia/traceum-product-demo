@@ -92,7 +92,7 @@
 - `WhiteboardScreen` 继续只 import `useCanvasGesture` 这一个统一接口；若手势实现需要分平台，必须只下沉到 `useCanvasGesture.ios.js / useCanvasGesture.android.js`，不能把平台差异抬回页面编排层。
 - `jumpTo()`、`getViewportCenter()`、空白区拖动、双指缩放必须通过同一套 hook API 暴露；实现层可按平台分别维护 native scroll offset 或 transform ref。
 - `viewportBounds` 必须由同一套 hook API 暴露；iOS 从 native scroll offset + zoomScale 反推，Android 从 translate + scale 反推。
-- iOS 使用原生 `ScrollView` 缩放时，仍必须通过 `backgroundPanHandlers` 保留空白长按添加；该长按只能用被动 `touch` 监听观察空白触摸，不能用 responder 在触摸开始时抢占原生平移；移动超过阈值必须取消长按并让 ScrollView 立即接管。
+- iOS 使用原生 `ScrollView` 缩放时，仍必须通过 `backgroundPanHandlers` 保留空白长按添加；该长按只能挂在 `WhiteboardCanvas` 内专门的空白触摸层上，用被动 `touch` 监听观察空白触摸，不能用 responder 在触摸开始时抢占原生平移，也不能靠 `target === currentTarget` 判断空白；移动超过阈值必须取消长按并让 ScrollView 立即接管。
 - 空白区手势宿主必须是整张 canvas 根层；如果把背景手势藏在被内容层完全覆盖的下层 sibling，Android 会直接退化成“白板看得见但几乎没功能”。
 - 如果单指平移和双指 pinch 使用两套 responder，单指 responder 在 `touches.length > 1` 时必须立刻让位并停止写 `translate`；禁止 pinch 与 pan 同时写同一套 transform。
 

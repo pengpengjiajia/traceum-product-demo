@@ -1,6 +1,4 @@
 import React from "react";
-import { Text } from "react-native";
-import Bounceable from "@shared/components/ui/Bounceable";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
@@ -8,7 +6,6 @@ import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
 const ActionDetailHeader = ({ detail }) => {
   const {
     ac,
-    styles,
     onClose,
     habit,
     localHabit,
@@ -40,9 +37,11 @@ const ActionDetailHeader = ({ detail }) => {
             color={ac.text2}
           />
         ) : (
-          <Bounceable onPress={handleCreateHabit} contentStyle={styles.createHeaderBtn}>
-            <Text style={styles.createHeaderBtnText}>保存</Text>
-          </Bounceable>
+          <ToolbarIconButton
+            onPress={handleCreateHabit}
+            icon="checkmark"
+            color={ac.text1}
+          />
         )
       }
     />

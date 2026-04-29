@@ -38,12 +38,6 @@ const getPrimaryTouch = (event, fallback = {}) => {
   };
 };
 
-const isDirectCanvasTouch = (event) => {
-  const nativeTarget = event?.nativeEvent?.target;
-  const currentTarget = event?.currentTarget;
-  return nativeTarget == null || currentTarget == null || nativeTarget === currentTarget;
-};
-
 export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
   const { width: windowWidth, height: windowHeight } = Dimensions.get("window");
   const initialTarget = {
@@ -202,7 +196,7 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
       onTouchStart: (event) => {
         clearBlankLongPress();
         const touchCount = event?.nativeEvent?.touches?.length || 0;
-        if (!scrollEnabled || touchCount > 1 || !isDirectCanvasTouch(event)) {
+        if (!scrollEnabled || touchCount > 1) {
           blankGestureRef.current = {
             ...blankGestureRef.current,
             timer: null,

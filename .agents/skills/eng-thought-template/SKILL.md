@@ -61,7 +61,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 清理必须带语义 | WebView 只在明确离开 @token 时发 `mentionCleared`，payload reason 为 `cursor-outside-token`；`selection-unavailable` / `layout-jitter` 等布局原因必须被 `useMentionBridge` 忽略 |
 | @mention 面板一体化 | 搜索结果和新建/跳转动作必须在同一个 assist panel 中；动作条作为 suggestions footer，禁止再做第二条 `keyboardToolbar` 挤在 MarkdownToolbar 上方 |
 | @mention 面板层级隔离 | `MentionAssistPanel` 与 `KeyboardMarkdownAccessory` 必须分别包在独立 host；@动作条 host 层级高于 MarkdownToolbar，并保留真实底部间隔，避免 Toolbar BlurView 视觉压住新建/跳转行 |
-| @mention 点击不推页 | 点击/触碰已完成 `.mention` 或当前活动 `@query` 必须在 `touchstart/pointerdown` 阶段标记 `suppressAccessoryAutoScroll`，只允许显示跳转/候选面板，不允许触发附件栈主动 `scrollTo` 把页面内容整体下推；正常键入 @ 时仍保留必要避让 |
+| @mention 面板不挤布局 | BioDetail 底部附件栈 `bottomContainer` 必须整体绝对定位覆盖在键盘上方；`MentionAssistPanel` 可在栈内正常排在 MarkdownToolbar 上方，但不能让底部栈参与页面纵向布局，否则面板出现会压缩 `ScrollView` 视口并造成正文自动下滑 |
+| @mention 点击不推页 | 点击/触碰已完成 `.mention` 或当前活动 `@query` 必须在 `touchstart/pointerdown` 阶段标记 `suppressAccessoryAutoScroll`，只允许显示跳转/候选面板，不允许触发附件栈主动 `scrollTo` 或布局占位把页面内容整体下推；正常键入 @ 时仍保留必要避让 |
 | @mention 跳转用结构化节点 | `MentionAssistPanel` 点击“跳转到”时优先传 `activeLinkNode`，`handleJumpToEntity` 直接按 `{id,type,subtype,title}` 水合跳转；只有 legacy 字符串才允许二次 `searchNodes(title)` |
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |

@@ -33,6 +33,14 @@ export default StyleSheet.create({
   },
   pillTxt: { fontSize: 15, flexShrink: 1, letterSpacing: 0.3 },
   canvas: { width: WHITEBOARD_CANVAS_SIZE, height: WHITEBOARD_CANVAS_SIZE },
+  canvasTouchLayer: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: WHITEBOARD_CANVAS_SIZE,
+    height: WHITEBOARD_CANVAS_SIZE,
+    backgroundColor: "transparent",
+  },
   canvasViewport: { flex: 1, overflow: "hidden" },
   canvasTransform: {
     position: "absolute",
