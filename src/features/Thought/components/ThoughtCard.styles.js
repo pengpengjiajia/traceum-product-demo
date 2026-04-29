@@ -8,7 +8,7 @@ import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
 const CARD_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
-const FOLDER_CARD_HEIGHT = 128;
+const FOLDER_CARD_HEIGHT = 116;
 
 const styles = StyleSheet.create({
   // PushPin
@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 10,
     right: 10,
-    bottom: 4,
-    height: 84,
+    bottom: 2,
+    height: 76,
     borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.01)",
     shadowColor: "#000000",
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
   folderCardTitle: {
     position: "absolute",
-    top: 72,
+    top: 65,
     left: 20,
     right: 20,
     fontSize: 16,
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
   },
   folderPin: {
     position: "absolute",
-    top: 43,
+    top: 38,
     right: 26,
     width: 18,
     height: 34,
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   folderCountText: {
     position: "absolute",
     right: 22,
-    bottom: 12,
+    bottom: 10,
     fontSize: 12,
     lineHeight: 15,
     fontWeight: "500",

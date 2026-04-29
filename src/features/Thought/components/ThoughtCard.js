@@ -97,7 +97,7 @@ function ThoughtCard({
               <Svg
                 width="100%"
                 height="100%"
-                viewBox="0 0 166 124"
+                viewBox="0 0 166 112"
                 style={styles.folderSvg}
                 pointerEvents="none"
               >
@@ -118,14 +118,14 @@ function ThoughtCard({
                   </LinearGradient>
                 </Defs>
                 <Path
-                  d="M12 10C12 7 16 5 22 5H145C156 5 163 13 163 23V106C163 117 155 123 140 123H28C15 123 8 117 8 106V24C8 17 9 12 12 10Z"
+                  d="M14 8C14 5 18 3 24 3H142C154 3 162 11 162 22V96C162 106 154 111 139 111H29C16 111 6 105 6 94V24C6 16 9 10 14 8Z"
                   fill="url(#folderRearLayerGrad)"
                   stroke={FOLDER_RIM_COLOR}
                   strokeOpacity="0.22"
                   strokeWidth="1"
                 />
                 <Path
-                  d="M25 24H141C149 24 154 30 154 38V67C154 74 148 78 139 78H27C18 78 12 74 12 67V38C12 30 17 24 25 24Z"
+                  d="M26 22H140C148 22 153 28 153 36V58C153 65 147 69 138 69H28C19 69 13 65 13 58V36C13 28 18 22 26 22Z"
                   fill="url(#folderInnerCardGrad)"
                   stroke={FOLDER_RIM_COLOR}
                   strokeOpacity="0.24"
@@ -133,7 +133,7 @@ function ThoughtCard({
                 />
                 <Rect
                   x="31"
-                  y="36"
+                  y="33"
                   width="4.5"
                   height="4.5"
                   rx="2.25"
@@ -142,7 +142,7 @@ function ThoughtCard({
                 />
                 <Rect
                   x="44"
-                  y="37"
+                  y="34"
                   width="77"
                   height="3"
                   rx="1.5"
@@ -151,7 +151,7 @@ function ThoughtCard({
                 />
                 <Rect
                   x="44"
-                  y="50"
+                  y="47"
                   width="62"
                   height="3"
                   rx="1.5"
@@ -159,14 +159,14 @@ function ThoughtCard({
                   opacity="0.16"
                 />
                 <Path
-                  d="M2 55C2 49 15 45 30 45C43 45 50 53 60 56C63 57 67 57 71 57H105C109 57 113 57 116 56C126 53 133 45 146 45C158 45 164 52 164 63V100C164 116 153 123 136 123H30C13 123 2 116 2 100V55Z"
+                  d="M2 46C2 40 14 36 29 36C42 36 49 45 59 49C62 51 67 52 72 52H103C109 52 113 51 117 49C127 45 134 36 147 36C159 36 164 43 164 55V90C164 104 153 111 136 111H30C13 111 2 104 2 90V46Z"
                   fill="url(#folderPocketGrad)"
                   stroke={FOLDER_RIM_COLOR}
                   strokeOpacity="0.8"
                   strokeWidth="1"
                 />
                 <Path
-                  d="M12 54C17 50 23 49 31 49C42 49 49 55 60 58C63 59 67 59 71 59H105C109 59 113 59 116 58C127 55 134 49 145 49C153 49 158 52 160 58"
+                  d="M12 45C17 41 23 40 31 40C42 40 49 47 59 51C63 52 67 53 72 53H103C109 53 113 52 117 51C128 47 135 40 145 40C153 40 158 43 160 49"
                   fill="none"
                   stroke={FOLDER_BEVEL_TOP_COLOR}
                   strokeOpacity="0.72"
@@ -174,7 +174,7 @@ function ThoughtCard({
                   strokeLinecap="round"
                 />
                 <Path
-                  d="M20 121C27 123 35 124 43 124H131C148 124 158 118 161 105"
+                  d="M22 109C29 111 36 112 44 112H130C147 112 157 106 161 94"
                   fill="none"
                   stroke={FOLDER_RIM_BOTTOM_COLOR}
                   strokeOpacity="0.58"
