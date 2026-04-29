@@ -105,12 +105,12 @@ shared/database/
 > ✨ **时间维度与旧物/接替切换（Point-in-Time Snapshot）**：
 > 关系图谱不仅是空间拓扑，更是 4D 时间投影。实体发生**告别**后称为「旧物」；新实体只表达为「接替」，禁止再用「继任」作为用户可见命名。
 > 1. `graphBuilder` 会解析 `basic_properties` 中的「告别日期」，或提取 `link_origin='system'`（接替系统链接）的精确 `created_at` 作为旧物的 `ended_at`。
-> 2. **GraphOverlay 实时滤膜** 不渲染全历史并集，而是以 `rangeEnd` 作为 `asOfTime` 生成“此刻快照”：节点满足 `created_at <= asOfTime` 且 `ended_at == null || asOfTime < ended_at` 才显示。
+> 2. **GraphOverlay 实时滤膜** 不渲染全历史并集，而是以单点时间游标 `asOfTime` 生成“此刻快照”：节点满足 `created_at <= asOfTime` 且 `ended_at == null || asOfTime < ended_at` 才显示。
 > 3. 默认打开图谱时必须以最新有效图谱时间点为标准：最新时间点是什么实体，就显示什么节点；已告别旧物不得继续作为当前未分类第三环节点出现。
 > 4. 链接同样按时间过滤：两端节点存在，且 `link.created_at == null || link.created_at <= asOfTime` 才显示。
 
-> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `rangeEnd/asOfTime`、`created_at`、`ended_at` 和 `link.created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
-> `getGraphTimeRange` 的左端必须来自第一个**有效图谱节点**时间，禁止被 `0`、1970 epoch、秒/毫秒混用或系统种子分类污染；`links.created_at` 和旧物「告别日期」只参与事件范围和右端最新时间。默认图谱的 `rangeEnd=maxTime` 代表最新有效图谱时间，而不是墙钟当前时间。
+> ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `asOfTime`、`created_at`、`ended_at` 和 `link.created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
+> `getGraphTimeRange` 的左端必须来自第一个**有效图谱节点**时间，禁止被 `0`、1970 epoch、秒/毫秒混用或系统种子分类污染；`links.created_at` 和旧物「告别日期」只参与事件范围和右端最新时间。默认图谱的 `asOfTime=maxTime` 代表最新有效图谱时间，而不是墙钟当前时间。
 
 #### `getGraphData` 聚合 6 类边
 
@@ -160,9 +160,9 @@ shared/database/
 
 极简可折叠时间轴：
 - **折叠态**：顶部居中 36×4px 横线提示条（iOS 风格 dash），点击展开
-- **展开态**：居中 220px 短轨道 + 靛蓝色活跃段 + 两个白色珍珠触控点 + 日期标签
-- 拖拽左/右点调节起止时间 → `onRangeChange(startTime, endTime)` 实时回调
-- 图谱渲染语义以右端 `endTime/rangeEnd` 作为“正在查看的时间点”；左端只保留为时间轴交互范围 UI，不得把默认图谱解释成全历史并集
+- **展开态**：居中短轨道 + 高亮进度 + 单个时间游标 + 当前日期标签
+- 图谱是“时间点快照”，不是时间范围筛选；`GraphTimeline` 只能暴露 `valueTime/onTimeChange` 单点游标，禁止恢复双端 `startTime/endTime/onRangeChange`
+- 时间游标必须支持拖动和点击轨道跳转，触摸热区不小于 56px，避免双端点挤在一起导致难拖
 - spring 弹性折叠动画 + haptic 反馈
 
 ### GraphOverlay (`features/Schedule/components/GraphOverlay.js`, ~195行)
@@ -207,8 +207,9 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
 | 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
 | 🔴 P0 | **@mention 搜索不得早截断** | `searchNodes` 必须覆盖 thought/item/plan/stage/category 并在 JS 侧跨类型排序；禁止恢复 `LIMIT 20` 让某一类节点把其它类型挤出候选 | ← 双链候选必须全域可信 |
-| 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按最新 `asOfTime` 隐藏已告别旧物，只显示当前仍存在的实体。拖动时间轴时同样以 `rangeEnd` 代表所查看的时间点 | ← 旧物留在当前未分类第三环 |
+| 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按最新 `asOfTime` 隐藏已告别旧物，只显示当前仍存在的实体。拖动时间轴时同样以单点时间游标代表所查看的时间点 | ← 旧物留在当前未分类第三环 |
 | 🔴 P0 | **时间轴左端来自第一个有效节点** | `getGraphTimeRange.minTime` 必须来自第一个有效图谱节点时间；禁止 0/1970/系统种子时间污染时间跨度。关系和告别时间只能补充事件范围，不能把左端拉到节点出现前 | ← 时间轴显示 1970.01.01 |
+| 🔴 P0 | **时间轴是单点游标** | GraphTimeline 只能是单点 `valueTime/onTimeChange` 游标；禁止双端范围选择器，因为左端没有过滤语义且会造成难拖、标签重叠 | ← 时间轴难拖且“没用” |
 | 🔴 P0 | **旧物/接替命名** | 告别后的实体用户侧叫「旧物」；新实体只作为「接替」关系出现。禁止再生成 `（继任）` 节点标题或显示「继任」标签 | ← 物品生命周期命名不清 |
 | 🔴 P0 | **@mention 创建 item → 仓库未分类根记录** | `getOrCreateNode(title,'item')` 必须直接写入仓库系统「未分类」真实记录 `category_id = 'cat_warehouse_uncategorized'`，并记录 `uncategorized_since = Date.now()`；禁止再下钻到子分类，也禁止写 `NULL` | ← 2026-04-17 |
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
@@ -255,6 +256,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 - [ ] 🔴 图谱节点跳转前水合了完整实体数据？
 - [ ] 🔴 所有 `GraphView` 实例都传了 `onNodePress`？
 - [ ] 🔴 默认图谱是否按最新时间点显示当前快照，而非全历史并集？
+- [ ] 🔴 时间轴是否仍是单点游标，而非双端范围选择器？
 - [ ] 🔴 时间轴左端是否来自第一个有效节点时间，且不会显示 1970.01.01？
 - [ ] 🔴 告别旧物是否有 `ended_at`，且不会继续落在当前未分类第三环？
 - [ ] 🟡 `getGraphData` 边去重用了 `key|reverseKey` Set？

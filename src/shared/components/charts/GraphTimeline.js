@@ -2,7 +2,7 @@
  * GraphTimeline — 极简精致时间轴
  *
  * 设计哲学：克制、触感、精炼。
- * 较短的固定宽度在顶部居中，包含轨道本色、高亮选区，以及拟物的珍珠质感缩放点。
+ * 较短的固定宽度在顶部居中，包含轨道本色、高亮进度，以及一个可拖拽的时间游标。
  * 折叠态化为优雅的 iOS 风格小提示条。
  */
 
@@ -13,12 +13,12 @@ import { useTheme } from "@shared/context/ThemeContext";
 import Bounceable from "@shared/components/ui/Bounceable";
 
 // 居中，固定优雅长度
-const TRACK_W = 240;
+const TRACK_W = 260;
 const TRACK_H = 1; // 极细底轨
 const ACTIVE_TRACK_H = 2; // 稍微明显的活跃轨
-const DOT_SIZE = 10; // 纯色触感点
-const DOT_HIT = 32; // 扩大触摸热区
-const MIN_GAP_PX = 20; // 左右点最小间距
+const DOT_SIZE = 12; // 纯色触感点
+const DOT_HIT = 56; // 扩大触摸热区
+const LABEL_W = 96;
 
 // 顶部边距
 const TOP_OFFSET = 12;
@@ -33,9 +33,8 @@ const fmt = (ts) => {
 const GraphTimeline = ({
   minTime,
   maxTime,
-  startTime,
-  endTime,
-  onRangeChange,
+  valueTime,
+  onTimeChange,
   visible = true,
 }) => {
   const { theme } = useTheme();
@@ -50,15 +49,13 @@ const GraphTimeline = ({
   const safeText = COLORS.text || "#1C1C1E";
   const safePrimary = COLORS.primary || "#6C5CE7";
 
-  const span = maxTime - minTime || 1;
+  const span = Math.max(maxTime - minTime, 1);
   const [collapsed, setCollapsed] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const expandAnim = useRef(new Animated.Value(0)).current; // 0=collapsed, 1=expanded
 
-  // Spotlight 动画值
-  const leftActiveAnim = useRef(new Animated.Value(0)).current;
-  const rightActiveAnim = useRef(new Animated.Value(0)).current;
+  const activeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
@@ -93,100 +90,69 @@ const GraphTimeline = ({
     }
   }, [collapsed, expandAnim]);
 
-  const timeToPx = useCallback((t) => ((t - minTime) / span) * TRACK_W, [minTime, span]);
-  const pxToTime = useCallback((px) => minTime + (px / TRACK_W) * span, [minTime, span]);
+  const clampPx = useCallback((px) => Math.max(0, Math.min(TRACK_W, px)), []);
+  const clampTime = useCallback(
+    (time) => Math.max(minTime, Math.min(maxTime, time)),
+    [maxTime, minTime],
+  );
+  const timeToPx = useCallback(
+    (time) => ((clampTime(time) - minTime) / span) * TRACK_W,
+    [clampTime, minTime, span],
+  );
+  const pxToTime = useCallback(
+    (px) => minTime + (clampPx(px) / TRACK_W) * span,
+    [clampPx, minTime, span],
+  );
 
-  const leftPx = timeToPx(startTime);
-  const rightPx = timeToPx(endTime);
+  const currentTime = clampTime(valueTime ?? maxTime);
+  const valuePx = timeToPx(currentTime);
+  const labelLeft = Math.max(0, Math.min(TRACK_W - LABEL_W, valuePx - LABEL_W / 2));
 
-  const dragType = useRef(null);
-  const dragStart = useRef({ left: 0, right: 0 });
+  const dragStart = useRef({ value: 0 });
 
-  const leftRef = useRef(leftPx);
-  const rightRef = useRef(rightPx);
   const pxToTimeRef = useRef(pxToTime);
-  const cbRef = useRef(onRangeChange);
-  leftRef.current = leftPx;
-  rightRef.current = rightPx;
+  const cbRef = useRef(onTimeChange);
   pxToTimeRef.current = pxToTime;
-  cbRef.current = onRangeChange;
+  cbRef.current = onTimeChange;
+
+  const commitPx = useCallback((px) => {
+    cbRef.current?.(pxToTimeRef.current(clampPx(px)));
+  }, [clampPx]);
 
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
-        const px = e.nativeEvent.locationX;
-        const dl = Math.abs(px - leftRef.current);
-        const dr = Math.abs(px - rightRef.current);
-
-        let targetAnim = null;
-        if (dl <= DOT_HIT && dl <= dr) {
-          dragType.current = "left";
-          targetAnim = leftActiveAnim;
-        } else if (dr <= DOT_HIT) {
-          dragType.current = "right";
-          targetAnim = rightActiveAnim;
-        } else {
-          dragType.current = null;
-        }
-
-        dragStart.current = { left: leftRef.current, right: rightRef.current };
-
-        if (dragType.current) {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); // 越界/阈值起始重震动
-          // 弹簧放大聚光灯
-          Animated.spring(targetAnim, {
-            toValue: 1,
-            useNativeDriver: false, // backgroundColor/shadow 必须 false
-            speed: 14,
-            bounciness: 2, // 动画原则
-          }).start();
-        }
+        const px = Math.max(0, Math.min(TRACK_W, e.nativeEvent.locationX));
+        dragStart.current = { value: px };
+        commitPx(px);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        Animated.spring(activeAnim, {
+          toValue: 1,
+          useNativeDriver: false, // backgroundColor/shadow 必须 false
+          speed: 14,
+          bounciness: 2,
+        }).start();
       },
       onPanResponderMove: (_, gs) => {
-        if (!dragType.current) return;
-        const dx = gs.dx;
-        let l = dragStart.current.left;
-        let r = dragStart.current.right;
-        if (dragType.current === "left") {
-          l = Math.max(0, Math.min(dragStart.current.left + dx, r - MIN_GAP_PX));
-        } else {
-          r = Math.min(TRACK_W, Math.max(dragStart.current.right + dx, l + MIN_GAP_PX));
-        }
-        cbRef.current?.(pxToTimeRef.current(l), pxToTimeRef.current(r));
+        commitPx(dragStart.current.value + gs.dx);
       },
       onPanResponderRelease: () => {
-        if (dragType.current === "left") {
-          Animated.spring(leftActiveAnim, {
-            toValue: 0,
-            useNativeDriver: false,
-            speed: 20,
-            bounciness: 0,
-          }).start();
-        } else if (dragType.current === "right") {
-          Animated.spring(rightActiveAnim, {
-            toValue: 0,
-            useNativeDriver: false,
-            speed: 20,
-            bounciness: 0,
-          }).start();
-        }
-        dragType.current = null;
+        Animated.spring(activeAnim, {
+          toValue: 0,
+          useNativeDriver: false,
+          speed: 20,
+          bounciness: 0,
+        }).start();
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); // 松手轻震
       },
       onPanResponderTerminate: () => {
-        Animated.spring(leftActiveAnim, {
+        Animated.spring(activeAnim, {
           toValue: 0,
           useNativeDriver: false,
           speed: 20,
         }).start();
-        Animated.spring(rightActiveAnim, {
-          toValue: 0,
-          useNativeDriver: false,
-          speed: 20,
-        }).start();
-        dragType.current = null;
       },
     }),
   ).current;
@@ -231,7 +197,7 @@ const GraphTimeline = ({
         </Bounceable>
       </Animated.View>
 
-      {/* 展开态：线 + 活跃段 + 两个点 + 时间标签 */}
+      {/* 展开态：线 + 当前时间游标 */}
       {/* 聚光灯祖先必须 overflow: 'visible' */}
       <Animated.View
         style={{
@@ -272,47 +238,43 @@ const GraphTimeline = ({
             style={[
               styles.trackActive,
               {
-                left: leftPx,
-                width: rightPx - leftPx,
-                backgroundColor: Animated.add(
-                  leftActiveAnim,
-                  rightActiveAnim,
-                ).interpolate({
-                  inputRange: [0, 1, 2],
-                  outputRange: [safeText, safePrimary, safePrimary],
+                left: 0,
+                width: valuePx,
+                backgroundColor: activeAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [safeText, safePrimary],
                 }),
-                opacity: Animated.add(leftActiveAnim, rightActiveAnim).interpolate({
-                  inputRange: [0, 1, 2],
-                  outputRange: [0.6, 1, 1],
+                opacity: activeAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.55, 1],
                 }),
               },
             ]}
           />
 
-          {/* 左点 */}
           <Animated.View
             style={[
               styles.dot,
               {
-                left: leftPx - DOT_SIZE / 2,
+                left: valuePx - DOT_SIZE / 2,
                 transform: [
                   {
-                    scale: leftActiveAnim.interpolate({
+                    scale: activeAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [1, 1.4],
+                      outputRange: [1, 1.35],
                     }),
                   },
                 ],
-                backgroundColor: leftActiveAnim.interpolate({
+                backgroundColor: activeAnim.interpolate({
                   inputRange: [0, 1],
                   outputRange: [safeText, safePrimary],
                 }),
                 shadowColor: safePrimary,
-                shadowOpacity: leftActiveAnim.interpolate({
+                shadowOpacity: activeAnim.interpolate({
                   inputRange: [0, 1],
                   outputRange: [0.15, 0.55],
                 }),
-                shadowRadius: leftActiveAnim.interpolate({
+                shadowRadius: activeAnim.interpolate({
                   inputRange: [0, 1],
                   outputRange: [3, 16],
                 }),
@@ -323,12 +285,12 @@ const GraphTimeline = ({
             style={[
               styles.time,
               {
-                left: leftPx - 40,
-                color: COLORS.text,
+                left: labelLeft,
+                color: safeText,
                 opacity: isDark ? 0.6 : 0.45,
                 transform: [
                   {
-                    translateY: leftActiveAnim.interpolate({
+                    translateY: activeAnim.interpolate({
                       inputRange: [0, 1],
                       outputRange: [0, 4],
                     }),
@@ -337,58 +299,7 @@ const GraphTimeline = ({
               },
             ]}
           >
-            {fmt(startTime)}
-          </Animated.Text>
-
-          {/* 右点 */}
-          <Animated.View
-            style={[
-              styles.dot,
-              {
-                left: rightPx - DOT_SIZE / 2,
-                transform: [
-                  {
-                    scale: rightActiveAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [1, 1.4],
-                    }),
-                  },
-                ],
-                backgroundColor: rightActiveAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [safeText, safePrimary],
-                }),
-                shadowColor: safePrimary,
-                shadowOpacity: rightActiveAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.15, 0.55],
-                }),
-                shadowRadius: rightActiveAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [3, 16],
-                }),
-              },
-            ]}
-          />
-          <Animated.Text
-            style={[
-              styles.time,
-              {
-                left: rightPx - 40,
-                color: COLORS.text,
-                opacity: isDark ? 0.6 : 0.45,
-                transform: [
-                  {
-                    translateY: rightActiveAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, 4],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            {fmt(endTime)}
+            {fmt(currentTime)}
           </Animated.Text>
         </View>
       </Animated.View>
@@ -423,12 +334,12 @@ const styles = StyleSheet.create({
     height: 20,
   },
   trackWrap: {
-    height: DOT_SIZE + 28, // 容纳点和底部文字
+    height: DOT_HIT + 24,
     justifyContent: "flex-start",
   },
   trackBg: {
     position: "absolute",
-    top: DOT_SIZE / 2 - TRACK_H / 2,
+    top: DOT_HIT / 2 - TRACK_H / 2,
     left: 0,
     right: 0,
     height: TRACK_H,
@@ -436,13 +347,13 @@ const styles = StyleSheet.create({
   },
   trackActive: {
     position: "absolute",
-    top: DOT_SIZE / 2 - ACTIVE_TRACK_H / 2,
+    top: DOT_HIT / 2 - ACTIVE_TRACK_H / 2,
     height: ACTIVE_TRACK_H,
     borderRadius: ACTIVE_TRACK_H,
   },
   dot: {
     position: "absolute",
-    top: 0,
+    top: DOT_HIT / 2 - DOT_SIZE / 2,
     width: DOT_SIZE,
     height: DOT_SIZE,
     borderRadius: DOT_SIZE / 2,
@@ -454,12 +365,12 @@ const styles = StyleSheet.create({
   },
   time: {
     position: "absolute",
-    top: DOT_SIZE + 10,
-    width: 80,
+    top: DOT_HIT / 2 + 13,
+    width: LABEL_W,
     textAlign: "center",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600",
-    letterSpacing: 0.8,
+    letterSpacing: 0,
     fontVariant: ["tabular-nums"],
   },
 });

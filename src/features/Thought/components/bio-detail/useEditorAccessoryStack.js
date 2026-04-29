@@ -48,7 +48,9 @@ export default function useEditorAccessoryStack({
     mentionPanelClearance;
   const scrollRef = useRef(null);
   const scrollYRef = useRef(0);
+  const suppressAccessoryAutoScrollRef = useRef(false);
   const previousBottomAccessoryClearanceRef = useRef(0);
+  suppressAccessoryAutoScrollRef.current = suppressAccessoryAutoScroll;
 
   const documentContentStyle = useMemo(
     () => [
@@ -72,6 +74,7 @@ export default function useEditorAccessoryStack({
 
     const nextScrollY = scrollYRef.current + delta + 12;
     const scrollAboveAccessoryStack = () => {
+      if (suppressAccessoryAutoScrollRef.current) return;
       scrollRef.current?.scrollTo?.({
         y: nextScrollY,
         animated: true,

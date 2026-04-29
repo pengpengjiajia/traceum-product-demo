@@ -13,6 +13,10 @@ const graphDataHelpersPath = path.join(
   rootDir,
   "src/shared/database/graphData.helpers.ts",
 );
+const graphTimelinePath = path.join(
+  rootDir,
+  "src/shared/components/charts/GraphTimeline.js",
+);
 const itemLifecyclePath = path.join(
   rootDir,
   "src/shared/database/items/itemLifecycle.js",
@@ -27,22 +31,23 @@ const assert = (condition, message) => {
 const graphOverlay = fs.readFileSync(graphOverlayPath, "utf8");
 const graphData = fs.readFileSync(graphDataPath, "utf8");
 const graphDataHelpers = fs.readFileSync(graphDataHelpersPath, "utf8");
+const graphTimeline = fs.readFileSync(graphTimelinePath, "utf8");
 const itemLifecycle = fs.readFileSync(itemLifecyclePath, "utf8");
 
 assert(
-  graphOverlay.includes("const asOfTime = timelineReady && rangeEnd"),
-  "GraphOverlay must filter graph data as a point-in-time snapshot based on rangeEnd.",
+  graphOverlay.includes("const snapshotTime = timelineReady && asOfTime"),
+  "GraphOverlay must filter graph data as a point-in-time snapshot based on the time cursor.",
 );
 assert(
-  graphOverlay.includes("return createdAt <= asOfTime"),
+  graphOverlay.includes("return createdAt <= snapshotTime"),
   "GraphOverlay must keep nodes created before the current graph time.",
 );
 assert(
-  graphOverlay.includes("asOfTime >= endedAt"),
+  graphOverlay.includes("snapshotTime >= endedAt"),
   "GraphOverlay must hide old items after their farewell/end time.",
 );
 assert(
-  graphOverlay.includes("linkCreatedAt == null || linkCreatedAt <= asOfTime"),
+  graphOverlay.includes("linkCreatedAt == null || linkCreatedAt <= snapshotTime"),
   "GraphOverlay must hide links that did not exist at the current graph time.",
 );
 assert(
@@ -53,6 +58,25 @@ assert(
 assert(
   graphOverlay.includes("GRAPH_TIME_MIN_VALID_MS"),
   "GraphOverlay must ignore placeholder epoch timestamps such as 1970.01.01.",
+);
+assert(
+  graphOverlay.includes("valueTime={asOfTime}") &&
+    graphOverlay.includes("onTimeChange={handleTimeChange}"),
+  "GraphOverlay must pass a single time cursor into GraphTimeline.",
+);
+assert(
+  graphTimeline.includes("valueTime") && graphTimeline.includes("onTimeChange"),
+  "GraphTimeline must expose a single time cursor contract.",
+);
+assert(
+  !graphTimeline.includes("startTime") &&
+    !graphTimeline.includes("endTime") &&
+    !graphTimeline.includes("onRangeChange"),
+  "GraphTimeline must not keep the obsolete two-ended range selector API.",
+);
+assert(
+  graphTimeline.includes("DOT_HIT = 56"),
+  "GraphTimeline must keep a large touch target for easy dragging.",
 );
 assert(
   graphDataHelpers.includes("GRAPH_TIME_MIN_VALID_MS"),

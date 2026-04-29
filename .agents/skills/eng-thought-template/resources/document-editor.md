@@ -29,7 +29,7 @@ const ThoughtDocumentEditor = ({
 - 已完成 `.mention` 的跳转态不能用全局 text offset 的 include-edge 兜底；块边界处下一段开头不得继承上一块 token。只允许 DOM 命中 `.mention` 或刚点击该 token 且 caret 仍在其同块右侧落点时保持跳转态。
 - 普通 `@query` 检测结果必须携带当前块内 DOM Range；选择 @候选后只能用该 Range 原地替换 `@query` 并把 caret 折叠到 token 后空格，禁止再用全局 offset 选中或反查光标位置。
 - 点击已完成 `.mention` 不能只 `setStartAfter(span)`；块尾 `contenteditable=false` 在 iOS WebView 可能把 selection 纠正到上一段。必须插入/复用同块文本落点承接 caret，再上报跳转态；点击当前活动 `@query` 时用该 query 的当前块 DOM Range 折叠到末尾。
-- 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，WebView 事件必须带 `suppressAccessoryAutoScroll`，让附件栈只更新 padding 和面板，不主动 `scrollTo` 推动页面；正常键入 @ 不带该标记。
+- 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，必须在 `touchstart/pointerdown` 阶段先标记 `suppressAccessoryAutoScroll`，避免后续 `touchend/selectionchange` 先触发无抑制的附件栈滚动；正常键入 @ 不带该标记。
 
 ## 图片合同
 

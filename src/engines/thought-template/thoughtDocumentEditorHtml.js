@@ -555,7 +555,7 @@ export function buildThoughtDocumentEditorHtml({
       function clickedMentionNodeAtCaret() {
         var selection = window.getSelection(); if (!clickedMentionNode || !selection || selection.rangeCount === 0 || !selection.isCollapsed) return null; var range = selection.getRangeAt(0); var next = clickedMentionNode.nextSibling; return next && range.startContainer === next && range.startOffset <= 1 ? clickedMentionNode : null;
       }
-
+      function markMentionTouchIntent(event) { var mentionNode = closestMentionNode(event.target); if (mentionNode) { clickedMentionNode = mentionNode; suppressNextMentionAutoScroll = true; return; } var block = closestBlock(event.target); if (activeMention?.range && activeMention.block && block === activeMention.block) suppressNextMentionAutoScroll = true; }
       function mentionTitleFromNode(node) {
         if (!node) return "";
         return decodeText(node.getAttribute("data-title") || node.textContent || "").replace(/^@/, "").trim();
@@ -569,7 +569,7 @@ export function buildThoughtDocumentEditorHtml({
       }
 
       function clearMentionState() {
-        activeMention = null; clickedMentionNode = null;
+        activeMention = null; clickedMentionNode = null; suppressNextMentionAutoScroll = false;
         if (lastMentionKey !== "clear") {
           lastMentionKey = "clear";
           post("mentionCleared", { reason: "cursor-outside-token" });
@@ -583,12 +583,14 @@ export function buildThoughtDocumentEditorHtml({
         var offsets = getSelectionOffsets();
         var selectedMentionNode = selectionMentionNode() || clickedMentionNodeAtCaret();
         if (selectedMentionNode) {
+          var suppressAutoScroll = selectedMentionNode === clickedMentionNode;
+          suppressNextMentionAutoScroll = false;
           activeMention = null;
           var selectedMentionTitle = mentionTitleFromNode(selectedMentionNode);
           var selectedMentionKey = "active:" + selectedMentionTitle + ":selection";
           if (selectedMentionTitle && selectedMentionKey !== lastMentionKey) {
             lastMentionKey = selectedMentionKey;
-            post("activeLinkChanged", { activeLink: selectedMentionTitle, suppressAccessoryAutoScroll: selectedMentionNode === clickedMentionNode });
+            post("activeLinkChanged", { activeLink: selectedMentionTitle, suppressAccessoryAutoScroll: suppressAutoScroll });
           }
           return;
         }
@@ -624,15 +626,7 @@ export function buildThoughtDocumentEditorHtml({
         oldNode.parentNode.removeChild(oldNode);
       }
 
-      function placeCursorAtEnd(node) {
-        var range = document.createRange();
-        range.selectNodeContents(node);
-        range.collapse(false);
-        var selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        saveSelection();
-      }
+      function placeCursorAtEnd(node) { var range = document.createRange(); range.selectNodeContents(node); range.collapse(false); var selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); saveSelection(); }
       function placeSelectionRange(range) {
         var selection = window.getSelection(); if (!selection || !range) return false; selection.removeAllRanges(); selection.addRange(range); saveSelection(); updateActiveBlock(); return true;
       }
@@ -844,6 +838,7 @@ export function buildThoughtDocumentEditorHtml({
       });
 
       document.addEventListener("selectionchange", function () { saveSelection(); updateActiveBlock(); });
+      ["touchstart", "pointerdown", "mousedown"].forEach(function (eventName) { editor.addEventListener(eventName, markMentionTouchIntent, true); });
       ["keyup", "compositionend", "mouseup", "touchend"].forEach(function (eventName) {
         editor.addEventListener(eventName, function () { saveSelection(); updateActiveBlock(); });
       });
