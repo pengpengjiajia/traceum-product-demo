@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     color: "#5D4037", // Dark Brown
-    fontWeight: "bold",
+    fontWeight: "600",
     fontFamily: "Courier", // Typewriter feel
     letterSpacing: 2,
   },
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   },
   stampText: {
     color: "#D32F2F",
-    fontWeight: "bold",
+    fontWeight: "600",
     fontSize: 15,
     letterSpacing: 1,
   },
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
   diaryDate: {
     fontSize: 15,
     color: "#5D4037",
-    fontWeight: "bold",
+    fontWeight: "600",
     fontFamily: "Courier",
   },
   diaryTitle: {

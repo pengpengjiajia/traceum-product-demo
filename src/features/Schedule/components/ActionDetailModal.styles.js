@@ -166,7 +166,7 @@ export const getStyles = (ac) =>
       alignItems: "center",
       paddingVertical: 20,
     },
-    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: "bold", color: ac.text1 },
+    colon: { fontSize: 24, marginHorizontal: 10, fontWeight: "600", color: ac.text1 },
 
     statBox: { alignItems: "center" },
     statBigValue: {

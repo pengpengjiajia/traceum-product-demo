@@ -62,6 +62,6 @@ const styles = StyleSheet.create({
   title: {
     color: "#1C1D21",
     fontSize: 18,
-    fontWeight: "700",
+    fontWeight: "600",
   },
 });

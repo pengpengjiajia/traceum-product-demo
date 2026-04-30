@@ -23,7 +23,7 @@ export default function CategoryPickerModal({ visible, categories, onSelect, onC
                 <Text
                     style={{
                         fontSize: 18,
-                        fontWeight: "bold",
+                        fontWeight: "600",
                         marginBottom: 15,
                         textAlign: "center",
                     }}

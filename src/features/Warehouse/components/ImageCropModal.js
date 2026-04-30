@@ -174,7 +174,7 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
           <Bounceable onPress={onClose}>
             <Text style={{ color: "#FFF", fontSize: 18 }}>取消</Text>
           </Bounceable>
-          <Text style={{ color: "#FFF", fontSize: 18, fontWeight: "bold" }}>
+          <Text style={{ color: "#FFF", fontSize: 18, fontWeight: "600" }}>
             自由裁剪
           </Text>
           <Bounceable onPress={handleConfirm}>

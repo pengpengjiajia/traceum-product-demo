@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   totalValue: {
     fontSize: 22,
     lineHeight: 26,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   totalLabel: {
     marginTop: 2,

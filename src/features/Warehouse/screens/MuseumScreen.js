@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   itemTitle: {
     color: "#FFF",
     fontSize: 13,
-    fontWeight: "bold",
+    fontWeight: "600",
     textAlign: "center",
   },
   farewellBadge: {

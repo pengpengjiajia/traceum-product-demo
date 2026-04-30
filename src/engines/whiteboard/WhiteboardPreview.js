@@ -164,7 +164,7 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                         borderRadius: 6,
                         backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
                     }}>
-                        <Text style={{ fontSize: 8, color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)', fontWeight: '700', padding: 3 }} numberOfLines={1}>{g.title}</Text>
+                        <Text style={{ fontSize: 8, color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)', fontWeight: '600', padding: 3 }} numberOfLines={1}>{g.title}</Text>
                     </View>
                 ))}
 
