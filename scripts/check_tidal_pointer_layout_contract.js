@@ -14,18 +14,6 @@ const layoutPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/timelineLayout.js",
 );
-const markersPath = path.join(
-  root,
-  "src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js",
-);
-const quietPanePath = path.join(
-  root,
-  "src/features/Schedule/components/tidal-flow/QuietTimelinePane.js",
-);
-const timedPanePath = path.join(
-  root,
-  "src/features/Schedule/components/tidal-flow/TimedTimelinePane.js",
-);
 const untimedPanelPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/UntimedActionsPanel.js",
@@ -66,10 +54,6 @@ const headerStatePath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/useTidalHeaderState.js",
 );
-const pointerPath = path.join(
-  root,
-  "src/features/Schedule/components/breathing-timeline/usePointerSystem.js",
-);
 const durationScrubPath = path.join(
   root,
   "src/features/Schedule/hooks/useActionDurationScrub.js",
@@ -90,10 +74,6 @@ const daseinGroupsPath = path.join(
   root,
   "src/features/Schedule/components/TidalDaseinGroupsView.js",
 );
-const projectedActionPath = path.join(
-  root,
-  "src/features/Schedule/components/ProjectedTimelineAction.js",
-);
 const daseinStylesPath = path.join(
   root,
   "src/features/Schedule/components/DaseinView.styles.js",
@@ -106,12 +86,20 @@ const actionHelpersPath = path.join(
   root,
   "src/features/Schedule/utils/actionHelpers.js",
 );
+const removedRiverbedPaths = [
+  "src/features/Schedule/components/tidal-flow/QuietTimelinePane.js",
+  "src/features/Schedule/components/tidal-flow/TimedTimelinePane.js",
+  "src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js",
+  "src/features/Schedule/components/breathing-timeline/NowPointerOverlay.js",
+  "src/features/Schedule/components/breathing-timeline/usePointerSystem.js",
+  "src/features/Schedule/components/tidal-flow/useTidalCapsuleState.js",
+  "src/features/Schedule/components/tidal-flow/useTidalMomentState.js",
+  "src/features/Schedule/components/ProjectedTimelineAction.js",
+  "src/features/Schedule/components/DaseinGlassCard.js",
+].map((file) => path.join(root, file));
 
 const pane = fs.readFileSync(panePath, "utf8");
 const layout = fs.readFileSync(layoutPath, "utf8");
-const markers = fs.readFileSync(markersPath, "utf8");
-const quietPane = fs.readFileSync(quietPanePath, "utf8");
-const timedPane = fs.readFileSync(timedPanePath, "utf8");
 const nowStrip = fs.readFileSync(nowStripPath, "utf8");
 const flow = fs.readFileSync(flowPath, "utf8");
 const dasein = fs.readFileSync(daseinPath, "utf8");
@@ -121,12 +109,10 @@ const model = fs.readFileSync(modelPath, "utf8");
 const recordPanel = fs.readFileSync(recordPanelPath, "utf8");
 const header = fs.readFileSync(headerPath, "utf8");
 const headerState = fs.readFileSync(headerStatePath, "utf8");
-const pointer = fs.readFileSync(pointerPath, "utf8");
 const durationScrub = fs.readFileSync(durationScrubPath, "utf8");
 const durationScrubberComponent = fs.readFileSync(durationScrubberComponentPath, "utf8");
 const energyRow = fs.readFileSync(energyRowPath, "utf8");
 const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
-const projectedAction = fs.readFileSync(projectedActionPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
 const actionStyles = fs.readFileSync(actionStylesPath, "utf8");
 const actionHelpers = fs.readFileSync(actionHelpersPath, "utf8");
@@ -148,48 +134,27 @@ if (fs.existsSync(untimedPanelPath)) {
   fail("UntimedActionsPanel.js must stay deleted; untimed actions belong to TidalNowStripPane + shared ActionRow.");
 }
 
+for (const removedPath of removedRiverbedPaths) {
+  if (fs.existsSync(removedPath)) {
+    fail(`${path.relative(root, removedPath)} must stay deleted; 首页当下主视图 no longer owns a standalone time riverbed or pointer.`);
+  }
+}
+
 if (/TidalTimelinePane\.parts/.test(pane + content + model)) {
   fail("timeline consumers must import from tidal-flow responsibility files, not TidalTimelinePane.parts.js.");
 }
 
 const callMatch = pane.match(/packProjectedActionRows\s*\(([^)]*)\)/);
 if (callMatch) {
-  fail("TidalTimelinePane.js must route state only; TimedTimelinePane owns action projection.");
+  fail("TidalTimelinePane.js must route state only; action projection rows are retired from 首页当下.");
 }
 
-const timedCallMatch = timedPane.match(/packProjectedActionRows\s*\(([^)]*)\)/);
-if (!timedCallMatch) {
-  fail("TimedTimelinePane.js must call packProjectedActionRows explicitly.");
-}
-
-const legacyExploreTimeState = ["explore", "Time", "Mins"].join("");
-const pointerStateArgPattern = new RegExp(
-  `\\b(pointerY|${legacyExploreTimeState}|effectiveMins)\\b`,
-);
-const callArgs = timedCallMatch[1];
-if (pointerStateArgPattern.test(callArgs)) {
-  fail("action projection must not receive pointer or effective time state.");
-}
-
-const signatureMatch = layout.match(/function\s+packProjectedActionRows\s*\(([^)]*)\)/);
-if (!signatureMatch) {
-  fail("timelineLayout.js must define packProjectedActionRows.");
-}
-
-const signatureArgs = signatureMatch[1];
-if (pointerStateArgPattern.test(signatureArgs)) {
-  fail("packProjectedActionRows signature must stay independent of pointer state.");
+if (/packProjectedActionRows|PROJECTED_ACTION_LABEL_H|CLUSTER_TIME_LABEL_GAP/.test(layout)) {
+  fail("timelineLayout.js must not keep dormant projected-action riverbed layout code.");
 }
 
 if (/PROJECTED_POINTER_CLEARANCE/.test(layout)) {
   fail("pointer clearance belongs to the pointer overlay, not action packing.");
-}
-
-const labelTopPointerPattern = new RegExp(
-  `labelTop[\\s\\S]{0,120}\\b(pointerY|${legacyExploreTimeState}|effectiveMins)\\b`,
-);
-if (labelTopPointerPattern.test(layout)) {
-  fail("action labelTop must not be derived from pointer or effective time.");
 }
 
 if (/usePointerSystem/.test(flow)) {
@@ -282,18 +247,6 @@ if (/#0A84FF|rgba\(10,132,255|isToday\s*\?\s*accent/.test(weekStrip)) {
 
 if (!/resolveTimelineHeight/.test(model) || !/resolveTimelineHeight/.test(layout)) {
   fail("useTidalTimelineModel.js must own timeline height resolution.");
-}
-
-if (!/FullDayRail/.test(markers) || !/NaturalMarker/.test(markers) || !/MomentMarker/.test(markers)) {
-  fail("TimelineRailMarkers.js must own rail and marker rendering.");
-}
-
-if (!/QuietTimelinePane/.test(quietPane) || !/NowPointerOverlay/.test(quietPane)) {
-  fail("QuietTimelinePane.js must own empty riverbed rendering with the shared pointer overlay.");
-}
-
-if (!/TimedTimelinePane/.test(timedPane) || !/NowPointerOverlay/.test(timedPane)) {
-  fail("TimedTimelinePane.js must own timed riverbed rendering with the shared pointer overlay.");
 }
 
 if (/TidalEnergyRow|ProjectedTimelineAction|FullDayRail|NaturalMarker|MomentMarker|NowPointerOverlay/.test(pane)) {
@@ -417,7 +370,7 @@ if (/actionCheckMark|<Ionicons\s+name=["']checkmark["']/.test(energyRow + action
   fail("ActionRow must not render an extra completion check mark; minutes feedback is enough.");
 }
 
-if (/checked\s*&&\s*\{\s*backgroundColor/.test(energyRow + projectedAction)) {
+if (/checked\s*&&\s*\{\s*backgroundColor/.test(energyRow)) {
   fail("ActionRow completion state must not paint the whole card with a gray/tint background.");
 }
 
@@ -428,10 +381,6 @@ if (
   !/actionTitleDone:\s*\{[\s\S]{0,160}color:\s*["']#8E8E93["']/.test(actionStyles)
 ) {
   fail("ActionRow completion state must gray and strike through the action title.");
-}
-
-if (!/textDecorationLine:\s*checked\s*\?\s*["']line-through["']/.test(projectedAction)) {
-  fail("Projected timeline action completion state must strike through the action title.");
 }
 
 if (
@@ -494,14 +443,6 @@ if (
   !/absDx\s*>\s*absDy\s*\*\s*AXIS_LOCK_RATIO/.test(durationScrub)
 ) {
   fail("Action duration scrub must axis-lock before claiming touch.");
-}
-
-if (/今天还没有行动|这一天没有行动|可以只留白/.test(quietPane)) {
-  fail("no-action riverbed must stay visually quiet without center empty-state copy.");
-}
-
-if (!/shouldShowQuietHint\s*=\s*hasAnyAction/.test(quietPane)) {
-  fail("QuietTimelinePane.js must hide the center hint when there are no actions.");
 }
 
 if (!/useTidalRecordPanel/.test(flow) || /setRecordCardTab|setIsDiaryView/.test(flow)) {
@@ -581,50 +522,6 @@ if (/LayoutAnimation\.configureNext/.test(toggleMatch?.[1] || "")) {
   fail("handleToggleDaseinView must not call LayoutAnimation; title fade is the mode switch animation.");
 }
 
-if (!/const\s+timeRangeRef\s*=\s*useRef\s*\(\s*timeRange\s*\)/.test(pointer)) {
-  fail("PanResponder must ref-sync timeRange before calling dayYToTime.");
-}
-
-if (!/const\s+dragStartYRef\s*=\s*useRef\s*\(\s*null\s*\)/.test(pointer)) {
-  fail("PanResponder must freeze dragStartY at gesture grant so pointerY updates cannot move the drag origin.");
-}
-
-if (!/const\s+dragAbsYRef\s*=\s*useRef\s*\(\s*null\s*\)/.test(pointer)) {
-  fail("PanResponder must track absolute drag Y independently from rendered pointerY.");
-}
-
-if (!/dragStartY\s*\+\s*gs\.dy/.test(pointer)) {
-  fail("Pointer drag must compute absolute Y from frozen dragStartY + gesture dy.");
-}
-
-if (!/onMoveShouldSetPanResponderCapture:\s*shouldClaimPointerDrag/.test(pointer)) {
-  fail("Pointer drag must claim vertical movement in capture phase before the parent ScrollView steals it.");
-}
-
-if (/const\s+baseY\s*=\s*pointerYRef\.current/.test(pointer)) {
-  fail("Pointer drag must not use live pointerYRef as the gesture origin.");
-}
-
-if (!/pointerDragY\.setValue\s*\(\s*absY\s*-\s*pointerYRef\.current\s*\)/.test(pointer)) {
-  fail("Pointer drag must compensate rendered pointerY so visual Y follows the finger.");
-}
-
-if (!/dragAbsYRef\.current\s*-\s*nextPointerY/.test(pointer)) {
-  fail("Pointer drag must rebase pointerDragY when pointerY re-renders during a drag.");
-}
-
-if (new RegExp(legacyExploreTimeState).test(pointer)) {
-  fail("usePointerSystem must not own legacy chart explore time; pointer release returns to the current-time ref.");
-}
-
-if (!/const\s+nowStrRef\s*=\s*useRef\s*\(\s*nowStr\s*\)/.test(pointer)) {
-  fail("PanResponder release must ref-sync nowStr before computing the resting pointer Y.");
-}
-
-if (/dayYToTime\s*\(\s*absY\s*,\s*containerH\s*,\s*timeRange\s*\)/.test(pointer)) {
-  fail("PanResponder must not read timeRange directly from its initial closure.");
-}
-
 if (/onStartShouldSetPanResponder:\s*\(\)\s*=>\s*true/.test(durationScrub)) {
   fail("duration scrubber must not claim touch start before horizontal axis lock.");
 }
@@ -636,12 +533,12 @@ if (
   fail("duration scrubber must axis-lock horizontal movement before locking parent scroll.");
 }
 
-if (/durationScrubListOffset|durationScrubTimelineOffset/.test(energyRow + projectedAction)) {
+if (/durationScrubListOffset|durationScrubTimelineOffset/.test(energyRow)) {
   fail("duration progress must not render as a separate track below the action card.");
 }
 
-if (!/ActionDurationProgressFill/.test(energyRow) || !/ActionDurationProgressFill/.test(projectedAction)) {
-  fail("action rows and projected timeline actions must use the card-integrated duration progress fill.");
+if (!/ActionDurationProgressFill/.test(energyRow)) {
+  fail("action rows must use the card-integrated duration progress fill.");
 }
 
 if (
@@ -653,8 +550,8 @@ if (
   fail("action display enrichment must inherit project/goal soul color when an action has no explicit soul color.");
 }
 
-if (!/ActionDurationScrubber/.test(energyRow) || !/ActionDurationScrubber/.test(projectedAction)) {
-  fail("action rows and projected timeline actions must share ActionDurationScrubber.");
+if (!/ActionDurationScrubber/.test(energyRow)) {
+  fail("action rows must share ActionDurationScrubber.");
 }
 
-console.log("Tidal pointer layout contract OK: pointer state and timeline model ownership are separated.");
+console.log("Tidal pointer layout contract OK: 首页当下 owns action rows and old riverbed/pointer code stays deleted.");

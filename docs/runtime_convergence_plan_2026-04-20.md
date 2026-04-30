@@ -86,7 +86,7 @@
 
 - `src/shared/components/ui/GlassEditBar.js`
 - `src/shared/components/ui/GlassCard.js`
-- `src/features/Schedule/components/DaseinGlassCard.js`
+- `src/features/Schedule/components/DaseinGlassCard.js` 已删除
 - 必要时同步 `src/shared/theme/designTokens.js`
 
 ### 执行原则
@@ -99,7 +99,7 @@
 
 - [x] `GlassEditBar.js` 已改为按 `useWallpaper().isWallpaperDark` 读取 `GLASS_CONTROL`
 - [x] `GlassCard.js` 已改为读取 `GLASS` light/dark token
-- [x] `DaseinGlassCard.js` 已回到 `GLASS` token，不再复制独立的 `25/40/wash/border` 参数
+- [x] `DaseinGlassCard.js` 已删除，规划首页不再维护局部玻璃卡片变体
 
 ### 退出条件
 
@@ -189,7 +189,7 @@
 - `src/navigation/AppNavigator.js`：底部导航胶囊，读取 `FLOATING_PILL`
 - `src/engines/whiteboard/cards/WhiteboardCard.js`：白板卡片局部变体，基础材质读取 `GLASS`
 - `src/features/Warehouse/components/StatusSection.js`：局部悬浮态胶囊，基础材质读取共享 token
-- `src/features/Schedule/components/DaseinGlassCard.js`：规划页玻璃卡片局部变体，读取 `GLASS`
+- `src/features/Schedule/components/DaseinGlassCard.js`：已删除，禁止恢复规划页局部玻璃卡片变体
 - `src/engines/thought-template/MarkdownToolbar.js`：键盘系统 chrome 例外，不纳入页面玻璃合同
 
 ---

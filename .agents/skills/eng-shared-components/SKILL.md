@@ -115,7 +115,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 |----|------|------|
 | 🔴 | **GlassCard 参数只读 GLASS** | `BlurView`、surface、wash、rim light 必须统一来自 `src/shared/theme/designTokens.js` 的 `GLASS` token；禁止继续读旧 `WallpaperContext.glassIntensity` 或页面里硬写 `25/40` |
 | 🔴 | **亮暗档位只跟壁纸** | `GlassCard` 和它的 feature 变体只允许按 `useWallpaper().isWallpaperDark` 或等价的页面明暗态选择 light/dark 档 |
-| 🔴 | **feature 变体不复制第二套材质** | `DaseinGlassCard` 这类局部变体可以保留自己的结构差异，但必须继续读取同一套 `GLASS` token，不能复制独立的 wash / border / blur 常量 |
+| 🔴 | **feature 变体不复制第二套材质** | 局部玻璃变体可以保留结构差异，但必须继续读取同一套 `GLASS` token，不能复制独立的 wash / border / blur 常量 |
 
 ## GlassAddButton 铁律
 

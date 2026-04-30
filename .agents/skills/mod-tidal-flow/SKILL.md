@@ -13,9 +13,9 @@ description: 涉及当下行动模块（具体行动投影 / 行动时长 Scrubb
 
 | 子模块 | 唯一职责 | 主文件 |
 |---|---|---|
-| 时间坐标工具 | 历史 Rail、自然标记、Moment 标记、时间坐标映射 | `src/features/Schedule/components/breathing-timeline/timeMapping.js`, `src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js` |
+| 时间换算工具 | 清醒日时间范围、开始/结束分钟换算；不负责首页视觉河床 | `src/features/Schedule/components/breathing-timeline/timeMapping.js`, `src/features/Schedule/components/breathing-timeline/BreathingTimeline.constants.js` |
 | 具体行动投影 | 当下横条列表、定时/未定时行动排序、行动文字稳定展示 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js`, `src/features/Schedule/components/TidalEnergyRow.js`, `src/features/Schedule/components/DaseinView.actionStyles.js` |
-| 行动时长 Scrubber | 横向拖动记录/调整本次投入时长，松手提交，情绪只做轻量后续反馈 | `src/features/Schedule/hooks/useActionDurationScrub.js`, `src/features/Schedule/components/ActionDurationScrubber.js`, `src/features/Schedule/components/TidalEnergyRow.js`, `src/features/Schedule/components/ProjectedTimelineAction.js`, `src/features/Schedule/components/DaseinView.actionStyles.js` |
+| 行动时长 Scrubber | 横向拖动记录/调整本次投入时长，松手提交，情绪只做轻量后续反馈 | `src/features/Schedule/hooks/useActionDurationScrub.js`, `src/features/Schedule/components/ActionDurationScrubber.js`, `src/features/Schedule/components/TidalEnergyRow.js`, `src/features/Schedule/components/DaseinView.actionStyles.js` |
 | 专注番茄钟 | 专注入口、计时、完成保存 | `src/features/Schedule/components/FocusTimer.js`, `src/features/Schedule/hooks/useDaseinHandlers.js` |
 | 朝向视图 | 按目标/项目重新组织同一批行动 | `src/features/Schedule/components/TidalDaseinGroupsView.js`, `src/features/Schedule/components/tidal-flow/useTidalTimelineModel.js` |
 | 当下记录 | 日记输入、保存、记录面板动画 | `src/features/Schedule/components/DayRecordCard.js`, `src/features/Schedule/components/day-record/useDayRecordDiaryState.js`, `src/features/Schedule/components/day-record/dayRecordShared.js`, `src/features/Schedule/components/tidal-flow/useTidalRecordPanel.js` |
@@ -39,11 +39,11 @@ description: 涉及当下行动模块（具体行动投影 / 行动时长 Scrubb
 
 | 真相 | 唯一拥有者 | 禁止 |
 |---|---|---|
-| Rail 坐标 | `src/features/Schedule/components/breathing-timeline/timeMapping.js` | 根据行动行 layout 反推时间 |
+| 时间换算 | `src/features/Schedule/components/breathing-timeline/timeMapping.js` | 根据行动行 layout 反推时间 |
 | 时间轴高度/分组 | `src/features/Schedule/components/tidal-flow/useTidalTimelineModel.js` | 在 `DaseinViewContent` 或 pane 里重复计算 |
-| 当下行动排序 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js` | 用 Rail layout 反推动作排序或高度 |
+| 当下行动排序 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js` | 用旧投影 layout 反推动作排序或高度 |
 | 行动时长调整 | `src/features/Schedule/hooks/useActionDurationScrub.js` + `src/features/Schedule/components/DaseinView.actionStyles.js` | 在行动卡片外新增独立进度轨道、右滑取消区、或拖动中改变行动排版 |
-| 时间轴分支 | `src/features/Schedule/components/TidalTimelinePane.js` | 在路由组件里直接渲染 Rail、指针或行动卡 |
+| 时间轴分支 | `src/features/Schedule/components/TidalTimelinePane.js` | 在路由组件里直接渲染旧河床、指针或行动卡 |
 | 记录面板 | `src/features/Schedule/components/tidal-flow/useTidalRecordPanel.js` | 在 `TidalFlowSection` 新增并行记录状态 |
 | 模式切换 | `src/features/Schedule/components/DaseinView.js` + `src/features/Schedule/components/TidalFlowHeader.js` | 用 `displayedTitle === "当下/朝向"` 判断按钮行为 |
 
@@ -58,7 +58,7 @@ description: 涉及当下行动模块（具体行动投影 / 行动时长 Scrubb
 - 首页周日期条必须横向等宽铺满 7 天；支持周级横向分页滑动：右滑切换上一周（`selectedDate - 7天`），左滑切换下一周（`selectedDate + 7天`），但不是小阈值触发，必须以整条宽度为分页距离，接近完整滑出另一侧（约 `68%` 宽度）才提交换周；轻微横滑只回弹，不能抢纵向滚动或破坏单日点击。横向分页 responder 一旦确认，必须通过 `wrappedScrollLock/onScrollLock` 临时锁住父级 ScrollView 与图谱/设置覆盖层手势，回弹或换周动画结束后释放，避免横滑时误触发底部设置页。选中日期使用仓库/想法同源的白色点亮 squircle 方块（`38x42`，圆角 `16`，复用 `getFlatPillChrome(selected)` 与 selected shadow layers），点亮过程对齐首页胶囊标题：选中进入 `150ms`、退出 `130ms` 的离散白色高光淡入/淡出，按压仍走 Bounceable 轻缩放；不使用圆形日期按钮，也不使用蓝色实心块、蓝色文字、蓝色描边或任何底部小点。星期文字在方块外时保持灰色，不随选中态变白；未选中的今天只允许同尺寸 squircle 方块的中性浅灰描边，不能抢过选中日期。
 - 完全无行动时禁止显示居中文案、空态按钮或压力提示；空白本身就是可记录的时间。
 - 周日期条和当下/朝向区域不再使用大卡片包裹；页面背景直接承载时间上下文，只有具体行动本身可以是独立悬浮卡。
-- 当下主视图只使用行动时间锚点列表；禁止在卡片顶部额外渲染横向时间河床、当前指针胶囊或“记录想法”胶囊。
+- 当下主视图只使用行动时间锚点列表；旧 `QuietTimelinePane` / `TimedTimelinePane` / `TimelineRailMarkers` / `NowPointerOverlay` / `usePointerSystem` / `ProjectedTimelineAction` 必须保持删除；禁止在卡片顶部额外渲染横向时间河床、当前指针胶囊或“记录想法”胶囊。
 - 当下页添加行动入口必须复用想法/仓库同源的 `GlassAddButton` 右下悬浮 FAB（`52px`，只写定位，样式由共享组件内部管理），点击只调用既有 `onAdd` 打开行动创建；禁止在标题行、行动列表内部或记录面板里手写新的 `+` 按钮样式。
 - 当下、朝向、未定时行动必须复用同一个 `ActionRow` 视觉合同：最左侧是轻时间 rail（极淡竖线 + 行动点），右侧内容列先显示开始时间/时长锚点，再显示独立悬浮行动卡片（行动名称/正文/元信息）；灵魂色只允许收在时间点或极弱状态表达里，禁止在行动卡内部渲染彩色竖条；完成态固定为“行动标题变灰 + 删除线”，不给整张卡涂灰底，也不显示额外勾选标记；未定时行动由 `TidalNowStripPane` 随 `selectedActions` 一起排序并渲染，禁止恢复 `UntimedActionsPanel`、默认 `TidalEnergyRow` 分支、外置想法区、独立大轨道或两边各做一套行动卡。
 - 当下行动列表间距必须服从“标题是呼吸口，锚点是节拍，卡片只包行动内容”：日期标题/模式标题到第一行动锚点保持短间距（约 `8px`），避免标题和列表断裂；时间锚点与行动卡之间保持几乎贴合的小间距（约 `2px`），让时间直接归属该行动；行动与行动之间使用固定呼吸 gap（约 `22px`），不要用大灰底、大容器或额外分割线制造边界。
@@ -67,28 +67,26 @@ description: 涉及当下行动模块（具体行动投影 / 行动时长 Scrubb
 - 行动时长调整必须由“被拖动的行动横条/卡片本身”表达：拖动中允许在行动卡内部显示临时轻量进度填充，填充色必须来自该行动最终解析出的灵魂色（行动自身色优先，缺失时继承项目/目标色），并在卡片内显示 `30m` 分钟胶囊；松手提交后用同一张卡内部的短促涟漪/溅出淡出反馈，不留下灰色底。禁止在卡片下方另加独立横条、常驻轨道、刻度点、确认勾、右滑取消区或情绪条。
 - 情绪记录不得作为行动时长反馈 UI 出现；不能成为打卡前置步骤，也不能参与横向手势判定。
 - 行动关联想法只认 `links.link_origin='system'`，行动关联实体只认 `habit_items`；打卡写实体日志不得通过通用 `links/getEntityLinks` 推断实体。
-- 修改记录器、指针、行动布局、朝向、番茄钟时必须各走对应分区，不能为了一个 UI bug 横跨多个真相源。
+- 修改记录器、行动布局、朝向、番茄钟时必须各走对应分区，不能为了一个 UI bug 横跨多个真相源。
 
 ## 改动分区门禁
 
 | 分区 | 可以改 | 默认不能改 | 必跑门禁 |
 |---|---|---|---|
-| Rail 坐标 / 高度 | `src/features/Schedule/components/breathing-timeline/timeMapping.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js`, `src/features/Schedule/components/tidal-flow/TimelineRailMarkers.js`, `src/features/Schedule/components/tidal-flow/useTidalTimelineModel.js` | 记录保存、番茄钟、头部切换 | `npm run audit:tidal-pointer-layout` |
+| 时间换算 / 行动区高度 | `src/features/Schedule/components/breathing-timeline/timeMapping.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js`, `src/features/Schedule/components/tidal-flow/useTidalTimelineModel.js` | 记录保存、番茄钟、头部切换、旧河床组件 | `npm run audit:tidal-pointer-layout` |
 | 当下行动列表 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js`, `src/features/Schedule/components/TidalEnergyRow.js` | 行动保存、朝向分组、记录面板 | `npm run audit:tidal-pointer-layout` |
-| 行动投影 / 未定时行动 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js` | 指针时间、记录保存、番茄钟 | `npm run audit:tidal-pointer-layout` |
-| 行动时长 Scrubber | `src/features/Schedule/hooks/useActionDurationScrub.js`, `src/features/Schedule/components/ActionDurationScrubber.js`, `src/features/Schedule/components/TidalEnergyRow.js`, `src/features/Schedule/components/ProjectedTimelineAction.js` | Rail 坐标、指针时间、朝向分组 | `npm run audit:tidal-pointer-layout` |
-| 当下记录 | `src/features/Schedule/components/DayRecordCard.js`, `src/features/Schedule/components/day-record/useDayRecordDiaryState.js`, `src/features/Schedule/components/day-record/dayRecordShared.js`, `src/features/Schedule/components/tidal-flow/useTidalRecordPanel.js` | Rail 坐标、行动排版、头部模式 | `npm run audit:day-record-submit && npm run audit:day-record-empty-close` |
-| 朝向 / 当下切换 | `src/features/Schedule/components/DaseinView.js`, `src/features/Schedule/components/TidalFlowHeader.js`, `src/features/Schedule/components/TidalDaseinGroupsView.js` | 指针手势、记录保存、行动排版 | `npm run audit:tidal-pointer-layout` |
-| 专注番茄钟 | `src/features/Schedule/components/FocusTimer.js`, `src/features/Schedule/hooks/useDaseinHandlers.js`, 头部入口 wiring | Rail 坐标、朝向分组、记录保存 | `npm run audit:tidal-pointer-layout` |
-| 首页周日期条 | `src/features/Schedule/components/WeekDateStrip.js`, `src/features/Schedule/components/DaseinView.js` | Rail 高度、行动排版、记录保存 | `npm run audit:tidal-pointer-layout` |
+| 行动投影 / 未定时行动 | `src/features/Schedule/components/tidal-flow/TidalNowStripPane.js`, `src/features/Schedule/components/tidal-flow/timelineLayout.js` | 记录保存、番茄钟 | `npm run audit:tidal-pointer-layout` |
+| 行动时长 Scrubber | `src/features/Schedule/hooks/useActionDurationScrub.js`, `src/features/Schedule/components/ActionDurationScrubber.js`, `src/features/Schedule/components/TidalEnergyRow.js` | 时间换算、朝向分组 | `npm run audit:tidal-pointer-layout` |
+| 当下记录 | `src/features/Schedule/components/DayRecordCard.js`, `src/features/Schedule/components/day-record/useDayRecordDiaryState.js`, `src/features/Schedule/components/day-record/dayRecordShared.js`, `src/features/Schedule/components/tidal-flow/useTidalRecordPanel.js` | 时间换算、行动排版、头部模式 | `npm run audit:day-record-submit && npm run audit:day-record-empty-close` |
+| 朝向 / 当下切换 | `src/features/Schedule/components/DaseinView.js`, `src/features/Schedule/components/TidalFlowHeader.js`, `src/features/Schedule/components/TidalDaseinGroupsView.js` | 记录保存、行动排版 | `npm run audit:tidal-pointer-layout` |
+| 专注番茄钟 | `src/features/Schedule/components/FocusTimer.js`, `src/features/Schedule/hooks/useDaseinHandlers.js`, 头部入口 wiring | 时间换算、朝向分组、记录保存 | `npm run audit:tidal-pointer-layout` |
+| 首页周日期条 | `src/features/Schedule/components/WeekDateStrip.js`, `src/features/Schedule/components/DaseinView.js` | 行动区高度、行动排版、记录保存 | `npm run audit:tidal-pointer-layout` |
 
 ## Resources 子文件路由
 
 | 工作场景 | 必读文件 |
 |---|---|
-| 历史呼吸轴、自然标记、时间坐标总览 | `resources/breathing-axis.md` |
-| 历史指针组件维护 | `resources/pointer.md` |
-| Rail 高度、行动投影、无行动空河床 | `resources/rail-layout.md` |
+| 已删除旧河床、时间换算、行动区高度 | `resources/rail-layout.md` |
 | 日记/想法记录、回车、输入法、保存 | `resources/day-record.md` |
 | 番茄钟、朝向切换、头部入口 | `resources/focus-direction.md` |
 | 历史高发回归模式 | `resources/bug-patterns.md` |

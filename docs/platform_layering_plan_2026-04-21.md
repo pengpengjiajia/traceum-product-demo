@@ -176,7 +176,7 @@
 - [`src/shared/components/ui/FloatingGlassPill.js`](/Users/luopengjia/Downloads/APP/src/shared/components/ui/FloatingGlassPill.js)
 - [`src/shared/components/ui/GlassEditBar.js`](/Users/luopengjia/Downloads/APP/src/shared/components/ui/GlassEditBar.js)
 - [`src/shared/components/ui/GlassCard.js`](/Users/luopengjia/Downloads/APP/src/shared/components/ui/GlassCard.js)
-- [`src/features/Schedule/components/DaseinGlassCard.js`](/Users/luopengjia/Downloads/APP/src/features/Schedule/components/DaseinGlassCard.js)
+- `src/features/Schedule/components/DaseinGlassCard.js` 已删除，规划首页不再保留局部玻璃卡片变体
 
 原因：
 

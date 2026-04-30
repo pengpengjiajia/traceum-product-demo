@@ -272,7 +272,7 @@
 - `src/shared/components/ui/FloatingGlassPill`
 - `src/shared/components/ui/GlassEditBar`
 - `src/shared/components/ui/GlassCard`
-- `src/features/Schedule/components/DaseinGlassCard`
+- `src/features/Schedule/components/DaseinGlassCard` 已删除；禁止作为局部玻璃变体恢复
 
 ### 输入桥
 
