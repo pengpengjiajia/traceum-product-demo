@@ -201,6 +201,7 @@ export const usePlanNavigation = ({
           );
           await syncMentionLinks(stage.id, "stage", updatedItem.content || "");
           await loadPlans();
+          return stage.id;
         },
         onDelete: async () => {
           Alert.alert("提示", "请在长期目标详情页删除阶段");

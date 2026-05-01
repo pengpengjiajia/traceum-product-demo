@@ -18,6 +18,7 @@ export default function WhiteboardCanvas({
   scrollRef,
   scrollEnabled,
   handleScroll,
+  handleScrollBeginDrag,
   viewportPanHandlers,
   backgroundPanHandlers,
   canvasTransformStyle,
@@ -163,6 +164,7 @@ export default function WhiteboardCanvas({
           showsVerticalScrollIndicator={false}
           bounces={false}
           onScroll={handleScroll}
+          onScrollBeginDrag={handleScrollBeginDrag}
           scrollEventThrottle={16}
           contentContainerStyle={styles.canvas}
         >

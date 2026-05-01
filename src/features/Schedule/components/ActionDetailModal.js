@@ -41,6 +41,7 @@ const ActionDetailModal = ({
   isCreateMode = false,
   onCreate,
   initialTime,
+  initialDate,
   nativeStack = false,
 }) => {
   const navigation = useNavigation();
@@ -63,6 +64,7 @@ const ActionDetailModal = ({
     isCreateMode,
     onCreate,
     initialTime,
+    initialDate,
   });
 
   const ac = useAdaptiveColors("schedule");

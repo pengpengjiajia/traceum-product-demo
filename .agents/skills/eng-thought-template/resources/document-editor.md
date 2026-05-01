@@ -10,6 +10,7 @@ const ThoughtDocumentEditor = ({
   onSelectionStateChange,
   methodsRef,
   onPreviewImage,
+  onRequestDeleteImage,
   placeholder,
   autoFocus,
 })
@@ -35,7 +36,9 @@ const ThoughtDocumentEditor = ({
 ## 图片合同
 
 - 文中图片是内容块：`![](...)` 渲染为完整 `contain / auto height` 图片。
-- 点击图片上报宿主预览；删除由宿主 preview modal 删除对应 Markdown。
+- 点击图片上报宿主预览；长按图片必须上报 `imageLongPressed` 并由宿主弹出删除确认，确认后删除对应 Markdown。
+- 图片点击/长按运行时独立在 `src/engines/thought-template/documentEditorImageRuntime.js`，只依赖 WebView 内的 `editor`、`post`、`getMarkdownRangeForBlock`；不要把这段逻辑重新塞回 HTML 主内核。
+- preview modal 的删除按钮和长按删除必须复用同一套 Markdown range 元数据，不允许另写一套图片字符串匹配逻辑。
 - `.image-block` 保持 `border-radius: 20px`、`overflow: hidden`、细边框。
 - Markdown / `data-src` 保存持久化 `file://` 原始 URI；WebView `<img src>` 可使用 `data:image/...;base64` 显示源。
 - 禁止把 base64 写回 Markdown 正文或数据库。

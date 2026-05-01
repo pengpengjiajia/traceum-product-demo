@@ -120,7 +120,7 @@ const SPOTLIGHT_SHADOW = {
 | 普通选中 | 读取 `PILL.selectedFill*` + `PILL.selectedBorder*` + `PILL.shadowSelectedLayers`；白色软浮卡，延续实体状态选中胶囊的黑色弥散阴影感 |
 | 聚光高亮 | 仅 spotlight 可使用灵魂色实底 + 彩色 L2，不得用于普通分类选中 |
 
-> 平面软胶囊禁止使用 `BlurView` / Inner Bevel。它靠白色软面、轻边界、顶部微亮边、底部轻压边和 `PILL.shadowSelectedLayers` 建立层级；普通 selected 禁止再用黑色 alpha 或灵魂色 alpha 染成灰块，也禁止退回发平的 `SHADOW.light`。
+> 平面软胶囊禁止使用 `BlurView` / Inner Bevel。它靠白色软面、连续极轻灰色 rim、底部轻压边和 `PILL.shadowSelectedLayers` 建立层级；顶部边界不得用纯白高光做成断圈。普通 selected 禁止再用黑色 alpha 或灵魂色 alpha 染成灰块，也禁止退回发平的 `SHADOW.light`。
 
 ### 系统内联图标按钮合同
 

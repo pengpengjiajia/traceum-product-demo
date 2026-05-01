@@ -1,5 +1,7 @@
 import { StyleSheet } from "react-native";
+import { SHADOW } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -38,10 +40,10 @@ export const getStyles = (ac) =>
       borderRadius: 20,
       marginBottom: 0,
       shadowColor: ac.shadow,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.06,
-      shadowRadius: 8,
-      elevation: 3,
+      shadowOffset: SHADOW.light.shadowOffset,
+      shadowOpacity: SHADOW.light.shadowOpacity,
+      shadowRadius: SHADOW.light.shadowRadius,
+      elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
@@ -52,20 +54,15 @@ export const getStyles = (ac) =>
       opacity: 0.8,
     },
     breadcrumbText: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.caption,
       color: ac.text2,
       marginLeft: 6,
-      fontWeight: "500",
-      letterSpacing: 0.2,
     },
     projectHero: { alignItems: "center", marginBottom: 12 },
     projectTitle: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: -0.3,
-      lineHeight: 28,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     projectPathRow: {
@@ -73,18 +70,17 @@ export const getStyles = (ac) =>
       opacity: 0.9,
     },
     projectPathText: {
-      fontSize: 13,
-      fontWeight: "500",
+      ...SCHEDULE_DETAIL_TEXT.caption,
     },
     thoughtPreviewCard: {
       marginBottom: 0,
     },
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
-    statusText: { fontSize: 13, fontWeight: "500" },
+    statusText: SCHEDULE_DETAIL_TEXT.caption,
     thoughtsContainer: { backgroundColor: "#FFF9F0", borderRadius: 20, padding: 14 },
     thoughtsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
-    thoughtsTitle: { fontSize: 13, color: "#DC863B", fontWeight: "600" },
-    thoughtsContent: { fontSize: 15, color: "#5A4A42", lineHeight: 24 },
+    thoughtsTitle: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: "#DC863B" },
+    thoughtsContent: { ...SCHEDULE_DETAIL_TEXT.body, color: "#5A4A42" },
     dateSection: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -99,16 +95,16 @@ export const getStyles = (ac) =>
       justifyContent: "center",
       alignItems: "center",
     },
-    dateTextMain: { fontSize: 15, fontWeight: "600" },
+    dateTextMain: SCHEDULE_DETAIL_TEXT.bodyStrong,
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    timeBadgeText: { fontSize: 13, fontWeight: "500" },
+    timeBadgeText: SCHEDULE_DETAIL_TEXT.caption,
     divider: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: ac.cardBorder,
       marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
     },
-    sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: "600" },
-    percentText: { fontSize: 18, color: ac.text1, fontWeight: "600" },
+    sectionLabel: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: ac.text3 },
+    percentText: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
     progressBarBg: {
       height: 10,
       backgroundColor: ac.divider,
@@ -118,8 +114,12 @@ export const getStyles = (ac) =>
       marginBottom: 8,
     },
     progressBarFill: { height: "100%", borderRadius: 5 },
-    progressDetailText: { fontSize: 13, color: ac.text3, textAlign: "right" },
-    sectionHeader: { fontSize: 20, fontWeight: "600", color: ac.text1 },
+    progressDetailText: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
+      textAlign: "right",
+    },
+    sectionHeader: { ...SCHEDULE_DETAIL_TEXT.title, color: ac.text1 },
     countBadge: {
       marginLeft: 8,
       backgroundColor: ac.divider,
@@ -127,17 +127,16 @@ export const getStyles = (ac) =>
       paddingVertical: 2,
       borderRadius: 20,
     },
-    countText: { fontSize: 13, fontWeight: "500", color: ac.text3 },
+    countText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
     planSectionHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
     planSectionTitle: {
       flex: 1,
-      fontSize: 17,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text1,
       marginLeft: 8,
     },
     emptyContainer: { alignItems: "center", paddingVertical: 40 },
-    emptyText: { color: ac.text3, fontSize: 15, fontWeight: "500" },
+    emptyText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text3 },
     editModalOverlay: {
       flex: 1,
       backgroundColor: "rgba(0,0,0,0.5)",
@@ -163,16 +162,14 @@ export const getStyles = (ac) =>
       padding: 20,
     },
     editModalTitle: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       marginBottom: 16,
       paddingVertical: 10,
     },
     editModalDescription: {
       flex: 1,
-      fontSize: 17,
-      lineHeight: 24,
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text2,
       textAlignVertical: "top",
     },

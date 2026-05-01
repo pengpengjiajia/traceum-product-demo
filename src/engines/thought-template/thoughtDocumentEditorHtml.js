@@ -1,3 +1,5 @@
+import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";
+import { buildThoughtDocumentEditorConfig } from "./thoughtDocumentEditorConfig";
 import { buildDocumentEditorStyles } from "./documentEditorStyles";
 import { safeJson } from "./documentEditorSafeJson";
 export function buildThoughtDocumentEditorHtml({
@@ -5,32 +7,16 @@ export function buildThoughtDocumentEditorHtml({
   placeholder = "",
   colors = {},
   reading = {},
+  readOnly = false,
 } = {}) {
-  const config = {
+  const config = buildThoughtDocumentEditorConfig({
     initialMarkdown,
     placeholder,
-    colors: {
-      text: colors.text || "#2C2C2E",
-      muted: colors.muted || "#8E8E93",
-      syntax: colors.syntax || "#B8BDC7",
-      link: colors.link || "#416A9B",
-      surface: colors.surface || "#FFFFFF",
-      softSurface: colors.softSurface || "#F4F5F9",
-      border: colors.border || "rgba(60,60,67,0.10)",
-    },
-    reading: {
-      titleSize: reading.titleSize || 26,
-      titleLineHeight: reading.titleLineHeight || 33,
-      leadSize: reading.leadSize || 22,
-      leadLineHeight: reading.leadLineHeight || 30,
-      bodySize: reading.bodySize || 20,
-      bodyLineHeight: reading.bodyLineHeight || 28,
-      editorBodyLineHeight:
-        reading.editorBodyLineHeight ||
-        Math.max(24, Math.min(reading.bodyLineHeight || 28, (reading.bodySize || 20) + 6)),
-      bodyWeight: reading.bodyWeight || "500",
-    },
-  };
+    colors,
+    reading,
+    readOnly,
+  });
+  const editorEditable = config.readOnly ? "false" : "true";
   return `<!doctype html>
 <html>
 <head>
@@ -39,7 +25,7 @@ export function buildThoughtDocumentEditorHtml({
   <style>${buildDocumentEditorStyles(config)}</style>
 </head>
 <body>
-  <main id="editor" contenteditable="true" spellcheck="false" autocorrect="off" autocapitalize="off" data-placeholder=""></main>
+  <main id="editor" contenteditable="${editorEditable}" spellcheck="false" autocorrect="off" autocapitalize="off" data-placeholder=""></main>
   <script>
     window.__THOUGHT_EDITOR_CONFIG__ = ${safeJson(config)};
   </script>
@@ -55,6 +41,7 @@ export function buildThoughtDocumentEditorHtml({
       var suppressNextMentionAutoScroll = false;
       var applyingExternalContent = false;
       var imageSourceMap = config.imageSourceMap || {};
+      var isReadOnly = !!config.readOnly;
 
       editor.setAttribute("data-placeholder", config.placeholder || "");
       function post(type, payload) {
@@ -324,6 +311,11 @@ export function buildThoughtDocumentEditorHtml({
       }
 
       function emitContentChanged(force) {
+        if (isReadOnly) {
+          updateEmptyClass(lastMarkdown);
+          postHeight();
+          return;
+        }
         if (applyingExternalContent) return;
         var markdown = serializeMarkdown();
         updateEmptyClass(markdown);
@@ -714,6 +706,8 @@ export function buildThoughtDocumentEditorHtml({
         activeMention = null; lastMentionKey = "clear"; post("mentionCleared", { reason: "cursor-outside-token" });
       }
 
+${buildDocumentEditorImageRuntime()}
+
       function toggleHeading(level) {
         restoreSelection();
         var tag = "H" + (level || 2);
@@ -763,6 +757,10 @@ export function buildThoughtDocumentEditorHtml({
             imageSourceMap = payload.imageSourceMap || {};
             updateImageSources();
             postHeight();
+            return true;
+          }
+          if (isReadOnly) {
+            if (command === "blur") editor.blur();
             return true;
           }
           if (command === "focus") {
@@ -820,6 +818,10 @@ export function buildThoughtDocumentEditorHtml({
       };
 
       editor.addEventListener("input", function () {
+        if (isReadOnly) {
+          postHeight();
+          return;
+        }
         normalizeMentionSpans();
         normalizeMarkdownShortcut();
         saveSelection();
@@ -837,6 +839,8 @@ export function buildThoughtDocumentEditorHtml({
         post("blurred", {});
       });
 
+      bindImageLongPressEvents();
+
       document.addEventListener("selectionchange", function () { saveSelection(); updateActiveBlock(); });
       ["touchstart", "pointerdown", "mousedown"].forEach(function (eventName) { editor.addEventListener(eventName, markMentionTouchIntent, true); });
       ["keyup", "compositionend", "mouseup", "touchend"].forEach(function (eventName) {
@@ -845,8 +849,16 @@ export function buildThoughtDocumentEditorHtml({
       editor.addEventListener("click", function (event) {
         var mentionNode = closestMentionNode(event.target);
         if (mentionNode) {
-          event.preventDefault(); event.stopPropagation(); editor.focus(); clickedMentionNode = mentionNode; placeCursorAfterMentionNode(mentionNode);
           var title = mentionTitleFromNode(mentionNode);
+          if (isReadOnly) {
+            event.preventDefault(); event.stopPropagation();
+            if (title && lastMentionKey !== "active:" + title + ":readonly") {
+              lastMentionKey = "active:" + title + ":readonly";
+              post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true });
+            }
+            return;
+          }
+          event.preventDefault(); event.stopPropagation(); editor.focus(); clickedMentionNode = mentionNode; placeCursorAfterMentionNode(mentionNode);
           if (title && lastMentionKey !== "active:" + title + ":selection") { lastMentionKey = "active:" + title + ":selection"; post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true }); }
           return;
         }
@@ -854,24 +866,14 @@ export function buildThoughtDocumentEditorHtml({
         if (activeMention?.range && activeMention.block && clickBlock === activeMention.block) {
           event.preventDefault(); event.stopPropagation(); editor.focus(); suppressNextMentionAutoScroll = true; var activeRange = activeMention.range.cloneRange(); activeRange.collapse(false); placeSelectionRange(activeRange); return;
         }
-        var figure = event.target.closest && event.target.closest(".image-block");
-        if (!figure) return;
-        event.preventDefault();
-        var src = figure.getAttribute("data-src") || figure.querySelector("img")?.getAttribute("src") || "";
-        var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(".image-block"));
-        var imageIndex = imageBlocks.indexOf(figure);
-        var range = getMarkdownRangeForBlock(figure);
-        var raw = range?.raw || "![](" + src + ")";
-        post("imagePressed", {
-          uri: src,
-          raw: raw,
-          globalStart: range ? range.globalStart : null,
-          globalEnd: range ? range.globalEnd : null,
-          imageIndex: imageIndex >= 0 ? imageIndex : null
-        });
+        if (handleImageClick(event)) return;
       });
 
       editor.addEventListener("paste", function (event) {
+        if (isReadOnly) {
+          event.preventDefault();
+          return;
+        }
         var text = event.clipboardData && event.clipboardData.getData("text/plain");
         if (text == null) return;
         event.preventDefault();

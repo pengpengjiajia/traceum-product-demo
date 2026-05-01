@@ -10,6 +10,20 @@ const COLORS = {
     accent: '#007AFF',
 };
 
+const getNoteKey = (noteItem, index) => {
+    if (noteItem.id !== undefined && noteItem.id !== null && noteItem.id !== "") {
+        return `${noteItem.source || "note"}:${noteItem.id}`;
+    }
+
+    return [
+        noteItem.source || "legacy",
+        noteItem.date || "no-date",
+        noteItem.title || "untitled",
+        noteItem.content || "",
+        index,
+    ].join(":");
+};
+
 /**
  * NotesList
  * 渲染实体小记列表（combinedNotes），包含空状态提示。
@@ -27,9 +41,9 @@ export default function NotesList({ combinedNotes, onEditNote }) {
 
     return (
         <>
-            {combinedNotes.map((noteItem) => (
+            {combinedNotes.map((noteItem, index) => (
                 <Bounceable
-                    key={noteItem.id}
+                    key={getNoteKey(noteItem, index)}
                     style={styles.card}
                     onPress={() => onEditNote(noteItem)}
                 >

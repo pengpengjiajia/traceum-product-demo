@@ -7,6 +7,7 @@
 import { StyleSheet } from "react-native";
 import { SHADOW } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -51,9 +52,8 @@ export const getStyles = (ac) =>
     },
 
     sectionLabel: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
       color: ac.text3,
-      fontWeight: "600",
     },
     actionPlainTextBox: {
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.noteMinHeight,
@@ -64,14 +64,12 @@ export const getStyles = (ac) =>
       paddingHorizontal: 2,
     },
     actionPlainText: {
-      fontSize: 13,
-      lineHeight: 20,
-      fontWeight: "400",
+      ...SCHEDULE_DETAIL_TEXT.body,
       flex: 1,
     },
     actionPlainTextChevron: { marginLeft: 8 },
 
-    statLabel: { fontSize: 13, color: ac.text3 },
+    statLabel: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
 
     actionBtn: {
       marginHorizontal: 20,
@@ -80,7 +78,7 @@ export const getStyles = (ac) =>
       alignItems: "center",
       marginTop: 10,
     },
-    actionBtnText: { fontSize: 17, fontWeight: "600" },
+    actionBtnText: SCHEDULE_DETAIL_TEXT.sectionTitle,
 
     freqTypeSegment: {
       flexDirection: "row",
@@ -97,11 +95,11 @@ export const getStyles = (ac) =>
       shadowRadius: 4,
       shadowOffset: { width: 0, height: 0 },
     },
-    freqTypeText: { fontSize: 13, color: ac.text2, fontWeight: "500" },
+    freqTypeText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2 },
     freqTypeTextActive: { color: ac.text1, fontWeight: "600" },
 
     weekContainer: { marginVertical: 8 },
-    subLabel: { fontSize: 13, color: ac.text2, marginBottom: 8 },
+    subLabel: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2, marginBottom: 8 },
     weekRow: { flexDirection: "row", justifyContent: "space-between" },
     weekBtn: {
       width: 36,
@@ -119,7 +117,7 @@ export const getStyles = (ac) =>
       shadowRadius: 8,
       elevation: 3,
     },
-    weekBtnText: { fontSize: 15, color: ac.text2 },
+    weekBtnText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
     weekBtnTextActive: { color: "#FFF", fontWeight: "600" },
     intervalRow: {
       flexDirection: "row",
@@ -136,7 +134,7 @@ export const getStyles = (ac) =>
       width: 60,
       textAlign: "center",
       marginHorizontal: 10,
-      fontSize: 17,
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
     },
 
     pickerOverlay: {
@@ -158,8 +156,8 @@ export const getStyles = (ac) =>
       borderBottomWidth: 0.5,
       borderBottomColor: ac.cardBorder,
     },
-    pickerTitle: { fontSize: 17, fontWeight: "600", color: ac.text1 },
-    pickerDone: { fontSize: 17, color: "#007AFF", fontWeight: "600" },
+    pickerTitle: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
+    pickerDone: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: "#007AFF" },
     wheelRow: {
       flexDirection: "row",
       justifyContent: "center",
@@ -170,19 +168,18 @@ export const getStyles = (ac) =>
 
     statBox: { alignItems: "center" },
     statBigValue: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
     },
-    statUnit: { fontSize: 13, fontWeight: "600", color: ac.text3, marginLeft: 2 },
+    statUnit: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: ac.text3, marginLeft: 2 },
     statDivider: { width: 1, height: 32, backgroundColor: ac.divider },
 
-    cardHeaderTitle: { fontSize: 17, fontWeight: "600", color: ac.text1 },
+    cardHeaderTitle: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
 
     emptyLogText: {
       textAlign: "center",
       color: ac.text3,
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.caption,
       marginTop: 24,
       fontStyle: "italic",
       marginBottom: 12,
@@ -215,8 +212,8 @@ export const getStyles = (ac) =>
       justifyContent: "center",
       alignItems: "center",
     },
-    linkedItemTitle: { fontSize: 15, fontWeight: "600", color: ac.text1 },
-    linkedItemSubtitle: { fontSize: 13, color: ac.text3, marginTop: 2 },
+    linkedItemTitle: { ...SCHEDULE_DETAIL_TEXT.bodyStrong, color: ac.text1 },
+    linkedItemSubtitle: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3, marginTop: 2 },
 
     // Badge in header
     badgeBtn: {
@@ -228,27 +225,21 @@ export const getStyles = (ac) =>
       borderWidth: 1,
     },
     badgeIcon: { marginRight: 4 },
-    badgeText: { fontSize: 11, fontWeight: "600", letterSpacing: 1.2 },
+    badgeText: SCHEDULE_DETAIL_TEXT.micro,
     badgeChevron: { marginLeft: 4 },
     headerPlaceholder: { width: 32 },
 
     // Title
     titleText: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: -0.3,
-      lineHeight: 26,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     titleInput: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: -0.3,
-      lineHeight: 26,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
       padding: 0,
     },
@@ -260,7 +251,7 @@ export const getStyles = (ac) =>
       alignSelf: "center",
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
-    breadcrumbLabel: { fontSize: 13, marginLeft: 4 },
+    breadcrumbLabel: { ...SCHEDULE_DETAIL_TEXT.caption, marginLeft: 4 },
     breadcrumbChevron: { marginLeft: 2 },
 
     // Roots path (vision chain)
@@ -272,7 +263,7 @@ export const getStyles = (ac) =>
       paddingHorizontal: 12,
       paddingVertical: 5,
     },
-    rootsPathText: { fontSize: 11, color: "#9B8EC4", letterSpacing: 0.2 },
+    rootsPathText: { ...SCHEDULE_DETAIL_TEXT.micro, color: "#9B8EC4" },
 
     // Stats row
     statsRow: {
@@ -312,31 +303,29 @@ export const getStyles = (ac) =>
       paddingVertical: 10,
     },
     detailIcon: { marginRight: 10 },
-    detailLabel: { fontSize: 15, color: ac.text2, width: 65 },
+    detailLabel: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2, width: 65 },
     detailValue: {
-      fontSize: 15,
+      ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text1,
       flex: 1,
       textAlign: "right",
-      fontWeight: "500",
     },
     detailValueGreen: {
-      fontSize: 15,
+      ...SCHEDULE_DETAIL_TEXT.body,
       color: "#3C3C43",
       flex: 1,
       textAlign: "right",
-      fontWeight: "600",
     },
     detailChevron: { marginLeft: 6 },
 
     // Date sub-section
     dateSubSection: { paddingLeft: 28, paddingRight: 4, paddingBottom: 4 },
     dateSubRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
-    dateSubLabel: { fontSize: 15, color: ac.text2, flex: 1 },
-    dateSubValue: { fontSize: 15, color: "#007AFF", fontWeight: "500" },
+    dateSubLabel: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2, flex: 1 },
+    dateSubValue: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text1 },
 
     // Interval text
-    intervalText: { fontSize: 15, color: ac.text2 },
+    intervalText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
 
     // Linked items section
     linkedSectionContainer: { marginTop: 10 },
@@ -371,7 +360,7 @@ export const getStyles = (ac) =>
       shadowRadius: 8,
       elevation: 3,
     },
-    unitBtnText: { fontSize: 13, color: ac.text2 },
+    unitBtnText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2 },
     unitBtnTextActive: { color: "#FFF", fontWeight: "600" },
     unitBtnCustom: {
       paddingHorizontal: 12,
@@ -382,11 +371,11 @@ export const getStyles = (ac) =>
       borderColor: ac.cardBorder,
       borderStyle: "dashed",
     },
-    unitBtnCustomText: { fontSize: 13, color: ac.text3 },
+    unitBtnCustomText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
 
     // Apple sync row
     syncRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
-    syncLabel: { fontSize: 15, color: "#007AFF", fontWeight: "500" },
+    syncLabel: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text1 },
     syncStatusRow: { flexDirection: "row", alignItems: "center" },
     syncDot: {
       width: 6,
@@ -400,7 +389,7 @@ export const getStyles = (ac) =>
       shadowRadius: 4,
       elevation: 2,
     },
-    syncStatusText: { fontSize: 13, color: "#3C3C43" },
+    syncStatusText: { ...SCHEDULE_DETAIL_TEXT.caption, color: "#3C3C43" },
 
     // Time picker tabs
     timePickerTabs: {

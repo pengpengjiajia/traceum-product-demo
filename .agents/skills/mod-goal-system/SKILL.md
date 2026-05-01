@@ -16,7 +16,7 @@ description: 涉及目标/阶段/项目层级或规划全景修改时必须参�
 | 项目详情 | `src/features/Schedule/components/PlanDetailModal.js`, `src/features/Schedule/components/ProjectDetailModal.js` |
 | 详情原生路由 | `src/features/Schedule/routes.js`, `src/features/Schedule/screens/SchedulePlanDetailScreen.js` |
 | 详情统一内容壳层 | `src/features/Schedule/components/ScheduleHorizontalDetailModal.js`, `src/features/Schedule/components/ScheduleDetailContextBadge.js`, `src/features/Schedule/components/ScheduleCenteredDetailCard.js`, `src/features/Schedule/components/ScheduleThoughtPreviewCard.js` |
-| 规划全景 | `src/features/Schedule/screens/PlanPanoramaScreen.js`, `src/features/Schedule/components/panorama/*` |
+| 规划全景 | `src/features/Schedule/screens/PlanPanoramaScreen.js`, `src/features/Schedule/components/panorama/*`, `src/features/Schedule/hooks/usePlanPanoramaData.js`, `src/features/Schedule/hooks/usePlanPanoramaCreateActions.js`, `src/features/Schedule/utils/buildPlanPanoramaGroups.js` |
 | 非活跃旧甘特组件 | `src/features/Schedule/components/GanttChart.js` |
 | 规划数据操作 | `src/shared/hooks/usePlanActions.js`, `src/shared/components/domain/ContextPicker.js` |
 
@@ -42,31 +42,37 @@ plans
 
 | 等级 | 铁律 | 约束 |
 |---|---|---|
-| 🔴 P0 | 列表是真相源，白板是投影 | Plans / Stages 是唯一真相；白板删除卡片只删 `planning_board_items` 投影 |
+| 🔴 P0 | 列表是真相源，白板是完整投影 | Plans / Stages 是唯一真相；统一规划白板不提供隐藏活跃目标/项目/阶段分组的能力，删除/归档/重命名必须回到规划列表；布局准备会补齐缺失投影 |
+| 🔴 P0 | 布局准备不覆盖手动坐标 | 进入统一规划白板时，布局准备只补缺失的 `planning_board_items` 和缺失的 Stage 分组框；已有规划卡片坐标、已有 Stage 分组框坐标/尺寸属于用户白板投影状态，禁止被默认布局重写 |
 | 🔴 P0 | 空 Stage 不上规划白板 | 统一规划白板只为包含项目的 Stage 生成 `board_groups`；运行时默认补出的空阶段、已无项目阶段、非当前目标阶段必须清理投影，不占画布 |
+| 🔴 P0 | Stage 分组唯一且中性灰 | 同一个规划白板中，同一长期目标下同名有效 Stage 只能投影成一个分组框；历史遗留的同名空分组、无效 `stage_id` 分组必须在布局准备阶段清理；Stage 分组框视觉复用普通白板中性灰分组框，不读取长期目标灵魂色 |
 | 🔴 P0 | 阶段组硬删无孤儿 | 目标/项目/行动树硬删时，阶段派生的 `board_groups` 必须先清空 `thoughts.board_group_id` 与 `board_thought_items.board_group_id`，并清理 `group_${id}` 链接，再删除 group |
+| 🔴 P0 | Project 只能归属一个 Goal | 项目的 `plans.parent_id` 只能指向一个 `type='goal'` 长期目标或为空；`stages.stage_id` 只能作为目标内部阶段编排，不得通过项目归属选择器成为项目父级 |
 | 🔴 P0 | Action 不独立上白板 | 全景白板中 Action 不作为独立卡片节点，只内嵌在 Project 卡片 |
+| 🔴 P0 | Action 只能归属一个 Project | 行动的 `plans.parent_id` 只能指向一个 `type='project'` 的项目或为空；ContextPicker 的 `targetType="action"` 必须只展示/接受项目，长期目标和阶段只能作为不可选上下文或不展示，禁止行动直接关联目标/阶段 |
 | 🔴 P0 | Goal→Project 自动归属连线 | 进入统一规划空间必须 upsert `link_origin='auto_goal_project'` 连线；细灰线，编辑模式不可删 |
-| 🔴 P0 | 当前全景无甘特入口 | `PlanPanoramaScreen` / Header 只暴露列表、范围切换、地图；右下角首页同款 `GlassAddButton` FAB 是新增规划菜单，必须提供“长期目标 / 项目 / 行动”三类入口：项目创建先选所属长期目标（可独立），行动创建先选所属项目，不允许静默创建孤儿行动；全景页是无底部 TabBar 的原生返回页，FAB 垂直位置必须走 `insets.bottom + 16`（最小 `24`）而不是复制首页 `bottom:90`；范围切换只改变“当前 / 全部”数据范围，不是甘特入口；`GanttChart` 若保留仅是非活跃旧组件，不能作为当前合同 |
+| 🔴 P0 | 当前全景无甘特入口 | `PlanPanoramaScreen` / Header 只暴露列表、范围切换、地图；页面只做编排，不直接持有创建菜单状态，新增入口必须委托 `usePlanPanoramaCreateActions`；右下角首页同款 `GlassAddButton` FAB 是新增规划菜单，必须提供“长期目标 / 项目 / 行动”三类入口：项目创建先选所属长期目标（可独立），行动创建先选所属项目，不允许静默创建孤儿行动；全景页是无底部 TabBar 的原生返回页，FAB 垂直位置必须走 `insets.bottom + 16`（最小 `24`）而不是复制首页 `bottom:90`；范围切换只改变“当前 / 全部”数据范围，不是甘特入口；`GanttChart` 若保留仅是非活跃旧组件，不能作为当前合同 |
+| 🟡 P1 | 全景分组纯函数化 | `usePlanPanoramaData` 只加载 stages 并调用 `buildPlanPanoramaGroups`；目标/阶段/项目/行动的当前/全部过滤、行动内嵌、未分阶段兼容展示都应在纯函数里表达，避免页面或 Hook 混入 JSX/导航状态 |
 | 🟡 P1 | 范围切换有自然过渡 | 规划全景“当前 / 全部”展开收起复用当下/朝向同源的 140ms 淡出/淡入节奏，并用 LayoutAnimation 承接列表高度变化；禁止硬切 |
 | 🔴 P0 | 全景 Stage 禁止成行 | 列表中 Stage 是描边框容器 |
 | 🔴 P0 | Action 内嵌 Project 卡片 | 列表视图 Action 是 ProjectCard 内只读 dot + 文本，禁止独立行 |
 | 🔴 P0 | 详情页结构骨架统一 | 顶部胶囊 `ScheduleDetailContextBadge`，主体白卡 `ScheduleCenteredDetailCard`，章节与入口走共享组件 |
 | 🟡 P1 | 一卡到底 | 目标 / 项目 / 行动详情主体都在同一张白卡，内容不能散落卡外 |
-| 🟡 P1 | 原生横向进退 + 右滑返回 | 长期目标 / 项目 / 行动详情必须通过 native stack 路由 `SchedulePlanDetail` 打开，路由配置 `presentation: "card"`、`headerShown: false`，复用 BioDetail / AddItem 的系统右滑返回；禁止用 RN `Modal`/PanResponder 作为这三类详情的主导航手势。`ScheduleHorizontalDetailModal` 只可在 `nativeStack` 模式承载详情内容，或作为旧创建弹窗兼容层 |
+| 🟡 P1 | 原生横向进退 + 右滑返回 | 长期目标 / 项目 / 行动详情必须通过 native stack 路由 `SchedulePlanDetail` 打开，路由配置 `presentation: "card"`、`headerShown: false`、`gestureEnabled: true`、`fullScreenGestureEnabled: true`、`gestureDirection: "horizontal"`，复用 BioDetail / AddItem 的系统右滑返回；禁止用 RN `Modal` / PanResponder 作为这三类详情的主导航手势。`ScheduleHorizontalDetailModal` 只可在 `nativeStack` 模式承载详情内容，不能再承载行动创建主路径 |
 | 🟡 P1 | 详情白卡自然高度 | Header 悬浮覆盖；白卡高度由内容自然撑开，短内容在整屏中动态居中，长内容由外层 ScrollView 承载页面滚动；禁止测量内容后写死 height/maxHeight/top，也禁止内部 ScrollView 截断白卡 |
 | 🟡 P1 | 详情白卡内距同源 | 长期目标 / 项目 / 行动详情白卡必须统一读取 `SCHEDULE_DETAIL_CARD_SPACING`；禁止三类详情各自写不同 `paddingTop` 造成标题贴顶或节奏分裂 |
+| 🟡 P1 | 详情字体同源 | 长期目标 / 项目 / 行动详情白卡必须统一读取 `SCHEDULE_DETAIL_TEXT`；标题、章节、正文属性行、上下文和空态都不能各自硬编码字号 / 行高 / 字重 |
 | 🟡 P1 | 详情主标题居中 | 长期目标 / 项目 / 行动详情白卡内的主标题必须水平居中；禁止目标标题左贴卡片内容区 |
 | 🟡 P1 | 正文入口分层 | 长期目标 / 项目详情保留唯一一个 `ScheduleThoughtPreviewCard` 作为 BioDetail 想法入口；行动详情只显示一行轻量备注入口，空态为“添加备注”，点击从当前 native stack 详情页进入当前行动 BioDetail 模板；白卡内不显示“想法模板”标题行，不重复对象标题；禁止在详情卡内再放“思考与规划/统一规划空间”入口 |
 | 🟡 P1 | 灵魂色传递 | 目标色向下继承到阶段 / 项目 / 行动 |
 | 🟡 P1 | 自动线视觉区分 | auto 线细灰，手动线 soulColor |
-| 🟡 P1 | 未分阶段项目显式分区 | loose projects 单独区块呈现 |
+| 🟡 P1 | 未分阶段 / 独立项目显式分区 | loose projects 在所属目标下单独区块呈现；`parent_id=null` 的独立项目必须进入“独立项目”合成分组，不能被 Goal-only 分组逻辑过滤掉 |
 
 ## 必跑门禁
 
 | 改动 | 命令 |
 |---|---|
-| 规划全景 / 白板入口 / 全景列表 | `npm run audit:planning-surface && npm run audit:planning-open` |
+| 规划全景 / 白板入口 / 全景列表 | `npm run audit:planning-surface && npm run audit:planning-open`；如需定位可单跑 `scripts/check_planning_panorama_contract.js` / `scripts/check_planning_detail_route_contract.js` / `scripts/check_planning_projection_contract.js` |
 | 规划生命周期 / 删除 / 恢复 | `npm run audit:planning-lifecycle && npm run audit:db-integrity` |
 | 平台布局、LayoutAnimation、monospace | `npm run audit:platform-capabilities` |
 | 触及白板投影 | `npm run audit:whiteboard-contract && npm run audit:whiteboard-data` |
@@ -89,7 +95,10 @@ plans
 - [ ] 详情间跳转是否用 `navigation.push("SchedulePlanDetail", ...)` 原生入栈，而不是先关闭当前详情再打开下一详情？
 - [ ] 三类详情是否走 `SchedulePlanDetail` native stack，拥有 BioDetail / AddItem 同款右滑返回和左上返回按钮？
 - [ ] 进入统一规划空间是否同步 `auto_goal_project` 连线？
-- [ ] 白板删除卡片是否只删投影？
+- [ ] 统一规划白板是否没有提供隐藏/删除活跃目标、项目、阶段分组的入口？
 - [ ] 右上角范围切换是否只是当前 / 全部数据范围，且没有恢复常驻规模摘要？
 - [ ] 是否没有重新暴露甘特 / 视图切换入口？
+- [ ] 独立项目是否仍能在规划全景出现，且不会被当作真实目标打开？
 - [ ] Action 是否没有作为独立白板卡片？
+- [ ] 项目关联归属是否只允许选择一个长期目标或 Inbox，且没有把阶段渲染成可选项？
+- [ ] 行动关联归属是否只允许选择一个项目或 Inbox，且没有把长期目标/阶段渲染成可选项？

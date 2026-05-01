@@ -8,6 +8,7 @@
 
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { Alert, Animated, Dimensions } from "react-native";
+import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 import { prompt } from "@shared/services/platformDialogs";
@@ -65,6 +66,10 @@ const getRadialItems = (boardType) => {
     return PANORAMA_RADIAL_ITEMS;
   }
   return THOUGHT_RADIAL_ITEMS;
+};
+
+const triggerRadialSelectionHaptic = () => {
+  Haptics.selectionAsync().catch(() => {});
 };
 
 const getRadialItemCenter = (menu, item) => {
@@ -405,6 +410,9 @@ export default function useWhiteboardRadialMenu({
     );
 
     if (nextKey !== activeKeyRef.current) {
+      if (nextKey) {
+        triggerRadialSelectionHaptic();
+      }
       activeKeyRef.current = nextKey;
       radialMenuRef.current = {
         ...menu,
@@ -420,6 +428,9 @@ export default function useWhiteboardRadialMenu({
 
   const handleRadialSelect = useCallback(
     (key) => {
+      if (activeKeyRef.current !== key) {
+        triggerRadialSelectionHaptic();
+      }
       const { canvasX, canvasY } = radialMenuRef.current;
       closeRadialMenu();
       requestAnimationFrame(() => {

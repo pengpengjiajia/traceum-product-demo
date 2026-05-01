@@ -11,6 +11,7 @@ import {
   checkInHabit,
   addItemLog,
   addProject,
+  getPlanById,
   getHabitLinkedItems,
   getGraphData,
   updatePlanSchedule,
@@ -29,6 +30,23 @@ import usePlanCreator from "../hooks/usePlanCreator";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
+
+const isLocalDateString = (value) =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+const normalizeCreateActionOptions = (input) => {
+  if (input && typeof input === "object") {
+    return {
+      initialTime: input.initialTime || input.startTime || "09:00",
+      selectedDate: isLocalDateString(input.selectedDate) ? input.selectedDate : null,
+    };
+  }
+
+  return {
+    initialTime: input || "09:00",
+    selectedDate: null,
+  };
+};
 
 export default function ScheduleScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -84,16 +102,30 @@ export default function ScheduleScreen({ navigation, route }) {
 
   const handleOpenHabitCreator = useCallback(
     (parentId = null) => {
-      planCreator.handleOpenHabitCreator(parentId, closeAllDetailModals);
+      closeAllDetailModals();
+      const parentPlan = typeof parentId === "object" ? parentId : null;
+      navigation.navigate("SchedulePlanDetail", {
+        detailType: "habit-create",
+        parentPlanId: parentPlan?.id || parentId || null,
+        parentPlan,
+      });
     },
-    [planCreator, closeAllDetailModals],
+    [closeAllDetailModals, navigation],
   );
 
   const handleCreateAction = useCallback(
-    (time) => {
-      planCreator.handleCreateAction(time, closeAllDetailModals);
+    (input) => {
+      const createOptions = normalizeCreateActionOptions(input);
+      closeAllDetailModals();
+      navigation.navigate("SchedulePlanDetail", {
+        detailType: "habit-create",
+        parentPlanId: null,
+        parentPlan: null,
+        initialTime: createOptions.initialTime,
+        initialDate: createOptions.selectedDate,
+      });
     },
-    [planCreator, closeAllDetailModals],
+    [closeAllDetailModals, navigation],
   );
 
   // Graph View State
@@ -249,8 +281,13 @@ export default function ScheduleScreen({ navigation, route }) {
     setTimeout(() => {
       prompt("新建项目", "输入项目名称", async (text) => {
         if (text && text.trim()) {
-          await addProject(null, text.trim(), null); // No Goal, No Stage
-          loadPlans(); // Reload all plans
+          const projectId = await addProject(null, text.trim(), null); // No Goal, No Stage
+          await loadPlans(); // Reload all plans
+          const createdProject = await getPlanById(projectId);
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "project",
+            plan: createdProject || { id: projectId, title: text.trim(), type: "project" },
+          });
         }
       });
     }, 500);
@@ -376,7 +413,10 @@ export default function ScheduleScreen({ navigation, route }) {
             const startTime =
               opts?.startTime ||
               `${new Date().getHours().toString().padStart(2, "0")}:00`;
-            handleCreateAction(startTime);
+            handleCreateAction({
+              startTime,
+              selectedDate: opts?.selectedDate,
+            });
           }}
         />
       </View>

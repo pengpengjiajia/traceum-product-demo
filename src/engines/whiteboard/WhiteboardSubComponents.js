@@ -8,13 +8,14 @@
  *   - RadialMenu: 径向菜单
  */
 
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, PanResponder, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Svg, Defs, Pattern, Rect, Circle, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { getFlatPillChrome } from '@shared/theme';
 import { findWhiteboardCardAtPoint } from './whiteboardGeometry';
 import {
     WHITEBOARD_CANVAS_SIZE,
@@ -298,12 +299,146 @@ const epStyles = StyleSheet.create({
 // ===== 径向菜单 =====
 // 颜色准则：骨架层 #3C3C43，克制用色（color.md 铁律）
 const ICON_COLOR = '#3C3C43';
+const RADIAL_IDLE_BORDER = 'rgba(150,150,150,0.12)';
 
 const RADIAL_RADIUS = 88;
 const ITEM_SIZE = 52;
+const RADIAL_SELECT_IN_MS = 150;
+const RADIAL_SELECT_OUT_MS = 120;
+
+const RadialMenuItem = React.memo(function RadialMenuItem({
+    item,
+    active,
+    activeChrome,
+    activeShadowLayers,
+    cardBg,
+    onSelect,
+}) {
+    const activeProgress = useRef(new Animated.Value(active ? 1 : 0)).current;
+    const [shouldRenderActiveLayer, setShouldRenderActiveLayer] = useState(active);
+
+    useEffect(() => {
+        activeProgress.stopAnimation();
+
+        if (active) {
+            setShouldRenderActiveLayer(true);
+            Animated.timing(activeProgress, {
+                toValue: 1,
+                duration: RADIAL_SELECT_IN_MS,
+                useNativeDriver: false,
+            }).start();
+            return;
+        }
+
+        Animated.timing(activeProgress, {
+            toValue: 0,
+            duration: RADIAL_SELECT_OUT_MS,
+            useNativeDriver: false,
+        }).start(({ finished }) => {
+            if (finished) setShouldRenderActiveLayer(false);
+        });
+    }, [active, activeProgress]);
+
+    const renderContent = (color) => (
+        <>
+            <Ionicons
+                name={item.icon}
+                size={20}
+                color={color}
+            />
+            <Text style={[
+                radialStyles.label,
+                { color },
+            ]}>{item.label}</Text>
+        </>
+    );
+
+    return (
+        <Bounceable
+            onPress={() => onSelect?.(item.key)}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+            <View style={radialStyles.itemShell}>
+                <View style={[
+                    radialStyles.surface,
+                    {
+                        backgroundColor: cardBg,
+                        borderColor: RADIAL_IDLE_BORDER,
+                        borderTopColor: RADIAL_IDLE_BORDER,
+                        borderBottomColor: RADIAL_IDLE_BORDER,
+                    },
+                ]}>
+                    {renderContent(ICON_COLOR)}
+                </View>
+                {shouldRenderActiveLayer ? (
+                    <Animated.View
+                        pointerEvents="none"
+                        style={[
+                            radialStyles.activeLayer,
+                            activeShadowLayers[0],
+                            {
+                                shadowOpacity: activeProgress.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [0, activeShadowLayers[0]?.shadowOpacity || 0],
+                                }),
+                            },
+                        ]}
+                    >
+                        <Animated.View
+                            style={[
+                                radialStyles.shadowNode,
+                                activeShadowLayers[1],
+                                {
+                                    shadowOpacity: activeProgress.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: [0, activeShadowLayers[1]?.shadowOpacity || 0],
+                                    }),
+                                },
+                            ]}
+                        >
+                            <Animated.View
+                                style={[
+                                    radialStyles.shadowNode,
+                                    activeShadowLayers[2],
+                                    {
+                                        shadowOpacity: activeProgress.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: [0, activeShadowLayers[2]?.shadowOpacity || 0],
+                                        }),
+                                    },
+                                ]}
+                            >
+                                <Animated.View style={[
+                                    radialStyles.surface,
+                                    {
+                                        opacity: activeProgress,
+                                        backgroundColor: activeChrome.backgroundColor,
+                                        borderColor: activeChrome.borderColor,
+                                        borderTopColor: activeChrome.borderTopColor,
+                                        borderBottomColor: activeChrome.borderBottomColor,
+                                        shadowOpacity: 0,
+                                        elevation: 0,
+                                    },
+                                ]}>
+                                    {renderContent(activeChrome.textColor)}
+                                </Animated.View>
+                            </Animated.View>
+                        </Animated.View>
+                    </Animated.View>
+                ) : null}
+            </View>
+        </Bounceable>
+    );
+});
 
 export const RadialMenu = React.memo(({ x, y, anim, items = [], activeKey = null, onSelect, onDismiss }) => {
     const ac = useAdaptiveColors('thoughts');
+    const activeChrome = useMemo(
+        () => getFlatPillChrome({ isDark: ac.isDark, state: 'selected', tintColor: ICON_COLOR }),
+        [ac.isDark],
+    );
+    const activeShadowLayers = activeChrome.shadowLayers || [];
+
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
             <Pressable style={StyleSheet.absoluteFill} onPress={onDismiss} />
@@ -338,39 +473,17 @@ export const RadialMenu = React.memo(({ x, y, anim, items = [], activeKey = null
                                 { translateX },
                                 { translateY },
                                 { scale: scaleIn },
-                                { scale: active ? 1.08 : 1 },
                             ],
                         }]}
                     >
-                        <Bounceable
-                            onPress={() => onSelect?.(item.key)}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                            <View style={{
-                                width: ITEM_SIZE, height: ITEM_SIZE,
-                                borderRadius: ITEM_SIZE / 2,
-                                backgroundColor: active ? '#FFFFFF' : ac.cardBg,
-                                alignItems: 'center', justifyContent: 'center',
-                                shadowColor: '#1C1C1E',
-                                shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: active ? 0.16 : 0.09,
-                                shadowRadius: active ? 12 : 8,
-                                elevation: active ? 12 : 8,
-                                borderWidth: StyleSheet.hairlineWidth,
-                                borderColor: active ? 'rgba(28,28,30,0.24)' : 'rgba(150,150,150,0.12)',
-                            }}>
-                                <Ionicons
-                                    name={item.icon}
-                                    size={20}
-                                    color={active ? '#1C1C1E' : ICON_COLOR}
-                                />
-                                <Text style={{
-                                    fontSize: 9, fontWeight: '500',
-                                    color: active ? '#1C1C1E' : ICON_COLOR,
-                                    marginTop: 2, letterSpacing: 0.3,
-                                }}>{item.label}</Text>
-                            </View>
-                        </Bounceable>
+                        <RadialMenuItem
+                            item={item}
+                            active={active}
+                            activeChrome={activeChrome}
+                            activeShadowLayers={activeShadowLayers}
+                            cardBg={ac.cardBg}
+                            onSelect={onSelect}
+                        />
                     </Animated.View>
                 );
             })}
@@ -378,3 +491,48 @@ export const RadialMenu = React.memo(({ x, y, anim, items = [], activeKey = null
     );
 });
 RadialMenu.displayName = 'RadialMenu';
+
+const radialStyles = StyleSheet.create({
+    itemShell: {
+        position: 'relative',
+        width: ITEM_SIZE,
+        height: ITEM_SIZE,
+        borderRadius: ITEM_SIZE / 2,
+        borderCurve: 'continuous',
+    },
+    activeLayer: {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: ITEM_SIZE,
+        height: ITEM_SIZE,
+        borderRadius: ITEM_SIZE / 2,
+        borderCurve: 'continuous',
+    },
+    shadowNode: {
+        width: ITEM_SIZE,
+        height: ITEM_SIZE,
+        borderRadius: ITEM_SIZE / 2,
+        borderCurve: 'continuous',
+    },
+    surface: {
+        width: ITEM_SIZE,
+        height: ITEM_SIZE,
+        borderRadius: ITEM_SIZE / 2,
+        borderCurve: 'continuous',
+        borderWidth: StyleSheet.hairlineWidth,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: '#1C1C1E',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.09,
+        shadowRadius: 8,
+        elevation: 8,
+    },
+    label: {
+        fontSize: 9,
+        fontWeight: '500',
+        marginTop: 2,
+        letterSpacing: 0,
+    },
+});

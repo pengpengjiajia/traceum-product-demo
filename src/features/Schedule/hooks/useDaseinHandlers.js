@@ -48,8 +48,11 @@ const useDaseinHandlers = ({
     const handleViewMoment = useCallback((moment) => {
         if (!moment?.id) return;
         navigation?.navigate('BioDetail', {
-            bioItem: { id: moment.id, title: moment.title },
-            onSave: () => loadTodayMoments(),
+            bioItem: { id: moment.id, title: moment.title, type: 'thought' },
+            onSave: async (savedItem) => {
+                await loadTodayMoments();
+                return savedItem.id || moment.id;
+            },
         });
     }, [navigation, loadTodayMoments]);
 
@@ -70,22 +73,27 @@ const useDaseinHandlers = ({
     useEffect(() => { loadActionThoughts(); }, [loadActionThoughts]);
     useFocusEffect(useCallback(() => { loadActionThoughts(); }, [loadActionThoughts]));
 
+    const actionThoughtOnSave = useCallback(async (savedItem) => {
+        await loadActionThoughts();
+        return savedItem?.id || null;
+    }, [loadActionThoughts]);
+
     const handleThoughtPress = useCallback(async (target, mode) => {
         if (mode === 'create') {
             const newThought = await createActionThought(target.id, selectedDate);
             if (newThought) {
                 navigation?.navigate('ActionThoughtDetail', {
-                    bioItem: newThought,
-                    onSave: () => loadActionThoughts(),
+                    bioItem: { ...newThought, type: 'thought' },
+                    onSave: actionThoughtOnSave,
                 });
             }
         } else {
             navigation?.navigate('ActionThoughtDetail', {
-                bioItem: target,
-                onSave: () => loadActionThoughts(),
+                bioItem: { ...target, type: target?.type || 'thought' },
+                onSave: actionThoughtOnSave,
             });
         }
-    }, [selectedDate, navigation, loadActionThoughts]);
+    }, [actionThoughtOnSave, selectedDate, navigation]);
 
     // =============================================
     // C. Focus / CheckIn（专注 / 打卡）

@@ -261,6 +261,7 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
           onDragCancel={handleGroupDragCancel}
           onFrameMetricsChange={handleGroupFrameMetrics}
           onResize={handleGroupResize}
+          titleEditable={boardType !== "panorama"}
           editMode={editMode}
           onPortDragStart={handlePortDragStart}
           onPortDragMove={handlePortDragMove}

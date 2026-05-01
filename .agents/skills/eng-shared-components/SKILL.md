@@ -58,7 +58,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 状态 | 高度 | 背景 / 边框 | 阴影 | 文字 |
 |------|------|-------------|------|------|
 | `inactive` | `32` | 浅色主题用比旧版更淡的极淡灰体块 + 柔和 `1px` 结构边界；禁止裸字悬空，也禁止重灰实体块或硬线框 | L0 | `13px` / `500` / `textSecondary` |
-| `selected` | `32` | 接近实体状态选中态的白色软浮卡；干净白面 + 顶部微亮边 + 底部轻压边 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于 spotlight | `13px` / `600` / `textPrimary` |
+| `selected` | `32` | 接近实体状态选中态的白色软浮卡；干净白面 + 连续极轻灰色 rim，底部轻压边可略重；禁止顶部边界消失成断圈 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于 spotlight | `13px` / `600` / `textPrimary` |
 | `spotlight` | `32` | 完整灵魂色；默认移除普通边框 | L2 `0.35`（灵魂色） | `13px` / `600` / 跟随内容对比色 |
 | 尺寸铁律 | `32` | 圆角必须等于高度 / 2 | 不允许自造第二套胶囊比例 | 不允许使用 `14px` |
 

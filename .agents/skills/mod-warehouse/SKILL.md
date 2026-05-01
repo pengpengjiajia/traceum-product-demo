@@ -58,7 +58,7 @@ description: 涉及仓库/实体系统修改时必须参照
 | 跨 Tab 告别导航先 pop 再 navigate | `entity-detail.md` |
 | 博物馆专用告别查询（禁止树遍历） | `museum.md` |
 | GlassEditBar isVisible 仅绑定 isEditing | `eng-shared-components` |
-| **🔴 实体详情受保护页面门禁** | 未明确提及实体详情 / AddItem / 状态 / 小记 / 组合 / 告别 / 模板 / 封面 / 属性时，禁止修改 `entity-detail.md` 受保护文件清单中的文件，或通过共享组件间接改变本页表现 |
+| **🔴 实体详情封版保护门禁** | 实体详情页已收尾；未明确提及实体详情 / AddItem / 状态 / 小记 / 组合 / 告别 / 模板 / 封面 / 属性时，禁止修改 `entity-detail.md` 受保护文件清单中的文件，或通过共享组件间接改变本页表现 |
 | **🔴 实体详情 icon-only 按钮不得手写孤岛** | AddItem / Museum / Stack 顶部返回或保存走 `ToolbarIconButton`；字段删除 / 图片移除 / 折叠箭头走 `InlineIconButton`；覆盖内容的浮动圆钮才允许 `GlassAddButton` |
 | **🔴 实体详情顶部工具随内容滚动** | AddItem 顶部返回 / 编辑按钮必须作为 ScrollView 顶部内联工具行，随上滑一起出屏；禁止固定在导航栏或绝对定位悬浮层 |
 | 🟡 **实体状态按钮视觉合同** | AddItem 状态三按钮保持未选中灰玻璃体块 / 选中白色浮卡，label 最高 `11/600`；禁止硬边框分段控件或 700+ 字重 |

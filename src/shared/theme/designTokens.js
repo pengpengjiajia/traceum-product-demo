@@ -390,8 +390,8 @@ export const PILL = {
   inactiveBorderBottomDark: "rgba(255,255,255,0.12)",
   selectedFillLight: "rgba(255,255,255,0.98)",
   selectedFillDark: "rgba(255,255,255,0.72)",
-  selectedBorderTopLight: "rgba(255,255,255,0.92)",
-  selectedBorderTopDark: "rgba(255,255,255,0.26)",
+  selectedBorderTopLight: "rgba(60,60,67,0.055)",
+  selectedBorderTopDark: "rgba(255,255,255,0.18)",
   selectedBorderLight: "rgba(60,60,67,0.055)",
   selectedBorderDark: "rgba(255,255,255,0.18)",
   selectedBorderBottomLight: "rgba(60,60,67,0.095)",
@@ -490,9 +490,6 @@ export const TAB_BAR = {
   paddingVertical: 7,
   gap: 34,
   iconSize: 24,
-  activeIndicatorWidth: 18,
-  activeIndicatorHeight: 2,
-  activeIndicatorBottom: 4,
 };
 
 // =============================================

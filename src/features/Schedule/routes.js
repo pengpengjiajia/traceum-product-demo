@@ -9,6 +9,10 @@ export const scheduleRoutes = [
       title: getScreenProductName("SchedulePlanDetail"),
       headerShown: false,
       presentation: "card",
+      gestureEnabled: true,
+      fullScreenGestureEnabled: true,
+      gestureDirection: "horizontal",
+      animationMatchesGesture: true,
     },
   },
 ];

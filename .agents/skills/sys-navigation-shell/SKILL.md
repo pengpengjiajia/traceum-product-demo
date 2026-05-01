@@ -21,9 +21,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 | 项 | 规则 |
 |----|------|
 | 外形 | 必须是完整椭圆胶囊：`height=56`、`radius=28`，禁止退回 20 圆角圆角矩形 |
-| 材质 | 必须是 `BlurView + surface tint + wash/bevel` 三层玻璃；通过 `getFloatingGlassMaterial()` 读取 `FLOATING_PILL` 的 blur / surface / wash / border / bevel；禁止在页面内复制第二套玻璃参数 |
-| 图标 | 三个 icon-only Tab，不显示文字标签；统一读取 `TAB_BAR.iconSize=24` |
-| 选中态 | 使用填充版图标 + `TAB_BAR.activeIndicator*` 短下划线；禁止再给 active icon 加圆角包裹底座 |
+| 材质 | 必须是 `BlurView + surface tint + wash` 的干净玻璃面；通过 `getFloatingGlassMaterial()` 读取 `FLOATING_PILL` 的 blur / surface / wash；底部 TabBar 禁止再画离散 top/bottom bevel 或 hairline 边线 |
+| 图标 | 三个 icon-only Tab，不显示文字标签；统一读取 `TAB_BAR.iconSize=24`；三态统一使用 outline glyph |
+| 选中态 | 只把 outline 图标改为深色；禁止切换 filled glyph、短下划线、圆角包裹底座、发光或文字 |
 | 未选中态 | outline 图标 + `#8E8E93` |
 | 显隐 | 只能通过 `TabBarVisibilityContext.hide/show`；禁止页面直接改 TabBar 样式 |
 
@@ -32,11 +32,12 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **主壳只有 3 个 Tab** | Warehouse / Schedule / Thoughts；Profile 仍走 Stack |
-| 🔴 | **Schedule 必须是时间/日程语义** | 使用 `calendar/calendar-outline`；禁止 `pulse/pulse-outline`，它会被读成心跳/能量而不是当下日程 |
-| 🔴 | **选中态无包裹底座** | 不得给选中 icon 增加白色圆角底座、黄圈、淡黄底、彩色发光、textShadow、文字标签或 badge；选中提示只能读 `TAB_BAR.activeIndicator*` |
+| 🔴 | **Schedule 必须是时间/日程语义** | 使用 `calendar-outline`；禁止 `calendar` filled glyph 和 `pulse/pulse-outline`，前者在小尺寸会形成假下划线，后者会被读成心跳/能量而不是当下日程 |
+| 🔴 | **选中态只靠颜色深浅** | 不得给选中 icon 增加白色圆角底座、黄圈、淡黄底、短下划线、filled glyph、彩色发光、textShadow、文字标签或 badge |
 | 🔴 | **胶囊比例由 token 控制** | 尺寸只改 `TAB_BAR`，不要在 `AppNavigator` 里硬编码新比例 |
 | 🔴 | **材质同源** | 背景材质只通过 `getFloatingGlassMaterial()` 读 `FLOATING_PILL`，亮暗档位只跟 `useWallpaper().isWallpaperDark`；必须与 `GlassAddButton` / `FloatingGlassPill` 同源 |
 | 🔴 | **BlurView 不可被实底替代** | 胶囊容器本身保持透明；surface 必须作为 `BlurView` 上方的 tint 层，不能把 `backgroundColor` 写在外层容器上冒充毛玻璃 |
+| 🔴 | **阴影与裁切分层** | 底部胶囊的 `shadow/elevation` 必须留在外层 shadow wrapper；真正 `overflow: hidden` 的胶囊 surface 只负责裁切 BlurView / surface / wash，禁止同一层既裁切又投影，也禁止内部 top/bottom bevel/hairline，否则会出现上下直线脏边 |
 | 🔴 | **共享壳层不写业务 Platform.OS** | 双端差异只能下沉到共享平台能力或材质组件，禁止在导航业务结构中分叉 |
 
 ## 回归门禁

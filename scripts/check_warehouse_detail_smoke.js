@@ -36,6 +36,8 @@ const graphMentionsSource = readSource("src/shared/database/graphMentions.ts");
 const itemNotesSectionSource = readSource(
   "src/features/Warehouse/components/ItemNotesSection.js",
 );
+const itemNotesHookSource = readSource("src/features/Warehouse/hooks/useItemNotes.js");
+const bioEditorSource = readSource("src/engines/thought-template/useBioEditor.js");
 
 const failures = [];
 
@@ -127,6 +129,7 @@ const requireInSource = (source, snippet, label) => {
   "Array.isArray(item.customFields) && item.customFields.length > 0",
   "hydratePartialRouteItem",
   "setBasicPropertiesSynced(nextBasicProperties)",
+  "setBiographySynced(fullItem.biography || [])",
   "setCustomFields(nextCustomFields)",
   "setActiveTemplateId(nextTemplateId)",
   "coolingOffDateRef.current",
@@ -166,6 +169,9 @@ const requireInSource = (source, snippet, label) => {
   "activeTemplateIdRef,",
   "selectedCategoryRef,",
   "pendingTemplateStructureRef",
+  "const setBiographySynced = useCallback",
+  "biographyRef.current = resolvedValue",
+  "setBiography: setBiographySynced",
   "if (pendingTemplateStructureRef.current) {",
   "routeItemHydrationPromiseRef",
   "routeItemHydrationFailedRef",
@@ -270,6 +276,44 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
     `ItemNotesSection.js missing backlink render guard snippet: ${snippet}`,
   ),
 );
+
+[
+  "getLegacyBioKey",
+  "_legacyBioIndex",
+  "id: null,",
+  "removeLegacyBio(biography, bioItem)",
+  "await createManualLink(thoughtId, \"thought\", item.id, \"item\")",
+  "await updateItemRecord({ id: item.id, biography: nextBiography })",
+  "return thoughtId",
+].forEach((snippet) =>
+  requireInSource(
+    itemNotesHookSource,
+    snippet,
+    `useItemNotes.js missing legacy entity-note migration safety snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const deleteTargetId = liveIdRef.current || bioItem?.id",
+  "onDelete(deleteTargetId)",
+].forEach((snippet) =>
+  requireInSource(
+    bioEditorSource,
+    snippet,
+    `useBioEditor.js missing live entity-note delete id snippet: ${snippet}`,
+  ),
+);
+
+[
+  "b.id === updatedBioItem.id ? updatedBioItem : b",
+  "b.id !== bioId",
+].forEach((snippet) => {
+  if (itemNotesHookSource.includes(snippet)) {
+    failures.push(
+      `useItemNotes.js must not match legacy entity notes by nullable id snippet: ${snippet}`,
+    );
+  }
+});
 
 const safeParseJson = (value, fallback) => {
   if (!value) {

@@ -98,7 +98,6 @@ const getMentionLabels = (action) => {
 /**
  * 追溯行动的上下文文本（所属项目名）
  * 行动 → 项目(parent) → 目标(parent的parent)
- * 行动 → 目标(parent)
  * 返回 { contextText, visionId, visionTitle }
  * 
  * contextText 显示直接所属的 **项目** 名（当下视角）
@@ -109,16 +108,6 @@ function getContext(action, planMap) {
     const parent = planMap.get(action.parent_id);
     if (!parent) return EMPTY_CTX;
 
-    if (parent.type === 'goal') {
-        // 行动直接挂在目标下（无项目层），显示目标名
-        return {
-            contextText: parent.title,
-            projectId: null,
-            projectTitle: null,
-            visionId: parent.id,
-            visionTitle: parent.title,
-        };
-    }
     if (parent.type === 'project') {
         const grandParent = parent.parent_id ? planMap.get(parent.parent_id) : null;
         // ★ 当下视角: contextText 显示项目名（直接父级）
@@ -153,6 +142,8 @@ function resolveActionSoul(action, planMap) {
     if (ownColorType) return getSoulAttribute(ownColorType);
 
     const parent = action.parent_id ? planMap.get(action.parent_id) : null;
+    if (parent?.type !== 'project') return getSoulAttribute(action.color_type);
+
     const parentColorType = getExplicitSoulType(parent?.color_type);
     if (parentColorType) return getSoulAttribute(parentColorType);
 

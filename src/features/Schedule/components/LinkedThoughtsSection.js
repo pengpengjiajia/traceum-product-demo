@@ -74,6 +74,7 @@ const LinkedThoughtsSection = React.memo(({
                 );
                 await syncMentionLinks(savedItem.id, 'thought', savedItem.content || '');
                 onLoadPinnedPiles?.();
+                return savedItem.id;
             },
         });
     };
@@ -157,6 +158,7 @@ const LinkedThoughtsSection = React.memo(({
                                                 );
                                                 await syncMentionLinks(savedItem.id, 'thought', savedItem.content || '');
                                                 onLoadLinkedThoughts();
+                                                return savedItem.id;
                                             },
                                         })}
                                         scaleTo={0.97}

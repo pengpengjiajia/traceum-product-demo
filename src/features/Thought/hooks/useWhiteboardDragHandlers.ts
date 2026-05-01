@@ -28,7 +28,6 @@ import {
   removePlanFromBoard,
   updatePlanDetails,
   updatePlanningCardPosition,
-  clearPlanningCardProjection,
   createBoardGroup,
   deleteBoardGroup,
   assignCardsToGroup,
@@ -227,6 +226,7 @@ export default function useWhiteboardDragHandlers({
           );
           await syncMentionLinks(savedItem.id, "thought", savedItem.content || "");
           await loadAll();
+          return savedItem.id;
         },
         onDelete: () => loadAll(),
       });
@@ -293,7 +293,7 @@ export default function useWhiteboardDragHandlers({
           title: item.title,
           content: item.content || "",
           date: item.start_date || item.created_at,
-          type: "bio",
+          type: planType,
         },
         onSave: async (savedItem: WhiteboardSavedBioItem) => {
           await updatePlanDetails(
@@ -305,6 +305,7 @@ export default function useWhiteboardDragHandlers({
           );
           await syncMentionLinks(savedItem.id, planType, savedItem.content || "");
           await loadAll();
+          return savedItem.id;
         },
         onDelete: () => loadAll(),
       });
@@ -381,6 +382,11 @@ export default function useWhiteboardDragHandlers({
 
   // ═══ Group Operations ═══
   const handleCreateGroup = useCallback(() => {
+    if (boardType === "panorama") {
+      Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板只负责展示完整投影。");
+      return;
+    }
+
     if (selectedCards.size < 2) {
       Alert.alert("至少选中2张卡片才能分组");
       return;
@@ -424,21 +430,34 @@ export default function useWhiteboardDragHandlers({
         },
       },
     ], "plain-text");
-  }, [board?.id, cardHeightMap, cardPosMap, loadAll, selectedCards, setSelectedCards]);
+  }, [board?.id, boardType, cardHeightMap, cardPosMap, loadAll, selectedCards, setSelectedCards]);
 
   const handleDeleteGroup = useCallback(
     async (groupId: string) => {
+      if (boardType === "panorama") {
+        Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板不会隐藏或删除阶段投影。");
+        return;
+      }
+
       delete cardPosMap.current[getWhiteboardGroupNodeId(groupId)];
       await deleteBoardGroup(groupId);
       await loadAll();
       updateLinksVersion();
     },
-    [cardPosMap, loadAll, updateLinksVersion],
+    [boardType, cardPosMap, loadAll, updateLinksVersion],
   );
 
   const handleGroupRename = useCallback(
-    async (groupId: string, newTitle: string) => { await updateBoardGroupTitle(groupId, newTitle); await loadGroups(); },
-    [loadGroups],
+    async (groupId: string, newTitle: string) => {
+      if (boardType === "panorama") {
+        Alert.alert("规划空间分组来自阶段", "请在规划列表重命名阶段，白板标题会跟随阶段名称。");
+        return;
+      }
+
+      await updateBoardGroupTitle(groupId, newTitle);
+      await loadGroups();
+    },
+    [boardType, loadGroups],
   );
 
   const handleGroupFrameMetrics = useCallback(
@@ -464,6 +483,18 @@ export default function useWhiteboardDragHandlers({
   const handleDeleteSelected = useCallback(() => {
     if (selectedCards.size === 0) return;
 
+    const selectedIds = Array.from(selectedCards);
+    if (
+      boardType === "panorama" &&
+      selectedIds.some((cardId) => String(cardId).startsWith("plan_"))
+    ) {
+      Alert.alert(
+        "规划空间是完整投影",
+        "目标和项目不能在白板里隐藏或删除；请回到规划列表删除、归档或调整它们。",
+      );
+      return;
+    }
+
     Alert.alert(
       `删除 ${selectedCards.size} 张卡片`,
       "此操作不可恢复，确定删除？",
@@ -473,15 +504,12 @@ export default function useWhiteboardDragHandlers({
           text: "删除",
           style: "destructive",
           onPress: async () => {
-            const deleteOps = Array.from(selectedCards).map((cardId) => {
+            const deleteOps = selectedIds.map((cardId) => {
               if (String(cardId).startsWith("entity_")) {
                 return removeItemFromBoard(cardId.replace("entity_", ""));
               }
               if (String(cardId).startsWith("plan_")) {
                 const planId = cardId.replace("plan_", "");
-                if (boardType === "panorama") {
-                  return clearPlanningCardProjection(board?.id, planId);
-                }
                 return removePlanFromBoard(planId);
               }
               const thoughtCard = cards.find(

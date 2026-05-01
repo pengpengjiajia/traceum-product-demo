@@ -89,6 +89,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     scrollRef,
     scrollEnabled,
     handleScroll,
+    handleScrollBeginDrag,
     viewportPanHandlers,
     backgroundPanHandlers,
     canvasTransformStyle,
@@ -322,6 +323,8 @@ export default function WhiteboardScreen({ navigation, route }) {
         boardTitle={board?.title}
         editMode={editMode}
         selectedCount={selectedCards.size}
+        canCreateGroup={!isPanoramaBoard}
+        canDeleteSelected={!isPanoramaBoard}
         onBack={() => navigation.goBack()}
         onToggleEditMode={toggleEditMode}
         onCreateGroup={handleCreateGroup}
@@ -336,6 +339,7 @@ export default function WhiteboardScreen({ navigation, route }) {
         scrollRef={scrollRef}
         scrollEnabled={scrollEnabled}
         handleScroll={handleScroll}
+        handleScrollBeginDrag={handleScrollBeginDrag}
         viewportPanHandlers={viewportPanHandlers}
         backgroundPanHandlers={backgroundPanHandlers}
         canvasTransformStyle={canvasTransformStyle}

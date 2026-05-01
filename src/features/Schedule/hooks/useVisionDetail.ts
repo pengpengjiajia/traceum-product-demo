@@ -139,11 +139,12 @@ export default function useVisionDetail({
   const handleStagePress = useCallback(
     (stage: StageRecord & { start_date?: string | null; end_date?: string | null }) => {
       const bioItem: VisionBioItem = {
-        id: `stage_${stage.id}`,
+        id: stage.id,
         title: stage.title || "",
         content: stage.description || "",
         date: stage.start_date || getTodayDate(),
         images: [],
+        type: "stage",
       };
       const openEditor = () => {
         navigation.navigate("BioDetail", {
@@ -158,6 +159,7 @@ export default function useVisionDetail({
             );
             await syncMentionLinks(stage.id, "stage", newItem.content || "");
             onUpdate && onUpdate();
+            return stage.id;
           },
           onDelete: null,
         });

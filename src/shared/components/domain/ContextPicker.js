@@ -34,6 +34,14 @@ const NODE_COLORS = {
   iconPrimary: PICKER_COLORS.icon1,
 };
 
+const getContextPickerTitle = (mode, targetType) => {
+  if (mode === "item") return "关联实体";
+  if (targetType === "action") return "选择关联项目";
+  if (targetType === "project") return "选择关联长期目标";
+  if (targetType === "link_action") return "选择关联行动";
+  return "选择关联";
+};
+
 const ContextPicker = ({
   visible,
   onClose,
@@ -106,14 +114,17 @@ const ContextPicker = ({
           id: item.id,
           title: item.title,
           rootId: item.parent_id || null,
+          stageId: item.stage_id || null,
+          color_type: item.color_type || null,
         });
       } else if (targetType === "project") {
-        if (type !== "vision" && type !== "stage") return;
+        if (type !== "vision") return;
         onSelect({
           type,
           id: item.id,
           title: item.title,
-          rootId: type === "vision" ? item.id : item.plan_id,
+          rootId: item.id,
+          color_type: item.color_type || null,
         });
       }
 
@@ -143,9 +154,7 @@ const ContextPicker = ({
     >
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>
-            {mode === "item" ? "关联实体" : "选择关联目标/项目"}
-          </Text>
+          <Text style={styles.title}>{getContextPickerTitle(mode, targetType)}</Text>
           <ToolbarIconButton onPress={onClose} icon="close" color={PICKER_COLORS.text3} />
         </View>
 

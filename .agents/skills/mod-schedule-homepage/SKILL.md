@@ -40,6 +40,7 @@ ScheduleScreen.js ── 编排层（壁纸 + hook 集成 + route.params）
 | `'goal'` | `navigation.navigate("SchedulePlanDetail", { detailType: "goal", plan })` |
 | `'project'` | `navigation.navigate("SchedulePlanDetail", { detailType: "project", plan })` |
 | `'habit'` | `navigation.navigate("SchedulePlanDetail", { detailType: "habit", plan })` |
+| create action | `navigation.navigate("SchedulePlanDetail", { detailType: "habit-create", ... })` |
 | `'stage'` | 加载所属 goal 后打开 `SchedulePlanDetail` |
 | 其他 | `SchedulePlanDetail` 的 `detailType: "plan"` |
 
@@ -51,7 +52,7 @@ ProjectDetail.onOpenHabit   → navigation.push("SchedulePlanDetail", habit)
 ProjectDetail.onAddHabit    → navigation.push("SchedulePlanDetail", habit-create)
 ```
 
-长期目标 / 项目 / 行动详情统一复用 native stack 的从右进入、右滑返回；禁止用首页 state 切换或 RN `Modal`/PanResponder 模拟这三类详情的主导航。
+长期目标 / 项目 / 行动详情、行动创建统一复用 native stack 的从右进入、右滑返回；禁止用首页 state 切换或 RN `Modal`/PanResponder 模拟这三类详情的主导航。
 
 ## 首页日期数据流（DaseinView 中间人）
 
@@ -98,10 +99,11 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 
 | 级 | 铁律 | 约束 | 来源 |
 |----|------|------|------|
-| 🔴 | **详情路由闭环** | 三类详情主路径走 `SchedulePlanDetail` native stack；下一层用 `navigation.push`，返回交给系统右滑/返回按钮 | ← 方向错乱/层叠竞态 |
+| 🔴 | **详情路由闭环** | 三类详情和行动创建主路径走 `SchedulePlanDetail` native stack；下一层用 `navigation.push`，返回交给系统右滑/返回按钮 | ← 方向错乱/层叠竞态 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
 | 🔴 | **DaseinView 中间人** | WeekDateStrip↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
 | 🔴 | **日期选择不下沉到行动排版** | `selectedDate` 只能筛选当天行动与标题上下文，禁止驱动指针/布局算法 | ← 日期控件推动行动 |
+| 🔴 | **创建行动继承选中日期** | 当下页 FAB 创建行动必须把 `selectedDate` 作为 `initialDate` 传入 `SchedulePlanDetail`；无上下文创建禁止传入默认目标/项目或 `health` 灵魂色 | ← 非今天创建错写到今天 / 默认健康污染 |
 | 🔴 | **当下页平台差异只走共享 capability** | `DaseinViewContent` 的 `bounces` 与 `useOverlayGesture` 的 pull 模式只能读取 `platformCapabilities`，禁止再写 `Platform.OS` | ← 修 Android 伤 iOS |
 | 🟡 | **编排层不渲染** | ScheduleScreen 只放壁纸 + ScheduleView + ScheduleModals | ← 耦合 |
 | 🟡 | **route.params 一次性消费** | 读取后立即 setParams 清空 | ← 返回重复打开 |

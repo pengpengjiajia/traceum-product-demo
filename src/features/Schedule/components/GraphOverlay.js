@@ -26,6 +26,8 @@ import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
+const CLOSE_BUTTON_TOP_OFFSET = 24;
+const CLOSE_BUTTON_Z_INDEX = 90;
 const GRAPH_TIME_MIN_VALID_MS = Date.UTC(2000, 0, 1);
 const GRAPH_TIME_SECONDS_UPPER_BOUND = 10000000000;
 
@@ -185,12 +187,24 @@ const GraphOverlay = ({
 
             {/* 浮动关闭按钮 */}
             {visible && (
-                <View style={[s.closeBtnWrap, { top: insets.top + 36, right: 16 }]} pointerEvents="box-none">
+                <View
+                    style={[
+                        s.closeBtnWrap,
+                        {
+                            top: insets.top + CLOSE_BUTTON_TOP_OFFSET,
+                            right: 16,
+                            zIndex: CLOSE_BUTTON_Z_INDEX,
+                            elevation: CLOSE_BUTTON_Z_INDEX,
+                        },
+                    ]}
+                    pointerEvents="box-none"
+                >
                     <GlassIconButton
                         onPress={handleClose}
                         icon="chevron-up"
                         iconColor="#6B7280"
                         iconSize={18}
+                        hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                     />
                 </View>
             )}

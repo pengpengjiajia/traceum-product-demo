@@ -55,7 +55,7 @@ const ProjectDetailBody = ({ detail }) => {
         onPress={handleGoalSelect}
         icon="flag-outline"
         iconSize={13}
-        iconColor={goal || stage ? ac.text3 : ac.tint}
+        iconColor={goal || stage ? ac.text2 : ac.text1}
         title={
           goal || stage
             ? `${goal ? goal.title : "未命名目标"}${stage ? ` / ${stage.title}` : ""}`
@@ -63,7 +63,7 @@ const ProjectDetailBody = ({ detail }) => {
         }
         titleStyle={[
           styles.projectPathText,
-          { color: goal || stage ? ac.text3 : ac.tint },
+          { color: goal || stage ? ac.text2 : ac.text1 },
         ]}
         chevronColor={ac.text3}
         chevronSize={12}

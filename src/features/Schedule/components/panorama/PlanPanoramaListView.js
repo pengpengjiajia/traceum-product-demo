@@ -127,22 +127,32 @@ export default function PlanPanoramaListView({
           const looseProjects = looseChildren.filter((child) => child.type === "project");
           const looseActions = looseChildren.filter((child) => child.type === "action");
           const hasTreeContent = stages.length > 0 || looseChildren.length > 0;
+          const goalHeaderStyle = [
+            styles.goalHeader,
+            goal.isCurrent === false && styles.nonCurrentItem,
+          ];
+          const goalHeaderContent = (
+            <>
+              <View style={[styles.goalDot, { backgroundColor: color }]} />
+              <Text style={styles.goalTitle} numberOfLines={2}>
+                {goal.title}
+              </Text>
+            </>
+          );
 
           return (
             <View key={id} style={styles.goalSection}>
-              <Bounceable
-                onPress={() => onOpenPlanDetail(goal, "goal")}
-                scaleTo={0.98}
-                contentStyle={[
-                  styles.goalHeader,
-                  goal.isCurrent === false && styles.nonCurrentItem,
-                ]}
-              >
-                <View style={[styles.goalDot, { backgroundColor: color }]} />
-                <Text style={styles.goalTitle} numberOfLines={2}>
-                  {goal.title}
-                </Text>
-              </Bounceable>
+              {goal.isSynthetic ? (
+                <View style={goalHeaderStyle}>{goalHeaderContent}</View>
+              ) : (
+                <Bounceable
+                  onPress={() => onOpenPlanDetail(goal, "goal")}
+                  scaleTo={0.98}
+                  contentStyle={goalHeaderStyle}
+                >
+                  {goalHeaderContent}
+                </Bounceable>
+              )}
 
               {hasTreeContent ? (
                 <View style={styles.goalTree}>

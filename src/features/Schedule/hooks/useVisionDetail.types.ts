@@ -42,6 +42,7 @@ export interface VisionBioItem {
   content: string;
   date: string;
   images: string[];
+  type?: string;
 }
 
 export type LoadProjectBacklinksFn = (projectId: string) => Promise<ThoughtLike[]>;

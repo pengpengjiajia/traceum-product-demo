@@ -57,11 +57,13 @@ export default function ThoughtDocumentEditor({
   onSelectionStateChange,
   methodsRef,
   onPreviewImage,
+  onRequestDeleteImage,
   onFocus,
   onBlur,
   placeholder,
   ignoreTitle,
   autoFocus = false,
+  readOnly = false,
   style,
 }) {
   const webviewRef = useRef(null);
@@ -93,8 +95,9 @@ export default function ThoughtDocumentEditor({
           bodyLineHeight: READING.body.lineHeight,
           bodyWeight: READING.body.fontWeight,
         },
+        readOnly,
       }),
-    [placeholder],
+    [placeholder, readOnly],
   );
 
   const sendCommand = useCallback((command, payload = {}) => {
@@ -199,6 +202,7 @@ export default function ThoughtDocumentEditor({
       }
 
       if (type === "contentChanged") {
+        if (readOnly) return;
         const nextMarkdown = payload.markdown || "";
         lastEditorMarkdownRef.current = nextMarkdown;
         onChangeText?.(nextMarkdown, { source: "thought-document-editor" });
@@ -241,7 +245,20 @@ export default function ThoughtDocumentEditor({
         return;
       }
 
+      if (type === "imageLongPressed") {
+        if (readOnly) return;
+        onRequestDeleteImage?.(payload.uri, {
+          kind: "inline",
+          raw: payload.raw,
+          globalStart: payload.globalStart,
+          globalEnd: payload.globalEnd,
+          imageIndex: payload.imageIndex,
+        });
+        return;
+      }
+
       if (type === "focused") {
+        if (readOnly) return;
         onFocus?.();
         return;
       }
@@ -264,7 +281,9 @@ export default function ThoughtDocumentEditor({
       onChangeText,
       onFocus,
       onPreviewImage,
+      onRequestDeleteImage,
       onSelectionStateChange,
+      readOnly,
       sendCommand,
       syncInlineImageSources,
       value,
@@ -289,10 +308,12 @@ export default function ThoughtDocumentEditor({
     if (!methodsRef) return;
     methodsRef.current = {
       selectNode: (node) => {
+        if (readOnly) return;
         if (!node?.title) return;
         sendCommand("selectNode", { title: node.title });
       },
       createNode: (node) => {
+        if (readOnly) return;
         if (!node?.title) return;
         sendCommand("insertText", { text: `@${node.title} ` });
       },
@@ -301,8 +322,12 @@ export default function ThoughtDocumentEditor({
       },
       focus: () => sendCommand("focus"),
       blur: () => sendCommand("blur"),
-      applyMarkdownCommand: (command, payload) => sendCommand(command, payload),
+      applyMarkdownCommand: (command, payload) => {
+        if (readOnly) return;
+        sendCommand(command, payload);
+      },
       insertInlineImage: (uri) => {
+        if (readOnly) return;
         resolveImageDisplaySource(uri)
           .then((displayUri) => sendCommand("insertImage", { uri, displayUri }))
           .catch((error) => {
@@ -310,9 +335,12 @@ export default function ThoughtDocumentEditor({
             sendCommand("insertImage", { uri });
           });
       },
-      setMarkdown: (markdown) => sendCommand("setContent", { markdown: markdown || "" }),
+      setMarkdown: (markdown) => {
+        if (readOnly) return;
+        sendCommand("setContent", { markdown: markdown || "" });
+      },
     };
-  }, [methodsRef, resolveImageDisplaySource, sendCommand]);
+  }, [methodsRef, readOnly, resolveImageDisplaySource, sendCommand]);
 
   return (
     <View style={[styles.container, style, { minHeight: editorHeight }]}>

@@ -164,7 +164,14 @@ export default function useAddItemScreenController({
   const [selectedCategory, setSelectedCategory] = useState(
     item?.category_id || categoryId || null,
   );
-  const [biography, setBiography] = useState(item?.biography || []);
+  const [biography, setBiographyState] = useState(item?.biography || []);
+  const biographyRef = useRef(biography);
+  const setBiographySynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(biographyRef.current) : nextValue;
+    biographyRef.current = resolvedValue;
+    setBiographyState(resolvedValue);
+  }, []);
   const [autoLogs, setAutoLogs] = useState([]);
   const [habitDetails, setHabitDetails] = useState([]);
   const [showActionLogs, setShowActionLogs] = useState(false);
@@ -345,7 +352,6 @@ export default function useAddItemScreenController({
   const subtitleRef = useRef(subtitle);
   const subtitleInputRef = useRef(null);
   const statusRef = useRef(status);
-  const biographyRef = useRef(biography);
   const imageRef = useRef(image);
   const selectedCategoryRef = useRef(selectedCategory);
   const onSaveRef = useRef(onSave);
@@ -415,7 +421,7 @@ export default function useAddItemScreenController({
         setName(fullItem.title || "");
         setSubtitle(fullItem.subtitle || "");
         setStatus(fullItem.status || null);
-        setBiography(fullItem.biography || []);
+        setBiographySynced(fullItem.biography || []);
         setSelectedCategory(fullItem.category_id || categoryId || null);
         setImage(nextImage);
         setCoolingOffDateSynced(fullItem.cooling_off_date || null);
@@ -444,6 +450,7 @@ export default function useAddItemScreenController({
     categoryId,
     item,
     setActiveTemplateId,
+    setBiographySynced,
     setBasicPropertiesSynced,
     setCoolingOffDateSynced,
     setCustomFields,
@@ -682,7 +689,7 @@ export default function useAddItemScreenController({
     useItemNotes({
       item,
       biography,
-      setBiography,
+      setBiography: setBiographySynced,
       autoLogs,
       setAutoLogs,
       navigation,

@@ -4,6 +4,26 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import styles from "./DaseinView.styles";
 
+function HeaderTitle({ titleFade, titleText, color, isContextTitle = false }) {
+  return (
+    <Animated.Text
+      allowFontScaling={false}
+      maxFontSizeMultiplier={1}
+      numberOfLines={1}
+      style={[
+        styles.tidalHeaderTitle,
+        isContextTitle ? styles.tidalHeaderDateTitle : null,
+        {
+          opacity: titleFade,
+          color,
+        },
+      ]}
+    >
+      {titleText}
+    </Animated.Text>
+  );
+}
+
 const TidalFlowHeader = React.memo(function TidalFlowHeader({
   titleFade,
   displayedTitle,
@@ -19,48 +39,32 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
 }) {
   const modeLabel = isDaseinView ? "朝向" : "当下";
   const titleText = displayedTitle || modeLabel;
+  const titleColor = ac?.text1 || "#1C1C1E";
 
   return (
-    <View style={[styles.sectionHeaderRow, { paddingHorizontal: 0, marginTop: 0, marginBottom: 6 }]}>
-      <View
-        style={{
-          flex: 1,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          minHeight: 32,
-        }}
-      >
+    <View style={styles.tidalHeaderRow}>
+      <View style={styles.tidalHeaderLeft}>
         {hasContextTitle ? (
-          <Animated.Text
-            style={[
-              styles.sectionTitle,
-              {
-                opacity: titleFade,
-                color: ac?.text1 || "#1C1C1E",
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {titleText}
-          </Animated.Text>
+          <View style={styles.tidalHeaderTitleSlot}>
+            <HeaderTitle
+              titleFade={titleFade}
+              titleText={titleText}
+              color={titleColor}
+              isContextTitle
+            />
+          </View>
         ) : (
           <>
             <Bounceable
               onPress={toggleDaseinView}
+              style={styles.tidalHeaderTitleSlot}
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 30 }}
             >
-              <Animated.Text
-                style={[
-                  styles.sectionTitle,
-                  {
-                    opacity: titleFade,
-                    color: ac?.text1 || "#1C1C1E",
-                  },
-                ]}
-              >
-                {titleText}
-              </Animated.Text>
+              <HeaderTitle
+                titleFade={titleFade}
+                titleText={titleText}
+                color={titleColor}
+              />
             </Bounceable>
 
             {isDaseinView ? (
@@ -81,9 +85,10 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
       </View>
 
       {!isDaseinView || hasContextTitle ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={styles.tidalHeaderRight}>
           <Bounceable
             onPress={openDiaryTab}
+            style={styles.tidalHeaderIconButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <MaterialCommunityIcons
@@ -102,14 +107,13 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
       ) : (
         <Bounceable
           onPress={onNavigatePlanning}
+          style={styles.tidalHeaderPlanningButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Ionicons name="compass-outline" size={22} color={ac.text2} />
-            <Text style={{ fontSize: 13, color: ac.text3, letterSpacing: -0.2 }}>
-              全景
-            </Text>
-          </View>
+          <Ionicons name="compass-outline" size={22} color={ac.text2} />
+          <Text style={[styles.tidalHeaderPlanningText, { color: ac.text3 }]}>
+            全景
+          </Text>
         </Bounceable>
       )}
     </View>

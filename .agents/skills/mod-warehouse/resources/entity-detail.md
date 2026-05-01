@@ -3,6 +3,15 @@
 > 这是实体详情页的受保护合同。
 > 除非用户明确提到“实体详情 / AddItem / 实体状态 / 实体小记 / 组合实体 / 告别 / 详情模板 / 封面图 / 实体属性”，否则不得修改本页相关代码或通过共享组件间接改变本页表现。
 
+## 封版保护
+
+实体详情页已完成收尾，默认视为稳定模块。
+
+- 后续开发若不是用户明确要求修复实体详情页，不得修改下方受保护文件清单。
+- 仓库首页、旧物博物馆、想法、图谱、白板、目标、当下行动等模块的需求，不得“顺手”改实体详情页实现。
+- 修改共享组件或共享 token 时，若可能影响实体详情页，必须在动手前声明影响面；无法证明无影响时，必须回看实体详情页或跑 `npm run audit:warehouse-detail`。
+- 若确实需要改实体详情页，必须把本文件作为合同来源，并在最终说明中列出改动原因、触碰文件、验证命令。
+
 ## 受保护文件清单
 
 | 类型 | 文件 |
@@ -426,7 +435,7 @@
 
 `ItemNotesSection` 在 `status === "待购买"` 时不渲染。
 
-容器固定 `paddingHorizontal: 12`, `paddingTop: 6`, `paddingBottom: 4`。空态时禁止在“留白，也是一种记录”下方继续堆叠大底部留白。
+容器固定 `paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX`, `paddingTop: 6`, `paddingBottom: 4`。它必须与 `详细信息` 区块左边界一致，禁止手写 `12/14/16` 等散落缩进。空态时禁止在“留白，也是一种记录”下方继续堆叠大底部留白。
 
 结构顺序固定：
 
@@ -445,6 +454,10 @@
 ## 实体小记卡片
 
 `NotesList` 是实体内部的“私属记忆摘要”，不是长文阅读卡。
+
+key 合同：`NotesList` 禁止直接使用 `noteItem.id` 作为唯一 key。legacy biography / 临时小记可能没有 id，必须通过 `source:id`，并在 id 缺失时用 `source/date/title/content/index` 兜底生成稳定唯一 key，避免多个 `null` key 触发 LogBox。
+
+编辑合同：实体小记本质上是一个 thought，只是通过 `link_origin='manual'` 归属到实体。旧版 `items.biography[]` 只允许作为迁移来源；如果 legacy biography 没有真实 thought id，进入编辑时必须按 `_legacyBioIndex/_legacyBioKey` 锁定单条记录，首次保存迁移成 `thought + manual link`，随后从 `biography[]` 删除该单条并持久化。禁止用 `b.id === updatedBioItem.id` 或 `b.id !== bioId` 处理 legacy 小记，因为多个 `undefined/null` id 会导致一改全改或一删全删。
 
 | 元素 | 字号 / 行高 / 字重 | 颜色 |
 |------|-------------------|------|
@@ -499,6 +512,7 @@
 功能合同：
 
 - 点击跳转 `BioDetail`，传 `readOnly: true`。
+- `BioDetail` 必须真正执行只读：正文 `contenteditable=false`，自动保存直接返回，不能通过被提及入口修改原想法。
 - 显示内容时必须移除 `@xxx` 文本。
 - 数据仍在 `thoughts` 表，实体详情只读引用。
 - 禁止在被提及卡片引入蓝色背景、蓝色边框、蓝色箭头、额外 emoji 图标或“来自「想法」”来源行；它和实体小记卡只通过分区标题区分。
@@ -607,6 +621,7 @@
 - 首次保存新实体后必须把返回 id 写入 `savedItemIdRef`，同一详情页后续保存必须 update 同一实体，禁止因为 `route.params.item` 仍为空而重复 insert 或丢结构。
 - 组合实体保存时必须带 `children` 和 `_deletedChildIds`。
 - 状态、图片、字段、分类、冷静期（`cooling_off_date`）必须通过 ref 读取当前值，避免闭包旧值。
+- `biography` 也必须走同步 setter 更新 `biographyRef.current`；实体小记迁移或删除后，外层 `saveData()` 不能再用旧 `biography[]` 覆盖数据库。
 - 保存已有实体时不得因为调用方字段不完整而把照片覆盖为空；数据库层必须防御 partial update。
 
 ## 告别生命周期
@@ -688,6 +703,9 @@ goToAddBio/goToEditBio ← 运行时增删小记：insertThought/updateThought/d
 - 小记内容中的 @ 提及必须 `syncMentionLinks`。
 - 删除 thought 小记必须 `deleteNode`。
 - 删除 auto 小记必须 `deleteItemLog`。
+- legacy `source="user"` 小记进入编辑时不得把本地临时 id 传给 `BioDetail.liveIdRef`；必须先传 `id: null`，由首次保存返回真实 thoughtId。
+- legacy 小记迁移后必须立即 `updateItem({ id, biography: nextBiography })` 持久化删除后的 `biography[]`，避免返回首页再进入时旧 legacy 与新 manual thought 重复或覆盖。
+- `BioDetail` 删除时必须优先使用 `liveIdRef.current`，因为新建 / 迁移的小记在当前页面内已经获得真实 id，不能继续拿初始 `bioItem.id`。
 
 ## 数据模型
 

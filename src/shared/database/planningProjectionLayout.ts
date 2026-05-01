@@ -9,6 +9,11 @@ import type { PlanningGoalRecord } from "./planningProjection.types";
 
 type StageTitleRow = Pick<StageRecord, "id" | "title">;
 type BoardStageGroupRow = Pick<BoardGroupRecord, "id" | "stage_id" | "created_at">;
+type ExistingProjectionRow = { plan_id: string };
+type StageProjectSlot = {
+  stage: StageTitleRow;
+  projects: PlanIdRow[];
+};
 
 const PLANNING_LAYOUT = {
   goalX: 760,
@@ -27,6 +32,9 @@ const PLANNING_LAYOUT = {
 const createStageGroupId = () =>
   `sg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+const normalizeStageGroupTitle = (title?: string | null) =>
+  (title || "").trim().replace(/\s+/g, " ");
+
 const getGoalStages = async (goalId: string): Promise<StageTitleRow[]> =>
   (await db.getAllAsync(
     "SELECT id, title FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
@@ -44,6 +52,25 @@ const getOrphanProjects = async (goalId: string): Promise<PlanIdRow[]> =>
     "SELECT id FROM plans WHERE parent_id = ? AND type = 'project' AND deleted_at IS NULL AND (stage_id IS NULL OR stage_id = '') ORDER BY created_at ASC",
     goalId,
   )) as PlanIdRow[];
+
+const ensurePlanningCardProjection = async (
+  boardId: string,
+  planId: string,
+  x: number,
+  y: number,
+) => {
+  const existing = (await db.getFirstAsync(
+    "SELECT plan_id FROM planning_board_items WHERE board_id = ? AND plan_id = ?",
+    boardId,
+    planId,
+  )) as ExistingProjectionRow | null;
+
+  if (existing) {
+    return;
+  }
+
+  await upsertPlanningCardProjection(boardId, planId, x, y);
+};
 
 const cleanupBoardGroupProjection = async (groupId: string) => {
   const groupNodeId = `group_${groupId}`;
@@ -95,10 +122,8 @@ const upsertStageGroup = async (
 
   if (existingGroup) {
     await db.runAsync(
-      "UPDATE board_groups SET title = ?, x = ?, y = ? WHERE id = ?",
+      "UPDATE board_groups SET title = ? WHERE id = ?",
       stage.title,
-      x,
-      y,
       existingGroup.id,
     );
     return;
@@ -146,7 +171,7 @@ const deleteInactiveStageGroups = async (
   activeStageIds: Set<string>,
 ) => {
   const allStageGroups = (await db.getAllAsync(
-    "SELECT id, stage_id FROM board_groups WHERE board_id = ? AND stage_id IS NOT NULL AND stage_id != ''",
+    "SELECT id, stage_id FROM board_groups WHERE board_id = ?",
     boardId,
   )) as BoardStageGroupRow[];
 
@@ -169,10 +194,7 @@ export const ensurePlanningBoardLayout = async (
         "DELETE FROM planning_board_items WHERE board_id = ?",
         resolvedBoardId,
       );
-      await db.runAsync(
-        "DELETE FROM board_groups WHERE board_id = ? AND stage_id IS NOT NULL",
-        resolvedBoardId,
-      );
+      await deleteInactiveStageGroups(resolvedBoardId, new Set<string>());
       return;
     }
 
@@ -184,7 +206,7 @@ export const ensurePlanningBoardLayout = async (
       const goalY = PLANNING_LAYOUT.startY + goalIndex * PLANNING_LAYOUT.goalGapY;
       activePlanIds.add(goal.id);
 
-      await upsertPlanningCardProjection(
+      await ensurePlanningCardProjection(
         resolvedBoardId,
         goal.id,
         PLANNING_LAYOUT.goalX,
@@ -192,7 +214,7 @@ export const ensurePlanningBoardLayout = async (
       );
 
       const stages = await getGoalStages(goal.id);
-      let visibleStageIndex = 0;
+      const stageSlotByTitle = new Map<string, StageProjectSlot>();
       for (let stageIndex = 0; stageIndex < stages.length; stageIndex += 1) {
         const stage = stages[stageIndex];
         const projects = await getStageProjects(stage.id);
@@ -200,6 +222,19 @@ export const ensurePlanningBoardLayout = async (
           continue;
         }
 
+        const slotKey = normalizeStageGroupTitle(stage.title) || stage.id;
+        const existingSlot = stageSlotByTitle.get(slotKey);
+        if (existingSlot) {
+          existingSlot.projects.push(...projects);
+          continue;
+        }
+        stageSlotByTitle.set(slotKey, { stage, projects: [...projects] });
+      }
+
+      const stageSlots = Array.from(stageSlotByTitle.values());
+      let visibleStageIndex = 0;
+      for (const slot of stageSlots) {
+        const { stage, projects } = slot;
         const groupX =
           PLANNING_LAYOUT.stageStartX +
           visibleStageIndex * (PLANNING_LAYOUT.groupWidth + PLANNING_LAYOUT.stageGapX);
@@ -222,7 +257,7 @@ export const ensurePlanningBoardLayout = async (
             PLANNING_LAYOUT.cardPaddingY +
             Math.floor(projectIndex / 2) * PLANNING_LAYOUT.cardGapY;
 
-          await upsertPlanningCardProjection(
+          await ensurePlanningCardProjection(
             resolvedBoardId,
             project.id,
             cardX,
@@ -240,7 +275,7 @@ export const ensurePlanningBoardLayout = async (
         const orphanProject = orphanProjects[orphanIndex];
         activePlanIds.add(orphanProject.id);
 
-        await upsertPlanningCardProjection(
+        await ensurePlanningCardProjection(
           resolvedBoardId,
           orphanProject.id,
           orphanX + (orphanIndex % 2) * PLANNING_LAYOUT.cardGapX,

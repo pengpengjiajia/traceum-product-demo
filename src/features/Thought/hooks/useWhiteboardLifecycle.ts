@@ -194,14 +194,10 @@ export default function useWhiteboardLifecycle({
       }
 
       await loadAllRef.current();
-      const positions = await readViewportPositions(board.id, cardPosMap, cardHeightMap);
-      const bounds = getWhiteboardBounds(positions);
-      const { x, y } = getWhiteboardViewportAnchor(bounds, getViewportOptions(boardType).mode);
-      jumpTo?.(x, y);
     });
 
     return unsubscribe;
-  }, [navigation, boardType, board?.id, boardTypeReady, cardHeightMap, cardPosMap, jumpTo]);
+  }, [navigation, boardType, board?.id, boardTypeReady, cardPosMap]);
 
   // ═══ Canvas layout handler（已废弃，保留接口兼容性）═══
   const handleCanvasLayout = useCallback(() => {}, []);

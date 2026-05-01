@@ -15,101 +15,15 @@
  * v4: 情绪呼吸灵魂色 + 指针提升到 TidalFlowSection
  */
 
-import React from 'react';
-import { View, Text } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useMemo } from 'react';
+import { View } from 'react-native';
 import useActionDurationScrub from '../hooks/useActionDurationScrub';
-import ActionDurationScrubber, { ActionDurationProgressFill } from './ActionDurationScrubber';
-import Bounceable from '@shared/components/ui/Bounceable';
 import styles from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
-import { extractMentionTitles } from '@shared/database/mentionParser';
-
-const normalizeCardText = (value) => String(value || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/^#{1,6}\s*/gm, '')
-    .replace(/^[\s>*-]+/gm, '')
-    .replace(/[_*~]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const firstMeaningfulThoughtText = (linkedThoughts = []) => {
-    const thought = linkedThoughts.find((item) =>
-        normalizeCardText(item?.content || item?.title),
-    );
-    return normalizeCardText(thought?.content || thought?.title || '');
-};
-
-const getActionCardDescription = (action, linkedThoughts, actionTitle) => {
-    const directText = normalizeCardText(
-        action?._bodyText || action?.content || action?.description || '',
-    );
-    const fallbackText = firstMeaningfulThoughtText(linkedThoughts);
-    const text = directText || fallbackText;
-    if (!text || text === actionTitle) return '';
-    return text;
-};
-
-const compactMetaText = (value, maxLength = 18) => {
-    const text = normalizeCardText(value);
-    if (text.length <= maxLength) return text;
-    return `${text.slice(0, maxLength)}…`;
-};
-
-const getMentionLabels = (action, linkedThoughts = []) => {
-    const existing = Array.isArray(action?._mentionLabels) ? action._mentionLabels : [];
-    if (existing.length > 0) return existing;
-
-    const source = [
-        action?.content,
-        action?.description,
-        ...linkedThoughts.flatMap((thought) => [thought?.title, thought?.content]),
-    ].filter(Boolean).join('\n');
-    return extractMentionTitles(source);
-};
-
-const getActionMetaItems = (action, linkedThoughts) => {
-    const items = [];
-    const locationText = compactMetaText(action?._locationText || action?.location, 16);
-    const projectText = compactMetaText(action?._projectTitle || action?._contextText, 18);
-    const mentionLabels = getMentionLabels(action, linkedThoughts);
-
-    if (locationText) {
-        items.push({ key: 'location', icon: 'location-sharp', label: locationText });
-    }
-    if (projectText) {
-        items.push({ key: 'project', icon: 'folder-outline', label: projectText });
-    }
-    if (mentionLabels.length > 0) {
-        const visibleMentions = mentionLabels.slice(0, 2).map((label) => `@${label}`);
-        const extra = mentionLabels.length > 2 ? ` +${mentionLabels.length - 2}` : '';
-        items.push({
-            key: 'mentions',
-            icon: 'people-outline',
-            label: `${visibleMentions.join(' · ')}${extra}`,
-        });
-    }
-
-    return items.slice(0, 3);
-};
-
-const formatActionDuration = (action) => {
-    if (!action?.start_time || !action?.end_time) return "";
-    const [sh, sm] = action.start_time.split(":").map(Number);
-    const [eh, em] = action.end_time.split(":").map(Number);
-    const mins = eh * 60 + em - (sh * 60 + sm);
-    if (!Number.isFinite(mins) || mins <= 0) return "";
-    if (mins >= 60) {
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return m > 0 ? `${h}h${m}m` : `${h}h`;
-    }
-    return `${mins}m`;
-};
+import { buildActionRowDisplayModel } from './tidal-flow/actionDisplayModel';
+import ActionTimeAnchor, { ActionTimeLabelStack } from './tidal-flow/ActionTimeAnchor';
+import ActionCardBody from './tidal-flow/ActionCardBody';
+import ActionDurationLayer from './tidal-flow/ActionDurationLayer';
 
 // ── 通用行动行（无时间轴版本）──
 export const ActionRow = React.memo(({
@@ -126,14 +40,12 @@ export const ActionRow = React.memo(({
     isCurrent = false,
     linkedThoughts = [],
 }) => {
-    const checked = action._isChecked;
-    const color = action._soul?.color || '#8E9AAF';
-    const startTime = action.start_time || "—";
-    const durationLabel = formatActionDuration(action);
-    const actionTitle = action.title?.trim() || "行动";
+    const display = useMemo(
+        () => buildActionRowDisplayModel(action, linkedThoughts),
+        [action, linkedThoughts],
+    );
+    const { checked, color } = display;
     const shouldShowTimeAnchor = showTimeAnchor && !!action.start_time;
-    const cardDescription = getActionCardDescription(action, linkedThoughts, actionTitle);
-    const metaItems = getActionMetaItems(action, linkedThoughts);
     const ac = useAdaptiveColors('schedule');
 
     const {
@@ -152,41 +64,20 @@ export const ActionRow = React.memo(({
                         styles.actionRowSurface,
                     ]}
                 >
-                    <View style={styles.timeCol}>
-                        {shouldShowTimeAnchor ? (
-                            <>
-                                <View
-                                    style={[
-                                        styles.timeAnchorLine,
-                                        isFirstTimeAnchor && styles.timeAnchorLineFirst,
-                                        isLastTimeAnchor && styles.timeAnchorLineLast,
-                                    ]}
-                                />
-                                <View
-                                    style={[
-                                        styles.timeAnchorDot,
-                                        { backgroundColor: color },
-                                        isCurrent && styles.timeAnchorDotCurrent,
-                                    ]}
-                                />
-                            </>
-                        ) : null}
-                    </View>
+                    <ActionTimeAnchor
+                        visible={shouldShowTimeAnchor}
+                        color={color}
+                        isFirst={isFirstTimeAnchor}
+                        isLast={isLastTimeAnchor}
+                        isCurrent={isCurrent}
+                    />
 
                     <View style={styles.actionTimelineContent}>
-                        <View style={styles.actionTimeStack}>
-                            <Text
-                                style={[styles.timeText, { color: ac.text2 }]}
-                                numberOfLines={1}
-                            >
-                                {startTime}
-                            </Text>
-                            {durationLabel ? (
-                                <Text style={styles.durationText} numberOfLines={1}>
-                                    {durationLabel}
-                                </Text>
-                            ) : null}
-                        </View>
+                        <ActionTimeLabelStack
+                            startTime={display.startTime}
+                            durationLabel={display.durationLabel}
+                            textColor={ac.text2}
+                        />
 
                         <View
                             onLayout={onGestureLayout}
@@ -198,73 +89,22 @@ export const ActionRow = React.memo(({
                             ]}
                             {...panHandlers}
                         >
-                            <ActionDurationProgressFill
-                                active={isScrubbing}
-                                color={color}
-                                feedbackFade={moodFade}
-                                feedbackVisible={showMoodPicker}
-                                scrubX={scrubX}
-                            />
-                            <View
-                                style={[
-                                    styles.actionBody,
-                                    (isScrubbing || showMoodPicker) && styles.actionBodyScrubbing,
-                                ]}
-                            >
-                                <Bounceable
-                                    onPress={() => onPress?.(action, 'habit')}
-                                    scaleTo={0.97}
-                                    style={styles.actionBodyPressable}
-                                >
-                                    <View style={styles.actionContentStack}>
-                                        <Text
-                                            style={[
-                                                styles.actionTitle,
-                                                { color: ac.text1 },
-                                                checked && styles.actionTitleDone,
-                                            ]}
-                                            numberOfLines={1}
-                                        >
-                                            {actionTitle}
-                                        </Text>
-                                        {cardDescription ? (
-                                            <Text
-                                                style={[styles.actionDescription, { color: ac.text2 }]}
-                                                numberOfLines={3}
-                                            >
-                                                {cardDescription}
-                                            </Text>
-                                        ) : null}
-                                        {metaItems.length > 0 ? (
-                                            <View style={styles.actionMetaRow}>
-                                                {metaItems.map((item) => (
-                                                    <View key={item.key} style={styles.actionMetaItem}>
-                                                        <Ionicons
-                                                            name={item.icon}
-                                                            size={12}
-                                                            color={ac.text3}
-                                                            style={styles.actionMetaIcon}
-                                                        />
-                                                        <Text
-                                                            style={[styles.actionMetaText, { color: ac.text3 }]}
-                                                            numberOfLines={1}
-                                                        >
-                                                            {item.label}
-                                                        </Text>
-                                                    </View>
-                                                ))}
-                                            </View>
-                                        ) : null}
-                                    </View>
-                                </Bounceable>
-                            </View>
-                            <ActionDurationScrubber
+                            <ActionDurationLayer
                                 active={isScrubbing}
                                 color={color}
                                 displayMinutes={displayMinutes}
                                 feedbackFade={moodFade}
+                                feedbackVisible={showMoodPicker}
+                                scrubX={scrubX}
+                            />
+                            <ActionCardBody
+                                action={action}
+                                display={display}
+                                ac={ac}
+                                checked={checked}
+                                isScrubbing={isScrubbing}
                                 showMoodPicker={showMoodPicker}
-                                style={styles.durationScrubCardPill}
+                                onPress={onPress}
                             />
                         </View>
                     </View>

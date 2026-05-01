@@ -6,11 +6,12 @@
 import React, { useRef, useState, useCallback } from 'react';
 import { Text, Animated, PanResponder, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { WHITEBOARD_GESTURE } from '@engines/whiteboard/whiteboardGestureConfig';
 
 const NOTE_W = 140;
 const NOTE_H = 80;
-const LONG_PRESS_MS = 200;
-const MOVE_CANCEL = 5;
+const LONG_PRESS_MS = WHITEBOARD_GESTURE.NODE_LONG_PRESS_MS;
+const MOVE_CANCEL = WHITEBOARD_GESTURE.NODE_MOVE_CANCEL_PX;
 
 const COLORS = {
     yellow: { bg: '#FEF9C3', text: '#78350F' },

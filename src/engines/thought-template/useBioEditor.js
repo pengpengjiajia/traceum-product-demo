@@ -39,7 +39,7 @@ const resolveMentionSourceType = (bioItem, linkedEntity) => {
     );
 };
 
-export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, defaultParentId, navigation }) {
+export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, defaultTitle, defaultContent, defaultParentId, navigation, readOnly = false }) {
     // ===== Core State =====
     const [date, setDate] = useState(bioItem?.date || getTodayDate());
     const [title, setTitle] = useState(bioItem?.title || defaultTitle || '');
@@ -92,10 +92,12 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     const [selectedIterationLog, setSelectedIterationLog] = useState(null);
 
     const isStageThought = !!linkedEntity && linkedEntity.type === 'stage';
-    const backlinkTargetType = useMemo(
+    const resolvedMentionSourceType = useMemo(
         () => resolveMentionSourceType(bioItem, linkedEntity),
         [bioItem, linkedEntity],
     );
+    const isThoughtBacked = resolvedMentionSourceType === 'thought';
+    const backlinkTargetType = resolvedMentionSourceType;
 
     // ===== Effects =====
     const loadUserLabels = useCallback(async () => {
@@ -113,7 +115,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     // ── 核心：从 DB 重新加载完整数据，确保内容不丢失 ──
     // 部分调用方可能只传了 { id, title }，没有 content/images
     useEffect(() => {
-        if (!bioItem?.id) return;
+        if (!bioItem?.id || !isThoughtBacked) return;
         (async () => {
             try {
                 const full = await getThought(bioItem.id);
@@ -139,7 +141,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                 console.error('[useBioEditor] initial full load failed:', e);
             }
         })();
-    }, [bioItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [bioItem?.id, isThoughtBacked]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!bioItem?.id || !backlinkTargetType) {
@@ -152,20 +154,28 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [bioItem?.id, backlinkTargetType]);
 
     useEffect(() => {
+        if (!bioItem?.id || !isThoughtBacked) {
+            setIterationLogs([]);
+            return;
+        }
         if (bioItem?.id) {
             getThoughtLogs(bioItem.id)
                 .then(logs => setIterationLogs(logs))
                 .catch((e) => console.error('[useBioEditor] load thought logs failed:', e));
         }
-    }, [bioItem?.id]);
+    }, [bioItem?.id, isThoughtBacked]);
 
     useEffect(() => {
+        if (!bioItem?.id || !isThoughtBacked) {
+            setPlantedPlans([]);
+            return;
+        }
         if (bioItem?.id) {
             getLinkedPlansForThought(bioItem.id)
                 .then(plans => setPlantedPlans(plans || []))
                 .catch((e) => console.error('[useBioEditor] load planted plans failed:', e));
         }
-    }, [bioItem?.id]);
+    }, [bioItem?.id, isThoughtBacked]);
 
     // ===== Editor logic =====
     // ── Ref-Sync：所有表单字段镜像到 ref（对齐 AddItemScreen 模式）──
@@ -187,10 +197,13 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     onSaveRef.current = onSave;
     const parentIdRef = useRef(defaultParentId || null);
     parentIdRef.current = defaultParentId || null;
-    const mentionSourceTypeRef = useRef(resolveMentionSourceType(bioItem, linkedEntity));
-    mentionSourceTypeRef.current = resolveMentionSourceType(bioItem, linkedEntity);
+    const mentionSourceTypeRef = useRef(resolvedMentionSourceType);
+    mentionSourceTypeRef.current = resolvedMentionSourceType;
+    const readOnlyRef = useRef(readOnly);
+    readOnlyRef.current = readOnly;
 
     const handleTextChange = useCallback((newText, meta = null) => {
+        if (readOnlyRef.current) return;
         const oldText = contentRef.current || '';
 
         if (!isUndoRedoActionRef.current) {
@@ -224,6 +237,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, []);
 
     const handleUndo = useCallback(() => {
+        if (readOnlyRef.current) return;
         if (undoStackRef.current.length > 0) {
             const prev = undoStackRef.current.pop();
             redoStackRef.current.push(contentRef.current);
@@ -235,6 +249,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, []);
 
     const handleRedo = useCallback(() => {
+        if (readOnlyRef.current) return;
         if (redoStackRef.current.length > 0) {
             const next = redoStackRef.current.pop();
             undoStackRef.current.push(contentRef.current);
@@ -317,6 +332,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
 
     // 核心保存函数（不含 goBack）— 从 ref 读取所有字段，确保 beforeRemove 时数据最新
     const saveNow = useCallback(async () => {
+        if (readOnlyRef.current) return;
         if (isSaving.current) return;
         const curTitle = titleRef.current;
         const curContent = contentRef.current;
@@ -479,17 +495,19 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     }, [content, handleTextChange]);
 
     const handleDelete = useCallback(() => {
+        if (readOnlyRef.current) return;
         Alert.alert('删除回忆', '确定要删除这条记录吗？', [
             { text: '取消', style: 'cancel' },
             {
                 text: '删除', style: 'destructive',
                 onPress: async () => {
+                    const deleteTargetId = liveIdRef.current || bioItem?.id;
                     if (onDelete && bioItem) {
-                        onDelete(bioItem.id);
-                    } else if (bioItem?.id) {
+                        onDelete(deleteTargetId);
+                    } else if (deleteTargetId) {
                         // 兜底：直接调用数据库删除（例如从图谱进入时没有传 onDelete）
                         const { deleteThought: dbDeleteThought } = require('@shared/database');
-                        await dbDeleteThought(bioItem.id);
+                        await dbDeleteThought(deleteTargetId);
                     }
                     navigation.goBack();
                 },
@@ -518,7 +536,8 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                         bioItem: fullThought
                             ? { ...fullThought, type: fullThought.type || 'thought' }
                             : { id: exactMatch.id, title: exactMatch.title, type: 'thought' },
-                        onSave,
+                        onSave: null,
+                        onDelete: null,
                     });
                 } else if (exactMatch.type === 'item') {
                     const fullItem = await getItem(exactMatch.id);
@@ -578,7 +597,7 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             const failedTitle = typeof target === 'string' ? target : target?.title;
             Alert.alert('跳转失败', `无法打开 "${failedTitle}"，请稍后重试。`);
         }
-    }, [navigation, onSave, setMentionState]);
+    }, [navigation, setMentionState]);
 
     const handleCreateNewThought = useCallback(async () => {
         const query = mentionState?.query;

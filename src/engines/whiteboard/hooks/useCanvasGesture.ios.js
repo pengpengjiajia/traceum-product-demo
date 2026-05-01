@@ -5,7 +5,7 @@
  * iOS needs native pinch inertia/focal handling to avoid visible jitter.
  */
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dimensions } from "react-native";
 import {
   WHITEBOARD_CANVAS_CENTER,
@@ -15,11 +15,12 @@ import {
   getWhiteboardScrollViewportBounds,
   getWhiteboardViewportTileKey,
 } from "../whiteboardCanvasConfig";
+import { WHITEBOARD_GESTURE } from "../whiteboardGestureConfig";
 
 const SCROLL_RETRIES = [50, 150, 300, 500, 800];
 const HEALTH_CHECK_MS = 1200;
-const BLANK_LONG_PRESS_MS = 260;
-const BLANK_MOVE_CANCEL = 8;
+const BLANK_LONG_PRESS_MS = WHITEBOARD_GESTURE.BLANK_LONG_PRESS_MS;
+const BLANK_MOVE_CANCEL = WHITEBOARD_GESTURE.IOS_BLANK_MOVE_CANCEL_PX;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -52,6 +53,8 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
   const targetRef = useRef(initialTarget);
   const layoutCountRef = useRef(0);
   const retryTimers = useRef([]);
+  const jumpTokenRef = useRef(0);
+  const userInterruptedJumpRef = useRef(false);
   const blankGestureRef = useRef({
     timer: null,
     startPageX: 0,
@@ -121,11 +124,28 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
     syncViewportBounds(offsetRef.current, zoomScaleRef.current, viewportRef.current);
   }, [syncViewportBounds, syncZoomPercent, windowHeight, windowWidth]);
 
+  const clearRetryTimers = useCallback(() => {
+    retryTimers.current.forEach(clearTimeout);
+    retryTimers.current = [];
+  }, []);
+
+  useEffect(() => () => clearRetryTimers(), [clearRetryTimers]);
+
+  const cancelPendingProgrammaticScroll = useCallback(() => {
+    userInterruptedJumpRef.current = true;
+    jumpTokenRef.current += 1;
+    clearRetryTimers();
+  }, [clearRetryTimers]);
+
   const doScroll = useCallback((x, y) => {
     scrollRef.current?.scrollTo({ x, y, animated: false });
   }, []);
 
   const jumpTo = useCallback((canvasX, canvasY) => {
+    const jumpToken = jumpTokenRef.current + 1;
+    jumpTokenRef.current = jumpToken;
+    userInterruptedJumpRef.current = false;
+
     const scale = clamp(
       zoomScaleRef.current || 1,
       WHITEBOARD_MIN_SCALE,
@@ -140,24 +160,44 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
 
     doScroll(x, y);
 
-    retryTimers.current.forEach(clearTimeout);
+    clearRetryTimers();
     retryTimers.current = SCROLL_RETRIES.map((delay) =>
-      setTimeout(() => doScroll(x, y), delay),
+      setTimeout(() => {
+        if (
+          jumpTokenRef.current === jumpToken &&
+          !userInterruptedJumpRef.current
+        ) {
+          doScroll(x, y);
+        }
+      }, delay),
     );
 
     setTimeout(() => {
+      if (
+        jumpTokenRef.current !== jumpToken ||
+        userInterruptedJumpRef.current
+      ) {
+        return;
+      }
       const offset = offsetRef.current;
       if (Math.abs(offset.x - x) > 100 || Math.abs(offset.y - y) > 100) {
         doScroll(x, y);
       }
     }, HEALTH_CHECK_MS);
-  }, [doScroll, syncViewportBounds]);
+  }, [clearRetryTimers, doScroll, syncViewportBounds]);
+
+  const handleScrollBeginDrag = useCallback(() => {
+    cancelPendingProgrammaticScroll();
+  }, [cancelPendingProgrammaticScroll]);
 
   const handleCanvasLayout = useCallback(() => {
     if (layoutCountRef.current >= 5) {
       return;
     }
     layoutCountRef.current += 1;
+    if (userInterruptedJumpRef.current) {
+      return;
+    }
     const { x, y } = targetRef.current;
     doScroll(x, y);
   }, [doScroll]);
@@ -196,6 +236,9 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
       onTouchStart: (event) => {
         clearBlankLongPress();
         const touchCount = event?.nativeEvent?.touches?.length || 0;
+        if (touchCount <= 1) {
+          cancelPendingProgrammaticScroll();
+        }
         if (!scrollEnabled || touchCount > 1) {
           blankGestureRef.current = {
             ...blankGestureRef.current,
@@ -263,6 +306,7 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
           Math.abs(pageY - gesture.startPageY) > BLANK_MOVE_CANCEL
         ) {
           gesture.moved = true;
+          gesture.tracking = false;
           clearBlankLongPress();
           return;
         }
@@ -302,7 +346,12 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
         gesture.tracking = false;
       },
     }),
-    [clearBlankLongPress, onBlankLongPressRef, scrollEnabled],
+    [
+      cancelPendingProgrammaticScroll,
+      clearBlankLongPress,
+      onBlankLongPressRef,
+      scrollEnabled,
+    ],
   );
 
   return {
@@ -311,6 +360,7 @@ export default function useCanvasGesture({ onBlankLongPressRef } = {}) {
     scrollEnabled,
     setScrollEnabled,
     handleScroll,
+    handleScrollBeginDrag,
     handleCanvasLayout,
     jumpTo,
     getViewportCenter,

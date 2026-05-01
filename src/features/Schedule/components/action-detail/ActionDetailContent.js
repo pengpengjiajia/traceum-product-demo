@@ -60,6 +60,7 @@ const ActionDetailContent = ({ detail }) => {
   const linkedEntityList = isCreateMode ? createLinkedItems : linkedItems;
   const actionText = normalizeActionText(isCreateMode ? createNote : content);
   const hasActionText = actionText.length > 0;
+  const breadcrumbColor = displayParent ? ac.text2 : ac.text1;
 
   return (
     <ScheduleCenteredDetailCard
@@ -101,10 +102,10 @@ const ActionDetailContent = ({ detail }) => {
         <Ionicons
           name="flag-outline"
           size={13}
-          color={displayParent ? ac.text3 : ac.tint}
+          color={breadcrumbColor}
         />
         <Text
-          style={[styles.breadcrumbLabel, { color: displayParent ? ac.text3 : ac.tint }]}
+          style={[styles.breadcrumbLabel, { color: breadcrumbColor }]}
           numberOfLines={1}
         >
           {displayParent ? displayParent.title : "关联个人项目"}

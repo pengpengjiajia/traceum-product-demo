@@ -29,7 +29,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 |----|------|------|------|
 | 🔴 | **board 绝不出现在想法瀑布流** | `ThoughtsScreen` 必须过滤 `type='board'` | ← 2026-04-07 |
 | 🔴 | **白板想法双身份闭环** | 白板内新建的想法是“白板私有卡”：`thoughts.parent_id=<boardId>`，只存活在该白板，不进入想法首页/全局搜索；导入已有想法是“投影映射”：源想法保留原 `parent_id`，白板坐标写 `board_thought_items(board_id, thought_id, x, y)`，白板删除只删映射行不删源 | ← 2026-04-25 |
-| 🔴 | **单向映射：源端为真相源** | 导入卡源端删→白板自动消失（软删 `deleted_at`+查询过滤）；白板删只清映射，不影响源端。实体/规划投影同理，不得把源数据改归属到白板 | ← 2026-04-07 / 2026-04-25 |
+| 🔴 | **单向映射：源端为真相源** | 导入卡源端删→白板自动消失（软删 `deleted_at`+查询过滤）；普通白板/仓库白板删卡只清映射或坐标，不影响源端；`panorama` 是完整规划投影，不提供白板内隐藏/删除活跃规划节点入口 | ← 2026-04-07 / 2026-04-25 / 2026-05-01 |
 | 🔴 | **Canvas 手势：PanResponder + Ref** | 平移/Pinch 用 PanResponder(JS线程)；位置用 ref 追踪仅手势结束 setState；禁止 RNGH GestureDetector | ← PanResponder 竞争 |
 | 🔴 | **全屏沉浸 + HeaderPill** | root View 禁 paddingTop；StatusBar translucent；中间标题与右侧动作胶囊统一复用 `FloatingGlassPill`，高度固定 `38` | ← 画布截断 |
 | 🔴 | **白板头部玻璃必须可辨认** | 顶部返回、标题胶囊、右侧编辑入口覆盖在点阵/卡片上，必须使用 overlay 玻璃材质；禁止退回默认高白度 surface 导致看起来像普通白色实底按钮 | ← 2026-04-25 头部毛玻璃不可见 |
@@ -39,16 +39,17 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **背景长按只能是添加入口** | 空白区长按若保留，双端必须一致，并且只能复用同一 `runAction` 新增链路，允许以径向菜单呈现；禁止把“进入编辑”混入空白长按菜单 | ← 2026-04-21 / 2026-04-25 |
 | 🔴 | **新增动作统一走 action hook** | 白板页的“添加想法卡片 / 便签 / 图片 / 相机 / 导入”统一从 `useWhiteboardRadialMenu.js` 暴露的 `runAction` 进入；该文件同时维护径向菜单状态，但不得把业务动作散回页面里各自手写 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **空白长按径向菜单必须包含添加想法卡片** | `boardType='thought'` 的空白区长按必须弹出径向菜单，并至少包含“添加想法卡片”动作；该动作在当前视口/长按坐标附近创建 thought card，禁止退化成只显示编辑入口或无业务功能的菜单 | ← 2026-04-25 旧功能回归固化 |
-| 🔴 | **空白长按径向菜单支持滑动松手选择** | 空白长按触发径向菜单后，手指不松开继续滑到某个圆形项必须高亮，松手或系统中断都必须自动收回；命中项才调用同一 `runAction`；不得震动；高亮态只允许黑白灰，不用紫色；`boardType='thought'` 的右上空槽必须提供“分组”并直接创建空白分组框 | ← 2026-04-27 长按滑动新增 |
+| 🔴 | **空白长按径向菜单支持滑动松手选择** | 空白长按触发径向菜单后，手指不松开继续滑到某个圆形项必须高亮，选中项变化或直接点选时触发一次轻量 selection haptic，松手或系统中断都必须自动收回；命中项才调用同一 `runAction`；高亮态必须复用 `getFlatPillChrome({ state: "selected" })` 的白色软浮卡与三层阴影，禁止黑色实心、halo 外圈、额外放大或紫色；`boardType='thought'` 的右上空槽必须提供“分组”并直接创建空白分组框 | ← 2026-04-27 长按滑动新增 / 2026-04-30 选中反馈统一 |
 | 🔴 | **白板双端合同必须过工程门** | 改白板头部、卡片外壳、几何 helper、背景菜单、定位逻辑后，至少跑 `npm run audit:whiteboard-contract`；改 Android 收口时必须让它进入 `health:android`，否则不算真正完成双端统一 | ← 2026-04-20 合同固化 |
 | 🔴 | **圆形工具按钮走共享 GlassAddButton** | 返回按钮、定位按钮等 `36–52` 圆形毛玻璃控件必须复用 `src/shared/components/ui/GlassAddButton.js`；白板页禁止再手写一套 BlurView 小圆按钮 | ← 2026-04-17 |
 | 🔴 | **白板头部尺寸收口** | 左右圆形玻璃按钮统一 `36 × 36`；中间标题胶囊和右侧动作胶囊统一 `38` 高，禁止白板再长出 34 / 38 / 40 混搭按钮 | ← 2026-04-17 |
-| 🔴 | **panorama 白板走 schedule 视觉语义** | `boardType='panorama'` 时，规划卡片语气与规划全景一致；阶段分组框不做蓝色或灵魂色特化，必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉 | ← 2026-04-18 UI0 / 2026-04-28 |
+| 🔴 | **panorama 白板只特化规划卡片** | `boardType='panorama'` 时，特殊性只放在 `PlanWhiteboardCard` 和规划自动连线；阶段分组框必须复用普通 `BoardGroupFrame` 的中性灰视觉，禁止蓝色底、schedule 固定色、灵魂色边界或另写一套 stage-only 组件 | ← 2026-04-18 UI0 / 2026-04-28 / 2026-04-30 |
+| 🔴 | **panorama 是完整规划投影** | 统一规划白板由 Plans / Stages 派生，编辑模式只能移动、缩放、连接规划节点；不得通过白板隐藏/删除活跃目标、项目或阶段分组，也不得手动新建普通分组。删除、归档、重命名、阶段调整必须回到规划列表 | ← 2026-05-01 投影视图语义收口 |
 | 🔴 | **panorama 摘要下沉到底部状态浮层** | 全景白板的规模摘要与缩放状态优先放在底部定位浮层，不再挤占头部第二颗摘要胶囊 | ← 2026-04-18 UI0 |
 | 🟡 | **panorama 定位 = 回到内容中心** | 统一规划白板的 locate 动作应回到内容中心，而不是跳到左上角边界 | ← 2026-04-18 UI0 |
-| 🔴 | **panorama 空 Stage 不生成分组框** | `boardType='panorama'` 只渲染包含项目的阶段分组；默认补出的空阶段和历史重复 `stage_id` 分组必须在布局准备阶段清理，不得靠渲染层隐藏 | ← 2026-04-28 |
+| 🔴 | **panorama 空 Stage 不生成分组框** | `boardType='panorama'` 只渲染包含项目的阶段分组；默认补出的空阶段、历史重复 `stage_id` 分组、同名空分组和无效 `stage_id` 分组必须在布局准备阶段清理，不得靠渲染层隐藏 | ← 2026-04-28 / 2026-04-30 |
 | 🔴 | **WhiteboardPreview 渲染三铁律** | ①禁内联骨架版 ②`overflow:hidden`必须是 fullSizeCard 直接父级 ③fullSizeCard 写死 `position:absolute,top:0,left:0` | ← 白屏 |
-| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但空白长按只能用专门的 canvas 空白触摸层承接被动 touch 监听，禁止 responder 抢占原生平移，也禁止靠 `target === currentTarget` 这类脆弱判断识别空白。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 / 2026-04-29 iOS 平移手感 / 2026-04-30 空白长按回归 |
+| 🔴 | **白板视口走统一 hook API** | `WhiteboardScreen` 只能依赖 `useCanvasGesture` 暴露的 `jumpTo()`、`getViewportCenter()`、`viewportBounds`、`scale`、`setScrollEnabled()`、`backgroundPanHandlers`、`handleScrollBeginDrag()`；iOS 发布窗口允许 `useCanvasGesture.ios.js` 使用原生 `ScrollView pinchGestureEnabled` 作为母版，但空白长按只能用专门的 canvas 空白触摸层承接被动 touch 监听，禁止 responder 抢占原生平移，也禁止靠 `target === currentTarget` 这类脆弱判断识别空白。iOS 初始 `jumpTo` 的 scroll 重试和 layout 补滚必须在用户开始触摸/拖动时取消，focus 刷新只 reload 数据不能重新居中。Android 继续在 adapter 层用共享 `translate + scale` 贴齐。禁止为了 Android 反向牺牲 iOS 原生缩放和卡片长按拖动手感 | ← 2026-04-24 iOS 母版恢复 / 2026-04-26 大画布 / 2026-04-29 iOS 平移手感 / 2026-04-30 空白长按回归 / 2026-04-30 初始滑动不回弹 |
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
@@ -63,7 +64,9 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **引擎层依赖** | `engines/whiteboard/` 只 import `@shared/`，禁 import `@features/` | ← 引擎是基础设施 |
 | 🔴 | **缩放修正** | 拖拽距离必须除以 `zoomScaleRef.current` | ← 缩放后位移不准 |
 | 🔴 | **卡片移动必须长按确认** | thought / entity / plan 卡片只有在手指静止按住到阈值后才允许进入拖拽；阈值前发生滑动必须取消卡片拖拽并让白板平移接管，禁止滑动页面时误移动卡片 | ← 2026-04-29 卡片拖拽误触 |
+| 🔴 | **手势阈值统一来源** | 卡片/便签/分组拖拽长按、空白长按菜单和移动取消阈值必须读取 `whiteboardGestureConfig.js`；禁止在各 hook / component 内散落 `200/260/5/6/8` 等手感常量 | ← 2026-05-01 手感语义收口 |
 | 🔴 | **小记不生成独立白板节点** | 实体小记只在 EntityWhiteboardCard 内预览 | ← 2026-03-29 |
+| 🔴 | **白板打开 BioDetail 保持源类型** | Thought 卡打开 BioDetail 后走 thought 自保存；Plan 卡打开 BioDetail 必须传真实 `goal/project/habit` type 且 onSave 返回 id，禁止传 legacy `type="bio"` 或继承外层非 thought onSave | ← 2026-04-30 |
 | 🔴 | **content 预览去 Markdown** | 内容预览必须 `stripMarkdown()`，只显示纯文字 | ← 语法符号噪音 |
 | 🔴 | **连线端口固定** | 创建时确定 `source_port/target_port` 存入 DB，拖拽中禁止切换 | ← 端口跳变 |
 | 🔴 | **拖拽期间连线冻结** | `handleDragMove` 仅更新 `cardPosMap.current`，禁止 setState/setLinksVersion | ← iOS 崩溃 |
@@ -87,7 +90,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **白板连线只读写白板语义来源** | 普通白板 `getBoardLinks` 只读 `link_origin='whiteboard'`；规划白板 `getPlanningBoardLinks` 只读 `whiteboard` + 系统目标项目线 `auto_goal_project`；两者都必须保证两端属于当前白板节点集合。重连、删除、修改 label 必须把 `whiteboard` 传入 `deleteLink` / `updateLinkLabel` | ← 2026-04-28 关系语义污染收口 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
-| 🟡 | **Stage 分组框不特化** | 带 `stage_id` 的规划分组框必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉；禁止蓝色底、schedule 配色、灵魂色边界或“阶段分组”特殊提示 | ← 2026-04-28 |
+| 🟡 | **Stage 分组框不特化** | 带 `stage_id` 的规划分组框必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉；禁止蓝色底、schedule 配色、灵魂色边界或“阶段分组”特殊提示 | ← 2026-04-28 / 2026-04-30 |
 | 🟡 | **boardTitle 来源** | 必须用 `pile.title`，禁 `goalBoard?.title` 或 `goal.title` | ← 2026-03-29 踩坑 |
 | 🟡 | **WhiteboardPreview 矢量缩放** | 被 Bounceable 包裹时必须 `shouldRasterizeIOS={true}` + `rasterizationScale={PixelRatio.get()}` | ← 文字锯齿 |
 

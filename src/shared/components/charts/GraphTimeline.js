@@ -17,6 +17,8 @@ const TRACK_H = 1;
 const ACTIVE_TRACK_H = 2;
 const DOT_SIZE = 12;
 const DOT_HIT = 56;
+const HANDLE_HIT_RADIUS = DOT_HIT / 2;
+const TAP_MOVE_THRESHOLD = 5;
 const MIN_GAP_PX = 18;
 const LABEL_W = 96;
 const TOP_OFFSET = 12;
@@ -65,26 +67,35 @@ const GraphTimeline = ({
     }
   }, [visible, fadeAnim]);
 
-  const toggleCollapse = useCallback(() => {
-    const next = !collapsed;
-    setCollapsed(next);
+  const expandTimeline = useCallback(() => {
+    setCollapsed(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (next) {
-      Animated.timing(expandAnim, {
-        toValue: 0,
-        duration: 200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
+    Animated.spring(expandAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      damping: 22,
+      stiffness: 200,
+    }).start();
+  }, [expandAnim]);
+
+  const collapseTimeline = useCallback(() => {
+    setCollapsed(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Animated.timing(expandAnim, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [expandAnim]);
+
+  const toggleCollapse = useCallback(() => {
+    if (collapsed) {
+      expandTimeline();
     } else {
-      Animated.spring(expandAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        damping: 22,
-        stiffness: 200,
-      }).start();
+      collapseTimeline();
     }
-  }, [collapsed, expandAnim]);
+  }, [collapseTimeline, collapsed, expandTimeline]);
 
   const clampTime = useCallback(
     (time) => clamp(time, minTime, maxTime),
@@ -113,6 +124,7 @@ const GraphTimeline = ({
 
   const dragType = useRef(null);
   const dragStart = useRef({ left: 0, right: 0 });
+  const tapStart = useRef({ moved: false });
   const leftPxRef = useRef(leftPx);
   const rightPxRef = useRef(rightPx);
   const pxToTimeRef = useRef(pxToTime);
@@ -168,6 +180,19 @@ const GraphTimeline = ({
         const px = clamp(e.nativeEvent.locationX, 0, TRACK_W);
         const leftDistance = Math.abs(px - leftPxRef.current);
         const rightDistance = Math.abs(px - rightPxRef.current);
+        const isNearLeft = leftDistance <= HANDLE_HIT_RADIUS;
+        const isNearRight = rightDistance <= HANDLE_HIT_RADIUS;
+        tapStart.current = {
+          x: e.nativeEvent.pageX ?? e.nativeEvent.locationX ?? 0,
+          y: e.nativeEvent.pageY ?? e.nativeEvent.locationY ?? 0,
+          moved: false,
+        };
+
+        if (!isNearLeft && !isNearRight) {
+          dragType.current = "collapse";
+          return;
+        }
+
         const type = leftDistance <= rightDistance ? "left" : "right";
 
         dragType.current = type;
@@ -181,6 +206,13 @@ const GraphTimeline = ({
       },
       onPanResponderMove: (_, gs) => {
         if (!dragType.current) return;
+        if (dragType.current === "collapse") {
+          if (Math.hypot(gs.dx, gs.dy) > TAP_MOVE_THRESHOLD) {
+            tapStart.current.moved = true;
+          }
+          return;
+        }
+
         const startPx =
           dragType.current === "left" ? dragStart.current.left : dragStart.current.right;
         commitHandlePx(
@@ -191,12 +223,21 @@ const GraphTimeline = ({
         );
       },
       onPanResponderRelease: () => {
+        if (dragType.current === "collapse") {
+          dragType.current = null;
+          if (!tapStart.current.moved) {
+            collapseTimeline();
+          }
+          return;
+        }
+
         dragType.current = null;
         releaseHandles();
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       },
       onPanResponderTerminate: () => {
         dragType.current = null;
+        tapStart.current.moved = false;
         releaseHandles();
       },
     }),
@@ -238,6 +279,7 @@ const GraphTimeline = ({
       </Animated.View>
 
       <Animated.View
+        pointerEvents={collapsed ? "none" : "auto"}
         style={{
           opacity: expandAnim,
           transform: [

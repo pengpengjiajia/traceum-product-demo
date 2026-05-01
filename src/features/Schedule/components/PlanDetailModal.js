@@ -251,8 +251,11 @@ const PlanDetailModal = ({
       }
 
       if (ctx) {
-        const newGoalId = ctx.type === "vision" ? ctx.id : ctx.rootId;
-        const newStageId = ctx.type === "stage" ? ctx.id : null;
+        if (ctx.type !== "vision") {
+          return;
+        }
+        const newGoalId = ctx.id;
+        const newStageId = null;
 
         if (newGoalId !== plan.parent_id || newStageId !== plan.stage_id) {
           await updateProjectStage(plan.id, newGoalId, newStageId);
@@ -362,7 +365,7 @@ const PlanDetailModal = ({
                 onSelect={handleContextSelect}
                 mode="context"
                 targetType="project"
-                selectedId={plan.stage_id || plan.parent_id}
+                selectedId={plan.parent_id || null}
               />
 
               <ColorLabelPicker

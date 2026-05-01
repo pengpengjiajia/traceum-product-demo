@@ -65,6 +65,17 @@ let simRunning = false;
 let hasGraphInitialized = false;
 let layoutCache = {};
 const LAYOUT_CACHE_MAX_SIZE = 6000;
+const COMPONENT_DENSE_RING_WEIGHT = 0.35;
+const COMPONENT_SECTOR_GAP_MAX = 0.12;
+const COMPONENT_SECTOR_GAP_RATIO = 0.12;
+const RING_SPAN_RATIO = 0.9;
+const RING_DENSITY_ANGLE_STEP = 0.17;
+const RING_MIN_ANGLE_GAP = 0.075;
+const RING_MIN_ANGLE_GAP_FLOOR = 0.035;
+const NEIGHBOR_ANGLE_WEIGHT = 0.38;
+const CACHE_ANGLE_WEIGHT = 0.45;
+const FAN_OUT_ANGLE_STEP = 0.11;
+const FAN_OUT_ANGLE_MAX = 0.36;
 
 function getRingRadius(type, node) {
     if (type === 'item' && node?.isUncategorizedEmergent) {
@@ -112,6 +123,20 @@ function initGraph(data) {
 
     function blendAngle(from, to, weight) {
         return normalizeAngle(from + shortestAngle(from, to) * weight);
+    }
+
+    function compareNodeIds(a, b) {
+        const nodeA = nodeMap[a] || { id: a };
+        const nodeB = nodeMap[b] || { id: b };
+        const degreeDiff = (adj[b]?.length || 0) - (adj[a]?.length || 0);
+        if (degreeDiff !== 0) return degreeDiff;
+        return String(nodeA.title || nodeA.id).localeCompare(String(nodeB.title || nodeB.id));
+    }
+
+    function getKnownAngle(nodeId, localAngles) {
+        if (localAngles && localAngles[nodeId] != null) return localAngles[nodeId];
+        if (nodeAngles[nodeId] != null) return nodeAngles[nodeId];
+        return null;
     }
 
     function rememberCurrentLayout() {
@@ -180,12 +205,22 @@ function initGraph(data) {
 
             const componentNodes = ids.map(id => nodeMap[id]).filter(Boolean);
             const linkCount = degreeTotal / 2;
+            const ringCounts = {};
+            componentNodes.forEach(n => {
+                const r = getRingRadius(n.type, n);
+                ringCounts[r] = (ringCounts[r] || 0) + 1;
+            });
+            const maxRingCount = Math.max(1, ...Object.values(ringCounts));
             const baseWeight = componentNodes.length === 1 ? 0.65 : Math.sqrt(componentNodes.length);
             components.push({
                 nodes: componentNodes,
                 size: componentNodes.length,
                 linkCount,
-                weight: baseWeight + Math.min(linkCount, componentNodes.length * 2) * 0.08,
+                ringCounts,
+                maxRingCount,
+                weight: baseWeight
+                    + Math.min(linkCount, componentNodes.length * 2) * 0.08
+                    + Math.sqrt(maxRingCount) * COMPONENT_DENSE_RING_WEIGHT,
             });
         }
 
@@ -222,6 +257,90 @@ function initGraph(data) {
         return ordered;
     }
 
+    function getFanOutOffset(node, ringNodeIds, localAngles, componentSpan) {
+        let best = null;
+        (adj[node.id] || []).forEach(parentId => {
+            if (getKnownAngle(parentId, localAngles) == null) return;
+
+            const siblings = (adj[parentId] || [])
+                .filter(nid => ringNodeIds.has(nid))
+                .sort(compareNodeIds);
+            const index = siblings.indexOf(node.id);
+            if (index < 0 || siblings.length <= 1) return;
+
+            if (!best || siblings.length > best.count) {
+                best = { count: siblings.length, index };
+            }
+        });
+
+        if (!best) return 0;
+        const step = Math.min(
+            FAN_OUT_ANGLE_STEP,
+            Math.max(0.045, (componentSpan / Math.max(best.count + 2, 2)) * 0.6),
+        );
+        return Math.max(
+            -FAN_OUT_ANGLE_MAX,
+            Math.min(FAN_OUT_ANGLE_MAX, (best.index - (best.count - 1) / 2) * step),
+        );
+    }
+
+    function spreadRingAngles(placements, centerAngle, availableSpan) {
+        if (placements.length <= 1) return placements;
+
+        const safeSpan = Math.max(0.02, availableSpan);
+        const minAngle = centerAngle - safeSpan / 2;
+        const maxAngle = centerAngle + safeSpan / 2;
+        const maxEvenGap = safeSpan / Math.max(placements.length - 1, 1);
+        const minGap = Math.min(
+            RING_MIN_ANGLE_GAP,
+            Math.max(RING_MIN_ANGLE_GAP_FLOOR, maxEvenGap * 0.62),
+        );
+        const ordered = placements
+            .map(p => ({
+                ...p,
+                rawAngle: centerAngle + shortestAngle(centerAngle, p.angle),
+            }))
+            .sort((a, b) => a.rawAngle - b.rawAngle);
+
+        if (minGap * (ordered.length - 1) > safeSpan) {
+            ordered.forEach((p, i) => {
+                p.angle = normalizeAngle(minAngle + i * maxEvenGap);
+            });
+            return ordered;
+        }
+
+        ordered.forEach(p => {
+            p.rawAngle = Math.max(minAngle, Math.min(maxAngle, p.rawAngle));
+        });
+        for (let i = 1; i < ordered.length; i++) {
+            ordered[i].rawAngle = Math.max(ordered[i].rawAngle, ordered[i - 1].rawAngle + minGap);
+        }
+
+        const overflowRight = ordered[ordered.length - 1].rawAngle - maxAngle;
+        if (overflowRight > 0) {
+            ordered.forEach(p => { p.rawAngle -= overflowRight; });
+        }
+        const overflowLeft = minAngle - ordered[0].rawAngle;
+        if (overflowLeft > 0) {
+            ordered.forEach(p => { p.rawAngle += overflowLeft; });
+        }
+        for (let i = 1; i < ordered.length; i++) {
+            ordered[i].rawAngle = Math.max(ordered[i].rawAngle, ordered[i - 1].rawAngle + minGap);
+        }
+
+        if (ordered[ordered.length - 1].rawAngle > maxAngle) {
+            ordered.forEach((p, i) => {
+                p.angle = normalizeAngle(minAngle + i * maxEvenGap);
+            });
+            return ordered;
+        }
+
+        ordered.forEach(p => {
+            p.angle = normalizeAngle(p.rawAngle);
+        });
+        return ordered;
+    }
+
     rememberCurrentLayout();
     pruneLayoutCache();
 
@@ -238,7 +357,7 @@ function initGraph(data) {
 
     components.forEach(component => {
         const rawSpan = (component.weight / totalWeight) * Math.PI * 2;
-        const gap = Math.min(0.12, rawSpan * 0.12);
+        const gap = Math.min(COMPONENT_SECTOR_GAP_MAX, rawSpan * COMPONENT_SECTOR_GAP_RATIO);
         component.span = Math.max(0.04, rawSpan - gap);
         component.centerAngle = normalizeAngle(angleCursor + rawSpan / 2);
         angleCursor += rawSpan;
@@ -253,17 +372,23 @@ function initGraph(data) {
 
             const ordered = bfsOrder(ringNodes);
             const count = ordered.length;
+            const ringNodeIds = new Set(ringNodes.map(n => n.id));
             const usableSpan = count <= 1
                 ? 0
-                : Math.min(component.span * 0.82, Math.max(0.16, count * 0.16));
+                : Math.min(
+                    component.span * RING_SPAN_RATIO,
+                    Math.max(0.16, (count - 1) * RING_DENSITY_ANGLE_STEP),
+                );
             const startAngle = component.centerAngle - usableSpan / 2;
+            const localAngles = {};
+            const placements = [];
 
             ordered.forEach((n, i) => {
                 let angle = count <= 1
                     ? component.centerAngle
                     : startAngle + (i / (count - 1)) * usableSpan;
                 const placedNeighborAngles = (adj[n.id] || [])
-                    .map(nid => nodeAngles[nid])
+                    .map(nid => getKnownAngle(nid, localAngles))
                     .filter(angleValue => angleValue != null);
 
                 if (placedNeighborAngles.length > 0) {
@@ -273,12 +398,13 @@ function initGraph(data) {
                         sinSum += Math.sin(neighborAngle);
                         cosSum += Math.cos(neighborAngle);
                     });
-                    angle = blendAngle(angle, Math.atan2(sinSum, cosSum), 0.55);
+                    angle = blendAngle(angle, Math.atan2(sinSum, cosSum), NEIGHBOR_ANGLE_WEIGHT);
+                    angle = normalizeAngle(angle + getFanOutOffset(n, ringNodeIds, localAngles, component.span));
                 }
 
                 const cachedAngle = getCachedAngle(n.id);
                 if (cachedAngle != null) {
-                    angle = blendAngle(angle, cachedAngle, 0.85);
+                    angle = blendAngle(angle, cachedAngle, CACHE_ANGLE_WEIGHT);
                 }
 
                 const angleJitter = ((stableHash(n.id) % 1000) / 1000 - 0.5)
@@ -286,13 +412,22 @@ function initGraph(data) {
                 const radiusJitter = ((stableHash(n.id + ':' + ringR) % 1000) / 1000 - 0.5) * 10;
                 angle = normalizeAngle(angle + angleJitter);
                 const radius = ringR + radiusJitter;
-                nodeAngles[n.id] = angle;
+                localAngles[n.id] = angle;
+                placements.push({ node: n, angle, radius, ring: ringR });
+            });
+
+            spreadRingAngles(
+                placements,
+                component.centerAngle,
+                Math.max(usableSpan, component.span * RING_SPAN_RATIO),
+            ).forEach(({ node, angle, radius, ring }) => {
+                nodeAngles[node.id] = angle;
                 nodes.push({
-                    ...n,
+                    ...node,
                     x: Math.cos(angle) * radius,
                     y: Math.sin(angle) * radius,
                     vx: 0, vy: 0,
-                    ring: ringR,
+                    ring,
                 });
             });
         }

@@ -39,12 +39,8 @@ if (/selectedPlate(Size|Radius)/.test(tokens) || /selectedPlate/.test(navigator)
   fail("bottom TabBar selected state must not render a rounded selected plate.");
 }
 
-if (
-  !/activeIndicatorWidth:\s*18/.test(tokens) ||
-  !/activeIndicatorHeight:\s*2/.test(tokens) ||
-  !/activeIndicatorBottom:\s*4/.test(tokens)
-) {
-  fail("TAB_BAR must expose the active indicator token used by the bottom TabBar.");
+if (/activeIndicator/.test(navigator) || /activeIndicator/.test(tokens)) {
+  fail("bottom TabBar selected state must not render an underline indicator.");
 }
 
 if (!/borderRadius:\s*TAB_BAR\.radius/.test(navigator)) {
@@ -71,16 +67,33 @@ if (!/backgroundColor:\s*glassMaterial\.surfaceColor/.test(navigator)) {
   fail("bottom TabBar must apply FLOATING_PILL surface as a tint layer above BlurView.");
 }
 
+if (!/shadowCore:\s*\{[\s\S]*overflow:\s*"visible"[\s\S]*shadowOpacity/.test(navigator)) {
+  fail("bottom TabBar shadow must live in an outer visible shadowCore wrapper.");
+}
+
+const capsuleStyleBlock = navigator.match(/capsule:\s*\{[\s\S]*?\n  \},\n  blur:/)?.[0] || "";
+if (/shadow(Color|Offset|Opacity|Radius)|elevation/.test(capsuleStyleBlock)) {
+  fail("bottom TabBar clipped capsule surface must not own shadow/elevation.");
+}
+
+if (/border(Top|Bottom)?(Width|Color)/.test(capsuleStyleBlock)) {
+  fail("bottom TabBar clipped capsule surface must not draw hairline borders.");
+}
+
+if (/bevelLayer|glassMaterial\.bevel|glassMaterial\.border/.test(navigator)) {
+  fail("bottom TabBar must not draw discrete top/bottom bevel or border lines.");
+}
+
 if (/icon(?:Outline)?:\s*"pulse(?:-outline)?"/.test(navigator)) {
   fail("bottom TabBar Schedule icon must not use pulse; it reads as heartbeat instead of time/schedule.");
 }
 
-if (/getFlatPillChrome\(\{[\s\S]*state:\s*"selected"/.test(navigator)) {
-  fail("bottom TabBar selected state must not use pill chrome behind the active icon.");
+if (/icon:\s*"(home|calendar|document-text)"/.test(navigator)) {
+  fail("bottom TabBar active state must keep outline glyphs; filled glyphs create false bars inside the capsule.");
 }
 
-if (!/activeIndicator/.test(navigator)) {
-  fail("bottom TabBar selected state must render the active underline indicator.");
+if (/getFlatPillChrome\(\{[\s\S]*state:\s*"selected"/.test(navigator)) {
+  fail("bottom TabBar selected state must not use pill chrome behind the active icon.");
 }
 
 if (!/iconSize:\s*24/.test(tokens)) {
@@ -106,4 +119,4 @@ if (!/export const getFloatingGlassMaterial/.test(tokens)) {
   }
 });
 
-console.log("Navigation shell contract OK: bottom TabBar keeps the glass capsule and underline active state.");
+console.log("Navigation shell contract OK: bottom TabBar keeps the glass capsule and outline-only active state.");

@@ -141,10 +141,12 @@
 
 | 组件 | fontSize | fontWeight | 颜色 |
 |---|---|---|---|
-| 详情顶部上下文胶囊 (`ScheduleDetailContextBadge`) | 15 | 500 | 灵魂色 |
-| 详情主标题（目标 / 项目 / 行动） | 20-24 | 600 | `ac.text1`，水平居中 |
+| 详情顶部上下文胶囊 (`ScheduleDetailContextBadge`) | 13 / 18 | 500 | 灵魂色 |
+| 详情主标题（目标 / 项目 / 行动） | 20 / 28 | 600 | `ac.text1`，水平居中 |
 | 详情想法预览卡标题 (`ScheduleThoughtPreviewCard`) | 15 | 600 | `ac.text1` |
 | 详情想法预览卡正文 | 13 | 400 | `ac.text3`，仅一行 |
+| 规划详情属性行 label/value | 15 / 22 | 500 | label `ac.text2`，value `ac.text1` |
+| 规划详情上下文 / 空态 | 13 / 18 | 500 | `ac.text2/ac.text3` |
 | 行动标题 (`actionTitle`) | 17 | 600 | `#1C1C1E` |
 | 时间文字 (`timeText`) | 10 | 600 | `#8E8E93` |
 

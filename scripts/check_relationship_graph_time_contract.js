@@ -21,6 +21,10 @@ const itemLifecyclePath = path.join(
   rootDir,
   "src/shared/database/items/itemLifecycle.js",
 );
+const relationshipGraphSkillPath = path.join(
+  rootDir,
+  ".agents/skills/eng-relationship-graph/SKILL.md",
+);
 
 const assert = (condition, message) => {
   if (!condition) {
@@ -33,6 +37,7 @@ const graphData = fs.readFileSync(graphDataPath, "utf8");
 const graphDataHelpers = fs.readFileSync(graphDataHelpersPath, "utf8");
 const graphTimeline = fs.readFileSync(graphTimelinePath, "utf8");
 const itemLifecycle = fs.readFileSync(itemLifecyclePath, "utf8");
+const relationshipGraphSkill = fs.readFileSync(relationshipGraphSkillPath, "utf8");
 
 assert(
   graphOverlay.includes("const snapshotTime = timelineReady && rangeEnd"),
@@ -66,6 +71,20 @@ assert(
   "GraphOverlay must pass the two-ended range into GraphTimeline.",
 );
 assert(
+  graphOverlay.includes("CLOSE_BUTTON_TOP_OFFSET = 24"),
+  "GraphOverlay close button should stay in the upper visual band.",
+);
+assert(
+  graphOverlay.includes("CLOSE_BUTTON_Z_INDEX = 90") &&
+    graphOverlay.includes("zIndex: CLOSE_BUTTON_Z_INDEX") &&
+    graphOverlay.includes("elevation: CLOSE_BUTTON_Z_INDEX"),
+  "GraphOverlay close button must sit above GraphTimeline and GraphView/WebView touch layers.",
+);
+assert(
+  graphOverlay.includes("hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}"),
+  "GraphOverlay close button must keep a forgiving tap target.",
+);
+assert(
   graphTimeline.includes("startTime") &&
     graphTimeline.includes("endTime") &&
     graphTimeline.includes("onRangeChange"),
@@ -78,6 +97,20 @@ assert(
 assert(
   graphTimeline.includes("DOT_HIT = 56"),
   "GraphTimeline must keep a large touch target for easy dragging.",
+);
+assert(
+  graphTimeline.includes("HANDLE_HIT_RADIUS = DOT_HIT / 2"),
+  "GraphTimeline must reserve handle-only drag zones instead of making the full track a drag target.",
+);
+assert(
+  graphTimeline.includes("TAP_MOVE_THRESHOLD = 5") &&
+    graphTimeline.includes("Math.hypot(gs.dx, gs.dy) > TAP_MOVE_THRESHOLD"),
+  "GraphTimeline must guard blank-track collapse with a 5px tap-vs-drag threshold.",
+);
+assert(
+  graphTimeline.includes('dragType.current = "collapse"') &&
+    graphTimeline.includes("collapseTimeline();"),
+  "GraphTimeline blank-track taps must collapse the timeline instead of moving the nearest handle.",
 );
 assert(
   graphTimeline.includes("labelsOverlap"),
@@ -125,6 +158,18 @@ assert(
 assert(
   !itemLifecycle.includes('original.title + " (继任)"'),
   "iterateItem must not create successor titles with the old '继任' suffix.",
+);
+
+assert(
+  relationshipGraphSkill.includes("空轨道/高亮线中段点击收回") &&
+    !relationshipGraphSkill.includes("点击轨道选择最近端点") &&
+    !relationshipGraphSkill.includes("点击轨道时自动选择最近端点"),
+  "Relationship graph skill must document the blank-track collapse contract, not the old nearest-handle move behavior.",
+);
+assert(
+  relationshipGraphSkill.includes("图谱返回按钮不可被拦截") &&
+    relationshipGraphSkill.includes("高于时间轴/WebView"),
+  "Relationship graph skill must document that the graph close button cannot be intercepted by timeline/WebView layers.",
 );
 
 console.log("Relationship graph time contract passed.");

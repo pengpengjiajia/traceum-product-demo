@@ -257,6 +257,7 @@ export default function SchedulePlanDetailScreen({ route, navigation }) {
         onClose={closeDetail}
         parentPlan={parentPlan}
         initialTime={params.initialTime || null}
+        initialDate={params.initialDate || params.selectedDate || null}
         onCreate={handleCreateHabit}
         onUpdate={loadPlans}
       />

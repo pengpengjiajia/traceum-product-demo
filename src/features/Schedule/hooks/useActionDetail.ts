@@ -23,6 +23,7 @@ import {
 import {
   getErrorMessage,
   getTodayDate,
+  normalizeLocalDateString,
 } from "./useActionDetail.helpers";
 import { useActionDetailLifecycle } from "./useActionDetail.lifecycle";
 import { useActionDetailMetrics } from "./useActionDetail.metrics";
@@ -52,6 +53,7 @@ export default function useActionDetail({
   isCreateMode = false,
   onCreate,
   initialTime = null,
+  initialDate = null,
 }: UseActionDetailParams) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [fullLogs, setFullLogs] = useState<LogRow[] | null>(null);
@@ -75,9 +77,10 @@ export default function useActionDetail({
 
   const [createParent, setCreateParent] = useState<ParentPlanLike | null>(null);
   const [createLinkedItems, setCreateLinkedItems] = useState<LinkedItem[]>([]);
-  const [createColorType, setCreateColorType] = useState("health");
-  const [createStartDate, setCreateStartDate] = useState(getTodayDate());
-  const [createEndDate, setCreateEndDate] = useState(getTodayDate());
+  const initialCreateDate = normalizeLocalDateString(initialDate);
+  const [createColorType, setCreateColorType] = useState("pure");
+  const [createStartDate, setCreateStartDate] = useState(initialCreateDate);
+  const [createEndDate, setCreateEndDate] = useState(initialCreateDate);
   const [createNote, setCreateNote] = useState("");
 
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
@@ -106,6 +109,7 @@ export default function useActionDetail({
     habit,
     parentPlan,
     initialTime,
+    initialDate,
     setFullLogs,
     setIsEditingTitle,
     setTitleInput,
@@ -252,10 +256,11 @@ export default function useActionDetail({
       const endTime = timeEnabled ? `${tempEndHour}:${tempEndMinute}` : null;
       const finalFreqType = freqEnabled ? tempFreqType : "none";
       const finalFreqValue = freqEnabled ? tempFreqValue : "";
+      const projectParentId = createParent?.type === "project" ? createParent.id : null;
 
       await onCreate(
         titleInput.trim(),
-        createParent?.id || null,
+        projectParentId,
         createStartDate,
         createEndDate,
         createNote,

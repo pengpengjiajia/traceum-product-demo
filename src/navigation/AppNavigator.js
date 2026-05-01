@@ -38,7 +38,6 @@ import { profileRoutes } from "@features/Profile/routes";
 import { scheduleRoutes } from "@features/Schedule/routes";
 import Bounceable from "@shared/components/ui/Bounceable";
 import {
-  FLOATING_PILL,
   TAB_BAR,
   getFloatingGlassMaterial,
 } from "@shared/theme";
@@ -58,18 +57,15 @@ const Tab = createBottomTabNavigator();
 // --- Tab 配置 ---
 const TAB_CONFIG = {
   Warehouse: {
-    icon: "home",
-    iconOutline: "home-outline",
+    icon: "home-outline",
     color: "#1C1C1E",
   },
   Thoughts: {
-    icon: "document-text",
-    iconOutline: "document-text-outline",
+    icon: "document-text-outline",
     color: "#1C1C1E",
   },
   Schedule: {
-    icon: "calendar",
-    iconOutline: "calendar-outline",
+    icon: "calendar-outline",
     color: "#1C1C1E",
   },
 };
@@ -103,91 +99,70 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
         <View style={capsuleStyles.shadowLayer3}>
           {/* 第2层：弥散光 */}
           <View style={capsuleStyles.shadowLayer2}>
-            {/* 第1层：本影 + 内容 */}
-            <View
-              style={[
-                capsuleStyles.capsule,
-                {
-                  borderColor: glassMaterial.borderColor,
-                  borderBottomColor: glassMaterial.borderBottomColor,
-                },
-              ]}
-            >
-              <BlurView
-                tint={glassMaterial.blurTint}
-                intensity={glassMaterial.blurIntensity}
-                style={capsuleStyles.blur}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  { backgroundColor: glassMaterial.surfaceColor },
-                ]}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  { backgroundColor: glassMaterial.washColor },
-                ]}
-              />
-              <View
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    borderTopWidth: StyleSheet.hairlineWidth * 2,
-                    borderTopColor: glassMaterial.bevelTopColor,
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: glassMaterial.bevelBottomColor,
-                    borderLeftColor: "transparent",
-                    borderRightColor: "transparent",
-                  },
-                ]}
-                pointerEvents="none"
-              />
-              <View style={capsuleStyles.content}>
-                {state.routes.map((route, index) => {
-                  const isFocused = state.index === index;
-                  const config = TAB_CONFIG[route.name];
-                  if (!config) return null;
+            {/* 第1层：本影 */}
+            <View style={capsuleStyles.shadowCore}>
+              <View style={capsuleStyles.capsule}>
+                <BlurView
+                  tint={glassMaterial.blurTint}
+                  intensity={glassMaterial.blurIntensity}
+                  style={capsuleStyles.blur}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[
+                    capsuleStyles.materialLayer,
+                    { backgroundColor: glassMaterial.surfaceColor },
+                  ]}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[
+                    capsuleStyles.materialLayer,
+                    { backgroundColor: glassMaterial.washColor },
+                  ]}
+                />
+                <View style={capsuleStyles.content}>
+                  {state.routes.map((route, index) => {
+                    const isFocused = state.index === index;
+                    const config = TAB_CONFIG[route.name];
+                    if (!config) return null;
 
-                  const onPress = () => {
-                    const event = navigation.emit({
-                      type: "tabPress",
-                      target: route.key,
-                      canPreventDefault: true,
-                    });
-                    if (!isFocused && !event.defaultPrevented) {
-                      navigation.navigate(route.name);
-                    }
-                  };
+                    const onPress = () => {
+                      const event = navigation.emit({
+                        type: "tabPress",
+                        target: route.key,
+                        canPreventDefault: true,
+                      });
+                      if (!isFocused && !event.defaultPrevented) {
+                        navigation.navigate(route.name);
+                      }
+                    };
 
-                  const onLongPress = () => {
-                    navigation.emit({
-                      type: "tabLongPress",
-                      target: route.key,
-                    });
-                  };
+                    const onLongPress = () => {
+                      navigation.emit({
+                        type: "tabLongPress",
+                        target: route.key,
+                      });
+                    };
 
-                  const activeColor = ac.isDark
-                    ? config.color === "#1C1C1E"
-                      ? "#F4F5F9"
-                      : config.color
-                    : config.color;
-                  const inactiveColor = ac.isDark ? "#8E8E93" : "#8E8E93";
+                    const activeColor = ac.isDark
+                      ? config.color === "#1C1C1E"
+                        ? "#F4F5F9"
+                        : config.color
+                      : config.color;
+                    const inactiveColor = ac.isDark ? "#8E8E93" : "#8E8E93";
 
-                  return (
-                    <CapsuleTabItem
-                      key={route.key}
-                      iconName={isFocused ? config.icon : config.iconOutline}
-                      color={isFocused ? activeColor : inactiveColor}
-                      isFocused={isFocused}
-                      onPress={onPress}
-                      onLongPress={onLongPress}
-                    />
-                  );
-                })}
+                    return (
+                      <CapsuleTabItem
+                        key={route.key}
+                        iconName={config.icon}
+                        color={isFocused ? activeColor : inactiveColor}
+                        onPress={onPress}
+                        onLongPress={onLongPress}
+                      />
+                    );
+                  })}
+                </View>
               </View>
             </View>
           </View>
@@ -198,7 +173,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
 };
 
 // --- 单个 Tab 按钮 ---
-const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) => {
+const CapsuleTabItem = ({ iconName, color, onPress, onLongPress }) => {
   return (
     <Bounceable onPress={onPress} onLongPress={onLongPress} style={capsuleStyles.tabItem}>
       <Ionicons
@@ -207,12 +182,6 @@ const CapsuleTabItem = ({ iconName, color, isFocused, onPress, onLongPress }) =>
         color={color}
         style={capsuleStyles.tabIcon}
       />
-      {isFocused && (
-        <View
-          pointerEvents="none"
-          style={[capsuleStyles.activeIndicator, { backgroundColor: color }]}
-        />
-      )}
     </Bounceable>
   );
 };
@@ -229,6 +198,7 @@ const capsuleStyles = StyleSheet.create({
   shadowLayer3: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
+    overflow: "visible",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.018,
@@ -238,28 +208,37 @@ const capsuleStyles = StyleSheet.create({
   shadowLayer2: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
+    overflow: "visible",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.024,
     shadowRadius: 3.6,
   },
-  // 第1层：本影 + 内容
+  // 第1层：本影。阴影必须在裁切层外，否则会被裁成上下两条脏边。
+  shadowCore: {
+    borderRadius: TAB_BAR.radius,
+    borderCurve: "continuous",
+    overflow: "visible",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.052,
+    shadowRadius: 5,
+    elevation: 8,
+  },
+  // 裁切 + 内容层：这里只做玻璃材质，不画离散边线。
   capsule: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
     overflow: "hidden",
     backgroundColor: "transparent",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: FLOATING_PILL.borderColor,
-    borderBottomColor: FLOATING_PILL.borderBottomColor,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 12,
   },
   blur: {
     ...StyleSheet.absoluteFillObject,
+    borderRadius: TAB_BAR.radius,
+  },
+  materialLayer: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: TAB_BAR.radius,
   },
   content: {
     flexDirection: "row",
@@ -276,13 +255,6 @@ const capsuleStyles = StyleSheet.create({
     height: TAB_BAR.itemSize,
     position: "relative",
     overflow: "visible",
-  },
-  activeIndicator: {
-    position: "absolute",
-    bottom: TAB_BAR.activeIndicatorBottom,
-    width: TAB_BAR.activeIndicatorWidth,
-    height: TAB_BAR.activeIndicatorHeight,
-    borderRadius: TAB_BAR.activeIndicatorHeight / 2,
   },
   tabIcon: {
     zIndex: 1,

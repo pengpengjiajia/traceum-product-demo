@@ -34,6 +34,26 @@ const contentPath = path.join(
   root,
   "src/features/Schedule/components/DaseinViewContent.js",
 );
+const scheduleScreenPath = path.join(
+  root,
+  "src/features/Schedule/screens/ScheduleScreen.js",
+);
+const planDetailScreenPath = path.join(
+  root,
+  "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
+);
+const actionDetailModalPath = path.join(
+  root,
+  "src/features/Schedule/components/ActionDetailModal.js",
+);
+const actionDetailHookPath = path.join(
+  root,
+  "src/features/Schedule/hooks/useActionDetail.ts",
+);
+const actionDetailLifecyclePath = path.join(
+  root,
+  "src/features/Schedule/hooks/useActionDetail.lifecycle.ts",
+);
 const weekStripPath = path.join(
   root,
   "src/features/Schedule/components/WeekDateStrip.js",
@@ -70,6 +90,22 @@ const energyRowPath = path.join(
   root,
   "src/features/Schedule/components/TidalEnergyRow.js",
 );
+const actionDisplayModelPath = path.join(
+  root,
+  "src/features/Schedule/components/tidal-flow/actionDisplayModel.js",
+);
+const actionTimeAnchorPath = path.join(
+  root,
+  "src/features/Schedule/components/tidal-flow/ActionTimeAnchor.js",
+);
+const actionCardBodyPath = path.join(
+  root,
+  "src/features/Schedule/components/tidal-flow/ActionCardBody.js",
+);
+const actionDurationLayerPath = path.join(
+  root,
+  "src/features/Schedule/components/tidal-flow/ActionDurationLayer.js",
+);
 const daseinGroupsPath = path.join(
   root,
   "src/features/Schedule/components/TidalDaseinGroupsView.js",
@@ -104,6 +140,11 @@ const nowStrip = fs.readFileSync(nowStripPath, "utf8");
 const flow = fs.readFileSync(flowPath, "utf8");
 const dasein = fs.readFileSync(daseinPath, "utf8");
 const content = fs.readFileSync(contentPath, "utf8");
+const scheduleScreen = fs.readFileSync(scheduleScreenPath, "utf8");
+const planDetailScreen = fs.readFileSync(planDetailScreenPath, "utf8");
+const actionDetailModal = fs.readFileSync(actionDetailModalPath, "utf8");
+const actionDetailHook = fs.readFileSync(actionDetailHookPath, "utf8");
+const actionDetailLifecycle = fs.readFileSync(actionDetailLifecyclePath, "utf8");
 const weekStrip = fs.readFileSync(weekStripPath, "utf8");
 const model = fs.readFileSync(modelPath, "utf8");
 const recordPanel = fs.readFileSync(recordPanelPath, "utf8");
@@ -112,10 +153,20 @@ const headerState = fs.readFileSync(headerStatePath, "utf8");
 const durationScrub = fs.readFileSync(durationScrubPath, "utf8");
 const durationScrubberComponent = fs.readFileSync(durationScrubberComponentPath, "utf8");
 const energyRow = fs.readFileSync(energyRowPath, "utf8");
+const actionDisplayModel = fs.readFileSync(actionDisplayModelPath, "utf8");
+const actionTimeAnchor = fs.readFileSync(actionTimeAnchorPath, "utf8");
+const actionCardBody = fs.readFileSync(actionCardBodyPath, "utf8");
+const actionDurationLayer = fs.readFileSync(actionDurationLayerPath, "utf8");
 const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
 const actionStyles = fs.readFileSync(actionStylesPath, "utf8");
 const actionHelpers = fs.readFileSync(actionHelpersPath, "utf8");
+const actionRowRenderers = [
+  energyRow,
+  actionTimeAnchor,
+  actionCardBody,
+  actionDurationLayer,
+].join("\n");
 
 function fail(message) {
   console.error(`Tidal pointer layout contract failed: ${message}`);
@@ -178,7 +229,7 @@ if (
   !content.includes('style={styles.actionAddFab}') ||
   !content.includes('icon="add"') ||
   !content.includes('size={52}') ||
-  !content.includes('onAdd?.()') ||
+  !content.includes('onAdd?.({ selectedDate })') ||
   !/actionAddFab:\s*\{[\s\S]{0,120}position:\s*"absolute"[\s\S]{0,120}bottom:\s*90[\s\S]{0,80}right:\s*20/.test(daseinStyles)
 ) {
   fail("DaseinViewContent must reuse the shared GlassAddButton as the fixed bottom-right action-add FAB.");
@@ -241,6 +292,28 @@ if (
   fail("WeekDateStrip horizontal swipes must lock parent vertical scroll and overlay gestures until release.");
 }
 
+if (
+  !/onAdd\?\.\(\{\s*selectedDate\s*\}\)/.test(content) ||
+  !/selectedDate:\s*opts\?\.selectedDate/.test(scheduleScreen) ||
+  !/initialDate:\s*createOptions\.selectedDate/.test(scheduleScreen) ||
+  !/initialDate=\{params\.initialDate\s*\|\|\s*params\.selectedDate\s*\|\|\s*null\}/.test(planDetailScreen) ||
+  !/initialDate/.test(actionDetailModal) ||
+  !/normalizeLocalDateString\(initialDate\)/.test(actionDetailHook) ||
+  !/setCreateStartDate\(createDate\)/.test(actionDetailLifecycle) ||
+  !/setCreateEndDate\(createDate\)/.test(actionDetailLifecycle)
+) {
+  fail("Dasein Add FAB must create actions on the currently selectedDate, not today's date.");
+}
+
+if (
+  /setCreateColorType\(projectParent\?\.color_type\s*\|\|\s*"health"\)/.test(actionDetailLifecycle) ||
+  /color_type:\s*projectParent\?\.color_type\s*\|\|\s*"health"/.test(actionDetailLifecycle) ||
+  !/setCreateColorType\(projectParent\?\.color_type\s*\|\|\s*"pure"\)/.test(actionDetailLifecycle) ||
+  !/color_type:\s*projectParent\?\.color_type\s*\|\|\s*"pure"/.test(actionDetailLifecycle)
+) {
+  fail("Action create mode must use neutral pure as the no-context soul color, never default health.");
+}
+
 if (/#0A84FF|rgba\(10,132,255|isToday\s*\?\s*accent/.test(weekStrip)) {
   fail("WeekDateStrip must not use blue for selected/today date states.");
 }
@@ -301,12 +374,37 @@ if (/export\s+default|const\s+TidalEnergyRow|function\s+TidalEnergyRow|thoughtIn
   fail("TidalEnergyRow.js must not keep the legacy default row branch; all current action rows share ActionRow.");
 }
 
+if (
+  !/buildActionRowDisplayModel/.test(energyRow) ||
+  !/ActionTimeAnchor/.test(energyRow) ||
+  !/ActionCardBody/.test(energyRow) ||
+  !/ActionDurationLayer/.test(energyRow)
+) {
+  fail("TidalEnergyRow.js must stay a thin ActionRow composer backed by action display and rendering submodules.");
+}
+
+if (/normalizeCardText|getActionMetaItems|extractMentionTitles|<Ionicons/.test(energyRow)) {
+  fail("TidalEnergyRow.js must not re-own display extraction or card internals; keep those in tidal-flow submodules.");
+}
+
+if (
+  !/buildActionRowDisplayModel/.test(actionDisplayModel) ||
+  !/normalizeActionCardText/.test(actionDisplayModel) ||
+  !/extractMentionTitles/.test(actionDisplayModel)
+) {
+  fail("actionDisplayModel.js must own action card text, metadata, and mention display extraction.");
+}
+
+if (!/ActionDurationProgressFill/.test(actionDurationLayer) || !/ActionDurationScrubber/.test(actionDurationLayer)) {
+  fail("ActionDurationLayer.js must own the card-integrated duration progress and minutes pill composition.");
+}
+
 if (!/renderAction\s*\(\s*action\b/.test(daseinGroups)) {
   fail("TidalDaseinGroupsView.js must reuse the shared ActionRow renderer for 朝向 actions.");
 }
 
 for (const token of ["actionTrackLine", "actionTrackDot", "timeDot"]) {
-  if (energyRow.includes(token) || actionStyles.includes(token)) {
+  if (actionRowRenderers.includes(token) || actionStyles.includes(token)) {
     fail(`ActionRow must not restore the standalone time-rail visual token (${token}).`);
   }
 }
@@ -322,7 +420,7 @@ for (const token of [
   "actionDescription",
   "actionMetaRow",
 ]) {
-  if (!energyRow.includes(token)) {
+  if (!actionRowRenderers.includes(token)) {
     fail(`ActionRow must keep the shared time-anchor + floating-card contract (${token}).`);
   }
   if (!actionStyles.includes(token)) {
@@ -330,7 +428,7 @@ for (const token of [
   }
 }
 
-if (/styles\.bar|\bbar:\s*\{/.test(energyRow + actionStyles)) {
+if (/styles\.bar|\bbar:\s*\{/.test(actionRowRenderers + actionStyles)) {
   fail("ActionRow must not render an inner color bar; soul color belongs to the time anchor, not inside the floating card.");
 }
 
@@ -366,11 +464,11 @@ if (/actionAnchorCard:\s*\{[\s\S]{0,200}\bheight:\s*\d+/.test(actionStyles)) {
   fail("ActionRow floating cards must not use fixed height; use minHeight plus natural content growth.");
 }
 
-if (/actionCheckMark|<Ionicons\s+name=["']checkmark["']/.test(energyRow + actionStyles)) {
+if (/actionCheckMark|<Ionicons\s+name=["']checkmark["']/.test(actionRowRenderers + actionStyles)) {
   fail("ActionRow must not render an extra completion check mark; minutes feedback is enough.");
 }
 
-if (/checked\s*&&\s*\{\s*backgroundColor/.test(energyRow)) {
+if (/checked\s*&&\s*\{\s*backgroundColor/.test(actionRowRenderers)) {
   fail("ActionRow completion state must not paint the whole card with a gray/tint background.");
 }
 
@@ -404,6 +502,10 @@ if (!/backgroundColor:\s*withAlpha\(progressColor,\s*["']2E["']/.test(durationSc
 
 if (!/COMMIT_FEEDBACK_FADE_MS/.test(durationScrub) || /COMMIT_FEEDBACK_HIDE_MS/.test(durationScrub)) {
   fail("Action duration release feedback must fade out immediately instead of lingering as a static state.");
+}
+
+if (/useNativeDriver:\s*true/.test(durationScrub)) {
+  fail("Action duration scrub feedback must not use native driver while the progress fill is width-driven.");
 }
 
 for (const token of ["durationCardProgressFill", "durationScrubCardPill"]) {
@@ -478,8 +580,37 @@ if (/const\s+weekdays\s*=|weekDayNames|周\$\{[A-Za-z_$][\w$]*\}/.test(dasein + 
   fail("date exploration labels must use M月D日 only and must not append weekday text.");
 }
 
-if (!/hasContextTitle\s*\?\s*\(\s*<Animated\.Text[\s\S]*styles\.sectionTitle/.test(header)) {
-  fail("date exploration title must reuse DaseinView.styles.sectionTitle typography.");
+if (
+  !/function\s+HeaderTitle\s*\([\s\S]*styles\.tidalHeaderTitle/.test(header) ||
+  !/hasContextTitle\s*\?\s*\(\s*<View\s+style=\{styles\.tidalHeaderTitleSlot\}>[\s\S]*<HeaderTitle/.test(
+    header,
+  ) ||
+  !/style=\{styles\.tidalHeaderTitleSlot\}[\s\S]*<HeaderTitle/.test(header) ||
+  !/allowFontScaling=\{false\}/.test(header) ||
+  !/maxFontSizeMultiplier=\{1\}/.test(header) ||
+  !/isContextTitle\s*\?\s*styles\.tidalHeaderDateTitle\s*:\s*null/.test(header) ||
+  !/isContextTitle/.test(header) ||
+  !/tidalHeaderTitle:\s*\{[\s\S]*HOME_TEXT\.pageTitle\.fontSize[\s\S]*HOME_TEXT\.pageTitle\.lineHeight[\s\S]*HOME_TEXT\.pageTitle\.fontWeight/.test(
+    daseinStyles,
+  ) ||
+  !/tidalHeaderDateTitle:\s*\{[\s\S]*HOME_TEXT\.pageTitle\.fontSize\s*-\s*3[\s\S]*HOME_TEXT\.pageTitle\.lineHeight[\s\S]*HOME_TEXT\.pageTitle\.fontWeight/.test(
+    daseinStyles,
+  )
+) {
+  fail("date exploration title and mode title must use the same Tidal header component, with date optical sizing corrected against HOME_TEXT.pageTitle.");
+}
+
+if (
+  !/style=\{styles\.tidalHeaderRow\}/.test(header) ||
+  !/style=\{styles\.tidalHeaderLeft\}/.test(header) ||
+  !/style=\{styles\.tidalHeaderRight\}/.test(header) ||
+  !/style=\{styles\.tidalHeaderIconButton\}/.test(header)
+) {
+  fail("TidalFlowHeader.js must keep mode title, focus timer, and diary entry vertically centered through shared header styles.");
+}
+
+if (/sectionHeaderRow,\s*\{[\s\S]*minHeight:\s*32/.test(header)) {
+  fail("TidalFlowHeader.js must not restore inline header sizing that breaks title/tool vertical alignment.");
 }
 
 if (/radio-button-on-outline|timer-outline/.test(header)) {
@@ -533,11 +664,11 @@ if (
   fail("duration scrubber must axis-lock horizontal movement before locking parent scroll.");
 }
 
-if (/durationScrubListOffset|durationScrubTimelineOffset/.test(energyRow)) {
+if (/durationScrubListOffset|durationScrubTimelineOffset/.test(actionRowRenderers)) {
   fail("duration progress must not render as a separate track below the action card.");
 }
 
-if (!/ActionDurationProgressFill/.test(energyRow)) {
+if (!/ActionDurationProgressFill/.test(actionRowRenderers)) {
   fail("action rows must use the card-integrated duration progress fill.");
 }
 
@@ -550,7 +681,7 @@ if (
   fail("action display enrichment must inherit project/goal soul color when an action has no explicit soul color.");
 }
 
-if (!/ActionDurationScrubber/.test(energyRow)) {
+if (!/ActionDurationScrubber/.test(actionRowRenderers)) {
   fail("action rows must share ActionDurationScrubber.");
 }
 

@@ -4,12 +4,26 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { HOME_TEXT, READING } from "@shared/theme";
+import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 import HabitLogsSection from "./HabitLogsSection";
 import NotesList from "./NotesList";
 
 const COLORS = {
   primaryText: "#1C1C1E",
   secondaryText: "#8E8E93",
+};
+
+const getMentionKey = (thought, index) => {
+  if (thought?.id !== undefined && thought?.id !== null && thought?.id !== "") {
+    return `mention:${thought.id}`;
+  }
+  return [
+    "mention",
+    thought?.date || "no-date",
+    thought?.title || "untitled",
+    thought?.content || "",
+    index,
+  ].join(":");
 };
 
 export default function ItemNotesSection({
@@ -36,7 +50,13 @@ export default function ItemNotesSection({
   );
 
   return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 }}>
+    <View
+      style={{
+        paddingHorizontal: ENTITY_DETAIL_SPACING.sectionX,
+        paddingTop: 6,
+        paddingBottom: 4,
+      }}
+    >
       <SectionHeaderRow
         title={<Text style={[headingStyle, { marginBottom: 0 }]}>实体小记</Text>}
         style={{ marginBottom: 15 }}
@@ -67,9 +87,9 @@ export default function ItemNotesSection({
             title={<Text style={[headingStyle, { marginBottom: 0 }]}>被提及</Text>}
             style={{ marginBottom: 10 }}
           />
-          {thoughtMentions.map((thought) => (
+          {thoughtMentions.map((thought, index) => (
             <Bounceable
-              key={thought.id}
+              key={getMentionKey(thought, index)}
               onPress={() =>
                 navigation.navigate("BioDetail", {
                   bioItem: thought,

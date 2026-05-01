@@ -88,6 +88,13 @@ depends: []
 | `goal_milestones` | 关键行动 | 10 | plan_id→project, type(milestone/beacon) |
 | `planning_board_items` | 规划投影表 | 6 | board_id, plan_id, x, y |
 
+#### 规划父级约束
+
+| 子类型 | 允许的直接归属 | 字段规则 |
+|---|---|---|
+| `project` | 一个 `type='goal'` 长期目标或空 | `plans.parent_id -> goal.id`；`stage_id` 只是目标内部阶段编排，不是项目父级 |
+| `habit` / 行动 | 一个 `type='project'` 项目或空 | `plans.parent_id -> project.id`；禁止直接指向 goal / stage |
+
 ### 日志系统
 
 | 表 | 用途 | 列数 | 关键字段 |

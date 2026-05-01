@@ -21,10 +21,11 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { Animated, PanResponder } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { WHITEBOARD_GESTURE } from '../whiteboardGestureConfig';
 
-const LONG_PRESS_MS = 200;
-const LONG_PRESS_ACTION_MS = 250; // 长按触发详情
-const MOVE_CANCEL = 5;
+const LONG_PRESS_MS = WHITEBOARD_GESTURE.NODE_LONG_PRESS_MS;
+const LONG_PRESS_ACTION_MS = WHITEBOARD_GESTURE.CARD_LONG_PRESS_ACTION_MS;
+const MOVE_CANCEL = WHITEBOARD_GESTURE.NODE_MOVE_CANCEL_PX;
 
 export default function useCardDrag({
     initialX = 0,

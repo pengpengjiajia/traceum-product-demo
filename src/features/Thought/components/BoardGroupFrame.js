@@ -2,7 +2,7 @@
  * BoardGroupFrame — 白板分组框
  * 长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
  * 右下角手柄 → 调整大小
- * 点击标题栏空白 → 删除分组
+ * 点击标题栏空白 → 编辑普通分组标题
  */
 
 import React, { useRef, useState, useCallback, useEffect } from "react";
@@ -14,9 +14,10 @@ import { prompt } from "@shared/services/platformDialogs";
 import { SHADOW } from "@shared/theme";
 import PortDot, { getPortPositions } from "@engines/whiteboard/cards/PortDot";
 import { getWhiteboardGroupNodeId } from "@engines/whiteboard/whiteboardGeometry";
+import { WHITEBOARD_GESTURE } from "@engines/whiteboard/whiteboardGestureConfig";
 
-const LONG_PRESS_MS = 200;
-const MOVE_CANCEL = 5;
+const LONG_PRESS_MS = WHITEBOARD_GESTURE.NODE_LONG_PRESS_MS;
+const MOVE_CANCEL = WHITEBOARD_GESTURE.NODE_MOVE_CANCEL_PX;
 const RESIZE_HIT = 36;
 const GROUP_FRAME_BORDER = "rgba(141,134,128,0.4)";
 const GROUP_FRAME_WASH = "rgba(141,134,128,0.04)";
@@ -40,6 +41,7 @@ const BoardGroupFrame = ({
   onPortDragEnd,
   setScrollEnabled,
   zoomScaleRef,
+  titleEditable = true,
 }) => {
   const ac = useAdaptiveColors("thoughts");
   const posRef = useRef({ x: group.x, y: group.y });
@@ -62,6 +64,7 @@ const BoardGroupFrame = ({
     onFrameMetricsChange,
     onResize,
     onRename,
+    titleEditable,
   });
   cbRef.current = {
     onDragEnd,
@@ -71,6 +74,7 @@ const BoardGroupFrame = ({
     onFrameMetricsChange,
     onResize,
     onRename,
+    titleEditable,
   };
   const groupRef = useRef(group);
   groupRef.current = group;
@@ -174,7 +178,7 @@ const BoardGroupFrame = ({
           notifyFrameMetrics({ x: fx, y: fy }, { refreshLinks: true });
           cbRef.current.onDragEnd?.(g.id, fx, fy, dx, dy);
           deactivateDrag();
-        } else if (!didMove.current) {
+        } else if (!didMove.current && cbRef.current.titleEditable) {
           const g = groupRef.current;
           prompt(
             "编辑分组标题",

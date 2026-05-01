@@ -1,6 +1,8 @@
 import { StyleSheet } from "react-native";
+import { SHADOW } from "@shared/theme";
 import { platformMonospaceFontFamily } from "@shared/platform/platformCapabilities";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -31,22 +33,16 @@ export const getStyles = (ac) =>
       paddingBottom: SCHEDULE_DETAIL_CARD_SPACING.contentBottom,
     },
     titleInput: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: -0.3,
-      lineHeight: 28,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
       padding: 0,
     },
     titleText: {
-      fontSize: 20,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: -0.3,
-      lineHeight: 28,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
     goalLink: {
@@ -56,14 +52,13 @@ export const getStyles = (ac) =>
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
     goalLinkText: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.caption,
       marginLeft: 4,
     },
     goalLinkChevron: { marginLeft: 2 },
     sectionLabel: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
       color: ac.text3,
-      fontWeight: "600",
     },
     thoughtPreviewCard: {
       marginBottom: 0,
@@ -73,9 +68,10 @@ export const getStyles = (ac) =>
       borderRadius: 20,
       marginBottom: 0,
       shadowColor: ac.shadow,
-      shadowOpacity: 0.04,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 6 },
+      shadowOffset: SHADOW.light.shadowOffset,
+      shadowOpacity: SHADOW.light.shadowOpacity,
+      shadowRadius: SHADOW.light.shadowRadius,
+      elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
@@ -90,13 +86,11 @@ export const getStyles = (ac) =>
       marginBottom: 8,
     },
     thoughtsHeaderIcon: { marginRight: 6 },
-    thoughtsTitle: { fontSize: 13, fontWeight: "600", color: "#D97706" },
+    thoughtsTitle: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: "#D97706" },
     thoughtsChevron: { marginLeft: "auto" },
     thoughtsContent: {
-      fontSize: 15,
+      ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text2,
-      lineHeight: 24,
-      fontWeight: "400",
     },
     divider: {
       height: 1,
@@ -122,13 +116,12 @@ export const getStyles = (ac) =>
     },
     dateMeta: { marginLeft: 10 },
     dateSectionLabel: {
-      fontSize: 11,
+      ...SCHEDULE_DETAIL_TEXT.micro,
       color: ac.text3,
       marginBottom: 2,
     },
     dateTextMain: {
-      fontSize: 17,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text1,
       fontFamily: platformMonospaceFontFamily,
       letterSpacing: -0.5,
@@ -139,12 +132,11 @@ export const getStyles = (ac) =>
       marginBottom: 8,
     },
     progressLabel: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
       color: ac.text3,
     },
     progressValue: {
-      fontSize: 18,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text1,
     },
     progressBarBg: {
@@ -159,7 +151,7 @@ export const getStyles = (ac) =>
       borderRadius: 4,
     },
     progressMeta: {
-      fontSize: 11,
+      ...SCHEDULE_DETAIL_TEXT.micro,
       color: ac.text3,
       marginTop: 8,
       textAlign: "right",
@@ -171,8 +163,7 @@ export const getStyles = (ac) =>
     },
     planSectionTitle: {
       flex: 1,
-      fontSize: 17,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text1,
       marginLeft: 8,
     },
@@ -181,13 +172,12 @@ export const getStyles = (ac) =>
       padding: 20,
     },
     emptyText: {
-      fontSize: 15,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
       color: ac.text3,
       marginBottom: 4,
     },
     emptySubText: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.caption,
       color: ac.text3,
     },
     archivedSection: {
@@ -203,8 +193,7 @@ export const getStyles = (ac) =>
       marginBottom: 8,
     },
     archivedTitle: {
-      fontSize: 13,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
       color: ac.text2,
     },
     habitCard: {
@@ -220,8 +209,7 @@ export const getStyles = (ac) =>
     },
     archivedHabitIcon: { marginRight: 12 },
     habitTitle: {
-      fontSize: 17,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
       color: ac.text1,
     },
     archivedHabitTitle: {

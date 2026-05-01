@@ -24,6 +24,8 @@ export default function WhiteboardHeader({
   boardTitle,
   editMode,
   selectedCount,
+  canCreateGroup = true,
+  canDeleteSelected = true,
   onBack,
   onToggleEditMode,
   onCreateGroup,
@@ -33,6 +35,9 @@ export default function WhiteboardHeader({
   const accent = boardType === "panorama" || boardType === "legacy_goal"
     ? "#0A84FF"
     : ac.text2;
+  const showGroupAction = editMode && canCreateGroup && selectedCount >= 2;
+  const showDeleteAction = editMode && canDeleteSelected && selectedCount > 0;
+  const hasSelectionAction = showGroupAction || showDeleteAction;
 
   return (
     <View
@@ -65,7 +70,7 @@ export default function WhiteboardHeader({
         materialVariant="overlay"
         contentStyle={[
           styles.toolbarActions,
-          { paddingHorizontal: editMode && selectedCount > 0 ? 12 : 2 },
+          { paddingHorizontal: hasSelectionAction ? 12 : 2 },
         ]}
       >
         <EditModeButton
@@ -76,7 +81,7 @@ export default function WhiteboardHeader({
           size={34}
           iconSize={20}
         />
-        {editMode && selectedCount >= 2 && (
+        {showGroupAction && (
           <Bounceable
             onPress={onCreateGroup}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -84,7 +89,7 @@ export default function WhiteboardHeader({
             <Ionicons name="albums-outline" size={22} color={ac.text1} />
           </Bounceable>
         )}
-        {editMode && selectedCount > 0 && (
+        {showDeleteAction && (
           <Bounceable
             onPress={onDeleteSelected}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

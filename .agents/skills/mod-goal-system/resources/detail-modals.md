@@ -8,15 +8,17 @@
 - 胶囊高度约 28px，文字走紧凑正文级 `13 / 500 / letterSpacing 0`。
 - 主体白卡统一走 `ScheduleCenteredDetailCard`。
 - `PageSheetHeader` 作为 `headerOverlay` 悬浮覆盖，不参与正文布局；三类详情左侧统一显示 `closeIcon="chevron-back"` 返回按钮；中间胶囊必须由 Header 的绝对居中层保持视觉居中，不受左右按钮宽度影响。
-- 长期目标 / 项目 / 行动详情的主入口必须走 native stack 路由 `SchedulePlanDetail`，路由配置 `presentation: "card"`、`headerShown: false`，以复用 BioDetail / AddItem 的系统级右滑返回。
-- `ScheduleHorizontalDetailModal` 在这三类详情中只能以 `nativeStack` 模式承载内容，不能作为主导航手势；旧 Modal 横滑只允许保留给创建弹窗或兼容路径。
+- 长期目标 / 项目 / 行动详情和行动创建的主入口必须走 native stack 路由 `SchedulePlanDetail`，路由配置 `presentation: "card"`、`headerShown: false`、`gestureEnabled: true`、`fullScreenGestureEnabled: true`、`gestureDirection: "horizontal"`，以复用 BioDetail / AddItem 的系统级右滑返回。
+- `ScheduleHorizontalDetailModal` 在这三类详情中只能以 `nativeStack` 模式承载内容，不能作为主导航手势；行动创建也不能再走旧 RN Modal。
 - 点击进入下一层详情 / 想法模板时，native stack 模式必须直接 `navigation.push`/`navigation.navigate` 入栈，禁止先关闭当前详情再打开下一页；旧 Modal 兼容路径才使用 `requestClose(afterClose)`。
 - 白卡必须像实体详情页主卡一样由内容自然撑高：短内容在整屏中动态居中，长内容自然变长并由外层页面 ScrollView 滚动承载。
 - 禁止 `onContentSizeChange` 测量后反写 `height/maxHeight/top`，也禁止让白卡内部 ScrollView 截断内容。
 - 白卡主标题必须居中；长期目标 / 项目 / 行动详情都遵守同一标题位置合同。
 - 白卡内部间距必须读取 `src/features/Schedule/components/scheduleDetailSpacing.js` 的 `SCHEDULE_DETAIL_CARD_SPACING`。当前合同：`contentTop=30`, `contentX=16`, `contentBottom=18`；行动 / 项目 / 长期目标禁止各自写 `paddingTop: 0/16/20/22` 这类散值。
+- 白卡内部字体必须读取 `src/features/Schedule/components/scheduleDetailTypography.js` 的 `SCHEDULE_DETAIL_TEXT`。当前合同：主标题 `20/28/600/-0.3`，章节标题 `17/24/600/-0.2`，正文/属性行 `15/22/500`，说明/上下文 `13/18/500`，微文案 `11/16/500`；禁止三类详情各自硬编码 `18/22/24` 等散字号造成视觉分裂。
 - 目标 / 项目白卡顶部的想法入口统一渲染唯一一个 `ScheduleThoughtPreviewCard`：不显示“想法模板”标题行，卡片内部不重复目标 / 项目标题，只显示当前对象 `content` 的一行正文预览；视觉表面必须复用想法首页普通 `ThoughtCard` 的白卡、rim light、顶亮底暗边和 L1 阴影；点击卡片进入当前对象的 BioDetail 模板，保存后写回 `plans` 并同步 @mention。
 - 行动详情不渲染 `ScheduleThoughtPreviewCard`；只在标题下方显示一行轻量备注入口，空内容显示“添加备注”，点击从当前 native stack 详情页进入当前行动 BioDetail 模板。
+- Goal / Project / Action / Stage 复用 BioDetail 时，`bioItem.id` 必须是真实业务 id，`bioItem.type` 必须分别是 `goal/project/habit/stage`，`onSave` 必须更新对应 `plans/stages` 后 `return id`。禁止传 legacy `type: "bio"` 或 `stage_${id}` 这类假 id，避免 BioDetail 把规划对象误当 thought 记录自动保存。
 - 详情白卡内禁止再出现“思考与规划”“进入统一规划空间”等规划白板入口；规划空间入口只保留在全景规划路径。
 - 色标选择统一走共享 `ColorLabelPicker` + `BottomSheet` 边界；`+ 添加/添加标签` 展开时必须 selected，同时当前灵魂色/用户标签退回 inactive，禁止同组双选；选择胶囊后只保存并停留，点击顶部遮罩/空白区域才退出；首行和左右两侧都必须预留 selected 胶囊阴影 guard，避免 sheet 边界出现裁切直线。
 
@@ -57,7 +59,7 @@ PageSheetHeader
 ScheduleCenteredDetailCard
   centered title
   status
-  stage breadcrumb / ContextPicker
+  goal breadcrumb / ContextPicker
   ScheduleThoughtPreviewCard(content = project.content, onPress -> BioDetail project template)
   progress
   active actions
@@ -69,7 +71,7 @@ ScheduleCenteredDetailCard
 ### 操作
 
 - 项目详情不渲染“思考与规划/统一规划空间”入口；只通过想法正文框进入当前项目 BioDetail 模板。
-- 关联所属阶段使用 `ContextPicker`，重新分配阶段或游离项目。
+- 项目归属只能是一个长期目标或无关联：`ContextPicker targetType="project"` 必须显示“选择关联长期目标”，只渲染/接受 `type='vision'`；阶段不得作为项目归属选择项，选择长期目标时同步清空 `stage_id`。
 - 行动行通过 `navigation.push("SchedulePlanDetail", { detailType: "habit" })` 打开原生行动详情。
 - 进度条基于已完成行动数 / 总行动数。
 
@@ -89,6 +91,7 @@ ScheduleCenteredDetailCard
 ```
 
 - 行动详情只展示一行备注预览；空内容显示“添加备注”，点击从当前 native stack 详情页进入当前行动 BioDetail 模板并写回 `plans.content`。
+- 行动归属只能是一个项目或无关联：`ContextPicker targetType="action"` 必须显示“选择关联项目”，只渲染/接受 `type='project'`；长期目标和阶段不得作为行动可选项。
 - 行动详情不展示次数、累计投入、连续天数等历史统计；这些属于回望/复盘语义。
 
 ## ContextPicker
@@ -97,6 +100,8 @@ ScheduleCenteredDetailCard
 
 - 使用受控高度浅色 `BottomSheet`。
 - 使用系统卡片/行样式。
+- `targetType="project"` 是长期目标-only 选择器：标题为“选择关联长期目标”，选择后覆盖项目唯一 `parent_id` 并清空 `stage_id`；允许 Inbox 清空归属，不允许阶段进入 `onSelect`。
+- `targetType="action"` 是项目-only 选择器：标题为“选择关联项目”，选择后覆盖行动唯一 `parent_id`；允许 Inbox 清空归属，不允许目标/阶段进入 `onSelect`。
 - 禁止退回全屏深色 Modal、黑色页面背景或大块深色列表卡。
 
 ## 平台宿主差异

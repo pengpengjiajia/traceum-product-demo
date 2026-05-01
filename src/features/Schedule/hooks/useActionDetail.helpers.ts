@@ -1,4 +1,6 @@
-export { getTodayDate } from "@shared/utils/date";
+import { getTodayDate } from "@shared/utils/date";
+
+export { getTodayDate };
 
 type TotalTimesParams = {
   startDate: string | null | undefined;
@@ -9,6 +11,13 @@ type TotalTimesParams = {
 
 export const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+const LOCAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const normalizeLocalDateString = (
+  value: string | null | undefined,
+  fallback = getTodayDate(),
+) => (typeof value === "string" && LOCAL_DATE_RE.test(value) ? value : fallback);
 
 export const parseImageList = (rawImages: string | null | undefined): string[] => {
   if (!rawImages) {

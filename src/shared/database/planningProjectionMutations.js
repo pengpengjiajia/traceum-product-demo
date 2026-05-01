@@ -19,20 +19,6 @@ const normalizePositionArgs = (boardIdOrPlanId, planIdOrX, xOrY, yArg) => {
   };
 };
 
-const normalizeClearArgs = (boardIdOrPlanId, planIdArg) => {
-  if (typeof planIdArg === "undefined") {
-    return {
-      boardId: resolvePlanningBoardId(null),
-      planId: boardIdOrPlanId,
-    };
-  }
-
-  return {
-    boardId: resolvePlanningBoardId(boardIdOrPlanId),
-    planId: planIdArg,
-  };
-};
-
 export const upsertPlanningCardProjection = async (boardId, planId, x, y) => {
   try {
     const resolvedBoardId = resolvePlanningBoardId(boardId);
@@ -74,21 +60,6 @@ export const updatePlanningCardPosition = async (
     return await upsertPlanningCardProjection(boardId, planId, x, y);
   } catch (e) {
     console.error("updatePlanningCardPosition failed:", e);
-    return false;
-  }
-};
-
-export const clearPlanningCardProjection = async (boardIdOrPlanId, planIdArg) => {
-  try {
-    const { boardId, planId } = normalizeClearArgs(boardIdOrPlanId, planIdArg);
-    await db.runAsync(
-      "DELETE FROM planning_board_items WHERE board_id = ? AND plan_id = ?",
-      boardId,
-      planId,
-    );
-    return true;
-  } catch (e) {
-    console.error("clearPlanningCardProjection failed:", e);
     return false;
   }
 };

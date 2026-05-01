@@ -2,11 +2,11 @@
 
 > 用途：把“代码是否健康”从主观感觉，变成可重复执行的验收标准。
 > 适用范围：当前 `main` 主干，以及后续所有结构健康化迭代。
-> 最后更新：2026-04-29
+> 最后更新：2026-05-02
 
 ---
 
-## 0. 当前快照（2026-04-29 01:14 CST）
+## 0. 当前快照（2026-05-02 00:57 CST）
 
 - [x] `npm run lint -- --quiet`
 - [x] `npx tsc --noEmit --pretty false`
@@ -59,10 +59,10 @@
 - 当前发布后长期安全已进入 **Release Candidate 可追踪基线**：代码门禁全绿，前一轮大规模 worktree 已按领域拆成独立提交，当前工作区干净。
 - 当前“健康完成态”仅指**仓库级自动门禁**，不等于双端设备级已经完美一致，也不等于 App Store Connect 外部材料已可提交。
 - 当前正式证据：
-  - `npm run health:all` 于 2026-04-29 01:14 CST 全绿
+  - `npm run health:all` 于 2026-05-02 00:57 CST 全绿
   - `npm run health:android` 于 2026-04-25 23:52 CST 全绿
-  - `npm run health:ios-release` 由 `health:all` 于 2026-04-29 01:14 CST 覆盖并通过
-  - `npm run audit:app-store-submission` 于 2026-04-29 00:47 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
+  - `npm run health:ios-release` 由 `health:all` 于 2026-05-02 00:57 CST 覆盖并通过
+  - `npm run audit:app-store-submission` 于 2026-05-02 00:57 CST 按预期失败，原因是 App Store Connect 外部证据尚未人工确认
   - `npm run lint -- --quiet` 不再出现 legacy ESLint config 提示
   - `audit:platform-capabilities` / `audit:android-surface` 已纳入总门禁
   - `audit:navigation-shell` / `audit:relationship-graph-layout` / `audit:relationship-graph-navigation` / `audit:tidal-pointer-layout` 已纳入 `health:all` / `health:android` / `health:ios-release`
@@ -170,6 +170,20 @@
 
 - `npm run health:all` 通过
 - 第 0 节快照已同步到最新证据
+
+---
+
+## 2.1 每轮修复的收敛标准
+
+每一轮发布前修复都必须先定义“本轮完成后什么算真的收敛”，否则容易出现修一个问题、制造两个新问题。
+
+本项目采用以下固定标准：
+
+- 产品真相先行：先确认当前产品允许什么、禁止什么，再改代码；禁止为了通过审计恢复旧入口或旧概念。
+- 数据闭环先行：创建入口允许的数据形态，列表、详情、白板投影、导出恢复都不能丢失、错写或误判为空。
+- 门禁同步先行：真实 bug 修复必须同步 Skill / 审计脚本 / 文档合同，避免同类问题下一轮回归。
+- 发布快照可复现：影响构建或主链路的新增文件不能停留在 untracked；交付前必须提交或明确列为风险。
+- 外部证据不伪造：App Store Connect 截图、TestFlight、审核备注、App Privacy 问卷只能真实完成后再更新标记。
 
 ---
 

@@ -37,6 +37,7 @@ const modals = read("src/features/Thought/components/bio-detail/BioDetailModals.
 const picker = read("src/shared/components/domain/ColorLabelPicker.js");
 const selectionPill = read("src/shared/components/ui/SelectionPill.js");
 const draggablePill = read("src/features/Warehouse/components/DraggablePill.js");
+const designTokens = read("src/shared/theme/designTokens.js");
 const backup = read("src/shared/database/backup.ts");
 const bioSkill = read(".agents/skills/mod-thought-editor/resources/bio-detail.md");
 const namingSkill = read(".agents/skills/sys-naming-and-data/SKILL.md");
@@ -185,6 +186,11 @@ requireInSource(
   selectionPill,
   "duration: 150",
   "SelectionPill selected animation must keep the shared soft-light timing",
+);
+rejectInSourceMatch(
+  designTokens,
+  /selectedBorderTopLight:\s*"rgba\(255,255,255,/,
+  "Selected flat pills must keep a continuous subtle rim instead of a white top-only highlight",
 );
 requireInSource(
   sharedSkill,

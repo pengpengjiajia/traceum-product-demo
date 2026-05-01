@@ -15,7 +15,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 | 子模块 | 职责 | 文件 |
 |---|---|---|
-| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击、@mention 桥 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/documentEditorStyles.js` |
+| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击/长按、@mention 桥 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/thoughtDocumentEditorConfig.js`, `src/engines/thought-template/documentEditorImageRuntime.js`, `src/engines/thought-template/documentEditorStyles.js` |
 | BioDetail @mention 状态桥 | WebView @事件、搜索防抖、精确命中、跳转/新建状态、合法清理 | `src/engines/thought-template/useMentionBridge.js` |
 | 连续 Markdown 输入 | Diary / DayRecord 原生 TextInput 输入面、图片预览、只读预览 | `src/engines/thought-template/LiveMarkdownEditor.js`, `src/engines/thought-template/AutocompleteInput.js` |
 | 工具栏与键盘附件 | MarkdownToolbar、命令桥、STT、iOS/Android 附件层 | `src/engines/thought-template/MarkdownToolbar.js`, `src/engines/thought-template/toolbarConfig.js`, `src/engines/thought-template/useSpeechToText.js`, `src/shared/components/ui/KeyboardMarkdownAccessory.shared.js` |
@@ -66,6 +66,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 跳转用结构化节点 | `MentionAssistPanel` 点击“跳转到”时优先传 `activeLinkNode`，`handleJumpToEntity` 直接按 `{id,type,subtype,title}` 水合跳转；只有 legacy 字符串才允许二次 `searchNodes(title)` |
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |
+| 文中图片长按删除 | `.image-block` 点击打开预览，长按必须上报 `imageLongPressed` 并由宿主确认删除；两条路径必须复用同一套 Markdown range 元数据 |
 | 创建后清除 mentionState | `handleCreateNewThought/Entity` 完成后必须 `setMentionState(null)` |
 | BioDetail 保存 owns 双链同步 | `useBioEditor.saveNow` 保存成功后必须集中调用 `syncMentionLinks(id, sourceType, content)`；外部 `onSave` 可额外刷新页面，但不能成为 @双链唯一同步点 |
 | DB mention 解析统一 | `syncMentionLinks` 必须使用 `shared/database/mentionParser.extractMentionTitles`；支持中文标点边界和 `@[[标题]]`，禁止直接 `/@([^\s@]+)/` |

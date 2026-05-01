@@ -47,6 +47,7 @@ const canvasLayersSource = readSource(
 const boardGroupFrameSource = readSource(
   "src/features/Thought/components/BoardGroupFrame.js",
 );
+const stickyNoteSource = readSource("src/features/Thought/components/StickyNote.js");
 const canvasGestureSource = readSource("src/engines/whiteboard/hooks/useCanvasGesture.js");
 const canvasGestureSharedSource = readSource(
   "src/engines/whiteboard/hooks/useCanvasGesture.shared.js",
@@ -70,6 +71,9 @@ const cardChromeSource = readSource("src/engines/whiteboard/cards/whiteboardCard
 const geometrySource = readSource("src/engines/whiteboard/whiteboardGeometry.js");
 const canvasConfigSource = readSource(
   "src/engines/whiteboard/whiteboardCanvasConfig.js",
+);
+const gestureConfigSource = readSource(
+  "src/engines/whiteboard/whiteboardGestureConfig.js",
 );
 const subComponentsSource = readSource("src/engines/whiteboard/WhiteboardSubComponents.js");
 const screenStylesSource = readSource(
@@ -98,6 +102,12 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 const contractDocSource = readSource("docs/whiteboard_dual_platform_contract.md");
 const docsReadmeSource = readSource("docs/README.md");
 const whiteboardSkillSource = readSource(".agents/skills/eng-whiteboard/SKILL.md");
+const whiteboardInteractionMapSource = readSource(
+  ".agents/skills/eng-whiteboard/resources/interaction-map.md",
+);
+const whiteboardUiTreeSource = readSource(
+  ".agents/skills/eng-whiteboard/resources/ui-tree.md",
+);
 
 [
   '"audit:whiteboard-contract": "node scripts/check_whiteboard_contract.js"',
@@ -118,6 +128,10 @@ if (contractGateMentions.length < 2) {
 
 [
   "onToggle={onToggleEditMode}",
+  "canCreateGroup = true",
+  "canDeleteSelected = true",
+  "showGroupAction",
+  "showDeleteAction",
 ].forEach((snippet) =>
   requireInSource(
     headerSource,
@@ -199,10 +213,20 @@ if (headerOverlayMentions.length < 3) {
 );
 
 [
+  "canCreateGroup={!isPanoramaBoard}",
+  "canDeleteSelected={!isPanoramaBoard}",
+].forEach((snippet) =>
+  requireInSource(
+    screenSource,
+    snippet,
+    `WhiteboardScreen must hide projection-breaking panorama edit action: ${snippet}`,
+  ),
+);
+
+[
   'label: "编辑"',
   'key: "edit"',
   "onToggleEditMode",
-  "Haptics",
 ].forEach((snippet) =>
   requireNotInSource(
     radialMenuSource,
@@ -218,6 +242,8 @@ if (headerOverlayMentions.length < 3) {
   "handleRadialGestureMove",
   "handleRadialGestureEnd",
   "getGestureSelectedKey",
+  "triggerRadialSelectionHaptic",
+  "Haptics.selectionAsync",
   "closeRadialMenu();",
   "radialAnimationTokenRef",
   "radialAnim.stopAnimation();",
@@ -230,13 +256,18 @@ if (headerOverlayMentions.length < 3) {
 );
 
 [
+  "RADIAL_ACTIVE_SURFACE",
+  "RADIAL_ACTIVE_HALO",
+  "RADIAL_ACTIVE_ICON",
+  "active ? 1.08 : 1",
   "active ? '#4F46E5'",
   "active ? 'rgba(99,102,241,0.42)'",
+  "active ? '#6366F1'",
 ].forEach((snippet) =>
   requireNotInSource(
     subComponentsSource,
     snippet,
-    `Whiteboard radial menu active state must stay neutral: ${snippet}`,
+    `Whiteboard radial menu active state must stay on shared selected chrome: ${snippet}`,
   ),
 );
 
@@ -245,7 +276,23 @@ requireSectionNotInSource(
   "export const RadialMenu",
   "RadialMenu.displayName",
   "haptic",
-  "Whiteboard radial menu items must not trigger haptics",
+  "Whiteboard radial menu visual component must not own haptics",
+);
+
+[
+  "getFlatPillChrome({ isDark: ac.isDark, state: 'selected', tintColor: ICON_COLOR })",
+  "activeProgress.interpolate",
+  "activeChrome.shadowLayers || []",
+  "activeChrome.backgroundColor",
+  "activeChrome.borderTopColor",
+  "activeChrome.borderBottomColor",
+  "activeChrome.textColor",
+].forEach((snippet) =>
+  requireInSource(
+    subComponentsSource,
+    snippet,
+    `Whiteboard radial menu missing shared selected chrome snippet: ${snippet}`,
+  ),
 );
 
 [
@@ -700,12 +747,20 @@ requireNotInSources(
   "getWhiteboardLinkTargetType(fromId)",
   "removeThoughtFromBoard(board?.id, cardId)",
   "updateThoughtBoardProjection(board?.id",
+  "type: planType",
+  "return savedItem.id;",
 ].forEach((snippet) =>
   requireInSource(
     dragHandlersSource,
     snippet,
     `useWhiteboardDragHandlers missing shared geometry snippet: ${snippet}`,
   ),
+);
+
+requireNotInSource(
+  dragHandlersSource,
+  'type: "bio"',
+  "Whiteboard plan cards must pass their semantic plan type into BioDetail, not the legacy bio type",
 );
 
 [
@@ -717,6 +772,7 @@ requireNotInSources(
   "GROUP_FRAME_BORDER",
   "GROUP_FRAME_WASH",
   "GROUP_FRAME_RIM",
+  "titleEditable = true",
 ].forEach((snippet) =>
   requireInSource(
     boardGroupFrameSource,
@@ -726,11 +782,60 @@ requireNotInSources(
 );
 
 [
-  "isPlanningStageGroup",
+  "NODE_LONG_PRESS_MS: 200",
+  "NODE_MOVE_CANCEL_PX: 5",
+  "CARD_LONG_PRESS_ACTION_MS: 250",
+  "BLANK_LONG_PRESS_MS: 260",
+  "BLANK_MOVE_CANCEL_PX: 6",
+  "IOS_BLANK_MOVE_CANCEL_PX: 8",
+].forEach((snippet) =>
+  requireInSource(
+    gestureConfigSource,
+    snippet,
+    `whiteboardGestureConfig missing gesture threshold: ${snippet}`,
+  ),
+);
+
+[
+  ["useCardDrag", cardDragSource],
+  ["BoardGroupFrame", boardGroupFrameSource],
+  ["StickyNote", stickyNoteSource],
+  ["useCanvasGesture.shared", canvasGestureSharedSource],
+  ["useCanvasGesture.ios", canvasGestureIosSource],
+  ["useCanvasGesture.android", canvasGestureAndroidSource],
+].forEach(([name, source]) =>
+  requireInSource(
+    source,
+    "WHITEBOARD_GESTURE",
+    `${name} must read thresholds from whiteboardGestureConfig`,
+  ),
+);
+
+[
+  "规划空间是完整投影",
+  "规划空间分组来自阶段",
+].forEach((snippet) =>
+  requireInSource(
+    dragHandlersSource,
+    snippet,
+    `useWhiteboardDragHandlers must block projection-breaking panorama action: ${snippet}`,
+  ),
+);
+
+requireNotInSource(
+  dragHandlersSource,
+  "clearPlanningCardProjection",
+  "Selected-card deletion must not hide active planning projections",
+);
+
+[
   "styles.planningFrame",
   "styles.planningTitleBar",
   "rgba(10,132,255,0.03)",
   "阶段分组",
+  "getGroupFramePalette",
+  "goal_color_type",
+  "getSoulAttribute(group.goal_color_type)",
 ].forEach((snippet) =>
   requireNotInSource(
     boardGroupFrameSource,
@@ -759,6 +864,21 @@ requireNotInSources(
     boardGroupsSource,
     snippet,
     `boardGroups missing group link cleanup snippet: ${snippet}`,
+  ),
+);
+
+[
+  ["src/features/Thought/hooks/useWhiteboardData.ts", readSource("src/features/Thought/hooks/useWhiteboardData.ts")],
+  ["src/shared/database/planningProjectionRead.ts", readSource("src/shared/database/planningProjectionRead.ts")],
+  ["src/shared/database/board/boardTypes.ts", readSource("src/shared/database/board/boardTypes.ts")],
+  ["src/features/Thought/hooks/whiteboard.types.ts", readSource("src/features/Thought/hooks/whiteboard.types.ts")],
+].forEach(([name, source]) =>
+  ["getPlanningBoardGroups", "goal_color_type", "goal_id"].forEach((snippet) =>
+    requireNotInSource(
+      source,
+      snippet,
+      `${name} must not carry special stage-group color data: ${snippet}`,
+    ),
   ),
 );
 
@@ -820,13 +940,46 @@ requireNotInSources(
 });
 
 [
+  "handleScrollBeginDrag",
+  "onScrollBeginDrag={handleScrollBeginDrag}",
+].forEach((snippet) =>
+  requireInSource(
+    canvasSource,
+    snippet,
+    `WhiteboardCanvas missing iOS scroll interruption guard snippet: ${snippet}`,
+  ),
+);
+
+[
+  "cancelPendingProgrammaticScroll",
+  "userInterruptedJumpRef",
+  "jumpTokenRef",
+  "handleScrollBeginDrag",
+].forEach((snippet) =>
+  requireInSource(
+    canvasGestureIosSource,
+    snippet,
+    `useCanvasGesture.ios missing initial jump cancellation snippet: ${snippet}`,
+  ),
+);
+
+requireNotInSource(
+  lifecycleSource.slice(lifecycleSource.indexOf("// ═══ Focus re-entry ═══")),
+  "jumpTo?.(x, y)",
+  "useWhiteboardLifecycle focus refresh must not recenter the viewport",
+);
+
+[
   "## 统一目标",
   "## 视觉合同",
   "## 交互合同",
   "## 真机验收清单",
   "## 工程门",
   "分组框统一使用普通中性灰虚线框",
-  "空 Stage 与历史重复 `stage_id` 分组必须在布局准备阶段清理",
+  "同名空分组",
+  "focus 刷新只更新数据",
+  "规划白板是 Plans / Stages 的完整投影",
+  "不展示删除规划卡片、删除阶段分组或手动创建普通分组入口",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -839,11 +992,50 @@ requireNotInSources(
   "Stage 分组框不特化",
   "panorama 空 Stage 不生成分组框",
   "复用普通 `BoardGroupFrame` 的中性灰分组框视觉",
+  "同名空分组",
+  "panorama 是完整规划投影",
+  "不提供白板内隐藏/删除活跃规划节点入口",
+  "手势阈值统一来源",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardSkillSource,
     snippet,
-    `eng-whiteboard skill missing neutral stage group contract: ${snippet}`,
+    `eng-whiteboard skill missing stage group contract: ${snippet}`,
+  ),
+);
+
+requireNotInSource(
+  whiteboardSkillSource,
+  "实体/规划投影同理",
+  "eng-whiteboard skill must not imply planning panorama can delete only a projection row",
+);
+
+[
+  "规划全景投影",
+  "不提供隐藏/删除活跃目标、项目、阶段分组",
+  "panorama 编辑工具",
+  "不显示创建普通分组或删除规划卡片/阶段分组入口",
+  "iOS 使用原生 `ScrollView` 缩放",
+  "编辑工具 - 创建分组",
+  "批量删除选中的卡片",
+  "连线通过连线中点删除",
+].forEach((snippet) =>
+  requireInSource(
+    whiteboardInteractionMapSource,
+    snippet,
+    `eng-whiteboard interaction-map missing panorama full-projection rule: ${snippet}`,
+  ),
+);
+
+[
+  "中性灰虚线框",
+  "同名空分组",
+  "无效 `stage_id`",
+].forEach((snippet) =>
+  requireInSource(
+    whiteboardUiTreeSource,
+    snippet,
+    `eng-whiteboard ui-tree missing stage group contract: ${snippet}`,
   ),
 );
 

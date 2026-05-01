@@ -7,7 +7,7 @@ import {
 } from "@shared/database";
 
 import {
-  getTodayDate,
+  normalizeLocalDateString,
   parseImageList,
 } from "./useActionDetail.helpers";
 
@@ -26,6 +26,7 @@ type UseActionDetailLifecycleParams = {
   habit: HabitLike | null;
   parentPlan: ParentPlanLike | null;
   initialTime: string | null;
+  initialDate: string | null;
   setFullLogs: Dispatch<SetStateAction<LogRow[] | null>>;
   setIsEditingTitle: Dispatch<SetStateAction<boolean>>;
   setTitleInput: Dispatch<SetStateAction<string>>;
@@ -85,9 +86,13 @@ const syncCreateModeTime = ({
   setTempEndMinute(safeMinute);
 };
 
+const resolveActionProjectParent = (parentPlan: ParentPlanLike | null) =>
+  parentPlan?.type === "project" ? parentPlan : null;
+
 const initializeCreateMode = ({
   parentPlan,
   initialTime,
+  initialDate,
   setTitleInput,
   setTempFreqType,
   setTempFreqValue,
@@ -115,6 +120,7 @@ const initializeCreateMode = ({
   UseActionDetailLifecycleParams,
   | "parentPlan"
   | "initialTime"
+  | "initialDate"
   | "setTitleInput"
   | "setTempFreqType"
   | "setTempFreqValue"
@@ -139,17 +145,18 @@ const initializeCreateMode = ({
   | "setTempEndHour"
   | "setTempEndMinute"
 >) => {
-  const today = getTodayDate();
+  const createDate = normalizeLocalDateString(initialDate);
+  const projectParent = resolveActionProjectParent(parentPlan);
 
   setTitleInput("");
   setTempFreqType("none");
   setTempFreqValue("");
   setTempUnit("");
-  setCreateParent(parentPlan || null);
+  setCreateParent(projectParent);
   setCreateLinkedItems([]);
-  setCreateColorType(parentPlan?.color_type || "health");
-  setCreateStartDate(today);
-  setCreateEndDate(today);
+  setCreateColorType(projectParent?.color_type || "pure");
+  setCreateStartDate(createDate);
+  setCreateEndDate(createDate);
   setCreateNote("");
   setIsEditingTitle(true);
   setIsEditingFreq(false);
@@ -157,7 +164,7 @@ const initializeCreateMode = ({
     id: "create_habit_preview",
     type: "habit",
     title: "新建行动",
-    color_type: parentPlan?.color_type || "health",
+    color_type: projectParent?.color_type || "pure",
   });
   setFullLogs([]);
   setContent("");
@@ -214,6 +221,7 @@ export const useActionDetailLifecycle = ({
   habit,
   parentPlan,
   initialTime,
+  initialDate,
   setFullLogs,
   setIsEditingTitle,
   setTitleInput,
@@ -266,6 +274,7 @@ export const useActionDetailLifecycle = ({
           initializeCreateMode({
             parentPlan,
             initialTime,
+            initialDate,
             setTitleInput,
             setTempFreqType,
             setTempFreqValue,
@@ -293,9 +302,11 @@ export const useActionDetailLifecycle = ({
           return;
         }
 
+        const projectParent = resolveActionProjectParent(parentPlan);
+
         setLocalHabit(habit);
         if (!habit) {
-          setLocalParent(parentPlan || null);
+          setLocalParent(projectParent);
           return;
         }
 
@@ -306,12 +317,12 @@ export const useActionDetailLifecycle = ({
         setIsEditingTitle(false);
         setIsEditingFreq(false);
 
-        if (parentPlan) {
-          setLocalParent(parentPlan);
+        if (projectParent) {
+          setLocalParent(projectParent);
         } else if (habit.parent_id) {
           const plan = await getPlanById(habit.parent_id);
           if (!isCancelled) {
-            setLocalParent((plan as ParentPlanLike | null) || null);
+            setLocalParent(resolveActionProjectParent(plan as ParentPlanLike | null));
           }
         } else {
           setLocalParent(null);
@@ -345,6 +356,7 @@ export const useActionDetailLifecycle = ({
     };
   }, [
     habit,
+    initialDate,
     initialTime,
     isCreateMode,
     parentPlan,

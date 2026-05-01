@@ -1,7 +1,7 @@
 # BioDetail 编辑器 (BioDetailScreen)
 
 > 文件：`src/features/Thought/screens/BioDetailScreen.js`
-> 相关：`src/engines/thought-template/ThoughtDocumentEditor.js` · `src/engines/thought-template/thoughtDocumentEditorHtml.js` · `src/engines/thought-template/documentEditorStyles.js` · `src/engines/thought-template/useBioEditor.js`
+> 相关：`src/engines/thought-template/ThoughtDocumentEditor.js` · `src/engines/thought-template/thoughtDocumentEditorHtml.js` · `src/engines/thought-template/documentEditorImageRuntime.js` · `src/engines/thought-template/documentEditorStyles.js` · `src/engines/thought-template/useBioEditor.js`
 
 ## 当前架构
 
@@ -66,8 +66,10 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 | 文中插入图片 | 图片 picker 持久化后调用 `methodsRef.insertInlineImage(uri)`，WebView 插入 `![](...)` 图片块 |
 | 底部插入图片 | 写入 `thoughts.images` 数组，正文下方缩略图展示 |
 | 点击当前正文图片 | 打开 preview modal；modal 删除按钮删除对应 Markdown 图片 |
+| 长按当前正文图片 | 弹出删除确认；确认后删除对应 Markdown 图片，必须复用点击预览同一套 image range 元数据 |
 | 滑动正文 | 只滚动页面，不因为 `on-drag` 收键盘，也不 `setIsEditMode(false)` |
 | 返回/页面移除 | `beforeRemove` 调 `saveNowRef.current()`，保存 title/content/images/date/tag |
+| 只读打开 | `readOnly=true` 时禁止 title/body/images/tag/date/delete/plant 写入；`ThoughtDocumentEditor` 必须 `contenteditable=false`，且 `saveNow` 直接返回 |
 
 ## @mention 数据流
 
@@ -102,6 +104,10 @@ WebView selection/input
 | 🔴 P0 | 附件栈计算集中 | 键盘 / @面板 / MarkdownToolbar 的 bottom clearance 与主动 scroll 只允许放在 `useEditorAccessoryStack`；`BioDetailBody` 只负责摆放 |
 | 🔴 P0 | 附件栈必须实测 | `useEditorAccessoryStack` 用 `onLayout` 实测 @面板和 MarkdownToolbar 高度，常量只做首帧 fallback；禁止再只靠固定高度猜测，避免新建/跳转行被工具栏视觉压住 |
 | 🔴 P0 | Markdown 保存不变 | WebView 编辑 DOM，但保存字段仍是 Markdown `content`；保存后仍调用 `syncMentionLinks` |
+| 🔴 P0 | 自动保存 id 闭环 | 新建或由实体 legacy 小记迁移来的 BioDetail，首次 `onSave` 返回 id 后必须写入 `liveIdRef`；删除时优先使用 `liveIdRef.current`，不能继续使用初始 `bioItem.id` |
+| 🔴 P0 | 非 thought 模板不得读 thoughts | Goal / Project / Action / Stage 等复用 BioDetail 时，`bioItem.type` 必须传真实语义类型，`useBioEditor` 只能在 `type='thought'` 时按 id 回读 `thoughts` / 迭代 / 种植数据，禁止把 plans/stages 的 id 当 thought id 水合 |
+| 🔴 P0 | 嵌套打开想法不继承外层 onSave | BioDetail 内的 backlink / 白板 / 沉淀卡片再次打开某条 thought 时，必须使用 thought 自保存闭环或独立 thought onSave；禁止继承外层 goal/project/action 的 `onSave`，否则会把被点击想法内容写回外层对象 |
+| 🔴 P0 | 只读入口必须真只读 | 仓库「被提及」等引用入口传 `readOnly=true` 后，页面层和 WebView 内核都必须拒绝内容修改、图片删除、标签/日期/删除等写操作；只允许阅读和查看关系图谱等安全操作 |
 | 🔴 P0 | @双链同步内聚 | BioDetail 的 @ 双链同步必须在 `useBioEditor.saveNow` 里兜底完成；页面外部 `onSave` 只负责额外业务刷新，不能成为唯一同步点 |
 | 🔴 P0 | @双链真实闭环 | WebView 点击 `.mention` 要进入跳转态；DB 同步要用 `mentionParser.extractMentionTitles`，支持中文标点边界和 `@[[标题]]`，禁止只用空格截断 |
 | 🔴 P0 | @mention 只给 token 着色 | `.mention` 必须是 `contenteditable=false` 的原子 token，并保留 `data-title/data-raw`；输入到 token 前后的普通文字必须保持正文颜色，禁止被蓝色 mention span 吞进去 |
@@ -121,7 +127,7 @@ WebView selection/input
 | 🔴 P0 | @面板不做第二键盘栏 | 搜索结果和新建/跳转动作属于同一个 mention assist panel；新建/跳转动作是面板 footer，禁止单独插一条 `keyboardToolbar` 挤在 MarkdownToolbar 和建议列表之间 |
 | 🔴 P0 | @面板与工具栏层级隔离 | `MentionAssistPanel` 必须包在 `mentionAssistHost`，MarkdownToolbar 必须包在 `markdownAccessoryHost`；前者 zIndex 高于后者，并保留真实底部间隔，防止 BlurView 视觉压住新建/跳转行 |
 | 🔴 P0 | @面板不参与页面布局 | MarkdownToolbar 继续留在 `bottomContainer` 的原布局中；`mentionAssistHost` 必须放在全屏绝对 `mentionAssistOverlay` 内，并按实测 toolbar 高度贴到工具栏上方；不能让 @面板增加页面布局高度，否则出现面板会压缩 `ScrollView` 视口并导致正文自动下滑 |
-| 🔴 P0 | 图片双落点 | 图片按钮同时支持文中图片和底部图片；文中图片必须完整显示且点击可进入删除 |
+| 🔴 P0 | 图片双落点 | 图片按钮同时支持文中图片和底部图片；文中图片必须完整显示，点击可预览删除，长按可直接确认删除 |
 | 🔴 P0 | 想法标签不是灵魂色 | BioDetail 只能暴露“添加/设置标签”；保存 `tag_label` + `color`，不能恢复“设置灵魂色” |
 | 🔴 P0 | @建议面板禁空文案 | 无匹配时只显示新建入口，不显示空状态文字 |
 | 🔴 P0 | 顶部显隐体验冻结 | 下滑/回到顶部自然呼出左返回与右更多是稳定基线；禁止顺手修改 top bar 显隐逻辑 |
@@ -138,7 +144,7 @@ WebView selection/input
 | 顶部按钮 | 左返回 / 右更多统一 `GlassAddButton size=40`，图标固定 22 |
 | 顶部按钮显隐 | 上滑渐出；下滑或 `contentOffset.y <= 12` 渐入 |
 | 正文边界 | 顶部保留状态栏安全边界；底部允许向 Home 指示条方向开放，只保留轻收尾 padding |
-| 文中图片 | `.image-block` 圆角固定 20px，`overflow:hidden`，细边框，图片 `contain/auto height` 完整显示；这是当前稳定视觉基线 |
+| 文中图片 | `.image-block` 圆角固定 20px，`overflow:hidden`，细边框，图片 `contain/auto height` 完整显示；点击预览、长按删除是当前稳定交互基线 |
 | 底部图片 | `thoughts.images` 缩略图，点击预览，当前内容可删除，历史迭代只读 |
 
 ## 禁止恢复

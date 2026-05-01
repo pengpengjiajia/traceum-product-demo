@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 
 const SELECTABLE_TYPES = {
-  project: new Set(["vision", "stage"]),
+  project: new Set(["vision"]),
   action: new Set(["project"]),
   link_action: new Set(["action"]),
 };
@@ -191,6 +191,102 @@ const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect })
   );
 };
 
+const buildActionProjectSections = ({ visionGroups, orphanProjects }) => {
+  const sections = [];
+
+  if (orphanProjects.length > 0) {
+    sections.push({
+      id: "orphan-projects",
+      title: "独立项目",
+      projects: orphanProjects,
+    });
+  }
+
+  visionGroups.forEach((group) => {
+    const { vision, stages, directProjects } = group;
+
+    if (directProjects.length > 0) {
+      sections.push({
+        id: `vision-${vision.id}`,
+        title: vision.title,
+        projects: directProjects,
+      });
+    }
+
+    stages.forEach(({ stage, projects }) => {
+      if (projects.length === 0) return;
+      sections.push({
+        id: `stage-${stage.id}`,
+        title: `${vision.title} / ${stage.title}`,
+        projects,
+      });
+    });
+  });
+
+  return sections;
+};
+
+const ActionProjectOnlyMode = ({
+  visionGroups,
+  orphanProjects,
+  selectedId,
+  styles,
+  colors,
+  onSelect,
+}) => {
+  const sections = buildActionProjectSections({ visionGroups, orphanProjects });
+
+  return (
+    <>
+      {sections.map((section) => (
+        <View key={section.id} style={styles.visionGroup}>
+          <Text style={styles.sectionHeader}>{section.title}</Text>
+          {section.projects.map((project) => (
+            <ProjectNode
+              key={project.id}
+              project={project}
+              selectedId={selectedId}
+              styles={styles}
+              colors={colors}
+              targetType="action"
+              onSelect={onSelect}
+            />
+          ))}
+        </View>
+      ))}
+    </>
+  );
+};
+
+const ProjectGoalOnlyMode = ({
+  visionGroups,
+  selectedId,
+  styles,
+  colors,
+  onSelect,
+}) => (
+  <>
+    {visionGroups.map(({ vision }) => {
+      const isSelected = selectedId === vision.id;
+      return (
+        <View key={vision.id} style={styles.visionGroup}>
+          <Bounceable onPress={() => onSelect(vision, "vision")}>
+            <View style={[styles.itemRow, styles.visionRow]}>
+              <View style={[styles.iconBox, styles.goalIconBox]}>
+                <Ionicons name="star" size={16} color={colors.iconMuted} />
+              </View>
+              <Text style={styles.visionTitle}>{vision.title}</Text>
+              {isSelected ? (
+                <Ionicons name="checkmark" size={20} color={colors.accent} />
+              ) : null}
+            </View>
+          </Bounceable>
+        </View>
+      );
+    })}
+  </>
+);
+
 export default function ContextPickerContextMode({
   visionGroups,
   orphanProjects,
@@ -203,6 +299,31 @@ export default function ContextPickerContextMode({
   onAddNew,
   allowAddNew = false,
 }) {
+  if (targetType === "action") {
+    return (
+      <ActionProjectOnlyMode
+        visionGroups={visionGroups}
+        orphanProjects={orphanProjects}
+        selectedId={selectedId}
+        styles={styles}
+        colors={colors}
+        onSelect={onSelect}
+      />
+    );
+  }
+
+  if (targetType === "project") {
+    return (
+      <ProjectGoalOnlyMode
+        visionGroups={visionGroups}
+        selectedId={selectedId}
+        styles={styles}
+        colors={colors}
+        onSelect={onSelect}
+      />
+    );
+  }
+
   return (
     <>
       {visionGroups.map((group) => (

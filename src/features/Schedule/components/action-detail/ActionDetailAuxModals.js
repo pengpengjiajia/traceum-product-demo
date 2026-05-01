@@ -26,6 +26,7 @@ const ActionDetailAuxModals = ({ detail }) => {
     setTempEndMinute,
     createParent,
     setCreateParent,
+    setCreateColorType,
     createLinkedItems,
     setCreateLinkedItems,
     createStartDate,
@@ -48,6 +49,7 @@ const ActionDetailAuxModals = ({ detail }) => {
     handleSaveTime,
     localHabit,
     setLocalHabit,
+    localParent,
     setLocalParent,
   } = detail;
 
@@ -158,8 +160,14 @@ const ActionDetailAuxModals = ({ detail }) => {
         onClose={() => setShowContextPicker(false)}
         onSelect={async (ctx) => {
           if (pickerMode === "context") {
+            if (ctx && ctx.type !== "project") {
+              return;
+            }
             if (isCreateMode) {
               setCreateParent(ctx);
+              if (ctx?.color_type) {
+                setCreateColorType(ctx.color_type);
+              }
             } else if (ctx) {
               await updatePlanParent(habit.id, ctx.id);
               setLocalParent(ctx);
@@ -194,11 +202,14 @@ const ActionDetailAuxModals = ({ detail }) => {
           }
         }}
         mode={pickerMode}
+        targetType={pickerMode === "context" ? "action" : "item"}
         selectedId={
           pickerMode === "context"
             ? isCreateMode
-              ? createParent?.id
-              : localHabit?.parent_id || habit?.parent_id
+              ? createParent?.type === "project"
+                ? createParent.id
+                : null
+              : localParent?.id || null
             : null
         }
       />

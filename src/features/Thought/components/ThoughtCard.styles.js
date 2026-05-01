@@ -8,54 +8,45 @@ import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
 const CARD_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
-const FOLDER_CARD_HEIGHT = 108;
+const FOLDER_CARD_HEIGHT = 140;
 
 const styles = StyleSheet.create({
-  // PushPin
-  pinWrap: {
-    width: 24,
+  // Pin marker: shared by ordinary thought cards, boards, and thought folders.
+  pinMarker: {
+    width: 8,
     height: 24,
     alignItems: "center",
-    justifyContent: "center",
-    transform: [{ rotate: "25deg" }],
-    marginTop: -4,
-    marginRight: -4,
+    flexShrink: 0,
   },
-  pinNeedle: {
+  pinMarkerNeedle: {
     position: "absolute",
-    bottom: 3,
-    left: 11,
-    width: 2,
-    height: 10,
-    backgroundColor: "#8E8E93",
-    borderBottomLeftRadius: 1,
-    borderBottomRightRadius: 1,
+    top: 7,
+    width: 1.6,
+    height: 17,
+    borderRadius: 1,
+    backgroundColor: "#3C3C43",
   },
-  pinShadow: {
+  pinMarkerHead: {
     position: "absolute",
-    bottom: 2,
-    left: 10.5,
-    width: 3,
-    height: 1.5,
-    borderRadius: 1.5,
-    backgroundColor: "rgba(0,0,0,0.3)",
-  },
-  pinHead: {
-    position: "absolute",
-    top: 3,
-    left: 7,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.1)",
+    top: 0,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    backgroundColor: "#3C3C43",
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 1,
+    shadowOpacity: 0.14,
+    shadowRadius: 1.5,
     elevation: 2,
+  },
+  pinMarkerDot: {
+    width: 2,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: "#F4F5F9",
+    opacity: 0.9,
   },
 
   // Folder/Board card — 单层阴影（与 ItemCard 统一）
@@ -103,97 +94,54 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginLeft: 2,
     marginRight: 2,
-    marginBottom: 8,
+    marginBottom: 12,
     overflow: "visible",
   },
   folderCardPress: {
     height: FOLDER_CARD_HEIGHT,
     overflow: "visible",
   },
-  folderIconStage: {
+  folderPocketStage: {
     position: "relative",
     height: FOLDER_CARD_HEIGHT,
     overflow: "visible",
   },
-  folderIconShadow: {
-    position: "absolute",
-    left: 10,
-    right: 10,
-    bottom: 2,
-    height: 70,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.01)",
-    shadowColor: "#000000",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 1,
-  },
-  folderSvg: {
+  folderPocketImage: {
     position: "absolute",
     top: 0,
     left: 0,
-    right: 0,
-    bottom: 0,
+    bottom: -1,
+    width: "100%",
+    height: FOLDER_CARD_HEIGHT + 1,
   },
   folderCardTitle: {
     position: "absolute",
-    top: 61,
+    top: 84,
     left: 20,
     right: 20,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 17,
+    lineHeight: 24,
     fontWeight: "600",
     color: "#111111",
     letterSpacing: 0,
     textAlign: "center",
     zIndex: 5,
   },
+  folderCardTitlePinned: {
+    right: 36,
+  },
   folderPin: {
     position: "absolute",
-    top: 35,
-    right: 26,
-    width: 18,
-    height: 34,
-    alignItems: "center",
+    top: 55,
+    right: 27,
     zIndex: 4,
-  },
-  folderPinNeedle: {
-    position: "absolute",
-    top: 12,
-    width: 3,
-    height: 22,
-    borderRadius: 1.5,
-    backgroundColor: "#3C3C43",
-  },
-  folderPinHead: {
-    position: "absolute",
-    top: 0,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#3C3C43",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.18,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  folderPinDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#F4F5F9",
-    opacity: 0.9,
   },
   folderCountText: {
     position: "absolute",
     right: 22,
-    bottom: 9,
-    fontSize: 12,
-    lineHeight: 15,
+    bottom: 13,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "500",
     color: "#8E8E93",
     letterSpacing: 0,
@@ -353,13 +301,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
     fontVariant: ["tabular-nums"],
   },
-  // 置顶图标 — 裸图标 + 紫色聚光灯（无包裹层）
-  // 给足 padding 防止聚光灯（textShadow）被边框直接裁切成方块
-  // 用负 margin 抵消 padding 占用，精确对齐首行文本中心
+  // Inline pin uses the exact same marker geometry as the folder pin.
   pinInline: {
-    padding: 8,
-    marginTop: -3,
-    marginLeft: -4,
+    marginTop: 1,
+    marginLeft: 7,
   },
 });
 

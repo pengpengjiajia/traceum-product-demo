@@ -138,7 +138,7 @@ export default function useActionDurationScrub({
         Animated.timing(moodFade, {
           toValue: 0,
           duration: COMMIT_FEEDBACK_FADE_MS,
-          useNativeDriver: true,
+          useNativeDriver: false,
         }).start(() => {
           setShowMoodPicker(false);
           setDisplayMinutes(0);
@@ -223,7 +223,7 @@ export default function useActionDurationScrub({
         Animated.timing(moodFade, {
           toValue: 0,
           duration: 160,
-          useNativeDriver: true,
+          useNativeDriver: false,
         }).start(() => setShowMoodPicker(false));
       }
     },

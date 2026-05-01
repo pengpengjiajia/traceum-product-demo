@@ -1,5 +1,7 @@
 import { StyleSheet } from "react-native";
+import { SHADOW } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
 export default function getVisionDetailStyles(ac) {
   return StyleSheet.create({
@@ -26,7 +28,7 @@ export default function getVisionDetailStyles(ac) {
     },
     closeBtn: { padding: 4 },
     moreBtn: { padding: 4 },
-    headerTitle: { fontSize: 17, fontWeight: "600" },
+    headerTitle: SCHEDULE_DETAIL_TEXT.sectionTitle,
     content: { flex: 1, paddingHorizontal: 20 },
     scrollContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 },
     cardScrollContent: {
@@ -40,10 +42,10 @@ export default function getVisionDetailStyles(ac) {
       borderRadius: 20,
       marginBottom: 0,
       shadowColor: ac.shadow,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.06,
-      shadowRadius: 8,
-      elevation: 3,
+      shadowOffset: SHADOW.light.shadowOffset,
+      shadowOpacity: SHADOW.light.shadowOpacity,
+      shadowRadius: SHADOW.light.shadowRadius,
+      elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
@@ -71,10 +73,8 @@ export default function getVisionDetailStyles(ac) {
       borderColor: "rgba(240, 228, 200, 0.6)",
     },
     badgeText: {
-      fontSize: 11,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.micro,
       color: "#B89A4A",
-      letterSpacing: 1.2,
     },
 
     titleRow: {
@@ -84,22 +84,19 @@ export default function getVisionDetailStyles(ac) {
       marginBottom: 20,
     },
     goalTitle: {
-      fontSize: 24,
-      lineHeight: 32,
-      fontWeight: "600",
+      ...SCHEDULE_DETAIL_TEXT.title,
       color: ac.text1,
       textAlign: "center",
-      letterSpacing: 0,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
     },
 
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
-    statusText: { fontSize: 13, fontWeight: "500" },
+    statusText: SCHEDULE_DETAIL_TEXT.caption,
 
     thoughtsContainer: { backgroundColor: "#FFF9F0", borderRadius: 20, padding: 14 },
     thoughtsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
-    thoughtsTitle: { fontSize: 13, color: "#DC863B", fontWeight: "600" },
-    thoughtsContent: { fontSize: 15, color: "#5A4A42", lineHeight: 24 },
+    thoughtsTitle: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: "#DC863B" },
+    thoughtsContent: { ...SCHEDULE_DETAIL_TEXT.body, color: "#5A4A42" },
 
     dateSection: {
       flexDirection: "row",
@@ -114,12 +111,12 @@ export default function getVisionDetailStyles(ac) {
       justifyContent: "center",
       alignItems: "center",
     },
-    dateTextMain: { fontSize: 15, fontWeight: "600" },
+    dateTextMain: SCHEDULE_DETAIL_TEXT.bodyStrong,
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    timeBadgeText: { fontSize: 13, fontWeight: "500" },
+    timeBadgeText: SCHEDULE_DETAIL_TEXT.caption,
 
-    sectionLabel: { fontSize: 13, color: ac.text3, fontWeight: "600" },
-    percentText: { fontSize: 18, color: ac.text1, fontWeight: "600" },
+    sectionLabel: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: ac.text3 },
+    percentText: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
     progressBarBg: {
       height: 10,
       backgroundColor: ac.divider,
@@ -129,9 +126,13 @@ export default function getVisionDetailStyles(ac) {
       marginBottom: 8,
     },
     progressBarFill: { height: "100%", borderRadius: 5 },
-    progressDetailText: { fontSize: 13, color: ac.text3, textAlign: "right" },
+    progressDetailText: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
+      textAlign: "right",
+    },
 
-    sectionHeader: { fontSize: 20, fontWeight: "600", color: ac.text1 },
+    sectionHeader: { ...SCHEDULE_DETAIL_TEXT.title, color: ac.text1 },
     countBadge: {
       marginLeft: 8,
       backgroundColor: ac.divider,
@@ -139,12 +140,12 @@ export default function getVisionDetailStyles(ac) {
       paddingVertical: 2,
       borderRadius: 20,
     },
-    countText: { fontSize: 13, fontWeight: "500", color: ac.text3 },
+    countText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
     planSectionHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-    planSectionTitle: { flex: 1, fontSize: 17, fontWeight: "600", marginLeft: 8 },
+    planSectionTitle: { flex: 1, ...SCHEDULE_DETAIL_TEXT.sectionTitle, marginLeft: 8 },
 
     emptyContainer: { alignItems: "center", paddingVertical: 40 },
-    emptyText: { fontSize: 15, fontWeight: "500" },
+    emptyText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text3 },
 
     thoughtsTouchable: { paddingVertical: 10 },
     thoughtsIcon: {
@@ -156,8 +157,8 @@ export default function getVisionDetailStyles(ac) {
       justifyContent: "center",
       marginRight: 10,
     },
-    thoughtsLabel: { fontSize: 15, color: ac.text1, fontWeight: "600" },
-    thoughtsBody: { fontSize: 15, color: ac.text2, lineHeight: 22 },
+    thoughtsLabel: { ...SCHEDULE_DETAIL_TEXT.bodyStrong, color: ac.text1 },
+    thoughtsBody: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
     thumbImg: {
       width: 52,
       height: 52,
@@ -167,8 +168,8 @@ export default function getVisionDetailStyles(ac) {
     },
 
     stageHeader: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
-    stageTitle: { fontSize: 15, fontWeight: "600", color: ac.text1 },
-    stageDate: { fontSize: 11, color: ac.text3, marginTop: 3 },
+    stageTitle: { ...SCHEDULE_DETAIL_TEXT.bodyStrong, color: ac.text1 },
+    stageDate: { ...SCHEDULE_DETAIL_TEXT.micro, color: ac.text3, marginTop: 3 },
     stageContent: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: ac.cardBorder,
@@ -191,7 +192,7 @@ export default function getVisionDetailStyles(ac) {
       backgroundColor: ac.divider,
     },
     projectInfo: { flex: 1, marginHorizontal: 12 },
-    projectTitle: { fontSize: 15, fontWeight: "600", color: ac.text1 },
+    projectTitle: { ...SCHEDULE_DETAIL_TEXT.bodyStrong, color: ac.text1 },
     progressRow: { flexDirection: "row", alignItems: "center", marginTop: 6 },
     progressBg: {
       flex: 1,
@@ -203,9 +204,8 @@ export default function getVisionDetailStyles(ac) {
     },
     progressFill: { height: "100%", borderRadius: 2, backgroundColor: ac.text1 },
     projectStats: {
-      fontSize: 11,
+      ...SCHEDULE_DETAIL_TEXT.micro,
       color: ac.text3,
-      fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
 
@@ -217,10 +217,14 @@ export default function getVisionDetailStyles(ac) {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: ac.cardBorder,
     },
-    addProjectText: { fontSize: 13, color: ac.text2, fontWeight: "600", marginLeft: 4 },
+    addProjectText: {
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
+      color: ac.text2,
+      marginLeft: 4,
+    },
 
     emptyHint: {
-      fontSize: 13,
+      ...SCHEDULE_DETAIL_TEXT.caption,
       color: ac.text3,
       textAlign: "center",
       paddingVertical: 14,
@@ -236,6 +240,6 @@ export default function getVisionDetailStyles(ac) {
       borderStyle: "dashed",
       marginBottom: 16,
     },
-    emptyStageText: { fontSize: 13, color: ac.text2, marginLeft: 6, fontWeight: "500" },
+    emptyStageText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2, marginLeft: 6 },
   });
 }

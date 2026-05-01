@@ -107,7 +107,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
           <Ionicons
             name={showDateSection ? "chevron-up" : "chevron-forward"}
             size={14}
-            color={showDateSection ? ac.tint : ac.text3}
+            color={showDateSection ? ac.text1 : ac.text3}
             style={styles.detailChevron}
           />
         </Bounceable>
@@ -136,7 +136,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
           <View style={styles.statBoxFlex} />
           {timeEnabled ? (
             <Bounceable onPress={() => openTimePicker("start")} style={{ marginRight: 8 }}>
-              <Text style={[styles.detailValue, { color: ac.tint }]}>{timeSummary}</Text>
+              <Text style={styles.detailValue}>{timeSummary}</Text>
             </Bounceable>
           ) : (
             <Text style={[styles.detailValue, { color: ac.text3, marginRight: 8 }]}>
@@ -173,7 +173,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
           <View style={styles.statBoxFlex} />
           {freqEnabled ? (
             <Bounceable onPress={() => setIsEditingFreq(!isEditingFreq)} style={{ marginRight: 8 }}>
-              <Text style={[styles.detailValue, { color: ac.tint }]}>
+              <Text style={styles.detailValue}>
                 {getDetailedFreqText()}
               </Text>
             </Bounceable>

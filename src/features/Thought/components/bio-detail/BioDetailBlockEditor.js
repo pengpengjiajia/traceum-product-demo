@@ -14,18 +14,22 @@ export default function BioDetailBlockEditor({
   onSelectionStateChange,
   methodsRef,
   onPreviewImage,
+  onRequestDeleteImage,
   placeholder,
+  readOnly = false,
 }) {
   const markEditing = useCallback(() => {
+    if (readOnly) return;
     setIsEditMode(true);
-  }, [setIsEditMode]);
+  }, [readOnly, setIsEditMode]);
 
   const handleChangeText = useCallback(
     (nextText, meta) => {
+      if (readOnly) return;
       setIsEditMode(true);
       onChangeText?.(nextText, meta);
     },
-    [onChangeText, setIsEditMode],
+    [onChangeText, readOnly, setIsEditMode],
   );
 
   const handleSelectionStateChange = useCallback(
@@ -45,9 +49,11 @@ export default function BioDetailBlockEditor({
         onSelectionStateChange={handleSelectionStateChange}
         methodsRef={methodsRef}
         onPreviewImage={onPreviewImage}
+        onRequestDeleteImage={onRequestDeleteImage}
         placeholder={placeholder}
-        autoFocus={isEditMode}
+        autoFocus={isEditMode && !readOnly}
         onFocus={markEditing}
+        readOnly={readOnly}
       />
     </View>
   );

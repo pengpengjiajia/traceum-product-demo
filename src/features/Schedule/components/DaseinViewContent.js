@@ -119,7 +119,7 @@ const DaseinViewContent = ({
 
       {!isDaseinView && typeof onAdd === "function" ? (
         <GlassIconButton
-          onPress={() => onAdd?.()}
+          onPress={() => onAdd?.({ selectedDate })}
           icon="add"
           size={52}
           iconSize={28}

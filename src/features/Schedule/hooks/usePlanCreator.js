@@ -32,18 +32,23 @@ export default function usePlanCreator({ loadPlans, pendingTimersRef }) {
 
     // ===== 处理函数 =====
 
-    // 关闭所有详情弹窗 → 延迟打开创建弹窗
+    // 只有从旧弹窗切换到创建页时才延迟；首页 FAB 应下一帧直接打开，避免 300ms 假卡顿。
     const openCreator = useCallback(({ parentId = null, type = "habit", time = null, closeModals } = {}) => {
-        // 关闭外层可能打开的详情弹窗
-        if (closeModals) closeModals();
-
-        const tid = setTimeout(() => {
+        const showCreator = () => {
             setParentPlanId(parentId);
             setPlanType(type);
             if (time) setCreateInitialTime(time);
             setIsHabitCreateModalVisible(true);
-        }, 300);
-        if (pendingTimersRef?.current) pendingTimersRef.current.push(tid);
+        };
+
+        if (closeModals) {
+            closeModals();
+            const tid = setTimeout(showCreator, 300);
+            if (pendingTimersRef?.current) pendingTimersRef.current.push(tid);
+            return;
+        }
+
+        requestAnimationFrame(showCreator);
     }, [pendingTimersRef]);
 
     // 快速创建行动（从日历长按触发）

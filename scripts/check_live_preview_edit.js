@@ -31,6 +31,16 @@ const useMentionBridgeSource = readSource(
 const thoughtDocumentEditorHtmlSource = readSource(
   "src/engines/thought-template/thoughtDocumentEditorHtml.js",
 );
+const thoughtDocumentEditorConfigSource = readSource(
+  "src/engines/thought-template/thoughtDocumentEditorConfig.js",
+);
+const thoughtDocumentEditorContractSource = [
+  thoughtDocumentEditorHtmlSource,
+  thoughtDocumentEditorConfigSource,
+].join("\n");
+const documentEditorImageRuntimeSource = readSource(
+  "src/engines/thought-template/documentEditorImageRuntime.js",
+);
 const documentEditorStylesSource = readSource(
   "src/engines/thought-template/documentEditorStyles.js",
 );
@@ -311,7 +321,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "handleMentionCleared(payload);",
   "handleMentionQuery(payload.query, payload);",
   "handleActiveLink(payload.activeLink, payload);",
-  "applyMarkdownCommand: (command, payload) => sendCommand(command, payload)",
+  'type === "imageLongPressed"',
+  "onRequestDeleteImage",
+  "applyMarkdownCommand: (command, payload) => {",
   'sendCommand("insertImage", { uri, displayUri })',
   "selectNode: (node) =>",
   "allowingReadAccessToURL",
@@ -372,7 +384,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  'contenteditable="true"',
+  'contenteditable="${editorEditable}"',
+  "const editorEditable = config.readOnly ? \"false\" : \"true\";",
+  "readOnly: !!readOnly",
+  "var isReadOnly = !!config.readOnly;",
+  "if (isReadOnly) {",
   "function markdownToHtml(markdown)",
   "function serializeMarkdown()",
   "function normalizeMarkdownShortcut()",
@@ -416,6 +432,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "editorBodyLineHeight:",
   "buildDocumentEditorStyles(config)",
   'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
+  'import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";',
+  "buildDocumentEditorImageRuntime()",
   'post("mentionQueryChanged"',
   'post("activeLinkChanged"',
   "function placeCursorAfterMentionNode(node)",
@@ -428,10 +446,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "activeMention.block && clickBlock === activeMention.block",
   "event.preventDefault(); event.stopPropagation(); editor.focus();",
   'post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true });',
-  'post("imagePressed"',
   "function getMarkdownRangeForBlock(targetBlock)",
-  "var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(\".image-block\"));",
-  "imageIndex: imageIndex >= 0 ? imageIndex : null",
+  "bindImageLongPressEvents();",
+  "handleImageClick(event)",
   'command === "toggleHeading"',
   'command === "insertImage"',
   "imageFigureHtml(src, displaySrc)",
@@ -439,9 +456,30 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 ].forEach((snippet) =>
   requireInSource(
     failures,
-    thoughtDocumentEditorHtmlSource,
+    thoughtDocumentEditorContractSource,
     snippet,
     `Thought document editor HTML missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "export function buildDocumentEditorImageRuntime()",
+  "function imagePayloadFromFigure(figure)",
+  "function postImageEvent(type, figure)",
+  "function handleImageClick(event)",
+  "function bindImageLongPressEvents()",
+  "getMarkdownRangeForBlock(figure)",
+  "var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(\".image-block\"));",
+  "imageIndex: imageIndex >= 0 ? imageIndex : null",
+  'postImageEvent("imagePressed", figure)',
+  'postImageEvent("imageLongPressed", imageLongPressFigure)',
+  'postImageEvent("imageLongPressed", figure)',
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    documentEditorImageRuntimeSource,
+    snippet,
+    `Thought document editor image runtime missing snippet: ${snippet}`,
   ),
 );
 
@@ -548,6 +586,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "onMentionStateChange={onMentionStateChange}",
   "methodsRef={methodsRef}",
   "onPreviewImage={onPreviewImage}",
+  "onRequestDeleteImage={onRequestDeleteImage}",
+  "readOnly={readOnly}",
+  "autoFocus={isEditMode && !readOnly}",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -578,6 +619,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "onSelectionUpdate={handleSelectionUpdate}",
   "showMentionAssistPanel,",
   "mentionAssistOverlayStyle,",
+  "onRequestDeleteInlineImage,",
   "handleMentionPanelLayout,",
   "handleMarkdownToolbarLayout,",
   "useEditorAccessoryStack({",
@@ -585,7 +627,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   'contentInsetAdjustmentBehavior="never"',
   "automaticallyAdjustContentInsets={false}",
   'keyboardDismissMode="none"',
-  "{showMentionAssistPanel && (",
+  "{!readOnly && showMentionAssistPanel && (",
   "style={mentionAssistOverlayStyle}",
   "styles.mentionAssistHost",
   "onLayout={handleMentionPanelLayout}",
@@ -594,6 +636,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "styles.markdownAccessoryHost",
   "onLayout={handleMarkdownToolbarLayout}",
   "commandTargetRef={methodsRef}",
+  "onRequestDeleteImage={onRequestDeleteInlineImage}",
+  "editable={!readOnly}",
+  "{!readOnly ? (",
+  "onSave: null,",
+  "onDelete: null,",
   "export default memo(BioDetailBody)",
 ].forEach((snippet) =>
   requireInSource(
@@ -601,6 +648,20 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
     bioDetailBodySource,
     snippet,
     `BioDetail body performance contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  'Alert.alert("删除图片"',
+  "const handleRequestDeleteInlineImage = useCallback(",
+  "removeInlineImageFromContent(content, inlineImage)",
+  "onRequestDeleteInlineImage={handleRequestDeleteInlineImage}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailScreenSource,
+    snippet,
+    `BioDetail inline image long-press delete contract missing snippet: ${snippet}`,
   ),
 );
 
@@ -784,7 +845,12 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "methodsRef.current?.insertInlineImage",
   "const normalizeMentionSourceType =",
   "const resolveMentionSourceType =",
-  "mentionSourceTypeRef.current = resolveMentionSourceType(bioItem, linkedEntity);",
+  "const isThoughtBacked = resolvedMentionSourceType === 'thought';",
+  "if (!bioItem?.id || !isThoughtBacked) return;",
+  "mentionSourceTypeRef.current = resolvedMentionSourceType;",
+  "const readOnlyRef = useRef(readOnly);",
+  "readOnlyRef.current = readOnly;",
+  "if (readOnlyRef.current) return;",
   "const mentionSourceType = mentionSourceTypeRef.current;",
   "await syncMentionLinks(newBioItem.id, mentionSourceType, newBioItem.content || '');",
   "getPlanById, getStageById, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard",
@@ -792,6 +858,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const stageRow = await getStageById(exactMatch.id);",
   "await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title)",
   "name: 'Whiteboard'",
+  "onSave: null,\n                        onDelete: null,",
   "const query = mentionState?.query;",
   "setMentionState(null);\n        if (methodsRef.current) methodsRef.current.selectNode(item);",
 ].forEach((snippet) =>

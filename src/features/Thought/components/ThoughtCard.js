@@ -6,16 +6,24 @@
 
 import React, { useRef, useEffect } from "react";
 import { View, Text, Image, Animated, Easing } from "react-native";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
-import { GLASS, getSoulAttribute } from "@shared/theme";
+import { getSoulAttribute } from "@shared/theme";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
 
-const FOLDER_RIM_COLOR = GLASS.borderColor;
-const FOLDER_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
-const FOLDER_BEVEL_TOP_COLOR = GLASS.bevelTopColorLight;
+const folderPocketImage = require("../../../../assets/thought_folder_pocket.png");
+
+function PinMarker({ style }) {
+  return (
+    <View style={[styles.pinMarker, style]} pointerEvents="none">
+      <View style={styles.pinMarkerNeedle} />
+      <View style={styles.pinMarkerHead}>
+        <View style={styles.pinMarkerDot} />
+      </View>
+    </View>
+  );
+}
 
 function ThoughtCard({
   item,
@@ -92,97 +100,20 @@ function ThoughtCard({
               setSelectedThoughtIds(new Set([item.id]));
             }}
           >
-            <View style={styles.folderIconStage}>
-              <View style={styles.folderIconShadow} pointerEvents="none" />
-              <Svg
-                width="100%"
-                height="100%"
-                viewBox="0 0 166 108"
-                style={styles.folderSvg}
+            <View style={styles.folderPocketStage}>
+              <Image
+                source={folderPocketImage}
+                style={styles.folderPocketImage}
+                resizeMode="stretch"
                 pointerEvents="none"
+              />
+              <Text
+                style={[
+                  styles.folderCardTitle,
+                  item.is_pinned === 1 && styles.folderCardTitlePinned,
+                ]}
+                numberOfLines={1}
               >
-                <Defs>
-                  <LinearGradient id="folderRearLayerGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.96" />
-                    <Stop offset="1" stopColor="#F1F1F3" stopOpacity="0.64" />
-                  </LinearGradient>
-                  <LinearGradient id="folderInnerCardGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.98" />
-                    <Stop offset="0.7" stopColor="#F7F7F8" stopOpacity="0.82" />
-                    <Stop offset="1" stopColor="#EFEFF1" stopOpacity="0.54" />
-                  </LinearGradient>
-                  <LinearGradient id="folderPocketGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
-                    <Stop offset="0.56" stopColor="#FFFFFF" stopOpacity="0.99" />
-                    <Stop offset="1" stopColor="#F4F4F6" stopOpacity="0.96" />
-                  </LinearGradient>
-                </Defs>
-                <Path
-                  d="M14 8C14 5 18 3 24 3H142C154 3 162 11 162 22V92C162 102 154 107 139 107H29C16 107 6 101 6 90V24C6 16 9 10 14 8Z"
-                  fill="url(#folderRearLayerGrad)"
-                  stroke={FOLDER_RIM_COLOR}
-                  strokeOpacity="0.22"
-                  strokeWidth="1"
-                />
-                <Path
-                  d="M26 21H140C148 21 153 27 153 35V55C153 62 147 66 138 66H28C19 66 13 62 13 55V35C13 27 18 21 26 21Z"
-                  fill="url(#folderInnerCardGrad)"
-                  stroke={FOLDER_RIM_COLOR}
-                  strokeOpacity="0.24"
-                  strokeWidth="1"
-                />
-                <Rect
-                  x="31"
-                  y="31"
-                  width="4.5"
-                  height="4.5"
-                  rx="2.25"
-                  fill="#D1D1D6"
-                  opacity="0.34"
-                />
-                <Rect
-                  x="44"
-                  y="32"
-                  width="77"
-                  height="3"
-                  rx="1.5"
-                  fill="#D1D1D6"
-                  opacity="0.34"
-                />
-                <Rect
-                  x="44"
-                  y="44"
-                  width="62"
-                  height="3"
-                  rx="1.5"
-                  fill="#D1D1D6"
-                  opacity="0.16"
-                />
-                <Path
-                  d="M2 43C2 37 14 33 29 33C42 33 49 41 59 45C63 46 67 47 72 47H103C109 47 113 46 117 45C127 41 134 33 147 33C159 33 164 40 164 52V87C164 101 153 107 136 107H30C13 107 2 101 2 87V43Z"
-                  fill="url(#folderPocketGrad)"
-                  stroke={FOLDER_RIM_COLOR}
-                  strokeOpacity="0.8"
-                  strokeWidth="1"
-                />
-                <Path
-                  d="M12 42C17 38 23 37 31 37C42 37 49 43 59 47C63 48 67 49 72 49H103C109 49 113 48 117 47C128 43 135 37 145 37C153 37 158 40 160 46"
-                  fill="none"
-                  stroke={FOLDER_BEVEL_TOP_COLOR}
-                  strokeOpacity="0.72"
-                  strokeWidth="1.2"
-                  strokeLinecap="round"
-                />
-                <Path
-                  d="M22 105C29 107 36 108 44 108H130C147 108 157 102 161 90"
-                  fill="none"
-                  stroke={FOLDER_RIM_BOTTOM_COLOR}
-                  strokeOpacity="0.58"
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                />
-              </Svg>
-              <Text style={styles.folderCardTitle} numberOfLines={1}>
                 {item.title}
               </Text>
               {isSelectionMode && (
@@ -195,12 +126,7 @@ function ThoughtCard({
                 </View>
               )}
               {item.is_pinned === 1 && !isSelectionMode && (
-                <View style={styles.folderPin} pointerEvents="none">
-                  <View style={styles.folderPinNeedle} />
-                  <View style={styles.folderPinHead}>
-                    <View style={styles.folderPinDot} />
-                  </View>
-                </View>
+                <PinMarker style={styles.folderPin} />
               )}
               {count > 0 && (
                 <Text style={styles.folderCountText}>
@@ -273,12 +199,7 @@ function ThoughtCard({
                   {item.title}
                 </Text>
                 {item.is_pinned === 1 && (
-                  <Ionicons
-                    name="pin"
-                    size={15}
-                    color="#3C3C43"
-                    style={styles.pinInline}
-                  />
+                  <PinMarker style={styles.pinInline} />
                 )}
               </View>
               <View style={[styles.pileFooter, { justifyContent: "flex-end" }]}>
@@ -373,7 +294,7 @@ function ThoughtCard({
               {item.title || "无题"}
             </Text>
             {item.is_pinned === 1 && (
-              <Ionicons name="pin" size={15} color="#3C3C43" style={styles.pinInline} />
+              <PinMarker style={styles.pinInline} />
             )}
           </View>
 

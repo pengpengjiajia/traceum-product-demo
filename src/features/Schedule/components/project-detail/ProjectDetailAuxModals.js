@@ -52,8 +52,11 @@ const ProjectDetailAuxModals = ({ detail }) => {
         onClose={() => setShowContextPicker(false)}
         onSelect={async (ctx) => {
           if (ctx) {
-            const newGoalId = ctx.type === "vision" ? ctx.id : ctx.rootId;
-            const newStageId = ctx.type === "stage" ? ctx.id : null;
+            if (ctx.type !== "vision") {
+              return;
+            }
+            const newGoalId = ctx.id;
+            const newStageId = null;
 
             if (newGoalId !== project.parent_id || newStageId !== project.stage_id) {
               await updateProjectStage(project.id, newGoalId, newStageId);
@@ -72,7 +75,7 @@ const ProjectDetailAuxModals = ({ detail }) => {
         }}
         mode="context"
         targetType="project"
-        selectedId={project.stage_id || project.parent_id}
+        selectedId={project.parent_id || null}
       />
 
       <ContextPicker

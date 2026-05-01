@@ -20,6 +20,7 @@ const BottomImageThumb = memo(function BottomImageThumb({
   index,
   onPreview,
   onRemove,
+  readOnly,
 }) {
   const handlePreview = useCallback(() => {
     onPreview(uri, index);
@@ -34,15 +35,18 @@ const BottomImageThumb = memo(function BottomImageThumb({
       <Bounceable onPress={handlePreview} style={styles.previewImagePress}>
         <Image source={uri} style={styles.previewImage} contentFit="cover" />
       </Bounceable>
-      <Bounceable style={styles.removeImageBtn} onPress={handleRemove}>
-        <Ionicons name="close" size={14} color="#FFF" />
-      </Bounceable>
+      {!readOnly ? (
+        <Bounceable style={styles.removeImageBtn} onPress={handleRemove}>
+          <Ionicons name="close" size={14} color="#FFF" />
+        </Bounceable>
+      ) : null}
     </View>
   );
 });
 
 function BioDetailBody({
   navigation,
+  readOnly = false,
   title,
   setTitle,
   thoughtColor,
@@ -58,11 +62,11 @@ function BioDetailBody({
   setContentSelection,
   methodsRef,
   setPreviewImage,
+  onRequestDeleteInlineImage,
   iterationLogs,
   setSelectedIterationLog,
   plantedPlans,
   backlinks,
-  onSave,
   mentionState,
   handleSelectSuggestion,
   toolbarContent,
@@ -85,8 +89,10 @@ function BioDetailBody({
   );
 
   const handleOpenColorPicker = useCallback(
-    () => setShowColorPicker(true),
-    [setShowColorPicker],
+    () => {
+      if (!readOnly) setShowColorPicker(true);
+    },
+    [readOnly, setShowColorPicker],
   );
 
   const handleSelectionUpdate = useCallback(
@@ -164,6 +170,7 @@ function BioDetailBody({
           placeholderTextColor="#C7C7CC"
           value={title}
           onChangeText={setTitle}
+          editable={!readOnly}
         />
 
         {thoughtTagLabel || thoughtColor ? (
@@ -211,8 +218,10 @@ function BioDetailBody({
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
             onPreviewImage={handlePreviewInlineImage}
+            onRequestDeleteImage={onRequestDeleteInlineImage}
             placeholder="点击此处开始编写..."
             placeholderTextColor="#C7C7CC"
+            readOnly={readOnly}
           />
         </View>
 
@@ -231,6 +240,7 @@ function BioDetailBody({
                 index={index}
                 onPreview={handlePreviewBottomImage}
                 onRemove={handleRemoveBottomImage}
+                readOnly={readOnly}
               />
             ))}
           </ScrollView>
@@ -324,8 +334,9 @@ function BioDetailBody({
                 style={styles.backlinkItem}
                 onPress={() =>
                   navigation.push("BioDetail", {
-                    bioItem: link,
-                    onSave,
+                    bioItem: { ...link, type: link.type || "thought" },
+                    onSave: null,
+                    onDelete: null,
                   })
                 }
               >
@@ -348,29 +359,31 @@ function BioDetailBody({
       </ScrollView>
 
       <View style={styles.bottomContainer}>
-        <View
-          style={styles.markdownAccessoryHost}
-          onLayout={handleMarkdownToolbarLayout}
-        >
-          <KeyboardMarkdownAccessory
-            enabled={true}
-            keyboardVisible={keyboardVisible}
-            value={content}
-            selection={contentSelection}
-            onChangeText={handleTextChange}
-            onSelectionUpdate={handleSelectionUpdate}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onPickImage={pickInlineImage}
-            onPickBottomImage={pickImages}
-            commandTargetRef={methodsRef}
-          />
-        </View>
+        {!readOnly ? (
+          <View
+            style={styles.markdownAccessoryHost}
+            onLayout={handleMarkdownToolbarLayout}
+          >
+            <KeyboardMarkdownAccessory
+              enabled={true}
+              keyboardVisible={keyboardVisible}
+              value={content}
+              selection={contentSelection}
+              onChangeText={handleTextChange}
+              onSelectionUpdate={handleSelectionUpdate}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onPickImage={pickInlineImage}
+              onPickBottomImage={pickImages}
+              commandTargetRef={methodsRef}
+            />
+          </View>
+        ) : null}
       </View>
 
-      {showMentionAssistPanel && (
+      {!readOnly && showMentionAssistPanel && (
         <View pointerEvents="box-none" style={mentionAssistOverlayStyle}>
           <View
             style={styles.mentionAssistHost}

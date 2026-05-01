@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Keyboard,
   KeyboardAvoidingView,
@@ -98,6 +99,7 @@ export default function BioDetailScreen({ route, navigation }) {
     defaultTitle,
     defaultContent,
     defaultParentId,
+    readOnly = false,
   } = route.params || {};
 
   const {
@@ -167,6 +169,7 @@ export default function BioDetailScreen({ route, navigation }) {
     defaultContent,
     defaultParentId,
     navigation,
+    readOnly,
   });
 
   // 监听键盘显示/隐藏
@@ -221,27 +224,34 @@ export default function BioDetailScreen({ route, navigation }) {
     ],
   );
 
-  const handleOpenMoreMenu = useCallback(() => {
-    if (!moreActions.length) return;
+  const effectiveMoreActions = useMemo(
+    () => (readOnly
+      ? moreActions.filter((action) => action.label === "查看关系图谱")
+      : moreActions),
+    [moreActions, readOnly],
+  );
 
-    const cancelButtonIndex = moreActions.length;
-    const destructiveButtonIndex = moreActions.findIndex(
+  const handleOpenMoreMenu = useCallback(() => {
+    if (!effectiveMoreActions.length) return;
+
+    const cancelButtonIndex = effectiveMoreActions.length;
+    const destructiveButtonIndex = effectiveMoreActions.findIndex(
       (action) => action.destructive,
     );
 
     showActionSheetWithOptions(
       {
-        options: [...moreActions.map((action) => action.label), "取消"],
+        options: [...effectiveMoreActions.map((action) => action.label), "取消"],
         cancelButtonIndex,
         destructiveButtonIndex:
           destructiveButtonIndex >= 0 ? destructiveButtonIndex : undefined,
       },
       (buttonIndex) => {
         if (buttonIndex === cancelButtonIndex) return;
-        moreActions[buttonIndex]?.onPress?.();
+        effectiveMoreActions[buttonIndex]?.onPress?.();
       },
     );
-  }, [moreActions]);
+  }, [effectiveMoreActions]);
 
   const handleMiniGraphNodePress = useCallback((node) => {
     if (!node?.id) return;
@@ -365,6 +375,7 @@ export default function BioDetailScreen({ route, navigation }) {
   }, [navigation, setIsMiniGraphVisible]);
 
   const handleDeletePreviewImage = useCallback(() => {
+    if (readOnly) return;
     if (!previewImage || typeof previewImage === "string") return;
 
     if (previewImage.kind === "inline") {
@@ -394,9 +405,38 @@ export default function BioDetailScreen({ route, navigation }) {
     handleTextChange,
     images,
     previewImage,
+    readOnly,
     removeImage,
     setPreviewImage,
   ]);
+
+  const handleRequestDeleteInlineImage = useCallback(
+    (uri, imageMeta = {}) => {
+      if (readOnly) return;
+      if (!uri) return;
+      const inlineImage = {
+        uri,
+        ...(imageMeta || {}),
+        kind: "inline",
+        deletable: true,
+      };
+
+      Alert.alert("删除图片", "确定删除这张图片？", [
+        { text: "取消", style: "cancel" },
+        {
+          text: "删除",
+          style: "destructive",
+          onPress: () => {
+            const nextContent = removeInlineImageFromContent(content, inlineImage);
+            if (nextContent !== content) {
+              handleTextChange(nextContent);
+            }
+          },
+        },
+      ]);
+    },
+    [content, handleTextChange, readOnly],
+  );
 
   const animateTopBar = useCallback(
     (nextVisible) => {
@@ -469,6 +509,7 @@ export default function BioDetailScreen({ route, navigation }) {
       >
         <BioDetailBody
           navigation={navigation}
+          readOnly={readOnly}
           title={title}
           setTitle={setTitle}
           thoughtColor={thoughtColor}
@@ -484,11 +525,11 @@ export default function BioDetailScreen({ route, navigation }) {
           setContentSelection={setContentSelection}
           methodsRef={methodsRef}
           setPreviewImage={setPreviewImage}
+          onRequestDeleteInlineImage={handleRequestDeleteInlineImage}
           iterationLogs={iterationLogs}
           setSelectedIterationLog={setSelectedIterationLog}
           plantedPlans={plantedPlans}
           backlinks={backlinks}
-          onSave={onSave}
           mentionState={mentionState}
           handleSelectSuggestion={handleSelectSuggestion}
           toolbarContent={toolbarContent}

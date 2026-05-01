@@ -18,9 +18,10 @@ import {
   getWhiteboardTransformViewportBounds,
   getWhiteboardViewportTileKey,
 } from "../whiteboardCanvasConfig";
+import { WHITEBOARD_GESTURE } from "../whiteboardGestureConfig";
 
-const DEFAULT_MOVE_CANCEL = 6;
-const DEFAULT_LONG_PRESS_MS = 260;
+const DEFAULT_MOVE_CANCEL = WHITEBOARD_GESTURE.BLANK_MOVE_CANCEL_PX;
+const DEFAULT_LONG_PRESS_MS = WHITEBOARD_GESTURE.BLANK_LONG_PRESS_MS;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -249,6 +250,8 @@ export function createCanvasGestureHook({
         scale,
       );
     }, []);
+
+    const handleScrollBeginDrag = useCallback(() => {}, []);
 
     const getViewportPointFromPage = useCallback((pageX, pageY) => {
       const viewport = viewportRef.current;
@@ -489,6 +492,7 @@ export function createCanvasGestureHook({
       scrollEnabled: scrollEnabledState,
       setScrollEnabled,
       handleCanvasLayout,
+      handleScrollBeginDrag,
       jumpTo,
       getViewportCenter,
       scale,
