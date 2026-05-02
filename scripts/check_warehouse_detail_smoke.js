@@ -26,6 +26,9 @@ const itemTemplateHookSource = readSource(
 const templateSwitcherSource = readSource(
   "src/features/Warehouse/components/TemplateSwitcher.js",
 );
+const propertyGridSource = readSource(
+  "src/features/Warehouse/components/PropertyGrid.js",
+);
 const itemCrudSource = readSource("src/shared/database/items/itemCrud.js");
 const itemLifecycleSource = readSource("src/shared/database/items/itemLifecycle.js");
 const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
@@ -207,6 +210,10 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 
 [
   'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  "let hasCoreDate = false;",
+  "let hasPrice = false;",
+  "label = START_DATE_LABEL;",
+  "type = \"text\";",
   ".filter((property) => !isLifecycleInfoField(property))",
 ].forEach((snippet) =>
   requireInSource(
@@ -218,12 +225,48 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 
 [
   'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  "let hasCoreDate = false;",
+  "let hasPrice = false;",
+  "label = START_DATE_LABEL;",
+  "type = \"text\";",
+  "existing.type === \"text\" && type !== \"text\"",
   ".filter((field) => !isLifecycleInfoField(field))",
 ].forEach((snippet) =>
   requireInSource(
     templateSwitcherSource,
     snippet,
     `TemplateSwitcher.js missing lifecycle-field template filter snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const normalizeBasicProperties = (properties = []) =>",
+  "const getCoreDateValue = (properties = []) =>",
+  "const getPriceValue = (properties = []) =>",
+  "date: getCoreDateValue(basicPropertiesRef.current),",
+  "price: getPriceValue(basicPropertiesRef.current),",
+].forEach((snippet) =>
+  requireInSource(
+    addItemControllerSource,
+    snippet,
+    `useAddItemScreenController.js missing canonical date/price snippet: ${snippet}`,
+  ),
+);
+
+[
+  'const START_DATE_LABEL = "开始日期";',
+  'const LEGACY_START_DATE_LABEL = "开始使用";',
+  'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  "const isCoreDateProperty = (prop) =>",
+  "type === \"date\" && basicProperties.some(isCoreDateProperty)",
+  "type === \"price\" && basicProperties.some((prop) => prop.type === \"price\")",
+  "开始落灰和告别日期由实体状态自动生成，不能手动添加。",
+  "日期项固定显示为开始日期",
+].forEach((snippet) =>
+  requireInSource(
+    propertyGridSource,
+    snippet,
+    `PropertyGrid.js missing canonical property safety snippet: ${snippet}`,
   ),
 );
 

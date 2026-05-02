@@ -19,6 +19,23 @@ const VALUE_LINE_HEIGHT = 21;
 const VALUE_FONT_WEIGHT = "600";
 const PROPERTY_ITEM_HEIGHT = LABEL_ROW_HEIGHT + LABEL_VALUE_GAP + VALUE_ROW_HEIGHT;
 const PROPERTY_ITEM_MARGIN_BOTTOM = 10;
+const START_DATE_LABEL = "开始日期";
+const LEGACY_START_DATE_LABEL = "开始使用";
+const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
+
+const normalizeLabel = (label, type) => {
+  const trimmedLabel = typeof label === "string" ? label.trim() : "";
+  if (type === "date" && trimmedLabel === LEGACY_START_DATE_LABEL) {
+    return START_DATE_LABEL;
+  }
+  return trimmedLabel;
+};
+
+const isLifecycleLabel = (label, type = "text") =>
+  LIFECYCLE_INFO_LABELS.has(normalizeLabel(label, type));
+
+const isCoreDateProperty = (prop) =>
+  prop?.type === "date" && !isLifecycleLabel(prop.label, prop.type);
 
 /**
  * PropertyGrid
@@ -38,14 +55,31 @@ export default function PropertyGrid({
     "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
 
   const addProperty = (label, type, insertAfterDate = false) => {
-    const nextLabel = label?.trim();
+    const nextLabel = normalizeLabel(label, type);
     if (!nextLabel) return;
+    if (isLifecycleLabel(nextLabel, type)) {
+      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动添加。");
+      return;
+    }
+    if (type === "date" && basicProperties.some(isCoreDateProperty)) {
+      Alert.alert("已存在日期项", "实体详情里只保留一个日期数据项，用于回望里的持有成本计算。");
+      return;
+    }
+    if (type === "price" && basicProperties.some((prop) => prop.type === "price")) {
+      Alert.alert("已存在价格项", "实体详情里只保留一个价格数据项，用于回望里的持有成本计算。");
+      return;
+    }
 
-    const nextProp = { id: genId(), label: nextLabel, value: "", type };
+    const nextProp = {
+      id: genId(),
+      label: type === "date" ? START_DATE_LABEL : nextLabel,
+      value: "",
+      type,
+    };
     const nextProperties = [...basicProperties];
 
     if (insertAfterDate) {
-      const dateIdx = nextProperties.findIndex((prop) => prop.type === "date");
+      const dateIdx = nextProperties.findIndex(isCoreDateProperty);
       nextProperties.splice(dateIdx >= 0 ? dateIdx + 1 : 0, 0, nextProp);
     } else {
       nextProperties.push(nextProp);
@@ -75,12 +109,17 @@ export default function PropertyGrid({
       options: [
         {
           label: "日期",
-          onPress: () =>
-            openNamePrompt({
-              title: "添加日期项",
-              subtitle: "如：购买日期、保修截止",
-              type: "date",
-            }),
+          onPress: () => {
+            if (basicProperties.some(isCoreDateProperty)) {
+              Alert.alert(
+                "已存在日期项",
+                "实体详情里只保留一个日期数据项，用于回望里的持有成本计算。",
+              );
+              return;
+            }
+
+            addProperty(START_DATE_LABEL, "date");
+          },
         },
         {
           label: "价格",
@@ -116,10 +155,29 @@ export default function PropertyGrid({
   };
 
   const renameProperty = (index, label) => {
-    const nextLabel = label?.trim();
+    const currentProp = basicProperties[index];
+    const currentType = currentProp?.type || "text";
+    if (isCoreDateProperty(currentProp)) {
+      Alert.alert("固定字段", "日期项固定显示为开始日期，避免回望统计口径混乱。");
+      return;
+    }
+    if (isLifecycleLabel(currentProp?.label, currentType)) {
+      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动重命名。");
+      return;
+    }
+    const nextLabel = normalizeLabel(label, currentType);
     if (!nextLabel) return;
+    if (isLifecycleLabel(nextLabel, currentType)) {
+      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动命名。");
+      return;
+    }
     const nextProperties = basicProperties.map((prop, propIndex) =>
-      propIndex === index ? { ...prop, label: nextLabel } : prop,
+      propIndex === index
+        ? {
+            ...prop,
+            label: nextLabel,
+          }
+        : prop,
     );
     setBasicProperties(nextProperties);
     onStructureChange?.(nextProperties);
@@ -248,6 +306,14 @@ export default function PropertyGrid({
               disabled={!isBasicInfoEditing}
               style={styles.labelButton}
               onPress={() => {
+                if (isCoreDateProperty(prop)) {
+                  Alert.alert("固定字段", "日期项固定显示为开始日期，避免回望统计口径混乱。");
+                  return;
+                }
+                if (isLifecycleLabel(prop.label, prop.type || "text")) {
+                  Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动重命名。");
+                  return;
+                }
                 prompt(
                   "重命名信息",
                   "请输入新的信息名称（如品牌、尺码等）",

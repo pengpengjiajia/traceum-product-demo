@@ -41,26 +41,58 @@ const normalizeInfoLabel = (label, type) => {
 const isLifecycleInfoField = (field) =>
   LIFECYCLE_INFO_LABELS.has(normalizeInfoLabel(field?.label, field?.type || "text"));
 
-const normalizeInfoFields = (fields = []) =>
-  fields
+const normalizeInfoFields = (fields = []) => {
+  let hasCoreDate = false;
+  let hasPrice = false;
+
+  return fields
     .filter((field) => !isLifecycleInfoField(field))
     .map((field) => {
-      const type = field.type || "text";
-      return {
-        label: normalizeInfoLabel(field.label, type),
-        type,
-      };
+      const originalType = field.type || "text";
+      const originalLabel = normalizeInfoLabel(field.label, originalType);
+      let type = originalType;
+      let label = originalLabel;
+
+      if (originalType === "date") {
+        if (!hasCoreDate) {
+          hasCoreDate = true;
+          label = START_DATE_LABEL;
+        } else {
+          type = "text";
+        }
+      }
+
+      if (originalType === "price") {
+        if (!hasPrice) {
+          hasPrice = true;
+        } else {
+          type = "text";
+        }
+      }
+
+      return { label, type };
     })
     .filter((field) => field.label);
+};
 
 const getPropertyValuesByLabel = (properties = []) => {
   const valuesByLabel = {};
   properties.forEach((property) => {
-    const label = normalizeInfoLabel(property.label, property.type);
+    const type = property.type || "text";
+    const label =
+      type === "date" && !isLifecycleInfoField(property)
+        ? START_DATE_LABEL
+        : normalizeInfoLabel(property.label, type);
     if (label && property.value) {
+      const existing = valuesByLabel[label];
+      const shouldPreferCurrentValue = !existing || (existing.type === "text" && type !== "text");
+      if (!shouldPreferCurrentValue) {
+        return;
+      }
+
       valuesByLabel[label] = {
         value: property.value,
-        type: property.type || "text",
+        type,
       };
     }
   });

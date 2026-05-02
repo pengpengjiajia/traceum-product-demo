@@ -39,6 +39,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | BioDetail 点击落点归编辑内核 | 正文点击、拖动、跨块选择、当前块源码标记都在 WebView `contenteditable` 内完成 |
 | BioDetail 顶部安全 / 底部开放 | BioDetail 顶部必须保留 safe-area 边界，避免标题滑到状态栏下；底部不叠加 Home safe-area 硬边界，只保留轻收尾 padding |
 | BioDetail 键盘附件补偿 | 键盘 / @面板出现时，正文滚动内容必须额外加 MarkdownToolbar、@动作条、@建议列表的 bottom clearance；附件栈变高时必须主动 scroll 当前正文，避免光标行被底部附件栈遮挡 |
+| BioDetail 顶部保护 | 页面仍在标题/顶部 clearance 区域时，键盘或 @面板出现不得主动 `scrollTo`，避免标题被推到返回按钮下方 |
 | BioDetail 工具栏命令化 | 传 `commandTargetRef` 后，`MarkdownToolbar` 必须调用 `applyMarkdownCommand`，禁止 RN selection 字符串切片 |
 | H 必须真实渲染 | H/H1/H2/H3 变成真实 h1/h2/h3；active block 显示源码标记，非 active block 渲染标题字号 |
 | 滚动不退出编辑 | BioDetail 外层 `ScrollView keyboardDismissMode="none"`；键盘隐藏只隐藏 toolbar |

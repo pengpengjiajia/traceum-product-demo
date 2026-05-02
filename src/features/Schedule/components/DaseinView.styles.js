@@ -57,7 +57,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     minHeight: HOME_TEXT.pageTitle.lineHeight + 8,
     marginTop: 0,
-    marginBottom: 6,
+    marginBottom: 2,
     paddingHorizontal: 0,
   },
   tidalHeaderLeft: {
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   heightSpacer100: { height: 100 },
   weekStripOpen: {
-    marginBottom: 10,
+    marginBottom: 6,
   },
   tidalOpenSection: {
     paddingTop: 0,

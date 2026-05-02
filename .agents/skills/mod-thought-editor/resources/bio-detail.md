@@ -45,6 +45,7 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 - **顶部按钮显隐冻结**：左返回 / 右更多随滚动自然显隐是既定体验；下滑或回到顶部时呼出，继续沿用当前 `topBarVisibility` / `topBarVisibleRef` / 滚动阈值逻辑。没有明确需求，禁止修改显隐方向、阈值、动画、按钮尺寸或图标。
 - **Markdown 工具栏冻结**：工具栏位于键盘上方，横向快捷键栏保持当前分组和滚动体验，右侧收起键盘按钮固定不随横向滑动。调整一个快捷键，只能改该按钮配置、命令映射和目标命令，不得影响其它按钮。
 - **滚动与键盘冻结**：正文滚动不收键盘、不退出编辑、不切换阅读态；`ScrollView keyboardDismissMode="none"` 和键盘隐藏不触发 `setIsEditMode(false)` 必须保留。
+- **顶部编辑保护**：页面还在标题区域时，键盘、MarkdownToolbar 或 @面板出现只增加底部 clearance，不主动 `scrollTo` 推动正文，避免标题滑到返回按钮下方。
 - **编辑内核冻结**：正文继续只使用一个 `ThoughtDocumentEditor`；点击落点、跨块复制、块级 Markdown 渲染、文中图片点击删除、@mention 新建/跳转都属于引擎合同，页面层不得重写。
 - **顶部安全 / 底部开放**：BioDetail 顶部保留 safe-area 边界，正文不能滑到状态栏下；底部不再叠加 Home safe-area 硬边界，只保留轻收尾 padding。
 - **改动说明要求**：涉及 BioDetail UI 时，最终说明必须明确本次是否触碰顶部按钮、滚动、键盘工具栏；若需求无关，这些区域代码应保持不动。
@@ -101,6 +102,7 @@ WebView selection/input
 | 🔴 P0 | 滚动不退编辑 | ScrollView 使用 `keyboardDismissMode="none"`；`keyboardDidHide` 不得 `setIsEditMode(false)` |
 | 🔴 P0 | 顶部安全 / 底部开放 | BioDetail 顶部由外层 `KeyboardAvoidingView` 加 `insets.top` 形成安全边界；正文 content 只加顶部按钮 clearance，底部只留轻收尾 padding，禁止再叠加 `insets.bottom` 做硬底边 |
 | 🔴 P0 | 键盘附件栈不遮挡正文 | 键盘可见时，正文 `paddingBottom` 必须额外计入 MarkdownToolbar、@动作条、@建议列表的高度补偿；附件栈变高时必须主动滚动正文同等高度，不能只加静态 padding |
+| 🔴 P0 | 顶部不被附件栈推走 | `useEditorAccessoryStack` 在 `scrollY <= BIO_DETAIL_DOCUMENT_TOP_CLEARANCE` 时不得主动 `scrollTo`；标题区域的键盘弹出只能靠底部 padding 适配 |
 | 🔴 P0 | 附件栈计算集中 | 键盘 / @面板 / MarkdownToolbar 的 bottom clearance 与主动 scroll 只允许放在 `useEditorAccessoryStack`；`BioDetailBody` 只负责摆放 |
 | 🔴 P0 | 附件栈必须实测 | `useEditorAccessoryStack` 用 `onLayout` 实测 @面板和 MarkdownToolbar 高度，常量只做首帧 fallback；禁止再只靠固定高度猜测，避免新建/跳转行被工具栏视觉压住 |
 | 🔴 P0 | Markdown 保存不变 | WebView 编辑 DOM，但保存字段仍是 Markdown `content`；保存后仍调用 `syncMentionLinks` |

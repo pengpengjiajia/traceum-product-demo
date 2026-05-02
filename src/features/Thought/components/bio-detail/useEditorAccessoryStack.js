@@ -81,6 +81,8 @@ export default function useEditorAccessoryStack({
     const delta = bottomAccessoryClearance - previousClearance;
 
     if (!keyboardVisible || suppressAccessoryAutoScroll || delta <= 0) return undefined;
+    const isNearDocumentTop = scrollYRef.current <= BIO_DETAIL_DOCUMENT_TOP_CLEARANCE;
+    if (isNearDocumentTop) return undefined;
 
     const nextScrollY = scrollYRef.current + delta + 12;
     const scrollAboveAccessoryStack = () => {

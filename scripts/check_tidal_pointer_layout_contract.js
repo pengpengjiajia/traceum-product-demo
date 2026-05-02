@@ -436,11 +436,11 @@ if (!/const\s+ACTION_TIME_COL_W\s*=\s*34/.test(actionStyles)) {
   fail("ActionRow time rail must stay compact so floating action cards start near the timeline, not after a wide left gutter.");
 }
 
-if (!/const\s+ACTION_CARD_MIN_H\s*=\s*76/.test(actionStyles)) {
-  fail("ActionRow floating cards must keep the 76px compact base height and grow from content, not reserve large empty space.");
+if (!/const\s+ACTION_CARD_MIN_H\s*=\s*72/.test(actionStyles)) {
+  fail("ActionRow floating cards must keep the 72px compact base height and grow from content, not reserve large empty space.");
 }
 
-if (!/const\s+ACTION_HEADER_TO_FIRST_ANCHOR_GAP\s*=\s*8/.test(actionStyles)) {
+if (!/const\s+ACTION_HEADER_TO_FIRST_ANCHOR_GAP\s*=\s*6/.test(actionStyles)) {
   fail("ActionRow title-to-first-anchor spacing must stay short so the date title and action list read as one section.");
 }
 

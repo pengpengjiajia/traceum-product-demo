@@ -8,7 +8,7 @@ import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
 const CARD_RIM_BOTTOM_COLOR = GLASS.borderBottomColor;
-const FOLDER_CARD_HEIGHT = 140;
+const FOLDER_CARD_HEIGHT = 136;
 
 const styles = StyleSheet.create({
   // Pin marker: shared by ordinary thought cards, boards, and thought folders.
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   },
   folderCardTitle: {
     position: "absolute",
-    top: 84,
+    top: 80,
     left: 20,
     right: 20,
     fontSize: 17,
@@ -132,14 +132,14 @@ const styles = StyleSheet.create({
   },
   folderPin: {
     position: "absolute",
-    top: 55,
+    top: 52,
     right: 27,
     zIndex: 4,
   },
   folderCountText: {
     position: "absolute",
     right: 22,
-    bottom: 13,
+    bottom: 12,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: "500",

@@ -2,18 +2,18 @@ import { StyleSheet } from "react-native";
 import { HOME_TEXT } from "@shared/theme";
 
 const ACTION_TIME_COL_W = 34;
-const ACTION_HEADER_TO_FIRST_ANCHOR_GAP = 8;
+const ACTION_HEADER_TO_FIRST_ANCHOR_GAP = 6;
 const ACTION_TIME_TO_CARD_GAP = 2;
 const ACTION_ROW_GAP = 22;
-const ACTION_CARD_MIN_H = 76;
-const ACTION_CARD_PAD_V = 12;
+const ACTION_CARD_MIN_H = 72;
+const ACTION_CARD_PAD_V = 10;
 const ACTION_CARD_PAD_H = 20;
 
 export const actionFlowStyles = {
   // ── 行动整体容器：柔白大气层面板，创造时间流的深度感 ──
   actionsContainer: {
     overflow: "visible",
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
 
   // ── 行动行（容器内的列表项，无独立阴影/边框） ──
@@ -94,7 +94,7 @@ export const actionFlowStyles = {
     left: 9,
     width: StyleSheet.hairlineWidth,
     borderRadius: 20,
-    backgroundColor: "rgba(60,60,67,0.10)",
+    backgroundColor: "rgba(60,60,67,0.075)",
   },
   timeAnchorLineFirst: {
     top: 9,
@@ -136,8 +136,8 @@ export const actionFlowStyles = {
     borderColor: "rgba(60,60,67,0.055)",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
+    shadowOpacity: 0.055,
+    shadowRadius: 7,
     elevation: 2,
   },
   actionAnchorCardCurrent: {

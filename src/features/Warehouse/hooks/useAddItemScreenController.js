@@ -21,6 +21,7 @@ import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const START_DATE_LABEL = "开始日期";
 const LEGACY_START_DATE_LABEL = "开始使用";
+const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
 const normalizeBasicPropertyLabel = (property) => {
   const label = typeof property?.label === "string" ? property.label.trim() : property?.label;
@@ -29,6 +30,51 @@ const normalizeBasicPropertyLabel = (property) => {
   }
   return label;
 };
+
+const isLifecycleBasicProperty = (property) =>
+  LIFECYCLE_INFO_LABELS.has(
+    normalizeBasicPropertyLabel(property),
+  );
+
+const isCoreDateProperty = (property) =>
+  property?.type === "date" && !isLifecycleBasicProperty(property);
+
+const normalizeBasicProperties = (properties = []) => {
+  let hasCoreDate = false;
+  let hasPrice = false;
+
+  return properties
+    .map((property) => {
+      const type = property.type || "text";
+      const label = normalizeBasicPropertyLabel({ ...property, type });
+      if (!label) return null;
+
+      if (type === "date" && !LIFECYCLE_INFO_LABELS.has(label)) {
+        if (!hasCoreDate) {
+          hasCoreDate = true;
+          return { ...property, type: "date", label: START_DATE_LABEL };
+        }
+        return { ...property, type: "text", label };
+      }
+
+      if (type === "price") {
+        if (!hasPrice) {
+          hasPrice = true;
+          return { ...property, type: "price", label };
+        }
+        return { ...property, type: "text", label };
+      }
+
+      return { ...property, type, label };
+    })
+    .filter(Boolean);
+};
+
+const getCoreDateValue = (properties = []) =>
+  properties.find(isCoreDateProperty)?.value || "";
+
+const getPriceValue = (properties = []) =>
+  properties.find((property) => property?.type === "price")?.value || "";
 
 const safeParseJsonArray = (value) => {
   if (!value) return [];
@@ -50,14 +96,10 @@ const getHydratedBasicProperties = (item) => {
 const buildBasicProperties = (item) => {
   const sourceProperties = getHydratedBasicProperties(item);
   if (sourceProperties.length > 0) {
-    const props = sourceProperties.map((p) => ({
-      ...p,
-      type: p.type || "text",
-      label: normalizeBasicPropertyLabel(p),
-    }));
+    const props = normalizeBasicProperties(sourceProperties);
     const nextProps = [...props];
 
-    const hasDateProp = nextProps.some((p) => p.type === "date");
+    const hasDateProp = nextProps.some(isCoreDateProperty);
     if (!hasDateProp && item.date) {
       nextProps.unshift({
         id: "prop_date_compat",
@@ -69,7 +111,7 @@ const buildBasicProperties = (item) => {
 
     const hasPriceProp = nextProps.some((p) => p.type === "price");
     if (!hasPriceProp && item.price) {
-      const dateIdx = nextProps.findIndex((p) => p.type === "date");
+      const dateIdx = nextProps.findIndex(isCoreDateProperty);
       const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
       nextProps.splice(insertIdx, 0, {
         id: "prop_price_compat",
@@ -492,8 +534,8 @@ export default function useAddItemScreenController({
             title: currentName,
             subtitle: subtitleRef.current,
             image: imageRef.current,
-            date: basicPropertiesRef.current.find((p) => p.type === "date")?.value || "",
-            price: basicPropertiesRef.current.find((p) => p.type === "price")?.value || "",
+            date: getCoreDateValue(basicPropertiesRef.current),
+            price: getPriceValue(basicPropertiesRef.current),
             status: statusRef.current,
             biography: biographyRef.current,
             customFields: customFieldsRef.current,

@@ -40,17 +40,39 @@ const isLifecycleInfoField = (property) =>
     normalizeInfoLabel(property?.label, property?.type || "text"),
   );
 
-const normalizeInfoFields = (properties = []) =>
-  properties
+const normalizeInfoFields = (properties = []) => {
+  let hasCoreDate = false;
+  let hasPrice = false;
+
+  return properties
     .filter((property) => !isLifecycleInfoField(property))
     .map((property) => {
-      const type = property.type || "text";
-      return {
-        label: normalizeInfoLabel(property.label, type),
-        type,
-      };
+      const originalType = property.type || "text";
+      const originalLabel = normalizeInfoLabel(property.label, originalType);
+      let type = originalType;
+      let label = originalLabel;
+
+      if (originalType === "date") {
+        if (!hasCoreDate) {
+          hasCoreDate = true;
+          label = START_DATE_LABEL;
+        } else {
+          type = "text";
+        }
+      }
+
+      if (originalType === "price") {
+        if (!hasPrice) {
+          hasPrice = true;
+        } else {
+          type = "text";
+        }
+      }
+
+      return { label, type };
     })
     .filter((property) => property.label);
+};
 
 const safeParseJsonArray = (value) => {
   if (!value) return [];

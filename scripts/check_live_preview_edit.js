@@ -667,6 +667,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
   "DETAIL_MENTION_ACTION_CLEARANCE = 76",
+  "const DETAIL_TOP_BAR_GAP = 18",
   "DETAIL_MENTION_PANEL_GAP = 12",
   "mentionAssistOverlay: {",
   "bottom: 0",
@@ -711,6 +712,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "scrollRef.current?.scrollTo?.",
   "if (suppressAccessoryAutoScrollRef.current) return;",
   "if (!keyboardVisible || suppressAccessoryAutoScroll || delta <= 0) return undefined;",
+  "const isNearDocumentTop = scrollYRef.current <= BIO_DETAIL_DOCUMENT_TOP_CLEARANCE;",
+  "if (isNearDocumentTop) return undefined;",
   "setTimeout(scrollAboveAccessoryStack, 80)",
   "const handleDocumentScroll = useCallback(",
   "const handleMentionPanelLayout = useCallback(",

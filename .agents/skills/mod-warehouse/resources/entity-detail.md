@@ -322,6 +322,9 @@
 - 非编辑态填写日期 / 价格 / 自定义文本值后，必须防抖自动保存当前实体；具体值只写入实体 `basic_properties.value`，禁止写回模板库。
 - `saveData()` 不能每次保存都调用 `syncActiveTemplateInfoFields(basicPropertiesRef.current)`；模板结构写回只允许由明确的结构变更触发，并通过 `pendingTemplateStructureRef` 等待未完成的结构同步。
 - 默认日期字段统一命名为 `开始日期`；历史字段名 `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `开始日期`。
+- `开始日期` 是全实体唯一的 canonical 日期字段；除生命周期字段外，`basicProperties` 中只能存在一个 `type='date'`。保存 `items.date` 时必须读取这个 canonical 日期，禁止把 `开始落灰` / `告别日期` 当成开始日期。
+- `价格` 是全实体唯一的 canonical 价格字段；`basicProperties` 中只能存在一个 `type='price'`。保存 `items.price` 时必须读取这个唯一价格字段，用于后续回望持有成本统计。
+- `开始落灰`、`告别日期` 是生命周期系统字段，只能由状态切换 / 告别流程注入；用户不得通过“添加数据项”或重命名手动制造这些字段。
 - `basicProperties` 的 setter 必须同步更新 `basicPropertiesRef.current`；退出编辑后保存读取 ref，禁止只靠 render 后的 `useEffect` 同步，否则刚输入完点勾会丢字段或值。
 - 自动保存必须具备并发保护：若保存进行中又发生新的输入或结构变更，必须排队进行下一次保存，禁止直接复用旧 `inFlightSave` 导致后一次更改丢失。
 
@@ -344,7 +347,7 @@
 
 | 类型 | 行为 |
 |------|------|
-| 日期 | 输入 label 后添加 `{ type: "date" }` |
+| 日期 | 只允许直接添加一个 canonical `{ label: "开始日期", type: "date" }`；若已存在则 Alert；不得再弹输入名称 |
 | 价格 | 全实体只允许一个 price；若已有则 Alert |
 | 自定义 | 输入 label 后添加 `{ type: "text" }` |
 
@@ -352,7 +355,9 @@
 
 - 禁止绕过 `openPicker` 另写弹窗。
 - 禁止在 `ActionSheetIOS` 选项文案里拼 emoji 图标；简单系统选项保持纯文本。
+- 禁止多个普通日期项；历史重复日期必须降级为普通文本字段以保留值，但不得继续作为日期参与回望统计。
 - 禁止多个价格项。
+- 禁止手动添加或重命名出 `开始落灰` / `告别日期`；这些字段只由生命周期流程写入。
 - 禁止删除按钮用自造 icon-only 组件。
 - 禁止在属性网格内重新堆内联样式；新增类型必须复用固定标签行和值行，避免编辑态错位。
 - 禁止编辑态渲染 `TextInput` / 日期值；模板结构编辑和数据内容填写必须分离。
@@ -386,6 +391,7 @@
 - 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板并自动保存实体；值输入只自动保存实体，不写回模板。
 - 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
 - `开始落灰`、`告别日期` 是实体生命周期字段，不属于详情模板结构；保存、告别、新增模板、模板写回时都不得写入 `detail_templates.info_fields`。
+- `detail_templates.info_fields` 中普通日期和价格同样必须唯一：第一个普通 `date` 归一化为 `开始日期`，重复 date/price 降级为 text；生命周期字段直接过滤。
 - `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
 - 右上角勾保存、返回保存、模板切换自动保存都必须持久化 `detailTemplateId`；重新进入实体详情后必须按该 id 恢复模板选中态和对应数据项结构。
 - 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `开始日期`。
