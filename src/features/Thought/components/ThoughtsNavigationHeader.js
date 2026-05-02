@@ -4,10 +4,11 @@ import DraggablePillRow from "@features/Warehouse/components/DraggablePillRow";
 import WarehouseHeader from "@features/Warehouse/components/WarehouseHeader";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 import s from "../screens/ThoughtsScreen.styles";
 
 const PILL_CONTAINER = {
-  paddingBottom: 10,
+  paddingBottom: HOME_LAYOUT.selector.paddingBottom,
   backgroundColor: "transparent",
   zIndex: 10,
   overflow: "visible",
@@ -126,7 +127,7 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
                   onDragStart={onDragStart}
                   onDragEnd={onDragEnd}
                   page="thought"
-                  style={{ marginTop: 4 }}
+                  style={{ marginTop: HOME_LAYOUT.selector.subRowTopGap }}
                 />
               </View>
             ))}

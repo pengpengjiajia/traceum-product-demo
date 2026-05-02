@@ -6,6 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 /**
  * ItemCard
@@ -38,9 +39,60 @@ const getCardPalette = (isDarkBg) => ({
   subtitle: HOME_TEXT.micro.color,
   titleShadow: isDarkBg ? "rgba(0,0,0,0.8)" : "transparent",
   subtitleShadow: isDarkBg ? "rgba(0,0,0,0.6)" : "transparent",
-  pin: "#6366F1",
-  pinGlow: "rgba(99,102,241,0.95)",
+  pin: "#3C3C43",
+  pinGlow: "transparent",
 });
+
+function EntityCoverPlaceholder({
+  colors,
+  iconSize = 32,
+  iconColor,
+  showIcon = true,
+}) {
+  return (
+    <LinearGradient
+      colors={colors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.centerFill}
+    >
+      {showIcon ? (
+        <Ionicons name="cube-outline" size={iconSize} color={iconColor} />
+      ) : null}
+    </LinearGradient>
+  );
+}
+
+function EntityCoverImage({
+  source,
+  fallbackColors,
+  fallbackColor,
+  iconSize = 32,
+  iconColor,
+  showIcon = true,
+}) {
+  const [hasFailed, setHasFailed] = React.useState(false);
+
+  if (!source || hasFailed) {
+    return (
+      <EntityCoverPlaceholder
+        colors={fallbackColors}
+        iconSize={iconSize}
+        iconColor={iconColor}
+        showIcon={showIcon}
+      />
+    );
+  }
+
+  return (
+    <Image
+      source={source}
+      style={[styles.fullSize, { backgroundColor: fallbackColor }]}
+      contentFit="cover"
+      onError={() => setHasFailed(true)}
+    />
+  );
+}
 
 export const renderItemCardFactory = ({
   navigation,
@@ -157,22 +209,21 @@ export const renderItemCardFactory = ({
                       ]}
                     >
                       {child?.image ? (
-                        <Image source={child.image} style={styles.fullSize} contentFit="cover" />
+                        <EntityCoverImage
+                          source={child.image}
+                          fallbackColors={palette.gradient}
+                          fallbackColor={palette.imageFallback}
+                          iconSize={16}
+                          iconColor={palette.placeholderIcon}
+                          showIcon={Boolean(child)}
+                        />
                       ) : (
-                        <LinearGradient
+                        <EntityCoverPlaceholder
                           colors={palette.gradient}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={styles.centerFill}
-                        >
-                          {child ? (
-                            <Ionicons
-                              name="cube-outline"
-                              size={16}
-                              color={palette.placeholderIcon}
-                            />
-                          ) : null}
-                        </LinearGradient>
+                          iconSize={16}
+                          iconColor={palette.placeholderIcon}
+                          showIcon={Boolean(child)}
+                        />
                       )}
                     </View>
                   );
@@ -190,20 +241,17 @@ export const renderItemCardFactory = ({
                 )}
               </View>
             ) : item.image ? (
-              <Image
+              <EntityCoverImage
                 source={item.image}
-                style={[styles.fullSize, { backgroundColor: palette.imageFallback }]}
-                contentFit="cover"
+                fallbackColors={palette.gradient}
+                fallbackColor={palette.imageFallback}
+                iconColor={palette.placeholderIcon}
               />
             ) : (
-              <LinearGradient
+              <EntityCoverPlaceholder
                 colors={palette.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.centerFill}
-              >
-                <Ionicons name="cube-outline" size={32} color={palette.placeholderIcon} />
-              </LinearGradient>
+                iconColor={palette.placeholderIcon}
+              />
             )}
           </View>
 
@@ -295,7 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
     flexDirection: "column",
     alignItems: "center",
-    marginBottom: 2,
+    marginBottom: 0,
   },
   imageShell: {
     borderCurve: "continuous",
@@ -374,7 +422,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   textBlock: {
-    marginTop: 10,
+    marginTop: HOME_LAYOUT.warehouseGrid.imageTextGap,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 4,
@@ -392,11 +440,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   pinIcon: {
-    padding: 8,
-    marginLeft: -4,
-    marginTop: -5,
+    padding: 4,
+    marginLeft: 0,
+    marginTop: -2,
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
+    textShadowRadius: 0,
   },
   subtitleText: {
     textAlign: "center",

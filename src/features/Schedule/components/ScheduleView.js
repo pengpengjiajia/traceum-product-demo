@@ -55,7 +55,7 @@ const ScheduleView = ({
                 onRefresh={onRefresh}
                 onOpenPlanDetail={onOpenPlanDetail}
                 onOpenCreateHabit={onOpenCreateHabit}
-                onCheckIn={(id, date) => handleCheckIn(id, date)}
+                onCheckIn={(id, date, options) => handleCheckIn(id, date, options)}
                 onCreateAction={onCreateAction}
                 onEventTimeUpdate={onEventTimeUpdate}
                 navigation={navigation}

@@ -121,6 +121,11 @@ requireInSource(
 );
 requireInSource(
   backupSource,
+  "resolveReadableFileUriForBackup",
+  "backup.ts missing stale iOS Documents file URI fallback during export",
+);
+requireInSource(
+  backupSource,
   'persistImageUri(uri, "backup_export")',
   "backup.ts missing export-time backup file materialization",
 );

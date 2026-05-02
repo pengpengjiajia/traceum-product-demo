@@ -20,8 +20,9 @@ const COLORS = {
 
 const PILL_H = PILL.height;
 const CUSTOM_MODE_PILL = { id: CUSTOM_DETAIL_MODE, name: "自定义" };
-const START_DATE_LABEL = "开始日期";
-const LEGACY_START_DATE_LABEL = "开始使用";
+const DATE_LABEL = "日期";
+const PRICE_LABEL = "价格";
+const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
 const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
 const genPropertyId = () =>
@@ -32,8 +33,8 @@ const genFieldId = () =>
 
 const normalizeInfoLabel = (label, type) => {
   const trimmedLabel = typeof label === "string" ? label.trim() : "";
-  if (type === "date" && trimmedLabel === LEGACY_START_DATE_LABEL) {
-    return START_DATE_LABEL;
+  if (type === "date" && LEGACY_DATE_LABELS.has(trimmedLabel)) {
+    return DATE_LABEL;
   }
   return trimmedLabel;
 };
@@ -56,7 +57,7 @@ const normalizeInfoFields = (fields = []) => {
       if (originalType === "date") {
         if (!hasCoreDate) {
           hasCoreDate = true;
-          label = START_DATE_LABEL;
+          label = DATE_LABEL;
         } else {
           type = "text";
         }
@@ -65,6 +66,7 @@ const normalizeInfoFields = (fields = []) => {
       if (originalType === "price") {
         if (!hasPrice) {
           hasPrice = true;
+          label = PRICE_LABEL;
         } else {
           type = "text";
         }
@@ -81,7 +83,9 @@ const getPropertyValuesByLabel = (properties = []) => {
     const type = property.type || "text";
     const label =
       type === "date" && !isLifecycleInfoField(property)
-        ? START_DATE_LABEL
+        ? DATE_LABEL
+        : type === "price"
+          ? PRICE_LABEL
         : normalizeInfoLabel(property.label, type);
     if (label && property.value) {
       const existing = valuesByLabel[label];

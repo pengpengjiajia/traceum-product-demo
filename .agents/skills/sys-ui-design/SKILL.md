@@ -78,6 +78,7 @@ depends: [sys-product-context]
 | 颜色、灵魂色、骨架色 | `resources/color.md` |
 | 阴影、毛玻璃、组件、动画 | `resources/material.md` |
 | 圆角、间距、层级 | `resources/layout.md` |
+| 首页视觉骨架 | `resources/home-surface-layout.md` |
 
 ## 核查清单
 

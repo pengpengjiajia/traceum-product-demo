@@ -54,11 +54,15 @@ import useWarehouseBulkActions from "../hooks/useWarehouseBulkActions";
 import useHomeScreenCategoryPills from "../hooks/useHomeScreenCategoryPills";
 import {
   CARD_DIMENSIONS,
+  CARD_COLUMNS,
   COLUMN_WRAPPER,
   CONTENT_CONTAINER,
+  FAB_ICON_SIZE,
   FAB_POSITION,
+  FAB_SIZE,
   EmptyList,
   KEY_EXTRACTOR,
+  SEARCH_COLUMN_WRAPPER,
 } from "./HomeScreen.constants";
 
 export default function HomeScreen({ navigation }) {
@@ -231,7 +235,7 @@ export default function HomeScreen({ navigation }) {
             data={homeData.getFlatItems}
             extraData={selectedItemIds}
             keyExtractor={KEY_EXTRACTOR}
-            numColumns={3}
+            numColumns={CARD_COLUMNS}
             scrollEnabled={!isDraggingCategory}
             columnWrapperStyle={COLUMN_WRAPPER}
             contentContainerStyle={CONTENT_CONTAINER}
@@ -258,8 +262,8 @@ export default function HomeScreen({ navigation }) {
               <GlassIconButton
                 onPress={categoryPills.handleFabPress}
                 icon="add"
-                size={52}
-                iconSize={28}
+                size={FAB_SIZE}
+                iconSize={FAB_ICON_SIZE}
                 style={FAB_POSITION}
               />
             )}
@@ -308,8 +312,8 @@ export default function HomeScreen({ navigation }) {
           renderItem={searchRenderItem}
           placeholder="搜索实体..."
           keyExtractor={KEY_EXTRACTOR}
-          numColumns={3}
-          columnWrapperStyle={{ justifyContent: "space-between", paddingHorizontal: 8 }}
+          numColumns={CARD_COLUMNS}
+          columnWrapperStyle={SEARCH_COLUMN_WRAPPER}
         />
       </View>
     </SafeAreaView>

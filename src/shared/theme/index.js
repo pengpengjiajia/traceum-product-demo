@@ -2,6 +2,7 @@
 // 使用方式: import { COLORS, getSoulAttribute } from '@shared/theme';
 //           import { DS } from '@shared/theme/designTokens';
 export * from "./constants";
+export { default as HOME_LAYOUT } from "./homeLayout";
 export {
   default as DS,
   COLOR,

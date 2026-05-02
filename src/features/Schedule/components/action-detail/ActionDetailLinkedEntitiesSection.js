@@ -58,91 +58,96 @@ export default function ActionDetailLinkedEntitiesSection({
             ]}
           />
         ) : (
-          linkedEntityList.map((item, index) => (
-            <View key={item.id + index}>
-              <View style={styles.linkedItemRow}>
-                <View style={styles.linkedItemIcon}>
-                  {item.image ? (
-                    <Image
-                      source={item.image}
-                      style={{ width: "100%", height: "100%" }}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <Ionicons name="image-outline" size={20} color={ac.text3} />
-                  )}
-                </View>
-                <View style={styles.linkedItemBody}>
-                  <Text style={styles.linkedItemTitle}>{item.title}</Text>
-                  <Bounceable
-                    onPress={() => {
-                      if (isCreateMode) return;
-                      setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
-                    }}
-                  >
-                    <Text style={styles.linkedItemSubtitle}>
-                      📏 单位: {item.link_unit || "次"}
-                    </Text>
-                  </Bounceable>
-                </View>
-                <Bounceable onPress={() => {}}>
-                  <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-                </Bounceable>
-              </View>
+          linkedEntityList.map((item, index) => {
+            const hasExplicitUnit =
+              typeof item.link_unit === "string" && item.link_unit.trim().length > 0;
+            const openUnitPicker = () => {
+              if (isCreateMode) return;
+              setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
+            };
 
-              {showUnitPicker === item.id && !isCreateMode && (
-                <View style={styles.unitPickerRow}>
-                  {QUICK_UNITS.map((unit) => (
+            return (
+              <View key={item.id + index}>
+                <View style={styles.linkedItemRow}>
+                  <View style={styles.linkedItemIcon}>
+                    {item.image ? (
+                      <Image
+                        source={item.image}
+                        style={{ width: "100%", height: "100%" }}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <Ionicons name="image-outline" size={20} color={ac.text3} />
+                    )}
+                  </View>
+                  <View style={styles.linkedItemBody}>
+                    <Text style={styles.linkedItemTitle}>{item.title}</Text>
                     <Bounceable
-                      key={unit}
-                      style={[styles.unitBtn, item.link_unit === unit && styles.unitBtnActive]}
-                      onPress={() => {
-                        updateHabitItemUnit(habit.id, item.id, unit).then(() => {
-                          onUpdate && onUpdate();
-                          setShowUnitPicker(null);
-                        });
-                      }}
+                      onPress={hasExplicitUnit ? undefined : openUnitPicker}
+                      onLongPress={hasExplicitUnit ? openUnitPicker : undefined}
+                      delayLongPress={450}
                     >
-                      <Text
-                        style={[
-                          styles.unitBtnText,
-                          item.link_unit === unit && styles.unitBtnTextActive,
-                        ]}
-                      >
-                        {unit}
+                      <Text style={styles.linkedItemSubtitle}>
+                        单位：{hasExplicitUnit ? item.link_unit : "设置单位"}
                       </Text>
                     </Bounceable>
-                  ))}
-                  <Bounceable
-                    style={styles.unitBtnCustom}
-                    onPress={() => {
-                      prompt(
-                        "自定义单位",
-                        "请输入单位名称",
-                        [
-                          { text: "取消", style: "cancel" },
-                          {
-                            text: "确定",
-                            onPress: async (text) => {
-                              if (text && text.trim()) {
-                                await updateHabitItemUnit(habit.id, item.id, text.trim());
-                                onUpdate && onUpdate();
-                                setShowUnitPicker(null);
-                              }
-                            },
-                          },
-                        ],
-                        "plain-text",
-                        "",
-                      );
-                    }}
-                  >
-                    <Text style={styles.unitBtnCustomText}>+ 自定义</Text>
-                  </Bounceable>
+                  </View>
                 </View>
-              )}
-            </View>
-          ))
+
+                {showUnitPicker === item.id && !isCreateMode && (
+                  <View style={styles.unitPickerRow}>
+                    {QUICK_UNITS.map((unit) => (
+                      <Bounceable
+                        key={unit}
+                        style={[styles.unitBtn, item.link_unit === unit && styles.unitBtnActive]}
+                        onPress={() => {
+                          updateHabitItemUnit(habit.id, item.id, unit).then(() => {
+                            onUpdate && onUpdate();
+                            setShowUnitPicker(null);
+                          });
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.unitBtnText,
+                            item.link_unit === unit && styles.unitBtnTextActive,
+                          ]}
+                        >
+                          {unit}
+                        </Text>
+                      </Bounceable>
+                    ))}
+                    <Bounceable
+                      style={styles.unitBtnCustom}
+                      onPress={() => {
+                        prompt(
+                          "自定义单位",
+                          "请输入单位名称",
+                          [
+                            { text: "取消", style: "cancel" },
+                            {
+                              text: "确定",
+                              onPress: async (text) => {
+                                if (text && text.trim()) {
+                                  await updateHabitItemUnit(habit.id, item.id, text.trim());
+                                  onUpdate && onUpdate();
+                                  setShowUnitPicker(null);
+                                }
+                              },
+                            },
+                          ],
+                          "plain-text",
+                          "",
+                        );
+                      }}
+                    >
+                      <Text style={styles.unitBtnCustomText}>+ 自定义</Text>
+                    </Bounceable>
+                  </View>
+                )}
+              </View>
+            );
+          })
         )}
       </View>
     </View>

@@ -773,11 +773,30 @@ requireNotInSource(
   "GROUP_FRAME_WASH",
   "GROUP_FRAME_RIM",
   "titleEditable = true",
+  "canDelete = true",
+  "titlePan",
+  "bodyTapPan",
+  "requestGroupDelete",
+  "删除分组？",
+  "GROUP_FRAME_SELECTED_BORDER",
+  'pointerEvents={editMode ? "auto" : "none"}',
 ].forEach((snippet) =>
   requireInSource(
     boardGroupFrameSource,
     snippet,
     `BoardGroupFrame missing edit-mode group linking snippet: ${snippet}`,
+  ),
+);
+
+[
+  "⋮⋮ 长按拖动",
+  "dragHint",
+  "GROUP_FRAME_HINT",
+].forEach((snippet) =>
+  requireNotInSource(
+    boardGroupFrameSource,
+    snippet,
+    `BoardGroupFrame must not show title drag helper text: ${snippet}`,
   ),
 );
 
@@ -996,6 +1015,10 @@ requireNotInSource(
   "panorama 是完整规划投影",
   "不提供白板内隐藏/删除活跃规划节点入口",
   "手势阈值统一来源",
+  "分组框交互四分区",
+  "标题胶囊点击只负责重命名",
+  "`legacy_goal` 只作为旧目标白板的兼容重定向",
+  "不得新增活跃 `goal` 白板逻辑",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardSkillSource,
@@ -1019,6 +1042,10 @@ requireNotInSource(
   "编辑工具 - 创建分组",
   "批量删除选中的卡片",
   "连线通过连线中点删除",
+  "点击标题胶囊",
+  "静止长按标题胶囊到阈值后拖拽",
+  "拖拽右下角缩放手柄",
+  "编辑模式点击分组框体",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardInteractionMapSource,
@@ -1027,8 +1054,26 @@ requireNotInSource(
   ),
 );
 
+requireNotInSource(
+  whiteboardInteractionMapSource,
+  "| 长按标题栏 | 普通分组弹出标题编辑/删除菜单",
+  "eng-whiteboard interaction-map must not describe group title editing as long-press; long-press starts dragging",
+);
+
+[
+  "点击标题栏空白处",
+  "静止长按标题栏到阈值后拖拽",
+].forEach((snippet) =>
+  requireNotInSource(
+    whiteboardInteractionMapSource,
+    snippet,
+    `eng-whiteboard interaction-map must use title capsule wording: ${snippet}`,
+  ),
+);
+
 [
   "中性灰虚线框",
+  "不显示“长按拖动”等说明文字",
   "同名空分组",
   "无效 `stage_id`",
 ].forEach((snippet) =>

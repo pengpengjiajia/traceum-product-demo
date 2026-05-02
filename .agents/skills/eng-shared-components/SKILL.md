@@ -64,6 +64,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 选中切换动效：普通 `selected` 允许 `120-180ms` 的软点亮过渡，必须同时包含“新选中项点亮”和“旧选中项灰下去”。实现方式为目标静态 token surface 常驻底层，旧状态 token surface 作为绝对覆盖层做 `opacity` 淡出，同时驱动 `PILL.shadowSelectedLayers` 的 `shadowOpacity`；状态变化后的第一帧必须直接进入过渡层，禁止先渲染静态目标态再切回过渡态造成二次闪烁；动画结束后不得替换成另一套 surface 树，必须自然露出底层静态 selected / inactive 结果，禁止留下额外边框、位移、缩放或更重阴影。`spotlight` 仍是离散高光态，不参与普通选中渐变。
 
+首页根视图里的 `DraggablePillRow` 左右 padding、行间距与子行间距必须读取 `src/shared/theme/homeLayout.js`，保持想法 / 仓库 / 当下首页骨架一致；组件自身继续只负责胶囊行，不在调用页面手写临时 padding/gap。
+
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **moveMode 不拦截点击** | `moveMode=true` 禁止 `pointerEvents='none'`，触摸事件必须穿透到 Pressable |

@@ -1,19 +1,20 @@
 import { StyleSheet } from "react-native";
 import { PILL } from "@shared/theme";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 export const PILL_H = PILL.height;
-export const PILL_GAP = 12;
+export const PILL_GAP = HOME_LAYOUT.selector.rowGap;
 
 export const styles = StyleSheet.create({
   container: {
     paddingBottom: 8,
-    paddingTop: 4,
+    paddingTop: HOME_LAYOUT.selector.paddingTop,
     overflow: "visible",
   },
   row: {
     flexDirection: "row",
     gap: PILL_GAP,
-    paddingHorizontal: 20,
+    paddingHorizontal: HOME_LAYOUT.sidePadding,
   },
   rowWrap: {
     flexDirection: "row",
@@ -21,7 +22,7 @@ export const styles = StyleSheet.create({
     width: "100%",
     alignContent: "flex-start",
     gap: PILL_GAP,
-    paddingHorizontal: 20,
+    paddingHorizontal: HOME_LAYOUT.sidePadding,
   },
   pill: {
     height: PILL_H,

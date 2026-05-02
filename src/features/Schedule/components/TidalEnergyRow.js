@@ -51,7 +51,7 @@ export const ActionRow = React.memo(({
     const {
         scrubX, isScrubbing, displayMinutes,
         showMoodPicker, moodFade,
-        panHandlers, onGestureLayout,
+        panHandlers, onGestureLayout, shouldSuppressPress,
     } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
 
     return (
@@ -87,7 +87,6 @@ export const ActionRow = React.memo(({
                                 checked && styles.actionAnchorCardDone,
                                 { position: "relative", minWidth: 0 },
                             ]}
-                            {...panHandlers}
                         >
                             <ActionDurationLayer
                                 active={isScrubbing}
@@ -105,6 +104,8 @@ export const ActionRow = React.memo(({
                                 isScrubbing={isScrubbing}
                                 showMoodPicker={showMoodPicker}
                                 onPress={onPress}
+                                shouldSuppressPress={shouldSuppressPress}
+                                panHandlers={panHandlers}
                             />
                         </View>
                     </View>

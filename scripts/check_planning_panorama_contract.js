@@ -171,8 +171,14 @@ requireInSource(
 requireInSource(
   failures,
   panoramaGroupsSource,
-  "shouldShowActionOnDate",
-  "buildPlanPanoramaGroups is not using the shared action date filter for current scope",
+  "const isActionCurrentForPanorama",
+  "buildPlanPanoramaGroups must define the panorama-specific action current predicate",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
+  "isWithinDateWindow(action, dateStr)",
+  "buildPlanPanoramaGroups must keep in-range actions visible in collapsed/current scope",
 );
 requireInSource(
   failures,
@@ -183,8 +189,14 @@ requireInSource(
 requireInSource(
   failures,
   panoramaGroupsSource,
-  'title: "独立项目"',
-  "buildPlanPanoramaGroups must render parentless projects in an explicit standalone section",
+  "standaloneGroup",
+  "buildPlanPanoramaGroups must return parentless projects/actions as a standalone group outside goalGroups",
+);
+requireNotInSource(
+  failures,
+  panoramaGroupsSource,
+  "isSynthetic",
+  "buildPlanPanoramaGroups must not model standalone projects as synthetic goals",
 );
 requireInSource(
   failures,
@@ -195,8 +207,32 @@ requireInSource(
 requireInSource(
   failures,
   planPanoramaListSource,
+  "StandaloneActionProject",
+  "PlanPanoramaListView must render parentless actions inside a project-level standalone frame",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "独立项目与行动",
+  "PlanPanoramaListView must render standalone projects/actions in a dedicated standalone region",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "standaloneGroup.projects.map",
+  "PlanPanoramaListView must render standalone projects as project rows instead of goal cards",
+);
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "standaloneHeader",
+  "PlanPanoramaScreen styles must keep standalone content as its own lightweight region",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
   "goal.isSynthetic",
-  "PlanPanoramaListView must not open a synthetic standalone group as a real goal detail",
+  "PlanPanoramaListView must not render standalone projects through a synthetic goal branch",
 );
 requireInSource(
   failures,
@@ -279,8 +315,14 @@ requireInSource(
 requireInSource(
   failures,
   panoramaSkillSource,
-  "独立项目必须进入“独立项目”分组",
+  "独立项目不是长期目标同级",
   "mod-goal-system panorama contract is missing the standalone project display rule",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "独立项目与行动",
+  "mod-goal-system panorama contract is missing the dedicated standalone region rule",
 );
 
 exitIfFailures(

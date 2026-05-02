@@ -490,6 +490,7 @@ export const TAB_BAR = {
   paddingVertical: 7,
   gap: 34,
   iconSize: 24,
+  activeIconShadowRadius: 4,
 };
 
 // =============================================

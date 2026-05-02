@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingHorizontal: 0,
     paddingTop: 8,
-    paddingBottom: 8,
+    paddingBottom: 2,
   },
   dayHit: {
     flex: 1,

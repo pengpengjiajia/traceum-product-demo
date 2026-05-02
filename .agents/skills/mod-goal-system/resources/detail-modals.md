@@ -22,6 +22,19 @@
 - 详情白卡内禁止再出现“思考与规划”“进入统一规划空间”等规划白板入口；规划空间入口只保留在全景规划路径。
 - 色标选择统一走共享 `ColorLabelPicker` + `BottomSheet` 边界；`+ 添加/添加标签` 展开时必须 selected，同时当前灵魂色/用户标签退回 inactive，禁止同组双选；选择胶囊后只保存并停留，点击顶部遮罩/空白区域才退出；首行和左右两侧都必须预留 selected 胶囊阴影 guard，避免 sheet 边界出现裁切直线。
 
+## 三类详情卡统一视觉合同
+
+长期目标 / 项目 / 行动详情必须像同一个组件的三种内容态，而不是三张各自设计的页面。
+
+- 外层：统一 `ScheduleCenteredDetailCard`，短内容按可用视口动态居中，长内容自然滚动；不允许测量内容高度后写死位置。
+- 白卡：统一一张白色主体卡，`borderRadius=20`，只允许轻 rim light / L1 阴影；内容不能散落卡外。
+- 内距：统一 `SCHEDULE_DETAIL_CARD_SPACING`；顶部标题区、正文入口、分割线、属性区不得在三类详情里各写散值。
+- 字体：统一 `SCHEDULE_DETAIL_TEXT`；主标题 `title` 居中，归属行 / 备注 / 日期 / 属性值使用正文级，不允许把归属行放大成标题级。
+- 顶部胶囊：统一 `ScheduleDetailContextBadge`，只显示“灵魂色 · 类型”和下拉箭头，不显示类型图标；高度约 28px，作为 `PageSheetHeader` 中心控件绝对居中。
+- 标题区顺序：主标题 → 归属 breadcrumb / ContextPicker → 正文入口；目标 / 项目 / 行动必须保持同一节奏。
+- 正文入口：目标 / 项目用 `ScheduleThoughtPreviewCard`，行动用一行备注入口；都只显示正文预览，不显示“想法模板”标签，不重复对象标题。
+- 日期：只显示业务日期或日期区间；起止日期相同只显示一个日期，禁止追加“当天/今天”等相对说明。
+
 ## VisionDetailModal
 
 ```text

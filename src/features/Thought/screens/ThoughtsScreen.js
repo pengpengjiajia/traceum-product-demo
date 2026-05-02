@@ -29,6 +29,7 @@ import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 import useThoughtsScreenActions from "../hooks/useThoughtsScreenActions";
 
 export default function ThoughtsScreen({ navigation, route }) {
@@ -373,8 +374,8 @@ export default function ThoughtsScreen({ navigation, route }) {
         <GlassIconButton
           onPress={handleAddThought}
           icon="add"
-          size={52}
-          iconSize={28}
+          size={HOME_LAYOUT.fab.size}
+          iconSize={HOME_LAYOUT.fab.iconSize}
           style={s.fabShadow}
         />
       )}

@@ -249,8 +249,21 @@ requireNotInSource(
     required: [
       'import { prefersScrollViewDrivenOverlayPull } from "@shared/platform/platformCapabilities";',
       "if (prefersScrollViewDrivenOverlayPull) return false;",
+      "const getBottomPull = (offsetY, layoutHeight, contentHeight) => {",
+      "const syncThresholdHaptic = (thresholdStateRef, direction, value, threshold) => {",
+      "const thresholdState = useRef({",
+      "const settingsPull = getBottomPull(offsetY, layoutMeasurement.height, contentSize.height);",
+      "const direction = lastDirection.current;",
+      "if (direction === PULL_DIRECTION.GRAPH) {",
+      "if (direction === PULL_DIRECTION.SETTINGS) {",
     ],
-    forbidden: ["Platform.OS"],
+    forbidden: [
+      "Platform.OS",
+      "gs.vy",
+      "graphHinted",
+      "settingsHinted",
+      "offsetY + layoutMeasurement.height - contentSize.height",
+    ],
     label: "useOverlayGesture",
   },
 ].forEach(({ source, required, forbidden, label }) => {
@@ -269,6 +282,13 @@ requireNotInSource(
     ),
   );
 });
+
+const overlayImpactCount = (overlayGestureSource.match(/Haptics\.impactAsync/g) || []).length;
+if (overlayImpactCount !== 1) {
+  failures.push(
+    "useOverlayGesture threshold haptics should flow through exactly one syncThresholdHaptic state machine",
+  );
+}
 
 [
   {

@@ -34,10 +34,14 @@ const Bounceable = React.memo(React.forwardRef(({
     disabled = false,
     hitSlop,
     haptic = false,
+    onPressIn,
+    onPressOut,
+    ...pressableProps
 }, ref) => {
     const scale = useRef(new Animated.Value(1)).current;
 
-    const animatePressIn = useCallback(() => {
+    const animatePressIn = useCallback((event) => {
+        onPressIn?.(event);
         if (haptic) Haptics.selectionAsync();
         Animated.spring(scale, {
             toValue: scaleTo,
@@ -45,19 +49,21 @@ const Bounceable = React.memo(React.forwardRef(({
             speed: 40,
             bounciness: 0,
         }).start();
-    }, [scale, scaleTo, haptic]);
+    }, [scale, scaleTo, haptic, onPressIn]);
 
-    const animatePressOut = useCallback(() => {
+    const animatePressOut = useCallback((event) => {
+        onPressOut?.(event);
         Animated.spring(scale, {
             toValue: 1,
             useNativeDriver: true,
             speed: 24,
             bounciness: 4,
         }).start();
-    }, [scale]);
+    }, [scale, onPressOut]);
 
     return (
         <Pressable
+            {...pressableProps}
             ref={ref}
             onPress={onPress}
             onLongPress={onLongPress}

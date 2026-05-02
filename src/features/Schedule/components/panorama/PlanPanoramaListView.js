@@ -19,6 +19,7 @@ const ProjectRow = ({
   styles,
   color,
   onOpenPlanDetail,
+  extraStyle,
 }) => {
   const visibleActions = actions.slice(0, MAX_ACTION_PREVIEW);
   const hiddenActionCount = Math.max(actions.length - visibleActions.length, 0);
@@ -29,6 +30,7 @@ const ProjectRow = ({
       scaleTo={0.98}
       contentStyle={[
         styles.projectRow,
+        extraStyle,
         {
           backgroundColor: withAlpha(color, "06"),
           borderColor: withAlpha(color, "12"),
@@ -101,11 +103,59 @@ const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) 
   </Bounceable>
 );
 
+const StandaloneActionProject = ({
+  group,
+  isCheckedToday,
+  styles,
+  onOpenPlanDetail,
+  leadingGap = false,
+}) => (
+  <View
+    style={[
+      styles.projectRow,
+      styles.standaloneProjectCard,
+      leadingGap && styles.standaloneProjectGap,
+      {
+        backgroundColor: withAlpha(group.color, "06"),
+        borderColor: withAlpha(group.color, "12"),
+      },
+      group.isCurrent === false && styles.nonCurrentItem,
+    ]}
+  >
+    <View style={[styles.projectBullet, { backgroundColor: group.color }]} />
+    <View style={styles.projectBody}>
+      <View style={styles.projectTitleRow}>
+        <Text style={styles.projectTitle} numberOfLines={1}>
+          独立行动
+        </Text>
+
+        <Text style={[styles.projectMeta, { color: group.color }]} numberOfLines={1}>
+          {group.actions.length} 个行动
+        </Text>
+      </View>
+
+      <View style={styles.actionPreviewList}>
+        {group.actions.map((action) => (
+          <ActionRow
+            key={action.id}
+            action={action}
+            isCheckedToday={isCheckedToday}
+            styles={styles}
+            color={group.color}
+            onOpenPlanDetail={onOpenPlanDetail}
+          />
+        ))}
+      </View>
+    </View>
+  </View>
+);
+
 export default function PlanPanoramaListView({
   styles,
   ac,
   scope,
   goalGroups,
+  standaloneGroup,
   hasAnyPlans,
   onOpenPlanDetail,
   isCheckedToday,
@@ -115,6 +165,17 @@ export default function PlanPanoramaListView({
   const emptyHint = hasAnyPlans && !isAllScope
     ? "点右上角范围按钮查看全部"
     : "点击右下角 + 创建你的第一个目标";
+  const hasVisibleContent = goalGroups.length > 0 || !!standaloneGroup;
+  const standaloneMeta = standaloneGroup
+    ? [
+      standaloneGroup.projects.length > 0
+        ? `${standaloneGroup.projects.length} 个项目`
+        : null,
+      standaloneGroup.actions.length > 0
+        ? `${standaloneGroup.actions.length} 个行动`
+        : null,
+    ].filter(Boolean).join(" · ")
+    : "";
 
   return (
     <ScrollView
@@ -122,8 +183,9 @@ export default function PlanPanoramaListView({
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >
-      {goalGroups.length > 0 ? (
-        goalGroups.map(({ goal, color, stages, looseChildren, id }) => {
+      {hasVisibleContent ? (
+        <>
+          {goalGroups.map(({ goal, color, stages, looseChildren, id }) => {
           const looseProjects = looseChildren.filter((child) => child.type === "project");
           const looseActions = looseChildren.filter((child) => child.type === "action");
           const hasTreeContent = stages.length > 0 || looseChildren.length > 0;
@@ -142,17 +204,13 @@ export default function PlanPanoramaListView({
 
           return (
             <View key={id} style={styles.goalSection}>
-              {goal.isSynthetic ? (
-                <View style={goalHeaderStyle}>{goalHeaderContent}</View>
-              ) : (
-                <Bounceable
-                  onPress={() => onOpenPlanDetail(goal, "goal")}
-                  scaleTo={0.98}
-                  contentStyle={goalHeaderStyle}
-                >
-                  {goalHeaderContent}
-                </Bounceable>
-              )}
+              <Bounceable
+                onPress={() => onOpenPlanDetail(goal, "goal")}
+                scaleTo={0.98}
+                contentStyle={goalHeaderStyle}
+              >
+                {goalHeaderContent}
+              </Bounceable>
 
               {hasTreeContent ? (
                 <View style={styles.goalTree}>
@@ -300,7 +358,50 @@ export default function PlanPanoramaListView({
               ) : null}
             </View>
           );
-        })
+          })}
+
+          {standaloneGroup ? (
+            <View style={styles.standaloneSection}>
+              <View style={styles.standaloneHeader}>
+                <Text style={[styles.stageLabel, { color: ac.text3 }]} numberOfLines={1}>
+                  独立项目与行动
+                </Text>
+
+                {standaloneMeta ? (
+                  <Text style={styles.stageMeta} numberOfLines={1}>
+                    {standaloneMeta}
+                  </Text>
+                ) : null}
+              </View>
+
+              {standaloneGroup.projects.map((project, index) => (
+                <ProjectRow
+                  key={project.id}
+                  project={project}
+                  actions={project.actions || []}
+                  isCheckedToday={isCheckedToday}
+                  styles={styles}
+                  color={standaloneGroup.color}
+                  onOpenPlanDetail={onOpenPlanDetail}
+                  extraStyle={[
+                    styles.standaloneProjectCard,
+                    index > 0 && styles.standaloneProjectGap,
+                  ]}
+                />
+              ))}
+
+              {standaloneGroup.actions.length > 0 ? (
+                <StandaloneActionProject
+                  group={standaloneGroup}
+                  isCheckedToday={isCheckedToday}
+                  styles={styles}
+                  onOpenPlanDetail={onOpenPlanDetail}
+                  leadingGap={standaloneGroup.projects.length > 0}
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </>
       ) : (
         <EmptyStateBlock
           icon="telescope-outline"

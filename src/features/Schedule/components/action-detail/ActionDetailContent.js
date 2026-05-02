@@ -61,6 +61,9 @@ const ActionDetailContent = ({ detail }) => {
   const actionText = normalizeActionText(isCreateMode ? createNote : content);
   const hasActionText = actionText.length > 0;
   const breadcrumbColor = displayParent ? ac.text2 : ac.text1;
+  const hasLinkedEntityUnit = linkedEntityList.some(
+    (item) => typeof item.link_unit === "string" && item.link_unit.trim().length > 0,
+  );
 
   return (
     <ScheduleCenteredDetailCard
@@ -153,7 +156,7 @@ const ActionDetailContent = ({ detail }) => {
 
       <ActionDetailScheduleSection detail={detail} />
 
-      <ActionDetailSummarySection detail={detail} />
+      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}
 
       <ActionDetailLinkedEntitiesSection
         ac={ac}

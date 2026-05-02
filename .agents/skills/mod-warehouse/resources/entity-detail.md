@@ -321,8 +321,8 @@
 - 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`，并立即保存当前实体的 `basic_properties`；否则模板只是临时套用，不算真正保存。
 - 非编辑态填写日期 / 价格 / 自定义文本值后，必须防抖自动保存当前实体；具体值只写入实体 `basic_properties.value`，禁止写回模板库。
 - `saveData()` 不能每次保存都调用 `syncActiveTemplateInfoFields(basicPropertiesRef.current)`；模板结构写回只允许由明确的结构变更触发，并通过 `pendingTemplateStructureRef` 等待未完成的结构同步。
-- 默认日期字段统一命名为 `开始日期`；历史字段名 `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `开始日期`。
-- `开始日期` 是全实体唯一的 canonical 日期字段；除生命周期字段外，`basicProperties` 中只能存在一个 `type='date'`。保存 `items.date` 时必须读取这个 canonical 日期，禁止把 `开始落灰` / `告别日期` 当成开始日期。
+- 默认日期字段统一命名为 `日期`；历史字段名 `开始日期` / `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `日期`。
+- `日期` 是全实体唯一的 canonical 日期字段；除生命周期字段外，`basicProperties` 中只能存在一个 `type='date'`。保存 `items.date` 时必须读取这个 canonical 日期，禁止把 `开始落灰` / `告别日期` 当成持有成本起算日期。
 - `价格` 是全实体唯一的 canonical 价格字段；`basicProperties` 中只能存在一个 `type='price'`。保存 `items.price` 时必须读取这个唯一价格字段，用于后续回望持有成本统计。
 - `开始落灰`、`告别日期` 是生命周期系统字段，只能由状态切换 / 告别流程注入；用户不得通过“添加数据项”或重命名手动制造这些字段。
 - `basicProperties` 的 setter 必须同步更新 `basicPropertiesRef.current`；退出编辑后保存读取 ref，禁止只靠 render 后的 `useEffect` 同步，否则刚输入完点勾会丢字段或值。
@@ -347,8 +347,8 @@
 
 | 类型 | 行为 |
 |------|------|
-| 日期 | 只允许直接添加一个 canonical `{ label: "开始日期", type: "date" }`；若已存在则 Alert；不得再弹输入名称 |
-| 价格 | 全实体只允许一个 price；若已有则 Alert |
+| 日期 | 只允许直接添加一个 canonical `{ label: "日期", type: "date" }`；若已存在则静默无操作；不得再弹输入名称 |
+| 价格 | 只允许直接添加一个 canonical `{ label: "价格", type: "price" }`；若已有则静默无操作；不得再弹输入名称 |
 | 自定义 | 输入 label 后添加 `{ type: "text" }` |
 
 禁止：
@@ -357,6 +357,8 @@
 - 禁止在 `ActionSheetIOS` 选项文案里拼 emoji 图标；简单系统选项保持纯文本。
 - 禁止多个普通日期项；历史重复日期必须降级为普通文本字段以保留值，但不得继续作为日期参与回望统计。
 - 禁止多个价格项。
+- 禁止对重复添加 `日期` / `价格` 或点击已有 `日期` / `价格` 标签弹说明；这类点击必须静默无操作。
+- 禁止把自定义字段命名为 `日期` / `价格` / `开始日期` / `开始使用`。
 - 禁止手动添加或重命名出 `开始落灰` / `告别日期`；这些字段只由生命周期流程写入。
 - 禁止删除按钮用自造 icon-only 组件。
 - 禁止在属性网格内重新堆内联样式；新增类型必须复用固定标签行和值行，避免编辑态错位。
@@ -391,11 +393,11 @@
 - 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板并自动保存实体；值输入只自动保存实体，不写回模板。
 - 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
 - `开始落灰`、`告别日期` 是实体生命周期字段，不属于详情模板结构；保存、告别、新增模板、模板写回时都不得写入 `detail_templates.info_fields`。
-- `detail_templates.info_fields` 中普通日期和价格同样必须唯一：第一个普通 `date` 归一化为 `开始日期`，重复 date/price 降级为 text；生命周期字段直接过滤。
+- `detail_templates.info_fields` 中普通日期和价格同样必须唯一：第一个普通 `date` 归一化为 `日期`，第一个 `price` 归一化为 `价格`，重复 date/price 降级为 text；生命周期字段直接过滤。
 - `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
 - 右上角勾保存、返回保存、模板切换自动保存都必须持久化 `detailTemplateId`；重新进入实体详情后必须按该 id 恢复模板选中态和对应数据项结构。
-- 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `开始日期`。
-- 任何入口传入 AddItem 的 `route.params.item` 若只有 `id/title/image/status` 等半截数据，AddItem 必须先 `getItem(id)` 补全 `basicProperties/customFields/detailTemplateId` 再展示；空 `basicProperties/customFields` 数组不能被当成完整详情 payload。`saveData()` 必须等待该水合 Promise 完成后才能写库；水合失败时禁止保存当前默认字段。禁止用半截 item 初始化详情页后保存，避免把完整实体覆盖成默认“开始日期”。
+- 首页 `getCategoriesWithItems()` 是从仓库首页进入详情的水合入口，必须把 `basic_properties/custom_fields/detail_template_id` 转为 `basicProperties/customFields/detailTemplateId`；否则详情页会误判为新实体默认结构，只剩 `日期`。
+- 任何入口传入 AddItem 的 `route.params.item` 若只有 `id/title/image/status` 等半截数据，AddItem 必须先 `getItem(id)` 补全 `basicProperties/customFields/detailTemplateId` 再展示；空 `basicProperties/customFields` 数组不能被当成完整详情 payload。`saveData()` 必须等待该水合 Promise 完成后才能写库；水合失败时禁止保存当前默认字段。禁止用半截 item 初始化详情页后保存，避免把完整实体覆盖成默认“日期”。
 - 新模板名称必须 `trim()`；空名称不可保存；重名必须提示并阻止保存。
 - 长按模板删除，删除后刷新模板列表；数据库层必须同时清空所有实体上的 `detail_template_id` 绑定，当前页若选中该模板则回到“自定义”并自动保存解除绑定。
 - 水平滚动时必须用 `isScrollingRef` 防误触。
@@ -662,7 +664,7 @@ iterateItem(savedId, categoryId, undefined, {
 })
 旧物必须保留当前 ref 快照里的全部 basicProperties/customFields/detailTemplateId，只额外补齐 basicProperties: 告别日期 = today
 禁止 iterateItem 重新读取旧 DB 快照后覆盖原实体详情；DB 读值只能作为无快照时的 fallback
-接替实体继承旧物的数据项/自定义区块结构，但不继承具体 value/content；开始日期可自动填 today
+接替实体继承旧物的数据项/自定义区块结构，但不继承具体 value/content；日期可自动填 today
 新实体 title 默认沿用真实物品名，不追加（继任）
 links 写入 source=旧物、target=接替实体、link_origin='system'
 关闭 FarewellModal

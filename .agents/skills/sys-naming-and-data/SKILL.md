@@ -150,6 +150,8 @@ depends: []
 
 > 🔴 行动打卡和行动详情实体列表只能读 `habit_items`。`getEntityLinks` 是 links 历史兼容 API，不得用于行动↔实体。
 
+> 🔴 行动量化单位优先级：显式 `habit_items.unit` 是行动完成量的第一来源；`plans.unit_template` 只在没有显式实体单位时作为 fallback。`unit='次'` 表示计数，不弹数值输入，统计通过日志次数累计；非“次”单位的右滑完成必须写入 `habit_logs.value/unit`。
+
 ## 新增表 vs 扩展表决策
 
 ```

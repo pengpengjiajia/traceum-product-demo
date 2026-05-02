@@ -1,7 +1,7 @@
 import { StyleSheet } from "react-native";
 import { HOME_TEXT } from "@shared/theme";
 
-const ACTION_TIME_COL_W = 34;
+const ACTION_TIME_COL_W = 30;
 const ACTION_HEADER_TO_FIRST_ANCHOR_GAP = 6;
 const ACTION_TIME_TO_CARD_GAP = 2;
 const ACTION_ROW_GAP = 22;
@@ -105,7 +105,7 @@ export const actionFlowStyles = {
   timeAnchorDot: {
     position: "absolute",
     left: 5.5,
-    top: 7,
+    top: 5,
     width: 7,
     height: 7,
     borderRadius: 3.5,
@@ -113,6 +113,7 @@ export const actionFlowStyles = {
   },
   timeAnchorDotCurrent: {
     left: 4.5,
+    top: 4,
     width: 9,
     height: 9,
     borderRadius: 4.5,

@@ -1,12 +1,13 @@
 /**
  * BoardGroupFrame — 白板分组框
- * 长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
+ * 标题胶囊点击 → 编辑普通分组标题
+ * 标题胶囊静止长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
  * 右下角手柄 → 调整大小
- * 点击标题栏空白 → 编辑普通分组标题
+ * 编辑模式点击框体 → 删除确认（规划全景禁删）
  */
 
 import React, { useRef, useState, useCallback, useEffect } from "react";
-import { View, Text, Animated, PanResponder, StyleSheet } from "react-native";
+import { Alert, View, Text, Animated, PanResponder, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
@@ -23,8 +24,9 @@ const GROUP_FRAME_BORDER = "rgba(141,134,128,0.4)";
 const GROUP_FRAME_WASH = "rgba(141,134,128,0.04)";
 const GROUP_FRAME_RIM = "rgba(141,134,128,0.18)";
 const GROUP_FRAME_TEXT = "#786F68";
-const GROUP_FRAME_HINT = "rgba(141,134,128,0.55)";
 const GROUP_FRAME_ICON = "rgba(141,134,128,0.45)";
+const GROUP_FRAME_SELECTED_BORDER = "rgba(74,74,74,0.58)";
+const GROUP_FRAME_SELECTED_WASH = "rgba(18,18,18,0.025)";
 
 const BoardGroupFrame = ({
   group,
@@ -42,6 +44,7 @@ const BoardGroupFrame = ({
   setScrollEnabled,
   zoomScaleRef,
   titleEditable = true,
+  canDelete = true,
 }) => {
   const ac = useAdaptiveColors("thoughts");
   const posRef = useRef({ x: group.x, y: group.y });
@@ -49,8 +52,10 @@ const BoardGroupFrame = ({
   const [size, setSize] = useState({ w: group.width, h: group.height });
   const sizeRef = useRef({ w: group.width, h: group.height });
   const [elevated, setElevated] = useState(false);
+  const [deleteFocused, setDeleteFocused] = useState(false);
   const isDragging = useRef(false);
   const didMove = useRef(false);
+  const didBodyMove = useRef(false);
   const startPos = useRef({ x: 0, y: 0 });
   const longPressTimer = useRef(null);
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -65,6 +70,7 @@ const BoardGroupFrame = ({
     onResize,
     onRename,
     titleEditable,
+    canDelete,
   });
   cbRef.current = {
     onDragEnd,
@@ -75,11 +81,14 @@ const BoardGroupFrame = ({
     onResize,
     onRename,
     titleEditable,
+    canDelete,
   };
   const groupRef = useRef(group);
   groupRef.current = group;
   const zoomRef = useRef(zoomScaleRef);
   zoomRef.current = zoomScaleRef;
+  const editModeRef = useRef(editMode);
+  editModeRef.current = editMode;
 
   const notifyFrameMetrics = useCallback((nextFrame = {}, options = {}) => {
     cbRef.current.onFrameMetricsChange?.(
@@ -136,8 +145,44 @@ const BoardGroupFrame = ({
     }).start();
   }, [scaleAnim, setScrollEnabled]);
 
+  const requestGroupDelete = useCallback(() => {
+    const g = groupRef.current;
+    Haptics.selectionAsync();
+    setDeleteFocused(true);
+
+    if (!cbRef.current.canDelete) {
+      cbRef.current.onDelete?.(g.id);
+      setDeleteFocused(false);
+      return;
+    }
+
+    Alert.alert(
+      "删除分组？",
+      "只删除这个分组框，不删除框内卡片。",
+      [
+        {
+          text: "取消",
+          style: "cancel",
+          onPress: () => setDeleteFocused(false),
+        },
+        {
+          text: "删除",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await cbRef.current.onDelete?.(g.id);
+            } finally {
+              setDeleteFocused(false);
+            }
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => setDeleteFocused(false) },
+    );
+  }, []);
+
   // ===== 拖拽 PanResponder =====
-  const framePan = useRef(
+  const titlePan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
@@ -184,11 +229,6 @@ const BoardGroupFrame = ({
             "编辑分组标题",
             "",
             [
-              {
-                text: "删除分组",
-                style: "destructive",
-                onPress: () => cbRef.current.onDelete?.(g.id),
-              },
               { text: "取消", style: "cancel" },
               {
                 text: "确认",
@@ -215,6 +255,29 @@ const BoardGroupFrame = ({
           notifyFrameMetrics({}, { refreshLinks: true });
         }
         cbRef.current.onDragCancel?.(groupRef.current.id);
+      },
+    }),
+  ).current;
+
+  const bodyTapPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => editModeRef.current,
+      onMoveShouldSetPanResponder: () => editModeRef.current,
+      onPanResponderGrant: () => {
+        didBodyMove.current = false;
+      },
+      onPanResponderMove: (_, gs) => {
+        if (Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL) {
+          didBodyMove.current = true;
+        }
+      },
+      onPanResponderRelease: () => {
+        if (!didBodyMove.current) {
+          requestGroupDelete();
+        }
+      },
+      onPanResponderTerminate: () => {
+        didBodyMove.current = false;
       },
     }),
   ).current;
@@ -273,7 +336,6 @@ const BoardGroupFrame = ({
   return (
     <>
     <Animated.View
-      {...framePan.panHandlers}
       style={[
         styles.frame,
         {
@@ -283,13 +345,20 @@ const BoardGroupFrame = ({
           height: size.h,
           zIndex: elevated ? 998 : 0,
           transform: [{ scale: scaleAnim }],
-          borderColor: GROUP_FRAME_BORDER,
-          backgroundColor: GROUP_FRAME_WASH,
+          borderColor: deleteFocused ? GROUP_FRAME_SELECTED_BORDER : GROUP_FRAME_BORDER,
+          backgroundColor: deleteFocused ? GROUP_FRAME_SELECTED_WASH : GROUP_FRAME_WASH,
         },
       ]}
     >
+      <View
+        {...(editMode ? bodyTapPan.panHandlers : {})}
+        pointerEvents={editMode ? "auto" : "none"}
+        style={styles.bodyTapLayer}
+      />
+
       {/* 标题栏 */}
       <View
+        {...titlePan.panHandlers}
         style={[
           styles.titleBar,
           {
@@ -301,9 +370,6 @@ const BoardGroupFrame = ({
       >
         <Text style={[styles.title, { color: GROUP_FRAME_TEXT }]}>
           {group.title || "未命名"}
-        </Text>
-        <Text style={[styles.dragHint, { color: GROUP_FRAME_HINT }]}>
-          ⋮⋮ 长按拖动
         </Text>
       </View>
 
@@ -354,6 +420,10 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderRadius: 20,
   },
+  bodyTapLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
   titleBar: {
     position: "absolute",
     top: -16,
@@ -365,16 +435,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     gap: 6,
     borderWidth: StyleSheet.hairlineWidth,
+    zIndex: 2,
     ...SHADOW.light,
   },
   title: {
     fontSize: 15,
     color: "#786F68",
-  },
-  dragHint: {
-    fontSize: 10,
-    color: "rgba(141,134,128,0.55)",
-    letterSpacing: -0.5,
   },
   resizeHandle: {
     position: "absolute",
@@ -387,6 +453,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: "rgba(141,134,128,0.18)",
+    zIndex: 3,
   },
 });
 

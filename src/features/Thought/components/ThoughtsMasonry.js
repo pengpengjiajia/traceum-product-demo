@@ -1,6 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 import s from "../screens/ThoughtsScreen.styles";
 
 export default function ThoughtsMasonry({ displayItems, renderThoughtOrPile }) {
@@ -13,7 +14,12 @@ export default function ThoughtsMasonry({ displayItems, renderThoughtOrPile }) {
   });
 
   return (
-    <View style={[s.masonryRow, { paddingHorizontal: 12 }]}>
+    <View
+      style={[
+        s.masonryRow,
+        { paddingHorizontal: HOME_LAYOUT.thoughtMasonry.sidePadding },
+      ]}
+    >
       <View style={s.masonryCol}>
         {leftCol.map((item) => (
           <View key={item.id}>{renderThoughtOrPile(item)}</View>

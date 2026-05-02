@@ -7,7 +7,73 @@ import {
     getHabitLinkedItems,
     deleteFocusSessionsByPlanDate,
 } from '@shared/database';
+import { prompt } from "@shared/services/platformDialogs";
 
+const normalizeUnit = (unit) => (typeof unit === "string" ? unit.trim() : "");
+const isQuantifiableUnit = (unit) => {
+    const normalized = normalizeUnit(unit);
+    return normalized.length > 0 && normalized !== "次";
+};
+
+const getPlannedMinutes = (plan) => {
+    if (!plan?.start_time || !plan?.end_time) return 0;
+    const [sh, sm] = plan.start_time.split(':').map(Number);
+    const [eh, em] = plan.end_time.split(':').map(Number);
+    return (eh * 60 + em) - (sh * 60 + sm);
+};
+
+const findQuantificationTarget = (plan, linkedItems = []) => {
+    const linkedTarget = linkedItems.find((item) => isQuantifiableUnit(item.link_unit));
+    if (linkedTarget) {
+        return {
+            source: "linkedItem",
+            unit: normalizeUnit(linkedTarget.link_unit),
+            itemTitle: linkedTarget.title,
+        };
+    }
+
+    if (isQuantifiableUnit(plan?.unit_template)) {
+        return {
+            source: "actionUnit",
+            unit: normalizeUnit(plan.unit_template),
+            itemTitle: null,
+        };
+    }
+
+    return null;
+};
+
+const requestCheckInValue = (plan, target) =>
+    new Promise((resolve) => {
+        const unit = target?.unit || "";
+        const subject = target?.itemTitle || plan?.title || "本次行动";
+        prompt(
+            "记录完成量",
+            `请输入「${subject}」本次完成的数值（单位：${unit}）`,
+            [
+                {
+                    text: "取消",
+                    style: "cancel",
+                    onPress: () => resolve(null),
+                },
+                {
+                    text: "确定",
+                    onPress: (text) => {
+                        const value = parseFloat(String(text || "").replace(",", "."));
+                        if (!Number.isFinite(value) || value <= 0) {
+                            Alert.alert("数值无效", "请输入大于 0 的数字");
+                            resolve(null);
+                            return;
+                        }
+                        resolve(value);
+                    },
+                },
+            ],
+            "plain-text",
+            "",
+            "decimal-pad",
+        );
+    });
 
 // onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象
 export const useScheduleData = (onNeedQuantification) => {
@@ -72,7 +138,7 @@ export const useScheduleData = (onNeedQuantification) => {
         }
     };
 
-    const handleCheckIn = async (id, dateStr) => {
+    const handleCheckIn = async (id, dateStr, options = {}) => {
         try {
             const isChecked = habitLogs[id]?.has(dateStr);
             if (isChecked) {
@@ -86,14 +152,30 @@ export const useScheduleData = (onNeedQuantification) => {
             // 查找该行动对象
             const plan = plans.find(p => p.id === id);
 
-            // 检查关联实体是否有量化单位（非"次"）
             const linkedItems = await getHabitLinkedItems(id);
-            const hasQuantifiableUnit = linkedItems.some(
-                item => item.link_unit && item.link_unit !== '次'
-            );
+            const quantificationTarget = findQuantificationTarget(plan, linkedItems);
+
+            if (quantificationTarget && options.source === "durationScrub") {
+                const value = await requestCheckInValue(plan, quantificationTarget);
+                if (value == null) {
+                    return { cancelled: true };
+                }
+
+                await checkInHabit(id, dateStr, value, quantificationTarget.unit);
+                loadHabitLogs();
+
+                return {
+                    checked: true,
+                    planId: id,
+                    plannedMinutes: getPlannedMinutes(plan),
+                    dateStr,
+                    value,
+                    unit: quantificationTarget.unit,
+                };
+            }
 
             // 如果行动本身有单位模板，或关联实体有量化单位 → 弹出详情让用户填写
-            if ((plan?.unit_template || hasQuantifiableUnit) && onNeedQuantification) {
+            if (quantificationTarget && onNeedQuantification) {
                 onNeedQuantification(plan);
                 return { needsQuantification: true };
             }
@@ -103,14 +185,7 @@ export const useScheduleData = (onNeedQuantification) => {
             loadHabitLogs();
 
             // 返回计划时长信息，让调用方决定如何处理专注记录
-            let plannedMinutes = 0;
-            if (plan?.start_time && plan?.end_time) {
-                const [sh, sm] = plan.start_time.split(':').map(Number);
-                const [eh, em] = plan.end_time.split(':').map(Number);
-                plannedMinutes = (eh * 60 + em) - (sh * 60 + sm);
-            }
-
-            return { checked: true, planId: id, plannedMinutes, dateStr };
+            return { checked: true, planId: id, plannedMinutes: getPlannedMinutes(plan), dateStr };
         } catch (e) {
             console.error("Check-in failed", e);
             return { error: true };

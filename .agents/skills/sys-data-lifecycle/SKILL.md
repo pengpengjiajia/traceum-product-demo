@@ -44,6 +44,7 @@ depends: ["sys-naming-and-data"]
 | 13 | 数据库不得自动消失 | 运行时禁止删 DB 文件；启动清理必须 `runOnceMigration`；恢复清空必须先校验再事务执行 | 用户数据误清空 |
 | 14 | 硬孤儿必须被门禁阻断 | 新引用字段必须纳入 `audit:db-orphans` / `audit:db-file` 和 `docs/database_contract.md`；备份恢复允许在最终校验前清理旧版孤儿关系、清空可选断链字段，但不得跳过最终完整性校验 | 长期使用后图谱/白板/规划死链 |
 | 15 | 多态关系查询必须限定语义来源 | `links` 查询/删除必须对齐写入端的 `link_origin`，必要时同时限定 source/target type；行动↔实体不得从 `links` 推断，必须读 `habit_items` | 关系串线、误删、误记日志 |
+| 16 | 媒体备份必须跨容器可读 | 导出 `file://.../Documents/...` 图片时，若旧 iOS 容器绝对路径不可读，必须 fallback 到当前 `FileSystem.documentDirectory` 下的同相对路径；`inspect:backup` 不得出现未内嵌本地媒体 warning | 跨设备/重装后图片丢失 |
 
 ## 必跑门禁
 

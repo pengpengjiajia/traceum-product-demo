@@ -79,7 +79,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
       return `${startDateLabel} - 长期`;
     }
     if (startDateLabel === endDateLabel) {
-      return `${startDateLabel} (当天)`;
+      return startDateLabel;
     }
     return `${startDateLabel} - ${endDateLabel}`;
   })();

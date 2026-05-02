@@ -1,39 +1,49 @@
 import React from "react";
 import { View, Text, Dimensions } from "react-native";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 const { width: screenWidth } = Dimensions.get("window");
 export const SCREEN_WIDTH = screenWidth;
 
-const CARD_COLUMNS = 3;
-const CARD_GAP = 8;
-const CARD_PADDING = 20;
-const CARD_WIDTH = (screenWidth - CARD_PADDING * 2 - CARD_GAP * 2) / CARD_COLUMNS;
+export const CARD_COLUMNS = HOME_LAYOUT.warehouseGrid.columns;
+const CARD_GAP = HOME_LAYOUT.warehouseGrid.columnGap;
+const CARD_PADDING = HOME_LAYOUT.sidePadding;
+const CARD_WIDTH =
+  (screenWidth - CARD_PADDING * 2 - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
 
 export const CARD_DIMENSIONS = {
   cardWidth: CARD_WIDTH,
-  imageRadius: 18,
+  imageRadius: HOME_LAYOUT.warehouseGrid.imageRadius,
 };
 
 export const COLUMN_WRAPPER = {
   paddingHorizontal: CARD_PADDING,
-  marginBottom: 8,
+  marginBottom: HOME_LAYOUT.warehouseGrid.rowGap,
   gap: CARD_GAP,
 };
 
-export const CONTENT_CONTAINER = { paddingBottom: 120 };
+export const SEARCH_COLUMN_WRAPPER = {
+  paddingHorizontal: CARD_PADDING,
+  justifyContent: "space-between",
+};
+
+export const CONTENT_CONTAINER = { paddingBottom: HOME_LAYOUT.content.bottomPadding };
 
 const EMPTY_LIST_STYLE = {
   flex: 1,
   justifyContent: "center",
   alignItems: "center",
-  paddingTop: 60,
+  paddingTop: HOME_LAYOUT.warehouseGrid.emptyTop,
 };
 
 export const FAB_POSITION = {
   position: "absolute",
-  bottom: 90,
-  right: 20,
+  bottom: HOME_LAYOUT.fab.bottom,
+  right: HOME_LAYOUT.fab.right,
 };
+
+export const FAB_SIZE = HOME_LAYOUT.fab.size;
+export const FAB_ICON_SIZE = HOME_LAYOUT.fab.iconSize;
 
 export const KEY_EXTRACTOR = (item) => item.id;
 

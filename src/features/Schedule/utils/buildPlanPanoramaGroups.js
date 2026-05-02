@@ -1,5 +1,4 @@
 import { getSoulAttribute } from "@shared/theme/constants";
-import { shouldShowActionOnDate } from "./actionDateFilter";
 
 const FINAL_PLAN_STATUSES = new Set(["done", "farewell"]);
 const FINAL_STAGE_STATUSES = new Set(["completed", "done", "farewell"]);
@@ -22,6 +21,9 @@ export const isWithinDateWindow = (record, dateStr) => {
 
 const isStageCurrent = (stage, dateStr) =>
   !FINAL_STAGE_STATUSES.has(stage.status) && isWithinDateWindow(stage, dateStr);
+
+const isActionCurrentForPanorama = (action, dateStr) =>
+  !FINAL_PLAN_STATUSES.has(action.status) && isWithinDateWindow(action, dateStr);
 
 const buildChildrenByParent = (plans) => {
   const map = {};
@@ -65,12 +67,13 @@ const getVisibleProjectActions = ({
     .filter((plan) => plan.type === "habit")
     .map((action) => ({
       ...action,
-      isCurrent: shouldShowActionOnDate(action, dateStr),
+      isCurrent: isActionCurrentForPanorama(action, dateStr),
     }))
     .filter((action) => showAll || action.isCurrent);
 
 const buildStandaloneGroup = ({ plans, childrenByParent, dateStr, showAll }) => {
-  const looseChildren = [];
+  const projects = [];
+  const actions = [];
 
   getSortedStandalonePlans(plans, "project").forEach((projectPlan) => {
     const actions = getVisibleProjectActions({
@@ -86,39 +89,30 @@ const buildStandaloneGroup = ({ plans, childrenByParent, dateStr, showAll }) => 
       return;
     }
 
-    looseChildren.push({
-      type: "project",
-      item: { ...projectPlan, isCurrent, actions },
-    });
+    projects.push({ ...projectPlan, isCurrent, actions });
   });
 
   getSortedStandalonePlans(plans, "habit").forEach((actionPlan) => {
     const action = {
       ...actionPlan,
-      isCurrent: shouldShowActionOnDate(actionPlan, dateStr),
+      isCurrent: isActionCurrentForPanorama(actionPlan, dateStr),
     };
     if (showAll || action.isCurrent) {
-      looseChildren.push({ type: "action", item: action });
+      actions.push(action);
     }
   });
 
-  if (looseChildren.length === 0) {
+  if (projects.length === 0 && actions.length === 0) {
     return null;
   }
 
   return {
-    goal: {
-      id: STANDALONE_GROUP_ID,
-      title: "独立项目",
-      type: "goal",
-      status: "active",
-      isCurrent: looseChildren.some((child) => child.item.isCurrent !== false),
-      isSynthetic: true,
-    },
-    color: STANDALONE_GROUP_COLOR,
-    stages: [],
-    looseChildren,
     id: STANDALONE_GROUP_ID,
+    title: "独立项目与行动",
+    color: STANDALONE_GROUP_COLOR,
+    projects,
+    actions,
+    isCurrent: [...projects, ...actions].some((item) => item.isCurrent !== false),
   };
 };
 
@@ -191,7 +185,7 @@ export const buildPlanPanoramaGroups = ({
       if (child.type === "habit") {
         const action = {
           ...child,
-          isCurrent: shouldShowActionOnDate(child, dateStr),
+          isCurrent: isActionCurrentForPanorama(child, dateStr),
         };
         if (showAll || action.isCurrent) {
           looseChildren.push({ type: "action", item: action });
@@ -225,12 +219,10 @@ export const buildPlanPanoramaGroups = ({
     showAll,
   });
   const visibleGroups = goalGroups.filter(Boolean);
-  if (standaloneGroup) {
-    visibleGroups.push(standaloneGroup);
-  }
 
   return {
     goalGroups: visibleGroups,
+    standaloneGroup,
     hasAnyPlans: plans.some((plan) =>
       plan.type === "goal" ||
       plan.type === "project" ||

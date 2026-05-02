@@ -2,9 +2,10 @@ import React from "react";
 import { View } from "react-native";
 import WarehouseHeader from "./WarehouseHeader";
 import DraggablePillRow from "./DraggablePillRow";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 const FILTER_CONTAINER = {
-  paddingBottom: 10,
+  paddingBottom: HOME_LAYOUT.selector.paddingBottom,
   backgroundColor: "transparent",
   zIndex: 10,
   overflow: "visible",
@@ -77,7 +78,7 @@ const WarehouseHomeHeader = React.memo(function WarehouseHomeHeader({
                 onDragStart={onDragStart}
                 onDragEnd={onDragEnd}
                 page="warehouse"
-                style={{ marginTop: 4 }}
+                style={{ marginTop: HOME_LAYOUT.selector.subRowTopGap }}
               />
             </View>
           ))}

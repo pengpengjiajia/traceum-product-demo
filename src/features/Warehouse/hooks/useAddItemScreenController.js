@@ -19,14 +19,15 @@ import { useItemLifecycle } from "./useItemLifecycle";
 import { useItemNotes } from "./useItemNotes";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
-const START_DATE_LABEL = "开始日期";
-const LEGACY_START_DATE_LABEL = "开始使用";
+const DATE_LABEL = "日期";
+const PRICE_LABEL = "价格";
+const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
 const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
 const normalizeBasicPropertyLabel = (property) => {
   const label = typeof property?.label === "string" ? property.label.trim() : property?.label;
-  if (property?.type === "date" && label === LEGACY_START_DATE_LABEL) {
-    return START_DATE_LABEL;
+  if (property?.type === "date" && LEGACY_DATE_LABELS.has(label)) {
+    return DATE_LABEL;
   }
   return label;
 };
@@ -52,7 +53,7 @@ const normalizeBasicProperties = (properties = []) => {
       if (type === "date" && !LIFECYCLE_INFO_LABELS.has(label)) {
         if (!hasCoreDate) {
           hasCoreDate = true;
-          return { ...property, type: "date", label: START_DATE_LABEL };
+          return { ...property, type: "date", label: DATE_LABEL };
         }
         return { ...property, type: "text", label };
       }
@@ -60,7 +61,7 @@ const normalizeBasicProperties = (properties = []) => {
       if (type === "price") {
         if (!hasPrice) {
           hasPrice = true;
-          return { ...property, type: "price", label };
+          return { ...property, type: "price", label: PRICE_LABEL };
         }
         return { ...property, type: "text", label };
       }
@@ -103,7 +104,7 @@ const buildBasicProperties = (item) => {
     if (!hasDateProp && item.date) {
       nextProps.unshift({
         id: "prop_date_compat",
-        label: START_DATE_LABEL,
+        label: DATE_LABEL,
         value: item.date,
         type: "date",
       });
@@ -115,7 +116,7 @@ const buildBasicProperties = (item) => {
       const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
       nextProps.splice(insertIdx, 0, {
         id: "prop_price_compat",
-        label: "价格",
+        label: PRICE_LABEL,
         value: String(item.price),
         type: "price",
       });
@@ -127,7 +128,7 @@ const buildBasicProperties = (item) => {
   return [
     {
       id: "prop_date_default",
-      label: START_DATE_LABEL,
+      label: DATE_LABEL,
       value: item?.date || "",
       type: "date",
     },

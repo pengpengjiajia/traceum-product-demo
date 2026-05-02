@@ -23,8 +23,8 @@ function fail(message) {
   process.exit(1);
 }
 
-if (/activeGlow|textShadow(Color|Offset|Radius)/.test(navigator)) {
-  fail("bottom TabBar selected state must not use glow or textShadow decoration.");
+if (/activeGlow/.test(navigator)) {
+  fail("bottom TabBar selected state must not use separate glow decoration.");
 }
 
 if (/activeGlow/.test(tokens)) {
@@ -35,8 +35,16 @@ if (!/height:\s*56/.test(tokens) || !/radius:\s*28/.test(tokens)) {
   fail("TAB_BAR must keep the 56x28 full capsule proportion.");
 }
 
-if (/selectedPlate(Size|Radius)/.test(tokens) || /selectedPlate/.test(navigator)) {
-  fail("bottom TabBar selected state must not render a rounded selected plate.");
+if (/selectedPlate(Size|Radius)|selectedPlate|activePlate/.test(tokens + navigator)) {
+  fail("bottom TabBar selected state must not render a rounded plate behind the icon.");
+}
+
+if (!/activeIconShadowRadius:\s*4/.test(tokens)) {
+  fail("TAB_BAR must expose the icon-level active shadow token.");
+}
+
+if (/activeIconScale/.test(tokens + navigator)) {
+  fail("bottom TabBar selected state must not scale the active icon.");
 }
 
 if (/activeIndicator/.test(navigator) || /activeIndicator/.test(tokens)) {
@@ -96,6 +104,12 @@ if (/getFlatPillChrome\(\{[\s\S]*state:\s*"selected"/.test(navigator)) {
   fail("bottom TabBar selected state must not use pill chrome behind the active icon.");
 }
 
+if (
+  !/tabIconActive:\s*\{[\s\S]*textShadowRadius:\s*TAB_BAR\.activeIconShadowRadius/.test(navigator)
+) {
+  fail("bottom TabBar selected state must stay on the icon layer with a subtle icon shadow.");
+}
+
 if (!/iconSize:\s*24/.test(tokens)) {
   fail("TAB_BAR iconSize must stay at 24 for optical weight inside the 56px capsule.");
 }
@@ -119,4 +133,4 @@ if (!/export const getFloatingGlassMaterial/.test(tokens)) {
   }
 });
 
-console.log("Navigation shell contract OK: bottom TabBar keeps the glass capsule and outline-only active state.");
+console.log("Navigation shell contract OK: bottom TabBar keeps the glass capsule and icon-layer active state.");

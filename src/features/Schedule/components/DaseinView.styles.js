@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { HOME_TEXT, SHADOW } from "@shared/theme";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 import { actionFlowStyles } from "./DaseinView.actionStyles";
 import {
   durationStyles,
@@ -14,9 +15,10 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   scroll: {
-    paddingHorizontal: 24, // ★ 全局神圣 24px 基准线
-    paddingTop: 8,
-    paddingBottom: 40,
+    flexGrow: 1,
+    paddingHorizontal: HOME_LAYOUT.dasein.sidePadding,
+    paddingTop: HOME_LAYOUT.dasein.scrollTopPadding,
+    paddingBottom: HOME_LAYOUT.dasein.scrollBottomPadding,
   },
 
   // ===== 综合概览卡片 (Overview Card) =====
@@ -211,8 +213,8 @@ const styles = StyleSheet.create({
   // ── 当下添加行动 FAB：复用想法页 GlassAddButton，只负责固定定位 ──
   actionAddFab: {
     position: "absolute",
-    bottom: 90,
-    right: 20,
+    bottom: HOME_LAYOUT.fab.bottom,
+    right: HOME_LAYOUT.fab.right,
     zIndex: 40,
     elevation: 20,
   },
@@ -372,13 +374,13 @@ const styles = StyleSheet.create({
 
   // Layout
   flex1: { flex: 1 },
-  heightSpacer100: { height: 100 },
+  heightSpacer100: { height: HOME_LAYOUT.dasein.bottomSpacer },
   weekStripOpen: {
-    marginBottom: 6,
+    marginBottom: 0,
   },
   tidalOpenSection: {
     paddingTop: 0,
-    paddingBottom: 18,
+    paddingBottom: HOME_LAYOUT.dasein.tidalSectionBottom,
     paddingHorizontal: 0,
   },
 

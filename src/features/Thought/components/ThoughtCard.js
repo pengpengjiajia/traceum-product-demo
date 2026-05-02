@@ -11,19 +11,8 @@ import { getSoulAttribute } from "@shared/theme";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
-
-const folderPocketImage = require("../../../../assets/thought_folder_pocket.png");
-
-function PinMarker({ style }) {
-  return (
-    <View style={[styles.pinMarker, style]} pointerEvents="none">
-      <View style={styles.pinMarkerNeedle} />
-      <View style={styles.pinMarkerHead}>
-        <View style={styles.pinMarkerDot} />
-      </View>
-    </View>
-  );
-}
+import ThoughtPileStackCard from "./ThoughtPileStackCard";
+import ThoughtPinMarker from "./ThoughtPinMarker";
 
 function ThoughtCard({
   item,
@@ -70,72 +59,42 @@ function ThoughtCard({
       }
     : {};
 
-  // --- 文件夹点击时测量自身坐标 ---
+  // Board card still keeps its own ref for the whiteboard branch.
   const pileCardRef = useRef(null);
 
   // --- 1. 想法文件夹渲染 ---
   if (item.type === "pile") {
     const count = item.child_count || 0;
+    const isSelected = selectedThoughtIds.has(item.id);
+
+    const handlePilePress = () => {
+      if (isSelectionMode) {
+        const newSet = new Set(selectedThoughtIds);
+        if (newSet.has(item.id)) newSet.delete(item.id);
+        else newSet.add(item.id);
+        setSelectedThoughtIds(newSet);
+        return;
+      }
+      navigation.push("ThoughtPile", { pile: item });
+    };
+
+    const handlePileLongPress = () => {
+      if (isSelectionMode) return;
+      setIsSelectionMode(true);
+      setSelectedThoughtIds(new Set([item.id]));
+    };
 
     return (
       <Animated.View ref={cardRef} style={animStyle}>
-        <View style={styles.folderCardOuter}>
-          <Bounceable
-            ref={pileCardRef}
-            key={item.id}
-            style={styles.folderCardPress}
-            onPress={() => {
-              if (isSelectionMode) {
-                const newSet = new Set(selectedThoughtIds);
-                if (newSet.has(item.id)) newSet.delete(item.id);
-                else newSet.add(item.id);
-                setSelectedThoughtIds(newSet);
-                return;
-              }
-              navigation.push("ThoughtPile", { pile: item });
-            }}
-            onLongPress={() => {
-              if (isSelectionMode) return;
-              setIsSelectionMode(true);
-              setSelectedThoughtIds(new Set([item.id]));
-            }}
-          >
-            <View style={styles.folderPocketStage}>
-              <Image
-                source={folderPocketImage}
-                style={styles.folderPocketImage}
-                resizeMode="stretch"
-                pointerEvents="none"
-              />
-              <Text
-                style={[
-                  styles.folderCardTitle,
-                  item.is_pinned === 1 && styles.folderCardTitlePinned,
-                ]}
-                numberOfLines={1}
-              >
-                {item.title}
-              </Text>
-              {isSelectionMode && (
-                <View style={styles.selectionOverlay}>
-                  <Ionicons
-                    name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
-                    size={24}
-                    color={selectedThoughtIds.has(item.id) ? COLORS.accent : "#CCC"}
-                  />
-                </View>
-              )}
-              {item.is_pinned === 1 && !isSelectionMode && (
-                <PinMarker style={styles.folderPin} />
-              )}
-              {count > 0 && (
-                <Text style={styles.folderCountText}>
-                  {count} 项
-                </Text>
-              )}
-            </View>
-          </Bounceable>
-        </View>
+        <ThoughtPileStackCard
+          item={item}
+          count={count}
+          isSelectionMode={isSelectionMode}
+          isSelected={isSelected}
+          selectionColor={COLORS.accent}
+          onPress={handlePilePress}
+          onLongPress={handlePileLongPress}
+        />
       </Animated.View>
     );
   }
@@ -146,7 +105,8 @@ function ThoughtCard({
 
     return (
       <Animated.View ref={cardRef} style={animStyle}>
-        <View style={[styles.pileStackWrapper, { marginBottom: 12 }]}>
+        <View style={styles.pileStackWrapper}>
+          <View style={[styles.pileStackLayer, styles.pileBoardLayerBack]} />
           <Bounceable
             ref={pileCardRef}
             key={item.id}
@@ -198,9 +158,7 @@ function ThoughtCard({
                 >
                   {item.title}
                 </Text>
-                {item.is_pinned === 1 && (
-                  <PinMarker style={styles.pinInline} />
-                )}
+                {item.is_pinned === 1 && <ThoughtPinMarker style={styles.pinInline} />}
               </View>
               <View style={[styles.pileFooter, { justifyContent: "flex-end" }]}>
                 {count > 0 && (
@@ -293,9 +251,7 @@ function ThoughtCard({
             >
               {item.title || "无题"}
             </Text>
-            {item.is_pinned === 1 && (
-              <PinMarker style={styles.pinInline} />
-            )}
+            {item.is_pinned === 1 && <ThoughtPinMarker style={styles.pinInline} />}
           </View>
 
           {item.content ? (

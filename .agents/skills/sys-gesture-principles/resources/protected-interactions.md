@@ -4,6 +4,10 @@
 
 ## 1. 关系图谱下拉（useOverlayGesture.js）
 - 阈值 120px，跟手 1:1，spring 14/2 打开，spring 20/0 弹回
+- 松手才提交：move/scroll 阶段只允许跟手和阈值振动；曾经滑过阈值、速度足够、或历史 track 值都不能直接打开。松手时必须按 `lastDirection` 单向决策，只能处理 graph 或 settings 之一，并用最终拉动距离重新判断是否仍超过 120px。
+- 阈值振动是双向边界反馈：从阈值内上穿到阈值外震一次，从阈值外退回阈值内再震一次；不能在同一侧连续重复震动。
+- 设置页底部越界距离必须以 `maxScrollY = max(0, contentHeight - viewportHeight)` 为基准，不能用 `offsetY + viewportHeight - contentHeight`；短内容页面在静止时不能天然触发设置页。
+- 短内容页面仍必须整屏可上下拖动：外层 ScrollView 的 `contentContainerStyle` 必须覆盖整屏（如 `flexGrow: 1`），iOS 必须启用 `alwaysBounceVertical`，否则空白区不会稳定参与下拉图谱/上滑设置手势。
 - 关键：`handleScroll` / `handleScrollEndDrag` / `graphPeekAnim` / `graphAnimating`
 - 节点点击导航：`handleGraphNodePress` → type-based 路由（thought→BioDetail, item→AddItem, plan→PlanDetail）
 

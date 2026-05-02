@@ -11,10 +11,11 @@ import * as Haptics from "expo-haptics";
 import { updateHabitMood } from "@shared/database";
 import { getTodayDate } from "@shared/utils/date";
 
-const AXIS_LOCK_PX = 12;
-const AXIS_LOCK_RATIO = 1.4;
+const AXIS_LOCK_PX = 6;
+const AXIS_LOCK_RATIO = 1.15;
 const DEFAULT_MAX_MINUTES = 60;
 const COMMIT_FEEDBACK_FADE_MS = 720;
+const SCRUB_PRESS_SUPPRESS_MS = 900;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -58,6 +59,7 @@ export default function useActionDurationScrub({
   const currentMinutesRef = useRef(0);
   const lastTickRef = useRef(null);
   const moodTimerRef = useRef(null);
+  const suppressPressUntilRef = useRef(0);
 
   const maxMinutes = useMemo(() => getMaxMinutes(action), [action]);
   const stepMinutes = useMemo(() => getStepMinutes(maxMinutes), [maxMinutes]);
@@ -73,6 +75,15 @@ export default function useActionDurationScrub({
       scrubX.setValue(clamp(ratio, 0, 1) * width);
     },
     [scrubX],
+  );
+
+  const suppressPressForGesture = useCallback(() => {
+    suppressPressUntilRef.current = Date.now() + SCRUB_PRESS_SUPPRESS_MS;
+  }, []);
+
+  const shouldSuppressPress = useCallback(
+    () => activeRef.current || Date.now() < suppressPressUntilRef.current,
+    [],
   );
 
   const setPreviewFromRatio = useCallback(
@@ -103,6 +114,7 @@ export default function useActionDurationScrub({
   const beginScrub = useCallback(
     (gestureState) => {
       if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
+      suppressPressForGesture();
       activeRef.current = true;
       const initialMinutes = checked ? maxMinutes : 0;
       const initialRatio = initialMinutes / maxMinutes;
@@ -117,13 +129,14 @@ export default function useActionDurationScrub({
       setPreviewFromRatio(initialRatio + gestureState.dx / Math.max(gestureWidthRef.current, 1));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
-    [checked, maxMinutes, moodFade, onScrollLock, setPreviewFromRatio],
+    [checked, maxMinutes, moodFade, onScrollLock, setPreviewFromRatio, suppressPressForGesture],
   );
 
   const finishScrub = useCallback(async () => {
     onScrollLock?.(false);
     if (!activeRef.current) return;
 
+    suppressPressForGesture();
     activeRef.current = false;
     const minutes = currentMinutesRef.current;
     setIsScrubbing(false);
@@ -131,7 +144,12 @@ export default function useActionDurationScrub({
     if (minutes > 0) {
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        await onEnergyFill?.(action.id, minutes);
+        const commitResult = await onEnergyFill?.(action.id, minutes, action);
+        if (commitResult === false || commitResult?.cancelled) {
+          setDisplayMinutes(0);
+          setScrubRatio(0);
+          return;
+        }
         setShowMoodPicker(true);
         moodFade.setValue(1);
         if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
@@ -151,17 +169,18 @@ export default function useActionDurationScrub({
       setDisplayMinutes(0);
       setScrubRatio(0);
     }
-  }, [action.id, moodFade, onEnergyFill, onScrollLock, setScrubRatio]);
+  }, [action.id, moodFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
 
   const cancelScrub = useCallback(() => {
     onScrollLock?.(false);
+    suppressPressForGesture();
     activeRef.current = false;
     setIsScrubbing(false);
     setShowMoodPicker(false);
     moodFade.setValue(0);
     setDisplayMinutes(0);
     setScrubRatio(0);
-  }, [moodFade, onScrollLock, setScrubRatio]);
+  }, [moodFade, onScrollLock, setScrubRatio, suppressPressForGesture]);
 
   const shouldClaimHorizontal = useCallback((gestureState) => {
     const absDx = Math.abs(gestureState.dx);
@@ -248,5 +267,6 @@ export default function useActionDurationScrub({
     showMoodPicker,
     moodFade,
     handleMoodSelect,
+    shouldSuppressPress,
   };
 }

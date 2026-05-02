@@ -19,7 +19,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | `warehouse` | 实体列表/分类 | 分类投影，删卡只清 board_x | EntityWhiteboardCard | 仓库 HomeScreen |
 | `panorama` | Plans 表（跨目标） | 全景战略投影 | PlanWhiteboardCard (compactMode) | PlanPanoramaScreen 🗺️ |
 
-> ⚠️ `goal` 类型是遗留死代码：`VisionDetailModal` 入口已移除。`useBoardType()` L80-84 检测分支未清理，下次 /code-audit 删除。
+> ⚠️ `legacy_goal` 只作为旧目标白板的兼容重定向：`VisionDetailModal` 入口已移除，旧 `goalId`/历史 `board_id` 只允许在审计白名单内转入 `panorama`；不得新增活跃 `goal` 白板逻辑。后续清理兼容分支必须单独评估历史数据迁移。
 
 ## 铁律
 
@@ -53,6 +53,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
+| 🔴 | **分组框交互四分区** | 标题胶囊点击只负责重命名；标题胶囊静止长按到阈值后才拖动整个分组框；右下角手柄只负责缩放；编辑模式点击分组框体触发删除确认。标题胶囊禁止显示“长按拖动”等说明文字，删除入口不得混在重命名 prompt 里；`panorama` 阶段分组仍禁删禁改名，只能回规划列表调整 | ← 2026-05-02 分组框交互收口 |
 | 🔴 | **分组拖拽移动中禁止批量改卡片数组** | 分组拖拽时成员卡片只能通过 `groupDragPreview` 做轻量位移预览，松手后一次性写 DB + reload；禁止在 `handleGroupDragMove` 中 `setCards/setEntityCards/setPlanCards` 批量 map | ← 2026-04-26 大画布性能 |
 | 🔴 | **完全框内卡片随分组移动** | 分组拖拽 snapshot 必须同时包含显式成员和完全落在分组框内部的 thought / entity / plan 卡片；判断必须复用 `getWhiteboardCardFrame`，禁止只按 `board_group_id/category_id/stage_id` 旧成员关系移动 | ← 2026-04-27 分组框拖拽语义 |
 | 🟢 | **类型检测 + 导航去重** | `useBoardType()` 先异步检测；`key: wb_${pile.id}` 避免重复打开 | — |

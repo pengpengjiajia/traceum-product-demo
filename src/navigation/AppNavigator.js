@@ -156,6 +156,8 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                       <CapsuleTabItem
                         key={route.key}
                         iconName={config.icon}
+                        isFocused={isFocused}
+                        isDark={ac.isDark}
                         color={isFocused ? activeColor : inactiveColor}
                         onPress={onPress}
                         onLongPress={onLongPress}
@@ -173,14 +175,29 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
 };
 
 // --- 单个 Tab 按钮 ---
-const CapsuleTabItem = ({ iconName, color, onPress, onLongPress }) => {
+const CapsuleTabItem = ({ iconName, color, isFocused, isDark, onPress, onLongPress }) => {
+  const activeShadowColor = isDark
+    ? "rgba(244,245,249,0.22)"
+    : "rgba(28,28,30,0.18)";
+
   return (
-    <Bounceable onPress={onPress} onLongPress={onLongPress} style={capsuleStyles.tabItem}>
+    <Bounceable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      scaleTo={0.98}
+      style={capsuleStyles.tabItem}
+    >
       <Ionicons
         name={iconName}
         size={TAB_BAR.iconSize}
         color={color}
-        style={capsuleStyles.tabIcon}
+        style={[
+          capsuleStyles.tabIcon,
+          isFocused && [
+            capsuleStyles.tabIconActive,
+            { textShadowColor: activeShadowColor },
+          ],
+        ]}
       />
     </Bounceable>
   );
@@ -258,6 +275,10 @@ const capsuleStyles = StyleSheet.create({
   },
   tabIcon: {
     zIndex: 1,
+  },
+  tabIconActive: {
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: TAB_BAR.activeIconShadowRadius,
   },
 });
 

@@ -4,6 +4,7 @@
  */
 import { StyleSheet } from "react-native";
 import { HOME_TEXT } from "@shared/theme";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 const styles = StyleSheet.create({
   // ── 根容器 ──
@@ -16,7 +17,7 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   scrollContent: {
-    paddingBottom: 100,
+    paddingBottom: HOME_LAYOUT.content.bottomPadding,
   },
 
   // ── Header ──
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
   // ── Masonry 布局 ──
   masonryRow: {
     flexDirection: "row",
-    gap: 12,
+    gap: HOME_LAYOUT.thoughtMasonry.columnGap,
   },
   masonryCol: {
     flex: 1,
@@ -134,8 +135,8 @@ const styles = StyleSheet.create({
   // ── 浮动添加按钮 (FAB) — 仅定位，样式由 GlassIconButton 内部管理 ──
   fabShadow: {
     position: "absolute",
-    bottom: 90,
-    right: 20,
+    bottom: HOME_LAYOUT.fab.bottom,
+    right: HOME_LAYOUT.fab.right,
   },
 });
 

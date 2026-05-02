@@ -26,7 +26,7 @@ MuseumScreen:
   <Text fontFamily='Courier'>                                  ← 打字机字体
     档案信息 / 原始档案 / 使用履历 / 记忆碎片
   </Text>
-  <TouchableOpacity>[取出]</TouchableOpacity>                   ← 恢复为使用中/冷落期
+  <TouchableOpacity>[更多]</TouchableOpacity>                   ← 恢复为使用中/冷落期，或软删除到回收站
 </ScrollView>
 ```
 
@@ -42,6 +42,7 @@ MuseumScreen:
 - MuseumDetail 是只读档案页，只补展示，不复用 AddItemScreen 的编辑组件，不改变实体详情保存链路。
 - 旧字段 `biography` 仅作兼容；新实体小记以 `links.link_origin='manual'` 关联的 thought 为准。
 - 「原始档案」展示从实体详情页带来的短描述、非核心 `basicProperties`（跳过已在档案信息中出现的「开始使用」「价格」）和自定义区块。
+- 右上角更多菜单必须包含删除入口；删除使用实体软删除 `deleteItem(id)`，进入回收站，不在博物馆详情直接硬删。
 
 ## 铁律
 

@@ -121,8 +121,8 @@
 | 组件 | fontSize | fontWeight | 颜色 |
 |---|---|---|---|
 | 想法卡片标题 (`thoughtTitle`) | 15 | 600 | `#1A1A1A` |
-| 想法文件夹标题 (pile title) | 15 | 600 | `COLORS.primaryText` |
-| 想法文件夹项数 (pile count) | 10 | 500 | `#8E8E93` |
+| 想法文件夹卡片堆标题 (`ThoughtPileStackCard`) | 15 | 600 | `#1A1A1A` |
+| 想法文件夹卡片堆项数 (`ThoughtPileStackCard`) | 10 | 500 | `#8E8E93` |
 | 想法内容预览 | 13 | 400 | 跟随 `READING.body`：`#2C2C2E`，opacity 1 |
 
 ### 仓库模块

@@ -12,6 +12,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@shared/context/ThemeContext";
 import { HOME_TEXT } from "@shared/theme";
+import HOME_LAYOUT from "@shared/theme/homeLayout";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 export default function WarehouseHeader({
@@ -55,9 +56,9 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingHorizontal: HOME_LAYOUT.header.paddingHorizontal,
+    paddingTop: HOME_LAYOUT.header.paddingTop,
+    paddingBottom: HOME_LAYOUT.header.paddingBottom,
   },
   title: {
     fontSize: HOME_TEXT.pageTitle.fontSize,
@@ -69,10 +70,10 @@ const s = StyleSheet.create({
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: HOME_LAYOUT.header.actionGap,
   },
   actionBtn: {
-    width: 36,
-    height: 36,
+    width: HOME_LAYOUT.header.actionSize,
+    height: HOME_LAYOUT.header.actionSize,
   },
 });

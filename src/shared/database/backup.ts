@@ -12,6 +12,7 @@ import {
 } from "./backupSchema";
 import { DEFAULT_PLANNING_BOARD_ID } from "./planningProjectionConfig";
 import { addColumnIfNotExists } from "./migrations/addColumnIfNotExists";
+import { resolveReadableFileUriForBackup } from "./backupImageResolver";
 import {
   assertBackupReferentialIntegrity,
   idSetFromRows,
@@ -580,7 +581,7 @@ const materializeImageUriForBackup = async (
 
   if (uri.startsWith("file://")) {
     return {
-      uri,
+      uri: await resolveReadableFileUriForBackup(uri),
       shouldCleanup: false,
     };
   }

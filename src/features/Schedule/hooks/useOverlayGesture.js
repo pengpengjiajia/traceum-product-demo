@@ -20,6 +20,36 @@ import useGraphNodeNavigation from './useGraphNodeNavigation';
 const GRAPH_THRESHOLD = 120;     // ⚠️ 勿改
 const SETTINGS_THRESHOLD = 120;  // ⚠️ 勿改
 
+const PULL_DIRECTION = Object.freeze({
+    NONE: 'none',
+    GRAPH: 'graph',
+    SETTINGS: 'settings',
+});
+
+const getBottomPull = (offsetY, layoutHeight, contentHeight) => {
+    const maxScrollY = Math.max(0, contentHeight - layoutHeight);
+    return Math.max(0, offsetY - maxScrollY);
+};
+
+const resetThresholdState = (thresholdStateRef) => {
+    thresholdStateRef.current = {
+        direction: PULL_DIRECTION.NONE,
+        isPastThreshold: false,
+    };
+};
+
+// 只在阈值边界两侧切换时震动；是否打开必须留到松手阶段看最终拉动距离。
+const syncThresholdHaptic = (thresholdStateRef, direction, value, threshold) => {
+    const previousIsPast =
+        thresholdStateRef.current.direction === direction
+            ? thresholdStateRef.current.isPastThreshold
+            : false;
+    const isPastThreshold = value > threshold;
+    thresholdStateRef.current = { direction, isPastThreshold };
+    if (isPastThreshold === previousIsPast) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+};
+
 export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, onScrollLock, navigation }) {
     const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -36,7 +66,6 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
     const graphSpringAnim = useRef(new Animated.Value(0)).current;
     const graphPeekAnim = useRef(Animated.add(graphTrackAnim, graphSpringAnim)).current;
     const graphTrackValue = useRef(0);
-    const graphHinted = useRef(false);
     const graphAnimating = useRef(false);
 
     // ── 设置 overlay 状态 ──
@@ -45,12 +74,15 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
     const settingsSpringAnim = useRef(new Animated.Value(0)).current;
     const settingsPeekAnim = useRef(Animated.add(settingsTrackAnim, settingsSpringAnim)).current;
     const settingsTrackValue = useRef(0);
-    const settingsHinted = useRef(false);
     const settingsAnimating = useRef(false);
 
     // ── 共享 refs ──
     const contentSizeRef = useRef(0);
-    const lastDirection = useRef('none');
+    const lastDirection = useRef(PULL_DIRECTION.NONE);
+    const thresholdState = useRef({
+        direction: PULL_DIRECTION.NONE,
+        isPastThreshold: false,
+    });
     const layoutHeightRef = useRef(0);
     const scrollOffsetY = useRef(0);
     const pullDownActive = useRef(false);
@@ -77,7 +109,10 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         graphTrackValue.current = 0;
         Animated.spring(graphSpringAnim, {
             toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
-        }).start(() => { lastDirection.current = 'none'; });
+        }).start(() => {
+            lastDirection.current = PULL_DIRECTION.NONE;
+            resetThresholdState(thresholdState);
+        });
     }, [graphSpringAnim, graphTrackAnim, tabBarVis]);
 
     const handleGraphNodePress = useGraphNodeNavigation({
@@ -95,7 +130,10 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         settingsTrackValue.current = 0;
         Animated.spring(settingsSpringAnim, {
             toValue: 0, useNativeDriver: false, speed: 12, bounciness: 0,
-        }).start(() => { lastDirection.current = 'none'; });
+        }).start(() => {
+            lastDirection.current = PULL_DIRECTION.NONE;
+            resetThresholdState(thresholdState);
+        });
     }, [settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
     // ── 跨平台下拉 PanResponder ──
@@ -132,49 +170,46 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
 
             if (gs.dy < 0 && isAtBottom) {
                 const v = Math.max(0, -gs.dy);
-                if (lastDirection.current !== 'settings') {
+                if (lastDirection.current === PULL_DIRECTION.GRAPH) {
+                    syncThresholdHaptic(thresholdState, PULL_DIRECTION.GRAPH, 0, GRAPH_THRESHOLD);
                     graphTrackAnim.setValue(0);
                     graphTrackValue.current = 0;
-                    graphHinted.current = false;
                 }
                 settingsTrackAnim.setValue(v);
                 settingsTrackValue.current = v;
-                if (v > SETTINGS_THRESHOLD && !settingsHinted.current) {
-                    settingsHinted.current = true;
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-                }
-                if (v <= SETTINGS_THRESHOLD) settingsHinted.current = false;
-                lastDirection.current = 'settings';
+                syncThresholdHaptic(thresholdState, PULL_DIRECTION.SETTINGS, v, SETTINGS_THRESHOLD);
+                lastDirection.current = PULL_DIRECTION.SETTINGS;
                 return;
             }
 
             const v = Math.max(0, gs.dy);
-            if (lastDirection.current !== 'graph') {
+            if (lastDirection.current === PULL_DIRECTION.SETTINGS) {
+                syncThresholdHaptic(thresholdState, PULL_DIRECTION.SETTINGS, 0, SETTINGS_THRESHOLD);
                 settingsTrackAnim.setValue(0);
                 settingsTrackValue.current = 0;
-                settingsHinted.current = false;
             }
             graphTrackAnim.setValue(v);
             graphTrackValue.current = v;
-            if (v > GRAPH_THRESHOLD && !graphHinted.current) {
-                graphHinted.current = true;
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-            }
-            if (v <= GRAPH_THRESHOLD) graphHinted.current = false;
-            lastDirection.current = 'graph';
+            syncThresholdHaptic(thresholdState, PULL_DIRECTION.GRAPH, v, GRAPH_THRESHOLD);
+            lastDirection.current = PULL_DIRECTION.GRAPH;
         },
         onPanResponderRelease: (_, gs) => {
             pullDownActive.current = false;
             onScrollLock?.(false);
 
-            if (lastDirection.current === 'settings') {
-                const shouldOpenSettings = -gs.dy > SETTINGS_THRESHOLD || -gs.vy > 1.5;
+            if (lastDirection.current === PULL_DIRECTION.SETTINGS) {
+                const finalPull = Math.max(0, -gs.dy);
+                settingsTrackAnim.setValue(finalPull);
+                settingsTrackValue.current = finalPull;
+                graphTrackAnim.setValue(0);
+                graphTrackValue.current = 0;
+                const shouldOpenSettings = finalPull > SETTINGS_THRESHOLD;
                 if (shouldOpenSettings) {
                     settingsAnimating.current = true;
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     setSettingsOpen(true);
                     tabBarVis?.hide();
-                    const currentVal = settingsTrackValue.current;
+                    const currentVal = finalPull;
                     settingsTrackAnim.setValue(0);
                     settingsTrackValue.current = 0;
                     settingsSpringAnim.setValue(currentVal);
@@ -182,10 +217,13 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                         toValue: SCREEN_HEIGHT,
                         useNativeDriver: false,
                         speed: 10, bounciness: 4,
-                    }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
+                    }).start(() => {
+                        settingsAnimating.current = false;
+                        lastDirection.current = PULL_DIRECTION.NONE;
+                    });
                 } else {
                     settingsAnimating.current = true;
-                    const bounceVal = settingsTrackValue.current;
+                    const bounceVal = finalPull;
                     settingsTrackAnim.setValue(0);
                     settingsTrackValue.current = 0;
                     settingsSpringAnim.setValue(bounceVal);
@@ -193,47 +231,69 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                         toValue: 0,
                         useNativeDriver: false,
                         speed: 20, bounciness: 0,
-                    }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
+                    }).start(() => {
+                        settingsAnimating.current = false;
+                        lastDirection.current = PULL_DIRECTION.NONE;
+                    });
                 }
-                settingsHinted.current = false;
-                graphHinted.current = false;
+                resetThresholdState(thresholdState);
                 return;
             }
 
-            if (gs.dy > GRAPH_THRESHOLD || gs.vy > 1.5) {
-                graphAnimating.current = true;
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                setGraphOpen(true);
-                tabBarVis?.hide();
-                const currentVal = graphTrackValue.current;
-                graphTrackAnim.setValue(0);
-                graphTrackValue.current = 0;
-                graphSpringAnim.setValue(currentVal);
-                Animated.spring(graphSpringAnim, {
-                    toValue: SCREEN_HEIGHT,
-                    useNativeDriver: false,
-                    speed: 10, bounciness: 4,
-                }).start(() => { graphAnimating.current = false; });
-            } else {
-                graphAnimating.current = true;
-                const bounceVal = graphTrackValue.current;
-                graphTrackAnim.setValue(0);
-                graphTrackValue.current = 0;
-                graphSpringAnim.setValue(bounceVal);
-                Animated.spring(graphSpringAnim, {
-                    toValue: 0,
-                    useNativeDriver: false,
-                    speed: 20, bounciness: 0,
-                }).start(() => { graphAnimating.current = false; lastDirection.current = 'none'; });
+            if (lastDirection.current === PULL_DIRECTION.GRAPH) {
+                const finalPull = Math.max(0, gs.dy);
+                graphTrackAnim.setValue(finalPull);
+                graphTrackValue.current = finalPull;
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                if (finalPull > GRAPH_THRESHOLD) {
+                    graphAnimating.current = true;
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    setGraphOpen(true);
+                    tabBarVis?.hide();
+                    const currentVal = finalPull;
+                    graphTrackAnim.setValue(0);
+                    graphTrackValue.current = 0;
+                    graphSpringAnim.setValue(currentVal);
+                    Animated.spring(graphSpringAnim, {
+                        toValue: SCREEN_HEIGHT,
+                        useNativeDriver: false,
+                        speed: 10, bounciness: 4,
+                    }).start(() => {
+                        graphAnimating.current = false;
+                        lastDirection.current = PULL_DIRECTION.NONE;
+                    });
+                } else {
+                    graphAnimating.current = true;
+                    const bounceVal = finalPull;
+                    graphTrackAnim.setValue(0);
+                    graphTrackValue.current = 0;
+                    graphSpringAnim.setValue(bounceVal);
+                    Animated.spring(graphSpringAnim, {
+                        toValue: 0,
+                        useNativeDriver: false,
+                        speed: 20, bounciness: 0,
+                    }).start(() => {
+                        graphAnimating.current = false;
+                        lastDirection.current = PULL_DIRECTION.NONE;
+                    });
+                }
+                resetThresholdState(thresholdState);
+                return;
             }
-            graphHinted.current = false;
+
+            graphTrackAnim.setValue(0);
+            graphTrackValue.current = 0;
+            settingsTrackAnim.setValue(0);
+            settingsTrackValue.current = 0;
+            resetThresholdState(thresholdState);
+            lastDirection.current = PULL_DIRECTION.NONE;
         },
         onPanResponderTerminate: () => {
             pullDownActive.current = false;
             onScrollLock?.(false);
-            settingsHinted.current = false;
-            graphHinted.current = false;
-            lastDirection.current = 'none';
+            resetThresholdState(thresholdState);
+            lastDirection.current = PULL_DIRECTION.NONE;
         },
     }), [SCREEN_HEIGHT, graphSpringAnim, graphTrackAnim, onScrollLock, settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
@@ -256,44 +316,45 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         // iOS bounce 兼容：offsetY < 0 时驱动图谱跟手
         if (offsetY < 0) {
             const v = Math.abs(offsetY);
-            graphTrackAnim.setValue(v);
-            graphTrackValue.current = v;
-            if (v > GRAPH_THRESHOLD && !graphHinted.current) {
-                graphHinted.current = true;
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-            }
-            if (v <= GRAPH_THRESHOLD) graphHinted.current = false;
-            if (lastDirection.current !== 'graph') {
+            if (lastDirection.current === PULL_DIRECTION.SETTINGS) {
+                syncThresholdHaptic(thresholdState, PULL_DIRECTION.SETTINGS, 0, SETTINGS_THRESHOLD);
                 settingsTrackAnim.setValue(0);
                 settingsTrackValue.current = 0;
-                settingsHinted.current = false;
-                lastDirection.current = 'graph';
             }
+            graphTrackAnim.setValue(v);
+            graphTrackValue.current = v;
+            syncThresholdHaptic(thresholdState, PULL_DIRECTION.GRAPH, v, GRAPH_THRESHOLD);
+            lastDirection.current = PULL_DIRECTION.GRAPH;
         }
         // 上滑越过底部 → 设置
         else {
-            if (lastDirection.current !== 'settings' && lastDirection.current !== 'none') {
+            if (lastDirection.current === PULL_DIRECTION.GRAPH) {
+                syncThresholdHaptic(thresholdState, PULL_DIRECTION.GRAPH, 0, GRAPH_THRESHOLD);
                 graphTrackAnim.setValue(0);
                 graphTrackValue.current = 0;
-                graphHinted.current = false;
             }
-            const bottomOverScroll = offsetY + layoutMeasurement.height - contentSize.height;
+            const bottomOverScroll = getBottomPull(
+                offsetY,
+                layoutMeasurement.height,
+                contentSize.height,
+            );
             if (bottomOverScroll > 0) {
-                lastDirection.current = 'settings';
+                lastDirection.current = PULL_DIRECTION.SETTINGS;
                 settingsTrackAnim.setValue(bottomOverScroll);
                 settingsTrackValue.current = bottomOverScroll;
-                if (bottomOverScroll > SETTINGS_THRESHOLD && !settingsHinted.current) {
-                    settingsHinted.current = true;
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-                }
-                if (bottomOverScroll <= SETTINGS_THRESHOLD) settingsHinted.current = false;
+                syncThresholdHaptic(
+                    thresholdState,
+                    PULL_DIRECTION.SETTINGS,
+                    bottomOverScroll,
+                    SETTINGS_THRESHOLD,
+                );
             } else {
-                if (lastDirection.current === 'settings') {
+                if (lastDirection.current === PULL_DIRECTION.SETTINGS) {
+                    syncThresholdHaptic(thresholdState, PULL_DIRECTION.SETTINGS, 0, SETTINGS_THRESHOLD);
                     settingsTrackAnim.setValue(0);
                     settingsTrackValue.current = 0;
-                    settingsHinted.current = false;
                 }
-                lastDirection.current = 'none';
+                lastDirection.current = PULL_DIRECTION.NONE;
             }
         }
     }, [graphOpen, graphTrackAnim, settingsOpen, settingsTrackAnim]);
@@ -304,15 +365,23 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         if (scrollLockedByChildRef.current) return;
         const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
         const offsetY = contentOffset.y;
+        const graphPull = Math.max(0, -offsetY);
+        const settingsPull = getBottomPull(offsetY, layoutMeasurement.height, contentSize.height);
+        const direction = lastDirection.current;
 
-        // iOS bounce 下拉 → 图谱决策
-        if (!graphOpen && offsetY < 0) {
-            if (offsetY < -GRAPH_THRESHOLD) {
+        // iOS bounce 下拉 → 图谱决策。只处理本次最终方向，避免短内容同时命中上下边界。
+        if (direction === PULL_DIRECTION.GRAPH) {
+            settingsTrackAnim.setValue(0);
+            settingsTrackValue.current = 0;
+            graphTrackAnim.setValue(graphPull);
+            graphTrackValue.current = graphPull;
+
+            if (!graphOpen && graphPull > GRAPH_THRESHOLD) {
                 graphAnimating.current = true;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 setGraphOpen(true);
                 tabBarVis?.hide();
-                const currentVal = graphTrackValue.current;
+                const currentVal = graphPull;
                 graphTrackAnim.setValue(0);
                 graphTrackValue.current = 0;
                 graphSpringAnim.setValue(currentVal);
@@ -320,10 +389,13 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                     toValue: SCREEN_HEIGHT,
                     useNativeDriver: false,
                     speed: 10, bounciness: 4,
-                }).start(() => { graphAnimating.current = false; });
-            } else {
+                }).start(() => {
+                    graphAnimating.current = false;
+                    lastDirection.current = PULL_DIRECTION.NONE;
+                });
+            } else if (graphPull > 0) {
                 graphAnimating.current = true;
-                const bounceVal = graphTrackValue.current;
+                const bounceVal = graphPull;
                 graphTrackAnim.setValue(0);
                 graphTrackValue.current = 0;
                 graphSpringAnim.setValue(bounceVal);
@@ -331,20 +403,32 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                     toValue: 0,
                     useNativeDriver: false,
                     speed: 20, bounciness: 0,
-                }).start(() => { graphAnimating.current = false; lastDirection.current = 'none'; });
+                }).start(() => {
+                    graphAnimating.current = false;
+                    lastDirection.current = PULL_DIRECTION.NONE;
+                });
+            } else {
+                graphTrackAnim.setValue(0);
+                graphTrackValue.current = 0;
+                lastDirection.current = PULL_DIRECTION.NONE;
             }
-            graphHinted.current = false;
+            resetThresholdState(thresholdState);
+            return;
         }
 
-        // 上滑越底 → 设置决策
-        if (!settingsOpen) {
-            const bottomOverScroll = offsetY + layoutMeasurement.height - contentSize.height;
-            if (bottomOverScroll > SETTINGS_THRESHOLD) {
+        // 上滑越底 → 设置决策。只处理本次最终方向，不能和图谱同时打开。
+        if (direction === PULL_DIRECTION.SETTINGS) {
+            graphTrackAnim.setValue(0);
+            graphTrackValue.current = 0;
+            settingsTrackAnim.setValue(settingsPull);
+            settingsTrackValue.current = settingsPull;
+
+            if (!settingsOpen && settingsPull > SETTINGS_THRESHOLD) {
                 settingsAnimating.current = true;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 setSettingsOpen(true);
                 tabBarVis?.hide();
-                const currentVal = settingsTrackValue.current;
+                const currentVal = settingsPull;
                 settingsTrackAnim.setValue(0);
                 settingsTrackValue.current = 0;
                 settingsSpringAnim.setValue(currentVal);
@@ -352,10 +436,13 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                     toValue: SCREEN_HEIGHT,
                     useNativeDriver: false,
                     speed: 10, bounciness: 4,
-                }).start(() => { settingsAnimating.current = false; });
-            } else if (bottomOverScroll > 0) {
+                }).start(() => {
+                    settingsAnimating.current = false;
+                    lastDirection.current = PULL_DIRECTION.NONE;
+                });
+            } else if (settingsPull > 0) {
                 settingsAnimating.current = true;
-                const bounceVal = settingsTrackValue.current;
+                const bounceVal = settingsPull;
                 settingsTrackAnim.setValue(0);
                 settingsTrackValue.current = 0;
                 settingsSpringAnim.setValue(bounceVal);
@@ -363,10 +450,25 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
                     toValue: 0,
                     useNativeDriver: false,
                     speed: 20, bounciness: 0,
-                }).start(() => { settingsAnimating.current = false; lastDirection.current = 'none'; });
+                }).start(() => {
+                    settingsAnimating.current = false;
+                    lastDirection.current = PULL_DIRECTION.NONE;
+                });
+            } else {
+                settingsTrackAnim.setValue(0);
+                settingsTrackValue.current = 0;
+                lastDirection.current = PULL_DIRECTION.NONE;
             }
-            settingsHinted.current = false;
+            resetThresholdState(thresholdState);
+            return;
         }
+
+        graphTrackAnim.setValue(0);
+        graphTrackValue.current = 0;
+        settingsTrackAnim.setValue(0);
+        settingsTrackValue.current = 0;
+        resetThresholdState(thresholdState);
+        lastDirection.current = PULL_DIRECTION.NONE;
     }, [SCREEN_HEIGHT, graphOpen, graphSpringAnim, graphTrackAnim, settingsOpen, settingsSpringAnim, settingsTrackAnim, tabBarVis]);
 
     // ── 返回值：供 DaseinView 消费 ──

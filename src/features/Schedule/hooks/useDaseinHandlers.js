@@ -129,12 +129,16 @@ const useDaseinHandlers = ({
         const dateStr = selectedDate || getTodayDate();
         const isAlreadyChecked = habitLogs[actionId]?.has(dateStr);
         if (!isAlreadyChecked) {
-            await onCheckIn(actionId, dateStr);
+            const result = await onCheckIn(actionId, dateStr, { source: "durationScrub" });
+            if (result?.cancelled || result?.error || result?.needsQuantification) {
+                return false;
+            }
         }
         await deleteFocusSessionsByPlanDate(actionId, dateStr);
         await saveFocusSession(actionId, minutes * 60, null, 'checkin', null, dateStr);
         loadFocusStats();
         onRefresh?.();
+        return true;
     }, [onCheckIn, selectedDate, loadFocusStats, onRefresh, habitLogs]);
 
     const handleDurationClose = useCallback(() => {

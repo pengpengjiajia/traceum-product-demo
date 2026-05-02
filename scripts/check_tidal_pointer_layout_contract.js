@@ -38,6 +38,14 @@ const scheduleScreenPath = path.join(
   root,
   "src/features/Schedule/screens/ScheduleScreen.js",
 );
+const scheduleDataPath = path.join(
+  root,
+  "src/features/Schedule/hooks/useScheduleData.js",
+);
+const daseinHandlersPath = path.join(
+  root,
+  "src/features/Schedule/hooks/useDaseinHandlers.js",
+);
 const planDetailScreenPath = path.join(
   root,
   "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
@@ -106,6 +114,10 @@ const actionDurationLayerPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/ActionDurationLayer.js",
 );
+const bounceablePath = path.join(
+  root,
+  "src/shared/components/ui/Bounceable.js",
+);
 const daseinGroupsPath = path.join(
   root,
   "src/features/Schedule/components/TidalDaseinGroupsView.js",
@@ -141,6 +153,8 @@ const flow = fs.readFileSync(flowPath, "utf8");
 const dasein = fs.readFileSync(daseinPath, "utf8");
 const content = fs.readFileSync(contentPath, "utf8");
 const scheduleScreen = fs.readFileSync(scheduleScreenPath, "utf8");
+const scheduleData = fs.readFileSync(scheduleDataPath, "utf8");
+const daseinHandlers = fs.readFileSync(daseinHandlersPath, "utf8");
 const planDetailScreen = fs.readFileSync(planDetailScreenPath, "utf8");
 const actionDetailModal = fs.readFileSync(actionDetailModalPath, "utf8");
 const actionDetailHook = fs.readFileSync(actionDetailHookPath, "utf8");
@@ -157,6 +171,7 @@ const actionDisplayModel = fs.readFileSync(actionDisplayModelPath, "utf8");
 const actionTimeAnchor = fs.readFileSync(actionTimeAnchorPath, "utf8");
 const actionCardBody = fs.readFileSync(actionCardBodyPath, "utf8");
 const actionDurationLayer = fs.readFileSync(actionDurationLayerPath, "utf8");
+const bounceable = fs.readFileSync(bounceablePath, "utf8");
 const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
 const actionStyles = fs.readFileSync(actionStylesPath, "utf8");
@@ -228,9 +243,10 @@ if (
   !content.includes('@shared/components/ui/GlassAddButton') ||
   !content.includes('style={styles.actionAddFab}') ||
   !content.includes('icon="add"') ||
-  !content.includes('size={52}') ||
+  !content.includes('size={HOME_LAYOUT.fab.size}') ||
+  !content.includes('iconSize={HOME_LAYOUT.fab.iconSize}') ||
   !content.includes('onAdd?.({ selectedDate })') ||
-  !/actionAddFab:\s*\{[\s\S]{0,120}position:\s*"absolute"[\s\S]{0,120}bottom:\s*90[\s\S]{0,80}right:\s*20/.test(daseinStyles)
+  !/actionAddFab:\s*\{[\s\S]{0,120}position:\s*"absolute"[\s\S]{0,120}bottom:\s*HOME_LAYOUT\.fab\.bottom[\s\S]{0,80}right:\s*HOME_LAYOUT\.fab\.right/.test(daseinStyles)
 ) {
   fail("DaseinViewContent must reuse the shared GlassAddButton as the fixed bottom-right action-add FAB.");
 }
@@ -432,7 +448,7 @@ if (/styles\.bar|\bbar:\s*\{/.test(actionRowRenderers + actionStyles)) {
   fail("ActionRow must not render an inner color bar; soul color belongs to the time anchor, not inside the floating card.");
 }
 
-if (!/const\s+ACTION_TIME_COL_W\s*=\s*34/.test(actionStyles)) {
+if (!/const\s+ACTION_TIME_COL_W\s*=\s*30/.test(actionStyles)) {
   fail("ActionRow time rail must stay compact so floating action cards start near the timeline, not after a wide left gutter.");
 }
 
@@ -504,8 +520,44 @@ if (!/COMMIT_FEEDBACK_FADE_MS/.test(durationScrub) || /COMMIT_FEEDBACK_HIDE_MS/.
   fail("Action duration release feedback must fade out immediately instead of lingering as a static state.");
 }
 
+if (
+  !/SCRUB_PRESS_SUPPRESS_MS/.test(durationScrub) ||
+  !/suppressPressForGesture/.test(durationScrub) ||
+  !/shouldSuppressPress/.test(durationScrub) ||
+  !/shouldSuppressPress/.test(energyRow) ||
+  !/shouldSuppressPress/.test(actionCardBody) ||
+  !/TOUCH_DRAG_CANCEL_PX/.test(actionCardBody) ||
+  !/horizontalDrag/.test(actionCardBody) ||
+  !/onTouchMove/.test(actionCardBody)
+) {
+  fail("Action duration scrub must consume horizontal touch movement so swiping an action never opens action detail.");
+}
+
+if (
+  !/\.\.\.pressableProps/.test(bounceable) ||
+  !/<Pressable[\s\S]{0,160}\{\.\.\.pressableProps\}/.test(bounceable) ||
+  !/panHandlers,\s*\n/.test(actionCardBody) ||
+  !/<Bounceable[\s\S]{0,160}\{\.\.\.panHandlers\}[\s\S]{0,260}onTouchMove=\{handleTouchMove\}/.test(actionCardBody) ||
+  !/panHandlers=\{panHandlers\}/.test(energyRow) ||
+  /\n\s*\{\.\.\.panHandlers\}\n\s*>/.test(energyRow)
+) {
+  fail("Action duration scrub responder and detail tap guard must be bound to the same Bounceable/Pressable touch source.");
+}
+
 if (/useNativeDriver:\s*true/.test(durationScrub)) {
   fail("Action duration scrub feedback must not use native driver while the progress fill is width-driven.");
+}
+
+if (
+  !/commitResult/.test(durationScrub) ||
+  !/commitResult\s*===\s*false/.test(durationScrub) ||
+  !/source:\s*"durationScrub"/.test(daseinHandlers) ||
+  !/result\?\.cancelled/.test(daseinHandlers) ||
+  !/requestCheckInValue/.test(scheduleData) ||
+  !/findQuantificationTarget/.test(scheduleData) ||
+  !/checkInHabit\(id,\s*dateStr,\s*value,\s*quantificationTarget\.unit\)/.test(scheduleData)
+) {
+  fail("Duration scrub must prompt for linked entity quantity in-place and write habit_logs.value/unit before saving focus minutes.");
 }
 
 for (const token of ["durationCardProgressFill", "durationScrubCardPill"]) {

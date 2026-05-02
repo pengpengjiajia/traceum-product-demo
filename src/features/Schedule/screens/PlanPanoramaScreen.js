@@ -53,7 +53,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
     return unsubscribe;
   }, [navigation, loadPlans, loadHabitLogs]);
 
-  const { goalGroups, hasAnyPlans } = usePlanPanoramaData({
+  const { goalGroups, standaloneGroup, hasAnyPlans } = usePlanPanoramaData({
     plans,
     scope: panoramaScope,
     dateStr: todayStr,
@@ -157,6 +157,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
           ac={ac}
           scope={panoramaScope}
           goalGroups={goalGroups}
+          standaloneGroup={standaloneGroup}
           hasAnyPlans={hasAnyPlans}
           onOpenPlanDetail={onOpenPlanDetail}
           isCheckedToday={isCheckedToday}

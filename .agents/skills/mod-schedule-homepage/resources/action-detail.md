@@ -36,4 +36,6 @@
 | 🟡 | **详情白卡内距同源** | 行动/项目/长期目标详情白卡内容内距统一读取 `SCHEDULE_DETAIL_CARD_SPACING`：`contentTop=30`, `contentX=16`, `contentBottom=18`；禁止行动用 `paddingTop: 0`、项目用 `16`、目标用 `22` 的散值 | ← 标题贴顶/三类详情节奏分裂 |
 | 🟡 | **行动备注轻入口** | 行动详情不使用 `ScheduleThoughtPreviewCard`；标题下方只显示一行备注预览，空内容显示“添加备注”，点击从当前 native stack 详情页进入当前行动 BioDetail 模板并写回 `plans.content` | ← 行动详情模板化过重/备注无法闭环 |
 | 🔴 | **行动单项目归属** | 行动只能关联一个项目或无关联；`ContextPicker targetType="action"` 必须只显示/接受项目，保存时覆盖唯一 `plans.parent_id`，禁止选择长期目标/阶段作为行动父级 | ← 行动归属层级混乱/看似可多选 |
+| 🟡 | **实体单位优先** | 行动关联实体存在显式 `habit_items.unit` 后，行动详情隐藏单独“单位”行；单位显示在关联实体卡内，普通点击不再反复打开单位选择，只有长按才允许修改。没有显式实体单位时，`plans.unit_template` 才作为 fallback | ← 单位与实体重复/误改 |
+| 🟡 | **右滑完成量闭环** | 当下 / 朝向右滑完成行动时，分钟写 `focus_sessions`；若实体单位为非“次”，必须在当前页弹出数值输入并把数值写入 `habit_logs.value/unit`，供实体详情“行动记录”累计；不得跳转行动详情页 | ← 右滑后丢量化值/实体记录无累计 |
 | 🟡 | **色标选择胶囊同源点亮** | 行动/项目/目标详情打开的 `ColorLabelPicker` 中，灵魂色、用户标签、色板分组统一用 `SelectionPill`；当前选中项只由 `currentColorType/currentLabel/activePalette` 判定；`+ 添加/添加标签` 展开时必须 selected，同时当前灵魂色/用户标签退回 inactive；选择胶囊后只保存并停留，点击顶部遮罩/空白区域才退出；sheet 边界必须复用共享 `BottomSheet`，首行和左右两侧都必须预留 selected 阴影 guard，避免裁切线 | ← 色标 sheet 胶囊双选/边界不像系统弹层 |

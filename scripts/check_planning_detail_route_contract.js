@@ -56,6 +56,12 @@ const visionDetailStylesSource = readSource(
 const actionDetailContentSource = readSource(
   "src/features/Schedule/components/action-detail/ActionDetailContent.js",
 );
+const actionDetailLinkedEntitiesSource = readSource(
+  "src/features/Schedule/components/action-detail/ActionDetailLinkedEntitiesSection.js",
+);
+const actionDetailScheduleSectionSource = readSource(
+  "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
+);
 const actionDetailAuxModalsSource = readSource(
   "src/features/Schedule/components/action-detail/ActionDetailAuxModals.js",
 );
@@ -322,6 +328,36 @@ requireInSource(
 );
 requireInSource(
   failures,
+  actionDetailContentSource,
+  "hasLinkedEntityUnit",
+  "ActionDetailContent must derive action unit visibility from explicit linked-entity units",
+);
+requireInSource(
+  failures,
+  actionDetailContentSource,
+  "!hasLinkedEntityUnit && <ActionDetailSummarySection",
+  "ActionDetailContent must hide the standalone action unit row when a linked entity has an explicit unit",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
+  "onLongPress={hasExplicitUnit ? openUnitPicker : undefined}",
+  "Linked entity units must not be easy to change after selection; long press is the deliberate edit path",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
+  "单位：{hasExplicitUnit ? item.link_unit : \"设置单位\"}",
+  "Linked entity cards must show the explicit unit as the unit source",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "(当天)",
+  "Action detail date summary must render same-day actions as a plain date, without 当天",
+);
+requireInSource(
+  failures,
   contextPickerSource,
   'targetType === "action") return "选择关联项目"',
   "ContextPicker action mode must label the picker as project-only",
@@ -518,6 +554,18 @@ requireInSource(
   detailModalSkillSource,
   "添加备注",
   "mod-goal-system detail contract is missing the one-line action note rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "三类详情卡统一视觉合同",
+  "mod-goal-system detail contract is missing the unified visual contract for goal/project/action detail cards",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "禁止追加“当天/今天”等相对说明",
+  "mod-goal-system detail contract is missing the plain date display rule",
 );
 requireInSource(
   failures,

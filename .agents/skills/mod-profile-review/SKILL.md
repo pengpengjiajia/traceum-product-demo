@@ -70,7 +70,7 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 | 专注趋势与行动记录 | `focus_sessions` + `plans` + `habit_items` |
 | 想法 / 日记 / 此刻 | `thoughts` + `moment_meta` |
 | 实体触达 | `item_logs` + `items` |
-| 实体持有成本 / 日均持有成本 | `items.price` + canonical `items.date`（来自实体详情唯一 `开始日期`）；已告别实体截止 `告别日期`，未告别实体截止今天 |
+| 实体持有成本 / 日均持有成本 | `items.price` + canonical `items.date`（来自实体详情唯一 `日期`）；已告别实体截止 `告别日期`，未告别实体截止今天 |
 | 显式连接 | `links` |
 | 旧物博物馆 | `getFarewellMuseumItems()` |
 
@@ -86,8 +86,8 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 实体持有成本口径：
 
 - 只统计同时具备有效 `items.price` 和 canonical `items.date` 的实体；缺任一项时沉默，不按 0 参与排名或均值。
-- `items.date` 只能来自实体详情的唯一 `开始日期`；`开始落灰`、`告别日期`、冷静期日期不得作为开始日期。
-- 持有天数：未告别实体 = 今天 - 开始日期 + 1；已告别实体 = 告别日期 - 开始日期 + 1。天数最小为 1。
+- `items.date` 只能来自实体详情的唯一 `日期`；`开始落灰`、`告别日期`、冷静期日期不得作为持有成本起算日期。
+- 持有天数：未告别实体 = 今天 - 日期 + 1；已告别实体 = 告别日期 - 日期 + 1。天数最小为 1。
 - 持有成本 = `price`；日均持有成本 = `price / 持有天数`。
 
 ## 禁止回归

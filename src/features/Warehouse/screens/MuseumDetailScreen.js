@@ -14,12 +14,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   updateItem,
+  deleteItem,
   getMentionsByItemId,
   getItemLogs,
   getItemManualNotes,
 } from "@shared/database";
 import { calculateItemMetrics } from "@shared/utils/itemHelper";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 
 const { width } = Dimensions.get("window");
 
@@ -153,28 +155,59 @@ export default function MuseumDetailScreen({ route, navigation }) {
     return isNaN(d) ? dateString : d.toLocaleDateString();
   };
 
-  const handleRestore = () => {
-    Alert.alert("取出档案", "是否将此实体从博物馆取出，并恢复其状态？", [
+  const handleDeleteArchive = () => {
+    Alert.alert("删除档案", "此实体会进入回收站，可在回收站恢复。是否删除？", [
       { text: "取消", style: "cancel" },
       {
-        text: "恢复为使用中",
+        text: "删除",
+        style: "destructive",
         onPress: async () => {
-          await updateItem({ ...item, status: "正在使用" });
-          Alert.alert("已取出", "实体已回到仓库，状态：使用中", [
-            { text: "好的", onPress: () => navigation.goBack() },
-          ]);
-        },
-      },
-      {
-        text: "恢复为冷落期",
-        onPress: async () => {
-          await updateItem({ ...item, status: "冷落期" });
-          Alert.alert("已取出", "实体已回到仓库，状态：冷落期", [
-            { text: "好的", onPress: () => navigation.goBack() },
-          ]);
+          try {
+            const ok = await deleteItem(item.id);
+            if (!ok) throw new Error("deleteItem returned false");
+            Alert.alert("已删除", "档案已移入回收站。", [
+              { text: "好的", onPress: () => navigation.goBack() },
+            ]);
+          } catch (error) {
+            console.error("MuseumDetailScreen delete failed:", error);
+            Alert.alert("删除失败", "档案暂时无法删除，请稍后再试。");
+          }
         },
       },
     ]);
+  };
+
+  const restoreArchiveStatus = async (nextStatus) => {
+    try {
+      await updateItem({ ...item, status: nextStatus });
+      Alert.alert("已取出", `实体已回到仓库，状态：${nextStatus === "正在使用" ? "使用中" : nextStatus}`, [
+        { text: "好的", onPress: () => navigation.goBack() },
+      ]);
+    } catch (error) {
+      console.error("MuseumDetailScreen restore failed:", error);
+      Alert.alert("取出失败", "档案暂时无法恢复，请稍后再试。");
+    }
+  };
+
+  const handleArchiveActions = () => {
+    showActionSheetWithOptions(
+      {
+        title: "档案操作",
+        message: "取出档案，或将此实体移入回收站。",
+        options: ["恢复为使用中", "恢复为冷落期", "删除", "取消"],
+        destructiveButtonIndex: 2,
+        cancelButtonIndex: 3,
+      },
+      async (selectedIndex) => {
+        if (selectedIndex === 0) {
+          await restoreArchiveStatus("正在使用");
+        } else if (selectedIndex === 1) {
+          await restoreArchiveStatus("冷落期");
+        } else if (selectedIndex === 2) {
+          handleDeleteArchive();
+        }
+      },
+    );
   };
 
   return (
@@ -192,7 +225,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
           />
           <Text style={styles.headerTitle}>档案记录</Text>
           <ToolbarIconButton
-            onPress={handleRestore}
+            onPress={handleArchiveActions}
             icon="ellipsis-horizontal"
             color="#5D4037"
             style={styles.menuButton}

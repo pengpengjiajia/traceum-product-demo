@@ -141,6 +141,29 @@ export const getStyles = (ac) =>
       borderColor: ac.cardBorder,
       backgroundColor: ac.inputBg,
     },
+    standaloneSection: {
+      marginBottom: 14,
+      paddingHorizontal: 11,
+      paddingVertical: 10,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: ac.cardBorder,
+      borderRadius: RADIUS.standard,
+      borderCurve: "continuous",
+      backgroundColor: ac.cardBg,
+    },
+    standaloneHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      marginBottom: 2,
+    },
+    standaloneProjectCard: {
+      marginTop: 8,
+    },
+    standaloneProjectGap: {
+      marginTop: 10,
+    },
     projectBullet: {
       width: 3,
       minHeight: 30,
