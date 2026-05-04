@@ -1,9 +1,9 @@
 /**
  * BoardGroupFrame — 白板分组框
  * 标题胶囊点击 → 编辑普通分组标题
- * 标题胶囊静止长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
+ * 标题胶囊/框体空白静止长按 200ms → 振动 → 拖拽整个分组框（内部卡片跟随）
  * 右下角手柄 → 调整大小
- * 编辑模式点击框体 → 删除确认（规划全景禁删）
+ * 编辑模式短按框体 → 删除确认（规划全景禁删）
  */
 
 import React, { useRef, useState, useCallback, useEffect } from "react";
@@ -181,106 +181,122 @@ const BoardGroupFrame = ({
     );
   }, []);
 
-  // ===== 拖拽 PanResponder =====
-  const titlePan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        isDragging.current = false;
-        didMove.current = false;
-        longPressTimer.current = setTimeout(() => activateDrag(), LONG_PRESS_MS);
-      },
-      onPanResponderTerminationRequest: () => !isDragging.current,
-      onPanResponderMove: (_, gs) => {
-        if (!isDragging.current) {
-          if (Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL) {
-            clearTimeout(longPressTimer.current);
-            didMove.current = true;
-          }
-          return;
-        }
-        didMove.current = true;
-        const z = zoomRef.current?.current || 1;
-        const nx = startPos.current.x + gs.dx / z;
-        const ny = startPos.current.y + gs.dy / z;
-        posRef.current = { x: nx, y: ny };
-        setPosState({ x: nx, y: ny });
-        notifyFrameMetrics({ x: nx, y: ny });
-        const g = groupRef.current;
-        cbRef.current.onDragMove?.(g.id, nx - g.x, ny - g.y);
-      },
-      onPanResponderRelease: (_, gs) => {
-        clearTimeout(longPressTimer.current);
-        if (isDragging.current) {
-          const z = zoomRef.current?.current || 1;
-          const fx = startPos.current.x + gs.dx / z;
-          const fy = startPos.current.y + gs.dy / z;
-          const g = groupRef.current;
-          const dx = fx - g.x;
-          const dy = fy - g.y;
-          posRef.current = { x: fx, y: fy };
-          setPosState({ x: fx, y: fy });
-          notifyFrameMetrics({ x: fx, y: fy }, { refreshLinks: true });
-          cbRef.current.onDragEnd?.(g.id, fx, fy, dx, dy);
-          deactivateDrag();
-        } else if (!didMove.current && cbRef.current.titleEditable) {
-          const g = groupRef.current;
-          prompt(
-            "编辑分组标题",
-            "",
-            [
-              { text: "取消", style: "cancel" },
-              {
-                text: "确认",
-                onPress: (text) => {
-                  const t = text?.trim();
-                  if (t) cbRef.current.onRename?.(g.id, t);
-                },
-              },
-            ],
-            "plain-text",
-            g.title,
-          );
-        }
-      },
-      onPanResponderTerminate: () => {
-        clearTimeout(longPressTimer.current);
-        if (isDragging.current) {
-          const restoredPos = { ...startPos.current };
-          posRef.current = restoredPos;
-          setPosState(restoredPos);
-          notifyFrameMetrics(restoredPos, { refreshLinks: true });
-          deactivateDrag();
-        } else {
-          notifyFrameMetrics({}, { refreshLinks: true });
-        }
-        cbRef.current.onDragCancel?.(groupRef.current.id);
-      },
-    }),
-  ).current;
-
-  const bodyTapPan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => editModeRef.current,
-      onMoveShouldSetPanResponder: () => editModeRef.current,
-      onPanResponderGrant: () => {
-        didBodyMove.current = false;
-      },
-      onPanResponderMove: (_, gs) => {
+  const moveGroupFrame = useCallback(
+    (gs) => {
+      if (!isDragging.current) {
         if (Math.abs(gs.dx) > MOVE_CANCEL || Math.abs(gs.dy) > MOVE_CANCEL) {
-          didBodyMove.current = true;
+          clearTimeout(longPressTimer.current);
+          didMove.current = true;
         }
-      },
-      onPanResponderRelease: () => {
-        if (!didBodyMove.current) {
-          requestGroupDelete();
-        }
-      },
-      onPanResponderTerminate: () => {
-        didBodyMove.current = false;
-      },
-    }),
-  ).current;
+        return;
+      }
+
+      didMove.current = true;
+      const z = zoomRef.current?.current || 1;
+      const nx = startPos.current.x + gs.dx / z;
+      const ny = startPos.current.y + gs.dy / z;
+      posRef.current = { x: nx, y: ny };
+      setPosState({ x: nx, y: ny });
+      notifyFrameMetrics({ x: nx, y: ny });
+      const g = groupRef.current;
+      cbRef.current.onDragMove?.(g.id, nx - g.x, ny - g.y);
+    },
+    [notifyFrameMetrics],
+  );
+
+  const finishGroupDrag = useCallback(
+    (gs) => {
+      const z = zoomRef.current?.current || 1;
+      const fx = startPos.current.x + gs.dx / z;
+      const fy = startPos.current.y + gs.dy / z;
+      const g = groupRef.current;
+      const dx = fx - g.x;
+      const dy = fy - g.y;
+      posRef.current = { x: fx, y: fy };
+      setPosState({ x: fx, y: fy });
+      notifyFrameMetrics({ x: fx, y: fy }, { refreshLinks: true });
+      cbRef.current.onDragEnd?.(g.id, fx, fy, dx, dy);
+      deactivateDrag();
+    },
+    [deactivateDrag, notifyFrameMetrics],
+  );
+
+  const cancelGroupDrag = useCallback(() => {
+    clearTimeout(longPressTimer.current);
+    if (isDragging.current) {
+      const restoredPos = { ...startPos.current };
+      posRef.current = restoredPos;
+      setPosState(restoredPos);
+      notifyFrameMetrics(restoredPos, { refreshLinks: true });
+      deactivateDrag();
+    } else {
+      notifyFrameMetrics({}, { refreshLinks: true });
+    }
+    cbRef.current.onDragCancel?.(groupRef.current.id);
+  }, [deactivateDrag, notifyFrameMetrics]);
+
+  const createGroupDragResponder = useCallback(
+    (onTap) =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          isDragging.current = false;
+          didMove.current = false;
+          longPressTimer.current = setTimeout(() => activateDrag(), LONG_PRESS_MS);
+        },
+        onPanResponderTerminationRequest: () => !isDragging.current,
+        onPanResponderMove: (_, gs) => moveGroupFrame(gs),
+        onPanResponderRelease: (_, gs) => {
+          clearTimeout(longPressTimer.current);
+          if (isDragging.current) {
+            finishGroupDrag(gs);
+          } else if (!didMove.current) {
+            onTap?.();
+          }
+        },
+        onPanResponderTerminate: cancelGroupDrag,
+      }),
+    [activateDrag, cancelGroupDrag, finishGroupDrag, moveGroupFrame],
+  );
+
+  const handleTitleTap = useCallback(() => {
+    if (!cbRef.current.titleEditable) {
+      return;
+    }
+
+    const g = groupRef.current;
+    prompt(
+      "编辑分组标题",
+      "",
+      [
+        { text: "取消", style: "cancel" },
+        {
+          text: "确认",
+          onPress: (text) => {
+            const t = text?.trim();
+            if (t) cbRef.current.onRename?.(g.id, t);
+          },
+        },
+      ],
+      "plain-text",
+      g.title,
+    );
+  }, []);
+
+  const handleBodyTap = useCallback(() => {
+    if (editModeRef.current) {
+      requestGroupDelete();
+    }
+  }, [requestGroupDelete]);
+
+  const titlePan = useRef(null);
+  if (!titlePan.current) {
+    titlePan.current = createGroupDragResponder(handleTitleTap);
+  }
+  const bodyTapPan = useRef(null);
+  if (!bodyTapPan.current) {
+    bodyTapPan.current = createGroupDragResponder(handleBodyTap);
+  }
 
   // ===== 调整大小 PanResponder =====
   const startSize = useRef({ w: 0, h: 0 });
@@ -351,14 +367,14 @@ const BoardGroupFrame = ({
       ]}
     >
       <View
-        {...(editMode ? bodyTapPan.panHandlers : {})}
-        pointerEvents={editMode ? "auto" : "none"}
+        {...bodyTapPan.current.panHandlers}
+        pointerEvents="auto"
         style={styles.bodyTapLayer}
       />
 
       {/* 标题栏 */}
       <View
-        {...titlePan.panHandlers}
+        {...titlePan.current.panHandlers}
         style={[
           styles.titleBar,
           {

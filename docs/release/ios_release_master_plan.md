@@ -5,12 +5,12 @@
 
 关联真相源：
 
-- [repo_truth_map.md](./repo_truth_map.md)
-- [active_feature_map.md](./active_feature_map.md)
-- [platform_layering_plan_2026-04-21.md](./platform_layering_plan_2026-04-21.md)
-- [platform_change_control_standard_2026-04-21.md](./platform_change_control_standard_2026-04-21.md)
+- [repo_truth_map.md](../repo_truth_map.md)
+- [active_feature_map.md](../active_feature_map.md)
+- [platform_layering_plan_2026-04-21.md](../platform/platform_layering_plan_2026-04-21.md)
+- [platform_change_control_standard_2026-04-21.md](../platform/platform_change_control_standard_2026-04-21.md)
 - [ios_master_surface_contract.md](./ios_master_surface_contract.md)
-- [whiteboard_dual_platform_contract.md](./whiteboard_dual_platform_contract.md)
+- [whiteboard_dual_platform_contract.md](../contracts/whiteboard_dual_platform_contract.md)
 
 ---
 

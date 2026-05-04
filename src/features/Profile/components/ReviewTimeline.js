@@ -61,7 +61,6 @@ const renderTextRecord = (entry, colors, lineColor, navigation) => {
   );
 };
 
-
 const JourneySection = ({ title, meta, children, colors, style }) => {
   if (!children || React.Children.count(children) === 0) return null;
   return (
@@ -70,6 +69,24 @@ const JourneySection = ({ title, meta, children, colors, style }) => {
         <Text style={[localStyles.sectionTitle, { color: colors.primaryText }]}>{title}</Text>
         {meta ? (
           <Text style={[localStyles.sectionMeta, { color: colors.secondaryText }]} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+};
+
+const JourneySubsection = ({ title, meta, children, colors }) => {
+  if (!children || React.Children.count(children) === 0) return null;
+
+  return (
+    <View style={localStyles.subsection}>
+      <View style={localStyles.subsectionHeader}>
+        <Text style={[localStyles.subsectionTitle, { color: colors.primaryText }]}>{title}</Text>
+        {meta ? (
+          <Text style={[localStyles.subsectionMeta, { color: colors.secondaryText }]} numberOfLines={1}>
             {meta}
           </Text>
         ) : null}
@@ -141,72 +158,139 @@ const TextPillRow = ({ values, colors, lineColor }) => {
   );
 };
 
-const ProgressSection = ({ plans, colors, accentColor, lineColor }) => {
+const ProgressSignal = ({ plans, colors, accentColor, lineColor }) => {
   const visible = (plans || []).slice(0, 3);
   if (!visible.length) return null;
 
   return (
-    <JourneySection title="本段推进" colors={colors}>
-      <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-        {visible.map((plan, index) => {
-          const meta = [
-            formatFocusMinutes(plan.minutes),
-            plan.sessionCount ? `${plan.sessionCount} 次行动` : null,
-            plan.goalTitle,
-          ]
-            .filter(Boolean)
-            .join(" · ");
+    <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+      {visible.map((plan, index) => {
+        const meta = [
+          formatFocusMinutes(plan.minutes),
+          plan.sessionCount ? `${plan.sessionCount} 次行动` : null,
+          plan.goalTitle,
+        ]
+          .filter(Boolean)
+          .join(" · ");
 
-          return (
-            <View
-              key={`${plan.type}-${plan.id}`}
-              style={[
-                localStyles.progressRow,
-                index < visible.length - 1 && {
-                  borderBottomColor: lineColor,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              <View style={localStyles.progressHeader}>
-                <Text style={[localStyles.progressTitle, { color: colors.primaryText }]} numberOfLines={1}>
-                  {plan.title}
+        return (
+          <View
+            key={`${plan.type}-${plan.id}`}
+            style={[
+              localStyles.progressRow,
+              index < visible.length - 1 && {
+                borderBottomColor: lineColor,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+              },
+            ]}
+          >
+            <View style={localStyles.progressHeader}>
+              <Text style={[localStyles.progressTitle, { color: colors.primaryText }]} numberOfLines={1}>
+                {plan.title}
+              </Text>
+              {meta ? (
+                <Text style={[localStyles.progressMeta, { color: accentColor }]} numberOfLines={1}>
+                  {meta}
                 </Text>
-                {meta ? (
-                  <Text style={[localStyles.progressMeta, { color: accentColor }]} numberOfLines={1}>
-                    {meta}
-                  </Text>
-                ) : null}
-              </View>
-              <TextPillRow
-                values={[
-                  ...(plan.actions || []),
-                  ...(plan.items || []),
-                  ...(plan.thoughts || []),
-                ]}
-                colors={colors}
-                lineColor={lineColor}
-              />
+              ) : null}
             </View>
-          );
-        })}
-      </View>
-    </JourneySection>
+            <TextPillRow
+              values={[
+                ...(plan.actions || []),
+                ...(plan.items || []),
+                ...(plan.thoughts || []),
+              ]}
+              colors={colors}
+              lineColor={lineColor}
+            />
+          </View>
+        );
+      })}
+    </View>
   );
 };
 
-const EmergingTextSection = ({ records, colors, lineColor, navigation }) => {
+const EmergingTextSignal = ({ records, colors, lineColor, navigation }) => {
   const visible = (records || []).slice(0, 3);
   if (!visible.length) return null;
 
   return (
-    <JourneySection title="本段浮现" colors={colors}>
-      <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-        <View style={localStyles.recordList}>
-          {visible.map((entry) => renderTextRecord(entry, colors, lineColor, navigation))}
-        </View>
+    <View style={[localStyles.listPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+      <View style={localStyles.recordList}>
+        {visible.map((entry) => renderTextRecord(entry, colors, lineColor, navigation))}
       </View>
-    </JourneySection>
+    </View>
+  );
+};
+
+const SignalGroup = ({ title, children, colors }) => {
+  if (!children || React.Children.count(children) === 0) return null;
+
+  return (
+    <View style={localStyles.signalGroup}>
+      <Text style={[localStyles.signalTitle, { color: colors.primaryText }]}>{title}</Text>
+      {children}
+    </View>
+  );
+};
+
+const SignalsBlock = ({
+  plans,
+  entityReview,
+  records,
+  colors,
+  accentColor,
+  lineColor,
+  navigation,
+}) => {
+  const hasPlans = Boolean((plans || []).length);
+  const hasEntities = Boolean(
+    (entityReview?.createdItems || []).length || (entityReview?.touchedItems || []).length,
+  );
+  const hasRecords = Boolean((records || []).length);
+
+  if (!hasPlans && !hasEntities && !hasRecords) return null;
+
+  return (
+    <JourneySubsection title="本段线索" colors={colors}>
+      <View style={localStyles.signalStack}>
+        {hasPlans ? (
+          <SignalGroup title="推进" colors={colors}>
+            <ProgressSignal
+              plans={plans}
+              colors={colors}
+              accentColor={accentColor}
+              lineColor={lineColor}
+            />
+          </SignalGroup>
+        ) : null}
+
+        {hasEntities ? (
+          <SignalGroup title="照面" colors={colors}>
+            <ReviewEntitySection
+              entityReview={entityReview}
+              colors={colors}
+              accentColor={accentColor}
+              lineColor={lineColor}
+              navigation={navigation}
+              showHeader={false}
+              embedded
+            />
+          </SignalGroup>
+        ) : null}
+
+        {hasRecords ? (
+          <SignalGroup title="浮现" colors={colors}>
+            <EmergingTextSignal
+              records={records}
+              colors={colors}
+              lineColor={lineColor}
+              navigation={navigation}
+            />
+          </SignalGroup>
+        ) : null}
+      </View>
+    </JourneySubsection>
   );
 };
 
@@ -402,69 +486,57 @@ export default function ReviewTimeline({
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <JourneySection title="最近回望" meta={rangeLabel} colors={colors}>
-        <View style={localStyles.topArea}>
-          {hasTimeLens ? (
-            <View style={[localStyles.softPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-              <FocusTrendChart
-                data={trend}
-                selectedDate={selectedDay?.date}
-                onSelectDate={onSelectDate}
-                colors={colors}
-                accentColor={accentColor}
-                lineColor={lineColor}
-                rangeOptions={rangeOptions}
-                activeRangeId={activeRangeId}
-                onRangeChange={onRangeChange}
-              />
-            </View>
-          ) : null}
+        <View style={localStyles.recentStack}>
+          <View style={localStyles.topArea}>
+            {hasTimeLens ? (
+              <View style={[localStyles.softPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
+                <FocusTrendChart
+                  data={trend}
+                  selectedDate={selectedDay?.date}
+                  onSelectDate={onSelectDate}
+                  colors={colors}
+                  accentColor={accentColor}
+                  lineColor={lineColor}
+                  rangeOptions={rangeOptions}
+                  activeRangeId={activeRangeId}
+                  onRangeChange={onRangeChange}
+                />
+              </View>
+            ) : null}
 
-          <RangeStory
-            lines={narrative}
-            metrics={metrics}
-            colors={colors}
-            accentColor={accentColor}
-            lineColor={lineColor}
-          />
-        </View>
-      </JourneySection>
+            <RangeStory
+              lines={narrative}
+              metrics={metrics}
+              colors={colors}
+              accentColor={accentColor}
+              lineColor={lineColor}
+            />
+          </View>
 
-      <ProgressSection
-        plans={plans}
-        colors={colors}
-        accentColor={accentColor}
-        lineColor={lineColor}
-      />
-
-      {entityReview ? (
-        <ReviewEntitySection
-          entityReview={entityReview}
-          colors={colors}
-          accentColor={accentColor}
-          lineColor={lineColor}
-          navigation={navigation}
-        />
-      ) : null}
-
-      <EmergingTextSection
-        records={textRecords}
-        colors={colors}
-        lineColor={lineColor}
-        navigation={navigation}
-      />
-
-      {selectedDayHasSignal ? (
-        <JourneySection title="每日证据" meta={selectedMeta.label} colors={colors}>
-          <DailyJournalSection
-            selectedDay={selectedDay}
-            selectedMeta={selectedMeta}
+          <SignalsBlock
+            plans={plans}
+            entityReview={entityReview}
+            records={textRecords}
             colors={colors}
             accentColor={accentColor}
             lineColor={lineColor}
             navigation={navigation}
           />
-        </JourneySection>
-      ) : null}
+
+          {selectedDayHasSignal ? (
+            <JourneySubsection title="每日证据" meta={selectedMeta.label} colors={colors}>
+              <DailyJournalSection
+                selectedDay={selectedDay}
+                selectedMeta={selectedMeta}
+                colors={colors}
+                accentColor={accentColor}
+                lineColor={lineColor}
+                navigation={navigation}
+              />
+            </JourneySubsection>
+          ) : null}
+        </View>
+      </JourneySection>
 
       <CompleteSpaceSection
         colors={colors}
@@ -480,6 +552,9 @@ export default function ReviewTimeline({
 }
 
 const localStyles = StyleSheet.create({
+  recentStack: {
+    gap: 22,
+  },
   topArea: {
     gap: 14,
   },
@@ -499,6 +574,26 @@ const localStyles = StyleSheet.create({
     fontWeight: "600",
   },
   sectionMeta: {
+    flexShrink: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+  },
+  subsection: {
+    gap: 12,
+  },
+  subsectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  subsectionTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  subsectionMeta: {
     flexShrink: 1,
     fontSize: 12,
     lineHeight: 16,
@@ -558,6 +653,17 @@ const localStyles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
+  },
+  signalStack: {
+    gap: 18,
+  },
+  signalGroup: {
+    gap: 10,
+  },
+  signalTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
   },
   progressRow: {
     gap: 8,

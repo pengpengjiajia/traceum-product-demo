@@ -152,9 +152,9 @@ const submit = easJson.submit || {};
 const iosInfoPlistPath = path.join(root, "ios", "Beloria", "Info.plist");
 const iosProjectPath = path.join(root, "ios", "Beloria.xcodeproj", "project.pbxproj");
 const privacyPolicyPath = "privacy-policy.html";
-const releaseMaterialsPath = "docs/app_store_release_materials.md";
-const reviewNotesPath = "docs/app_store_review_notes.md";
-const screenshotsManifestPath = "docs/app_store_screenshots_manifest.json";
+const releaseMaterialsPath = "docs/release/app_store_release_materials.md";
+const reviewNotesPath = "docs/release/app_store_review_notes.md";
+const screenshotsManifestPath = "docs/release/app_store_screenshots_manifest.json";
 
 if (!expo.name) {
   failures.push("app.json expo.name is required for iOS release.");

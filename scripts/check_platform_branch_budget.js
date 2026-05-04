@@ -59,7 +59,7 @@ function hasPlatformBranch(source) {
 
 const packageSource = readSource("package.json");
 const docsReadmeSource = readSource("docs/README.md");
-const whitelistDocSource = readSource("docs/platform_branch_whitelist_2026-04-21.md");
+const whitelistDocSource = readSource("docs/platform/platform_branch_whitelist_2026-04-21.md");
 const platformSkillSource = readSource(".agents/skills/sys-platform-layering/SKILL.md");
 
 requireInSource(
@@ -77,7 +77,7 @@ if (branchBudgetMentions.length < 2) {
 
 requireInSource(
   docsReadmeSource,
-  "[platform_branch_whitelist_2026-04-21.md](./platform_branch_whitelist_2026-04-21.md)",
+  "[platform_branch_whitelist_2026-04-21.md](./platform/platform_branch_whitelist_2026-04-21.md)",
   "docs/README missing platform branch whitelist entry",
 );
 
@@ -95,7 +95,7 @@ requireInSource(
 );
 
 [
-  "docs/platform_branch_whitelist_2026-04-21.md",
+  "docs/platform/platform_branch_whitelist_2026-04-21.md",
   "白名单",
   "白板手势底座",
   "KeyboardMarkdownAccessory",

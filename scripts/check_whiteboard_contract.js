@@ -99,7 +99,7 @@ const lifecycleSource = readSource(
   "src/features/Thought/hooks/useWhiteboardLifecycle.ts",
 );
 const designTokensSource = readSource("src/shared/theme/designTokens.js");
-const contractDocSource = readSource("docs/whiteboard_dual_platform_contract.md");
+const contractDocSource = readSource("docs/contracts/whiteboard_dual_platform_contract.md");
 const docsReadmeSource = readSource("docs/README.md");
 const whiteboardSkillSource = readSource(".agents/skills/eng-whiteboard/SKILL.md");
 const whiteboardInteractionMapSource = readSource(
@@ -238,6 +238,11 @@ if (headerOverlayMentions.length < 3) {
 [
   'key: "group"',
   'label: "分组"',
+  "PANORAMA_RADIAL_ITEMS",
+  'key: "import_goal"',
+  'key: "import_action"',
+  'boardTypeRef.current === "panorama"',
+  "规划空间分组来自阶段",
   "createBoardGroup(",
   "handleRadialGestureMove",
   "handleRadialGestureEnd",
@@ -627,6 +632,8 @@ requireSectionNotInSource(
   "setGroupDragPreview",
   "handleGroupDragCancel",
   "resetGroupDragState",
+  "commitGroupDragPreviewPositions",
+  "setGroupDragPreview(null);",
   "isFrameFullyInsideGroup",
   "getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap)",
   "getWhiteboardCardFrame(card.id, cardPosMap, cardHeightMap)",
@@ -649,6 +656,21 @@ requireSectionNotInSource(
     "const handleGroupDragCancel = useCallback(",
     snippet,
     `handleGroupDragMove must not mutate card arrays while dragging: ${snippet}`,
+  ),
+);
+
+[
+  "group?.category_id",
+  "entityCard.category_id",
+  "group?.stage_id",
+  "planCard.stage_id",
+].forEach((snippet) =>
+  requireSectionNotInSource(
+    dragHandlersSource,
+    "const ensureGroupDragSnapshots = useCallback(",
+    "const handleGroupDragEnd = useCallback(",
+    snippet,
+    `group drag membership must be visual, not semantic metadata: ${snippet}`,
   ),
 );
 
@@ -776,10 +798,11 @@ requireNotInSource(
   "canDelete = true",
   "titlePan",
   "bodyTapPan",
+  "createGroupDragResponder",
   "requestGroupDelete",
   "删除分组？",
   "GROUP_FRAME_SELECTED_BORDER",
-  'pointerEvents={editMode ? "auto" : "none"}',
+  'pointerEvents="auto"',
 ].forEach((snippet) =>
   requireInSource(
     boardGroupFrameSource,
@@ -999,6 +1022,7 @@ requireNotInSource(
   "focus 刷新只更新数据",
   "规划白板是 Plans / Stages 的完整投影",
   "不展示删除规划卡片、删除阶段分组或手动创建普通分组入口",
+  "实体 `category_id` 与规划 `stage_id` 只是数据语义",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -1015,7 +1039,12 @@ requireNotInSource(
   "panorama 是完整规划投影",
   "不提供白板内隐藏/删除活跃规划节点入口",
   "手势阈值统一来源",
+  "空白长按径向菜单必须是六槽入口",
+  "`thought` 与 `panorama` 的空白区长按都必须弹出六槽径向菜单",
   "分组框交互四分区",
+  "必须先把成员卡片最终坐标提交到本地 state 并清掉 preview",
+  "实体 `category_id` 和规划 `stage_id` 只是数据语义",
+  "卡片拖出框后再次拖分组框必须不再跟随",
   "标题胶囊点击只负责重命名",
   "`legacy_goal` 只作为旧目标白板的兼容重定向",
   "不得新增活跃 `goal` 白板逻辑",
@@ -1042,10 +1071,13 @@ requireNotInSource(
   "编辑工具 - 创建分组",
   "批量删除选中的卡片",
   "连线通过连线中点删除",
+  "长按空白处 → 六槽径向菜单",
+  "`boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单",
   "点击标题胶囊",
-  "静止长按标题胶囊到阈值后拖拽",
+  "静止长按标题胶囊或框体空白到阈值后拖拽",
+  "实体 `category_id` 与规划 `stage_id` 不能作为跟随依据",
   "拖拽右下角缩放手柄",
-  "编辑模式点击分组框体",
+  "编辑模式短按分组框体",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardInteractionMapSource,
@@ -1086,7 +1118,7 @@ requireNotInSource(
 
 requireInSource(
   docsReadmeSource,
-  "[whiteboard_dual_platform_contract.md](./whiteboard_dual_platform_contract.md)",
+  "[whiteboard_dual_platform_contract.md](./contracts/whiteboard_dual_platform_contract.md)",
   "docs/README missing whiteboard dual-platform contract entry",
 );
 

@@ -7,7 +7,7 @@ depends: []
 # 产品哲学速查
 
 > 适用场景：**设计新功能、评审 UI、做产品决策**。AI 必须自动加载此 Skill。
-> 完整论述见 `docs/product_philosophy.md`。
+> 完整论述见 `docs/product/product_philosophy.md`。
 
 ## 空间拓扑
 

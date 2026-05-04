@@ -209,10 +209,14 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 );
 
 [
+  'const DATE_LABEL = "日期";',
+  'const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);',
   'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  "const getHistoricalTextLabel = (label, type) => {",
+  "HISTORICAL_DATE_LABEL",
   "let hasCoreDate = false;",
   "let hasPrice = false;",
-  "label = START_DATE_LABEL;",
+  "label = DATE_LABEL;",
   "type = \"text\";",
   ".filter((property) => !isLifecycleInfoField(property))",
 ].forEach((snippet) =>
@@ -224,10 +228,14 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 );
 
 [
+  'const DATE_LABEL = "日期";',
+  'const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);',
   'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
+  "const getHistoricalTextLabel = (label, type) => {",
+  "HISTORICAL_DATE_LABEL",
   "let hasCoreDate = false;",
   "let hasPrice = false;",
-  "label = START_DATE_LABEL;",
+  "label = DATE_LABEL;",
   "type = \"text\";",
   "existing.type === \"text\" && type !== \"text\"",
   ".filter((field) => !isLifecycleInfoField(field))",
@@ -254,14 +262,14 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 );
 
 [
-  'const START_DATE_LABEL = "开始日期";',
-  'const LEGACY_START_DATE_LABEL = "开始使用";',
+  'const DATE_LABEL = "日期";',
+  'const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);',
   'const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);',
   "const isCoreDateProperty = (prop) =>",
   "type === \"date\" && basicProperties.some(isCoreDateProperty)",
   "type === \"price\" && basicProperties.some((prop) => prop.type === \"price\")",
   "开始落灰和告别日期由实体状态自动生成，不能手动添加。",
-  "日期项固定显示为开始日期",
+  "日期和价格请通过对应的数据项添加，不能作为自定义名称。",
 ].forEach((snippet) =>
   requireInSource(
     propertyGridSource,
@@ -283,6 +291,7 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 
 [
   "COALESCE(hi.unit, p.unit_template) as unit",
+  "AND p.deleted_at IS NULL",
   "SELECT date, value, COALESCE(unit, ?) as unit",
 ].forEach((snippet) =>
   requireInSource(
@@ -421,6 +430,15 @@ try {
         ('hl_runtime_1', 'habit_runtime_detail', '2026-04-17', 1700000200006, '3.0', 'km'),
         ('hl_runtime_2', 'habit_runtime_detail', '2026-04-18', 1700000200007, '4.5', 'km');
 
+      INSERT INTO plans (id, type, title, status, created_at, deleted_at, unit_template, frequency_type)
+      VALUES ('habit_deleted_detail', 'habit', '已删除行动', 'todo', 1700000200012, 1700000200013, 'km', 'daily');
+
+      INSERT INTO habit_items (id, habit_id, item_id, created_at, unit)
+      VALUES ('hi_deleted_detail', 'habit_deleted_detail', 'item_runtime_detail', 1700000200014, 'km');
+
+      INSERT INTO habit_logs (id, plan_id, date, created_at, value, unit)
+      VALUES ('hl_deleted_detail', 'habit_deleted_detail', '2026-04-16', 1700000200015, '9.0', 'km');
+
       INSERT INTO thoughts (id, title, content, date, created_at, updated_at, type)
       VALUES ('thought_runtime_manual_note', '实体小记', '手动记录仍可打开', '2026-04-18', 1700000200008, 1700000200008, 'thought');
 
@@ -500,6 +518,7 @@ try {
         FROM plans p
         INNER JOIN habit_items hi ON hi.habit_id = p.id
        WHERE hi.item_id = 'item_runtime_detail'
+         AND p.deleted_at IS NULL
       `,
     );
     const habitLogs = queryRows(
@@ -514,6 +533,22 @@ try {
     const totalValue = habitLogs.reduce(
       (sum, row) => sum + (parseFloat(row.value) || 0),
       0,
+    );
+    const deletedHabitLink = queryFirst(
+      dbPath,
+      `
+      SELECT COUNT(*) AS count
+        FROM habit_items
+       WHERE id = 'hi_deleted_detail'
+      `,
+    );
+    const deletedHabitLog = queryFirst(
+      dbPath,
+      `
+      SELECT COUNT(*) AS count
+        FROM habit_logs
+       WHERE id = 'hl_deleted_detail'
+      `,
     );
 
     const manualNotes = queryRows(
@@ -563,13 +598,17 @@ try {
       habitRows[0].id !== "habit_runtime_detail" ||
       habitRows[0].unit !== "km" ||
       habitLogs.length !== 2 ||
-      Math.round(totalValue * 10) / 10 !== 7.5
+      Math.round(totalValue * 10) / 10 !== 7.5 ||
+      deletedHabitLink?.count !== 1 ||
+      deletedHabitLog?.count !== 1
     ) {
       failures.push(
         `warehouse detail habit detail mismatch (${JSON.stringify({
           habitRows,
           habitLogs,
           totalValue,
+          deletedHabitLink,
+          deletedHabitLog,
         })})`,
       );
     }

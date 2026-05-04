@@ -6,9 +6,9 @@
 关联真相源：
 
 - [health_checklist.md](./health_checklist.md)
-- [active_feature_map.md](./active_feature_map.md)
+- [active_feature_map.md](../active_feature_map.md)
 - [runtime_convergence_plan_2026-04-20.md](./runtime_convergence_plan_2026-04-20.md)
-- [product_philosophy.md](./product_philosophy.md)
+- [product_philosophy.md](../product/product_philosophy.md)
 
 执行进度（2026-04-20）：
 
@@ -300,7 +300,7 @@
 1. 新增 smoke 脚本并统一命名
 2. 接入 `package.json` 和 `health:all`
 3. 更新：
-   - `docs/health_checklist.md`
+   - `docs/health/health_checklist.md`
    - `docs/README.md`
    - 相关 `mod-*` / `eng-*` skill
 

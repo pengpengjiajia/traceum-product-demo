@@ -21,11 +21,11 @@
    - `eng-*`：共享组件与引擎合同
    - `mod-*`：模块流程与入口
 4. **当前真相文档**
-   - [ios_release_master_plan.md](./ios_release_master_plan.md)
-   - [ios_release_gate_checklist.md](./ios_release_gate_checklist.md)
-   - [ios_master_surface_contract.md](./ios_master_surface_contract.md)
+   - [ios_release_master_plan.md](./release/ios_release_master_plan.md)
+   - [ios_release_gate_checklist.md](./release/ios_release_gate_checklist.md)
+   - [ios_master_surface_contract.md](./release/ios_master_surface_contract.md)
    - [active_feature_map.md](./active_feature_map.md)
-   - [legacy_whitelist.md](./legacy_whitelist.md)
+   - [legacy_whitelist.md](./legacy/legacy_whitelist.md)
    - 本文档
 5. **历史快照 / 审计档案**
    - `legacy_feature_audit_2026-04-19.md`
@@ -166,8 +166,8 @@
 ### 活跃真相文档
 
 - [active_feature_map.md](./active_feature_map.md)
-- [legacy_whitelist.md](./legacy_whitelist.md)
-- [product_philosophy.md](./product_philosophy.md)
+- [legacy_whitelist.md](./legacy/legacy_whitelist.md)
+- [product_philosophy.md](./product/product_philosophy.md)
 - `sys-* / eng-* / mod-*` skills
 
 ### 历史快照文档

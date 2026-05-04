@@ -11,7 +11,9 @@ import {
   getStagesByGoal,
   syncMentionLinks,
   updatePlanDetails,
+  updatePlanEndDate,
   updatePlanPhase,
+  updatePlanStartDate,
   updatePlanTitle,
   updateStage,
 } from "@shared/database";
@@ -57,6 +59,8 @@ export default function useVisionDetail({
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [localColorType, setLocalColorType] = useState(goal?.color_type || "pure");
+  const [localStartDate, setLocalStartDate] = useState<string | null>(goal?.start_date || null);
+  const [localEndDate, setLocalEndDate] = useState<string | null>(goal?.end_date || null);
   const [stageThoughts, setStageThoughts] = useState<StageThoughtGroup[]>([]);
   const expandedStagesRef = useRef(expandedStages);
 
@@ -116,9 +120,39 @@ export default function useVisionDetail({
     if (goal && visible) {
       setTitle(goal.title);
       setLocalColorType(goal.color_type || "pure");
+      setLocalStartDate(goal.start_date || null);
+      setLocalEndDate(goal.end_date || null);
       void loadData();
     }
   }, [goal, visible, loadData]);
+
+  const handleSaveGoalStartDate = useCallback(
+    async (dateStr: string) => {
+      if (!goal) {
+        return false;
+      }
+
+      setLocalStartDate(dateStr);
+      await updatePlanStartDate(goal.id, dateStr);
+      onUpdate && onUpdate();
+      return true;
+    },
+    [goal, onUpdate],
+  );
+
+  const handleSaveGoalEndDate = useCallback(
+    async (dateStr: string) => {
+      if (!goal) {
+        return false;
+      }
+
+      setLocalEndDate(dateStr);
+      await updatePlanEndDate(goal.id, dateStr);
+      onUpdate && onUpdate();
+      return true;
+    },
+    [goal, onUpdate],
+  );
 
   const toggleStage = useCallback((stageId: string) => {
     setExpandedStages((prev) => ({ ...prev, [stageId]: !prev[stageId] }));
@@ -258,7 +292,7 @@ export default function useVisionDetail({
       id: goal.id,
       title: title || goal.title || "",
       content: goal.content || "",
-      date: goal.start_date || getTodayDate(),
+      date: localStartDate || goal.start_date || getTodayDate(),
       images: [],
       type: goal.type || "goal",
     };
@@ -272,10 +306,11 @@ export default function useVisionDetail({
             newItem.title,
             newItem.content,
             newItem.date,
-            goal.end_date || null,
+            localEndDate || goal.end_date || null,
             newItem.images,
           );
           await syncMentionLinks(goal.id, goal.type || "goal", newItem.content || "");
+          setLocalStartDate(newItem.date || null);
           onUpdate && onUpdate();
           return goal.id;
         },
@@ -289,7 +324,7 @@ export default function useVisionDetail({
     }
 
     onClose?.(openEditor);
-  }, [goal, nativeStack, navigation, onClose, onUpdate, title]);
+  }, [goal, localEndDate, localStartDate, nativeStack, navigation, onClose, onUpdate, title]);
 
   const handleProjectPress = useCallback(
     (project: ProjectRecord) => {
@@ -405,6 +440,8 @@ export default function useVisionDetail({
     setShowColorPicker,
     localColorType,
     setLocalColorType,
+    localStartDate,
+    localEndDate,
     stageThoughts,
     loadData,
     toggleStage,
@@ -416,6 +453,8 @@ export default function useVisionDetail({
     handleAddProjectToStage,
     handleAddOrphanProject,
     handleDeleteProject,
+    handleSaveGoalStartDate,
+    handleSaveGoalEndDate,
     handleMoreOptions,
     fmtDate: formatVisionDate,
   };

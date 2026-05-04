@@ -590,12 +590,17 @@ const assertOrphanFixture = () => {
 
 const assertStaticContracts = () => {
   const packageSource = readSource("package.json");
-  const databaseContractPath = path.join(rootDir, "docs", "database_contract.md");
+  const databaseContractPath = path.join(
+    rootDir,
+    "docs",
+    "contracts",
+    "database_contract.md",
+  );
   const lifecycleSource = readSource(".agents/skills/sys-data-lifecycle/SKILL.md");
   const namingSource = readSource(".agents/skills/sys-naming-and-data/SKILL.md");
 
   if (!fs.existsSync(databaseContractPath)) {
-    failures.push("docs/database_contract.md is required for database long-term safety");
+    failures.push("docs/contracts/database_contract.md is required for database long-term safety");
   } else {
     const databaseContractSource = fs.readFileSync(databaseContractPath, "utf8");
     [
@@ -630,8 +635,8 @@ const assertStaticContracts = () => {
     }
   });
 
-  if (!namingSource.includes("docs/database_contract.md")) {
-    failures.push("sys-naming-and-data should point to docs/database_contract.md");
+  if (!namingSource.includes("docs/contracts/database_contract.md")) {
+    failures.push("sys-naming-and-data should point to docs/contracts/database_contract.md");
   }
 
   if (!fs.existsSync(path.join(rootDir, "scripts", "lib", "databaseOrphanAudit.js"))) {

@@ -51,6 +51,48 @@ requireInSource(
 requireInSource(
   failures,
   planPanoramaSource,
+  'navigation.push("SchedulePlanDetail", {',
+  "PlanPanoramaScreen must push SchedulePlanDetail instead of reusing existing detail routes",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  'navigation.navigate("SchedulePlanDetail"',
+  "PlanPanoramaScreen must not navigate to SchedulePlanDetail because it can reuse stale detail routes",
+);
+requireInSource(
+  failures,
+  createActionsSource,
+  'navigation.push("SchedulePlanDetail", {',
+  "usePlanPanoramaCreateActions must push created planning details",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
+  'navigation.navigate("SchedulePlanDetail"',
+  "usePlanPanoramaCreateActions must not navigate to SchedulePlanDetail because it can reuse stale detail routes",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "const [todayStr, setTodayStr] = useState(() => getTodayDate());",
+  "PlanPanoramaScreen must keep today's date refreshable while the page remains mounted",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "setTodayStr(getTodayDate());",
+  "PlanPanoramaScreen must refresh today's date when the page regains focus",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  "useMemo(() => getTodayDate(), [])",
+  "PlanPanoramaScreen must not freeze today's date for the lifetime of the mounted page",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
   "Math.max(insets.bottom + 16, 24)",
   "PlanPanoramaScreen FAB must use the pushed-page safe-area bottom guard",
 );
@@ -184,13 +226,31 @@ requireInSource(
   failures,
   panoramaGroupsSource,
   "plan.type === type && !plan.parent_id",
-  "buildPlanPanoramaGroups must keep standalone projects/actions visible instead of dropping parentless plans",
+  "buildPlanPanoramaGroups must keep standalone projects visible instead of dropping parentless plans",
 );
 requireInSource(
   failures,
   panoramaGroupsSource,
   "standaloneGroup",
   "buildPlanPanoramaGroups must return parentless projects/actions as a standalone group outside goalGroups",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
+  "getSortedStandaloneActions",
+  "buildPlanPanoramaGroups must normalize invalid/non-project action parents into standalone actions",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
+  'planById.get(plan.parent_id)?.type !== "project"',
+  "buildPlanPanoramaGroups must not keep Goal-parented actions under a Goal branch",
+);
+requireNotInSource(
+  failures,
+  panoramaGroupsSource,
+  'looseChildren.push({ type: "action"',
+  "buildPlanPanoramaGroups must not model Goal-parented actions as direct Goal children",
 );
 requireNotInSource(
   failures,
@@ -222,6 +282,18 @@ requireInSource(
   "standaloneGroup.projects.map",
   "PlanPanoramaListView must render standalone projects as project rows instead of goal cards",
 );
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "looseActions",
+  "PlanPanoramaListView must not keep the Goal -> direct action branch",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "直接行动",
+  "PlanPanoramaListView must not render a Goal-level direct action section",
+);
 requireInSource(
   failures,
   planPanoramaStylesSource,
@@ -249,14 +321,44 @@ requireInSource(
 requireInSource(
   failures,
   planPanoramaSource,
-  "LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);",
-  "PlanPanoramaScreen must animate current/all list height changes",
+  "PANORAMA_SCOPE_LAYOUT_ANIMATION",
+  "PlanPanoramaScreen must use a dedicated in-place current/all layout animation config",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "property: LayoutAnimation.Properties.opacity",
+  "PlanPanoramaScreen must fade inserted/removed scope nodes in place",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "scopeTransition.setValue(0);",
+  "PlanPanoramaScreen must animate only the scope toggle affordance when switching scope",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "const scopeRevealTransition = useRef(new Animated.Value(1)).current;",
+  "PlanPanoramaScreen is missing a separate local reveal animation value for newly expanded scope nodes",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "scopeRevealTransition.setValue(0);",
+  "PlanPanoramaScreen must reset the local reveal animation before expanding to all scope",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "scopeRevealTransition={scopeRevealTransition}",
+  "PlanPanoramaScreen must pass the local reveal animation into the panorama list",
 );
 requireInSource(
   failures,
   planPanoramaSource,
   "duration: 140",
-  "PlanPanoramaScreen scope toggle must use the Tidal 140ms fade rhythm",
+  "PlanPanoramaScreen scope toggle affordance must use the Tidal 140ms rhythm",
 );
 requireInSource(
   failures,
@@ -267,14 +369,56 @@ requireInSource(
 requireInSource(
   failures,
   planPanoramaStylesSource,
-  "panoramaListTransition",
-  "PlanPanoramaScreen styles missing scope-transition wrapper style",
+  "panoramaListContainer",
+  "PlanPanoramaScreen styles missing the non-fading panorama list container",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  "listTransitionStyle",
+  "PlanPanoramaScreen must not fade or translate the entire panorama list when switching scope",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  "opacity: scopeTransition",
+  "PlanPanoramaScreen must not bind the whole panorama list opacity to the scope toggle animation",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "const revealScopedNode =",
+  "PlanPanoramaListView must wrap newly expanded nodes in a local reveal container",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "translateY: scopeRevealTransition.interpolate",
+  "PlanPanoramaListView must pull newly expanded nodes into place instead of hard appearing",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "outputRange: [-14, 0]",
+  "PlanPanoramaListView reveal animation must slide added nodes down into place",
 );
 requireInSource(
   failures,
   planPanoramaListSource,
   "project.actions || []",
   "PlanPanoramaListView should render actions prepared by usePlanPanoramaData",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "MAX_ACTION_PREVIEW",
+  "PlanPanoramaListView must not add a second action preview cap on top of the current/all data scope",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "还有 {hiddenActionCount} 个行动",
+  "PlanPanoramaListView must render scoped actions in place instead of replacing them with a more-count row",
 );
 requireInSource(
   failures,
@@ -323,6 +467,24 @@ requireInSource(
   panoramaSkillSource,
   "独立项目与行动",
   "mod-goal-system panorama contract is missing the dedicated standalone region rule",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "白色轻浮卡",
+  "mod-goal-system panorama contract is missing the Dasein-aligned card material rule",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "Goal 下的“直接行动”",
+  "mod-goal-system panorama contract is missing the no Goal-to-Action branch rule",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "navigation.push()",
+  "mod-goal-system panorama contract is missing the SchedulePlanDetail push rule",
 );
 
 exitIfFailures(

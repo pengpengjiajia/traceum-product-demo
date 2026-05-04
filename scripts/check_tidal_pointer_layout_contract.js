@@ -114,6 +114,18 @@ const actionDurationLayerPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/ActionDurationLayer.js",
 );
+const focusTimerPath = path.join(
+  root,
+  "src/features/Schedule/components/FocusTimer.js",
+);
+const focusTimerSetupPath = path.join(
+  root,
+  "src/features/Schedule/components/FocusTimerSetupView.js",
+);
+const focusTimerStylesPath = path.join(
+  root,
+  "src/features/Schedule/components/FocusTimer.styles.js",
+);
 const bounceablePath = path.join(
   root,
   "src/shared/components/ui/Bounceable.js",
@@ -171,6 +183,9 @@ const actionDisplayModel = fs.readFileSync(actionDisplayModelPath, "utf8");
 const actionTimeAnchor = fs.readFileSync(actionTimeAnchorPath, "utf8");
 const actionCardBody = fs.readFileSync(actionCardBodyPath, "utf8");
 const actionDurationLayer = fs.readFileSync(actionDurationLayerPath, "utf8");
+const focusTimer = fs.readFileSync(focusTimerPath, "utf8");
+const focusTimerSetup = fs.readFileSync(focusTimerSetupPath, "utf8");
+const focusTimerStyles = fs.readFileSync(focusTimerStylesPath, "utf8");
 const bounceable = fs.readFileSync(bounceablePath, "utf8");
 const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
@@ -249,6 +264,23 @@ if (
   !/actionAddFab:\s*\{[\s\S]{0,120}position:\s*"absolute"[\s\S]{0,120}bottom:\s*HOME_LAYOUT\.fab\.bottom[\s\S]{0,80}right:\s*HOME_LAYOUT\.fab\.right/.test(daseinStyles)
 ) {
   fail("DaseinViewContent must reuse the shared GlassAddButton as the fixed bottom-right action-add FAB.");
+}
+
+if (
+  !focusTimerSetup.includes('@shared/components/ui/SelectionPill') ||
+  !/MODE_TABS\s*=\s*\[[\s\S]*stopwatch[\s\S]*countdown[\s\S]*pomodoro[\s\S]*\]/.test(focusTimerSetup) ||
+  /retroactive|补录|RetroactiveForm/.test(focusTimerSetup + focusTimer) ||
+  /modeTabBar|modeTabTextActive|modeTab:\s*\{/.test(focusTimerStyles)
+) {
+  fail("FocusTimer setup must expose only 正计时/倒计时/番茄钟 and render mode choices with shared SelectionPill capsules, not legacy tabs or backfill.");
+}
+
+if (
+  !/renderContent=\{\(\{ chrome \}\)/.test(focusTimerSetup) ||
+  !/actionPillDot/.test(focusTimerSetup + focusTimerStyles) ||
+  !/actionPillSurface/.test(focusTimerSetup + focusTimerStyles)
+) {
+  fail("FocusTimer associated actions must reuse SelectionPill with the same capsule highlight animation and a light soul-color dot.");
 }
 
 if (!/dayHit:\s*\{[\s\S]{0,80}flex:\s*1/.test(weekStrip)) {
@@ -536,12 +568,13 @@ if (
 if (
   !/\.\.\.pressableProps/.test(bounceable) ||
   !/<Pressable[\s\S]{0,160}\{\.\.\.pressableProps\}/.test(bounceable) ||
-  !/panHandlers,\s*\n/.test(actionCardBody) ||
-  !/<Bounceable[\s\S]{0,160}\{\.\.\.panHandlers\}[\s\S]{0,260}onTouchMove=\{handleTouchMove\}/.test(actionCardBody) ||
-  !/panHandlers=\{panHandlers\}/.test(energyRow) ||
-  /\n\s*\{\.\.\.panHandlers\}\n\s*>/.test(energyRow)
+  /panHandlers,\s*\n/.test(actionCardBody) ||
+  /<Bounceable[\s\S]{0,180}\{\.\.\.panHandlers\}/.test(actionCardBody) ||
+  !/<Bounceable[\s\S]{0,260}onTouchMove=\{handleTouchMove\}/.test(actionCardBody) ||
+  !/shouldSuppressPress=\{shouldSuppressPress\}/.test(energyRow) ||
+  !/<View[\s\S]{0,180}\{\.\.\.panHandlers\}[\s\S]{0,120}onLayout=\{onGestureLayout\}[\s\S]{0,120}collapsable=\{false\}/.test(energyRow)
 ) {
-  fail("Action duration scrub responder and detail tap guard must be bound to the same Bounceable/Pressable touch source.");
+  fail("Action duration scrub must capture horizontal movement on the action card geometry while the inner Bounceable consumes detail taps through the same scrub suppress guard.");
 }
 
 if (/useNativeDriver:\s*true/.test(durationScrub)) {

@@ -101,7 +101,7 @@
 说明：
 
 - `BioDetailScreen`、`DayRecordCard`、`MomentBubble` 的 `KeyboardAvoidingView` 行为已统一收回 `platformCapabilities`
-- `BioDetailScreen.markdownStyles`、`PlanDetailModal.styles` 的 code font 已统一读取 `platformMonospaceFontFamily`
+- `BioDetailScreen.markdownStyles` 的 code font、`SchedulePlanPeriodSection` 的日期数值字体已统一读取 `platformMonospaceFontFamily`
 - `DaseinViewContent` 的 bounce 与 `useOverlayGesture` 的 pull 模式已统一读取 `platformCapabilities`
 - 轻平台差异仍允许存在，但只能收在共享 capability/helper，不能继续留在页面或样式文件里
 - 后续若分叉扩大，应优先收口到共享输入桥或样式 helper

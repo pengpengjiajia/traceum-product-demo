@@ -98,20 +98,6 @@ export default function getVisionDetailStyles(ac) {
     thoughtsTitle: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: "#DC863B" },
     thoughtsContent: { ...SCHEDULE_DETAIL_TEXT.body, color: "#5A4A42" },
 
-    dateSection: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      paddingVertical: 4,
-    },
-    iconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 20,
-      justifyContent: "center",
-      alignItems: "center",
-    },
-    dateTextMain: SCHEDULE_DETAIL_TEXT.bodyStrong,
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: SCHEDULE_DETAIL_TEXT.caption,
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Alert, StyleSheet, StatusBar } from "react-native";
 import s from "./ThoughtsScreen.styles";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -108,15 +108,23 @@ export default function ThoughtsScreen({ navigation, route }) {
   } = planForm;
 
   // Schedule Data Hook
-  // 当打卡需要量化输入时，打开详情弹窗让用户填写
+  // 当打卡需要量化输入时，进入原生规划详情页填写，保持右滑返回一致。
   const scheduleData = useScheduleData((plan) => {
-    setSelectedPlan(plan);
-    setIsHabitDetailVisible(true);
+    navigation.navigate("SchedulePlanDetail", {
+      detailType: "habit",
+      plan,
+    });
   });
   const { plans, loadPlans, loadHabitLogs } = scheduleData;
 
   // 文件夹内页面判断
   const isInsidePile = !!route.params?.pile;
+  const [pileEntryPosition, setPileEntryPosition] = useState(
+    route.params?.pilePosition || null,
+  );
+  const [isPileEntrySettling, setIsPileEntrySettling] = useState(
+    !!route.params?.pilePosition,
+  );
   let cardAnimCounter = 0;
   const {
     activeDrawerTab,
@@ -184,8 +192,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadThoughts,
     loadPlans,
     loadTabContent,
-    setSelectedPlan,
-    setIsVisionDetailVisible,
     handleSaveFromDetail,
     handleDeleteFromDetail,
     handleSubCategoryDelete,
@@ -203,6 +209,20 @@ export default function ThoughtsScreen({ navigation, route }) {
     loadTabContent,
   });
 
+  useEffect(() => {
+    if (!pileEntryPosition) {
+      setIsPileEntrySettling(false);
+      return undefined;
+    }
+
+    setIsPileEntrySettling(true);
+    const timer = setTimeout(() => {
+      setPileEntryPosition(null);
+      setIsPileEntrySettling(false);
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [pileEntryPosition]);
+
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
   const { handleCreateHabitSubmit } = usePlanActions({
     loadPlans,
@@ -215,11 +235,6 @@ export default function ThoughtsScreen({ navigation, route }) {
     plans,
     thoughts,
     diaries,
-    setSelectedPlan,
-    setSelectedProject,
-    setIsVisionDetailVisible,
-    setIsHabitDetailVisible,
-    setIsPlanDetailVisible,
     handleAddVision,
     handleAddStandaloneProject,
     loadPlans,
@@ -232,8 +247,20 @@ export default function ThoughtsScreen({ navigation, route }) {
     setEditingDiaryId,
   });
 
+  const handleOpenPile = useCallback(
+    (pile, position) => {
+      if (!position) {
+        navigation.push("ThoughtPile", { pile });
+        return;
+      }
+      navigation.push("ThoughtPile", { pile, pilePosition: position });
+    },
+    [navigation],
+  );
+
   const renderThoughtOrPile = (item) => {
-    const animIndex = isInsidePile ? cardAnimCounter++ : undefined;
+    const shouldAnimatePileEntry = isInsidePile && isPileEntrySettling;
+    const animIndex = shouldAnimatePileEntry ? cardAnimCounter++ : undefined;
     return (
       <ThoughtCard
         key={item.id}
@@ -246,7 +273,9 @@ export default function ThoughtsScreen({ navigation, route }) {
         setIsEditing={setIsEditing}
         startEditing={startEditing}
         navigation={navigation}
+        onOpenPile={handleOpenPile}
         enterAnimIndex={animIndex}
+        openFromPosition={shouldAnimatePileEntry ? pileEntryPosition : null}
       />
     );
   };
@@ -282,6 +311,7 @@ export default function ThoughtsScreen({ navigation, route }) {
       <StatusBar barStyle={ac.bar} />
       <ThoughtsScreenContent
         currentPile={currentPile}
+        deferPileHeader={isPileEntrySettling}
         colors={COLORS}
         isEditing={isEditing}
         isSelectionMode={isSelectionMode}
@@ -347,6 +377,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         setSearchVisible={setSearchVisible}
         searchItems={displayItems}
         renderThoughtOrPile={renderThoughtOrPile}
+        navigation={navigation}
       />
 
       <PilePlanPickerModal

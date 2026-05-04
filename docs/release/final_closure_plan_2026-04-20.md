@@ -13,12 +13,12 @@
 
 关联真相源：
 
-- [health_checklist.md](./health_checklist.md)
-- [dual_platform_readiness_2026-04-20.md](./dual_platform_readiness_2026-04-20.md)
-- [core_experience_closure_plan_2026-04-20.md](./core_experience_closure_plan_2026-04-20.md)
+- [health_checklist.md](../health/health_checklist.md)
+- [dual_platform_readiness_2026-04-20.md](../platform/dual_platform_readiness_2026-04-20.md)
+- [core_experience_closure_plan_2026-04-20.md](../health/core_experience_closure_plan_2026-04-20.md)
 - [release_scope_freeze_2026-04-20.md](./release_scope_freeze_2026-04-20.md)
-- [active_feature_map.md](./active_feature_map.md)
-- [legacy_whitelist.md](./legacy_whitelist.md)
+- [active_feature_map.md](../active_feature_map.md)
+- [legacy_whitelist.md](../legacy/legacy_whitelist.md)
 
 ---
 
@@ -100,7 +100,7 @@
    - `check_uncategorized_restore`
 2. 接入 `package.json`
 3. 接入 `health:all`
-4. 更新 `docs/health_checklist.md`
+4. 更新 `docs/health/health_checklist.md`
 5. 回写对应 `mod-*` / `eng-*` skill
 
 ### 退出条件
@@ -204,7 +204,7 @@
 
 - 新建双端验收结果文档
 - 记录日期、设备型号、发现的问题和最终结论
-- 执行入口统一使用 [device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)
+- 执行入口统一使用 [device_smoke_checklist_2026-04-21.md](../device-smoke/device_smoke_checklist_2026-04-21.md)
 
 ### 退出条件
 

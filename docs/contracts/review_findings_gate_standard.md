@@ -7,7 +7,7 @@
 
 - Runtime business dates must use `formatLocalDate(date)` or `getTodayDate()`.
 - `src/` must not use `toISOString().split('T')[0]` or `toISOString().slice(0, 10)` to derive calendar days.
-- Apple sync, FocusTimer, streaks, cooldown windows, and default plan dates must all keep device-local day semantics.
+- Apple sync, FocusTimer, RetroactiveForm, streaks, cooldown windows, and default plan dates must all keep device-local day semantics.
 
 ## 2. Release Lint Gate
 

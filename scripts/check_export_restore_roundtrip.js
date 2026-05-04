@@ -20,8 +20,8 @@ const parseExportedStringArray = (source, exportName) => {
 
 const backupSource = read("src/shared/database/backup.ts");
 const backupSchemaSource = read("src/shared/database/backupSchema.js");
-const planningContractSource = read("docs/planning_database_contract.md");
-const smokeChecklistSource = read("docs/planning_smoke_checklist.md");
+const planningContractSource = read("docs/contracts/planning_database_contract.md");
+const smokeChecklistSource = read("docs/contracts/planning_smoke_checklist.md");
 
 const requiredPlanningTables = [
   "plans",

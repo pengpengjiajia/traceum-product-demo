@@ -198,7 +198,7 @@ export default function PropertyGrid({
   };
 
   const getInputValue = (prop) => {
-    return prop.value ? String(prop.value) : "";
+    return prop.value === null || prop.value === undefined ? "" : String(prop.value);
   };
 
   const normalizeInputValue = (prop, text) => {

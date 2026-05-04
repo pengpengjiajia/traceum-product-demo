@@ -49,33 +49,21 @@ const s = StyleSheet.create({
     height: 36,
   },
 
-  // 模式标签
-  modeTabs: {
+  // 模式胶囊
+  modePillRow: {
     flexDirection: "row",
-    justifyContent: "space-around",
-    paddingHorizontal: SPACE.xl,
-    marginTop: SPACE.xs,
-  },
-  modeTab: {
+    justifyContent: "center",
     alignItems: "center",
-    paddingVertical: SPACE.sm,
-    paddingHorizontal: 14,
+    paddingHorizontal: SPACE.xl,
+    marginTop: SPACE.sm,
+    gap: SPACE.sm,
+    overflow: "visible",
   },
-  modeTabText: {
-    fontSize: FONT.body,
-    fontWeight: FONT.medium,
-    color: COLOR.textSecondary,
+  modePill: {
+    overflow: "visible",
   },
-  modeTabTextActive: {
-    color: COLOR.textPrimary,
-    fontWeight: FONT.semibold,
-  },
-  modeTabBar: {
-    width: 20,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: COLOR.textPrimary,
-    marginTop: 6,
+  modePillSurface: {
+    minWidth: 82,
   },
   // 内容区
   setupContent: {
@@ -196,35 +184,36 @@ const s = StyleSheet.create({
   },
   actionScroll: {
     paddingHorizontal: SPACE.xl,
+    paddingVertical: 4,
   },
-  actionChip: {
+  actionPill: {
+    marginRight: SPACE.sm,
+    overflow: "visible",
+  },
+  actionPillSurface: {
+    maxWidth: 180,
+  },
+  actionPillChecked: {
+    opacity: 0.48,
+  },
+  actionPillContent: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLOR.background,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
-    paddingHorizontal: 14,
-    paddingVertical: SPACE.sm,
-    borderWidth: 1,
-    borderColor: COLOR.divider,
+    justifyContent: "center",
   },
-  actionChipSelected: {
-    backgroundColor: COLOR.card,
-  },
-  actionChipDot: {
+  actionPillDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     marginRight: 8,
   },
-  actionChipText: {
-    fontSize: FONT.body,
-    color: COLOR.textSecondary,
-    fontWeight: FONT.medium,
+  actionPillText: {
+    fontSize: FONT.caption,
+    lineHeight: 18,
     maxWidth: 120,
   },
-  actionChipTextSelected: {
-    color: COLOR.textPrimary,
+  actionPillCheckIcon: {
+    marginLeft: 4,
   },
   noActionHint: {
     fontSize: FONT.body,

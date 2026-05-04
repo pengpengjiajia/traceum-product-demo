@@ -59,11 +59,6 @@ interface UsePlanNavigationParams {
   plans: PlanLike[];
   thoughts: ThoughtLike[];
   diaries: DiaryLike[];
-  setSelectedPlan: (plan: PlanLike | null) => void;
-  setSelectedProject: (plan: PlanLike | null) => void;
-  setIsVisionDetailVisible: (visible: boolean) => void;
-  setIsHabitDetailVisible: (visible: boolean) => void;
-  setIsPlanDetailVisible: (visible: boolean) => void;
   handleAddVision: () => void;
   handleAddStandaloneProject: () => void;
   loadPlans: () => void | Promise<void>;
@@ -74,7 +69,7 @@ interface UsePlanNavigationParams {
   setInputText: (text: string) => void;
   setSelectedImages: (images: string[]) => void;
   setEditingDiaryId: (id: string | null) => void;
-  setModalBacklinks: (links: unknown[]) => void;
+  setModalBacklinks?: (links: unknown[]) => void;
 }
 
 export interface UsePlanNavigationResult {
@@ -261,7 +256,7 @@ export const usePlanNavigation = ({
               setInputText("");
               setSelectedImages([]);
               setEditingDiaryId(null);
-              setModalBacklinks([]);
+              setModalBacklinks?.([]);
               setIsAddModalVisible(true);
             }, 300);
           },

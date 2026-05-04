@@ -45,6 +45,7 @@ export function useItemLifecycle({
         }
 
         setStatus(newStatus);
+        if (statusRef) statusRef.current = newStatus;
 
             const today = getTodayDate();
 

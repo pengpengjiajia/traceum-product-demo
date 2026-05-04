@@ -1,6 +1,5 @@
 import { StyleSheet } from "react-native";
 import { SHADOW } from "@shared/theme";
-import { platformMonospaceFontFamily } from "@shared/platform/platformCapabilities";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -96,35 +95,6 @@ export const getStyles = (ac) =>
       height: 1,
       backgroundColor: ac.cardBorder,
       marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
-    },
-    dateSection: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
-    dateSectionMeta: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
-    iconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 20,
-      backgroundColor: ac.divider,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dateMeta: { marginLeft: 10 },
-    dateSectionLabel: {
-      ...SCHEDULE_DETAIL_TEXT.micro,
-      color: ac.text3,
-      marginBottom: 2,
-    },
-    dateTextMain: {
-      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
-      color: ac.text1,
-      fontFamily: platformMonospaceFontFamily,
-      letterSpacing: -0.5,
     },
     progressHeader: {
       flexDirection: "row",

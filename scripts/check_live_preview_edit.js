@@ -34,9 +34,13 @@ const thoughtDocumentEditorHtmlSource = readSource(
 const thoughtDocumentEditorConfigSource = readSource(
   "src/engines/thought-template/thoughtDocumentEditorConfig.js",
 );
+const documentEditorInlineFormatRuntimeSource = readSource(
+  "src/engines/thought-template/documentEditorInlineFormatRuntime.js",
+);
 const thoughtDocumentEditorContractSource = [
   thoughtDocumentEditorHtmlSource,
   thoughtDocumentEditorConfigSource,
+  documentEditorInlineFormatRuntimeSource,
 ].join("\n");
 const documentEditorImageRuntimeSource = readSource(
   "src/engines/thought-template/documentEditorImageRuntime.js",
@@ -356,17 +360,32 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "suppressAccessoryAutoScroll",
   "query: searchText",
   "results: rankedResults",
+  "activeLink: exactQueryMatch?.title || null",
   "activeLinkNode: exactQueryMatch || null",
   "searchNodes(title)",
+  "showSuggestions: false",
+  "activeLink: title",
   "const exactMatch = findExactMentionMatch(rankedResults, title)",
   "groupedSuggestions: groupMentionSuggestions(rankedSuggestions)",
   "export function getMentionToolbarContent(mentionState)",
+  "if (activeTitle) {",
+  'return { type: "jump", query: activeTitle, node: activeNode || null };',
 ].forEach((snippet) =>
   requireInSource(
     failures,
     useMentionBridgeSource,
     snippet,
     `Mention bridge state machine missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "activeLink: exactQueryMatch?.title || searchText",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    useMentionBridgeSource,
+    `Mention bridge must not turn every searched @query into jump state: ${snippet}`,
   ),
 );
 
@@ -391,6 +410,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "if (isReadOnly) {",
   "function markdownToHtml(markdown)",
   "function serializeMarkdown()",
+  'replace(/\\\\u200B/g, "")',
   "function normalizeMarkdownShortcut()",
   "function isMentionBoundaryChar(char)",
   "function mentionSpanHtml(displayText, title)",
@@ -433,7 +453,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "buildDocumentEditorStyles(config)",
   'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
   'import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";',
+  'import { buildDocumentEditorInlineFormatRuntime } from "./documentEditorInlineFormatRuntime";',
   "buildDocumentEditorImageRuntime()",
+  "buildDocumentEditorInlineFormatRuntime()",
   'post("mentionQueryChanged"',
   'post("activeLinkChanged"',
   "function placeCursorAfterMentionNode(node)",
@@ -451,6 +473,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "handleImageClick(event)",
   'command === "toggleHeading"',
   'command === "insertImage"',
+  'applyInlineFormat("strong", "bold")',
+  'applyInlineFormat("em", "italic")',
+  'applyInlineFormat("s", "strikeThrough")',
+  "applyInlineCodeFormat()",
   "imageFigureHtml(src, displaySrc)",
   "payload.displayUri",
 ].forEach((snippet) =>
@@ -459,6 +485,28 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
     thoughtDocumentEditorContractSource,
     snippet,
     `Thought document editor HTML missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "export function buildDocumentEditorInlineFormatRuntime()",
+  "function placeCaretAfterInlineNode(node)",
+  'document.createTextNode("\\\\u200B")',
+  "range.setStart(boundary, 1)",
+  "return placeSelectionRange(range)",
+  "function wrapSelectionWithInlineTag(tagName)",
+  "range.extractContents()",
+  "range.insertNode(wrapper)",
+  "return placeCaretAfterInlineNode(wrapper);",
+  "function applyInlineFormat(tagName, command)",
+  "document.execCommand(command, false, null)",
+  "function applyInlineCodeFormat()",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    documentEditorInlineFormatRuntimeSource,
+    snippet,
+    `Thought document editor inline format runtime missing snippet: ${snippet}`,
   ),
 );
 
@@ -692,6 +740,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const showMentionSuggestions = Boolean(mentionState?.showSuggestions);",
   "const suppressAccessoryAutoScroll = Boolean(mentionState?.suppressAccessoryAutoScroll)",
   "const suppressAccessoryAutoScrollRef = useRef(false);",
+  "const lockedAccessoryScrollYRef = useRef(null);",
+  "const suppressMentionLayoutShift =",
+  "const effectiveMentionPanelClearance = suppressMentionLayoutShift",
+  "effectiveMentionPanelClearance",
+  "lockedAccessoryScrollYRef.current = scrollYRef.current;",
   "suppressAccessoryAutoScrollRef.current = suppressAccessoryAutoScroll;",
   "const showMentionAssistPanel = showMentionSuggestions || Boolean(toolbarContent);",
   "const [mentionPanelHeight, setMentionPanelHeight] = useState(0);",
@@ -714,6 +767,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "if (!keyboardVisible || suppressAccessoryAutoScroll || delta <= 0) return undefined;",
   "const isNearDocumentTop = scrollYRef.current <= BIO_DETAIL_DOCUMENT_TOP_CLEARANCE;",
   "if (isNearDocumentTop) return undefined;",
+  "restoreMentionScrollPosition",
+  "animated: false",
+  "const lateTimer = setTimeout(restoreMentionScrollPosition, 180)",
   "setTimeout(scrollAboveAccessoryStack, 80)",
   "const handleDocumentScroll = useCallback(",
   "const handleMentionPanelLayout = useCallback(",

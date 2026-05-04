@@ -7,7 +7,7 @@ depends: []
 # 命名词典 + 数据模型
 
 > 适用场景：**涉及数据库操作、新增字段/表、变量命名**。AI 必须自动加载此 Skill。
-> 完整表结构见 `src/shared/database/schema/databaseDdl.js`；长期安全合同见 `docs/database_contract.md`。
+> 完整表结构见 `src/shared/database/schema/databaseDdl.js`；长期安全合同见 `docs/contracts/database_contract.md`。
 
 ## 核心概念 → 代码映射
 
@@ -152,6 +152,8 @@ depends: []
 
 > 🔴 行动量化单位优先级：显式 `habit_items.unit` 是行动完成量的第一来源；`plans.unit_template` 只在没有显式实体单位时作为 fallback。`unit='次'` 表示计数，不弹数值输入，统计通过日志次数累计；非“次”单位的右滑完成必须写入 `habit_logs.value/unit`。
 
+> 🔴 `linkHabitToItem` / `updateHabitItemUnit` 是行动↔实体写入真相源：必须校验 `plans.type='habit'`、`plans.deleted_at IS NULL`、`items.deleted_at IS NULL`、`items.status != '告别'`，并且 unit 更新必须根据实际 `changes` 返回成功/失败。旧物博物馆馆藏不得被新关联或继续改单位。
+
 ## 新增表 vs 扩展表决策
 
 ```
@@ -207,7 +209,7 @@ items ──┬── item_logs
 | `npm run audit:db-orphans` | 检查 `links`、白板投影、规划投影、日志、打卡、阶段、分类归属等是否出现硬孤儿 |
 | `npm run audit:db-file -- --db <path>` | 扫描真实 SQLite 数据库文件里的硬孤儿 |
 | `npm run audit:db-file -- --backup <path>` | 把备份 JSON 回放到临时库后扫描硬孤儿 |
-| `docs/database_contract.md` | 数据库长期安全的单一合同：表分层、父子关系、备份、恢复、迁移、审计门 |
+| `docs/contracts/database_contract.md` | 数据库长期安全的单一合同：表分层、父子关系、备份、恢复、迁移、审计门 |
 
 硬删出口优先复用 `src/shared/database/lifecycleCleanup.js`：
 
@@ -229,7 +231,7 @@ items ──┬── item_logs
 2. `src/shared/database/backupSchema.js`
 3. 删除/恢复/硬删级联逻辑
 4. `scripts/check_database_orphan_contract.js`
-5. `docs/database_contract.md`
+5. `docs/contracts/database_contract.md`
 6. 本 skill 与 `sys-data-lifecycle`
 
 ## ⛔ 禁止

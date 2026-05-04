@@ -561,6 +561,58 @@ export default function useWhiteboardDragHandlers({
     setGroupDragPreview(null);
   }, []);
 
+  const commitGroupDragPreviewPositions = useCallback(
+    (
+      thoughtSnapshot: WhiteboardDragSnapshotMap,
+      entitySnapshot: WhiteboardDragSnapshotMap,
+      planSnapshot: WhiteboardDragSnapshotMap,
+      dx: number,
+      dy: number,
+    ) => {
+      setCards((previousCards) =>
+        previousCards.map((card) => {
+          const snapshot = thoughtSnapshot[String(card.id)];
+          if (!snapshot) {
+            return card;
+          }
+          return {
+            ...card,
+            board_x: snapshot.x + dx,
+            board_y: snapshot.y + dy,
+          };
+        }),
+      );
+      setEntityCards((previousCards) =>
+        previousCards.map((card) => {
+          const snapshot = entitySnapshot[String(card.id)];
+          if (!snapshot) {
+            return card;
+          }
+          return {
+            ...card,
+            board_x: snapshot.x + dx,
+            board_y: snapshot.y + dy,
+          };
+        }),
+      );
+      setPlanCards((previousCards) =>
+        previousCards.map((card) => {
+          const snapshot = planSnapshot[String(card.id)];
+          if (!snapshot) {
+            return card;
+          }
+          return {
+            ...card,
+            board_x: snapshot.x + dx,
+            board_y: snapshot.y + dy,
+          };
+        }),
+      );
+      setGroupDragPreview(null);
+    },
+    [setCards, setEntityCards, setPlanCards],
+  );
+
   const ensureGroupDragSnapshots = useCallback(
     (groupId: string) => {
       if (groupDragSnapshot.current) {
@@ -590,11 +642,7 @@ export default function useWhiteboardDragHandlers({
       entityCards.forEach((entityCard) => {
         const cardId = `entity_${entityCard.id}`;
         const frame = getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap);
-        if (
-          (group?.category_id &&
-            String(entityCard.category_id) === String(group.category_id)) ||
-          isFrameFullyInsideGroup(frame, group)
-        ) {
+        if (isFrameFullyInsideGroup(frame, group)) {
           entityDragSnapshot.current![entityCard.id] = {
             x: frame?.x ?? entityCard.board_x ?? 0,
             y: frame?.y ?? entityCard.board_y ?? 0,
@@ -605,12 +653,7 @@ export default function useWhiteboardDragHandlers({
       planCards.forEach((planCard) => {
         const cardId = `plan_${planCard.id}`;
         const frame = getWhiteboardCardFrame(cardId, cardPosMap, cardHeightMap);
-        if (
-          (boardType === "panorama" &&
-            group?.stage_id &&
-            String(planCard.stage_id) === String(group.stage_id)) ||
-          isFrameFullyInsideGroup(frame, group)
-        ) {
+        if (isFrameFullyInsideGroup(frame, group)) {
           planDragSnapshot.current![planCard.id] = {
             x: frame?.x ?? planCard.board_x ?? 0,
             y: frame?.y ?? planCard.board_y ?? 0,
@@ -618,7 +661,7 @@ export default function useWhiteboardDragHandlers({
         }
       });
     },
-    [boardType, cardHeightMap, cardPosMap, cards, entityCards, groups, planCards],
+    [cardHeightMap, cardPosMap, cards, entityCards, groups, planCards],
   );
 
   const handleGroupDragEnd = useCallback(
@@ -681,6 +724,13 @@ export default function useWhiteboardDragHandlers({
 
       try {
         await Promise.all(operations);
+        commitGroupDragPreviewPositions(
+          thoughtSnapshot,
+          entitySnapshot,
+          planSnapshot,
+          dx,
+          dy,
+        );
         await loadAll();
         updateLinksVersion();
       } finally {
@@ -694,6 +744,7 @@ export default function useWhiteboardDragHandlers({
       cards,
       groups,
       loadAll,
+      commitGroupDragPreviewPositions,
       resetGroupDragState,
       updateLinksVersion,
     ],

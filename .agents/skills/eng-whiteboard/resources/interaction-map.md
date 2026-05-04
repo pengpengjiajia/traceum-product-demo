@@ -8,7 +8,8 @@
 | 双指缩放 | iOS 使用原生 `ScrollView` 缩放，Android 使用共享 transform 手势基座；缩放范围 `0.35x~4x`，当前值由统一 `useCanvasGesture` API 暴露 |
 | 长按空白处 | 弹出圆形径向添加菜单；只承载新建/导入/便签/图片等添加动作 |
 | 长按空白处后不松手滑动 | 手指滑到径向菜单某个圆形项时，必须复用 `getFlatPillChrome({ state: "selected" })` 的白色软浮卡 + 三层阴影淡入高亮；选中项变化时触发一次轻量 selection haptic；松手自动收回，命中项才立即执行该新增动作；系统中断只收回不执行 |
-| 长按空白处 → 添加想法卡片 | `boardType='thought'` 必须可用；在当前视口/长按坐标附近创建想法卡片，走 `useWhiteboardRadialMenu.runAction`，不得另写业务分支 |
+| 长按空白处 → 六槽径向菜单 | `boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单，菜单外观、滑动高亮、松手选择一致；业务动作按白板真相源落地 |
+| 长按空白处 → 添加卡片 | `boardType='thought'` 在当前视口/长按坐标附近创建想法卡片；`boardType='panorama'` 进入规划卡片导入；都必须走 `useWhiteboardRadialMenu.runAction`，不得另写业务分支 |
 | 长按空白处 → 分组框 | `boardType='thought'` 的径向菜单右上槽位必须提供“分组”，在长按画布坐标附近直接创建空白分组框 |
 | 白板内新建想法卡片 | 创建 `thoughts.parent_id=<boardId>` 的白板私有卡；只在当前白板显示，不进入想法首页/全局搜索 |
 | 导入已有想法卡片 | 不改源想法 `parent_id`；只写 `board_thought_items` 投影坐标 |
@@ -24,16 +25,16 @@
 | 短按卡片（编辑模式） | 选中该卡片 |
 | 长按卡片 | 手指静止按住到阈值后才触发拖拽，`setScrollEnabled(false)` 锁定画布 |
 | 在卡片上直接滑动 | 阈值前发生滑动必须取消卡片拖拽，并允许白板平移接管 |
-| 拖拽落点判定 | 离开分组框 → 解除分组 + 触觉震动；跨分类分组框 → 更改 `category_id` + 触觉震动 |
+| 拖拽落点判定 | 离开分组框 → 解除视觉跟随；thought 显式分组解除时触觉震动；实体 `category_id` 与规划 `stage_id` 不得继续让已拖出框外的卡片随分组移动 |
 
 ## 分组框交互 (BoardGroupFrame)
 
 | 交互 | 行为 |
 |------|------|
 | 点击标题胶囊 | 普通分组直接弹出重命名输入；删除入口不得混在重命名 prompt 里；`panorama` 阶段分组不弹出白板级改名菜单，改阶段必须回到规划列表 |
-| 静止长按标题胶囊到阈值后拖拽 | 移动整个分组框 + 同步显式成员和完全落在框内的卡片（`snapshot` 记录原始位置）；标题胶囊不显示“长按拖动”等说明文字 |
+| 静止长按标题胶囊或框体空白到阈值后拖拽 | 移动整个分组框 + 同步显式视觉成员和完全落在框内的卡片（`snapshot` 记录原始位置）；实体 `category_id` 与规划 `stage_id` 不能作为跟随依据；标题胶囊不显示“长按拖动”等说明文字 |
 | 拖拽右下角缩放手柄 | `handleGroupResize()` 改变分组框尺寸 |
-| 编辑模式点击分组框体 | 普通分组触发一次 selection haptic 和删除确认；确认后只删除分组框，不删除框内卡片；`panorama` 阶段分组禁删，提示回规划列表调整 |
+| 编辑模式短按分组框体 | 普通分组触发一次 selection haptic 和删除确认；确认后只删除分组框，不删除框内卡片；`panorama` 阶段分组禁删，提示回规划列表调整 |
 | 编辑模式拖拽端口 | 分组框作为 `group_<id>` 白板节点，可与 thought / entity / plan / group 互相连接 |
 
 ## 连线与编辑模式

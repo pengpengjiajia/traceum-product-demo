@@ -295,10 +295,10 @@ cap = 32px
 
 | 需要查什么 | 去哪里 |
 |-----------|-------|
-| 这个功能怎么操作 | [feature_spec.md](./feature_spec.md) |
+| 这个功能怎么操作 | [active_feature_map.md](../active_feature_map.md) |
 | 为什么这样设计 | [product_philosophy.md](./product_philosophy.md) |
-| 表结构/字段/ER 图 | [data_model.md](./data_model.md) |
-| 代码在哪里/怎么组织 | [ARCHITECTURE.md](../ARCHITECTURE.md) |
-| 写 UI 的视觉规范 | [ui-design.md](../.agents/workflows/ui-design.md) |
-| 手势/拖拽约束 | [gesture-principles.md](../.agents/workflows/gesture-principles.md) |
-| 修改代码前铁律 | [dev-principles.md](../.agents/workflows/dev-principles.md) |
+| 表结构/字段/ER 图 | [database_contract.md](../contracts/database_contract.md) |
+| 代码在哪里/怎么组织 | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| 写 UI 的视觉规范 | [sys-ui-design](../../.agents/skills/sys-ui-design/SKILL.md) |
+| 手势/拖拽约束 | [sys-gesture-principles](../../.agents/skills/sys-gesture-principles/SKILL.md) |
+| 修改代码前铁律 | [sys-dev-principles](../../.agents/skills/sys-dev-principles/SKILL.md) |

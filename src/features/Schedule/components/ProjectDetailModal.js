@@ -69,6 +69,7 @@ const ProjectDetailModal = ({
   const [stats, setStats] = useState({ total: 0, completed: 0, percent: 0 });
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingEndDate, setIsEditingEndDate] = useState(false);
+  const [showDateSection, setShowDateSection] = useState(false);
   const [localStartDate, setLocalStartDate] = useState(null);
   const [localEndDate, setLocalEndDate] = useState(null);
   const [isLinkActionModalVisible, setIsLinkActionModalVisible] = useState(false);
@@ -145,6 +146,7 @@ const ProjectDetailModal = ({
       setLocalStartDate(project.start_date);
       setLocalEndDate(project.end_date);
       setLocalColorType(project.color_type || "pure");
+      setShowDateSection(false);
     }
   }, [loadDeepData, project, visible]);
 
@@ -403,6 +405,7 @@ const ProjectDetailModal = ({
     actions,
     localStartDate,
     localEndDate,
+    showDateSection,
     localColorType,
     themeColor,
     onClose: closeWithTransition,
@@ -415,6 +418,7 @@ const ProjectDetailModal = ({
     handleCreateAction,
     handleLinkExistingAction,
     handleHabitCheckIn,
+    setShowDateSection,
     setShowColorPicker,
     setIsEditingStartDate,
     setIsEditingEndDate,

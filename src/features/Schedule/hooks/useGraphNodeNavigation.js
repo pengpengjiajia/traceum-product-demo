@@ -11,12 +11,24 @@ const useGraphNodeNavigation = ({
     plans = [],
     onOpenPlanDetail,
     navigation,
-    onBeforeNavigate,
 }) => useCallback((node) => {
-    onBeforeNavigate?.();
-
     const nodeType = node.type;
     const nodeId = String(node.id);
+    const withGraphSourceParams = (params = {}) => ({
+        ...params,
+        source: "relationshipGraph",
+        returnToGraph: true,
+    });
+    const pushFromGraph = (screenName, params) => {
+        const stackNavigation = typeof navigation?.push === "function"
+            ? navigation
+            : navigation?.getParent?.();
+        if (typeof stackNavigation?.push === "function") {
+            stackNavigation.push(screenName, withGraphSourceParams(params));
+            return;
+        }
+        navigation?.navigate(screenName, withGraphSourceParams(params));
+    };
 
     if (nodeType === "thought" || nodeType === "diary") {
         (async () => {
@@ -25,13 +37,13 @@ const useGraphNodeNavigation = ({
                 const bioItem = row
                     ? { ...row, type: row.type || nodeType }
                     : { id: nodeId, title: node.title, type: nodeType };
-                navigation?.navigate("BioDetail", {
+                pushFromGraph("BioDetail", {
                     bioItem,
                     onSave: null,
                     onDelete: null,
                 });
             } catch (_error) {
-                navigation?.navigate("BioDetail", {
+                pushFromGraph("BioDetail", {
                     bioItem: { id: nodeId, title: node.title, type: nodeType },
                     onSave: null,
                     onDelete: null,
@@ -46,7 +58,7 @@ const useGraphNodeNavigation = ({
                     fullItem = await getItem(Number(nodeId));
                 }
                 if (fullItem && fullItem.title) {
-                    navigation?.navigate("AddItem", {
+                    pushFromGraph("AddItem", {
                         item: fullItem,
                         categoryTitle: "实体详情",
                         onSave: async (updatedItem) => {
@@ -105,7 +117,7 @@ const useGraphNodeNavigation = ({
                     if (board) {
                         navigation?.navigate({
                             name: "Whiteboard",
-                            params: { board, categoryId: "__uncategorized__" },
+                            params: withGraphSourceParams({ board, categoryId: "__uncategorized__" }),
                             key: "wb_uncategorized",
                         });
                     }
@@ -114,7 +126,7 @@ const useGraphNodeNavigation = ({
                     if (board) {
                         navigation?.navigate({
                             name: "Whiteboard",
-                            params: { board, categoryId: nodeId },
+                            params: withGraphSourceParams({ board, categoryId: nodeId }),
                             key: `wb_${nodeId}`,
                         });
                     }
@@ -124,6 +136,6 @@ const useGraphNodeNavigation = ({
             }
         })();
     }
-}, [navigation, onBeforeNavigate, onOpenPlanDetail, plans]);
+}, [navigation, onOpenPlanDetail, plans]);
 
 export default useGraphNodeNavigation;

@@ -17,7 +17,6 @@ export default function ActionCardBody({
     showMoodPicker,
     onPress,
     shouldSuppressPress,
-    panHandlers,
 }) {
     const touchIntentRef = useRef({
         startX: 0,
@@ -81,7 +80,6 @@ export default function ActionCardBody({
             ]}
         >
             <Bounceable
-                {...panHandlers}
                 onPress={handlePress}
                 scaleTo={0.97}
                 style={styles.actionBodyPressable}

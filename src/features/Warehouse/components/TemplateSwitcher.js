@@ -22,6 +22,8 @@ const PILL_H = PILL.height;
 const CUSTOM_MODE_PILL = { id: CUSTOM_DETAIL_MODE, name: "自定义" };
 const DATE_LABEL = "日期";
 const PRICE_LABEL = "价格";
+const HISTORICAL_DATE_LABEL = "历史日期";
+const HISTORICAL_PRICE_LABEL = "历史价格";
 const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
 const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
@@ -42,6 +44,16 @@ const normalizeInfoLabel = (label, type) => {
 const isLifecycleInfoField = (field) =>
   LIFECYCLE_INFO_LABELS.has(normalizeInfoLabel(field?.label, field?.type || "text"));
 
+const getHistoricalTextLabel = (label, type) => {
+  if (type === "date" && (label === DATE_LABEL || LEGACY_DATE_LABELS.has(label))) {
+    return HISTORICAL_DATE_LABEL;
+  }
+  if (type === "price" && label === PRICE_LABEL) {
+    return HISTORICAL_PRICE_LABEL;
+  }
+  return label;
+};
+
 const normalizeInfoFields = (fields = []) => {
   let hasCoreDate = false;
   let hasPrice = false;
@@ -60,6 +72,7 @@ const normalizeInfoFields = (fields = []) => {
           label = DATE_LABEL;
         } else {
           type = "text";
+          label = getHistoricalTextLabel(originalLabel, originalType);
         }
       }
 
@@ -69,6 +82,7 @@ const normalizeInfoFields = (fields = []) => {
           label = PRICE_LABEL;
         } else {
           type = "text";
+          label = getHistoricalTextLabel(originalLabel, originalType);
         }
       }
 
@@ -87,7 +101,7 @@ const getPropertyValuesByLabel = (properties = []) => {
         : type === "price"
           ? PRICE_LABEL
         : normalizeInfoLabel(property.label, type);
-    if (label && property.value) {
+    if (label && property.value !== null && property.value !== undefined) {
       const existing = valuesByLabel[label];
       const shouldPreferCurrentValue = !existing || (existing.type === "text" && type !== "text");
       if (!shouldPreferCurrentValue) {
@@ -107,7 +121,7 @@ const buildPropertiesFromFields = (fields, valuesByLabel) =>
   normalizeInfoFields(fields).map((field) => ({
     id: genPropertyId(),
     label: field.label,
-    value: valuesByLabel[field.label]?.value || "",
+    value: valuesByLabel[field.label]?.value ?? "",
     type: field.type || valuesByLabel[field.label]?.type || "text",
   }));
 

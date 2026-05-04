@@ -15,6 +15,7 @@ import {
   updatePlanLocation,
   updatePlanSchedule,
 } from "@shared/database";
+import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 
 const FREQ_OPTIONS = [
   { label: "待办", value: "none" },
@@ -70,19 +71,10 @@ const ActionDetailScheduleSection = ({ detail }) => {
 
   const startDateLabel = isCreateMode
     ? createStartDate
-    : localHabit?.start_date || habit?.start_date || "未设置";
+    : localHabit?.start_date || habit?.start_date || null;
   const endDateLabel = isCreateMode
     ? createEndDate
     : localHabit?.end_date || habit?.end_date;
-  const dateSummary = (() => {
-    if (!endDateLabel) {
-      return `${startDateLabel} - 长期`;
-    }
-    if (startDateLabel === endDateLabel) {
-      return startDateLabel;
-    }
-    return `${startDateLabel} - ${endDateLabel}`;
-  })();
   const timeSummary = (isCreateMode ? tempStartHour : habit?.start_time)
     ? `${
         isCreateMode ? `${tempStartHour}:${tempStartMinute}` : habit?.start_time
@@ -92,38 +84,16 @@ const ActionDetailScheduleSection = ({ detail }) => {
   return (
     <>
       <View style={styles.detailBlock}>
-        <Bounceable
-          contentStyle={styles.detailRow}
-          onPress={() => setShowDateSection(!showDateSection)}
-        >
-          <Ionicons
-            name="calendar-outline"
-            size={18}
-            color={ac.text3}
-            style={styles.detailIcon}
-          />
-          <Text style={styles.detailLabel}>日期</Text>
-          <Text style={styles.detailValue}>{dateSummary}</Text>
-          <Ionicons
-            name={showDateSection ? "chevron-up" : "chevron-forward"}
-            size={14}
-            color={showDateSection ? ac.text1 : ac.text3}
-            style={styles.detailChevron}
-          />
-        </Bounceable>
-
-        {showDateSection && (
-          <View style={styles.dateSubSection}>
-            <Bounceable style={styles.dateSubRow} onPress={() => setShowStartDatePicker(true)}>
-              <Text style={styles.dateSubLabel}>开始日期</Text>
-              <Text style={styles.dateSubValue}>{startDateLabel}</Text>
-            </Bounceable>
-            <Bounceable style={styles.dateSubRow} onPress={() => setShowEndDatePicker(true)}>
-              <Text style={styles.dateSubLabel}>截止日期</Text>
-              <Text style={styles.dateSubValue}>{endDateLabel || "长期"}</Text>
-            </Bounceable>
-          </View>
-        )}
+        <SchedulePlanPeriodSection
+          ac={ac}
+          startDate={startDateLabel}
+          endDate={endDateLabel}
+          expanded={showDateSection}
+          onToggle={() => setShowDateSection(!showDateSection)}
+          onPressStart={() => setShowStartDatePicker(true)}
+          onPressEnd={() => setShowEndDatePicker(true)}
+          emptyText="未设置"
+        />
 
         <View style={styles.detailRow}>
           <Ionicons

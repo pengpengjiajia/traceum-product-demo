@@ -24,14 +24,17 @@ const ThoughtDocumentEditor = ({
 - 工具栏在 BioDetail 走 command mode：`H/B/I/S/列表/引用/分割线/@/图片/STT` 发送 `applyMarkdownCommand`。
 - 当前块显示源码标记；非当前块按阅读样式渲染。
 - 手输 `## `、`- `、`1. `、`---` 后由内核转换为对应块。
+- B/I/S/code 对非折叠选区必须手动包 inline node，并把 caret 放到格式节点后的普通文本落点；禁止使用浏览器默认 typing state 导致后续输入继续加粗/斜体/删除线/代码。若使用零宽落点，序列化回 Markdown 时必须剥离。
 - 已完成的 `@mention` 在 DOM 中是 `contenteditable=false` 原子 token，带 `data-title/data-raw`；只 token 变蓝，前后输入的普通文字不得进入同一个 span。
 - @query 检测必须与 `getSelectionOffsets()` 使用同一套 `Range.toString()` 文本，避免 `innerText` 与 Range offset 不一致导致候选面板不出现。
 - @mention 状态分两路：DOM 命中 `.mention` 原子 token 时只上报跳转态；普通文本 `@query` 才上报候选态，并在 `compositionend` 后刷新以覆盖中文输入法。
+- 点击已完成蓝色 `.mention` 后，RN 桥层必须立即显示 `跳转到`，不能先显示 `新建想法/新建实体` 的 create 中间态。
+- 普通手输 `@query` 仍然只有精确命中 DB 节点时才显示 `跳转到`；未命中时显示新建入口。
 - 已完成 `.mention` 的跳转态不能用全局 text offset 的 include-edge 兜底；块边界处下一段开头不得继承上一块 token。只允许 DOM 命中 `.mention` 或刚点击该 token 且 caret 仍在其同块右侧落点时保持跳转态。
 - 普通 `@query` 检测结果必须携带当前块内 DOM Range；选择 @候选后只能用该 Range 原地替换 `@query` 并把 caret 折叠到 token 后空格，禁止再用全局 offset 选中或反查光标位置。
 - 点击已完成 `.mention` 不能只 `setStartAfter(span)`；块尾 `contenteditable=false` 在 iOS WebView 可能把 selection 纠正到上一段。必须插入/复用同块文本落点承接 caret，再上报跳转态；点击当前活动 `@query` 时用该 query 的当前块 DOM Range 折叠到末尾。
 - 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，必须在 `touchstart/pointerdown` 阶段先标记 `suppressAccessoryAutoScroll`，避免后续 `touchend/selectionchange` 先触发无抑制的附件栈滚动；正常键入 @ 不带该标记。
-- MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 overlay，并用实测 toolbar 高度贴在工具栏上方。@面板不能作为普通 View 插在 `ScrollView` 与 MarkdownToolbar 之间，否则出现时会触发视口重排并把正文推下去。
+- MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 overlay，并用实测 toolbar 高度贴在工具栏上方。@面板不能作为普通 View 插在 `ScrollView` 与 MarkdownToolbar 之间；点击已完成 @节点触发的 suppress 面板也不能计入 ScrollView bottom padding，否则会触发视口重排并把正文推下去。
 
 ## 图片合同
 

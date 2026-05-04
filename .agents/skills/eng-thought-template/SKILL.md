@@ -15,7 +15,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 | 子模块 | 职责 | 文件 |
 |---|---|---|
-| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击/长按、@mention 桥 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/thoughtDocumentEditorConfig.js`, `src/engines/thought-template/documentEditorImageRuntime.js`, `src/engines/thought-template/documentEditorStyles.js` |
+| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击/长按、@mention 桥、选区 inline 格式 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/thoughtDocumentEditorConfig.js`, `src/engines/thought-template/documentEditorImageRuntime.js`, `src/engines/thought-template/documentEditorInlineFormatRuntime.js`, `src/engines/thought-template/documentEditorStyles.js` |
 | BioDetail @mention 状态桥 | WebView @事件、搜索防抖、精确命中、跳转/新建状态、合法清理 | `src/engines/thought-template/useMentionBridge.js` |
 | 连续 Markdown 输入 | Diary / DayRecord 原生 TextInput 输入面、图片预览、只读预览 | `src/engines/thought-template/LiveMarkdownEditor.js`, `src/engines/thought-template/AutocompleteInput.js` |
 | 工具栏与键盘附件 | MarkdownToolbar、命令桥、STT、iOS/Android 附件层 | `src/engines/thought-template/MarkdownToolbar.js`, `src/engines/thought-template/toolbarConfig.js`, `src/engines/thought-template/useSpeechToText.js`, `src/shared/components/ui/KeyboardMarkdownAccessory.shared.js` |
@@ -41,6 +41,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | BioDetail 键盘附件补偿 | 键盘 / @面板出现时，正文滚动内容必须额外加 MarkdownToolbar、@动作条、@建议列表的 bottom clearance；附件栈变高时必须主动 scroll 当前正文，避免光标行被底部附件栈遮挡 |
 | BioDetail 顶部保护 | 页面仍在标题/顶部 clearance 区域时，键盘或 @面板出现不得主动 `scrollTo`，避免标题被推到返回按钮下方 |
 | BioDetail 工具栏命令化 | 传 `commandTargetRef` 后，`MarkdownToolbar` 必须调用 `applyMarkdownCommand`，禁止 RN selection 字符串切片 |
+| BioDetail 选区格式不外溢 | B/I/S/code 对非折叠选区必须显式包 inline node，并把 caret 放到格式节点后的普通文本落点；后续输入不得继承刚应用的格式 |
 | H 必须真实渲染 | H/H1/H2/H3 变成真实 h1/h2/h3；active block 显示源码标记，非 active block 渲染标题字号 |
 | 滚动不退出编辑 | BioDetail 外层 `ScrollView keyboardDismissMode="none"`；键盘隐藏只隐藏 toolbar |
 | DayRecord 单输入面 | DayRecord 编辑态 `showStyledPreview={false}`；只读预览可用 `markdownToStyledChildren(..., "none", true)` |
@@ -58,12 +59,15 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 中文 IME 兜底 | BioDetail WebView 除 `input/selectionchange` 外，必须在 `compositionend`、`keyup`、`mouseup/touchend` 后刷新 mention 状态，避免中文输入法组合态结束后候选面板不出现 |
 | @mention 精确命中即跳转态 | 光标在 `@标题` 末尾时，如果 `searchNodes(query)` 精确命中，RN 桥层必须设置结构化 `activeLinkNode` 与兼容字段 `activeLink`；同时保留 `suggestions/groupedSuggestions`，不能因为一个精确命中就隐藏其它类型候选 |
 | @mention 点击可跳转态 | WebView 渲染出的 `.mention` 文本点击后必须上报 `activeLinkChanged`；不能只依赖键盘输入过程触发 |
+| @mention 完成态立即跳转 | 点击已完成蓝色 `.mention` 后，桥层必须立即生成 `jump` toolbarContent；禁止先进入 `create` 中间态再等搜索回填，否则会误显示新建并触发附件栈抖动 |
+| @mention 输入态精确跳转 | 普通手输 `@query` 只有 DB 精确命中时才进入 `jump`；未命中时继续显示新建入口，禁止把所有搜索完成的 query 都当成可跳转节点 |
 | @mention 不被布局抖动误清 | `emitMentionState` 必须先确认 selection 在 editor 内；父级滚动/键盘布局导致 selection 暂时丢失时，不允许发 `mentionCleared` |
 | @mention 清理必须带语义 | WebView 只在明确离开 @token 时发 `mentionCleared`，payload reason 为 `cursor-outside-token`；`selection-unavailable` / `layout-jitter` 等布局原因必须被 `useMentionBridge` 忽略 |
 | @mention 面板一体化 | 搜索结果和新建/跳转动作必须在同一个 assist panel 中；动作条作为 suggestions footer，禁止再做第二条 `keyboardToolbar` 挤在 MarkdownToolbar 上方 |
 | @mention 面板层级隔离 | `MentionAssistPanel` 与 `KeyboardMarkdownAccessory` 必须分别包在独立 host；@动作条 host 层级高于 MarkdownToolbar，并保留真实底部间隔，避免 Toolbar BlurView 视觉压住新建/跳转行 |
 | @mention 面板不挤布局 | MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 `mentionAssistOverlay`，并用实测 toolbar 高度贴在工具栏上方，不能让 @面板参与页面纵向布局，否则面板出现会压缩 `ScrollView` 视口并造成正文自动下滑 |
 | @mention 点击不推页 | 点击/触碰已完成 `.mention` 或当前活动 `@query` 必须在 `touchstart/pointerdown` 阶段标记 `suppressAccessoryAutoScroll`，只允许显示跳转/候选面板，不允许触发附件栈主动 `scrollTo` 或布局占位把页面内容整体下推；正常键入 @ 时仍保留必要避让 |
+| @mention 面板锁定滚动 | 已有 @节点点击触发“跳转/新建想法/新建实体”面板时，`useEditorAccessoryStack` 必须锁住点击前的 ScrollView offset；面板出现、测量高度变化或 toolbar clearance 回写不得带动正文上滑；被 suppress 的 @面板不得计入正文 bottom padding |
 | @mention 跳转用结构化节点 | `MentionAssistPanel` 点击“跳转到”时优先传 `activeLinkNode`，`handleJumpToEntity` 直接按 `{id,type,subtype,title}` 水合跳转；只有 legacy 字符串才允许二次 `searchNodes(title)` |
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |

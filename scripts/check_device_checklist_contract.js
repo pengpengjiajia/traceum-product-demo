@@ -8,8 +8,8 @@ const requireInSource = (source, snippet, label) => {
   }
 };
 
-const checklistSource = readSource("docs/device_smoke_checklist_2026-04-21.md");
-const dualPlatformReadinessSource = readSource("docs/dual_platform_readiness_2026-04-20.md");
+const checklistSource = readSource("docs/device-smoke/device_smoke_checklist_2026-04-21.md");
+const dualPlatformReadinessSource = readSource("docs/platform/dual_platform_readiness_2026-04-20.md");
 const docsReadmeSource = readSource("docs/README.md");
 const activeFeatureMapSource = readSource("docs/active_feature_map.md");
 const appNavigatorSource = readSource("src/navigation/AppNavigator.js");
@@ -36,7 +36,7 @@ const appNavigatorSource = readSource("src/navigation/AppNavigator.js");
 );
 
 [
-  "[device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)",
+  "[device_smoke_checklist_2026-04-21.md](./device-smoke/device_smoke_checklist_2026-04-21.md)",
 ].forEach((snippet) =>
   requireInSource(
     docsReadmeSource,
@@ -46,7 +46,7 @@ const appNavigatorSource = readSource("src/navigation/AppNavigator.js");
 );
 
 [
-  "[device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)",
+  "[device_smoke_checklist_2026-04-21.md](../device-smoke/device_smoke_checklist_2026-04-21.md)",
   "Android",
   "iOS",
   "白板标题、头部动作入口、点阵背景、定位与新增入口和 iOS 一致",

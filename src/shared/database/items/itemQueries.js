@@ -34,7 +34,7 @@ export const getActiveItemsForContextPicker = async () => {
       `SELECT *
        FROM items
        WHERE deleted_at IS NULL
-         AND (status IS NULL OR status != '待购买')
+         AND (status IS NULL OR status NOT IN ('待购买', '告别'))
        ORDER BY display_order ASC, created_at DESC`,
     );
   } catch (e) {

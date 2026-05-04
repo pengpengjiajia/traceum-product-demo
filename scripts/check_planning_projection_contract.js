@@ -27,9 +27,12 @@ const whiteboardDragHandlersSource = readSource(
 const whiteboardCanvasLayersSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardCanvasLayers.js",
 );
+const whiteboardRadialMenuSource = readSource(
+  "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+);
 const boardTypeSource = readSource("src/features/Thought/hooks/useBoardType.ts");
 const legacyCompatSource = readSource("src/shared/database/legacyPlanningCompat.ts");
-const planningContractSource = readSource("docs/planning_database_contract.md");
+const planningContractSource = readSource("docs/contracts/planning_database_contract.md");
 const panoramaSkillSource = readSource(
   ".agents/skills/mod-goal-system/resources/panorama.md",
 );
@@ -221,6 +224,30 @@ requireInSource(
   whiteboardDragHandlersSource,
   "规划空间分组来自阶段",
   "Planning panorama group create/delete/rename must be blocked in the drag handler",
+);
+requireInSource(
+  failures,
+  whiteboardRadialMenuSource,
+  "PANORAMA_RADIAL_ITEMS",
+  "Planning panorama blank long-press menu must use explicit panorama radial actions",
+);
+requireInSource(
+  failures,
+  whiteboardRadialMenuSource,
+  'key: "import_goal"',
+  "Planning panorama radial menu must expose goal import",
+);
+requireInSource(
+  failures,
+  whiteboardRadialMenuSource,
+  'key: "import_action"',
+  "Planning panorama radial menu must expose action import",
+);
+requireInSource(
+  failures,
+  whiteboardRadialMenuSource,
+  "规划空间分组来自阶段",
+  "Planning panorama radial group action must not create manual stage groups",
 );
 requireNotInSource(
   failures,

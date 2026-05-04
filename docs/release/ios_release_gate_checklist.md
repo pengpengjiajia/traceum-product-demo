@@ -7,9 +7,9 @@
 
 - [ios_release_master_plan.md](./ios_release_master_plan.md)
 - [ios_master_surface_contract.md](./ios_master_surface_contract.md)
-- [active_feature_map.md](./active_feature_map.md)
-- [whiteboard_dual_platform_contract.md](./whiteboard_dual_platform_contract.md)
-- [health_checklist.md](./health_checklist.md)
+- [active_feature_map.md](../active_feature_map.md)
+- [whiteboard_dual_platform_contract.md](../contracts/whiteboard_dual_platform_contract.md)
+- [health_checklist.md](../health/health_checklist.md)
 
 ---
 
@@ -164,8 +164,8 @@
 
 - [ ] App Icon 定稿
 - [ ] 启动图 / 启动画面定稿
-- [ ] 发布材料清单已更新：`docs/app_store_release_materials.md`
-- [ ] 截图证据清单已更新：`docs/app_store_screenshots_manifest.json`
+- [ ] 发布材料清单已更新：`docs/release/app_store_release_materials.md`
+- [ ] 截图证据清单已更新：`docs/release/app_store_screenshots_manifest.json`
 - [ ] App Store 截图齐全
 - [ ] 如需预览视频，已准备
 
@@ -183,7 +183,7 @@
 - [ ] 版本号正确
 - [ ] build number 正确
 - [ ] 至少一版 TestFlight 包成功上传
-- [ ] 审核说明已准备：`docs/app_store_review_notes.md`
+- [ ] 审核说明已准备：`docs/release/app_store_review_notes.md`
 - [ ] 测试账号或演示说明已准备
 - [ ] 最终提审门通过：`npm run health:app-store-submission`
 

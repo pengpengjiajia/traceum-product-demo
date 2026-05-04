@@ -24,8 +24,8 @@ const whiteboardSkillSource = readSource(".agents/skills/eng-whiteboard/SKILL.md
 const sharedComponentsSkillSource = readSource(".agents/skills/eng-shared-components/SKILL.md");
 const thoughtTemplateSkillSource = readSource(".agents/skills/eng-thought-template/SKILL.md");
 const thoughtEditorSkillSource = readSource(".agents/skills/mod-thought-editor/SKILL.md");
-const platformDocSource = readSource("docs/platform_change_control_standard_2026-04-21.md");
-const layeringPlanSource = readSource("docs/platform_layering_plan_2026-04-21.md");
+const platformDocSource = readSource("docs/platform/platform_change_control_standard_2026-04-21.md");
+const layeringPlanSource = readSource("docs/platform/platform_layering_plan_2026-04-21.md");
 const glassAddButtonSource = readSource("src/shared/components/ui/GlassAddButton.js");
 const glassAddButtonSharedSource = readSource(
   "src/shared/components/ui/GlassAddButton.shared.js",
@@ -111,7 +111,7 @@ if (isolationGateMentions.length < 2) {
 }
 
 [
-  "[platform_change_control_standard_2026-04-21.md](./platform_change_control_standard_2026-04-21.md)",
+  "[platform_change_control_standard_2026-04-21.md](./platform/platform_change_control_standard_2026-04-21.md)",
 ].forEach((snippet) =>
   requireInSource(
     docsReadmeSource,

@@ -6,10 +6,10 @@
 关联真相源：
 
 - [final_closure_plan_2026-04-20.md](./final_closure_plan_2026-04-20.md)
-- [health_checklist.md](./health_checklist.md)
-- [dual_platform_readiness_2026-04-20.md](./dual_platform_readiness_2026-04-20.md)
-- [active_feature_map.md](./active_feature_map.md)
-- [legacy_whitelist.md](./legacy_whitelist.md)
+- [health_checklist.md](../health/health_checklist.md)
+- [dual_platform_readiness_2026-04-20.md](../platform/dual_platform_readiness_2026-04-20.md)
+- [active_feature_map.md](../active_feature_map.md)
+- [legacy_whitelist.md](../legacy/legacy_whitelist.md)
 
 ---
 
@@ -99,9 +99,9 @@
 ### 3.4 文档与 skill 回写
 
 - `docs/README.md`
-- `docs/health_checklist.md`
-- `docs/dual_platform_readiness_2026-04-20.md`
-- `docs/final_closure_plan_2026-04-20.md`
+- `docs/health/health_checklist.md`
+- `docs/platform/dual_platform_readiness_2026-04-20.md`
+- `docs/release/final_closure_plan_2026-04-20.md`
 - 本文档
 - 与上述主线直接相关的 `sys-* / mod-* / eng-*` skill
 

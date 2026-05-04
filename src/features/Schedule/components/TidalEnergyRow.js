@@ -80,7 +80,9 @@ export const ActionRow = React.memo(({
                         />
 
                         <View
+                            {...panHandlers}
                             onLayout={onGestureLayout}
+                            collapsable={false}
                             style={[
                                 styles.actionAnchorCard,
                                 isCurrent && styles.actionAnchorCardCurrent,
@@ -105,7 +107,6 @@ export const ActionRow = React.memo(({
                                 showMoodPicker={showMoodPicker}
                                 onPress={onPress}
                                 shouldSuppressPress={shouldSuppressPress}
-                                panHandlers={panHandlers}
                             />
                         </View>
                     </View>

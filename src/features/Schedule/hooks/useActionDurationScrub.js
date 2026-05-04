@@ -169,7 +169,7 @@ export default function useActionDurationScrub({
       setDisplayMinutes(0);
       setScrubRatio(0);
     }
-  }, [action.id, moodFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
+  }, [action, moodFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
 
   const cancelScrub = useCallback(() => {
     onScrollLock?.(false);
@@ -185,8 +185,12 @@ export default function useActionDurationScrub({
   const shouldClaimHorizontal = useCallback((gestureState) => {
     const absDx = Math.abs(gestureState.dx);
     const absDy = Math.abs(gestureState.dy);
-    return absDx > AXIS_LOCK_PX && absDx > absDy * AXIS_LOCK_RATIO;
-  }, []);
+    const shouldClaim = absDx > AXIS_LOCK_PX && absDx > absDy * AXIS_LOCK_RATIO;
+    if (shouldClaim) {
+      suppressPressForGesture();
+    }
+    return shouldClaim;
+  }, [suppressPressForGesture]);
 
   const panResponder = useMemo(
     () =>

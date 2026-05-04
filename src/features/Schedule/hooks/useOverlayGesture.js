@@ -119,7 +119,6 @@ export default function useOverlayGesture({ plans, onOpenPlanDetail, tabBarVis, 
         plans,
         onOpenPlanDetail,
         navigation,
-        onBeforeNavigate: handleCloseGraph,
     });
 
     // ── 关闭设置 ──

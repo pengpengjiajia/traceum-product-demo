@@ -32,7 +32,13 @@ const normalizePreviewText = (value) => {
     .trim();
 };
 
-const ScheduleThoughtPreviewCard = ({ ac, content, onPress, style }) => {
+const ScheduleThoughtPreviewCard = ({
+  ac,
+  content,
+  onPress,
+  style,
+  emptyText = "添加备注",
+}) => {
   const previewText = useMemo(() => normalizePreviewText(content), [content]);
   const hasPreview = previewText.length > 0;
   const Container = onPress ? Bounceable : View;
@@ -59,7 +65,7 @@ const ScheduleThoughtPreviewCard = ({ ac, content, onPress, style }) => {
         style={[styles.content, { color: hasPreview ? READING.body.color : ac.text3 }]}
         numberOfLines={1}
       >
-        {hasPreview ? previewText : "暂无正文"}
+        {hasPreview ? previewText : emptyText}
       </Text>
     </Container>
   );

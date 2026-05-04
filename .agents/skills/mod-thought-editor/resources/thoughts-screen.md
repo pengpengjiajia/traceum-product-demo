@@ -1,7 +1,7 @@
 # 沉思主页 (ThoughtsScreen)
 
 > 文件：`src/features/Thought/screens/ThoughtsScreen.js`
-> 相关：`src/features/Thought/components/ThoughtCard.js` · `BookOpenOverlay.js` · `ThoughtsModals.js` · `ThoughtTreeView.js`
+> 相关：`src/features/Thought/components/ThoughtCard.js` · `ThoughtsModals.js` · `ThoughtTreeView.js`
 
 ## 组件树
 
@@ -29,7 +29,7 @@
     {viewMode === 'card' && <View Masonry>}                   ← 瀑布流（默认）
       <View col flex=1>   ← 左列 (index 偶数)
         {leftItems}.map → <ThoughtCard 点击→BioDetail 长按→选择模式 />
-                       或 <FolderCard 点击→measureInWindow→BookOpenOverlay→push ThoughtPile />
+                       或 <FolderCard 点击→measureInWindow→push ThoughtPile(pilePosition) />
       </View>
       <View col flex=1>...</View>   ← 右列 (index 奇数)
     </View>
@@ -41,8 +41,6 @@
 
   <ThoughtsModals />                                          ← 所有 Modal 聚合
   <PilePlanPickerModal />                                     ← 文件夹关联目标选择器
-  <BookOpenOverlay />                                         ← 翻书动画（浮动层）
-
   {!isSelectionMode && !isEditing && isLeafTabSelected &&
     <GlassIconButton onPress={handleAddThought} />}           ← 添加按钮（仅叶子分类可见）
 
@@ -164,9 +162,11 @@
 | 🔴 P0 | **正文预览不可灰化** | `ThoughtCard` 的正文预览保留卡片级 `13/20/400`，字重/颜色/字间距跟随 `READING.body`；禁止给正文加 `opacity < 1`、`secondaryText` 或其他弱化灰。只有日期/计数/tag 等 meta 可灰 |
 | 🔴 P0 | **搜索只做搜索** | 想法首页搜索禁止增加状态/类型/分类筛选胶囊；空搜索词不展示全量想法 |
 | 🔴 P0 | **置顶图标样式** | 参见 `sys-ui-design` / `eng-shared-components` |
-| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 想法文件夹 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑。BookOpenOverlay 仅是动画过渡层，不控制内容渲染 |
+| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 想法文件夹 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑，也不存在全屏白色覆盖层或展开遮罩 |
 | 🟡 P1 | **页面不维护独立壁纸** | 沉思页背景统一来自 `WallpaperContext`；页面级图片壁纸 `thoughtsWallpaperUri` 已移除，禁止恢复双轨 |
-| 🟡 P1 | **翻书动画** | 必须先 `measureInWindow` 获取布局，再展开 BookOpenOverlay，禁止直接 navigate |
+| 🟡 P1 | **文件夹打开动画** | 必须先 `measureInWindow` 获取源文件夹布局，再直接 `navigation.push('ThoughtPile', { pile, pilePosition })` 进入新 Screen，并通过 route option 关闭系统默认转场；`pilePosition` 只允许作为首次进入文件夹页的一次性动画源，动画完成后必须在本地消费掉，禁止从 BioDetail 等子页面右滑返回文件夹页时重播散开动画；禁止全屏白色覆盖层、展开遮罩或中间复刻卡片 |
+| 🟡 P1 | **文件夹内卡片同步滑入** | `ThoughtPile` 接收 `pilePosition` 后，文件夹内每张 `ThoughtCard` 必须在 `onLayout` 后 `measureInWindow` 获取自己的最终卡位，并从源文件夹中心同步 `translate` 到自己的目标位置；所有卡片同一时长、无 index stagger、无发牌式逐张延迟、无明显 scale/fade 牌面效果 |
+| 🟡 P1 | **文件夹页头部延后显露** | 从 `pilePosition` 打开文件夹时，`ThoughtsNavigationHeader` 的返回按钮和文件夹标题先保持布局但 `opacity: 0`，约 240ms 后显示，避免新页面 mount 第一帧标题突然卡到状态栏下方；禁止用全屏遮罩解决该问题 |
 | 🟡 P1 | **添加按钮可见条件** | `!isSelectionMode && !isEditing && isLeafTabSelected`，三条件同时满足才显示 |
 | 🟡 P1 | **文件夹关联目标行** | `currentPile` 存在时显示关联目标/项目标签行（`pileLinkedPlans`），长按触发 Alert 确认后调用 `deleteLink` |
 | 🟢 P2 | **Masonry 布局** | 双列等宽，按 index 奇偶分配左右列 |

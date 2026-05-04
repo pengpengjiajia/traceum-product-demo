@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "purpose": "上架级全仓交互入口覆盖基线：把当前源码里的按钮、长按、Switch、ActionSheet、Alert、系统选择器和导航入口分成 Operation ID 已覆盖、低风险本地 UI、共享基础设施三类；业务域冻结入口当前必须保持为 0。任何新增交互入口都必须更新 Operation Registry 或本基线，否则 audit:page-interactions 失败。",
+  "scanner": "scripts/check_page_interaction_coverage.js",
+  "baseline": {
+    "totalInteractionEntrypoints": 673,
+    "registeredOperationAnchors": 557,
+    "lowRiskLocalUi": 66,
+    "ignoredInfrastructure": 50,
+    "domainTriagedEntrypoints": 0
+  },
+  "domainBaselines": [
+    {
+      "id": "mod-schedule",
+      "pathPrefix": "src/features/Schedule/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "DAY_RECORD_*",
+        "SCHEDULE_PULL_*",
+        "ACTION_DETAIL_*",
+        "ACTION_THOUGHT_*",
+        "SCHEDULE_PLAN_DETAIL_*",
+        "PLAN_PANORAMA_*",
+        "FOCUS_TIMER_*",
+        "LEGACY_PLAN_DETAIL_*"
+      ],
+      "rationale": "Schedule 域当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "mod-warehouse",
+      "pathPrefix": "src/features/Warehouse/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "WAREHOUSE_HOME_*",
+        "ADD_ITEM_*",
+        "STACK_DETAIL_*",
+        "MUSEUM_DETAIL_*",
+        "CATEGORY_*",
+        "FAREWELL_*",
+        "IMAGE_CROP_*"
+      ],
+      "rationale": "Warehouse 域当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "mod-thought-editor",
+      "pathPrefix": "src/features/Thought/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "THOUGHT_HOME_*",
+        "THOUGHT_BIO_*",
+        "THOUGHT_PILE_*",
+        "MOVE_THOUGHT_*",
+        "WHITEBOARD_*"
+      ],
+      "rationale": "Thought 域当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "eng-thought-template",
+      "pathPrefix": "src/engines/thought-template/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "THOUGHT_BIO_*",
+        "MARKDOWN_TOOLBAR_*",
+        "MENTION_NAVIGATION_*"
+      ],
+      "rationale": "Markdown 引擎当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "mod-profile",
+      "pathPrefix": "src/features/Profile/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "PROFILE_*",
+        "RECYCLE_BIN_*",
+        "DATA_CENTER_*",
+        "APPLE_SYNC_*"
+      ],
+      "rationale": "Profile 域当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "shared-hooks",
+      "pathPrefix": "src/shared/hooks/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "SHARED_PLAN_NAVIGATION_*",
+        "SHARED_THOUGHT_INPUT_*",
+        "PILE_MENU_*"
+      ],
+      "rationale": "共享 hook 当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "shared-domain-components",
+      "pathPrefix": "src/shared/components/domain/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "COLOR_LABEL_PICKER_*",
+        "CONTEXT_PICKER_*"
+      ],
+      "rationale": "共享业务组件当前未绑定到 Operation ID 的业务交互入口已清零；保留域基线项用于防止后续新增入口绕过登记。"
+    },
+    {
+      "id": "eng-whiteboard",
+      "pathPrefix": "src/engines/whiteboard/",
+      "riskEntrypoints": 0,
+      "operationFamilies": [
+        "WHITEBOARD_LINK_*"
+      ],
+      "rationale": "白板引擎剩余未被 Operation ID 锚点直接覆盖的是连线标注 prompt，属于白板连线操作族。"
+    }
+  ],
+  "ignoredInfrastructure": [
+    "src/shared/services/platformDialogs.js",
+    "src/shared/components/ui/",
+    "src/shared/components/charts/",
+    "src/shared/components/domain/context-picker/",
+    "src/shared/components/domain/ContextPicker.js",
+    "src/shared/components/domain/HabitItem.js"
+  ],
+  "lowRiskPolicy": [
+    "只调用 onClose/onBack/onDismiss/onCancel/onSelect/onToggle 等父级回调且本行不直接写库、不导航、不弹系统弹窗",
+    "只更新本地 React state 的 setShow*/setIs*/setMode*/setFilter*/setSort*",
+    "Undo/Redo、键盘收起、纯选择态切换等局部 UI 控制",
+    "这些低风险入口若未来开始写库、删除、恢复、导航或调系统弹窗，必须升级为 Operation ID"
+  ]
+}

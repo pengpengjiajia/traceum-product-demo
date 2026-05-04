@@ -81,21 +81,6 @@ export const getStyles = (ac) =>
     thoughtsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
     thoughtsTitle: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: "#DC863B" },
     thoughtsContent: { ...SCHEDULE_DETAIL_TEXT.body, color: "#5A4A42" },
-    dateSection: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      paddingVertical: 4,
-    },
-    iconBox: {
-      width: 36,
-      height: 36,
-      backgroundColor: ac.divider,
-      borderRadius: 20,
-      justifyContent: "center",
-      alignItems: "center",
-    },
-    dateTextMain: SCHEDULE_DETAIL_TEXT.bodyStrong,
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: SCHEDULE_DETAIL_TEXT.caption,
     divider: {
@@ -105,6 +90,12 @@ export const getStyles = (ac) =>
     },
     sectionLabel: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: ac.text3 },
     percentText: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
+    progressHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-end",
+      marginBottom: 8,
+    },
     progressBarBg: {
       height: 10,
       backgroundColor: ac.divider,

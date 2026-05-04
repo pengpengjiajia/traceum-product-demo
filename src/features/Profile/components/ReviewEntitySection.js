@@ -86,9 +86,11 @@ const EntityTile = ({
   );
 };
 
-const SectionHeader = ({ title, actionLabel, onAction, colors, accentColor }) => (
+const SectionHeader = ({ title, actionLabel, onAction, colors, accentColor, compact = false }) => (
   <View style={styles.header}>
-    <Text style={[styles.title, { color: colors.primaryText }]}>{title}</Text>
+    <Text style={[styles.title, compact && styles.titleCompact, { color: colors.primaryText }]}>
+      {title}
+    </Text>
     {actionLabel ? (
       <Bounceable scaleTo={0.96} onPress={onAction} style={styles.headerAction}>
         <Text style={[styles.headerActionText, { color: accentColor }]}>
@@ -106,6 +108,9 @@ export default function ReviewEntitySection({
   accentColor,
   lineColor,
   navigation,
+  title = "照面",
+  showHeader = true,
+  embedded = false,
 }) {
   const createdItems = entityReview?.createdItems || [];
   const touchedItems = entityReview?.touchedItems || [];
@@ -117,13 +122,16 @@ export default function ReviewEntitySection({
   if (!protagonistItems.length) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, embedded && styles.sectionEmbedded]}>
       <View style={styles.block}>
-        <SectionHeader
-          title="本段照面"
-          colors={colors}
-          accentColor={accentColor}
-        />
+        {showHeader ? (
+          <SectionHeader
+            title={title}
+            colors={colors}
+            accentColor={accentColor}
+            compact={embedded}
+          />
+        ) : null}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -154,6 +162,10 @@ const styles = StyleSheet.create({
     marginBottom: 26,
     gap: 22,
   },
+  sectionEmbedded: {
+    marginBottom: 0,
+    gap: 0,
+  },
   block: {
     gap: 12,
   },
@@ -167,6 +179,10 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     fontWeight: "600",
+  },
+  titleCompact: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   headerAction: {
     minHeight: 28,

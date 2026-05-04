@@ -54,8 +54,12 @@ const WAREHOUSE_RADIAL_ITEMS = [
 ];
 
 const PANORAMA_RADIAL_ITEMS = [
-  { key: "import_plan", icon: "albums-outline", label: "导入规划卡", angle: 30 },
-  { key: "note", icon: "document-text-outline", label: "便签", angle: 150 },
+  { key: "card", icon: "add-circle-outline", label: "卡片", angle: 0 },
+  { key: "note", icon: "document-text-outline", label: "便签", angle: 60 },
+  { key: "import_goal", icon: "flag-outline", label: "目标", angle: 120 },
+  { key: "import_plan", icon: "layers-outline", label: "项目", angle: 180 },
+  { key: "import_action", icon: "flash-outline", label: "行动", angle: 240 },
+  { key: "group", icon: "albums-outline", label: "分组", angle: 300 },
 ];
 
 const getRadialItems = (boardType) => {
@@ -139,6 +143,7 @@ export default function useWhiteboardRadialMenu({
   setImportInitialTab,
 }) {
   const boardIdRef = useRef(boardId);
+  const boardTypeRef = useRef(boardType);
   const notesCountRef = useRef(notesCount);
   const loadCardsRef = useRef(loadCards);
   const loadNotesRef = useRef(loadNotes);
@@ -158,6 +163,10 @@ export default function useWhiteboardRadialMenu({
   useEffect(() => {
     boardIdRef.current = boardId;
   }, [boardId]);
+
+  useEffect(() => {
+    boardTypeRef.current = boardType;
+  }, [boardType]);
 
   useEffect(() => {
     notesCountRef.current = notesCount;
@@ -237,6 +246,18 @@ export default function useWhiteboardRadialMenu({
 
       const handlers = {
         card: () => {
+          if (boardTypeRef.current === "panorama") {
+            setImportInitialTabRef.current?.("project");
+            setImportVisibleRef.current?.(true);
+            return;
+          }
+
+          if (boardTypeRef.current === "warehouse") {
+            setImportInitialTabRef.current?.("entity");
+            setImportVisibleRef.current?.(true);
+            return;
+          }
+
           prompt(
             "新建卡片",
             "输入标题",
@@ -294,19 +315,41 @@ export default function useWhiteboardRadialMenu({
           );
         },
         import: () => {
-          setImportInitialTabRef.current?.("thought");
+          const initialTab =
+            boardTypeRef.current === "panorama"
+              ? "project"
+              : boardTypeRef.current === "warehouse"
+                ? "entity"
+                : "thought";
+          setImportInitialTabRef.current?.(initialTab);
           setImportVisibleRef.current?.(true);
         },
         import_entity: () => {
           setImportInitialTabRef.current?.("entity");
           setImportVisibleRef.current?.(true);
         },
+        import_goal: () => {
+          setImportInitialTabRef.current?.("goal");
+          setImportVisibleRef.current?.(true);
+        },
         import_plan: () => {
           setImportInitialTabRef.current?.("project");
           setImportVisibleRef.current?.(true);
         },
+        import_action: () => {
+          setImportInitialTabRef.current?.("action");
+          setImportVisibleRef.current?.(true);
+        },
         group: async () => {
           if (!boardIdValue) {
+            return;
+          }
+          if (boardTypeRef.current === "panorama") {
+            Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板不会手动新建普通分组。");
+            return;
+          }
+          if (boardTypeRef.current === "warehouse") {
+            Alert.alert("仓库分组来自分类", "请在仓库分类里调整分组，白板只负责展示分类投影。");
             return;
           }
           await createBoardGroup(
@@ -320,6 +363,10 @@ export default function useWhiteboardRadialMenu({
           loadGroupsRef.current?.();
         },
         photo: async () => {
+          if (boardTypeRef.current !== "thought") {
+            Alert.alert("图片卡片只用于想法白板", "当前白板请使用“卡片”或“导入”添加对应类型的节点。");
+            return;
+          }
           try {
             const result = await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -338,6 +385,10 @@ export default function useWhiteboardRadialMenu({
           }
         },
         camera: async () => {
+          if (boardTypeRef.current !== "thought") {
+            Alert.alert("图片卡片只用于想法白板", "当前白板请使用“卡片”或“导入”添加对应类型的节点。");
+            return;
+          }
           try {
             const perm = await ImagePicker.requestCameraPermissionsAsync();
             if (!perm.granted) {

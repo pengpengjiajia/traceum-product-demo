@@ -213,8 +213,8 @@
 
 只要平台行为语义发生变化，就必须同步至少一处文档或 skill：
 
-- 白板行为 → `docs/whiteboard_dual_platform_contract.md`
-- 平台分层 → `docs/platform_layering_plan_2026-04-21.md`
+- 白板行为 → `docs/contracts/whiteboard_dual_platform_contract.md`
+- 平台分层 → `docs/platform/platform_layering_plan_2026-04-21.md`
 - 跨平台门禁 → 本文
 - 通用开发铁律 → `sys-dev-principles`
 
@@ -373,8 +373,8 @@
 - whiteboardGeometry 真相源
 - 右上角动作语义
 合同同步：
-- docs/whiteboard_dual_platform_contract.md
-- docs/platform_change_control_standard_2026-04-21.md
+- docs/contracts/whiteboard_dual_platform_contract.md
+- docs/platform/platform_change_control_standard_2026-04-21.md
 证据：
 - npx expo export --platform ios
 - npx expo export --platform android
@@ -401,6 +401,6 @@
 ## 与其他文档的关系
 
 - 架构总方向：[`platform_layering_plan_2026-04-21.md`](./platform_layering_plan_2026-04-21.md)
-- 白板双端合同：[`whiteboard_dual_platform_contract.md`](./whiteboard_dual_platform_contract.md)
+- 白板双端合同：[`whiteboard_dual_platform_contract.md`](../contracts/whiteboard_dual_platform_contract.md)
 - Android 健康口径：[`android_health_standard.md`](./android_health_standard.md)
-- 工程总健康定义：[`health_checklist.md`](./health_checklist.md)
+- 工程总健康定义：[`health_checklist.md`](../health/health_checklist.md)

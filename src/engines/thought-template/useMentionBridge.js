@@ -117,7 +117,7 @@ export function groupMentionSuggestions(results) {
 export function getMentionToolbarContent(mentionState) {
   const activeNode = mentionState?.activeLinkNode;
   const activeTitle = activeNode?.title || mentionState?.activeLink;
-  if (activeNode && activeTitle) {
+  if (activeTitle) {
     return { type: "jump", query: activeTitle, node: activeNode || null };
   }
   if (mentionState?.showSuggestions && mentionState?.query) {
@@ -206,7 +206,7 @@ export default function useMentionBridge({
           showSuggestions: true,
           query: searchText,
           results: rankedResults,
-          activeLink: exactQueryMatch?.title || searchText,
+          activeLink: exactQueryMatch?.title || null,
           activeLinkNode: exactQueryMatch || null,
           suppressAccessoryAutoScroll,
         }));
@@ -229,11 +229,11 @@ export default function useMentionBridge({
       mentionSeqRef.current = requestId;
 
       emitMentionState({
-        showSuggestions: true,
+        showSuggestions: false,
         query: title,
         suggestions: [],
         groupedSuggestions: {},
-        activeLink: null,
+        activeLink: title,
         activeLinkNode: null,
         suppressAccessoryAutoScroll,
       });

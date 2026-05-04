@@ -17,7 +17,7 @@
 
 已新增并接入：
 
-- `docs/ios_master_surface_contract.md`
+- `docs/release/ios_master_surface_contract.md`
 - `scripts/check_ios_master_surface_contract.js`
 - `package.json` → `audit:ios-master-surface`
 - `package.json` → `health:ios-release`
@@ -110,7 +110,7 @@
 1. 回跑 `npm run health:ios-release`
 2. 回跑 `npm run health:all`
 3. 上传 TestFlight / production build，并在 App Store Connect 填写隐私问卷、审核备注和截图
-4. 把 `docs/app_store_screenshots_manifest.json` 的 `submissionEvidence` 四项改为真实确认后的 `true`
+4. 把 `docs/release/app_store_screenshots_manifest.json` 的 `submissionEvidence` 四项改为真实确认后的 `true`
 5. 回跑 `npm run health:app-store-submission`
 6. 全部通过后再做：
    - `npm run build:ios:preview`

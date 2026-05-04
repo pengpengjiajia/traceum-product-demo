@@ -3,7 +3,7 @@
   "purpose": "Repository-side screenshot evidence for iOS release readiness audit. Final App Store Connect upload is tracked separately below.",
   "iosScreenshots": [
     {
-      "path": "docs/device-smoke-artifacts/ios-simulator-db-bootstrap-2026-04-25.png",
+      "path": "docs/device-smoke/artifacts/ios-simulator-db-bootstrap-2026-04-25.png",
       "device": "iPhone 15 / 6.3-inch simulator",
       "surface": "main app empty-state surface",
       "width": 1206,

@@ -285,10 +285,11 @@ const SelectionPill = React.memo(function SelectionPill({
   contentStyle,
   surfaceStyle,
   textStyle,
+  renderContent,
   scaleTo = 0.96,
 }) {
   const visualState = getStateFromProps({ state, selected });
-  const renderContent = ({ chrome }) => (
+  const renderDefaultContent = ({ chrome }) => (
     <View style={styles.contentRow}>
       <Text
         style={[
@@ -304,6 +305,7 @@ const SelectionPill = React.memo(function SelectionPill({
       </Text>
     </View>
   );
+  const renderPillContent = renderContent || renderDefaultContent;
 
   return (
     <Bounceable
@@ -322,7 +324,7 @@ const SelectionPill = React.memo(function SelectionPill({
         isDark={isDark}
         tintColor={tintColor}
         surfaceStyle={surfaceStyle}
-        renderContent={renderContent}
+        renderContent={renderPillContent}
         disabled={disabled}
       />
     </Bounceable>

@@ -54,7 +54,8 @@ plans
 | 🔴 P0 | 当前全景无甘特入口 | `PlanPanoramaScreen` / Header 只暴露列表、范围切换、地图；页面只做编排，不直接持有创建菜单状态，新增入口必须委托 `usePlanPanoramaCreateActions`；右下角首页同款 `GlassAddButton` FAB 是新增规划菜单，必须提供“长期目标 / 项目 / 行动”三类入口：项目创建先选所属长期目标（可独立），行动创建先选所属项目，不允许静默创建孤儿行动；全景页是无底部 TabBar 的原生返回页，FAB 垂直位置必须走 `insets.bottom + 16`（最小 `24`）而不是复制首页 `bottom:90`；范围切换只改变“当前 / 全部”数据范围，不是甘特入口；`GanttChart` 若保留仅是非活跃旧组件，不能作为当前合同 |
 | 🟡 P1 | 全景分组纯函数化 | `usePlanPanoramaData` 只加载 stages 并调用 `buildPlanPanoramaGroups`；目标/阶段/项目/行动的当前/全部过滤、行动内嵌、未分阶段兼容展示都应在纯函数里表达，避免页面或 Hook 混入 JSX/导航状态 |
 | 🟡 P1 | 当前范围按规划窗口 | 规划全景收起态的“当前”只看目标 / 阶段 / 项目 / 行动是否仍在 `start_date` / `end_date` 规划窗口内；行动的 `weekly` / `interval` / 今日是否命中只属于当下 / 日程视图，不能把仍在规划窗口内的行动从全景当前范围过滤掉 |
-| 🟡 P1 | 范围切换有自然过渡 | 规划全景“当前 / 全部”展开收起复用当下/朝向同源的 140ms 淡出/淡入节奏，并用 LayoutAnimation 承接列表高度变化；禁止硬切 |
+| 🟡 P1 | 范围切换原位展开 | 规划全景“当前 / 全部”切换必须在对应 Goal / Stage / Project 或独立区域内原位展开 / 收起非当前内容；禁止整页或整列表淡出刷新；新增 / 移除节点用 LayoutAnimation 承接高度变化，新增节点还要用局部 `Animated.View` 从上方轻拉出到原位，右上角图标可保留 140ms 轻反馈 |
+| 🟡 P1 | 行动不二次折叠 | `buildPlanPanoramaGroups` 已按当前 / 全部范围过滤 actions，`PlanPanoramaListView` 必须原样渲染项目下的 actions；禁止再用 `MAX_ACTION_PREVIEW` 或“还有 x 个行动”替代真实行动行 |
 | 🔴 P0 | 全景 Stage 禁止成行 | 列表中 Stage 是描边框容器 |
 | 🔴 P0 | Action 内嵌 Project 卡片 | 列表视图 Action 是 ProjectCard 内只读 dot + 文本，禁止独立行 |
 | 🔴 P0 | 详情页结构骨架统一 | 顶部胶囊 `ScheduleDetailContextBadge`，主体白卡 `ScheduleCenteredDetailCard`，章节与入口走共享组件 |
@@ -102,6 +103,7 @@ plans
 - [ ] 右上角范围切换是否只是当前 / 全部数据范围，且没有恢复常驻规模摘要？
 - [ ] 是否没有重新暴露甘特 / 视图切换入口？
 - [ ] 独立项目 / 独立行动是否仍能在规划全景的“独立项目与行动”区域出现，且以项目层级框展示，不会被当作真实目标打开？
+- [ ] 是否没有 Goal → Action 的“直接行动”旁路；历史 goal-parent action 是否被归并到独立行动区域？
 - [ ] Action 是否没有作为独立白板卡片？
 - [ ] 项目关联归属是否只允许选择一个长期目标或 Inbox，且没有把阶段渲染成可选项？
 - [ ] 行动关联归属是否只允许选择一个项目或 Inbox，且没有把长期目标/阶段渲染成可选项？

@@ -60,12 +60,19 @@ export const getStyles = (ac) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 0,
+      marginTop: 10,
+      marginBottom: 2,
       paddingHorizontal: 2,
+    },
+    actionPlainTextLabel: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      width: 65,
     },
     actionPlainText: {
       ...SCHEDULE_DETAIL_TEXT.body,
       flex: 1,
+      textAlign: "right",
     },
     actionPlainTextChevron: { marginLeft: 8 },
 
@@ -197,17 +204,17 @@ export const getStyles = (ac) =>
       alignItems: "center",
       backgroundColor: ac.glassBg,
       borderRadius: 20,
-      padding: 10,
+      padding: 8,
       marginBottom: 10,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
     linkedItemIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 20,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
       backgroundColor: ac.divider,
-      marginRight: 14,
+      marginRight: 10,
       overflow: "hidden",
       justifyContent: "center",
       alignItems: "center",
@@ -286,7 +293,6 @@ export const getStyles = (ac) =>
     detailBlock: {
       backgroundColor: ac.glassBg,
       borderRadius: 20,
-      paddingHorizontal: 14,
       paddingVertical: 2,
       marginBottom: 2,
     },
@@ -318,12 +324,6 @@ export const getStyles = (ac) =>
     },
     detailChevron: { marginLeft: 6 },
 
-    // Date sub-section
-    dateSubSection: { paddingLeft: 28, paddingRight: 4, paddingBottom: 4 },
-    dateSubRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
-    dateSubLabel: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2, flex: 1 },
-    dateSubValue: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text1 },
-
     // Interval text
     intervalText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
 
@@ -342,7 +342,7 @@ export const getStyles = (ac) =>
     unitPickerRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      paddingLeft: 50,
+      paddingLeft: 44,
       paddingBottom: 10,
       gap: 8,
     },

@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = process.cwd();
-const manifestPath = "docs/app_store_screenshots_manifest.json";
+const manifestPath = "docs/release/app_store_screenshots_manifest.json";
 const manifestFullPath = path.join(root, manifestPath);
 
 const failures = [];

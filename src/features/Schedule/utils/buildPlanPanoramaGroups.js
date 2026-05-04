@@ -49,10 +49,31 @@ const getSortedStandalonePlans = (plans, type) =>
     .filter((plan) => plan.type === type && !plan.parent_id)
     .sort((a, b) => a.created_at - b.created_at);
 
+const getSortedStandaloneActions = (plans, planById) =>
+  plans
+    .filter((plan) => {
+      if (plan.type !== "habit") {
+        return false;
+      }
+      if (!plan.parent_id) {
+        return true;
+      }
+      return planById.get(plan.parent_id)?.type !== "project";
+    })
+    .sort((a, b) => a.created_at - b.created_at);
+
 const getGoalColorMap = (goals) => {
   const map = {};
   goals.forEach((goal) => {
     map[goal.id] = getSoulAttribute(goal.color_type).color;
+  });
+  return map;
+};
+
+const getPlanByIdMap = (plans) => {
+  const map = new Map();
+  plans.forEach((plan) => {
+    map.set(plan.id, plan);
   });
   return map;
 };
@@ -71,7 +92,7 @@ const getVisibleProjectActions = ({
     }))
     .filter((action) => showAll || action.isCurrent);
 
-const buildStandaloneGroup = ({ plans, childrenByParent, dateStr, showAll }) => {
+const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, showAll }) => {
   const projects = [];
   const actions = [];
 
@@ -92,7 +113,7 @@ const buildStandaloneGroup = ({ plans, childrenByParent, dateStr, showAll }) => 
     projects.push({ ...projectPlan, isCurrent, actions });
   });
 
-  getSortedStandalonePlans(plans, "habit").forEach((actionPlan) => {
+  getSortedStandaloneActions(plans, planById).forEach((actionPlan) => {
     const action = {
       ...actionPlan,
       isCurrent: isActionCurrentForPanorama(actionPlan, dateStr),
@@ -125,6 +146,7 @@ export const buildPlanPanoramaGroups = ({
   const showAll = scope === SCOPE_ALL;
   const goals = getSortedGoals(plans);
   const childrenByParent = buildChildrenByParent(plans);
+  const planById = getPlanByIdMap(plans);
   const goalColorMap = getGoalColorMap(goals);
 
   const goalGroups = goals.map((goal) => {
@@ -181,16 +203,8 @@ export const buildPlanPanoramaGroups = ({
         }
         return;
       }
-
-      if (child.type === "habit") {
-        const action = {
-          ...child,
-          isCurrent: isActionCurrentForPanorama(child, dateStr),
-        };
-        if (showAll || action.isCurrent) {
-          looseChildren.push({ type: "action", item: action });
-        }
-      }
+      // Action can only belong to Project. Goal-parented legacy actions are
+      // normalized into standaloneGroup by buildStandaloneGroup.
     });
 
     const isCurrent =
@@ -215,6 +229,7 @@ export const buildPlanPanoramaGroups = ({
   const standaloneGroup = buildStandaloneGroup({
     plans,
     childrenByParent,
+    planById,
     dateStr,
     showAll,
   });

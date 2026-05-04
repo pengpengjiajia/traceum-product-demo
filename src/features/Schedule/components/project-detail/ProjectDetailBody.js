@@ -1,13 +1,12 @@
 import React from "react";
 import { View, Text } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import Bounceable from "@shared/components/ui/Bounceable";
 import DisclosureRow from "@shared/components/ui/DisclosureRow";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import HabitItem from "@shared/components/domain/HabitItem";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
+import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import ScheduleThoughtPreviewCard from "../ScheduleThoughtPreviewCard";
 
 const ProjectDetailBody = ({ detail }) => {
@@ -22,6 +21,7 @@ const ProjectDetailBody = ({ detail }) => {
     actions,
     localStartDate,
     localEndDate,
+    showDateSection,
     themeColor,
     onOpenHabit,
     handleOpenThoughtTemplate,
@@ -29,6 +29,7 @@ const ProjectDetailBody = ({ detail }) => {
     handleCreateAction,
     handleLinkExistingAction,
     handleHabitCheckIn,
+    setShowDateSection,
     setIsEditingStartDate,
     setIsEditingEndDate,
   } = detail;
@@ -79,54 +80,21 @@ const ProjectDetailBody = ({ detail }) => {
 
       <View style={styles.divider} />
 
-      <View style={styles.dateSection}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <View style={styles.iconBox}>
-            <Ionicons name="calendar-clear-outline" size={18} color={ac.text2} />
-          </View>
-          <View style={{ marginLeft: 10, flex: 1 }}>
-            <Text style={{ fontSize: 11, color: ac.text3, marginBottom: 2 }}>
-              计划周期
-            </Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Bounceable onPress={() => setIsEditingStartDate(true)}>
-                <Text
-                  style={[
-                    styles.dateTextMain,
-                    { color: localStartDate ? ac.text1 : ac.text3 },
-                  ]}
-                >
-                  {localStartDate ? localStartDate.replace(/-/g, ".") : "开始日期"}
-                </Text>
-              </Bounceable>
-              <Text style={[styles.dateTextMain, { color: ac.text1 }]}> - </Text>
-              <Bounceable onPress={() => setIsEditingEndDate(true)}>
-                <Text
-                  style={[
-                    styles.dateTextMain,
-                    { color: localEndDate ? ac.text1 : ac.text3 },
-                  ]}
-                >
-                  {localEndDate ? localEndDate.replace(/-/g, ".") : "结束日期"}
-                </Text>
-              </Bounceable>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-        </View>
-      </View>
+      <SchedulePlanPeriodSection
+        ac={ac}
+        startDate={localStartDate}
+        endDate={localEndDate}
+        expanded={showDateSection}
+        onToggle={() => setShowDateSection((value) => !value)}
+        onPressStart={() => setIsEditingStartDate(true)}
+        onPressEnd={() => setIsEditingEndDate(true)}
+        withBottomBorder={false}
+      />
 
       <View style={styles.divider} />
 
       <View>
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            marginBottom: 8,
-            alignItems: "flex-end",
-          }}
-        >
+        <View style={styles.progressHeader}>
           <Text style={styles.sectionLabel}>当前进度</Text>
           <Text style={styles.percentText}>{stats.percent}%</Text>
         </View>

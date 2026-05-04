@@ -7,6 +7,7 @@ import ThoughtsMasonry from "./ThoughtsMasonry";
 
 export default function ThoughtsScreenContent({
   currentPile,
+  deferPileHeader,
   colors,
   isEditing,
   isSelectionMode,
@@ -48,6 +49,7 @@ export default function ThoughtsScreenContent({
         <View>
           <ThoughtsNavigationHeader
             currentPile={currentPile}
+            deferPileHeader={deferPileHeader}
             colors={colors}
             isEditing={isEditing}
             isSelectionMode={isSelectionMode}

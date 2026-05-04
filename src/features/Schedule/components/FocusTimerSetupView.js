@@ -3,9 +3,9 @@ import { Modal, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import SelectionPill from "@shared/components/ui/SelectionPill";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { COLOR } from "@shared/theme";
-import RetroactiveForm from "./RetroactiveForm";
 import { WheelPicker } from "./FocusWheelPicker";
 import { POMODORO_PRESETS } from "./FocusTimer.constants";
 import { getSoulAttribute } from "@shared/theme/constants";
@@ -15,7 +15,6 @@ const MODE_TABS = [
   { key: "stopwatch", label: "正计时" },
   { key: "countdown", label: "倒计时" },
   { key: "pomodoro", label: "番茄钟" },
-  { key: "retroactive", label: "补录" },
 ];
 
 const FocusTimerSetupView = ({
@@ -26,10 +25,6 @@ const FocusTimerSetupView = ({
   setTargetMinutes,
   pomodoroPreset,
   setPomodoroPreset,
-  retroStart,
-  retroEnd,
-  setRetroStart,
-  setRetroEnd,
   availableActions,
   selectedAction,
   setSelectedAction,
@@ -59,18 +54,16 @@ const FocusTimerSetupView = ({
             <View style={s.headerSpacer} />
           </View>
 
-          <View style={s.modeTabs}>
+          <View style={s.modePillRow}>
             {MODE_TABS.map((tab) => (
-              <Bounceable
+              <SelectionPill
                 key={tab.key}
-                style={s.modeTab}
+                label={tab.label}
+                selected={mode === tab.key}
                 onPress={() => setMode(tab.key)}
-              >
-                <Text style={[s.modeTabText, mode === tab.key && s.modeTabTextActive]}>
-                  {tab.label}
-                </Text>
-                {mode === tab.key && <View style={s.modeTabBar} />}
-              </Bounceable>
+                style={s.modePill}
+                surfaceStyle={s.modePillSurface}
+              />
             ))}
           </View>
 
@@ -127,14 +120,6 @@ const FocusTimerSetupView = ({
               </ScrollView>
             )}
 
-            {mode === "retroactive" && (
-              <RetroactiveForm
-                retroStart={retroStart}
-                retroEnd={retroEnd}
-                onChangeStart={setRetroStart}
-                onChangeEnd={setRetroEnd}
-              />
-            )}
           </View>
 
           <View style={s.actionSection}>
@@ -156,38 +141,45 @@ const FocusTimerSetupView = ({
                     getSoulAttribute(action.color_type)?.color || COLOR.icon;
 
                   return (
-                    <Bounceable
+                    <SelectionPill
                       key={action.id}
-                      style={[
-                        s.actionChip,
-                        isSelected && {
-                          borderColor: actionColor,
-                        },
-                        isSelected && s.actionChipSelected,
-                        action._isChecked && { opacity: 0.4 },
-                        { marginRight: 8 },
-                      ]}
+                      label={action.title}
+                      selected={isSelected}
+                      tintColor={actionColor}
                       onPress={() => setSelectedAction(action)}
-                    >
-                      <View style={[s.actionChipDot, { backgroundColor: actionColor }]} />
-                      <Text
-                        style={[
-                          s.actionChipText,
-                          isSelected && s.actionChipTextSelected,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {action.title}
-                      </Text>
-                      {action._isChecked && (
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={14}
-                          color={COLOR.icon}
-                          style={{ marginLeft: 4 }}
-                        />
+                      style={[s.actionPill, action._isChecked && s.actionPillChecked]}
+                      surfaceStyle={s.actionPillSurface}
+                      renderContent={({ chrome }) => (
+                        <View style={s.actionPillContent}>
+                          <View
+                            style={[
+                              s.actionPillDot,
+                              { backgroundColor: actionColor },
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              s.actionPillText,
+                              {
+                                color: chrome.textColor,
+                                fontWeight: chrome.textWeight,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {action.title}
+                          </Text>
+                          {action._isChecked && (
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={14}
+                              color={COLOR.icon}
+                              style={s.actionPillCheckIcon}
+                            />
+                          )}
+                        </View>
                       )}
-                    </Bounceable>
+                    />
                   );
                 })}
               </ScrollView>
@@ -201,13 +193,11 @@ const FocusTimerSetupView = ({
             onPress={onPrimaryAction}
           >
             <Ionicons
-              name={mode === "retroactive" ? "checkmark" : "play"}
+              name="play"
               size={18}
               color={COLOR.card}
             />
-            <Text style={s.startBtnText}>
-              {mode === "retroactive" ? "保存补录" : "开始专注"}
-            </Text>
+            <Text style={s.startBtnText}>开始专注</Text>
           </Bounceable>
         </View>
       </View>

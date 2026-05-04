@@ -188,6 +188,8 @@ shared/database/
 
 BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → `BioDetail`，item → `AddItem`，habit/goal/project/stage → `Schedule` 并打开对应规划详情，category → `Whiteboard`。所有跳转前必须先从 DB 水合完整实体数据。
 
+全屏关系图谱是导航来源上下文：从 GraphOverlay 点击节点进入任何可返回详情页时，禁止先关闭图谱；目标页应作为 stack/detail/modal 覆盖在仍打开的图谱之上，返回时必须回到关系图谱，而不是回到首页。栈页面路由参数必须带 `source: "relationshipGraph"` 与 `returnToGraph: true`，同名详情页用 `navigation.push()` 保留返回栈。
+
 ## 铁律
 
 | 等级 | 铁律 | 约束 | 来源 |
@@ -208,6 +210,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
 | 🔴 P0 | **所有图谱节点必须可点击跳转** | 每个 `GraphView` 实例必须提供 `onNodePress`。覆盖类型：thought/diary、item、habit/goal/project、stage、category。禁止只展示不可跳转的关系图谱 | ← BioDetail 迷你图谱漏传 onNodePress |
 | 🔴 P0 | **图谱节点导航必先水合** | 跳转 AddItem/BioDetail/规划详情/Whiteboard 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `getThought(id)` / `getPlanById(id)` / `getStageById(id)` / board registry）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
+| 🔴 P0 | **图谱来源返回图谱** | 从全屏 GraphOverlay 点进可返回页面时，不得调用 `handleCloseGraph` / `onBeforeNavigate` 先关闭图谱；详情页必须覆盖在图谱之上，返回时回到关系图谱。栈路由带 `source: "relationshipGraph"` / `returnToGraph: true`，BioDetail/AddItem 等同名详情用 `push` | ← 从图谱进想法详情后返回首页 |
 | 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
 | 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
 | 🔴 P0 | **@mention 搜索不得早截断** | `searchNodes` 必须覆盖 thought/item/plan/stage/category 并在 JS 侧跨类型排序；禁止恢复 `LIMIT 20` 让某一类节点把其它类型挤出候选 | ← 双链候选必须全域可信 |
@@ -261,6 +264,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 - [ ] 🔴 所有节点 ID 使用 `String(id)` 统一为字符串？
 - [ ] 🔴 图谱节点跳转前水合了完整实体数据？
 - [ ] 🔴 所有 `GraphView` 实例都传了 `onNodePress`？
+- [ ] 🔴 全屏图谱点进详情后，返回是否回到仍打开的图谱，而不是首页？
 - [ ] 🔴 默认图谱是否按最新时间点显示当前快照，而非全历史并集？
 - [ ] 🔴 图谱初始布局是否仍有环内密度扩扇区、同源 fan-out、最小角距，避免线无意义重叠？
 - [ ] 🔴 时间轴是否仍是双端点，并且只有端点可拖、空轨道点击收回、触摸热区/标签错层没有退化？

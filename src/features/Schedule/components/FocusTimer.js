@@ -14,7 +14,7 @@ import * as Haptics from "expo-haptics";
 import { saveFocusSession } from "@shared/database";
 import { getSoulAttribute } from "@shared/theme/constants";
 import { COLOR } from "@shared/theme";
-import { formatLocalDate, getTodayDate } from "@shared/utils/date";
+import { getTodayDate } from "@shared/utils/date";
 import { POMODORO_PRESETS, formatTime } from "./FocusTimer.constants";
 import FocusTimerRunView from "./FocusTimerRunView";
 import FocusTimerSetupView from "./FocusTimerSetupView";
@@ -44,17 +44,6 @@ const FocusTimer = ({
   const [pomodoroPreset, setPomodoroPreset] = useState(0);
   const [pomodoroPhase, setPomodoroPhase] = useState("work");
   const [currentSet, setCurrentSet] = useState(1);
-  const [retroStart, setRetroStart] = useState(() => {
-    const date = new Date();
-    date.setMinutes(date.getMinutes() - 30);
-    date.setSeconds(0, 0);
-    return date;
-  });
-  const [retroEnd, setRetroEnd] = useState(() => {
-    const date = new Date();
-    date.setSeconds(0, 0);
-    return date;
-  });
 
   const intervalRef = useRef(null);
   const elapsedRef = useRef(0);
@@ -281,54 +270,10 @@ const FocusTimer = ({
     }
   }, [selectedAction, habit, note, onCheckIn, onComplete, resetAndClose]);
 
-  const saveRetroactive = useCallback(async () => {
-    try {
-      const diffMs = retroEnd.getTime() - retroStart.getTime();
-      const durationSeconds = Math.round(diffMs / 1000);
-      if (durationSeconds < 60) {
-        Alert.alert("时间无效", "补录时段不足 1 分钟。");
-        return;
-      }
-
-      const actionToSave = selectedAction || habit;
-      const dateStr = formatLocalDate(retroStart);
-
-      if (actionToSave?.id) {
-        const saved = await saveFocusSession(
-          actionToSave.id,
-          durationSeconds,
-          null,
-          "retroactive",
-          null,
-          dateStr,
-        );
-        if (!saved) {
-          throw new Error("saveFocusSession returned null");
-        }
-
-        if (onCheckIn) {
-          const minutes = Math.round(durationSeconds / 60);
-          await onCheckIn(actionToSave.id, dateStr, minutes, "min");
-        }
-      }
-
-      onComplete?.();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      resetAndClose();
-    } catch (e) {
-      console.error("[FocusTimer] saveRetroactive failed:", e);
-      Alert.alert("补录失败", "补录专注记录失败，请稍后重试。");
-    }
-  }, [retroEnd, retroStart, selectedAction, habit, onCheckIn, onComplete, resetAndClose]);
-
   const handlePrimaryAction = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (mode === "retroactive") {
-      void saveRetroactive();
-      return;
-    }
     startTimer();
-  }, [mode, saveRetroactive, startTimer]);
+  }, [startTimer]);
 
   const displayTime =
     mode === "stopwatch"
@@ -348,7 +293,7 @@ const FocusTimer = ({
       : null;
 
   const themeColor =
-    getSoulAttribute(selectedAction?.color_type || habit?.color_type || "health")?.color ||
+    getSoulAttribute(selectedAction?.color_type || habit?.color_type || "pure")?.color ||
     COLOR.action;
 
   if (phase === "setup") {
@@ -361,10 +306,6 @@ const FocusTimer = ({
         setTargetMinutes={setTargetMinutes}
         pomodoroPreset={pomodoroPreset}
         setPomodoroPreset={setPomodoroPreset}
-        retroStart={retroStart}
-        retroEnd={retroEnd}
-        setRetroStart={setRetroStart}
-        setRetroEnd={setRetroEnd}
         availableActions={availableActions}
         selectedAction={selectedAction}
         setSelectedAction={setSelectedAction}

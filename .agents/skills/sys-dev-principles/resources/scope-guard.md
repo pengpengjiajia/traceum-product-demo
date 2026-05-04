@@ -2,7 +2,7 @@
 
 ## 🔴 修改前必须声明（最高优先级）
 
-**参照文档**：`docs/APP_OVERVIEW.md`
+**参照文档**：`docs/README.md`、`docs/repo_truth_map.md`
 
 每次修改代码前，必须明确：
 

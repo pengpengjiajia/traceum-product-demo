@@ -122,7 +122,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
   }, [item.biography, linkedDiaries, manualNotes, usageLogs]);
 
   const archiveProperties = React.useMemo(() => {
-    const coreLabels = new Set(["开始使用", "价格"]);
+    const coreLabels = new Set(["日期", "价格", "开始日期", "开始使用"]);
     const props = Array.isArray(item.basicProperties) ? item.basicProperties : [];
     return props
       .filter((prop) => prop?.label && hasReadableText(prop.value))

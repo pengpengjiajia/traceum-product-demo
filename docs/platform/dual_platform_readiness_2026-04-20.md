@@ -144,8 +144,8 @@
 
 正式执行入口见：
 
-- [device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)
-- [device_smoke_run_2026-04-21.md](./device_smoke_run_2026-04-21.md)
+- [device_smoke_checklist_2026-04-21.md](../device-smoke/device_smoke_checklist_2026-04-21.md)
+- [device_smoke_run_2026-04-21.md](../device-smoke/device_smoke_run_2026-04-21.md)
 
 ### Android
 

@@ -22,7 +22,7 @@
 
 ## 3. 截图证据
 
-当前仓库保存的截图证据由 `docs/app_store_screenshots_manifest.json` 记录。该清单用于发布前审计，要求截图尺寸符合 App Store Connect 规格、画面展示 App 实际使用状态、不得包含错误 toast / 红屏 / 调试叠层。
+当前仓库保存的截图证据由 `docs/release/app_store_screenshots_manifest.json` 记录。该清单用于发布前审计，要求截图尺寸符合 App Store Connect 规格、画面展示 App 实际使用状态、不得包含错误 toast / 红屏 / 调试叠层。
 
 最终提交前仍必须以 App Store Connect 后台为准：截图需要完成上传并人工确认排序、文案、尺寸和内容。
 

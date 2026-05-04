@@ -56,8 +56,8 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | 等级 | 铁律 | 约束 | ← 违反后果 |
 |------|------|------|-----------|
 | 🔴 P0 | **对齐优先** | 先确认理解与用户描述一致，再开始开发；只实现被要求的那个功能，禁止顺手改其他功能 | 需求偏移，功能做歪 |
-| 🔴 P0 | **发布窗口服从主方案** | 若当前处于 iOS-first 发布窗口，任务优先级必须服从 `docs/ios_release_master_plan.md`；凡是不直接服务于 iOS 上架的事项默认后置 | 主目标漂移，iOS 永远封不住 |
-| 🔴 P0 | **iOS 母版合同优先** | 若当前处于 iOS-first 发布窗口，首页头部、白板头部、编辑器壳层、悬浮玻璃按钮必须对齐 `docs/ios_master_surface_contract.md`；Android 不得借共享页面反向加入口或改结构 | iOS 母版漂移，后续双端无法对齐 |
+| 🔴 P0 | **发布窗口服从主方案** | 若当前处于 iOS-first 发布窗口，任务优先级必须服从 `docs/release/ios_release_master_plan.md`；凡是不直接服务于 iOS 上架的事项默认后置 | 主目标漂移，iOS 永远封不住 |
+| 🔴 P0 | **iOS 母版合同优先** | 若当前处于 iOS-first 发布窗口，首页头部、白板头部、编辑器壳层、悬浮玻璃按钮必须对齐 `docs/release/ios_master_surface_contract.md`；Android 不得借共享页面反向加入口或改结构 | iOS 母版漂移，后续双端无法对齐 |
 | 🔴 P0 | **受保护页面门禁** | 受保护页面未被用户明确点名时，禁止修改其文件清单中的入口、样式、子组件、保存/导航链路；共享组件/token 修改必须确认不会改变受保护页面表现 | 顺手改坏用户已确认的页面 |
 | 🔴 P0 | **未明确处默认走系统规范** | 需求未写明的字号、字重、圆角、图标尺寸、阴影层级等，自动回落到 `sys-ui-design`；禁止局部自由发挥 | UI 漂移、同类页面不一致 |
 | 🔴 P0 | **查询先查生产端** | 写 WHERE 前必须 `view_file` INSERT/UPDATE 函数，确认实际字段值；禁止凭印象假设 | status 猜错 → 全景白板空白（2026-03-29）|
@@ -109,7 +109,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 - 任何“已经健康 / 还不够健康 / 下一轮做什么”的判断，都必须先对照该文件
 - 禁止把以下事项误判为健康终点：拆文件、降行数、批量 TS 化、只做 UI 清洁、只清 warning
 - 对减熵 App 的健康判断，优先检查：产品语义对齐、数据契约、关键链路验证、逻辑结构、类型边界、工程门禁
-- 对“仓库已经健康”的正式声称，必须附带 `npm run health:all` 的新鲜结果，并同步 `docs/health_checklist.md` 第 0 节快照
+- 对“仓库已经健康”的正式声称，必须附带 `npm run health:all` 的新鲜结果，并同步 `docs/health/health_checklist.md` 第 0 节快照
 
 ---
 
@@ -156,7 +156,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | 数据库、DELETE、级联、迁移 | `resources/database.md` |
 | 跨平台、iOS-only、Android | `resources/cross-platform.md` |
 | 平台任务自动加载 skill | `sys-platform-layering` |
-| 平台分层门禁、平台补丁控制 | `docs/platform_change_control_standard_2026-04-21.md` |
-| iOS-first 发布窗口总方案 | `docs/ios_release_master_plan.md` |
-| iOS 母版页面合同 | `docs/ios_master_surface_contract.md` |
-| iOS 上架验收门 | `docs/ios_release_gate_checklist.md` |
+| 平台分层门禁、平台补丁控制 | `docs/platform/platform_change_control_standard_2026-04-21.md` |
+| iOS-first 发布窗口总方案 | `docs/release/ios_release_master_plan.md` |
+| iOS 母版页面合同 | `docs/release/ios_master_surface_contract.md` |
+| iOS 上架验收门 | `docs/release/ios_release_gate_checklist.md` |

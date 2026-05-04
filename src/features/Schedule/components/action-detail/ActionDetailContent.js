@@ -131,11 +131,18 @@ const ActionDetailContent = ({ detail }) => {
         </View>
       )}
 
+      <View style={styles.sectionDivider} />
+
+      <ActionDetailScheduleSection detail={detail} />
+
+      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}
+
       <Bounceable
         disabled={isCreateMode}
         onPress={handleOpenThoughtTemplate}
         contentStyle={styles.actionPlainTextBox}
       >
+        <Text style={styles.actionPlainTextLabel}>备注</Text>
         <Text
           style={[styles.actionPlainText, { color: hasActionText ? ac.text2 : ac.text3 }]}
           numberOfLines={1}
@@ -151,12 +158,6 @@ const ActionDetailContent = ({ detail }) => {
           />
         )}
       </Bounceable>
-
-      <View style={styles.sectionDivider} />
-
-      <ActionDetailScheduleSection detail={detail} />
-
-      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}
 
       <ActionDetailLinkedEntitiesSection
         ac={ac}

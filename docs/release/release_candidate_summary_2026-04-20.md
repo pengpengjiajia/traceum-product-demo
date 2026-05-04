@@ -37,8 +37,8 @@
 - 聚合入口保留在：
   - [scripts/check_core_experience_contract.js](/Users/luopengjia/Downloads/APP/scripts/check_core_experience_contract.js)
 - 健康文档与相关 skill 已回写：
-  - [docs/health_checklist.md](./health_checklist.md)
-  - [docs/README.md](./README.md)
+  - [docs/health/health_checklist.md](../health/health_checklist.md)
+  - [docs/README.md](../README.md)
   - `.agents/skills/mod-tidal-flow/SKILL.md`
   - `.agents/skills/eng-thought-template/SKILL.md`
   - `.agents/skills/mod-thought-editor/SKILL.md`
@@ -63,7 +63,7 @@
 ### N1 — 白板双端合同固化
 
 - 白板双端统一合同已固定：
-  - [docs/whiteboard_dual_platform_contract.md](./whiteboard_dual_platform_contract.md)
+  - [docs/contracts/whiteboard_dual_platform_contract.md](../contracts/whiteboard_dual_platform_contract.md)
 - 新增白板合同工程门：
   - `npm run audit:whiteboard-contract`
 - `health:android` / `health:all` 已纳入这条门
@@ -72,7 +72,7 @@
 ### M1 / M2 — 设备级验收准备
 
 - 双端设备级 smoke checklist 已固定：
-  - [device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)
+  - [device_smoke_checklist_2026-04-21.md](../device-smoke/device_smoke_checklist_2026-04-21.md)
 
 ---
 
@@ -140,5 +140,5 @@
 2. 重新执行 `npm run build:android:preview -- --non-interactive`
 3. 把本地 debug APK 安装到真实 Android 设备
 4. 先确认设备侧安装授权，再完成覆盖安装
-5. 在真实 Android / iOS 设备上执行 [device_smoke_checklist_2026-04-21.md](./device_smoke_checklist_2026-04-21.md)
+5. 在真实 Android / iOS 设备上执行 [device_smoke_checklist_2026-04-21.md](../device-smoke/device_smoke_checklist_2026-04-21.md)
 6. 把结果写回双端文档，形成最终设备级结论

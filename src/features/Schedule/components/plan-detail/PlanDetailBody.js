@@ -8,6 +8,7 @@ import HabitItem from "@shared/components/domain/HabitItem";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
+import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import ScheduleThoughtPreviewCard from "../ScheduleThoughtPreviewCard";
 
 const PlanDetailBody = ({
@@ -22,7 +23,10 @@ const PlanDetailBody = ({
   onOpenGoalPicker,
   onOpenThoughtTemplate,
   plan,
-  dateRange,
+  startDate,
+  endDate,
+  showDateSection,
+  onToggleDateSection,
   onOpenCalendar,
   progressPercent,
   checkedHabits,
@@ -77,26 +81,16 @@ const PlanDetailBody = ({
 
       <View style={styles.divider} />
 
-      <View style={styles.dateSection}>
-        <View style={styles.dateSectionMeta}>
-          <Bounceable
-            style={styles.iconBox}
-            onPress={() => isEditing && onOpenCalendar("start")}
-          >
-            <Ionicons name="calendar-clear-outline" size={18} color={ac.text2} />
-          </Bounceable>
-          <View style={styles.dateMeta}>
-            <Text style={styles.dateSectionLabel}>计划周期</Text>
-            <Text style={[styles.dateTextMain, { color: ac.text1 }]}>{dateRange}</Text>
-          </View>
-        </View>
-        <Bounceable
-          onPress={() => isEditing && onOpenCalendar("end")}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="chevron-forward" size={16} color={ac.text3} />
-        </Bounceable>
-      </View>
+      <SchedulePlanPeriodSection
+        ac={ac}
+        startDate={startDate}
+        endDate={endDate}
+        expanded={showDateSection}
+        onToggle={onToggleDateSection}
+        onPressStart={() => onOpenCalendar("start")}
+        onPressEnd={() => onOpenCalendar("end")}
+        withBottomBorder={false}
+      />
 
       <View style={styles.divider} />
 

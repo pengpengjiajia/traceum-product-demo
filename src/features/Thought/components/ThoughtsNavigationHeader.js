@@ -14,8 +14,11 @@ const PILL_CONTAINER = {
   overflow: "visible",
 };
 
+const HIDDEN_PILE_CHROME = { opacity: 0 };
+
 const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
   currentPile,
+  deferPileHeader,
   colors,
   isEditing,
   isSelectionMode,
@@ -54,7 +57,13 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
           onToggleEdit={onToggleEdit}
         />
       ) : (
-        <View style={[s.headerRow, { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 }]}>
+        <View
+          style={[
+            s.headerRow,
+            { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
+            deferPileHeader && HIDDEN_PILE_CHROME,
+          ]}
+        >
           <View style={s.headerTitleWrap}>
             {currentPile && (
               <ToolbarIconButton

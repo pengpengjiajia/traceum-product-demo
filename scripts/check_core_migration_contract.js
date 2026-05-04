@@ -10,7 +10,7 @@ const migrationSource = read("src/shared/database/migrations/runCoreMigrations.j
 const compatibilitySource = read("src/shared/database/migrations/compatibilityColumns.js");
 const helperSource = read("src/shared/database/migrations/addColumnIfNotExists.js");
 const coreSource = read("src/shared/database/core.js");
-const planningContractSource = read("docs/planning_database_contract.md");
+const planningContractSource = read("docs/contracts/planning_database_contract.md");
 
 const failures = [];
 

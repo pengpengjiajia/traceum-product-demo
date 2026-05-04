@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
@@ -10,11 +10,13 @@ import { Ionicons } from "@expo/vector-icons";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { getTodayDate } from "@shared/utils/date";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
+import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import useVisionDetail from "../hooks/useVisionDetail";
 import getVisionDetailStyles from "./VisionDetailModal.styles";
 import ScheduleDetailContextBadge from "./ScheduleDetailContextBadge";
 import ScheduleCenteredDetailCard from "./ScheduleCenteredDetailCard";
+import SchedulePlanPeriodSection from "./SchedulePlanPeriodSection";
 import ScheduleThoughtPreviewCard from "./ScheduleThoughtPreviewCard";
 import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
 
@@ -39,9 +41,18 @@ const VisionDetailModal = ({
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getVisionDetailStyles(ac), [ac]);
   const closeRef = useRef(onClose);
+  const [showDateSection, setShowDateSection] = useState(false);
+  const [isEditingStartDate, setIsEditingStartDate] = useState(false);
+  const [isEditingEndDate, setIsEditingEndDate] = useState(false);
   const closeWithTransition = useCallback((afterClose) => {
     closeRef.current?.(afterClose);
   }, []);
+
+  useEffect(() => {
+    if (visible && goal) {
+      setShowDateSection(false);
+    }
+  }, [goal, visible]);
 
   const {
     title,
@@ -53,6 +64,8 @@ const VisionDetailModal = ({
     setShowColorPicker,
     localColorType,
     setLocalColorType,
+    localStartDate,
+    localEndDate,
     toggleStage,
     handleAddStage,
     handleStagePress,
@@ -62,6 +75,8 @@ const VisionDetailModal = ({
     handleAddProjectToStage,
     handleAddOrphanProject,
     handleDeleteProject,
+    handleSaveGoalStartDate,
+    handleSaveGoalEndDate,
     handleMoreOptions,
     fmtDate,
   } = useVisionDetail({
@@ -135,6 +150,19 @@ const VisionDetailModal = ({
                   ac={ac}
                   content={goal.content}
                   onPress={handleOpenThoughtTemplate}
+                />
+
+                <View style={styles.divider} />
+
+                <SchedulePlanPeriodSection
+                  ac={ac}
+                  startDate={localStartDate}
+                  endDate={localEndDate}
+                  expanded={showDateSection}
+                  onToggle={() => setShowDateSection((value) => !value)}
+                  onPressStart={() => setIsEditingStartDate(true)}
+                  onPressEnd={() => setIsEditingEndDate(true)}
+                  withBottomBorder={false}
                 />
 
                 <View style={styles.divider} />
@@ -319,6 +347,20 @@ const VisionDetailModal = ({
                   setLocalColorType(newType);
                   onUpdate && onUpdate();
                 }}
+              />
+              <CustomCalendarModal
+                visible={isEditingStartDate}
+                onClose={() => setIsEditingStartDate(false)}
+                onDateSelect={handleSaveGoalStartDate}
+                selectedDate={localStartDate}
+                title="选择开始日期"
+              />
+              <CustomCalendarModal
+                visible={isEditingEndDate}
+                onClose={() => setIsEditingEndDate(false)}
+                onDateSelect={handleSaveGoalEndDate}
+                selectedDate={localEndDate}
+                title="选择结束日期"
               />
             </View>
           );

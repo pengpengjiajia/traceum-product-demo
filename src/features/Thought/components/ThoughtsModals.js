@@ -46,6 +46,7 @@ export default function ThoughtsModals({
     searchVisible, setSearchVisible,
     searchItems,
     renderThoughtOrPile,
+    navigation,
 }) {
     return (
         <>
@@ -104,8 +105,12 @@ export default function ThoughtsModals({
                 }}
                 plan={selectedPlan}
                 onProjectPress={(proj) => {
+                    setIsVisionDetailVisible(false);
                     setSelectedPlan(null);
-                    setTimeout(() => setSelectedProject(proj), 100);
+                    navigation?.navigate("SchedulePlanDetail", {
+                        detailType: "project",
+                        plan: proj,
+                    });
                 }}
             />
 
@@ -128,10 +133,10 @@ export default function ThoughtsModals({
                 project={selectedProject}
                 onOpenHabit={(habit) => {
                     setSelectedProject(null);
-                    setTimeout(() => {
-                        setSelectedPlan(habit);
-                        setIsHabitDetailVisible(true);
-                    }, 100);
+                    navigation?.navigate("SchedulePlanDetail", {
+                        detailType: "habit",
+                        plan: habit,
+                    });
                 }}
             />
 

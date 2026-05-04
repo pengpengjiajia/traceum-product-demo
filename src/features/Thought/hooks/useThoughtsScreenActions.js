@@ -36,8 +36,6 @@ export default function useThoughtsScreenActions({
   loadThoughts,
   loadPlans,
   loadTabContent,
-  setSelectedPlan,
-  setIsVisionDetailVisible,
   handleSaveFromDetail,
   handleDeleteFromDetail,
   handleSubCategoryDelete,
@@ -291,11 +289,13 @@ export default function useThoughtsScreenActions({
       );
       await loadPlans();
       if (newPlan) {
-        setSelectedPlan(newPlan);
-        setIsVisionDetailVisible(true);
+        navigation.navigate("SchedulePlanDetail", {
+          detailType: "goal",
+          plan: newPlan,
+        });
       }
     });
-  }, [loadPlans, setSelectedPlan, setIsVisionDetailVisible]);
+  }, [loadPlans, navigation]);
 
   const handleAddStandaloneProject = useCallback(() => {
     prompt("新建项目", "输入项目名称", async (text) => {

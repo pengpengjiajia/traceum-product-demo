@@ -108,7 +108,7 @@ Android 上以下入口不得继续暴露：
 - `npx expo export --platform android`
 - 本地可离线安装 APK 构建成功（优先 `app-release.apk`）
 - Android 关键页面 smoke
-- 最新设备级 checklist 已回填：`docs/device_smoke_checklist_2026-04-21.md`
+- 最新设备级 checklist 已回填：`docs/device-smoke/device_smoke_checklist_2026-04-21.md`
 - Android feature matrix 已同步
 - 文档明确列出平台专属能力和隐藏规则
 

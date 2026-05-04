@@ -17,9 +17,9 @@ const requireNotInSource = (source, snippet, label) => {
 const packageSource = readSource("package.json");
 const docsReadmeSource = readSource("docs/README.md");
 const repoTruthSource = readSource("docs/repo_truth_map.md");
-const iosPlanSource = readSource("docs/ios_release_master_plan.md");
-const iosGateSource = readSource("docs/ios_release_gate_checklist.md");
-const iosMasterSurfaceSource = readSource("docs/ios_master_surface_contract.md");
+const iosPlanSource = readSource("docs/release/ios_release_master_plan.md");
+const iosGateSource = readSource("docs/release/ios_release_gate_checklist.md");
+const iosMasterSurfaceSource = readSource("docs/release/ios_master_surface_contract.md");
 const platformSkillSource = readSource(".agents/skills/sys-platform-layering/SKILL.md");
 const devSkillSource = readSource(".agents/skills/sys-dev-principles/SKILL.md");
 const overviewSkillSource = readSource(".agents/skills/sys-overview/SKILL.md");
@@ -78,7 +78,7 @@ requireInSource(
 );
 
 [
-  "[ios_master_surface_contract.md](./ios_master_surface_contract.md)",
+  "[ios_master_surface_contract.md](./release/ios_master_surface_contract.md)",
   "`npm run health:ios-release`",
 ].forEach((snippet) =>
   requireInSource(
@@ -133,7 +133,7 @@ requireInSource(
 );
 
 [
-  "docs/ios_master_surface_contract.md",
+  "docs/release/ios_master_surface_contract.md",
   "iOS 是产品母版",
 ].forEach((snippet) =>
   requireInSource(

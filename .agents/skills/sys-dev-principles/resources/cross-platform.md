@@ -12,8 +12,8 @@
 ## 更严格的分层门禁
 
 - 自动加载 skill：`sys-platform-layering`
-- 架构总图：`docs/platform_layering_plan_2026-04-21.md`
-- 改动门禁：`docs/platform_change_control_standard_2026-04-21.md`
+- 架构总图：`docs/platform/platform_layering_plan_2026-04-21.md`
+- 改动门禁：`docs/platform/platform_change_control_standard_2026-04-21.md`
 
 必须遵守：
 

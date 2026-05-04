@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { Alert, View, Text } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -65,10 +65,23 @@ export default function ActionDetailLinkedEntitiesSection({
               if (isCreateMode) return;
               setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
             };
+            const saveUnit = async (unit) => {
+              const saved = await updateHabitItemUnit(habit.id, item.id, unit);
+              if (!saved) {
+                Alert.alert("保存失败", "单位暂时无法保存，请重新关联实体后再试。");
+                return;
+              }
+              onUpdate && onUpdate();
+              setShowUnitPicker(null);
+            };
 
             return (
               <View key={item.id + index}>
-                <View style={styles.linkedItemRow}>
+                <Bounceable
+                  disabled={isCreateMode}
+                  onPress={openUnitPicker}
+                  contentStyle={styles.linkedItemRow}
+                >
                   <View style={styles.linkedItemIcon}>
                     {item.image ? (
                       <Image
@@ -82,17 +95,11 @@ export default function ActionDetailLinkedEntitiesSection({
                   </View>
                   <View style={styles.linkedItemBody}>
                     <Text style={styles.linkedItemTitle}>{item.title}</Text>
-                    <Bounceable
-                      onPress={hasExplicitUnit ? undefined : openUnitPicker}
-                      onLongPress={hasExplicitUnit ? openUnitPicker : undefined}
-                      delayLongPress={450}
-                    >
-                      <Text style={styles.linkedItemSubtitle}>
-                        单位：{hasExplicitUnit ? item.link_unit : "设置单位"}
-                      </Text>
-                    </Bounceable>
+                    <Text style={styles.linkedItemSubtitle}>
+                      单位：{hasExplicitUnit ? item.link_unit : "设置单位"}
+                    </Text>
                   </View>
-                </View>
+                </Bounceable>
 
                 {showUnitPicker === item.id && !isCreateMode && (
                   <View style={styles.unitPickerRow}>
@@ -101,10 +108,7 @@ export default function ActionDetailLinkedEntitiesSection({
                         key={unit}
                         style={[styles.unitBtn, item.link_unit === unit && styles.unitBtnActive]}
                         onPress={() => {
-                          updateHabitItemUnit(habit.id, item.id, unit).then(() => {
-                            onUpdate && onUpdate();
-                            setShowUnitPicker(null);
-                          });
+                          saveUnit(unit);
                         }}
                       >
                         <Text
@@ -129,9 +133,7 @@ export default function ActionDetailLinkedEntitiesSection({
                               text: "确定",
                               onPress: async (text) => {
                                 if (text && text.trim()) {
-                                  await updateHabitItemUnit(habit.id, item.id, text.trim());
-                                  onUpdate && onUpdate();
-                                  setShowUnitPicker(null);
+                                  await saveUnit(text.trim());
                                 }
                               },
                             },

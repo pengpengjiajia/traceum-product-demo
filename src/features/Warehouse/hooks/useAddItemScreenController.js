@@ -21,6 +21,8 @@ import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const DATE_LABEL = "日期";
 const PRICE_LABEL = "价格";
+const HISTORICAL_DATE_LABEL = "历史日期";
+const HISTORICAL_PRICE_LABEL = "历史价格";
 const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
 const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
@@ -40,42 +42,67 @@ const isLifecycleBasicProperty = (property) =>
 const isCoreDateProperty = (property) =>
   property?.type === "date" && !isLifecycleBasicProperty(property);
 
+const getHistoricalTextLabel = (label, type) => {
+  if (type === "date" && (label === DATE_LABEL || LEGACY_DATE_LABELS.has(label))) {
+    return HISTORICAL_DATE_LABEL;
+  }
+  if (type === "price" && label === PRICE_LABEL) {
+    return HISTORICAL_PRICE_LABEL;
+  }
+  return label;
+};
+
+const genPropertyId = (index) =>
+  `prop_${Date.now().toString(36)}_${index}_${Math.random().toString(36).substring(2, 6)}`;
+
+const normalizePropertyId = (id) => {
+  if (id === null || id === undefined || id === "") return null;
+  return String(id);
+};
+
 const normalizeBasicProperties = (properties = []) => {
   let hasCoreDate = false;
   let hasPrice = false;
+  const usedIds = new Set();
 
   return properties
-    .map((property) => {
+    .map((property, index) => {
       const type = property.type || "text";
       const label = normalizeBasicPropertyLabel({ ...property, type });
       if (!label) return null;
+      const rawId = normalizePropertyId(property.id);
+      const id = rawId && !usedIds.has(rawId) ? rawId : genPropertyId(index);
+      usedIds.add(id);
 
       if (type === "date" && !LIFECYCLE_INFO_LABELS.has(label)) {
         if (!hasCoreDate) {
           hasCoreDate = true;
-          return { ...property, type: "date", label: DATE_LABEL };
+          return { ...property, id, type: "date", label: DATE_LABEL };
         }
-        return { ...property, type: "text", label };
+        return { ...property, id, type: "text", label: getHistoricalTextLabel(label, type) };
       }
 
       if (type === "price") {
         if (!hasPrice) {
           hasPrice = true;
-          return { ...property, type: "price", label: PRICE_LABEL };
+          return { ...property, id, type: "price", label: PRICE_LABEL };
         }
-        return { ...property, type: "text", label };
+        return { ...property, id, type: "text", label: getHistoricalTextLabel(label, type) };
       }
 
-      return { ...property, type, label };
+      return { ...property, id, type, label };
     })
     .filter(Boolean);
 };
 
 const getCoreDateValue = (properties = []) =>
-  properties.find(isCoreDateProperty)?.value || "";
+  properties.find(isCoreDateProperty)?.value ?? "";
 
 const getPriceValue = (properties = []) =>
-  properties.find((property) => property?.type === "price")?.value || "";
+  properties.find((property) => property?.type === "price")?.value ?? "";
+
+const hasStoredValue = (value) =>
+  value !== null && value !== undefined && String(value).length > 0;
 
 const safeParseJsonArray = (value) => {
   if (!value) return [];
@@ -111,7 +138,7 @@ const buildBasicProperties = (item) => {
     }
 
     const hasPriceProp = nextProps.some((p) => p.type === "price");
-    if (!hasPriceProp && item.price) {
+    if (!hasPriceProp && hasStoredValue(item.price)) {
       const dateIdx = nextProps.findIndex(isCoreDateProperty);
       const insertIdx = dateIdx >= 0 ? dateIdx + 1 : 0;
       nextProps.splice(insertIdx, 0, {
@@ -125,7 +152,7 @@ const buildBasicProperties = (item) => {
     return nextProps;
   }
 
-  return [
+  const fallbackProps = [
     {
       id: "prop_date_default",
       label: DATE_LABEL,
@@ -133,6 +160,15 @@ const buildBasicProperties = (item) => {
       type: "date",
     },
   ];
+  if (hasStoredValue(item?.price)) {
+    fallbackProps.push({
+      id: "prop_price_compat",
+      label: PRICE_LABEL,
+      value: String(item.price),
+      type: "price",
+    });
+  }
+  return fallbackProps;
 };
 
 const getInitialImage = (item) =>
@@ -403,6 +439,13 @@ export default function useAddItemScreenController({
   const routeItemHydrationPromiseRef = useRef(null);
   const routeItemHydrationFailedRef = useRef(false);
 
+  const setStatusSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(statusRef.current) : nextValue;
+    statusRef.current = resolvedValue;
+    setStatus(resolvedValue);
+  }, []);
+
   useEffect(() => {
     nameRef.current = name;
     subtitleRef.current = subtitle;
@@ -463,7 +506,7 @@ export default function useAddItemScreenController({
 
         setName(fullItem.title || "");
         setSubtitle(fullItem.subtitle || "");
-        setStatus(fullItem.status || null);
+        setStatusSynced(fullItem.status || null);
         setBiographySynced(fullItem.biography || []);
         setSelectedCategory(fullItem.category_id || categoryId || null);
         setImage(nextImage);
@@ -498,6 +541,7 @@ export default function useAddItemScreenController({
     setCoolingOffDateSynced,
     setCustomFields,
     setIsCoolingOffEnabledSynced,
+    setStatusSynced,
   ]);
 
   const saveData = useCallback(async () => {
@@ -715,7 +759,7 @@ export default function useAddItemScreenController({
   } = useItemLifecycle({
     item,
     status,
-    setStatus,
+    setStatus: setStatusSynced,
     statusRef,
     basicPropertiesRef,
     customFieldsRef,
@@ -749,7 +793,7 @@ export default function useAddItemScreenController({
         basicProperties={basicProperties}
         setBasicProperties={setBasicPropertiesSynced}
         setCategoryPickerVisible={setCategoryPickerVisible}
-        setStatus={setStatus}
+        setStatus={setStatusSynced}
       />
     ),
     [
@@ -759,6 +803,7 @@ export default function useAddItemScreenController({
       initialStatus,
       isBasicInfoEditing,
       setBasicPropertiesSynced,
+      setStatusSynced,
       status,
     ],
   );
@@ -781,7 +826,7 @@ export default function useAddItemScreenController({
     basicProperties,
     setBasicProperties: setBasicPropertiesSynced,
     status,
-    setStatus,
+    setStatus: setStatusSynced,
     categories,
     isCategoryPickerVisible,
     setCategoryPickerVisible,

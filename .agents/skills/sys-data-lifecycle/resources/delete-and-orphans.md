@@ -76,5 +76,5 @@
 新增任何引用字段或投影表时，必须同步：
 
 - `scripts/check_database_orphan_contract.js`
-- `docs/database_contract.md`
+- `docs/contracts/database_contract.md`
 - 需要真实文件验证时跑 `npm run audit:db-file -- --db <path>` 或 `--backup <path>`

@@ -1,0 +1,2911 @@
+{
+  "schemaVersion": 1,
+  "purpose": "上架级页面操作追溯登记表：每个会导航、写库、删除、恢复、导入导出、触发强手势或系统弹窗的 P0/P1 操作，都必须能从这里追到页面、控件、源码锚点、数据后果、自动门和真机证据。",
+  "coveragePolicy": {
+    "included": [
+      "写库、删除、恢复、永久删除、备份、恢复备份",
+      "主导航、跨 Stack 跳转、返回保存、系统弹窗",
+      "强手势、长按、图片选择、白板导入和分组",
+      "会改变用户可见状态或数据归属的按钮"
+    ],
+    "excluded": [
+      "纯展示元素",
+      "没有状态后果的普通滚动",
+      "只影响局部视觉但不改变数据或路由的装饰状态"
+    ]
+  },
+  "operations": [
+    {
+      "id": "NAV_TAB_SWITCH",
+      "priority": "P0",
+      "domain": "navigation",
+      "page": "Main",
+      "surface": "Bottom TabBar",
+      "control": "三个 icon-only Tab 按钮",
+      "trigger": "点击底部胶囊里的 Warehouse / Schedule / Thoughts 图标",
+      "dataImpact": "none",
+      "successState": "切换到目标 Tab；已聚焦 Tab 不重复 navigate；TabBar 保持胶囊材质和安全区位置。",
+      "cancelState": "tabPress 被 preventDefault 时不切换。",
+      "failureState": "不能出现空白页、TabBar 脏边、返回后显隐状态错乱。",
+      "autoGates": ["audit:navigation-shell", "audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:main-tabbar-safe-area"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/navigation/AppNavigator.js",
+          "snippets": ["navigation.navigate(route.name)", "CapsuleTabItem", "TAB_CONFIG"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_EXPORT_BACKUP",
+      "priority": "P0",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "数据安全",
+      "control": "导出备份 (Export)",
+      "trigger": "点击导出备份菜单项",
+      "dataImpact": "backup",
+      "successState": "生成完整 JSON 备份；系统分享可用时调起分享面板，不可用时展示文件路径和大小。",
+      "cancelState": "用户关闭分享面板后不改变数据库。",
+      "failureState": "导出失败必须 Alert，不得生成半截备份冒充成功。",
+      "autoGates": ["audit:backup", "audit:backup-roundtrip", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:ios-backup-share-sheet"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"导出备份 (Export)\"", "onPress={handleExport}"]
+        },
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["exportDataToBackupFile()", "Sharing.shareAsync(backupFile.filePath"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_IMPORT_BACKUP",
+      "priority": "P0",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "数据安全",
+      "control": "恢复数据 (Import)",
+      "trigger": "点击恢复数据菜单项，选择 JSON 文件后确认恢复",
+      "dataImpact": "restore",
+      "successState": "恢复前二次确认；恢复成功后提示重启应用刷新显示。",
+      "cancelState": "文件选择取消或确认弹窗取消时不覆盖数据库。",
+      "failureState": "文件损坏、格式错误或导入异常必须 Alert，不得清空现有数据后失败。",
+      "autoGates": ["audit:restore-open", "audit:backup-roundtrip", "audit:db-survival", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:ios-document-picker-restore"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"恢复数据 (Import)\"", "onPress={handleImport}"]
+        },
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["DocumentPicker.getDocumentAsync", "importDataFromJSON(fileContent)", "\"确认恢复\""]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_OPEN_RECYCLE_BIN",
+      "priority": "P0",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "数据安全",
+      "control": "回收站",
+      "trigger": "点击回收站菜单项",
+      "dataImpact": "none",
+      "successState": "进入 RecycleBin，显示全部软删除数据。",
+      "cancelState": "无取消态。",
+      "failureState": "不得跳到错误 filter 或空白页。",
+      "autoGates": ["audit:device-checklist", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:profile-open-recycle-bin"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"回收站\"", "navigation.navigate(\"RecycleBin\")"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_OPEN_DATA_CENTER",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "核心功能",
+      "control": "回望",
+      "trigger": "点击回望菜单项",
+      "dataImpact": "none",
+      "successState": "进入 DataCenter，回望聚合数据可加载。",
+      "cancelState": "无取消态。",
+      "failureState": "聚合失败必须降级提示，不能白屏。",
+      "autoGates": ["audit:review-findings", "audit:device-checklist", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:profile-open-data-center"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"回望\"", "navigation.navigate(\"DataCenter\")"]
+        },
+        {
+          "path": "src/features/Profile/screens/DataCenterScreen.js",
+          "snippets": ["Alert.alert(\"加载失败\", \"回望数据加载失败，请稍后重试。\")"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_SET_UNCATEGORIZED_SEDIMENT",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "ProfileScreen",
+      "surface": "仓库 · 未分类生命周期",
+      "control": "回收周期",
+      "trigger": "点击回收周期并选择天数",
+      "dataImpact": "systemPreference",
+      "successState": "保存 uncategorized_sediment_days；后续打开回收站会按周期沉淀未分类实体。",
+      "cancelState": "ActionSheet 取消时不改 AsyncStorage。",
+      "failureState": "保存失败回滚 UI 值并 Alert。",
+      "autoGates": ["audit:uncategorized-item-lifecycle", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:sediment-action-sheet"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"回收周期\"", "handleSedimentChange(SEDIMENT_OPTIONS[idx].value)"]
+        },
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["AsyncStorage.setItem(\"uncategorized_sediment_days\"", "setSedimentDays(previousValue)"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_OPEN_ITEM_RECYCLE_BIN",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "ProfileScreen",
+      "surface": "仓库 · 未分类生命周期",
+      "control": "查看实体回收站",
+      "trigger": "点击查看实体回收站",
+      "dataImpact": "none",
+      "successState": "进入 RecycleBin 且 initialFilter=item。",
+      "cancelState": "无取消态。",
+      "failureState": "不得显示全部类型误导实体恢复。",
+      "autoGates": ["audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:item-recycle-bin-filter"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["title=\"查看实体回收站\"", "navigation.navigate(\"RecycleBin\", { initialFilter: \"item\" })"]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_DETAIL_OPEN_ACTIONS",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "MuseumDetail",
+      "surface": "档案记录头部",
+      "control": "右上角 ellipsis",
+      "trigger": "点击右上角更多按钮",
+      "dataImpact": "none",
+      "successState": "打开档案操作 ActionSheet，必须包含恢复为使用中、恢复为冷落期、删除、取消。",
+      "cancelState": "取消时不改状态、不写库、不返回。",
+      "failureState": "不得缺少删除入口或把取消识别为恢复。",
+      "autoGates": ["audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-detail-action-sheet"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumDetailScreen.js",
+          "snippets": ["handleArchiveActions", "options: [\"恢复为使用中\", \"恢复为冷落期\", \"删除\", \"取消\"]"]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_DETAIL_RESTORE_ACTIVE",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "MuseumDetail",
+      "surface": "档案操作 ActionSheet",
+      "control": "恢复为使用中",
+      "trigger": "选择恢复为使用中",
+      "dataImpact": "writes",
+      "successState": "updateItem 将 status 改为正在使用；提示已取出；确认后 goBack，仓库可见。",
+      "cancelState": "未选择该项时不写库。",
+      "failureState": "updateItem 失败必须 Alert，不能假装恢复成功。",
+      "autoGates": ["audit:warehouse-detail", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-restore-active"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumDetailScreen.js",
+          "snippets": ["restoreArchiveStatus(\"正在使用\")", "updateItem({ ...item, status: nextStatus })"]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_DETAIL_RESTORE_COOLING",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "MuseumDetail",
+      "surface": "档案操作 ActionSheet",
+      "control": "恢复为冷落期",
+      "trigger": "选择恢复为冷落期",
+      "dataImpact": "writes",
+      "successState": "updateItem 将 status 改为冷落期；提示已取出；确认后 goBack，仓库冷落期列表可见。",
+      "cancelState": "未选择该项时不写库。",
+      "failureState": "updateItem 失败必须 Alert，不能假装恢复成功。",
+      "autoGates": ["audit:warehouse-detail", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-restore-cooling"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumDetailScreen.js",
+          "snippets": ["restoreArchiveStatus(\"冷落期\")", "updateItem({ ...item, status: nextStatus })"]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_DETAIL_DELETE_TO_RECYCLE_BIN",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "MuseumDetail",
+      "surface": "档案操作 ActionSheet",
+      "control": "删除",
+      "trigger": "选择删除并在二次确认里点删除",
+      "dataImpact": "softDelete",
+      "successState": "deleteItem 软删除实体；提示已删除；确认后返回；回收站可恢复。",
+      "cancelState": "二次确认取消时不删除、不返回。",
+      "failureState": "deleteItem false 或异常必须 Alert 删除失败。",
+      "autoGates": ["audit:db-orphans", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-delete-to-recycle-bin"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumDetailScreen.js",
+          "snippets": ["Alert.alert(\"删除档案\"", "deleteItem(item.id)", "\"档案已移入回收站。\""]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_DETAIL_LOAD_ARCHIVE_MEMORY",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "MuseumDetail",
+      "surface": "档案记录正文",
+      "control": "页面 focus 加载",
+      "trigger": "进入或返回 MuseumDetail",
+      "dataImpact": "read",
+      "successState": "加载实体小记、关联日记和使用日志，去重后按时间展示记忆碎片。",
+      "cancelState": "无取消态。",
+      "failureState": "读取失败 Alert，不能隐藏原始档案区域。",
+      "autoGates": ["audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-memory-fragments"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumDetailScreen.js",
+          "snippets": ["getItemManualNotes(item.id)", "getItemLogs(item.id)", "getMentionsByItemId(item.id)"]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_LOAD_AND_AUTO_EXPIRE",
+      "priority": "P0",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "回收站列表",
+      "control": "页面 focus 加载",
+      "trigger": "进入或重新聚焦 RecycleBin",
+      "dataImpact": "softDelete",
+      "successState": "先按未分类沉淀周期将过期实体移入回收站，再读取全部软删除数据。",
+      "cancelState": "无取消态。",
+      "failureState": "加载失败 Alert，不得清空数据库。",
+      "autoGates": ["audit:uncategorized-item-lifecycle", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-auto-expire"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["expireUncategorizedItemsToRecycleBin(sedimentDays)", "getRecycleBinItems()"]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_RESTORE_ENTRY",
+      "priority": "P0",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "条目 ActionSheet",
+      "control": "恢复",
+      "trigger": "点击条目后选择恢复",
+      "dataImpact": "restore",
+      "successState": "restoreRecycleItem 按 source_table 恢复；列表刷新；恢复后从回收站消失。",
+      "cancelState": "ActionSheet 取消时不恢复。",
+      "failureState": "恢复失败 Alert，条目仍留在回收站。",
+      "autoGates": ["audit:db-integrity", "audit:db-orphans", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-restore-entry"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["options: [\"恢复\", \"永久删除\", \"取消\"]", "restoreRecycleItem(item.source_table, item.id)", "await loadItems()"]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_PERMANENT_DELETE_ENTRY",
+      "priority": "P0",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "条目 ActionSheet",
+      "control": "永久删除",
+      "trigger": "点击条目后选择永久删除，并在二次确认里点删除",
+      "dataImpact": "hardDelete",
+      "successState": "permanentlyDeleteItem 按 source_table 硬删；列表刷新；db-orphans 保持通过。",
+      "cancelState": "二次确认取消时不硬删。",
+      "failureState": "永久删除失败 Alert，条目仍留在回收站。",
+      "autoGates": ["audit:db-integrity", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-permanent-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["Alert.alert(\"永久删除\"", "permanentlyDeleteItem(item.source_table, item.id)", "showOperationError(\"永久删除失败，请稍后重试。\")"]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_EMPTY_FILTERED",
+      "priority": "P0",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "顶部右侧",
+      "control": "清空",
+      "trigger": "当前筛选结果非空时点击清空，并在二次确认里点清空",
+      "dataImpact": "hardDelete",
+      "successState": "仅永久删除当前 filteredItems；完成后刷新列表。",
+      "cancelState": "二次确认取消时不硬删任何条目。",
+      "failureState": "任一硬删失败必须 Alert，不能静默部分失败。",
+      "autoGates": ["audit:db-integrity", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-empty-filtered"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["handleEmptyFiltered", "\"清空回收站\"", "for (const item of filteredItems)", "permanentlyDeleteItem(item.source_table, item.id)"]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_CHANGE_SORT",
+      "priority": "P1",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "顶部右侧",
+      "control": "最新 / 最早",
+      "trigger": "点击排序胶囊",
+      "dataImpact": "none",
+      "successState": "仅改变 sortOrder，数据不写库。",
+      "cancelState": "无取消态。",
+      "failureState": "不得影响 filter 或触发删除恢复。",
+      "autoGates": ["audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-sort"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["setSortOrder((prev) => (prev === \"desc\" ? \"asc\" : \"desc\"))", "sortOrder === \"desc\" ? \"最新\" : \"最早\""]
+        }
+      ]
+    },
+    {
+      "id": "RECYCLE_BIN_FILTER_TYPE",
+      "priority": "P1",
+      "domain": "data-lifecycle",
+      "page": "RecycleBin",
+      "surface": "分类胶囊",
+      "control": "全部 / 类型 filter",
+      "trigger": "点击类型胶囊",
+      "dataImpact": "none",
+      "successState": "仅改变 filter；清空按钮后续只作用于当前筛选结果。",
+      "cancelState": "无取消态。",
+      "failureState": "不得错误清空非当前类型。",
+      "autoGates": ["audit:page-contracts"],
+      "manualEvidence": ["device-smoke:recycle-bin-filter"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/RecycleBinScreen.js",
+          "snippets": ["onPress={() => setFilter(cat)}", "filter === \"all\" ? items : items.filter"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_SAVE_ON_BACK",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "编辑器",
+      "control": "返回 / 右滑返回 / 关闭",
+      "trigger": "页面 beforeRemove",
+      "dataImpact": "writes",
+      "successState": "saveNowRef.current 读取最新 ref 内容并保存；返回列表后可回读。",
+      "cancelState": "无取消态；空内容按统一空内容规则处理。",
+      "failureState": "保存异常不能导致页面白屏；后续 audit 必须覆盖空内容和回读。",
+      "autoGates": ["audit:live-preview-edit", "audit:core-experience", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:bio-save-on-back-keyboard"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["navigation.addListener(\"beforeRemove\"", "saveNowRef.current();"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_OPEN_MORE_MENU",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "头部",
+      "control": "右上角更多",
+      "trigger": "点击更多按钮",
+      "dataImpact": "none",
+      "successState": "打开 ActionSheet；readOnly 只保留查看关系图谱。",
+      "cancelState": "取消时不执行 action。",
+      "failureState": "不得在 readOnly 暴露删除或写操作。",
+      "autoGates": ["audit:page-contracts"],
+      "manualEvidence": ["device-smoke:bio-more-menu"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["handleOpenMoreMenu", "effectiveMoreActions", "showActionSheetWithOptions"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_DELETE_THOUGHT",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "更多 ActionSheet",
+      "control": "删除想法",
+      "trigger": "点击更多并选择删除想法",
+      "dataImpact": "softDelete",
+      "successState": "handleDelete 执行删除链路；列表刷新；回收站可恢复。",
+      "cancelState": "ActionSheet 取消时不删除。",
+      "failureState": "不得绕开回收站裸删活跃想法。",
+      "autoGates": ["audit:core-experience", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-delete-restore"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["{ label: \"删除想法\", onPress: handleDelete, destructive: true }", "destructiveButtonIndex"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_DELETE_INLINE_IMAGE",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "图片预览",
+      "control": "删除图片",
+      "trigger": "请求删除内联图片并确认",
+      "dataImpact": "writes",
+      "successState": "从 Markdown 内容移除对应 inline image，后续 save-on-back 写回。",
+      "cancelState": "取消时不修改内容。",
+      "failureState": "不得删除错误图片或破坏正文。",
+      "autoGates": ["audit:live-preview-edit", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:bio-delete-inline-image"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["Alert.alert(\"删除图片\", \"确定删除这张图片？\"", "removeInlineImageFromContent(content, inlineImage)"]
+        },
+        {
+          "path": "src/features/Thought/components/bio-detail/BioDetailBody.js",
+          "snippets": ["<Bounceable onPress={handlePreview} style={styles.previewImagePress}>", "<Bounceable style={styles.removeImageBtn} onPress={handleRemove}>"]
+        },
+        {
+          "path": "src/features/Thought/components/bio-detail/BioDetailModals.js",
+          "snippets": ["Alert.alert(\"删除图片\", \"确定删除这张图片？\"", "onPress={handleRequestDeletePreviewImage}"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_OPEN_MINI_GRAPH",
+      "priority": "P1",
+      "domain": "relationship-graph",
+      "page": "BioDetail",
+      "surface": "更多 ActionSheet",
+      "control": "查看关系图谱",
+      "trigger": "点击更多并选择查看关系图谱",
+      "dataImpact": "read",
+      "successState": "打开当前想法关系图谱；节点点击按类型跳转。",
+      "cancelState": "ActionSheet 取消时不打开。",
+      "failureState": "图谱读取失败不能影响编辑器保存。",
+      "autoGates": ["audit:relationship-graph-navigation", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:bio-mini-graph"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["{ label: \"查看关系图谱\", onPress: handleOpenMiniGraph }", "handleMiniGraphNodePress"]
+        },
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再查看关系图谱'); return; }"]
+        }
+      ]
+    },
+    {
+      "id": "DAY_RECORD_COMMIT_AND_CLOSE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "DayRecordCard",
+      "control": "提交 / 关闭",
+      "trigger": "点击 DayRecordHeader 的提交按钮",
+      "dataImpact": "writes",
+      "successState": "先 clear debounce，再 saveNow；编辑态先收键盘，非编辑态 skipUnmountFlush 后关闭。",
+      "cancelState": "保存失败时保持面板，不关闭。",
+      "failureState": "不得空内容落库；不得关闭后丢未保存内容。",
+      "autoGates": ["audit:day-record-submit", "audit:day-record-empty-close", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:day-record-commit-keyboard"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/DayRecordCard.js",
+          "snippets": ["handleCommitAndClose", "saveNow({ showAlert: true })", "skipUnmountFlush();"]
+        },
+        {
+          "path": "src/features/Schedule/components/day-record/DayRecordHeader.js",
+          "snippets": ["onPress={onCommit}"]
+        }
+      ]
+    },
+    {
+      "id": "DAY_RECORD_AUTOSAVE_AND_UNMOUNT_FLUSH",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "DayRecordCard",
+      "control": "文本输入 / 页面卸载",
+      "trigger": "输入内容、debounce、页面卸载 cleanup",
+      "dataImpact": "writes",
+      "successState": "debounce 保存和卸载兜底都从 contentRef 读取最新内容并同步 @ 提及。",
+      "cancelState": "skipUnmountFlush 后不重复保存显式提交内容。",
+      "failureState": "不得用旧闭包内容覆盖最新草稿。",
+      "autoGates": ["audit:day-record-submit", "audit:day-record-empty-close", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:day-record-unmount-flush"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/day-record/useDayRecordDiaryState.js",
+          "snippets": ["contentRef.current = text;", "saveDiaryToThoughtsPile({", "skipUnmountFlushRef.current"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_PULL_DOWN_GRAPH",
+      "priority": "P0",
+      "domain": "gesture",
+      "page": "Schedule",
+      "surface": "当下页 ScrollView",
+      "control": "顶部下拉手势",
+      "trigger": "从顶部下拉超过阈值并松手",
+      "dataImpact": "none",
+      "successState": "最终下拉距离超过 GRAPH_THRESHOLD 才打开关系图谱；TabBar 隐藏；设置页不同时打开。",
+      "cancelState": "超过阈值后退回阈值内并松手时弹回，不打开图谱。",
+      "failureState": "不得仅凭速度触发；不得与设置页同时打开。",
+      "autoGates": ["audit:tidal-pointer-layout", "audit:platform-capabilities", "audit:relationship-graph-navigation", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-pull-down-threshold-return"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useOverlayGesture.js",
+          "snippets": ["PULL_DIRECTION.GRAPH", "GRAPH_THRESHOLD = 120", "if (finalPull > GRAPH_THRESHOLD)"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_PULL_UP_SETTINGS",
+      "priority": "P0",
+      "domain": "gesture",
+      "page": "Schedule",
+      "surface": "当下页 ScrollView",
+      "control": "底部上滑手势",
+      "trigger": "从底部上滑超过阈值并松手",
+      "dataImpact": "none",
+      "successState": "最终上滑距离超过 SETTINGS_THRESHOLD 才打开设置页；TabBar 隐藏；图谱不同时打开。",
+      "cancelState": "超过阈值后退回阈值内并松手时弹回，不打开设置页。",
+      "failureState": "不得仅凭速度触发；不得与图谱同时打开。",
+      "autoGates": ["audit:tidal-pointer-layout", "audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-pull-up-threshold-return"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useOverlayGesture.js",
+          "snippets": ["PULL_DIRECTION.SETTINGS", "SETTINGS_THRESHOLD = 120", "const shouldOpenSettings = finalPull > SETTINGS_THRESHOLD"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_PULL_THRESHOLD_HAPTIC",
+      "priority": "P0",
+      "domain": "gesture",
+      "page": "Schedule",
+      "surface": "当下页 ScrollView",
+      "control": "上下拉阈值边界",
+      "trigger": "拉动穿过阈值或退回阈值内",
+      "dataImpact": "none",
+      "successState": "上穿阈值震动一次；退回阈值内再震动一次；同侧重复移动不连震。",
+      "cancelState": "未穿过阈值不震动。",
+      "failureState": "不得因为闭包旧 state 或速度导致重复震动。",
+      "autoGates": ["audit:platform-capabilities", "audit:tidal-pointer-layout", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-threshold-double-haptic"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useOverlayGesture.js",
+          "snippets": ["syncThresholdHaptic", "isPastThreshold === previousIsPast", "Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_LONG_PRESS_OPEN_RADIAL",
+      "priority": "P0",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板空白区",
+      "control": "长按新增菜单",
+      "trigger": "长按画布空白区",
+      "dataImpact": "none",
+      "successState": "打开同一套径向菜单动作源；锁定画布滚动；菜单位置保持安全半径。",
+      "cancelState": "松手未选中时关闭菜单，不写库。",
+      "failureState": "不得另起第二套业务逻辑；不得误触卡片点击。",
+      "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-open", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-long-press-radial"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["openRadialMenuAt", "setScrollEnabledRef.current?.(false)", "getRadialItems(boardType)"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_RADIAL_ADD_CARD",
+      "priority": "P0",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "径向菜单",
+      "control": "卡片",
+      "trigger": "选择卡片并输入标题后添加",
+      "dataImpact": "writes",
+      "successState": "thought 白板插入 seed thought 并写入 board position；panorama/warehouse 白板转为导入对应类型。",
+      "cancelState": "prompt 取消或空标题不写库。",
+      "failureState": "不得把 panorama/warehouse 的卡片新建成普通 thought。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-add-card"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["\"新建卡片\"", "await insertThought(", "await updateBoardPosition(id, x, y);"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_RADIAL_ADD_NOTE",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "径向菜单",
+      "control": "便签",
+      "trigger": "选择便签并输入内容后添加",
+      "dataImpact": "writes",
+      "successState": "createBoardNote 写入 board note 并刷新 notes。",
+      "cancelState": "prompt 取消或空内容不写库。",
+      "failureState": "不得创建空便签。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-add-note"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["\"新建便签\"", "await createBoardNote(", "loadNotesRef.current?.();"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_RADIAL_IMPORT_EXISTING",
+      "priority": "P0",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "径向菜单",
+      "control": "导入 / 导入实体 / 目标 / 项目 / 行动",
+      "trigger": "选择导入类动作",
+      "dataImpact": "projection",
+      "successState": "设置 importInitialTab 并打开 ImportCardModal；导入只建投影，不改变源数据归属。",
+      "cancelState": "关闭导入弹窗不写投影。",
+      "failureState": "不得修改源 thought parent_id 或实体 category_id。",
+      "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-data", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-import-existing"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["setImportInitialTabRef.current?.(initialTab)", "setImportVisibleRef.current?.(true)", "import_entity"]
+        },
+        {
+          "path": "src/features/Thought/components/ImportCardModal.js",
+          "snippets": ["导入卡片", "Alert.alert(\"导入失败\"", "onPress={() => handleSelect(item)}"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_RADIAL_CREATE_GROUP",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "径向菜单",
+      "control": "分组",
+      "trigger": "选择分组",
+      "dataImpact": "writes",
+      "successState": "thought 白板创建 board group；panorama/warehouse 白板展示来源提示，不手动建普通分组。",
+      "cancelState": "非 thought 白板仅提示，不写库。",
+      "failureState": "不得在规划/仓库白板创建错误类型分组。",
+      "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-data", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-create-group"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["await createBoardGroup(", "\"规划空间分组来自阶段\"", "\"仓库分组来自分类\""]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_RADIAL_ADD_PHOTO",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "径向菜单",
+      "control": "照片 / 拍照",
+      "trigger": "选择照片或拍照并完成系统选择",
+      "dataImpact": "writes",
+      "successState": "仅 thought 白板允许图片卡；持久化图片 URI 后插入 image thought 并定位。",
+      "cancelState": "系统选择取消或权限拒绝时不写库。",
+      "failureState": "不得让非 thought 白板插入图片卡；权限失败必须提示。",
+      "autoGates": ["audit:whiteboard-data", "audit:backup-roundtrip", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-photo-camera"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
+          "snippets": ["ImagePicker.launchImageLibraryAsync", "ImagePicker.launchCameraAsync", "await insertImageCard(persistedUri, x, y);"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_OPEN_BIO_NOTE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动详情备注",
+      "control": "备注 / 添加备注",
+      "trigger": "点击行动详情里的备注预览",
+      "dataImpact": "writes",
+      "successState": "打开 BioDetail，保存后 updatePlanDetails 回写行动标题、内容、日期、图片，并同步 @ 提及。",
+      "cancelState": "返回且没有修改时保持原行动内容。",
+      "failureState": "不得只刷新 UI 而不写 plans。",
+      "autoGates": ["audit:planning-lifecycle", "audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-bio-note-writeback"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/ActionDetailModal.js",
+          "snippets": ["handleOpenThoughtTemplate", "navigation.navigate(\"BioDetail\"", "await updatePlanDetails("]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailContent.js",
+          "snippets": ["onPress={handleOpenThoughtTemplate}"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_THOUGHT_CREATE_OR_OPEN",
+      "priority": "P1",
+      "domain": "schedule",
+      "page": "ActionThoughtDetail",
+      "surface": "行动关联想法",
+      "control": "行动想法卡片 / 新建",
+      "trigger": "从当下行动进入或创建行动想法",
+      "dataImpact": "writes",
+      "successState": "创建或打开 ActionThoughtDetail；保存后刷新行动关联想法列表。",
+      "cancelState": "未保存返回时不新增空壳。",
+      "failureState": "不得丢失行动与想法的关联。",
+      "autoGates": ["audit:core-experience", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-thought-create-open"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useDaseinHandlers.js",
+          "snippets": ["createActionThought(target.id, selectedDate)", "navigation?.navigate('ActionThoughtDetail'", "await loadActionThoughts();"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_PLAN_DETAIL_SAVE",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "SchedulePlanDetail",
+      "surface": "规划详情",
+      "control": "标题 / 内容 / 日期 / 颜色保存",
+      "trigger": "详情页保存或字段提交",
+      "dataImpact": "writes",
+      "successState": "updatePlanDetails 保存主字段；必要时 updatePlanColorType；刷新当前 plan。",
+      "cancelState": "无变更时不应破坏原值。",
+      "failureState": "保存失败不能只更新本地 UI。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-plan-detail-save"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
+          "snippets": ["await updatePlanDetails(id, title, content, startDate, endDate)", "await updatePlanColorType(id, colorType)", "await refreshCurrentPlan();"]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
+          "snippets": ["styles.freqTypeBtn", "styles.weekBtn"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_PLAN_DETAIL_PUSH_CHILD",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "SchedulePlanDetail",
+      "surface": "规划详情",
+      "control": "打开子目标 / 子项目 / 新建行动",
+      "trigger": "点击详情内子节点或新建入口",
+      "dataImpact": "none",
+      "successState": "使用 navigation.push 打开同名详情，避免 navigate 复用导致串页。",
+      "cancelState": "返回时回到上一层详情。",
+      "failureState": "不得用 navigate 覆盖当前详情参数。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-plan-detail-push-stack"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
+          "snippets": ["navigation.push(\"SchedulePlanDetail\"", "detailType: resolveDetailType(nextType, plan)", "detailType: \"habit-create\""]
+        },
+        {
+          "path": "src/features/Schedule/components/plan-detail/PlanDetailBody.js",
+          "snippets": ["onPress={onHabitPress}"]
+        }
+      ]
+    },
+    {
+      "id": "PLAN_PANORAMA_OPEN_DETAIL",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "PlanPanorama",
+      "surface": "规划全景列表",
+      "control": "目标 / 项目 / 行动卡片",
+      "trigger": "点击规划卡片",
+      "dataImpact": "none",
+      "successState": "进入 SchedulePlanDetail 并携带 detailType 和 plan。",
+      "cancelState": "返回后仍在全景列表。",
+      "failureState": "不得打开旧兼容 modal 或丢 detailType。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:legacy-planning", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:plan-panorama-open-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/screens/PlanPanoramaScreen.js",
+          "snippets": ["navigation.navigate(\"SchedulePlanDetail\"", "detailType: type || plan.type", "plan,"]
+        },
+        {
+          "path": "src/features/Schedule/components/VisionDetailModal.js",
+          "snippets": ["onPress={() => handleProjectPress(proj)}", "onPress={() => handleStagePress(stage)}"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_SAVE_ON_BACK",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体详情编辑器",
+      "control": "返回 / beforeRemove / 基本信息完成",
+      "trigger": "点击返回、系统返回、侧滑返回或收起基本信息编辑态",
+      "dataImpact": "writes",
+      "successState": "saveData 使用最新 ref 写入实体主字段、状态、图片、分类、模板、自定义字段；返回后仓库列表可回读。",
+      "cancelState": "标题为空时不写空实体；基础信息保存失败时保持编辑态。",
+      "failureState": "保存异常返回 null，不能用旧数据覆盖新输入；后续必须由仓库详情审计捕获。",
+      "autoGates": ["audit:warehouse-detail", "audit:core-experience", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-save-on-back"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useAddItemScreenController.js",
+          "snippets": ["const saveData = useCallback(async () => {", "const handleGoBack = useCallback(async () => {", "navigation.addListener(\"beforeRemove\""]
+        },
+        {
+          "path": "src/features/Warehouse/components/CoolingOffSection.js",
+          "snippets": ["<Switch", "onValueChange={(val) => {", "onPress={() => handleSetCoolingOff(days)}"]
+        },
+        {
+          "path": "src/features/Warehouse/components/StatusSection.js",
+          "snippets": ["onPress={() => handleStatusChange(option.key)}"]
+        },
+        {
+          "path": "src/features/Warehouse/hooks/useAddItemScreenController.js",
+          "snippets": ["Alert.alert(\"加载失败\", \"分类数据暂时无法读取，请稍后再试。\")", "Alert.alert(\"加载失败\", \"实体关联记录暂时无法读取，请稍后再试。\")"]
+        },
+        {
+          "path": "src/features/Warehouse/screens/AddItemScreen.js",
+          "snippets": ["onPress={handleGoBack}", "onPress={handleToggleBasicInfoEditing}"]
+        },
+        {
+          "path": "src/features/Warehouse/screens/StackDetailScreen.js",
+          "snippets": ["navigation.goBack();"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_PICK_IMAGE",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体图片",
+      "control": "上传照片 ActionSheet",
+      "trigger": "点击实体图片区或告别图片入口后选择拍摄/相册",
+      "dataImpact": "writes",
+      "successState": "相册或相机选择成功后持久化图片 URI；实体图进入裁剪，告别图写入告别小记图片列表。",
+      "cancelState": "ActionSheet 取消、系统选择取消或相机权限拒绝时不写图片。",
+      "failureState": "persistImageUri 失败必须 Alert 保存失败，不能保留临时 URI 冒充成功。",
+      "autoGates": ["audit:backup-roundtrip", "audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-image-picker-camera-library"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useAddItemScreenController.js",
+          "snippets": ["Alert.alert(\"上传照片\"", "ImagePicker.launchCameraAsync", "ImagePicker.launchImageLibraryAsync"]
+        },
+        {
+          "path": "src/features/Warehouse/components/FarewellModal.js",
+          "snippets": ["handleAddImage((uri) => setFarewellImages((prev) => [...prev, uri]))"]
+        },
+        {
+          "path": "src/features/Warehouse/components/ImageCropModal.js",
+          "snippets": ["Alert.alert(\"裁剪失败\", \"请重试\")", "<Bounceable onPress={handleConfirm}>"]
+        },
+        {
+          "path": "src/features/Warehouse/components/ItemIdentitySection.js",
+          "snippets": ["onPress={() => handleAddImage()}"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_DELETE_TO_RECYCLE_BIN",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体详情危险操作",
+      "control": "删除实体",
+      "trigger": "点击删除实体并在二次确认里点确定删除",
+      "dataImpact": "softDelete",
+      "successState": "调用上层 onDelete，最终 deleteItem 将实体及子实体写入 deleted_at；返回上一页；回收站可恢复。",
+      "cancelState": "二次确认取消时不调用 onDelete、不返回。",
+      "failureState": "onDelete 失败不应被静默当作成功；当前文案“无法撤销”与软删除事实不一致，发布前需要在业务 UI 中校正。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-delete-restore"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useItemLifecycle.js",
+          "snippets": ["Alert.alert(\"删除实体\"", "await onDelete();", "navigation.goBack();"]
+        },
+        {
+          "path": "src/shared/database/items/itemCrud.js",
+          "snippets": ["export const deleteItem = async (id) => {", "UPDATE items SET deleted_at = ? WHERE id = ?"]
+        },
+        {
+          "path": "src/features/Warehouse/screens/AddItemScreen.js",
+          "snippets": ["<Bounceable style={styles.deleteButton} onPress={handleDelete}>"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_FAREWELL_CONFIRM",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "FarewellModal",
+      "control": "确认告别",
+      "trigger": "状态切换到告别后，在告别弹窗确认只告别",
+      "dataImpact": "writes",
+      "successState": "同步 statusRef 和 basicPropertiesRef，注入告别日期，saveData 后写入 farewell item_log，并跳转 Museum。",
+      "cancelState": "关闭告别弹窗时清空临时反思和图片，不改变实体状态。",
+      "failureState": "saveData 无 savedId 时不能写孤儿 item_log；跳转前必须保留已保存状态。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-farewell-confirm"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useItemLifecycle.js",
+          "snippets": ["const handleConfirmFarewell = useCallback(async () => {", "await addItemLog(", "navigation.navigate(\"Museum\")"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_FAREWELL_AND_ITERATE",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "FarewellModal",
+      "control": "告别并更新",
+      "trigger": "在告别弹窗选择告别并迭代",
+      "dataImpact": "writes",
+      "successState": "旧实体保存为告别并写入小记；iterateItem 用当前 ref 快照创建接替实体；完成后跳转 Museum。",
+      "cancelState": "关闭弹窗时不保存告别、不创建接替实体。",
+      "failureState": "savedId 缺失必须 Alert；iterateItem 失败必须 Alert 更新失败，不能生成半条链路。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-farewell-iterate"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useItemLifecycle.js",
+          "snippets": ["const handleFarewellAndIterate = useCallback(async () => {", "iterateItem(savedId", "Alert.alert(\"更新失败\""]
+        },
+        {
+          "path": "src/features/Warehouse/components/FarewellModal.js",
+          "snippets": ["onPress={onFarewellAndIterate}", "setFarewellImages((prev) => prev.filter((_, i) => i !== idx))"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_CATEGORY_DELETE_TREE",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "分类胶囊 / 分类菜单",
+      "control": "删除该栏 / 删除子栏",
+      "trigger": "选择删除分类并在确认弹窗点删除",
+      "dataImpact": "softDelete",
+      "successState": "分类本身物理删除；分类下实体和子实体写入 deleted_at，并将根实体 category_id 迁到未分类以避免恢复后孤儿。",
+      "cancelState": "确认弹窗取消时不删分类、不软删实体。",
+      "failureState": "deleteCategory 失败不得刷新成已删除；db-orphans 必须保持通过。",
+      "autoGates": ["audit:warehouse-move", "audit:db-orphans", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-category-delete-tree"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useCategoryOps.js",
+          "snippets": ["Alert.alert(\"确认删除?\"", "handleDeleteCategory(categoryId)", "await deleteCategory(categoryId);"]
+        },
+        {
+          "path": "src/shared/database/categories.js",
+          "snippets": ["分类本身物理删除，实体进入回收站", "SET deleted_at = COALESCE(deleted_at, ?)", "DELETE FROM categories WHERE id = ?"]
+        },
+        {
+          "path": "src/features/Warehouse/components/HomeModals.js",
+          "snippets": ["onPress={() => handleMenuAction(\"delete\")"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_BULK_DELETE_SELECTED",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "批量编辑栏",
+      "control": "删除",
+      "trigger": "长按进入编辑态，选择实体后点击删除并确认",
+      "dataImpact": "softDelete",
+      "successState": "逐个调用 ops.handleDeleteItem，实体进入回收站；删除后清空选择态并刷新列表。",
+      "cancelState": "确认弹窗取消时选择态保留，不删除。",
+      "failureState": "部分删除失败不能误报全部成功；后续需要专项 smoke 覆盖部分失败提示。",
+      "autoGates": ["audit:warehouse-move", "audit:db-orphans", "audit:uncategorized-restore", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-bulk-delete-selected"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useWarehouseBulkActions.js",
+          "snippets": ["Alert.alert(", "确定删除选中的", "await ops.handleDeleteItem(null, id);"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_CREATE_STACK_FROM_SELECTION",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "批量编辑栏",
+      "control": "组合为堆叠",
+      "trigger": "选择至少两个非堆叠实体后输入堆叠名称并确认",
+      "dataImpact": "writes",
+      "successState": "createStack 新建堆叠实体，并把子实体 parent_id 指向堆叠、category_id 清空；刷新列表并清空选择。",
+      "cancelState": "prompt 取消时不建堆叠；少于两个非堆叠实体只提示不写库。",
+      "failureState": "createStack 失败不能清空选择冒充成功；后续需要补部分失败提示。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-create-stack-from-selection"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useWarehouseBulkActions.js",
+          "snippets": ["prompt(", "组合为堆叠", "await createStack("]
+        },
+        {
+          "path": "src/shared/database/categories.js",
+          "snippets": ["export const createStack = async", "UPDATE items SET parent_id = ?, category_id = NULL"]
+        },
+        {
+          "path": "src/features/Warehouse/components/HomeModals.js",
+          "snippets": ["onPress={() => toggleItemSelection(item.id)}", "<Bounceable onPress={handleCreateStack} style={styles.modalBtnConfirm}>", "onPress={() => handleMenuAction(\"stack\")"]
+        }
+      ]
+    },
+    {
+      "id": "STACK_DETAIL_REMOVE_CHILD",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "StackDetail",
+      "surface": "堆叠子实体横向列表",
+      "control": "长按移除实体",
+      "trigger": "长按子实体并在确认弹窗点移除",
+      "dataImpact": "softDelete",
+      "successState": "从当前堆叠 UI 移除子实体并记录 deletedChildIds；保存堆叠时 handleSaveStack 批量 deleteItems，使子实体进入回收站。",
+      "cancelState": "确认弹窗取消时不移除、不登记 deletedChildIds。",
+      "failureState": "只改本地 children 但未保存返回时不能误认已删除；保存链路必须由 StackDetail 返回保存覆盖。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:stack-detail-remove-child"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/StackDetailScreen.js",
+          "snippets": ["const handleDeleteChild = useCallback(async (childId) => {", "setDeletedChildIds(prev => [...prev, childId]);", "Alert.alert("]
+        },
+        {
+          "path": "src/features/Warehouse/hooks/useCategoryOps.js",
+          "snippets": ["const handleSaveStack = useCallback", "await deleteItems(deletedChildIds);"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_HOME_BATCH_DELETE",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法首页批量编辑栏",
+      "control": "删除",
+      "trigger": "进入选择模式，选择想法/日记后点击删除并确认",
+      "dataImpact": "softDelete",
+      "successState": "想法调用 deleteThought，日记调用 deleteDiary；条目和子想法写入 deleted_at；清空选择并刷新列表。",
+      "cancelState": "确认弹窗取消时不删除、不清空选择。",
+      "failureState": "删除失败不能静默；后续需要补部分失败提示或事务化策略。",
+      "autoGates": ["audit:core-experience", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-home-batch-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["Alert.alert(\"确认删除\"", "await deleteDiary(item.id);", "await deleteThought(item.id);"]
+        },
+        {
+          "path": "src/shared/database/thoughts/thoughtCrud.js",
+          "snippets": ["export const deleteThought = async (id) => {", "UPDATE thoughts SET deleted_at = ? WHERE id = ?"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_HOME_CREATE_PILE_FROM_SELECTION",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法首页批量编辑栏",
+      "control": "新建想法文件夹",
+      "trigger": "选择想法后输入新文件夹名称并确认",
+      "dataImpact": "writes",
+      "successState": "createThoughtPile 创建文件夹，并 updateThoughtsParent 将选中想法移入新文件夹；刷新列表。",
+      "cancelState": "prompt 取消或空名称时不创建文件夹、不移动想法。",
+      "failureState": "创建文件夹成功但移动失败会形成半完成状态，阶段 5 需要补事务或失败提示。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-home-create-pile-from-selection"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["prompt(", "新建想法文件夹", "await updateThoughtsParent(idsToMove, pileId);"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_HOME_MOVE_SELECTED",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法首页批量编辑栏",
+      "control": "移动",
+      "trigger": "选择想法后进入移动模式，再选择目标分类",
+      "dataImpact": "writes",
+      "successState": "updateThoughtsParent 只移动可移动想法；日记 excludedIds 不移动；清空选择并退出移动模式。",
+      "cancelState": "未选目标或再次退出编辑态时不移动。",
+      "failureState": "日记被排除时必须提示部分移动成功，不得默默丢弃用户选择。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-home-move-selected"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["const handleMoveSelected = useCallback(async () => {", "await updateThoughtsParent(idsToMove, moveTargetCategoryId);", "Alert.alert(\"部分移动成功\""]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_HOME_DELETE_SUBCATEGORY",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法分类胶囊",
+      "control": "删除子栏",
+      "trigger": "删除想法子栏并在确认弹窗点删除",
+      "dataImpact": "writes",
+      "successState": "调用 handleSubCategoryDelete；子栏删除后其中想法按分类删除规则移回上级或未分类。",
+      "cancelState": "确认弹窗取消时不删分类、不迁移想法。",
+      "failureState": "删除分类失败不能刷新成成功；剩余想法不能产生孤儿 parent_id。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-home-delete-subcategory"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["删除子栏「${label}」？其中想法会移回上级或未分类。", "onPress: () => handleSubCategoryDelete(id)"]
+        }
+      ]
+    },
+    {
+      "id": "FOCUS_TIMER_EXIT_WITHOUT_SAVE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "FocusTimer",
+      "control": "退出 / 放弃 / 不保存",
+      "trigger": "专注中关闭、点放弃，或结束弹窗选择不保存",
+      "dataImpact": "none",
+      "successState": "resetAndClose 清空计时、笔记和运行态，不创建 focus_session。",
+      "cancelState": "退出确认里点继续专注时保持计时状态。",
+      "failureState": "不得在用户选择不保存时仍写入 focus_session；不足 1 分钟只关闭不记录。",
+      "autoGates": ["audit:tidal-pointer-layout", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:focus-timer-discard-session"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/FocusTimer.js",
+          "snippets": ["Alert.alert(\"退出专注？\"", "当前专注将不会被保存。", "onPress: resetAndClose"]
+        }
+      ]
+    },
+    {
+      "id": "FOCUS_TIMER_SAVE_SESSION",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "FocusTimer",
+      "control": "保存 / 保存感悟并结束 / 跳过直接结束",
+      "trigger": "结束专注后选择保存，或在完成页点击保存/跳过结束",
+      "dataImpact": "writes",
+      "successState": "saveFocusSession 写入专注记录；关联行动存在时可触发 onCheckIn；完成后刷新并关闭。",
+      "cancelState": "不足 1 分钟不写库；结束弹窗选择不保存走放弃合同。",
+      "failureState": "saveFocusSession 返回 null 或异常必须 Alert 保存失败，并保留当前面板供用户重试。",
+      "autoGates": ["audit:planning-lifecycle", "audit:tidal-pointer-layout", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:focus-timer-save-session"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/FocusTimer.js",
+          "snippets": ["const saveAndClose = useCallback(async () => {", "const saved = await saveFocusSession(", "Alert.alert(\"保存失败\""]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_DELETE_ACTION",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动详情更多菜单",
+      "control": "删除行动",
+      "trigger": "点击更多，选择删除行动，并在确认弹窗点删除",
+      "dataImpact": "softDelete",
+      "successState": "调用 onDelete(habit.id)，上层 handleDeletePlan 软删除行动树；关闭行动详情。",
+      "cancelState": "ActionSheet 取消或二次确认取消时不删除、不关闭。",
+      "failureState": "onDelete 失败时不应关闭详情；当前上层失败 Alert 需要设备 smoke 验证。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-delete-action"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.ts",
+          "snippets": ["const options = [\"取消\", \"编辑标题\", \"删除行动\"]", "Alert.alert(\"删除\", \"确定删除该行动吗？\"", "onDelete?.(habit.id);"]
+        },
+        {
+          "path": "src/features/Schedule/hooks/useScheduleData.js",
+          "snippets": ["const handleDeletePlan = async (id) => {", "await deletePlan(id);"]
+        }
+      ]
+    },
+    {
+      "id": "PLAN_TREE_DELETE",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "SchedulePlanDetail",
+      "surface": "规划详情删除回调",
+      "control": "删除目标 / 项目 / 行动",
+      "trigger": "详情页或兼容 modal 调用 onDelete / handleDeletePlan",
+      "dataImpact": "softDelete",
+      "successState": "deletePlan 通过 softDeletePlanTree 软删除目标/项目/行动整棵树，回收站可恢复 plans。",
+      "cancelState": "二次确认取消时不调用 handleDeletePlan。",
+      "failureState": "deletePlan 失败必须 Alert 删除失败，不能从 UI 移除后丢数据。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:plan-tree-delete-restore"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useScheduleData.js",
+          "snippets": ["const handleDeletePlan = async (id) => {", "await deletePlan(id);", "Alert.alert(\"删除失败\""]
+        },
+        {
+          "path": "src/shared/database/plans/planCrud.js",
+          "snippets": ["export const deletePlan = async (id) => {", "await softDeletePlanTree(db, id, Date.now());"]
+        }
+      ]
+    },
+    {
+      "id": "VISION_STAGE_DELETE",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "VisionDetailModal",
+      "surface": "阶段 ActionSheet",
+      "control": "删除阶段",
+      "trigger": "长按阶段，选择删除阶段并确认",
+      "dataImpact": "writes",
+      "successState": "deleteStage 删除阶段；loadData 重新读取目标阶段和项目分布。",
+      "cancelState": "ActionSheet 取消或二次确认取消时不删除阶段。",
+      "failureState": "阶段删除后项目归属处理必须由阶段数据库函数保证，不能产生不可见项目。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:vision-stage-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
+          "snippets": ["options: [\"取消\", \"设置开始日期\", \"设置结束日期\", \"编辑策略\", \"删除阶段\"]", "Alert.alert(\"删除阶段\"", "await deleteStage(stage.id);"]
+        }
+      ]
+    },
+    {
+      "id": "VISION_PROJECT_DELETE",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "VisionDetailModal",
+      "surface": "目标内项目",
+      "control": "删除项目",
+      "trigger": "在目标详情中删除项目并确认",
+      "dataImpact": "softDelete",
+      "successState": "deleteProject 软删除项目及其行动树；loadData 后目标详情不再显示该项目。",
+      "cancelState": "二次确认取消时不删除项目。",
+      "failureState": "deleteProject 失败不得移除 UI；db-orphans 必须保持通过。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:vision-project-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
+          "snippets": ["Alert.alert(\"删除项目\"", "await deleteProject(projectId);", "await loadData();"]
+        },
+        {
+          "path": "src/shared/database/plans/projects.ts",
+          "snippets": ["export const deleteProject = async", "await softDeletePlanTree(db, id, Date.now());"]
+        }
+      ]
+    },
+    {
+      "id": "VISION_GOAL_DELETE",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "VisionDetailModal",
+      "surface": "目标更多菜单",
+      "control": "删除目标",
+      "trigger": "点击更多，选择删除目标并确认",
+      "dataImpact": "softDelete",
+      "successState": "调用 onDelete(goal.id)，上层 handleDeletePlan 软删除目标整棵树，并关闭目标详情。",
+      "cancelState": "ActionSheet 取消或确认弹窗取消时不删除、不关闭。",
+      "failureState": "onDelete 失败不应关闭详情；阶段 1 将其列为需要真机和上层失败态复核。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:vision-goal-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
+          "snippets": ["options: [\"取消\", \"编辑标题\", \"标记完成\", \"归档\", \"删除目标\"]", "Alert.alert(\"删除\", \"确定删除该目标及其所有数据吗？\"", "onDelete && onDelete(goal.id);"]
+        },
+        {
+          "path": "src/features/Schedule/components/VisionDetailModal.js",
+          "snippets": ["onPress={handleMoreOptions}"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_AUTOSAVE_EDITOR",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "Markdown 编辑器",
+      "control": "标题 / 正文 / 日期 / 颜色 / 标签自动保存",
+      "trigger": "编辑内容后 debounce 保存，或点击返回立即保存",
+      "dataImpact": "writes",
+      "successState": "saveNow 从 ref 读取最新字段；已有想法 updateThought，新想法 insertThought；保存后同步 @ 提及链接。",
+      "cancelState": "readOnly 或标题/内容/图片全空时不写库。",
+      "failureState": "保存异常记录错误，不能用旧闭包覆盖最新内容；阶段 6 需要真机键盘回退验证。",
+      "autoGates": ["audit:live-preview-edit", "audit:thought-tags", "audit:core-experience", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-bio-autosave-editor"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["const saveNow = useCallback(async () => {", "await updateThought(", "const thoughtId = await insertThought("]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_PICK_IMAGES",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "Markdown 编辑器图片",
+      "control": "图片选择 / 内联图片",
+      "trigger": "点击上传图片或插入内联图片并完成系统相册选择",
+      "dataImpact": "writes",
+      "successState": "普通图片 persistImageUris 后进入 images；内联图片 persistImageUri 后插入 Markdown 标签或编辑器内部图片节点。",
+      "cancelState": "系统选择取消时不写图片；超过 20 张只提示不打开选择。",
+      "failureState": "持久化失败必须 Alert，不能保留临时系统 URI。",
+      "autoGates": ["audit:backup-roundtrip", "audit:live-preview-edit", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-bio-pick-images"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["const pickImages = useCallback(async () => {", "persistImageUris(", "const pickInlineImage = useCallback(async (sel) => {"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_CATEGORY_CREATE_RENAME",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法分类胶囊",
+      "control": "新增分类 / 新增子栏 / 重命名",
+      "trigger": "点击新增分类、创建子栏或编辑分类标题",
+      "dataImpact": "writes",
+      "successState": "insertCategory 或 insertSubCategory 写入想法分类；首个子栏会迁移松散想法；updateCategoryTitle 后刷新分类树。",
+      "cancelState": "prompt 取消或空名称时不写库。",
+      "failureState": "分类创建失败不能改变当前 tab；迁移失败不能产生孤儿 parent_id。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-category-create-rename"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useThoughtCategories.js",
+          "snippets": ["\"新增分类\"", "await insertCategory(name.trim(), \"single\", \"thought\");", "await updateCategoryTitle(id, newTitle);"]
+        },
+        {
+          "path": "src/features/Thought/components/ThoughtsNavigationHeader.js",
+          "snippets": ["onPress={onPillPress}", "onPress={(id) => onSubPillPress(level, id)}"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_CATEGORY_CREATE_RENAME",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "仓库分类胶囊",
+      "control": "新增分类 / 新增子栏 / 重命名",
+      "trigger": "点击新增分类、创建子栏或编辑分类标题",
+      "dataImpact": "writes",
+      "successState": "insertCategory 或 insertSubCategory 写入仓库分类；首个子栏会迁移父级实体；updateCategoryTitle 后刷新仓库树。",
+      "cancelState": "prompt 取消或空名称时不写库。",
+      "failureState": "分类创建或迁移失败不能改变当前选择路径。",
+      "autoGates": ["audit:warehouse-move", "audit:uncategorized-item-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-category-create-rename"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useCategoryOps.js",
+          "snippets": ["const handleAddCategory = async (type) => {", "await insertCategory(\"新分类\", type);", "await updateCategoryTitle(subId, newTitle);"]
+        },
+        {
+          "path": "src/features/Warehouse/hooks/useHomeScreenCategoryPills.js",
+          "snippets": ["\"新增子栏\"", "opsRef.current.handleSubCategoryAdd(parentId, name.trim());"]
+        },
+        {
+          "path": "src/features/Warehouse/components/HomeModals.js",
+          "snippets": ["onPress={() => handleMenuAction(\"addSubColumn\")"]
+        },
+        {
+          "path": "src/features/Warehouse/components/WarehouseHomeHeader.js",
+          "snippets": ["onPress={onPillPress}", "onPress={(id) => onSubPillPress(level, id)}"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_PROPERTY_GRID_EDIT",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体基础信息和自定义区块",
+      "control": "重命名信息 / 删除信息项 / 新建标签 / 删除区块",
+      "trigger": "在编辑态修改基础信息结构或自定义字段结构",
+      "dataImpact": "writes",
+      "successState": "结构变更进入 AddItem ref，并由 saveData / beforeRemove 写回实体 basicProperties 和 customFields。",
+      "cancelState": "prompt 取消、空标签或受保护系统字段时不修改结构。",
+      "failureState": "系统字段、日期、价格等保护字段不能被重命名为自定义字段。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-property-grid-edit"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/PropertyGrid.js",
+          "snippets": ["\"重命名信息\"", "renameProperty(index, newLabel)", "removeProperty(index)", "Alert.alert(\"系统字段\"", "Alert.alert(\"固定字段\""]
+        },
+        {
+          "path": "src/features/Warehouse/components/CustomFieldBlock.js",
+          "snippets": ["\"新建标签\"", "onUpdate({ ...field, tags: [...field.tags, formatted] });", "Alert.alert(\"删除区块\"", "onPress={() => handleToggleTag(tag)}", "Alert.alert(\"删除标签\"", "onPress={handleAddCustomTag}"]
+        },
+        {
+          "path": "src/features/Warehouse/components/ItemDetailsSection.js",
+          "snippets": ["onValueChange={onPropertyValueChange}", "onPress={handleOpenAddBlock}"]
+        }
+      ]
+    },
+    {
+      "id": "ADD_ITEM_DETAIL_TEMPLATE_SAVE_DELETE",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体详情模板切换器",
+      "control": "新增模板 / 删除模板 / 切换模板",
+      "trigger": "输入模板名称保存，长按模板删除，或点击模板切换结构",
+      "dataImpact": "writes",
+      "successState": "insertDetailTemplate 保存当前信息字段和区块结构；删除模板后刷新模板列表；当前模板被删时回到自定义模式。",
+      "cancelState": "prompt 取消、空名称、重复名称或滚动保护状态下不写模板。",
+      "failureState": "模板保存失败必须 Alert；删除失败不能把当前实体结构切到不存在模板。",
+      "autoGates": ["audit:warehouse-detail", "audit:db-integrity", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:add-item-detail-template-save-delete"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/TemplateSwitcher.js",
+          "snippets": ["Alert.alert(\"删除模板\"", "deleteDetailTemplate(tpl.id).then", "const createdTemplateId = await insertDetailTemplate(", "onPress={handleSelectCustomTemplate}", "onPress={() => handleSelectTemplate(tpl)}", "onLongPress={() => handleDeleteTemplate(tpl)}", "onPress={handleAddTemplate}"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_CREATE_OR_SAVE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动创建详情",
+      "control": "创建行动",
+      "trigger": "在创建模式填写行动标题和设置后提交",
+      "dataImpact": "writes",
+      "successState": "标题非空时调用 onCreate，携带父项目、日期、备注、颜色、单位、频率、时间和关联实体。",
+      "cancelState": "标题为空时 Alert 并不创建行动；关闭详情不创建空壳。",
+      "failureState": "onCreate 失败不能关闭成成功态；后续阶段需要补创建失败提示。",
+      "autoGates": ["audit:planning-lifecycle", "audit:planning-surface", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-create-or-save"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.ts",
+          "snippets": ["const handleCreateHabit = useCallback(async () => {", "Alert.alert(\"提示\", \"请输入行动标题\");", "await onCreate("]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailHeader.js",
+          "snippets": ["onPress={handleCreateHabit}"]
+        },
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.ts",
+          "snippets": ["Alert.alert(\"✅ 已同步\", \"行动已同步到 Apple 日历/提醒事项\")", "Alert.alert(\"同步失败\", getErrorMessage(error))"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_UPDATE_TITLE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动标题",
+      "control": "标题编辑完成",
+      "trigger": "编辑行动标题后保存",
+      "dataImpact": "writes",
+      "successState": "updatePlanTitle 写入标题，并按行动内容同步 @ 提及链接；刷新上层。",
+      "cancelState": "空标题 Alert，不写库并保持编辑态。",
+      "failureState": "保存失败不能只退出编辑态；阶段 6 需要手测失败提示。",
+      "autoGates": ["audit:planning-lifecycle", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-update-title"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.ts",
+          "snippets": ["const handleSaveTitle = useCallback(async () => {", "await updatePlanTitle(habit.id, titleInput.trim());", "setIsEditingTitle(false);"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_UPDATE_SCHEDULE_LOCATION",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动时间地点",
+      "control": "保存时间 / 设置地点 / 清除地点",
+      "trigger": "修改行动起止时间或地点并确认",
+      "dataImpact": "writes",
+      "successState": "updatePlanSchedule 写入 start_time/end_time；updatePlanLocation 写入或清除地点；刷新上层。",
+      "cancelState": "地点 prompt 取消时不写库；清除地点只在用户点清除时写 null。",
+      "failureState": "日期时间或地点保存失败必须保留当前详情，不能只更新本地文字。",
+      "autoGates": ["audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-update-schedule-location"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.ts",
+          "snippets": ["const handleSaveTime = useCallback(async () => {", "await updatePlanSchedule(habit.id, {"]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
+          "snippets": ["\"设置地点\"", "await updatePlanLocation(habit.id, null);", "await updatePlanLocation(habit.id, text.trim());", "onPress={() => openTimePicker(\"start\")}", "setTempFreqType(option.value);", "setTempFreqValue(nextValue);"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_UPDATE_UNIT_AND_LINKED_ITEM",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动单位和关联实体",
+      "control": "打卡单位 / 自定义实体单位",
+      "trigger": "选择内置单位或输入自定义单位",
+      "dataImpact": "writes",
+      "successState": "updatePlanUnit 更新行动打卡单位；updateHabitItemUnit 更新行动关联实体的用量单位。",
+      "cancelState": "ActionSheet 取消或 prompt 取消/空值时不写库。",
+      "failureState": "单位保存失败不能影响打卡数值语义。",
+      "autoGates": ["audit:planning-lifecycle", "audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-update-unit-linked-item"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailSummarySection.js",
+          "snippets": ["options: [\"取消\", \"次\", \"km\", \"h\", \"min\", \"页\", \"自定义...\"]", "await updatePlanUnit(habit.id, unit);", "await updatePlanUnit(habit.id, text.trim());"]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailLinkedEntitiesSection.js",
+          "snippets": ["\"自定义单位\"", "await updateHabitItemUnit(habit.id, item.id, text.trim());"]
+        }
+      ]
+    },
+    {
+      "id": "PLAN_PANORAMA_CREATE_PLAN",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "PlanPanorama",
+      "surface": "规划全景 FAB",
+      "control": "新增长期目标 / 项目 / 行动",
+      "trigger": "点击 FAB 后选择目标、项目或行动",
+      "dataImpact": "writes",
+      "successState": "目标通过 insertPlan 创建并进入详情；项目通过 addProject 创建并进入详情；行动进入 SchedulePlanDetail 创建模式。",
+      "cancelState": "ActionSheet 取消、项目归属选择取消、prompt 取消或空名称时不写库。",
+      "failureState": "创建失败不能导航到空详情；行动无项目时必须先引导创建项目。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:plan-panorama-create-plan"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/usePlanPanoramaCreateActions.js",
+          "snippets": ["const promptAddGoal = useCallback(() => {", "const projectId = await addProject(goalId, title", "navigation.navigate(\"SchedulePlanDetail\"", "showActionSheetWithOptions("]
+        },
+        {
+          "path": "src/features/Schedule/screens/PlanPanoramaScreen.js",
+          "snippets": ["onPress={openCreateMenu}"]
+        },
+        {
+          "path": "src/shared/hooks/usePlanActions.js",
+          "snippets": ["prompt(\"新建项目\", \"输入项目名称\"", "await addProject(null, text.trim(), null);"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_LINK_LABEL_SAVE",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板连线",
+      "control": "连线标注",
+      "trigger": "编辑连线关系描述并保存",
+      "dataImpact": "writes",
+      "successState": "updateLinkLabel 写入 whiteboard 链接标签并刷新连线。",
+      "cancelState": "prompt 取消时不改标签。",
+      "failureState": "保存失败不能显示旧标签为新标签。",
+      "autoGates": ["audit:whiteboard-data", "audit:relationship-graph-navigation", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-link-label-save"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/whiteboard/hooks/useWhiteboardLinks.js",
+          "snippets": ["prompt('连线标注'", "await updateLinkLabel(", "loadLinks();"]
+        },
+        {
+          "path": "src/features/Thought/components/whiteboard/WhiteboardCanvasLayers.js",
+          "snippets": ["onPress={() => handleEditLabel(cl)}"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_GROUP_CREATE_RENAME",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板分组",
+      "control": "创建分组 / 编辑分组标题",
+      "trigger": "选中至少两张卡片后创建分组，或点击可编辑分组标题",
+      "dataImpact": "writes",
+      "successState": "createBoardGroup 按选中卡片包围盒创建分组；onRename 保存分组标题。",
+      "cancelState": "少于两张卡片、规划空间白板、prompt 取消或空标题时不写分组。",
+      "failureState": "分组创建失败不能清空选择态。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-group-create-rename"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
+          "snippets": ["prompt(\"创建分组\"", "const groupId = await createBoardGroup(", "Alert.alert(\"规划空间分组来自阶段\""]
+        },
+        {
+          "path": "src/features/Thought/components/BoardGroupFrame.js",
+          "snippets": ["prompt(", "\"编辑分组标题\"", "cbRef.current.onRename?.(g.id, t);", "Alert.alert(", "\"只删除这个分组框，不删除框内卡片。\""]
+        },
+        {
+          "path": "src/features/Thought/components/whiteboard/WhiteboardHeader.js",
+          "snippets": ["onPress={onCreateGroup}", "onPress={onDeleteSelected}"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_NOTE_EDIT_SAVE_DELETE",
+      "priority": "P1",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板便签",
+      "control": "编辑便签 / 删除便签 / 保存便签",
+      "trigger": "打开便签编辑 prompt 后选择删除或保存",
+      "dataImpact": "writes",
+      "successState": "保存时 updateBoardNote 更新文本和位置；删除时 deleteBoardNote 后刷新 notes。",
+      "cancelState": "prompt 取消时不保存、不删除。",
+      "failureState": "保存或删除失败不能从画布静默消失。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-note-edit-save-delete"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
+          "snippets": ["prompt(\"编辑便签\"", "await deleteBoardNote(note.id);", "await updateBoardNote(note.id, text?.trim() || \"\", note.x, note.y);"]
+        }
+      ]
+    },
+    {
+      "id": "MOMENT_BUBBLE_SUBMIT_WITH_IMAGE",
+      "priority": "P1",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "此刻录入气泡",
+      "control": "提交 / 添加图片",
+      "trigger": "输入文字、选择情绪或图片后提交",
+      "dataImpact": "writes",
+      "successState": "图片 persistImageUri 后进入本地 images；提交时把 content、mood、images、timePoint 委托给父级 onSubmit。",
+      "cancelState": "空文字、无情绪、无图片时关闭不提交；系统相册取消不写图片。",
+      "failureState": "图片持久化失败不能把临时 URI 提交给父级。",
+      "autoGates": ["audit:day-record-submit", "audit:backup-roundtrip", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:moment-bubble-submit-with-image"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/MomentBubble.js",
+          "snippets": ["const handleSubmit = () => {", "onSubmit?.(data);", "const handlePickImage = async () => {", "setMood((prev) => (prev === m.value ? null : m.value));", "<Bounceable onPress={handlePickImage} contentStyle={s.toolBtn}>"]
+        }
+      ]
+    },
+    {
+      "id": "MOVE_THOUGHT_MODAL_CREATE_PILE",
+      "priority": "P1",
+      "domain": "thought",
+      "page": "MoveThoughtModal",
+      "surface": "移动想法弹窗",
+      "control": "新建想法文件夹",
+      "trigger": "移动弹窗中输入新文件夹名称并确认",
+      "dataImpact": "writes",
+      "successState": "insertThought 创建 pile，并把新 pile id 交给 onMove 完成后续移动。",
+      "cancelState": "prompt 取消或空名称时不创建 pile。",
+      "failureState": "创建失败必须 Alert，不能调用 onMove 到不存在的 pile。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:move-thought-modal-create-pile"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/components/MoveThoughtModal.js",
+          "snippets": ["const handleCreateNewPile = () => {", "const newPileId = await insertThought(", "onMove(newPileId);", "onPress={handleCreateNewPile}"]
+        }
+      ]
+    },
+    {
+      "id": "MENTION_NAVIGATE_TO_NODE",
+      "priority": "P0",
+      "domain": "relationship-graph",
+      "page": "BioDetail",
+      "surface": "@ 提及 / 迷你关系图谱",
+      "control": "节点点击",
+      "trigger": "点击 @ 提及结果或迷你图谱节点",
+      "dataImpact": "none",
+      "successState": "thought 节点 push BioDetail；item 节点打开 AddItem；plan/stage 节点回到 Main/Schedule；category 节点打开对应 Whiteboard。",
+      "cancelState": "找不到目标数据时只 Alert，不跳转到空详情。",
+      "failureState": "不得把 stage 当 plan 直接打开；不得用错误 route 参数造成空白页。",
+      "autoGates": ["audit:relationship-graph-navigation", "audit:planning-open", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:mention-navigate-to-node"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["const handleJumpToEntity = useCallback(async (target) => {", "navigation.push('BioDetail'", "navigation.navigate('AddItem'", "Alert.alert('提示', `找不到分类 \"${targetTitle}\" 的白板`);", "Alert.alert('未找到', `没有找到名为\"${targetTitle}\"的内容`);", "Alert.alert('跳转失败', `无法打开 \"${failedTitle}\"，请稍后重试。`);", "Alert.alert('创建失败', '新想法创建失败，请稍后重试。');", "Alert.alert('创建失败', '新实体创建失败，请稍后重试。');"]
+        },
+        {
+          "path": "src/features/Thought/screens/BioDetailScreen.js",
+          "snippets": ["if (nodeType === \"item\")", "navigation.navigate(\"Main\"", "name: \"Whiteboard\""]
+        },
+        {
+          "path": "src/features/Schedule/screens/DiaryEditorScreen.js",
+          "snippets": ["onPress={() => handleSelectSuggestion(item)}", "onPress={handleCreateNewThought}", "onPress={handleCreateNewEntity}", "onPress={() => handleJumpToEntity(toolbarContent.query)}"]
+        },
+        {
+          "path": "src/features/Thought/components/bio-detail/MentionAssistPanel.js",
+          "snippets": ["onPress={onCreateNewThought}", "onPress={onCreateNewEntity}"]
+        },
+        {
+          "path": "src/features/Thought/components/bio-detail/BioDetailBody.js",
+          "snippets": ["navigation.push(\"BioDetail\"", "bioItem: { ...link, type: link.type || \"thought\" }"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_OPEN_PLANNING_SURFACES",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "Schedule",
+      "surface": "当下页规划入口",
+      "control": "规划入口 / 创建行动 / 打开行动详情",
+      "trigger": "点击当下页规划入口、行动创建入口或量化打卡需要填写的行动详情",
+      "dataImpact": "none",
+      "successState": "进入 PlanPanorama 或 SchedulePlanDetail，并携带 detailType、plan、parentPlanId、initialTime/initialDate。",
+      "cancelState": "无目标计划时不打开空详情；返回后仍在当下页。",
+      "failureState": "不得打开旧 modal 造成和原生详情状态分裂。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-open-planning-surfaces"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/screens/ScheduleScreen.js",
+          "snippets": ["navigation.navigate(\"SchedulePlanDetail\"", "detailType: \"habit-create\"", "initialTime: createOptions.initialTime"]
+        },
+        {
+          "path": "src/features/Schedule/components/DaseinViewContent.js",
+          "snippets": ["onNavigatePlanning={() => navigation.navigate(\"PlanPanorama\")}"]
+        },
+        {
+          "path": "src/features/Schedule/components/ScheduleModals.js",
+          "snippets": ["navigation.navigate(\"SchedulePlanDetail\", {", "onPress={() => handleOpenPlanDetail(item, item.type)"]
+        },
+        {
+          "path": "src/features/Schedule/components/panorama/PlanPanoramaHeader.js",
+          "snippets": ["onPress={handleOpenPlanningBoard}"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_OPEN_DIARY_DETAIL",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "当下页日记入口",
+      "control": "打开日记详情",
+      "trigger": "点击日记/时间锚点进入 DiaryDetail",
+      "dataImpact": "writes",
+      "successState": "打开 DiaryDetail，保存时 saveDiaryToThoughtsPile upsert 当天日记并同步 @ 提及。",
+      "cancelState": "返回且未修改时不创建空日记。",
+      "failureState": "不得重复创建同一天日记或丢失 timeAnchor。",
+      "autoGates": ["audit:day-record-submit", "audit:day-record-empty-close", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-open-diary-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useDaseinHandlers.js",
+          "snippets": ["navigation.navigate('DiaryDetail'", "const savedId = await saveDiaryToThoughtsPile({", "await syncMentionLinks(savedId"]
+        },
+        {
+          "path": "src/features/Schedule/components/TidalFlowHeader.js",
+          "snippets": ["onPress={openDiaryTab}"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_LEGACY_PLAN_BIO_EDITOR",
+      "priority": "P1",
+      "domain": "planning",
+      "page": "PlanDetailModal / ProjectDetailModal",
+      "surface": "旧兼容规划详情",
+      "control": "编辑详情 / 打开 BioDetail",
+      "trigger": "旧 modal 中点击编辑规划正文",
+      "dataImpact": "writes",
+      "successState": "打开 BioDetail，保存后 updatePlanDetails / updatePlanStartDate，并同步 @ 提及链接。",
+      "cancelState": "关闭编辑器且无改动时保留原规划。",
+      "failureState": "旧兼容 modal 不能绕过原生 SchedulePlanDetail 的字段合同。",
+      "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-legacy-plan-bio-editor"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/PlanDetailModal.js",
+          "snippets": ["navigation.navigate(\"BioDetail\"", "await updatePlanDetails("]
+        },
+        {
+          "path": "src/features/Schedule/components/ProjectDetailModal.js",
+          "snippets": ["navigation.navigate(\"BioDetail\"", "await updatePlanDetails("]
+        },
+        {
+          "path": "src/features/Schedule/components/ScheduleModals.js",
+          "snippets": ["navigation.navigate(\"BioDetail\"", "await updatePlanStartDate(project.id, updatedItem.date);"]
+        },
+        {
+          "path": "src/features/Schedule/components/VisionDetailModal.js",
+          "snippets": ["onPress={handleOpenThoughtTemplate}"]
+        },
+        {
+          "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
+          "snippets": ["onPress={handleOpenThoughtTemplate}"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_CARD_OPEN_DETAIL_OR_BOARD",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法卡片",
+      "control": "想法卡片 / 空间卡片",
+      "trigger": "点击普通想法、白板空间卡片或在选择模式点击卡片",
+      "dataImpact": "none",
+      "successState": "普通想法打开 BioDetail；空间卡片打开 Whiteboard；选择模式只切换选中态。",
+      "cancelState": "选择模式中不导航。",
+      "failureState": "不得把空间卡片当普通想法编辑，或把选择态点击误触成打开详情。",
+      "autoGates": ["audit:thought-home-move", "audit:whiteboard-open", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-card-open-detail-or-board"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/components/ThoughtCard.js",
+          "snippets": ["navigation.navigate({", "name: \"Whiteboard\"", "if (isSelectionMode)"]
+        },
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["navigation.navigate(\"BioDetail\"", "defaultParentId: parentId"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_PILE_OPEN",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法文件夹卡片",
+      "control": "打开想法文件夹",
+      "trigger": "点击文件夹卡片或完成打开动画",
+      "dataImpact": "none",
+      "successState": "使用 navigation.push 打开 ThoughtPile，保留上一层列表；带 pilePosition 时动画完成后入栈。",
+      "cancelState": "选择模式中只切换选中，不入栈。",
+      "failureState": "不得用 navigate 复用导致多层 pile 返回错乱。",
+      "autoGates": ["audit:thought-home-move", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-pile-open"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/components/ThoughtCard.js",
+          "snippets": ["const handlePilePress = () => {", "navigation.push(\"ThoughtPile\"", "if (isSelectionMode)"]
+        },
+        {
+          "path": "src/features/Thought/screens/ThoughtsScreen.js",
+          "snippets": ["const handleOpenPile = useCallback", "navigation.push(\"ThoughtPile\", { pile, pilePosition: position });"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_CARD_OPEN_DETAIL",
+      "priority": "P0",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板卡片",
+      "control": "想法 / 实体 / 规划卡片",
+      "trigger": "点击白板上的投影卡片",
+      "dataImpact": "writes",
+      "successState": "想法卡打开 BioDetail 并保存回 updateThought；实体卡打开 AddItem；规划卡打开 BioDetail 并保存回 updatePlanDetails。",
+      "cancelState": "拖拽中不应触发点击打开。",
+      "failureState": "投影编辑必须回写源数据，不能只改白板投影。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-card-open-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
+          "snippets": ["const handleCardPress = useCallback", "navigation.navigate(\"BioDetail\"", "const handleEntityPress = useCallback"]
+        },
+        {
+          "path": "src/features/Thought/components/whiteboard/WhiteboardCanvasLayers.js",
+          "snippets": ["onPress={handleCardPress}", "onPress={handleEntityPress}", "onPress={handlePlanPress}"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_OPEN_ADD_ITEM_DETAIL",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "实体卡片 / 新增 FAB",
+      "control": "打开实体详情 / 新增实体",
+      "trigger": "点击实体卡片、堆叠卡片或新增按钮",
+      "dataImpact": "writes",
+      "successState": "打开 AddItem，携带 categoryTitle、onSave、onDelete；新增时携带当前叶子分类 categoryId。",
+      "cancelState": "批量编辑态点击实体只切换选择，不打开详情。",
+      "failureState": "新增实体不能落到错误分类；堆叠实体保存必须携带 _deletedChildIds。",
+      "autoGates": ["audit:warehouse-detail", "audit:warehouse-move", "audit:uncategorized-item-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-open-add-item-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/ItemCard.js",
+          "snippets": ["navigation.navigate(\"AddItem\"", "categoryTitle: \"实体详情\"", "onDelete: () => handleDeleteItem(categoryId, item.id)"]
+        },
+        {
+          "path": "src/features/Warehouse/hooks/useHomeScreenCategoryPills.js",
+          "snippets": ["const handleFabPress = useCallback(() => {", "navigation.navigate(\"AddItem\"", "categoryId: targetCategoryId"]
+        },
+        {
+          "path": "src/features/Warehouse/screens/HomeScreen.js",
+          "snippets": ["onPress={categoryPills.handleFabPress}"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_OPEN_ITEM_NOTE_EDITOR",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体小记 / 被提及",
+      "control": "新增小记 / 编辑小记 / 打开被提及想法",
+      "trigger": "点击实体小记入口或被提及想法卡片",
+      "dataImpact": "writes",
+      "successState": "新增/编辑小记打开 BioDetail，保存后 updateThought 或 updateItemLog，并刷新实体小记列表；被提及只读打开。",
+      "cancelState": "返回且无内容时不创建空小记。",
+      "failureState": "实体小记不能保存成普通无关联想法。",
+      "autoGates": ["audit:warehouse-detail", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-open-item-note-editor"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useItemNotes.js",
+          "snippets": ["const goToAddBio = useCallback(() => {", "navigation.navigate(\"BioDetail\"", "const goToEditBio = useCallback((bioItem) => {"]
+        },
+        {
+          "path": "src/features/Warehouse/components/ItemNotesSection.js",
+          "snippets": ["navigation.navigate(\"BioDetail\"", "readOnly: true"]
+        }
+      ]
+    },
+    {
+      "id": "MUSEUM_OPEN_DETAIL",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Museum",
+      "surface": "旧物博物馆列表",
+      "control": "档案卡片",
+      "trigger": "点击旧物博物馆档案卡片",
+      "dataImpact": "none",
+      "successState": "进入 MuseumDetail 并携带完整 item，详情页负责读取原始档案和记忆碎片。",
+      "cancelState": "无取消态；返回后仍在 Museum 列表。",
+      "failureState": "不得打开 AddItem 或丢失告别状态。",
+      "autoGates": ["audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:museum-open-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/screens/MuseumScreen.js",
+          "snippets": ["onPress={() => navigation.navigate(\"MuseumDetail\", { item })}"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_ITERATION_OPEN_RELATED_ITEM",
+      "priority": "P1",
+      "domain": "warehouse",
+      "page": "AddItem / StackDetail",
+      "surface": "迭代关系 / 堆叠子实体",
+      "control": "旧物 / 接替 / 子实体",
+      "trigger": "点击迭代链里的前后实体或堆叠子实体",
+      "dataImpact": "writes",
+      "successState": "使用 navigation.push 打开 AddItem，保留当前详情栈；保存和删除回调沿用上一层。",
+      "cancelState": "返回后回到上一层实体详情。",
+      "failureState": "不得用 navigate 覆盖当前详情，导致返回链丢失。",
+      "autoGates": ["audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-iteration-open-related-item"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/IterationLinksSection.js",
+          "snippets": ["navigation.push(\"AddItem\"", "categoryTitle: \"旧物\"", "categoryTitle: \"接替\""]
+        },
+        {
+          "path": "src/features/Warehouse/components/StackChildrenCarousel.js",
+          "snippets": ["navigation.push(\"AddItem\"", "onSave: handleUpdateChild", "onDelete: () => handleRemoveChild(child.id)"]
+        }
+      ]
+    },
+    {
+      "id": "SHARED_PLAN_NAVIGATION_OPEN_DETAIL",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "Shared plan surfaces",
+      "surface": "usePlanNavigation",
+      "control": "打开目标 / 项目 / 行动 / 阶段",
+      "trigger": "共享规划入口请求打开某个 plan、stage 或 @ 提及目标",
+      "dataImpact": "writes",
+      "successState": "目标/项目/行动进入 SchedulePlanDetail；阶段进入 BioDetail 编辑并保存回 updateStage；@ 提及实体进入 AddItem。",
+      "cancelState": "未找到 @ 提及目标时弹出创建日记确认，取消不创建。",
+      "failureState": "共享 hook 不能绕过原生详情合同，也不能创建错误类型日记。",
+      "autoGates": ["audit:planning-open", "audit:planning-surface", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:shared-plan-navigation-open-detail"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/shared/hooks/usePlanNavigation.ts",
+          "snippets": ["const handleOpenPlanDetail = useCallback", "navigation.navigate(\"SchedulePlanDetail\"", "navigation.navigate(\"BioDetail\""]
+        },
+        {
+          "path": "src/shared/hooks/usePlanNavigation.ts",
+          "snippets": ["const handleMentionClick = useCallback", "setTimeout(() => navigation.navigate(\"AddItem\"", "Alert.alert(\"没有找到\""]
+        },
+        {
+          "path": "src/features/Thought/screens/ThoughtsScreen.js",
+          "snippets": ["navigation.navigate(\"SchedulePlanDetail\"", "detailType: \"habit\""]
+        }
+      ]
+    },
+    {
+      "id": "PILE_MENU_OPEN_WHITEBOARD",
+      "priority": "P1",
+      "domain": "thought",
+      "page": "ThoughtPile",
+      "surface": "文件夹菜单",
+      "control": "打开白板视图",
+      "trigger": "在想法文件夹菜单中选择白板视图",
+      "dataImpact": "none",
+      "successState": "打开 Whiteboard，并用 pile id 构造稳定 key，Whiteboard mount 后补齐 board positions。",
+      "cancelState": "ActionSheet 取消时不打开白板。",
+      "failureState": "不得复用错误白板 key 导致不同文件夹白板串页。",
+      "autoGates": ["audit:whiteboard-open", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:pile-menu-open-whiteboard"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/shared/hooks/usePileMenuAction.js",
+          "snippets": ["showActionSheetWithOptions(", "navigation.navigate({ name: 'Whiteboard'", "key: `wb_${currentPile.id}`"]
+        }
+      ]
+    },
+    {
+      "id": "REVIEW_OPEN_BIO_DETAIL",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "DataCenter",
+      "surface": "回望文本记录",
+      "control": "想法 / 日记记录",
+      "trigger": "点击回望里的文本记录",
+      "dataImpact": "none",
+      "successState": "打开 BioDetail 并携带记录 id，供编辑器按 id 加载内容。",
+      "cancelState": "无取消态；返回后仍在回望。",
+      "failureState": "不得打开空白编辑器或错误日期记录。",
+      "autoGates": ["audit:review-findings", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:review-open-bio-detail"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/components/ReviewDaySections.js",
+          "snippets": ["onPress={() => navigation?.navigate(\"BioDetail\", { bioItem: { id: entry.id } })}"]
+        },
+        {
+          "path": "src/features/Profile/components/ReviewTimeline.js",
+          "snippets": ["onPress={entry.onPress}"]
+        },
+        {
+          "path": "src/features/Profile/components/ReviewEntitySection.js",
+          "snippets": ["<Bounceable scaleTo={0.96} onPress={onAction}", "navigation?.navigate(\"AddItem\""]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_INPUT_OPEN_BIO_DETAIL",
+      "priority": "P1",
+      "domain": "thought",
+      "page": "Shared thought input",
+      "surface": "useThoughtInput",
+      "control": "编辑想法",
+      "trigger": "共享想法输入 hook 请求编辑日记/想法",
+      "dataImpact": "writes",
+      "successState": "打开 BioDetail，并传入 handleSaveFromDetail / handleDeleteFromDetail 作为保存删除回调。",
+      "cancelState": "取消编辑不写库。",
+      "failureState": "共享 hook 删除必须走回收站，不能硬删活跃想法。",
+      "autoGates": ["audit:core-experience", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-input-open-bio-detail"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/shared/hooks/useThoughtInput.js",
+          "snippets": ["const startEditing = useCallback((diary) => {", "navigation.navigate('BioDetail'", "onDelete: handleDeleteFromDetail"]
+        },
+        {
+          "path": "src/shared/hooks/useThoughtInput.js",
+          "snippets": ["ImagePicker.launchImageLibraryAsync({", "setSelectedImages((prev) => [...prev, result.assets[0].uri]);"]
+        }
+      ]
+    },
+    {
+      "id": "MARKDOWN_IMAGE_AND_TOOLBAR_SYSTEM_ACTIONS",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "Markdown 编辑器",
+      "control": "内联图片长按删除 / 工具栏插入图片 / 标题长按",
+      "trigger": "长按文中图片、点击工具栏图片按钮或长按标题按钮",
+      "dataImpact": "writes",
+      "successState": "图片删除经二次确认后从 Markdown 文本移除；插入图片 ActionSheet 选择文中或底部插入；标题长按打开标题选择器。",
+      "cancelState": "删除取消、图片 ActionSheet 取消或标题选择器关闭时不改内容。",
+      "failureState": "不得删除错误图片范围；图片插入选择不能和底部图片混淆。",
+      "autoGates": ["audit:live-preview-edit", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:markdown-image-toolbar-system-actions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/LiveMarkdownEditor.js",
+          "snippets": ["Alert.alert(\"删除图片\", \"确定从文中删除这张图片？\"", "onLongPress={() => handleDeleteImage(idx)}"]
+        },
+        {
+          "path": "src/engines/thought-template/MarkdownToolbar.js",
+          "snippets": ["title: \"插入图片\"", "options: [\"文中插入\", \"底部插入\", \"取消\"]", "onLongPress={handleHeadingLongPress}", "<Bounceable style={s.btn} onPress={handlePress}>", "onPress={() => handleSelectHeading(level)}", "onPress={() => setShowHeadingPicker(false)}"]
+        }
+      ]
+    },
+    {
+      "id": "SPEECH_TO_TEXT_PERMISSION",
+      "priority": "P1",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "语音转文字",
+      "control": "开始听写",
+      "trigger": "点击语音输入按钮并请求系统语音权限",
+      "dataImpact": "writes",
+      "successState": "原生模块存在且权限授予后开始识别，识别结果由编辑器写入文本。",
+      "cancelState": "未授权或模块不存在时不修改内容。",
+      "failureState": "未重新构建时必须提示需要重新构建，不能静默失败。",
+      "autoGates": ["audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:speech-to-text-permission"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/useSpeechToText.js",
+          "snippets": ["const handleStartListening = useCallback(async () => {", "Alert.alert(", "requestPermissionsAsync()"]
+        },
+        {
+          "path": "src/engines/thought-template/MarkdownToolbar.js",
+          "snippets": ["onPress={handleConfirmStt}", "onPress={handleCancelStt}"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_APPLE_SYNC_PERMISSIONS",
+      "priority": "P0",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "Apple 同步设置",
+      "control": "日历同步 / 提醒事项同步 Switch",
+      "trigger": "切换 Apple 日历或提醒事项同步开关",
+      "dataImpact": "systemPreference",
+      "successState": "iOS 且权限授予后写入 AsyncStorage；关闭同步直接写 false；UI 与持久化一致。",
+      "cancelState": "非支持平台或权限拒绝时不写 true。",
+      "failureState": "保存失败必须回滚 UI 到 previousValue 并 Alert。",
+      "autoGates": ["audit:ios-master-surface", "audit:android-surface", "audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:profile-apple-sync-permissions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["const handleToggleCalendar = useCallback", "requestCalendarPermission()", "setSyncCalendar(previousValue)"]
+        },
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["const handleToggleReminders = useCallback", "requestRemindersPermission()", "setSyncReminders(previousValue)"]
+        },
+        {
+          "path": "src/features/Profile/components/ProfileMenuItem.js",
+          "snippets": ["<Switch", "onValueChange={onSwitch}"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_APPLE_CALENDAR_IMPORT_EXPORT",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "Apple 日历导入导出",
+      "control": "导入 Apple 日历 / 导出到 Apple 日历",
+      "trigger": "点击导入或导出并在二次确认里开始",
+      "dataImpact": "writes",
+      "successState": "导入读取近 30 天和未来 60 天事件并创建行动；导出将有时间的行动写入有迹日历；完成后显示导入/导出、跳过、失败数。",
+      "cancelState": "平台不支持、权限拒绝或二次确认取消时不导入/导出。",
+      "failureState": "导入/导出异常必须 Alert 失败原因。",
+      "autoGates": ["audit:ios-release", "audit:platform-capabilities", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:profile-apple-calendar-import-export"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["const handleImportFromCalendar = useCallback", "importAllAppleEvents()", "\"导入完成\""]
+        },
+        {
+          "path": "src/features/Profile/hooks/useProfileSettings.js",
+          "snippets": ["const handleExportToCalendar = useCallback", "exportAllActionsToCalendar()", "\"导出完成\""]
+        },
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["onPress={handleExportToCalendar}"]
+        }
+      ]
+    },
+    {
+      "id": "LEGACY_PLAN_DETAIL_ACTION_SHEET",
+      "priority": "P1",
+      "domain": "planning",
+      "page": "PlanDetailModal / ProjectDetailModal",
+      "surface": "旧规划详情更多菜单",
+      "control": "更改状态 / 编辑详情 / 删除项目",
+      "trigger": "旧 modal 中打开更多 ActionSheet 并选择操作",
+      "dataImpact": "writes",
+      "successState": "状态更改、编辑详情和删除项目走各自确认或保存链路；取消不写库。",
+      "cancelState": "ActionSheet 取消时不改状态、不打开编辑、不删除。",
+      "failureState": "旧 modal 不能和 SchedulePlanDetail 的状态保存产生分叉。",
+      "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:legacy-plan-detail-action-sheet"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/PlanDetailModal.js",
+          "snippets": ["options: [\"取消\", \"更改状态\", \"编辑项目\", \"删除项目\"]", "handleDelete();"]
+        },
+        {
+          "path": "src/features/Schedule/components/ProjectDetailModal.js",
+          "snippets": ["options: [\"取消\", \"更改状态\", \"编辑详情\", \"删除项目\"]", "handleStatusSelect();"]
+        },
+        {
+          "path": "src/features/Schedule/components/plan-detail/PlanDetailHeader.js",
+          "snippets": ["onPress={onMoreOptions}"]
+        },
+        {
+          "path": "src/features/Schedule/components/project-detail/ProjectDetailHeader.js",
+          "snippets": ["onPress={handleMoreOptions}"]
+        }
+      ]
+    },
+    {
+      "id": "PROJECT_DETAIL_STATUS_AND_DATES",
+      "priority": "P1",
+      "domain": "planning",
+      "page": "ProjectDetailModal",
+      "surface": "项目状态和日期",
+      "control": "项目状态 / 开始日期 / 结束日期",
+      "trigger": "选择项目状态，或保存项目开始/结束日期",
+      "dataImpact": "writes",
+      "successState": "状态选择写 updateProjectStatus；未完成任务时完成项目需要二次确认；日期写 updatePlanStartDate/updatePlanEndDate。",
+      "cancelState": "状态 ActionSheet 取消、完成确认取消时不写库。",
+      "failureState": "日期保存失败必须 Alert 并返回 false，不得只改本地日期。",
+      "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:project-detail-status-and-dates"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/ProjectDetailModal.js",
+          "snippets": ["const handleStatusSelect = useCallback", "Alert.alert(\"确认完成？\"", "await updateProjectStatus(project.id, nextStatus);"]
+        },
+        {
+          "path": "src/features/Schedule/components/ProjectDetailModal.js",
+          "snippets": ["const handleSaveStartDate = useCallback", "await updatePlanStartDate(project.id, dateStr);", "Alert.alert(\"保存失败\", \"结束日期暂时无法保存，请稍后重试。\")"]
+        },
+        {
+          "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
+          "snippets": ["onPress={handleGoalSelect}"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_AUX_DATE_PICKERS",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动日期辅助弹窗",
+      "control": "开始日期 / 截止日期",
+      "trigger": "在行动详情日期弹窗中选择开始或截止日期",
+      "dataImpact": "writes",
+      "successState": "合法日期通过 updatePlanSchedule 写入；截止日期不能早于开始日期。",
+      "cancelState": "日期弹窗取消或非法日期时不写库。",
+      "failureState": "保存失败必须 Alert 并保持原日期。",
+      "autoGates": ["audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-aux-date-pickers"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailAuxModals.js",
+          "snippets": ["Alert.alert(\"日期无效\", \"截止日期不能早于开始日期\")", "Alert.alert(\"保存失败\", \"开始日期暂时无法保存，请稍后重试。\")", "Alert.alert(\"保存失败\", \"截止日期暂时无法保存，请稍后重试。\")"]
+        }
+      ]
+    },
+    {
+      "id": "ITEM_MODAL_PICKER_SYSTEM_DIALOG",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "AddItem",
+      "surface": "实体属性选择器",
+      "control": "输入框 / ActionSheet 选择器 / 日期选择器",
+      "trigger": "编辑实体属性时打开系统输入、选择或日历弹窗",
+      "dataImpact": "writes",
+      "successState": "输入框确认后 trim 值并写入属性；ActionSheet 选择有效项后执行对应 onPress；取消不写。",
+      "cancelState": "prompt 取消、ActionSheet 取消或 options 为空时不写库。",
+      "failureState": "选择器必须只修改当前属性，不能串到其他字段。",
+      "autoGates": ["audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:item-modal-picker-system-dialog"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useItemModalPicker.js",
+          "snippets": ["const openPicker = useCallback((config = {}) => {", "prompt(", "showActionSheetWithOptions("]
+        }
+      ]
+    },
+    {
+      "id": "COLOR_LABEL_PICKER_MANAGE_LABELS",
+      "priority": "P1",
+      "domain": "shared",
+      "page": "ColorLabelPicker",
+      "surface": "颜色标签选择器",
+      "control": "选择预设 / 选择自定义 / 新建标签 / 删除标签",
+      "trigger": "点击颜色标签、创建自定义标签或长按删除标签",
+      "dataImpact": "writes",
+      "successState": "选择标签时 updatePlanColorType；新建标签 addColorLabel 后选中；删除标签 deleteColorLabel 后刷新。",
+      "cancelState": "新建输入不完整或删除确认取消时不写库。",
+      "failureState": "保存、创建或删除失败必须 Alert，不得显示为已选中。",
+      "autoGates": ["audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:color-label-picker-manage-labels"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/shared/components/domain/ColorLabelPicker.js",
+          "snippets": ["await updatePlanColorType(planId, key);", "await addColorLabel(key, customColorInput, labelName);", "await deleteColorLabel(ul.key);", "setCustomColorInput(hex);", "onPress={handleAddCustom}", "onClear?.();"]
+        },
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["Alert.alert('加载失败', '颜色标签加载失败，请稍后重试。');"]
+        }
+      ]
+    },
+    {
+      "id": "DRAGGABLE_PILL_EDIT_MENU",
+      "priority": "P1",
+      "domain": "shared",
+      "page": "Warehouse / Thoughts",
+      "surface": "可编辑分类胶囊",
+      "control": "重命名 / 删除 / 取消",
+      "trigger": "编辑态点击胶囊角标或长按胶囊进入编辑动作",
+      "dataImpact": "writes",
+      "successState": "重命名 prompt 确认后调用 onRename；删除进入上层 handleDelete 合同。",
+      "cancelState": "Alert 取消或 prompt 取消/空标题时不写库。",
+      "failureState": "不可删除系统分类不能暴露删除动作。",
+      "autoGates": ["audit:warehouse-move", "audit:thought-home-move", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:draggable-pill-edit-menu"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/DraggablePill.js",
+          "snippets": ["onLongPress={() => canEdit && handleLongPress(pill.id)}", "prompt(", "\"重命名分类\"", "Alert.alert(pill.label, null, actions);"]
+        },
+        {
+          "path": "src/features/Warehouse/components/DraggablePillRow.js",
+          "snippets": ["Alert.alert(\"确认删除\", message, ["]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_BIO_ITERATE_AND_PLANT",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "BioDetail",
+      "surface": "想法沉淀操作",
+      "control": "迭代 / 删除历史版本 / 种植为行动项目目标",
+      "trigger": "点击迭代、删除历史版本或种植菜单里的行动/项目/目标",
+      "dataImpact": "writes",
+      "successState": "迭代将当前内容写入 thought_log 并清空编辑区；种植 insertPlan 后 createPlantLink；删除历史版本 deleteThoughtLog 后刷新本地列表。",
+      "cancelState": "未保存想法、无内容或确认取消时不写库；种植菜单取消只关闭菜单。",
+      "failureState": "种植失败必须 Alert；历史版本删除失败必须保留记录。",
+      "autoGates": ["audit:thought-tags", "audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-bio-iterate-and-plant"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/engines/thought-template/useBioEditor.js",
+          "snippets": ["const handleIterate = useCallback(async () => {", "await addThoughtLog(bioItem.id", "await createPlantLink("]
+        },
+        {
+          "path": "src/features/Thought/components/bio-detail/BioDetailModals.js",
+          "snippets": ["onPress={() => plantAs(\"habit\")}", "onPress={() => plantAs(\"project\")}", "onPress={() => plantAs(\"goal\")}", "onPress={handleDeleteLog}" ]
+        }
+      ]
+    },
+    {
+      "id": "PILE_PLAN_LINK_UNLINK",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "ThoughtPile",
+      "surface": "想法文件夹规划关联",
+      "control": "关联规划 / 取消关联",
+      "trigger": "在文件夹规划选择器选择规划，或长按已关联规划标签取消关联",
+      "dataImpact": "writes",
+      "successState": "createManualLink 建立 pile 到 goal/project 链接；deleteLink 取消链接并刷新已关联规划。",
+      "cancelState": "已关联规划 disabled；取消确认弹窗取消时不删链接。",
+      "failureState": "关联失败不得关闭选择器冒充成功。",
+      "autoGates": ["audit:relationship-graph-navigation", "audit:thought-home-move", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:pile-plan-link-unlink"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/screens/ThoughtsScreen.js",
+          "snippets": ["await createManualLink(currentPile.id, \"thought\", String(p.id), p.type);", "setShowPilePlanPicker(false);"]
+        },
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["Alert.alert(\"取消关联\"", "await deleteLink(currentPile.id, String(plan.id), plan.type, \"plant\", \"thought\");"]
+        },
+        {
+          "path": "src/features/Thought/components/PilePlanPickerModal.js",
+          "snippets": ["disabled={isAlreadyLinked}", "onPress={() => onLinkPlan(p)}"]
+        }
+      ]
+    },
+    {
+      "id": "LINKED_THOUGHTS_SECTION_OPEN_PIN",
+      "priority": "P1",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "关联想法区域",
+      "control": "打开关联想法 / 打开文件夹预览 / 固定文件夹",
+      "trigger": "点击关联想法、白板预览或文件夹 pin 行",
+      "dataImpact": "writes",
+      "successState": "关联想法打开 BioDetail 并保存回 updateThought；文件夹预览打开 pile；pin 行调用 onTogglePilePin。",
+      "cancelState": "关闭选择器不改变 pin 状态。",
+      "failureState": "pin 委托失败不能显示为已固定。",
+      "autoGates": ["audit:thought-home-move", "audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:linked-thoughts-section-open-pin"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/LinkedThoughtsSection.js",
+          "snippets": ["navigation?.navigate('BioDetail'", "onPress={() => handleOpenPile(pile)}", "onPress={() => onTogglePilePin(pile.id, isPinned)}"]
+        }
+      ]
+    },
+    {
+      "id": "PROJECT_DETAIL_LINK_ACTIONS",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "ProjectDetailModal",
+      "surface": "项目关联行动",
+      "control": "关联已有行动 / 新建行动 / 打卡行动",
+      "trigger": "点击关联按钮、新建行动按钮或项目内行动打卡",
+      "dataImpact": "writes",
+      "successState": "关联已有行动通过 updatePlanParent 迁入项目；新建行动进入创建器；打卡委托 handleHabitCheckIn。",
+      "cancelState": "无未关联行动时只 Alert；关闭选择器不迁移行动。",
+      "failureState": "关联失败必须 Alert，不能从未关联列表移除。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:project-detail-link-actions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/ProjectDetailModal.js",
+          "snippets": ["const handleLinkExistingAction = useCallback(async () => {", "await updatePlanParent(actionId, project.id);", "Alert.alert(\"错误\", \"关联失败，请重试\");"]
+        },
+        {
+          "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
+          "snippets": ["onPress={handleLinkExistingAction}", "onPress={handleCreateAction}", "onCheckIn={handleHabitCheckIn}"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_LINKED_ENTITY_PICKER",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动关联实体",
+      "control": "添加关联实体 / 打开单位选择器",
+      "trigger": "点击关联实体加号，或点击/长按实体单位入口",
+      "dataImpact": "writes",
+      "successState": "打开 ContextPicker 选择实体；显式单位入口打开单位选择器并委托 updateHabitItemUnit。",
+      "cancelState": "关闭 picker 或取消单位输入时不改关联。",
+      "failureState": "不得把实体选择写成普通文本单位。",
+      "autoGates": ["audit:planning-lifecycle", "audit:warehouse-detail", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-linked-entity-picker"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailLinkedEntitiesSection.js",
+          "snippets": ["setPickerMode(\"item\");", "setShowContextPicker(true);", "onLongPress={hasExplicitUnit ? openUnitPicker : undefined}"]
+        },
+        {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailContent.js",
+          "snippets": ["setPickerMode(\"context\");", "setShowContextPicker(true);"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_SELECTION_BULK_BAR_ACTIONS",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "Thoughts",
+      "surface": "想法批量编辑栏",
+      "control": "置顶 / 移动 / 组合 / 删除",
+      "trigger": "选择想法后点击底部批量编辑栏按钮",
+      "dataImpact": "writes",
+      "successState": "置顶调用 handleBatchPin；移动进入或确认移动模式；组合走创建文件夹；删除走批量删除合同。",
+      "cancelState": "按钮 disabled 时不触发；移动模式未选目标时不移动。",
+      "failureState": "日记不支持置顶/移动时必须给出部分成功提示。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-selection-bulk-bar-actions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/components/ThoughtsSelectionEditBar.js",
+          "snippets": ["onPress={onTogglePin}", "onPress={onMove}", "onPress={onCreatePile}"]
+        },
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["const handleBatchPin = useCallback", "await toggleThoughtPin(idsToPin, isPinned);", "Alert.alert(\"部分移动成功\""]
+        },
+        {
+          "path": "src/features/Thought/components/ThoughtsModals.js",
+          "snippets": ["Alert.alert('部分移动成功'", "Alert.alert('移动成功'", "Alert.alert('移动失败'"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_SELECTION_BULK_BAR_ACTIONS",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "仓库批量编辑栏",
+      "control": "置顶 / 移动 / 组合 / 删除",
+      "trigger": "选择实体后点击底部批量编辑栏按钮",
+      "dataImpact": "writes",
+      "successState": "置顶 toggleItemsPin；移动 moveItem 到目标分类；组合 createStack；删除走批量软删除合同。",
+      "cancelState": "按钮 disabled 时不触发；移动模式未选目标时不移动。",
+      "failureState": "移动到未分类必须使用 WAREHOUSE_UNCATEGORIZED_ID，不能写 null 孤儿分类。",
+      "autoGates": ["audit:warehouse-move", "audit:uncategorized-item-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-selection-bulk-bar-actions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/WarehouseSelectionEditBar.js",
+          "snippets": ["onPress={onTogglePin}", "onPress={onMove}", "onPress={onCreateStack}"]
+        },
+        {
+          "path": "src/features/Warehouse/hooks/useWarehouseBulkActions.js",
+          "snippets": ["await toggleItemsPin(selectedIds, !allSelectedPinned);", "await moveItem(", "WAREHOUSE_UNCATEGORIZED_ID"]
+        }
+      ]
+    },
+    {
+      "id": "VISION_DETAIL_STRUCTURE_EDIT",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "VisionDetailModal",
+      "surface": "目标详情阶段项目结构",
+      "control": "添加阶段 / 添加项目 / 展开阶段",
+      "trigger": "在目标详情中添加阶段、添加项目或展开阶段",
+      "dataImpact": "writes",
+      "successState": "addStage/addProject 写入后 loadData 刷新阶段项目结构；展开只改变本地 expandedStages。",
+      "cancelState": "prompt 取消或空名称时不写库；展开/收起不写库。",
+      "failureState": "创建失败不能显示成已创建；目标详情必须保留原结构。",
+      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:vision-detail-structure-edit"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/VisionDetailModal.js",
+          "snippets": ["onPress={handleAddStage}", "onPress={() => handleAddProjectToStage(stage.id)}", "onPress={handleAddOrphanProject}", "onPress={() => toggleStage(stage.id)}"]
+        },
+        {
+          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
+          "snippets": ["const handleAddStage = useCallback(() => {", "await addStage(goal.id", "await addProject(goal.id"]
+        }
+      ]
+    },
+    {
+      "id": "ACTION_DETAIL_LOAD_STATE",
+      "priority": "P1",
+      "domain": "schedule",
+      "page": "ActionDetailModal",
+      "surface": "行动详情加载",
+      "control": "颜色标签 / 行动详情 / 行动记录加载",
+      "trigger": "打开行动详情时加载颜色标签、详情状态和历史记录",
+      "dataImpact": "read",
+      "successState": "加载成功后同步本地标题、父级、时间、频率、图片、日志和颜色标签。",
+      "cancelState": "详情不可见或创建模式下不加载不必要记录。",
+      "failureState": "加载失败必须 Alert 并降级为空集合，不得白屏或写坏现有行动。",
+      "autoGates": ["audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:action-detail-load-state"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useActionDetail.lifecycle.ts",
+          "snippets": ["Alert.alert(\"加载失败\", \"颜色标签暂时无法读取，请稍后再试。\")", "Alert.alert(\"加载失败\", \"行动详情暂时无法完整打开，请稍后再试。\")", "Alert.alert(\"加载失败\", \"行动记录暂时无法读取，请稍后再试。\")"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_CHECK_IN_AND_OVERDUE_ACTIONS",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "当下行动打卡",
+      "control": "打卡 / 完成量 / 顺延 / 放弃 / 实际投入",
+      "trigger": "点击行动打卡、填写量化值、处理逾期任务或记录实际投入时长",
+      "dataImpact": "writes",
+      "successState": "checkInHabit/removeHabitLog/updatePlanStartDate/saveFocusSession 按用户选择写入；刷新 plans 和 habit logs。",
+      "cancelState": "prompt/Alert 取消、数值无效或 duration picker 关闭时不写完成记录。",
+      "failureState": "无效数值必须 Alert；顺延和放弃不能同时写入；实际投入不能保存 0 分钟。",
+      "autoGates": ["audit:planning-lifecycle", "audit:day-record-submit", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-check-in-overdue-actions"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useScheduleData.js",
+          "snippets": ["prompt(", "Alert.alert(\"数值无效\", \"请输入大于 0 的数字\")", "\"放弃此次\"", "\"顺延任务\"", "Alert.alert(\"已顺延\""]
+        },
+        {
+          "path": "src/features/Schedule/components/DurationPickerModal.js",
+          "snippets": ["const handleConfirm = useCallback(async () => {", "await saveFocusSession(", "<Bounceable onPress={handleConfirm} contentStyle={durationStyles.confirmBtn}>"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_EVENT_TIME_UPDATE",
+      "priority": "P0",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "时间轴行动时间",
+      "control": "拖拽改时间确认",
+      "trigger": "在时间轴调整行动时间，周期性行动需要确认修改范围",
+      "dataImpact": "writes",
+      "successState": "用户确认后 updatePlanSchedule 写入 start_time/end_time 并刷新计划。",
+      "cancelState": "取消修改时不写时间；仅修改今日当前版本会二次提示后仍应用到关联行动。",
+      "failureState": "周期性行动不能在无确认时静默改全部日期。",
+      "autoGates": ["audit:planning-lifecycle", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-event-time-update"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/screens/ScheduleScreen.js",
+          "snippets": ["Alert.alert(", "\"修改周期性行动时间\"", "\"当前版本暂不支持单独修改某一天的时间，修改将应用到所有关联行动。\"", "await updatePlanSchedule(action.id"]
+        }
+      ]
+    },
+    {
+      "id": "WHITEBOARD_SELECTION_REMOVE_FROM_BOARD",
+      "priority": "P0",
+      "domain": "whiteboard",
+      "page": "Whiteboard",
+      "surface": "白板编辑选择态",
+      "control": "删除选中卡片",
+      "trigger": "选中白板卡片后点击删除并确认",
+      "dataImpact": "projection",
+      "successState": "只移除白板投影或便签/分组，不删除源想法、实体或规划；刷新画布和连线。",
+      "cancelState": "取消确认时不移除；全景规划投影不可删除。",
+      "failureState": "不得把删除投影误写成删除源数据；全景投影必须拦截。",
+      "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:whiteboard-selection-remove-from-board"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
+          "snippets": ["Alert.alert(", "\"规划空间是完整投影\"", "`删除 ${selectedCards.size} 张卡片`", "removeItemFromBoard", "removePlanFromBoard"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_MOVE_ITEM_TO_CATEGORY",
+      "priority": "P0",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "移动实体弹窗",
+      "control": "选择目标分类 / 子分类",
+      "trigger": "在移动实体弹窗中点击目标分类或子分类",
+      "dataImpact": "writes",
+      "successState": "handleMoveItem 将实体移动到目标分类，随后关闭移动弹窗并清空 itemToMove。",
+      "cancelState": "取消按钮只关闭弹窗；itemToMove 为空时不写库。",
+      "failureState": "移动失败不能关闭成成功态；未分类迁移必须避免孤儿分类。",
+      "autoGates": ["audit:warehouse-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-move-item-to-category"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/components/HomeModals.js",
+          "snippets": ["handleMoveItem(itemToMove.id, cat.id).then", "handleMoveItem(itemToMove.id, sub.id).then", "setMoveModalVisible(false);", "setItemToMove(null);"]
+        }
+      ]
+    },
+    {
+      "id": "WAREHOUSE_CATEGORY_OPEN_WHITEBOARD",
+      "priority": "P1",
+      "domain": "warehouse",
+      "page": "Warehouse",
+      "surface": "仓库分类胶囊",
+      "control": "已选分类再次点击",
+      "trigger": "非编辑态点击当前分类胶囊，打开对应仓库白板",
+      "dataImpact": "projection",
+      "successState": "为未分类或普通分类 getOrCreate*Board 后导航到 Whiteboard，并携带稳定 key/categoryId。",
+      "cancelState": "编辑态点击只调整选择路径，不打开白板。",
+      "failureState": "不得为错误分类创建白板或使用不稳定 navigation key。",
+      "autoGates": ["audit:whiteboard-data", "audit:warehouse-move", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:warehouse-category-open-whiteboard"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Warehouse/hooks/useHomeScreenCategoryPills.js",
+          "snippets": ["getOrCreateUncategorizedBoard()", "getOrCreateCategoryBoard(category.id, category.title)", "navigation.navigate({", "key: `wb_${category.id}`"]
+        }
+      ]
+    }
+  ]
+}

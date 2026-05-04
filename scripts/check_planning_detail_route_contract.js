@@ -11,9 +11,14 @@ const schedulePlanDetailSource = readSource(
   "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
 );
 const scheduleModalsSource = readSource("src/features/Schedule/components/ScheduleModals.js");
+const thoughtsModalsSource = readSource("src/features/Thought/components/ThoughtsModals.js");
 const planNavigationSource = readSource("src/shared/hooks/usePlanNavigation.ts");
 const planPanoramaSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
 const scheduleScreenSource = readSource("src/features/Schedule/screens/ScheduleScreen.js");
+const thoughtsScreenSource = readSource("src/features/Thought/screens/ThoughtsScreen.js");
+const thoughtsActionsSource = readSource(
+  "src/features/Thought/hooks/useThoughtsScreenActions.js",
+);
 const actionHelpersSource = readSource("src/features/Schedule/utils/actionHelpers.js");
 const visionDetailSource = readSource("src/features/Schedule/components/VisionDetailModal.js");
 const useVisionDetailSource = readSource("src/features/Schedule/hooks/useVisionDetail.ts");
@@ -40,6 +45,12 @@ const scheduleDetailSpacingSource = readSource(
 );
 const scheduleDetailTypographySource = readSource(
   "src/features/Schedule/components/scheduleDetailTypography.js",
+);
+const schedulePlanPeriodSectionSource = readSource(
+  "src/features/Schedule/components/SchedulePlanPeriodSection.js",
+);
+const scheduleThoughtPreviewCardSource = readSource(
+  "src/features/Schedule/components/ScheduleThoughtPreviewCard.js",
 );
 const actionDetailStylesSource = readSource(
   "src/features/Schedule/components/ActionDetailModal.styles.js",
@@ -72,6 +83,8 @@ const contextPickerSource = readSource("src/shared/components/domain/ContextPick
 const contextPickerContextModeSource = readSource(
   "src/shared/components/domain/context-picker/ContextPickerContextMode.js",
 );
+const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
+const planLinksSource = readSource("src/shared/database/plans/links.js");
 const detailModalSkillSource = readSource(
   ".agents/skills/mod-goal-system/resources/detail-modals.md",
 );
@@ -150,6 +163,20 @@ requireInSource(
   'navigation.navigate("SchedulePlanDetail"',
   "usePlanNavigation must open planning details through the native stack route",
 );
+[
+  "setSelectedPlan:",
+  "setSelectedProject:",
+  "setIsVisionDetailVisible",
+  "setIsHabitDetailVisible",
+  "setIsPlanDetailVisible",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    planNavigationSource,
+    snippet,
+    `usePlanNavigation must not keep legacy detail Modal state dependencies: ${snippet}`,
+  ),
+);
 requireInSource(
   failures,
   scheduleScreenSource,
@@ -177,8 +204,32 @@ requireNotInSource(
 requireInSource(
   failures,
   planPanoramaSource,
-  'navigation.navigate("SchedulePlanDetail"',
-  "PlanPanoramaScreen must open planning details through the native stack route",
+  'navigation.push("SchedulePlanDetail"',
+  "PlanPanoramaScreen must push planning details through the native stack route",
+);
+requireInSource(
+  failures,
+  thoughtsScreenSource,
+  'navigation.navigate("SchedulePlanDetail", {\n      detailType: "habit",\n      plan,',
+  "ThoughtsScreen quantification path must open action detail through native SchedulePlanDetail",
+);
+requireNotInSource(
+  failures,
+  thoughtsScreenSource,
+  "setSelectedPlan(plan);\n    setIsHabitDetailVisible(true);",
+  "ThoughtsScreen must not reopen the legacy action detail modal from quantification callbacks",
+);
+requireInSource(
+  failures,
+  thoughtsActionsSource,
+  'navigation.navigate("SchedulePlanDetail", {\n          detailType: "goal",\n          plan: newPlan,',
+  "ThoughtsScreen new vision path must open goal detail through native SchedulePlanDetail",
+);
+requireNotInSource(
+  failures,
+  thoughtsActionsSource,
+  "setIsVisionDetailVisible(true)",
+  "ThoughtsScreen actions must not use the legacy vision detail modal as the active goal entry",
 );
 requireInSource(
   failures,
@@ -279,6 +330,23 @@ requireNotInSource(
   "setSelectedProject((prev) => ({",
   "PlanPanoramaScreen must not reopen ProjectDetail after BioDetail save",
 );
+[
+  ["ScheduleModals", scheduleModalsSource],
+  ["ThoughtsModals", thoughtsModalsSource],
+].forEach(([label, source]) => {
+  requireNotInSource(
+    failures,
+    source,
+    "setIsHabitDetailVisible(true)",
+    `${label} must not reopen the legacy action detail modal from project children`,
+  );
+  requireNotInSource(
+    failures,
+    source,
+    "setSelectedProject(proj)",
+    `${label} must not reopen the legacy project detail modal from goal children`,
+  );
+});
 requireInSource(
   failures,
   actionDetailSource,
@@ -317,6 +385,24 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailContentSource,
+  "actionPlainTextLabel",
+  "ActionDetailContent must render the note as a labeled bottom entry, not a top identity row",
+);
+requireInSource(
+  failures,
+  actionDetailContentSource,
+  "<ActionDetailScheduleSection detail={detail} />\n\n      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}\n\n      <Bounceable",
+  "ActionDetailContent must place the one-line note entry after schedule/unit attributes and before linked entities",
+);
+requireInSource(
+  failures,
+  actionDetailContentSource,
+  "备注",
+  "ActionDetailContent note entry must label the one-line preview as 备注",
+);
+requireInSource(
+  failures,
+  actionDetailContentSource,
   "添加备注",
   "ActionDetailContent must use 添加备注 as the empty note entry",
 );
@@ -341,8 +427,8 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailLinkedEntitiesSource,
-  "onLongPress={hasExplicitUnit ? openUnitPicker : undefined}",
-  "Linked entity units must not be easy to change after selection; long press is the deliberate edit path",
+  "onPress={openUnitPicker}",
+  "Linked entity row press must open the unit picker",
 );
 requireInSource(
   failures,
@@ -350,11 +436,113 @@ requireInSource(
   "单位：{hasExplicitUnit ? item.link_unit : \"设置单位\"}",
   "Linked entity cards must show the explicit unit as the unit source",
 );
+requireInSource(
+  failures,
+  actionDetailStylesSource,
+  "width: 34,",
+  "Action detail linked entity thumbnail must stay lightweight and not overpower the execution attributes",
+);
+requireInSource(
+  failures,
+  actionDetailStylesSource,
+  "height: 34,",
+  "Action detail linked entity thumbnail must stay lightweight and not overpower the execution attributes",
+);
+requireInSource(
+  failures,
+  actionDetailStylesSource,
+  "borderRadius: 17,",
+  "Action detail linked entity thumbnail must stay lightweight and circular",
+);
 requireNotInSource(
   failures,
   actionDetailScheduleSectionSource,
   "(当天)",
   "Action detail date summary must render same-day actions as a plain date, without 当天",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "SchedulePlanPeriodSection",
+  "Action detail date range must use the shared plan-period section",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "paddingHorizontal: 14,\n      paddingVertical: 2,",
+  "Action execution attributes must align with note/linked-entity content width, without nested horizontal padding",
+);
+requireInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "formatPlanPeriodDate",
+  "Action detail date range must normalize to the unified YYYY.MM.DD visual format",
+);
+requireInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "计划周期",
+  "Action detail date range must render as a unified plan-period block",
+);
+requireNotInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "(当天)",
+  "Shared plan-period section must not append relative same-day text",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "<Text style={styles.detailLabel}>日期</Text>",
+  "Action detail must not regress to the old plain 日期 form row for the period selector",
+);
+requireInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "style={styles.icon}",
+  "Shared plan-period row must use the same naked icon rhythm as other action attributes",
+);
+requireNotInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "iconShell",
+  "Shared plan-period row must not render a special circular icon shell",
+);
+requireNotInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "platformMonospaceFontFamily",
+  "Shared plan-period row must not use monospace date text that diverges from other attributes",
+);
+requireInSource(
+  failures,
+  actionDetailStylesSource,
+  "width: 34,\n      height: 34,\n      borderRadius: 17,",
+  "Action detail linked entity icons must stay lightweight",
+);
+requireInSource(
+  failures,
+  itemQueriesSource,
+  "status NOT IN ('待购买', '告别')",
+  "ContextPicker item mode must hide farewell museum items from current entity selection",
+);
+requireInSource(
+  failures,
+  planLinksSource,
+  "i.status != '告别'",
+  "Action detail linked entity list must hide farewell museum items",
+);
+requireInSource(
+  failures,
+  planLinksSource,
+  "p.type = 'habit'",
+  "Habit-item links must validate that the parent is an active habit",
+);
+requireInSource(
+  failures,
+  planLinksSource,
+  "return (result?.changes || 0) > 0;",
+  "Habit-item unit updates must report whether the database row was actually updated",
 );
 requireInSource(
   failures,
@@ -525,6 +713,30 @@ requireInSource(
   "ScheduleThoughtPreviewCard",
   "ProjectDetailBody is missing the unified thought preview card",
 );
+requireInSource(
+  failures,
+  visionDetailSource,
+  "SchedulePlanPeriodSection",
+  "VisionDetailModal must use the shared plan-period section",
+);
+requireInSource(
+  failures,
+  planDetailBodySource,
+  "SchedulePlanPeriodSection",
+  "PlanDetailBody must use the shared plan-period section",
+);
+requireInSource(
+  failures,
+  projectDetailBodySource,
+  "SchedulePlanPeriodSection",
+  "ProjectDetailBody must use the shared plan-period section",
+);
+requireInSource(
+  failures,
+  scheduleThoughtPreviewCardSource,
+  'emptyText = "添加备注"',
+  "Unified thought preview should use 添加备注 as the empty one-line entry",
+);
 requireNotInSource(
   failures,
   projectDetailSource,
@@ -564,14 +776,74 @@ requireInSource(
 requireInSource(
   failures,
   detailModalSkillSource,
+  "统一阅读路径",
+  "mod-goal-system detail contract is missing the unified reading path for goal/project/action detail cards",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "身份区：标题 → 归属 breadcrumb / ContextPicker",
+  "mod-goal-system detail contract is missing the identity-zone ordering rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "时间区：计划周期",
+  "mod-goal-system detail contract is missing the plan-period zone rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "长期目标 | 想法预览优先",
+  "mod-goal-system detail contract is missing the long-term goal content-state rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "项目 | 计划周期 + 当前进度 + 行动推进",
+  "mod-goal-system detail contract is missing the project content-state rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "行动 | 计划周期 + 时间 / 频率 / 地点等执行规则",
+  "mod-goal-system detail contract is missing the action content-state rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "禁止三类详情各自定义一套日期、标题、分割线、卡片阴影或胶囊大小",
+  "mod-goal-system detail contract is missing the no-visual-fork regression rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
   "禁止追加“当天/今天”等相对说明",
   "mod-goal-system detail contract is missing the plain date display rule",
 );
 requireInSource(
   failures,
   detailModalSkillSource,
+  "一行备注入口，位置在执行属性之后、关联实体之前",
+  "mod-goal-system detail contract is missing the bottom action-note placement rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "计划周期在三类详情中必须复用",
+  "mod-goal-system detail contract is missing the unified plan-period visual rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
   "行动归属只能是一个项目或无关联",
   "mod-goal-system detail contract is missing the action single-project parent rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "旧物博物馆馆藏不得进入行动详情的当下编辑语境",
+  "mod-goal-system detail contract is missing the current-only linked entity rule",
 );
 requireInSource(
   failures,

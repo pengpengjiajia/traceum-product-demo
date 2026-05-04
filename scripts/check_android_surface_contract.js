@@ -35,9 +35,9 @@ const bioDetailBodySource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailBody.js",
 );
 const searchOverlaySource = readSource("src/shared/components/ui/SearchOverlay.js");
-const androidHealthSource = readSource("docs/android_health_standard.md");
-const androidMatrixSource = readSource("docs/android_feature_matrix.md");
-const dualPlatformReadinessSource = readSource("docs/dual_platform_readiness_2026-04-20.md");
+const androidHealthSource = readSource("docs/platform/android_health_standard.md");
+const androidMatrixSource = readSource("docs/platform/android_feature_matrix.md");
+const dualPlatformReadinessSource = readSource("docs/platform/dual_platform_readiness_2026-04-20.md");
 const docsReadmeSource = readSource("docs/README.md");
 
 const runRg = (pattern, target = "src") => {
@@ -253,9 +253,9 @@ requireRegexAbsent(
 );
 
 [
-  "[android_health_standard.md](./android_health_standard.md)",
-  "[android_feature_matrix.md](./android_feature_matrix.md)",
-  "[dual_platform_readiness_2026-04-20.md](./dual_platform_readiness_2026-04-20.md)",
+  "[android_health_standard.md](./platform/android_health_standard.md)",
+  "[android_feature_matrix.md](./platform/android_feature_matrix.md)",
+  "[dual_platform_readiness_2026-04-20.md](./platform/dual_platform_readiness_2026-04-20.md)",
 ].forEach((snippet) =>
   requireInSource(
     docsReadmeSource,

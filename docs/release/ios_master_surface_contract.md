@@ -7,8 +7,8 @@
 
 - [ios_release_master_plan.md](./ios_release_master_plan.md)
 - [ios_release_gate_checklist.md](./ios_release_gate_checklist.md)
-- [platform_layering_plan_2026-04-21.md](./platform_layering_plan_2026-04-21.md)
-- [whiteboard_dual_platform_contract.md](./whiteboard_dual_platform_contract.md)
+- [platform_layering_plan_2026-04-21.md](../platform/platform_layering_plan_2026-04-21.md)
+- [whiteboard_dual_platform_contract.md](../contracts/whiteboard_dual_platform_contract.md)
 
 ---
 

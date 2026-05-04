@@ -37,9 +37,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 
 当前发布窗口真相源：
 
-- `docs/ios_release_master_plan.md`
-- `docs/ios_release_gate_checklist.md`
-- `docs/ios_master_surface_contract.md`
+- `docs/release/ios_release_master_plan.md`
+- `docs/release/ios_release_gate_checklist.md`
+- `docs/release/ios_master_surface_contract.md`
 
 其中：
 
@@ -124,7 +124,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 
 更细的白名单与当前 direct `Platform.OS` 允许范围，见：
 
-- `docs/platform_branch_whitelist_2026-04-21.md`
+- `docs/platform/platform_branch_whitelist_2026-04-21.md`
 
 后续如果必须新增平台分文件，只允许先从白名单文档列出的实现根路径里选。
 
@@ -168,8 +168,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 
 ## 参考文档
 
-- `docs/platform_layering_plan_2026-04-21.md`
-- `docs/platform_change_control_standard_2026-04-21.md`
-- `docs/whiteboard_dual_platform_contract.md`
-- `docs/ios_release_master_plan.md`
-- `docs/ios_release_gate_checklist.md`
+- `docs/platform/platform_layering_plan_2026-04-21.md`
+- `docs/platform/platform_change_control_standard_2026-04-21.md`
+- `docs/contracts/whiteboard_dual_platform_contract.md`
+- `docs/release/ios_release_master_plan.md`
+- `docs/release/ios_release_gate_checklist.md`

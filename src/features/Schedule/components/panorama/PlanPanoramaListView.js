@@ -1,15 +1,26 @@
 import React from "react";
-import { View, ScrollView, Text } from "react-native";
+import { Animated, View, ScrollView, Text } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 
-const MAX_ACTION_PREVIEW = 2;
 const SCOPE_ALL = "all";
 
 const withAlpha = (color, alpha) => {
   if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
   if (/^#[0-9A-Fa-f]{8}$/.test(color)) return `${color.slice(0, 7)}${alpha}`;
   return color;
+};
+
+const revealScopedNode = (shouldReveal, scopeRevealStyle, node, key) => {
+  if (!shouldReveal || !scopeRevealStyle) {
+    return node;
+  }
+
+  return (
+    <Animated.View key={key} style={scopeRevealStyle}>
+      {node}
+    </Animated.View>
+  );
 };
 
 const ProjectRow = ({
@@ -20,21 +31,15 @@ const ProjectRow = ({
   color,
   onOpenPlanDetail,
   extraStyle,
+  scopeRevealStyle,
 }) => {
-  const visibleActions = actions.slice(0, MAX_ACTION_PREVIEW);
-  const hiddenActionCount = Math.max(actions.length - visibleActions.length, 0);
-
-  return (
+  const row = (
     <Bounceable
       onPress={() => onOpenPlanDetail(project, "project")}
       scaleTo={0.98}
       contentStyle={[
         styles.projectRow,
         extraStyle,
-        {
-          backgroundColor: withAlpha(color, "06"),
-          borderColor: withAlpha(color, "12"),
-        },
         project.isCurrent === false && styles.nonCurrentItem,
       ]}
     >
@@ -54,54 +59,70 @@ const ProjectRow = ({
 
         {actions.length > 0 && (
           <View style={styles.actionPreviewList}>
-            {visibleActions.map((action) => (
-              <View key={action.id} style={styles.actionPreviewRow}>
-                <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "55") }]} />
-                <Text
-                  style={[
-                    styles.actionText,
-                    isCheckedToday(action.id) && styles.actionDone,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {action.title}
-                </Text>
-              </View>
-            ))}
+            {actions.map((action) => {
+              const actionRow = (
+                <View key={action.id} style={styles.actionPreviewRow}>
+                  <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "55") }]} />
+                  <Text
+                    style={[
+                      styles.actionText,
+                      isCheckedToday(action.id) && styles.actionDone,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {action.title}
+                  </Text>
+                </View>
+              );
 
-            {hiddenActionCount > 0 ? (
-              <Text style={styles.actionMoreText} numberOfLines={1}>
-                还有 {hiddenActionCount} 个行动
-              </Text>
-            ) : null}
+              return revealScopedNode(
+                project.isCurrent !== false && action.isCurrent === false,
+                scopeRevealStyle,
+                actionRow,
+                action.id,
+              );
+            })}
           </View>
         )}
       </View>
     </Bounceable>
   );
+
+  return revealScopedNode(project.isCurrent === false, scopeRevealStyle, row);
 };
 
-const ActionRow = ({ action, isCheckedToday, styles, color, onOpenPlanDetail }) => (
-  <Bounceable
-    onPress={() => onOpenPlanDetail(action, "habit")}
-    scaleTo={0.98}
-    contentStyle={[
-      styles.actionRow,
-      action.isCurrent === false && styles.nonCurrentItem,
-    ]}
-  >
-    <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "70") }]} />
-    <Text
-      style={[
-        styles.actionText,
-        isCheckedToday(action.id) && styles.actionDone,
+const ActionRow = ({
+  action,
+  isCheckedToday,
+  styles,
+  color,
+  onOpenPlanDetail,
+  scopeRevealStyle,
+}) => {
+  const row = (
+    <Bounceable
+      onPress={() => onOpenPlanDetail(action, "habit")}
+      scaleTo={0.98}
+      contentStyle={[
+        styles.actionRow,
+        action.isCurrent === false && styles.nonCurrentItem,
       ]}
-      numberOfLines={1}
     >
-      {action.title}
-    </Text>
-  </Bounceable>
-);
+      <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "70") }]} />
+      <Text
+        style={[
+          styles.actionText,
+          isCheckedToday(action.id) && styles.actionDone,
+        ]}
+        numberOfLines={1}
+      >
+        {action.title}
+      </Text>
+    </Bounceable>
+  );
+
+  return revealScopedNode(action.isCurrent === false, scopeRevealStyle, row);
+};
 
 const StandaloneActionProject = ({
   group,
@@ -109,46 +130,48 @@ const StandaloneActionProject = ({
   styles,
   onOpenPlanDetail,
   leadingGap = false,
-}) => (
-  <View
-    style={[
-      styles.projectRow,
-      styles.standaloneProjectCard,
-      leadingGap && styles.standaloneProjectGap,
-      {
-        backgroundColor: withAlpha(group.color, "06"),
-        borderColor: withAlpha(group.color, "12"),
-      },
-      group.isCurrent === false && styles.nonCurrentItem,
-    ]}
-  >
-    <View style={[styles.projectBullet, { backgroundColor: group.color }]} />
-    <View style={styles.projectBody}>
-      <View style={styles.projectTitleRow}>
-        <Text style={styles.projectTitle} numberOfLines={1}>
-          独立行动
-        </Text>
+  scopeRevealStyle,
+}) => {
+  const row = (
+    <View
+      style={[
+        styles.projectRow,
+        styles.standaloneProjectCard,
+        leadingGap && styles.standaloneProjectGap,
+        group.isCurrent === false && styles.nonCurrentItem,
+      ]}
+    >
+      <View style={[styles.projectBullet, { backgroundColor: group.color }]} />
+      <View style={styles.projectBody}>
+        <View style={styles.projectTitleRow}>
+          <Text style={styles.projectTitle} numberOfLines={1}>
+            独立行动
+          </Text>
 
-        <Text style={[styles.projectMeta, { color: group.color }]} numberOfLines={1}>
-          {group.actions.length} 个行动
-        </Text>
-      </View>
+          <Text style={[styles.projectMeta, { color: group.color }]} numberOfLines={1}>
+            {group.actions.length} 个行动
+          </Text>
+        </View>
 
-      <View style={styles.actionPreviewList}>
-        {group.actions.map((action) => (
-          <ActionRow
-            key={action.id}
-            action={action}
-            isCheckedToday={isCheckedToday}
-            styles={styles}
-            color={group.color}
-            onOpenPlanDetail={onOpenPlanDetail}
-          />
-        ))}
+        <View style={styles.actionPreviewList}>
+          {group.actions.map((action) => (
+            <ActionRow
+              key={action.id}
+              action={action}
+              isCheckedToday={isCheckedToday}
+              styles={styles}
+              color={group.color}
+              onOpenPlanDetail={onOpenPlanDetail}
+              scopeRevealStyle={group.isCurrent === false ? null : scopeRevealStyle}
+            />
+          ))}
+        </View>
       </View>
     </View>
-  </View>
-);
+  );
+
+  return revealScopedNode(group.isCurrent === false, scopeRevealStyle, row);
+};
 
 export default function PlanPanoramaListView({
   styles,
@@ -159,8 +182,26 @@ export default function PlanPanoramaListView({
   hasAnyPlans,
   onOpenPlanDetail,
   isCheckedToday,
+  scopeRevealTransition,
 }) {
   const isAllScope = scope === SCOPE_ALL;
+  const scopeRevealStyle = React.useMemo(() => {
+    if (!scopeRevealTransition) {
+      return null;
+    }
+
+    return {
+      opacity: scopeRevealTransition,
+      transform: [
+        {
+          translateY: scopeRevealTransition.interpolate({
+            inputRange: [0, 1],
+            outputRange: [-14, 0],
+          }),
+        },
+      ],
+    };
+  }, [scopeRevealTransition]);
   const emptyTitle = hasAnyPlans && !isAllScope ? "当前没有展开的方向" : "方向会自然浮现";
   const emptyHint = hasAnyPlans && !isAllScope
     ? "点右上角范围按钮查看全部"
@@ -187,7 +228,6 @@ export default function PlanPanoramaListView({
         <>
           {goalGroups.map(({ goal, color, stages, looseChildren, id }) => {
           const looseProjects = looseChildren.filter((child) => child.type === "project");
-          const looseActions = looseChildren.filter((child) => child.type === "action");
           const hasTreeContent = stages.length > 0 || looseChildren.length > 0;
           const goalHeaderStyle = [
             styles.goalHeader,
@@ -202,7 +242,7 @@ export default function PlanPanoramaListView({
             </>
           );
 
-          return (
+          const goalSection = (
             <View key={id} style={styles.goalSection}>
               <Bounceable
                 onPress={() => onOpenPlanDetail(goal, "goal")}
@@ -219,7 +259,7 @@ export default function PlanPanoramaListView({
                     const stageTitle = stage.title || `阶段 ${stageIndex + 1}`;
 
                     if (!hasProjects) {
-                      return (
+                      const stageLabelNode = (
                         <View
                           key={stage.id}
                           style={[
@@ -239,18 +279,21 @@ export default function PlanPanoramaListView({
                           </Text>
                         </View>
                       );
+
+                      return revealScopedNode(
+                        stage.isCurrent === false,
+                        goal.isCurrent === false ? null : scopeRevealStyle,
+                        stageLabelNode,
+                        stage.id,
+                      );
                     }
 
-                    return (
+                    const stageFrameNode = (
                       <View
                         key={stage.id}
                         style={[
                           styles.stageFrame,
                           stageIndex > 0 && styles.stageBlockGap,
-                          {
-                            backgroundColor: withAlpha(color, "05"),
-                            borderColor: withAlpha(color, "20"),
-                          },
                         ]}
                       >
                         <View style={styles.stageHeader}>
@@ -279,9 +322,21 @@ export default function PlanPanoramaListView({
                             styles={styles}
                             color={color}
                             onOpenPlanDetail={onOpenPlanDetail}
+                            scopeRevealStyle={
+                              goal.isCurrent === false || stage.isCurrent === false
+                                ? null
+                                : scopeRevealStyle
+                            }
                           />
                         ))}
                       </View>
+                    );
+
+                    return revealScopedNode(
+                      stage.isCurrent === false,
+                      goal.isCurrent === false ? null : scopeRevealStyle,
+                      stageFrameNode,
+                      stage.id,
                     );
                   })}
 
@@ -290,10 +345,6 @@ export default function PlanPanoramaListView({
                       style={[
                         styles.stageFrame,
                         stages.length > 0 && styles.stageBlockGap,
-                        {
-                          backgroundColor: withAlpha(color, "04"),
-                          borderColor: withAlpha(color, "16"),
-                        },
                       ]}
                     >
                       <View style={styles.stageHeader}>
@@ -315,92 +366,77 @@ export default function PlanPanoramaListView({
                           styles={styles}
                           color={color}
                           onOpenPlanDetail={onOpenPlanDetail}
+                          scopeRevealStyle={goal.isCurrent === false ? null : scopeRevealStyle}
                         />
                       ))}
                     </View>
                   )}
 
-                  {looseActions.length > 0 && (
-                    <View
-                      style={[
-                        styles.stageFrame,
-                        (stages.length > 0 || looseProjects.length > 0)
-                          && styles.stageBlockGap,
-                        {
-                          backgroundColor: withAlpha(color, "04"),
-                          borderColor: withAlpha(color, "16"),
-                        },
-                      ]}
-                    >
-                      <View style={styles.stageHeader}>
-                        <Text style={[styles.stageLabel, { color: ac.text3 }]}>
-                          直接行动
-                        </Text>
-
-                        <Text style={styles.stageMeta} numberOfLines={1}>
-                          {looseActions.length} 个行动
-                        </Text>
-                      </View>
-
-                      {looseActions.map((child) => (
-                        <ActionRow
-                          key={child.item.id}
-                          action={child.item}
-                          isCheckedToday={isCheckedToday}
-                          styles={styles}
-                          color={color}
-                          onOpenPlanDetail={onOpenPlanDetail}
-                        />
-                      ))}
-                    </View>
-                  )}
                 </View>
               ) : null}
             </View>
           );
+
+          return revealScopedNode(
+            goal.isCurrent === false,
+            scopeRevealStyle,
+            goalSection,
+            id,
+          );
           })}
 
-          {standaloneGroup ? (
-            <View style={styles.standaloneSection}>
-              <View style={styles.standaloneHeader}>
-                <Text style={[styles.stageLabel, { color: ac.text3 }]} numberOfLines={1}>
-                  独立项目与行动
-                </Text>
-
-                {standaloneMeta ? (
-                  <Text style={styles.stageMeta} numberOfLines={1}>
-                    {standaloneMeta}
+          {standaloneGroup
+            ? revealScopedNode(
+              standaloneGroup.isCurrent === false,
+              scopeRevealStyle,
+              <View style={styles.standaloneSection}>
+                <View style={styles.standaloneHeader}>
+                  <Text style={[styles.stageLabel, { color: ac.text3 }]} numberOfLines={1}>
+                    独立项目与行动
                   </Text>
+
+                  {standaloneMeta ? (
+                    <Text style={styles.stageMeta} numberOfLines={1}>
+                      {standaloneMeta}
+                    </Text>
+                  ) : null}
+                </View>
+
+                {standaloneGroup.projects.map((project, index) => (
+                  <ProjectRow
+                    key={project.id}
+                    project={project}
+                    actions={project.actions || []}
+                    isCheckedToday={isCheckedToday}
+                    styles={styles}
+                    color={standaloneGroup.color}
+                    onOpenPlanDetail={onOpenPlanDetail}
+                    scopeRevealStyle={
+                      standaloneGroup.isCurrent === false ? null : scopeRevealStyle
+                    }
+                    extraStyle={[
+                      styles.standaloneProjectCard,
+                      index > 0 && styles.standaloneProjectGap,
+                    ]}
+                  />
+                ))}
+
+                {standaloneGroup.actions.length > 0 ? (
+                  <StandaloneActionProject
+                    group={standaloneGroup}
+                    isCheckedToday={isCheckedToday}
+                    styles={styles}
+                    onOpenPlanDetail={onOpenPlanDetail}
+                    leadingGap={standaloneGroup.projects.length > 0}
+                    scopeRevealStyle={
+                      standaloneGroup.isCurrent === false ? null : scopeRevealStyle
+                    }
+                  />
                 ) : null}
-              </View>
-
-              {standaloneGroup.projects.map((project, index) => (
-                <ProjectRow
-                  key={project.id}
-                  project={project}
-                  actions={project.actions || []}
-                  isCheckedToday={isCheckedToday}
-                  styles={styles}
-                  color={standaloneGroup.color}
-                  onOpenPlanDetail={onOpenPlanDetail}
-                  extraStyle={[
-                    styles.standaloneProjectCard,
-                    index > 0 && styles.standaloneProjectGap,
-                  ]}
-                />
-              ))}
-
-              {standaloneGroup.actions.length > 0 ? (
-                <StandaloneActionProject
-                  group={standaloneGroup}
-                  isCheckedToday={isCheckedToday}
-                  styles={styles}
-                  onOpenPlanDetail={onOpenPlanDetail}
-                  leadingGap={standaloneGroup.projects.length > 0}
-                />
-              ) : null}
-            </View>
-          ) : null}
+              </View>,
+              standaloneGroup.id,
+            )
+            : null}
         </>
       ) : (
         <EmptyStateBlock

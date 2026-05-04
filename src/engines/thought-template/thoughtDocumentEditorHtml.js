@@ -1,3 +1,4 @@
+import { buildDocumentEditorInlineFormatRuntime } from "./documentEditorInlineFormatRuntime";
 import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";
 import { buildThoughtDocumentEditorConfig } from "./thoughtDocumentEditorConfig";
 import { buildDocumentEditorStyles } from "./documentEditorStyles";
@@ -211,7 +212,7 @@ export function buildThoughtDocumentEditorHtml({
       }
       function inlineNodeToMarkdown(node) {
         if (!node) return "";
-        if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || "";
+        if (node.nodeType === Node.TEXT_NODE) return (node.nodeValue || "").replace(/\\u200B/g, "");
         if (node.nodeType !== Node.ELEMENT_NODE) return "";
 
         var tag = node.tagName;
@@ -707,6 +708,7 @@ export function buildThoughtDocumentEditorHtml({
       }
 
 ${buildDocumentEditorImageRuntime()}
+${buildDocumentEditorInlineFormatRuntime()}
 
       function toggleHeading(level) {
         restoreSelection();
@@ -781,17 +783,13 @@ ${buildDocumentEditorImageRuntime()}
           } else if (command === "toggleHeading") {
             toggleHeading(payload.level || 2);
           } else if (command === "toggleBold") {
-            restoreSelection();
-            document.execCommand("bold", false, null);
+            applyInlineFormat("strong", "bold");
           } else if (command === "toggleItalic") {
-            restoreSelection();
-            document.execCommand("italic", false, null);
+            applyInlineFormat("em", "italic");
           } else if (command === "toggleStrike") {
-            restoreSelection();
-            document.execCommand("strikeThrough", false, null);
+            applyInlineFormat("s", "strikeThrough");
           } else if (command === "toggleCode") {
-            restoreSelection();
-            document.execCommand("insertHTML", false, "<code>" + escapeHtml(window.getSelection().toString() || "code") + "</code>");
+            applyInlineCodeFormat();
           } else if (command === "toggleList") {
             restoreSelection();
             document.execCommand(payload.kind === "ordered" ? "insertOrderedList" : "insertUnorderedList", false, null);

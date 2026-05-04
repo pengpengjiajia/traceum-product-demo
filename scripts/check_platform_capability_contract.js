@@ -40,7 +40,9 @@ const dayRecordCardSource = readSource("src/features/Schedule/components/DayReco
 const momentBubbleSource = readSource("src/features/Schedule/components/MomentBubble.js");
 const daseinViewContentSource = readSource("src/features/Schedule/components/DaseinViewContent.js");
 const overlayGestureSource = readSource("src/features/Schedule/hooks/useOverlayGesture.js");
-const planDetailStylesSource = readSource("src/features/Schedule/components/PlanDetailModal.styles.js");
+const schedulePlanPeriodSectionSource = readSource(
+  "src/features/Schedule/components/SchedulePlanPeriodSection.js",
+);
 const planPanoramaScreenSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
 const draggablePillRowSource = readSource("src/features/Warehouse/components/DraggablePillRow.js");
 const addItemScreenSource = readSource("src/features/Warehouse/screens/AddItemScreen.js");
@@ -227,13 +229,13 @@ requireNotInSource(
     label: "BioDetailScreen.markdownStyles",
   },
   {
-    source: planDetailStylesSource,
+    source: schedulePlanPeriodSectionSource,
     required: [
       'import { platformMonospaceFontFamily } from "@shared/platform/platformCapabilities";',
       "fontFamily: platformMonospaceFontFamily,",
     ],
     forbidden: ["Platform.OS"],
-    label: "PlanDetailModal.styles",
+    label: "SchedulePlanPeriodSection",
   },
   {
     source: daseinViewContentSource,

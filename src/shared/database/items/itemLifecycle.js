@@ -9,9 +9,14 @@ import {
 
 import { getNextDisplayOrderForCategory, mapItemRecord } from "./itemShared";
 
-const START_DATE_LABEL = "开始日期";
-const LEGACY_START_DATE_LABEL = "开始使用";
+const DATE_LABEL = "日期";
+const PRICE_LABEL = "价格";
+const HISTORICAL_DATE_LABEL = "历史日期";
+const HISTORICAL_PRICE_LABEL = "历史价格";
+const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
+const DUSTY_DATE_LABEL = "开始落灰";
 const FAREWELL_DATE_LABEL = "告别日期";
+const LIFECYCLE_INFO_LABELS = new Set([DUSTY_DATE_LABEL, FAREWELL_DATE_LABEL]);
 
 const safeParseJsonArray = (value) => {
   if (!value) return [];
@@ -30,10 +35,23 @@ const cloneArray = (value) => {
 
 const normalizePropertyLabel = (label, type) => {
   const trimmedLabel = typeof label === "string" ? label.trim() : "";
-  if (type === "date" && trimmedLabel === LEGACY_START_DATE_LABEL) {
-    return START_DATE_LABEL;
+  if (type === "date" && LEGACY_DATE_LABELS.has(trimmedLabel)) {
+    return DATE_LABEL;
   }
   return trimmedLabel;
+};
+
+const isLifecycleProperty = (property) =>
+  LIFECYCLE_INFO_LABELS.has(normalizePropertyLabel(property?.label, property?.type || "text"));
+
+const getHistoricalTextLabel = (label, type) => {
+  if (type === "date" && (label === DATE_LABEL || LEGACY_DATE_LABELS.has(label))) {
+    return HISTORICAL_DATE_LABEL;
+  }
+  if (type === "price" && label === PRICE_LABEL) {
+    return HISTORICAL_PRICE_LABEL;
+  }
+  return label;
 };
 
 const normalizeProperty = (property) => {
@@ -47,10 +65,45 @@ const normalizeProperty = (property) => {
   };
 };
 
-const normalizeProperties = (properties) =>
-  cloneArray(properties)
+const normalizeProperties = (properties) => {
+  let hasCoreDate = false;
+  let hasPrice = false;
+
+  return cloneArray(properties)
     .map(normalizeProperty)
-    .filter((property) => property.label);
+    .filter((property) => property.label)
+    .map((property) => {
+      if (isLifecycleProperty(property)) {
+        return property;
+      }
+
+      if (property.type === "date") {
+        if (!hasCoreDate) {
+          hasCoreDate = true;
+          return { ...property, label: DATE_LABEL };
+        }
+        return {
+          ...property,
+          type: "text",
+          label: getHistoricalTextLabel(property.label, property.type),
+        };
+      }
+
+      if (property.type === "price") {
+        if (!hasPrice) {
+          hasPrice = true;
+          return { ...property, label: PRICE_LABEL };
+        }
+        return {
+          ...property,
+          type: "text",
+          label: getHistoricalTextLabel(property.label, property.type),
+        };
+      }
+
+      return property;
+    });
+};
 
 const resolveSourceProperties = (original, snapshot) => {
   if (Array.isArray(snapshot?.basicProperties)) {
@@ -103,25 +156,24 @@ const withFarewellDate = (properties, today) => {
 
 const buildSuccessorProperties = (properties, today) => {
   const nextProperties = normalizeProperties(properties)
-    .filter((property) => property.label !== FAREWELL_DATE_LABEL)
+    .filter((property) => !isLifecycleProperty(property))
     .map((property) => {
       const label = normalizePropertyLabel(property.label, property.type);
       return {
         ...property,
         id: generateId("prop_"),
         label,
-        value:
-          property.type === "date" && label === START_DATE_LABEL ? today : "",
+        value: property.type === "date" && label === DATE_LABEL ? today : "",
       };
     });
 
-  const hasStartDate = nextProperties.some(
-    (property) => property.type === "date" && property.label === START_DATE_LABEL,
+  const hasDate = nextProperties.some(
+    (property) => property.type === "date" && property.label === DATE_LABEL,
   );
-  if (!hasStartDate) {
+  if (!hasDate) {
     nextProperties.unshift({
       id: generateId("prop_"),
-      label: START_DATE_LABEL,
+      label: DATE_LABEL,
       value: today,
       type: "date",
     });
@@ -131,10 +183,14 @@ const buildSuccessorProperties = (properties, today) => {
 };
 
 const deriveDateValue = (properties, fallback = "") =>
-  properties.find((property) => property.type === "date")?.value || fallback || "";
+  properties.find(
+    (property) => property.type === "date" && !isLifecycleProperty(property),
+  )?.value ??
+  fallback ??
+  "";
 
 const derivePriceValue = (properties, fallback = "") =>
-  properties.find((property) => property.type === "price")?.value || fallback || "";
+  properties.find((property) => property.type === "price")?.value ?? fallback ?? "";
 
 export const cleanupUnnamedItems = async () => {
   try {

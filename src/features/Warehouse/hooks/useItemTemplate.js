@@ -25,6 +25,8 @@ import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
 const DATE_LABEL = "日期";
 const PRICE_LABEL = "价格";
+const HISTORICAL_DATE_LABEL = "历史日期";
+const HISTORICAL_PRICE_LABEL = "历史价格";
 const LEGACY_DATE_LABELS = new Set(["开始日期", "开始使用"]);
 const LIFECYCLE_INFO_LABELS = new Set(["开始落灰", "告别日期"]);
 
@@ -40,6 +42,16 @@ const isLifecycleInfoField = (property) =>
   LIFECYCLE_INFO_LABELS.has(
     normalizeInfoLabel(property?.label, property?.type || "text"),
   );
+
+const getHistoricalTextLabel = (label, type) => {
+  if (type === "date" && (label === DATE_LABEL || LEGACY_DATE_LABELS.has(label))) {
+    return HISTORICAL_DATE_LABEL;
+  }
+  if (type === "price" && label === PRICE_LABEL) {
+    return HISTORICAL_PRICE_LABEL;
+  }
+  return label;
+};
 
 const normalizeInfoFields = (properties = []) => {
   let hasCoreDate = false;
@@ -59,6 +71,7 @@ const normalizeInfoFields = (properties = []) => {
           label = DATE_LABEL;
         } else {
           type = "text";
+          label = getHistoricalTextLabel(originalLabel, originalType);
         }
       }
 
@@ -68,6 +81,7 @@ const normalizeInfoFields = (properties = []) => {
           label = PRICE_LABEL;
         } else {
           type = "text";
+          label = getHistoricalTextLabel(originalLabel, originalType);
         }
       }
 

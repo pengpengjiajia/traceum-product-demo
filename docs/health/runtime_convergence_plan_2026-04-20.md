@@ -4,10 +4,10 @@
 > 适用范围：当前仓库的共享视觉基元、活跃功能地图、legacy 出口、局部 feature 层手写材质。
 > 依赖真相源：
 >
-> - [repo_truth_map.md](./repo_truth_map.md)
-> - [active_feature_map.md](./active_feature_map.md)
-> - [legacy_whitelist.md](./legacy_whitelist.md)
-> - [product_philosophy.md](./product_philosophy.md)
+> - [repo_truth_map.md](../repo_truth_map.md)
+> - [active_feature_map.md](../active_feature_map.md)
+> - [legacy_whitelist.md](../legacy/legacy_whitelist.md)
+> - [product_philosophy.md](../product/product_philosophy.md)
 
 ---
 

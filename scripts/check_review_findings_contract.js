@@ -50,7 +50,12 @@ requireInSource(appleSyncSource, "getTodayDate()", "appleSync must default paylo
 
 const focusTimerSource = read("src/features/Schedule/components/FocusTimer.js");
 requireInSource(focusTimerSource, "getTodayDate()", "FocusTimer must use local today");
-requireInSource(focusTimerSource, "formatLocalDate(retroStart)", "FocusTimer retroactive dates must stay local");
+if (/retroactive|retroStart|retroEnd/.test(focusTimerSource)) {
+  failures.push("FocusTimer must not restore retroactive backfill; past focus belongs to action duration scrub");
+}
+if (fs.existsSync(path.join(rootDir, "src/features/Schedule/components/RetroactiveForm.js"))) {
+  failures.push("RetroactiveForm must stay deleted; past focus belongs to action duration scrub");
+}
 
 const eslintSource = read("eslint.config.js");
 requireInSource(eslintSource, '"import/core-modules": ["expo-blur"]', "eslint config must pin expo-blur resolver false positive");
@@ -79,7 +84,7 @@ if (tidalTimelineLines > 900) {
   failures.push(`TidalTimelinePane.js exceeds hard line limit (${tidalTimelineLines} > 900)`);
 }
 
-const standardSource = read("docs/review_findings_gate_standard.md");
+const standardSource = read("docs/contracts/review_findings_gate_standard.md");
 [
   "Local-Day Date Integrity",
   "Release Lint Gate",

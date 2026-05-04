@@ -126,8 +126,12 @@ export default function ScheduleModals({
         }}
         plan={selectedPlan}
         onProjectPress={(proj) => {
+          setIsVisionDetailVisible(false);
           setSelectedPlan(null);
-          setSelectedProject(proj);
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "project",
+            plan: proj,
+          });
         }}
         onDelete={scheduleData.handleDeletePlan}
       />
@@ -190,8 +194,10 @@ export default function ScheduleModals({
         }}
         onOpenHabit={(habit) => {
           setSelectedProject(null);
-          setSelectedPlan(habit);
-          setIsHabitDetailVisible(true);
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "habit",
+            plan: habit,
+          });
         }}
         onAddHabit={(projectId) => {
           setSelectedProject(null);

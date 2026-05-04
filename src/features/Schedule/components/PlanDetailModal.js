@@ -67,6 +67,7 @@ const PlanDetailModal = ({
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);
   const [calendarTitle, setCalendarTitle] = useState("");
   const [targetDateField, setTargetDateField] = useState(null);
+  const [showDateSection, setShowDateSection] = useState(false);
   const [currentGoal, setCurrentGoal] = useState(null);
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [isHistoryVisible, setIsHistoryVisible] = useState(false);
@@ -95,6 +96,7 @@ const PlanDetailModal = ({
     setColorType(plan.color_type || "pure");
     setLocalColorType(plan.color_type || "pure");
     setIsEditing(isCreateMode);
+    setShowDateSection(false);
 
     if (plan.type === "project") {
       loadGoals();
@@ -297,11 +299,6 @@ const PlanDetailModal = ({
   const checkedHabits = visibleHabits.filter((habit) => habit.isCheckedToday).length;
   const progressPercent =
     activeHabits > 0 ? Math.round((checkedHabits / activeHabits) * 100) : 0;
-  const startStr = startDate ? startDate.replace(/-/g, ".") : "";
-  const endStr = endDate ? endDate.replace(/-/g, ".") : "";
-  const dateRange =
-    startStr && endStr ? `${startStr} - ${endStr}` : startStr || endStr || "设定周期";
-
   return (
     <ScheduleHorizontalDetailModal
       visible={visible}
@@ -326,7 +323,10 @@ const PlanDetailModal = ({
                 onOpenGoalPicker={() => setShowContextPicker(true)}
                 onOpenThoughtTemplate={handleOpenThoughtTemplate}
                 plan={plan}
-                dateRange={dateRange}
+                startDate={startDate}
+                endDate={endDate}
+                showDateSection={showDateSection}
+                onToggleDateSection={() => setShowDateSection((value) => !value)}
                 onOpenCalendar={openCalendar}
                 progressPercent={progressPercent}
                 checkedHabits={checkedHabits}

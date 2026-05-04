@@ -46,6 +46,7 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 - **Markdown 工具栏冻结**：工具栏位于键盘上方，横向快捷键栏保持当前分组和滚动体验，右侧收起键盘按钮固定不随横向滑动。调整一个快捷键，只能改该按钮配置、命令映射和目标命令，不得影响其它按钮。
 - **滚动与键盘冻结**：正文滚动不收键盘、不退出编辑、不切换阅读态；`ScrollView keyboardDismissMode="none"` 和键盘隐藏不触发 `setIsEditMode(false)` 必须保留。
 - **顶部编辑保护**：页面还在标题区域时，键盘、MarkdownToolbar 或 @面板出现只增加底部 clearance，不主动 `scrollTo` 推动正文，避免标题滑到返回按钮下方。
+- **@面板不推正文**：点击已有蓝色 @节点时，面板必须立即显示“跳转到”，只覆盖在键盘上方，不改变当前阅读位置；附件栈高度测量回写必须锁住点击前的 ScrollView offset，且 suppress 面板不得计入正文 bottom padding。
 - **编辑内核冻结**：正文继续只使用一个 `ThoughtDocumentEditor`；点击落点、跨块复制、块级 Markdown 渲染、文中图片点击删除、@mention 新建/跳转都属于引擎合同，页面层不得重写。
 - **顶部安全 / 底部开放**：BioDetail 顶部保留 safe-area 边界，正文不能滑到状态栏下；底部不再叠加 Home safe-area 硬边界，只保留轻收尾 padding。
 - **改动说明要求**：涉及 BioDetail UI 时，最终说明必须明确本次是否触碰顶部按钮、滚动、键盘工具栏；若需求无关，这些区域代码应保持不动。
@@ -58,7 +59,7 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 | 拖动选择 | 允许跨段落、跨列表、跨 Markdown 块复制 |
 | 输入 `## ` / `- ` / `1. ` / `---` | 内核转换为标题、列表、分割线 |
 | 工具栏 H/H1/H2/H3 | `applyMarkdownCommand("toggleHeading")`，BioDetail 中必须真实放大 |
-| 工具栏 B/I/S/code | 发送 mark 命令，DOM 渲染，保存为 Markdown |
+| 工具栏 B/I/S/code | 选区时手动包 inline node 并把 caret 放到节点后；DOM 渲染，保存为 Markdown，后续输入不得继承格式 |
 | 工具栏列表/引用/分割线 | 发送 block 命令，DOM 渲染，保存为 Markdown |
 | 工具栏 @ | 在当前 WebView 光标处插入 `@`，触发 mention query |
 | 输入 @query | WebView 上报 query；RN 防抖 `searchNodes`；建议面板按 TYPE_CONFIG 分组 |
@@ -120,6 +121,8 @@ WebView selection/input
 | 🔴 P0 | @边缘不继承 | 已完成 `.mention` 不得用全局 offset include-edge 判断跳转态；下一块开头不能继承上一块 token，只允许 DOM 命中或刚点击 token 的同块右侧落点保持跳转 |
 | 🔴 P0 | @点击落点稳定 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
 | 🔴 P0 | @点击不推页 | 点击/触碰 `.mention` 或当前活动 `@query` 触发面板时必须在 `touchstart/pointerdown` 阶段带上 `suppressAccessoryAutoScroll`，附件栈只更新 padding/面板，不主动 `scrollTo` 推动页面；正常键入 @ 仍可避让 |
+| 🔴 P0 | @面板出现锁住 offset | `suppressAccessoryAutoScroll && showMentionAssistPanel` 时，`useEditorAccessoryStack` 必须记录当前 `scrollY` 并在面板首次出现、实测高度变化后恢复该 offset；禁止“新建想法/新建实体”动作栏把正文整体上推 |
+| 🔴 P0 | @完成态不走新建中间态 | 点击已完成 `.mention` 必须立即进入 `jump` toolbarContent；禁止先显示 create 动作条再等 DB 搜索结果 |
 | 🔴 P0 | @选择后关闭面板 | 选择候选 / 新建节点后必须立即清空 `mentionState`；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换，避免光标跳到下一块、建议/跳转面板残留或附件栈变高导致页面自动下滑 |
 | 🔴 P0 | @候选全域搜索 | `searchNodes` 必须跨 thought/item/plan/stage/category 检索并排序后截取；禁止 DB 早期 `LIMIT 20` 造成实体、目标、阶段、项目、行动、分类候选消失 |
 | 🔴 P0 | @状态不得被滚动误清 | WebView selection 不在编辑器内时，`emitMentionState` 必须直接 return；只有 selection 明确在编辑器内且不在 @ token 上，才允许发 `mentionCleared` |

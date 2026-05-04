@@ -43,13 +43,26 @@ export default function useEditorAccessoryStack({
   const mentionPanelClearance = showMentionAssistPanel
     ? mentionPanelHeight || mentionFallbackClearance
     : 0;
+  const suppressMentionLayoutShift =
+    suppressAccessoryAutoScroll && showMentionAssistPanel;
+  const effectiveMentionPanelClearance = suppressMentionLayoutShift
+    ? 0
+    : mentionPanelClearance;
   const bottomAccessoryClearance =
     keyboardAccessoryClearance +
-    mentionPanelClearance;
+    effectiveMentionPanelClearance;
   const scrollRef = useRef(null);
   const scrollYRef = useRef(0);
+  const lockedAccessoryScrollYRef = useRef(null);
   const suppressAccessoryAutoScrollRef = useRef(false);
   const previousBottomAccessoryClearanceRef = useRef(0);
+
+  if (suppressMentionLayoutShift && lockedAccessoryScrollYRef.current == null) {
+    lockedAccessoryScrollYRef.current = scrollYRef.current;
+  } else if (!suppressMentionLayoutShift) {
+    lockedAccessoryScrollYRef.current = null;
+  }
+
   suppressAccessoryAutoScrollRef.current = suppressAccessoryAutoScroll;
 
   const documentContentStyle = useMemo(
@@ -100,6 +113,27 @@ export default function useEditorAccessoryStack({
     const timer = setTimeout(scrollAboveAccessoryStack, 80);
     return () => clearTimeout(timer);
   }, [bottomAccessoryClearance, keyboardVisible, suppressAccessoryAutoScroll]);
+
+  useEffect(() => {
+    if (!suppressMentionLayoutShift) return undefined;
+    const lockedScrollY = lockedAccessoryScrollYRef.current;
+    if (lockedScrollY == null) return undefined;
+
+    const restoreMentionScrollPosition = () => {
+      scrollRef.current?.scrollTo?.({
+        y: lockedScrollY,
+        animated: false,
+      });
+    };
+
+    requestAnimationFrame(restoreMentionScrollPosition);
+    const timer = setTimeout(restoreMentionScrollPosition, 80);
+    const lateTimer = setTimeout(restoreMentionScrollPosition, 180);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(lateTimer);
+    };
+  }, [bottomAccessoryClearance, suppressMentionLayoutShift]);
 
   const handleDocumentScroll = useCallback(
     (event) => {

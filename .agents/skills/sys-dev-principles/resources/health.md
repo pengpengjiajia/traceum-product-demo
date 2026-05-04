@@ -121,7 +121,7 @@ TS 不是为了现代化，而是为了压住复杂数据系统的错误面。
 
 - `npm run health:all` 通过
 - 关键 smoke 至少覆盖：`planning-open`、`whiteboard-open`、`warehouse-detail`、`restore-open`
-- `docs/health_checklist.md` 第 0 节已经同步到当前证据
+- `docs/health/health_checklist.md` 第 0 节已经同步到当前证据
 
 这一步的意义是：把“健康”从口头印象，变成仓库内可重复执行、可追踪的正式结论。
 

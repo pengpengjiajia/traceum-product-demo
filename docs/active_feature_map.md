@@ -112,4 +112,4 @@
 - `legacy_goal` 白板类型
 - `__diary_pile__` 旧日记堆
 
-它们如果还存在，只能按 [legacy_whitelist.md](./legacy_whitelist.md) 解释。
+它们如果还存在，只能按 [legacy_whitelist.md](./legacy/legacy_whitelist.md) 解释。

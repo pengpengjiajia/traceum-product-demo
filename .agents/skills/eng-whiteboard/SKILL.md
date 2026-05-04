@@ -38,7 +38,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **右上角编辑入口不得改成新增入口** | 白板右侧 `EditModeButton` 的普通态只负责进入编辑模式；编辑模式语义是显示连接端口、连线端点、选中/分组/删除工具。禁止把该按钮接到 quick add / action sheet | ← 2026-04-25 旧功能回归固化 |
 | 🔴 | **背景长按只能是添加入口** | 空白区长按若保留，双端必须一致，并且只能复用同一 `runAction` 新增链路，允许以径向菜单呈现；禁止把“进入编辑”混入空白长按菜单 | ← 2026-04-21 / 2026-04-25 |
 | 🔴 | **新增动作统一走 action hook** | 白板页的“添加想法卡片 / 便签 / 图片 / 相机 / 导入”统一从 `useWhiteboardRadialMenu.js` 暴露的 `runAction` 进入；该文件同时维护径向菜单状态，但不得把业务动作散回页面里各自手写 | ← 2026-04-20 双端白板统一 |
-| 🔴 | **空白长按径向菜单必须包含添加想法卡片** | `boardType='thought'` 的空白区长按必须弹出径向菜单，并至少包含“添加想法卡片”动作；该动作在当前视口/长按坐标附近创建 thought card，禁止退化成只显示编辑入口或无业务功能的菜单 | ← 2026-04-25 旧功能回归固化 |
+| 🔴 | **空白长按径向菜单必须是六槽入口** | `thought` 与 `panorama` 的空白区长按都必须弹出六槽径向菜单；删的是提示文字，不是入口或动作能力。`thought` 的“卡片”在当前坐标创建 thought card；`panorama` 的“卡片/目标/项目/行动”进入规划导入，菜单外观和手势一致，但数据仍回到各自真相源 | ← 2026-04-25 旧功能回归固化 / 2026-05-02 全景菜单统一 |
 | 🔴 | **空白长按径向菜单支持滑动松手选择** | 空白长按触发径向菜单后，手指不松开继续滑到某个圆形项必须高亮，选中项变化或直接点选时触发一次轻量 selection haptic，松手或系统中断都必须自动收回；命中项才调用同一 `runAction`；高亮态必须复用 `getFlatPillChrome({ state: "selected" })` 的白色软浮卡与三层阴影，禁止黑色实心、halo 外圈、额外放大或紫色；`boardType='thought'` 的右上空槽必须提供“分组”并直接创建空白分组框 | ← 2026-04-27 长按滑动新增 / 2026-04-30 选中反馈统一 |
 | 🔴 | **白板双端合同必须过工程门** | 改白板头部、卡片外壳、几何 helper、背景菜单、定位逻辑后，至少跑 `npm run audit:whiteboard-contract`；改 Android 收口时必须让它进入 `health:android`，否则不算真正完成双端统一 | ← 2026-04-20 合同固化 |
 | 🔴 | **圆形工具按钮走共享 GlassAddButton** | 返回按钮、定位按钮等 `36–52` 圆形毛玻璃控件必须复用 `src/shared/components/ui/GlassAddButton.js`；白板页禁止再手写一套 BlurView 小圆按钮 | ← 2026-04-17 |
@@ -53,9 +53,9 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🟡 | **Canvas 居中 + Pinch 公式** | Pinch: `newPanX = startPanX*ratio + (focal-W/2)*(1-ratio)` | ← focal 点公式差 |
 | 🟡 | **仓库白板初始化顺序** | `ensureBoardPositions→ensureSubcategoryGroups→ensureItemBoardPositions→loadAll` | ← 实体浮在框外 |
 | 🟡 | **State 快照 + 保存时机** | 分组框拖拽开始 snapshot；手势结束批量写 DB，禁止拖拽中写 | ← 卡顿 |
-| 🔴 | **分组框交互四分区** | 标题胶囊点击只负责重命名；标题胶囊静止长按到阈值后才拖动整个分组框；右下角手柄只负责缩放；编辑模式点击分组框体触发删除确认。标题胶囊禁止显示“长按拖动”等说明文字，删除入口不得混在重命名 prompt 里；`panorama` 阶段分组仍禁删禁改名，只能回规划列表调整 | ← 2026-05-02 分组框交互收口 |
-| 🔴 | **分组拖拽移动中禁止批量改卡片数组** | 分组拖拽时成员卡片只能通过 `groupDragPreview` 做轻量位移预览，松手后一次性写 DB + reload；禁止在 `handleGroupDragMove` 中 `setCards/setEntityCards/setPlanCards` 批量 map | ← 2026-04-26 大画布性能 |
-| 🔴 | **完全框内卡片随分组移动** | 分组拖拽 snapshot 必须同时包含显式成员和完全落在分组框内部的 thought / entity / plan 卡片；判断必须复用 `getWhiteboardCardFrame`，禁止只按 `board_group_id/category_id/stage_id` 旧成员关系移动 | ← 2026-04-27 分组框拖拽语义 |
+| 🔴 | **分组框交互四分区** | 标题胶囊点击只负责重命名；标题胶囊或框体空白静止长按到阈值后才拖动整个分组框；右下角手柄只负责缩放；编辑模式短按分组框体触发删除确认。标题胶囊禁止显示“长按拖动”等说明文字，删除入口不得混在重命名 prompt 里；`panorama` 阶段分组仍可长按拖动/缩放，但禁删禁改名，只能回规划列表调整 | ← 2026-05-02 分组框交互收口 |
+| 🔴 | **分组拖拽移动中禁止批量改卡片数组** | 分组拖拽时成员卡片只能通过 `groupDragPreview` 做轻量位移预览；禁止在 `handleGroupDragMove` 中 `setCards/setEntityCards/setPlanCards` 批量 map。松手写 DB 成功后，必须先把成员卡片最终坐标提交到本地 state 并清掉 preview，再 `loadAll()`；禁止让新坐标和旧 preview 同屏叠加，否则卡片会闪向拖动方向 | ← 2026-04-26 大画布性能 / 2026-05-04 preview 双叠加 |
+| 🔴 | **完全框内卡片随分组移动** | 分组拖拽 snapshot 必须同时包含显式视觉成员和完全落在分组框内部的 thought / entity / plan 卡片；判断必须复用 `getWhiteboardCardFrame`。实体 `category_id` 和规划 `stage_id` 只是数据语义，不能作为分组拖拽成员判定；卡片拖出框后再次拖分组框必须不再跟随 | ← 2026-04-27 分组框拖拽语义 / 2026-05-04 拖出解绑 |
 | 🟢 | **类型检测 + 导航去重** | `useBoardType()` 先异步检测；`key: wb_${pile.id}` 避免重复打开 | — |
 
 ### 引擎层（cards / hooks）
@@ -127,7 +127,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | `src/shared/database/schema/databaseDdl.js` | `board_thought_items` 投影表结构 |
 | `src/features/Schedule/components/LinkedThoughtsSection.js` | 沉淀区（消费 WhiteboardPreview） |
 | `scripts/check_whiteboard_contract.js` | 白板双端合同工程门 |
-| `docs/whiteboard_dual_platform_contract.md` | 白板双端合同文档 |
+| `docs/contracts/whiteboard_dual_platform_contract.md` | 白板双端合同文档 |
 
 ## 交叉引用
 

@@ -6,7 +6,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import ThoughtPinMarker from "./ThoughtPinMarker";
 import styles from "./ThoughtPileStackCard.styles";
 
-export default function ThoughtPileStackCard({
+function ThoughtPileStackCard({
   item,
   count,
   isSelectionMode,
@@ -14,12 +14,36 @@ export default function ThoughtPileStackCard({
   selectionColor,
   onPress,
   onLongPress,
-}) {
+}, ref) {
+  const layerCount = Math.min(Math.max(count, 0), 3);
+  const seed = (item?.id || "")
+    .split("")
+    .reduce((acc, char) => acc + char.charCodeAt(0), 0);
+
   return (
-    <View style={styles.root}>
-      <View style={[styles.stackLayer, styles.stackBack]} />
-      <View style={[styles.stackLayer, styles.stackLeft]} />
-      <View style={[styles.stackLayer, styles.stackRight]} />
+    <View ref={ref} collapsable={false} style={styles.root}>
+      {layerCount > 0 &&
+        Array.from({ length: layerCount }).map((_, index) => {
+          const i = index + 1;
+          const rotate = ((seed + i * 13) % 11) - 5 + "deg";
+          const tx = ((seed + i * 7) % 5) - 2;
+          const ty = ((seed + i * 11) % 5) - 2;
+          return (
+            <View
+              key={`stack-${index}`}
+              style={[
+                styles.stackLayer,
+                {
+                  transform: [
+                    { rotate },
+                    { translateX: tx },
+                    { translateY: ty },
+                  ],
+                },
+              ]}
+            />
+          );
+        })}
       <Bounceable
         key={item.id}
         style={styles.pressable}
@@ -63,3 +87,5 @@ export default function ThoughtPileStackCard({
     </View>
   );
 }
+
+export default React.forwardRef(ThoughtPileStackCard);

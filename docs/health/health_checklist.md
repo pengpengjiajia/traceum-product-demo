@@ -85,14 +85,14 @@
   - 更大范围的定向 TS 化
   - UI / 交互层优化与资产体积优化
   - 设备级 Android 安装 / 触控 QA 继续补证
-  - 双端分发安装与真机体验补证，见 [dual_platform_readiness_2026-04-20.md](./dual_platform_readiness_2026-04-20.md)
+  - 双端分发安装与真机体验补证，见 [dual_platform_readiness_2026-04-20.md](../platform/dual_platform_readiness_2026-04-20.md)
 
 说明：
 
 - 第 3-9 节是后续每轮改动都要重新核查的通用模板，不代表当前快照未通过。
 - 当前仓库实际状态以本节和 `npm run health:all` 结果为准。
-- Android 端的独立健康口径与功能矩阵，见 [android_health_standard.md](./android_health_standard.md) 与 [android_feature_matrix.md](./android_feature_matrix.md)。
-- Android 端的仓库级验证快照，见 [android_verification_snapshot_2026-04-20.md](./android_verification_snapshot_2026-04-20.md)。
+- Android 端的独立健康口径与功能矩阵，见 [android_health_standard.md](../platform/android_health_standard.md) 与 [android_feature_matrix.md](../platform/android_feature_matrix.md)。
+- Android 端的仓库级验证快照，见 [android_verification_snapshot_2026-04-20.md](../platform/android_verification_snapshot_2026-04-20.md)。
 
 ---
 

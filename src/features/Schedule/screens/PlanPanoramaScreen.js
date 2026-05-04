@@ -28,14 +28,29 @@ enableLayoutAnimationExperimental();
 
 const PANORAMA_SCOPE_CURRENT = "current";
 const PANORAMA_SCOPE_ALL = "all";
+const PANORAMA_SCOPE_LAYOUT_ANIMATION = {
+  duration: 240,
+  create: {
+    type: LayoutAnimation.Types.easeInEaseOut,
+    property: LayoutAnimation.Properties.opacity,
+  },
+  update: {
+    type: LayoutAnimation.Types.easeInEaseOut,
+  },
+  delete: {
+    type: LayoutAnimation.Types.easeInEaseOut,
+    property: LayoutAnimation.Properties.opacity,
+  },
+};
 
 const PlanPanoramaScreen = ({ navigation }) => {
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getStyles(ac), [ac]);
   const insets = useSafeAreaInsets();
-  const todayStr = useMemo(() => getTodayDate(), []);
+  const [todayStr, setTodayStr] = useState(() => getTodayDate());
   const [panoramaScope, setPanoramaScope] = useState(PANORAMA_SCOPE_CURRENT);
   const scopeTransition = useRef(new Animated.Value(1)).current;
+  const scopeRevealTransition = useRef(new Animated.Value(1)).current;
   const scopeTransitioningRef = useRef(false);
 
   const { plans, habitLogs, loadPlans, loadHabitLogs } = useScheduleData(() => {});
@@ -47,6 +62,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
+      setTodayStr(getTodayDate());
       loadPlans();
       loadHabitLogs();
     });
@@ -74,7 +90,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         return;
       }
 
-      navigation.navigate("SchedulePlanDetail", {
+      navigation.push("SchedulePlanDetail", {
         detailType: type || plan.type,
         plan,
       });
@@ -94,45 +110,38 @@ const PlanPanoramaScreen = ({ navigation }) => {
       return;
     }
 
+    const nextScope =
+      panoramaScope === PANORAMA_SCOPE_CURRENT
+        ? PANORAMA_SCOPE_ALL
+        : PANORAMA_SCOPE_CURRENT;
+
     scopeTransitioningRef.current = true;
-    Animated.timing(scopeTransition, {
-      toValue: 0,
-      duration: 140,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) {
-        scopeTransitioningRef.current = false;
-        return;
-      }
+    scopeTransition.setValue(0);
+    if (nextScope === PANORAMA_SCOPE_ALL) {
+      scopeRevealTransition.setValue(0);
+    }
 
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setPanoramaScope((currentScope) =>
-        currentScope === PANORAMA_SCOPE_CURRENT
-          ? PANORAMA_SCOPE_ALL
-          : PANORAMA_SCOPE_CURRENT,
-      );
+    LayoutAnimation.configureNext(PANORAMA_SCOPE_LAYOUT_ANIMATION);
+    setPanoramaScope(nextScope);
 
+    Animated.parallel([
       Animated.timing(scopeTransition, {
         toValue: 1,
         duration: 140,
         useNativeDriver: true,
-      }).start(() => {
-        scopeTransitioningRef.current = false;
-      });
+      }),
+      nextScope === PANORAMA_SCOPE_ALL
+        ? Animated.timing(scopeRevealTransition, {
+          toValue: 1,
+          duration: PANORAMA_SCOPE_LAYOUT_ANIMATION.duration,
+          useNativeDriver: true,
+        })
+        : Animated.delay(PANORAMA_SCOPE_LAYOUT_ANIMATION.duration),
+    ]).start(() => {
+      scopeTransitioningRef.current = false;
     });
-  }, [scopeTransition]);
+  }, [panoramaScope, scopeRevealTransition, scopeTransition]);
 
-  const listTransitionStyle = useMemo(() => ({
-    opacity: scopeTransition,
-    transform: [
-      {
-        translateY: scopeTransition.interpolate({
-          inputRange: [0, 1],
-          outputRange: [6, 0],
-        }),
-      },
-    ],
-  }), [scopeTransition]);
   const fabBottom = useMemo(
     () => Math.max(insets.bottom + 16, 24),
     [insets.bottom],
@@ -151,7 +160,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         handleOpenPlanningBoard={handleOpenPlanningBoard}
       />
 
-      <Animated.View style={[styles.panoramaListTransition, listTransitionStyle]}>
+      <View style={styles.panoramaListContainer}>
         <PlanPanoramaListView
           styles={styles}
           ac={ac}
@@ -161,8 +170,9 @@ const PlanPanoramaScreen = ({ navigation }) => {
           hasAnyPlans={hasAnyPlans}
           onOpenPlanDetail={onOpenPlanDetail}
           isCheckedToday={isCheckedToday}
+          scopeRevealTransition={scopeRevealTransition}
         />
-      </Animated.View>
+      </View>
 
       <GlassIconButton
         onPress={openCreateMenu}

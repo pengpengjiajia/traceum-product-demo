@@ -121,9 +121,9 @@ mod-*  → 写 HOW（产品入口 + 流程决策 + 踩坑） ← 按关键词加
 
 当前若任务目标是 iOS 先封版 / 先上架，还要额外看两份真相源：
 
-- `docs/ios_release_master_plan.md`
-- `docs/ios_master_surface_contract.md`
-- `docs/screen_naming_contract.md`
+- `docs/release/ios_release_master_plan.md`
+- `docs/release/ios_master_surface_contract.md`
+- `docs/contracts/screen_naming_contract.md`
 
 - `ios_release_master_plan` 定义主目标和优先级
 - `ios_master_surface_contract` 定义当前 iOS 母页面与悬浮壳层合同

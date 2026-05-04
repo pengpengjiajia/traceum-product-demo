@@ -1,10 +1,10 @@
 /**
  * ThoughtCard — 想法/日记/想法文件夹卡片渲染组件
  *
- * 入场动画：stagger fade-up（文件夹内页面卡片依次淡入上移）
+ * 入场动画：文件夹打开时从源文件夹位置同步滑入，否则 stagger fade-up
  */
 
-import React, { useRef, useEffect } from "react";
+import React, { useCallback, useRef, useEffect, useState } from "react";
 import { View, Text, Image, Animated, Easing } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { getSoulAttribute } from "@shared/theme";
@@ -24,29 +24,92 @@ function ThoughtCard({
   setIsEditing,
   startEditing,
   navigation,
+  onOpenPile,
   enterAnimIndex, // number | undefined — 入场交错索引
+  openFromPosition,
 }) {
-  // 文件夹内子卡片 stagger fade-up 入场
+  // 文件夹内子卡片入场：有 pilePosition 时从源文件夹飞到最终卡位。
   const shouldAnimate = enterAnimIndex != null;
+  const shouldFlyFromPile = shouldAnimate && !!openFromPosition;
   const enterAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
   const cardRef = useRef(null);
+  const enterStartedRef = useRef(false);
+  const [entryDelta, setEntryDelta] = useState(null);
 
-  useEffect(() => {
-    if (!shouldAnimate) return;
-    const delay = (enterAnimIndex || 0) * 50;
+  const startEnterAnimation = useCallback((delay, duration) => {
+    if (enterStartedRef.current) return undefined;
+    enterStartedRef.current = true;
     const timer = setTimeout(() => {
       Animated.timing(enterAnim, {
         toValue: 1,
-        duration: 280,
+        duration,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
     }, delay);
     return () => clearTimeout(timer);
-  }, [enterAnim, enterAnimIndex, shouldAnimate]);
+  }, [enterAnim]);
+
+  useEffect(() => {
+    if (!shouldAnimate || shouldFlyFromPile) return undefined;
+    return startEnterAnimation((enterAnimIndex || 0) * 50, 280);
+  }, [enterAnimIndex, shouldAnimate, shouldFlyFromPile, startEnterAnimation]);
+
+  useEffect(() => {
+    if (!shouldFlyFromPile || !entryDelta) return undefined;
+    return startEnterAnimation(0, 240);
+  }, [entryDelta, shouldFlyFromPile, startEnterAnimation]);
+
+  const handleEntryLayout = useCallback(() => {
+    if (!shouldFlyFromPile || entryDelta) return;
+
+    requestAnimationFrame(() => {
+      const node = cardRef.current;
+      if (!node?.measureInWindow) {
+        setEntryDelta({ x: 0, y: 0 });
+        return;
+      }
+
+      node.measureInWindow((x, y, width, height) => {
+        if (!width || !height) {
+          setEntryDelta({ x: 0, y: 0 });
+          return;
+        }
+
+        const sourceCenterX = openFromPosition.x + openFromPosition.width / 2;
+        const sourceCenterY = openFromPosition.y + openFromPosition.height / 2;
+        const targetCenterX = x + width / 2;
+        const targetCenterY = y + height / 2;
+
+        setEntryDelta({
+          x: sourceCenterX - targetCenterX,
+          y: sourceCenterY - targetCenterY,
+        });
+      });
+    });
+  }, [entryDelta, openFromPosition, shouldFlyFromPile]);
 
   const animStyle = shouldAnimate
-    ? {
+    ? shouldFlyFromPile
+      ? {
+          opacity: entryDelta ? 1 : 0,
+          zIndex: 1000 - (enterAnimIndex || 0),
+          transform: [
+            {
+              translateX: enterAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [entryDelta?.x || 0, 0],
+              }),
+            },
+            {
+              translateY: enterAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [entryDelta?.y || 0, 0],
+              }),
+            },
+          ],
+        }
+      : {
         opacity: enterAnim,
         transform: [
           {
@@ -59,7 +122,6 @@ function ThoughtCard({
       }
     : {};
 
-  // Board card still keeps its own ref for the whiteboard branch.
   const pileCardRef = useRef(null);
 
   // --- 1. 想法文件夹渲染 ---
@@ -75,7 +137,20 @@ function ThoughtCard({
         setSelectedThoughtIds(newSet);
         return;
       }
-      navigation.push("ThoughtPile", { pile: item });
+      if (!onOpenPile) {
+        navigation.push("ThoughtPile", { pile: item });
+        return;
+      }
+
+      const node = pileCardRef.current;
+      if (!node?.measureInWindow) {
+        onOpenPile(item, null);
+        return;
+      }
+
+      node.measureInWindow((x, y, width, height) => {
+        onOpenPile(item, { x, y, width, height });
+      });
     };
 
     const handlePileLongPress = () => {
@@ -85,8 +160,14 @@ function ThoughtCard({
     };
 
     return (
-      <Animated.View ref={cardRef} style={animStyle}>
+      <Animated.View
+        ref={cardRef}
+        collapsable={false}
+        onLayout={handleEntryLayout}
+        style={animStyle}
+      >
         <ThoughtPileStackCard
+          ref={pileCardRef}
           item={item}
           count={count}
           isSelectionMode={isSelectionMode}
@@ -104,7 +185,12 @@ function ThoughtCard({
     const count = item.child_count || 0;
 
     return (
-      <Animated.View ref={cardRef} style={animStyle}>
+      <Animated.View
+        ref={cardRef}
+        collapsable={false}
+        onLayout={handleEntryLayout}
+        style={animStyle}
+      >
         <View style={styles.pileStackWrapper}>
           <View style={[styles.pileStackLayer, styles.pileBoardLayerBack]} />
           <Bounceable
@@ -188,7 +274,12 @@ function ThoughtCard({
   const metaTextColor = COLORS.secondaryText;
 
   return (
-    <Animated.View ref={cardRef} style={animStyle}>
+    <Animated.View
+      ref={cardRef}
+      collapsable={false}
+      onLayout={handleEntryLayout}
+      style={animStyle}
+    >
       <Bounceable
         key={item.id}
         scaleTo={0.96}
