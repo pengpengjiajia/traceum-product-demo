@@ -21,6 +21,17 @@ export function buildDocumentEditorImageRuntime() {
         if (payload) post(type, payload);
       }
 
+      function blurEditorForImageModal() {
+        try {
+          if (document.activeElement && document.activeElement.blur) {
+            document.activeElement.blur();
+          }
+          if (editor && editor.blur) editor.blur();
+        } catch (error) {
+          // Best-effort only: host still dismisses the native keyboard before showing UI.
+        }
+      }
+
       var imageLongPressTimer = null;
       var imageLongPressFigure = null;
       var imageLongPressFired = false;
@@ -69,6 +80,7 @@ export function buildDocumentEditorImageRuntime() {
           imageLongPressTimer = setTimeout(function () {
             imageLongPressTimer = null;
             imageLongPressFired = true;
+            blurEditorForImageModal();
             postImageEvent("imageLongPressed", imageLongPressFigure);
             resetImageLongPressStateSoon();
           }, 520);
@@ -93,6 +105,7 @@ export function buildDocumentEditorImageRuntime() {
           event.stopPropagation();
           imageLongPressFired = true;
           imageLongPressFigure = figure;
+          blurEditorForImageModal();
           postImageEvent("imageLongPressed", figure);
           resetImageLongPressStateSoon();
         });

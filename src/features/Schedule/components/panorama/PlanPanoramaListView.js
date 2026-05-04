@@ -258,41 +258,12 @@ export default function PlanPanoramaListView({
                     const hasProjects = stage.projects.length > 0;
                     const stageTitle = stage.title || `阶段 ${stageIndex + 1}`;
 
-                    if (!hasProjects) {
-                      const stageLabelNode = (
-                        <View
-                          key={stage.id}
-                          style={[
-                            styles.stageLabelOnly,
-                            stageIndex > 0 && styles.stageBlockGap,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.stageLabel,
-                              { color: ac.text3 },
-                              stage.isCurrent === false && styles.nonCurrentItem,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {stageTitle}
-                          </Text>
-                        </View>
-                      );
-
-                      return revealScopedNode(
-                        stage.isCurrent === false,
-                        goal.isCurrent === false ? null : scopeRevealStyle,
-                        stageLabelNode,
-                        stage.id,
-                      );
-                    }
-
                     const stageFrameNode = (
                       <View
                         key={stage.id}
                         style={[
                           styles.stageFrame,
+                          !hasProjects && styles.stageFrameEmpty,
                           stageIndex > 0 && styles.stageBlockGap,
                         ]}
                       >
@@ -300,7 +271,7 @@ export default function PlanPanoramaListView({
                           <Text
                             style={[
                               styles.stageLabel,
-                              { color },
+                              { color: hasProjects ? color : ac.text3 },
                               stage.isCurrent === false && styles.nonCurrentItem,
                             ]}
                             numberOfLines={1}
@@ -308,9 +279,11 @@ export default function PlanPanoramaListView({
                             {stageTitle}
                           </Text>
 
-                          <Text style={styles.stageMeta} numberOfLines={1}>
-                            {stage.projects.length} 个项目
-                          </Text>
+                          {hasProjects ? (
+                            <Text style={styles.stageMeta} numberOfLines={1}>
+                              {stage.projects.length} 个项目
+                            </Text>
+                          ) : null}
                         </View>
 
                         {stage.projects.map((project) => (

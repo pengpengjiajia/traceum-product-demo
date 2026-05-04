@@ -41,7 +41,7 @@
 | **body** | 15 | 500 | `#1C1C1E` | 0 | 正文、想法卡片标题、项目标题 |
 | **caption** | 13 | 500 | `#1C1C1E` / `#8E8E93` | 0 ~ 0.3 | 仓库卡片名、辅助描述 |
 | **micro** | 10–11 | 500 | `#8E8E93` | 0.2 | 时间戳、badge 文字 |
-| **mini** | 9–10 | 500 | `#8E8E93` | 0.2 | 极小标签（文件夹项数、badge 计数） |
+| **mini** | 9–10 | 500 | `#8E8E93` | 0.2 | 极小标签（想法堆项数、badge 计数） |
 
 ## 长文阅读合同
 
@@ -121,8 +121,8 @@
 | 组件 | fontSize | fontWeight | 颜色 |
 |---|---|---|---|
 | 想法卡片标题 (`thoughtTitle`) | 15 | 600 | `#1A1A1A` |
-| 想法文件夹卡片堆标题 (`ThoughtPileStackCard`) | 15 | 600 | `#1A1A1A` |
-| 想法文件夹卡片堆项数 (`ThoughtPileStackCard`) | 10 | 500 | `#8E8E93` |
+| 想法堆卡片堆标题 (`ThoughtPileStackCard`) | 15 | 600 | `#1A1A1A` |
+| 想法堆卡片堆项数 (`ThoughtPileStackCard`) | 10 | 500 | `#8E8E93` |
 | 想法内容预览 | 13 | 400 | 跟随 `READING.body`：`#2C2C2E`，opacity 1 |
 
 ### 仓库模块

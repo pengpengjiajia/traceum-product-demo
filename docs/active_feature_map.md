@@ -13,7 +13,7 @@
 |--------|------|-------------|----------|
 | Tab | Warehouse | 浏览分类胶囊、浏览实体卡片、进入实体详情、创建实体、搜索仓库、进入卡片堆/仓库白板 | `src/features/Warehouse/screens/HomeScreen.js` |
 | Tab | Schedule | 浏览周日期条、当下行动、DayRecord、打开规划详情弹窗、进入规划全景 | `src/features/Schedule/screens/ScheduleScreen.js` |
-| Tab | Thoughts | 浏览想法分类胶囊、瀑布流卡片、想法文件夹、进入想法详情、进入想法白板 | `src/features/Thought/screens/ThoughtsScreen.js` |
+| Tab | Thoughts | 浏览想法分类胶囊、瀑布流卡片、想法堆、进入想法详情、进入想法白板 | `src/features/Thought/screens/ThoughtsScreen.js` |
 
 ---
 
@@ -58,17 +58,17 @@
 
 | 页面 / 入口 | 当前活跃能力 | 关键代码 |
 |-------------|-------------|----------|
-| `ThoughtsScreen` | 分类胶囊、瀑布流、编辑模式、批量操作、想法文件夹入口 | `src/features/Thought/screens/ThoughtsScreen.js` |
+| `ThoughtsScreen` | 分类胶囊、瀑布流、编辑模式、批量操作、想法堆入口 | `src/features/Thought/screens/ThoughtsScreen.js` |
 | `BioDetail` | 想法 Markdown 编辑、块状渲染、@ 提及、种植、迭代、图谱 | `src/features/Thought/screens/BioDetailScreen.js` |
 | `ActionThoughtDetail` | 行动相关想法详情（复用 BioDetail） | `src/features/Thought/routes.js` |
 | `DiaryDetail` | 日记详情编辑页 | `src/features/Thought/routes.js` |
-| `ThoughtPile` | 想法文件夹页 | `src/features/Thought/routes.js` |
+| `ThoughtPile` | 想法堆页 | `src/features/Thought/routes.js` |
 | `Whiteboard` | 想法/仓库/规划白板统一入口 | `src/features/Thought/screens/WhiteboardScreen.js` |
 
 当前 Thoughts 域的活跃产品语义：
 
 - 基本单位是**想法卡片**
-- 想法可以组成**想法文件夹**
+- 想法可以组成**想法堆**
 - 白板是独立视图，不是旧“册子”变体
 - 固定系统分类只有**未分类**和**日记本**
 

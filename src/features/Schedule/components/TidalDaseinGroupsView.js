@@ -64,33 +64,6 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
               >
                 {group.id !== "__none__" ? `→ ${group.title}` : "→ 自由生长"}
               </Text>
-              <View
-                style={[
-                  styles.daseinGroupBadge,
-                  {
-                    backgroundColor:
-                      group.id !== "__none__"
-                        ? `${group.soul?.color || "#8E9AAF"}15`
-                        : ac?.isDark
-                          ? "rgba(255,255,255,0.06)"
-                          : "rgba(0,0,0,0.04)",
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.daseinGroupBadgeText,
-                    {
-                      color:
-                        group.id !== "__none__"
-                          ? group.soul?.color || "#8E9AAF"
-                          : ac?.text3 || "#8E8E93",
-                    },
-                  ]}
-                >
-                  {group.actions.length}
-                </Text>
-              </View>
             </View>
 
             {group.id !== "__none__" ? (

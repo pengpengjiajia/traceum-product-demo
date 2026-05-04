@@ -46,7 +46,7 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 - **Markdown 工具栏冻结**：工具栏位于键盘上方，横向快捷键栏保持当前分组和滚动体验，右侧收起键盘按钮固定不随横向滑动。调整一个快捷键，只能改该按钮配置、命令映射和目标命令，不得影响其它按钮。
 - **滚动与键盘冻结**：正文滚动不收键盘、不退出编辑、不切换阅读态；`ScrollView keyboardDismissMode="none"` 和键盘隐藏不触发 `setIsEditMode(false)` 必须保留。
 - **顶部编辑保护**：页面还在标题区域时，键盘、MarkdownToolbar 或 @面板出现只增加底部 clearance，不主动 `scrollTo` 推动正文，避免标题滑到返回按钮下方。
-- **@面板不推正文**：点击已有蓝色 @节点时，面板必须立即显示“跳转到”，只覆盖在键盘上方，不改变当前阅读位置；附件栈高度测量回写必须锁住点击前的 ScrollView offset，且 suppress 面板不得计入正文 bottom padding。
+- **@面板不推正文**：点击已有蓝色 @节点时，面板必须立即显示“跳转到”，只覆盖在键盘上方，不改变当前阅读位置；附件栈高度测量回写必须锁住点击前的 ScrollView offset，suppress 面板不得计入正文 bottom padding，也不得和 MarkdownToolbar 之间留下额外空白。
 - **编辑内核冻结**：正文继续只使用一个 `ThoughtDocumentEditor`；点击落点、跨块复制、块级 Markdown 渲染、文中图片点击删除、@mention 新建/跳转都属于引擎合同，页面层不得重写。
 - **顶部安全 / 底部开放**：BioDetail 顶部保留 safe-area 边界，正文不能滑到状态栏下；底部不再叠加 Home safe-area 硬边界，只保留轻收尾 padding。
 - **改动说明要求**：涉及 BioDetail UI 时，最终说明必须明确本次是否触碰顶部按钮、滚动、键盘工具栏；若需求无关，这些区域代码应保持不动。
@@ -68,7 +68,7 @@ BioDetail 的正文不再是“阅读态 Markdown renderer + 编辑态 TextInput
 | 文中插入图片 | 图片 picker 持久化后调用 `methodsRef.insertInlineImage(uri)`，WebView 插入 `![](...)` 图片块 |
 | 底部插入图片 | 写入 `thoughts.images` 数组，正文下方缩略图展示 |
 | 点击当前正文图片 | 打开 preview modal；modal 删除按钮删除对应 Markdown 图片 |
-| 长按当前正文图片 | 弹出删除确认；确认后删除对应 Markdown 图片，必须复用点击预览同一套 image range 元数据 |
+| 长按当前正文图片 | 先让 WebView 失焦并关闭键盘，再弹出删除确认；确认后删除对应 Markdown 图片，必须复用点击预览同一套 image range 元数据 |
 | 滑动正文 | 只滚动页面，不因为 `on-drag` 收键盘，也不 `setIsEditMode(false)` |
 | 返回/页面移除 | `beforeRemove` 调 `saveNowRef.current()`，保存 title/content/images/date/tag |
 | 只读打开 | `readOnly=true` 时禁止 title/body/images/tag/date/delete/plant 写入；`ThoughtDocumentEditor` 必须 `contenteditable=false`，且 `saveNow` 直接返回 |
@@ -121,7 +121,7 @@ WebView selection/input
 | 🔴 P0 | @边缘不继承 | 已完成 `.mention` 不得用全局 offset include-edge 判断跳转态；下一块开头不能继承上一块 token，只允许 DOM 命中或刚点击 token 的同块右侧落点保持跳转 |
 | 🔴 P0 | @点击落点稳定 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
 | 🔴 P0 | @点击不推页 | 点击/触碰 `.mention` 或当前活动 `@query` 触发面板时必须在 `touchstart/pointerdown` 阶段带上 `suppressAccessoryAutoScroll`，附件栈只更新 padding/面板，不主动 `scrollTo` 推动页面；正常键入 @ 仍可避让 |
-| 🔴 P0 | @面板出现锁住 offset | `suppressAccessoryAutoScroll && showMentionAssistPanel` 时，`useEditorAccessoryStack` 必须记录当前 `scrollY` 并在面板首次出现、实测高度变化后恢复该 offset；禁止“新建想法/新建实体”动作栏把正文整体上推 |
+| 🔴 P0 | @面板出现锁住 offset | `suppressAccessoryAutoScroll && showMentionAssistPanel` 时，`useEditorAccessoryStack` 必须记录当前 `scrollY` 并在面板首次出现、实测高度变化后恢复该 offset；期间任何系统滚动事件必须立即回滚；禁止“新建想法/新建实体”动作栏把正文整体上推 |
 | 🔴 P0 | @完成态不走新建中间态 | 点击已完成 `.mention` 必须立即进入 `jump` toolbarContent；禁止先显示 create 动作条再等 DB 搜索结果 |
 | 🔴 P0 | @选择后关闭面板 | 选择候选 / 新建节点后必须立即清空 `mentionState`；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换，避免光标跳到下一块、建议/跳转面板残留或附件栈变高导致页面自动下滑 |
 | 🔴 P0 | @候选全域搜索 | `searchNodes` 必须跨 thought/item/plan/stage/category 检索并排序后截取；禁止 DB 早期 `LIMIT 20` 造成实体、目标、阶段、项目、行动、分类候选消失 |
@@ -132,7 +132,7 @@ WebView selection/input
 | 🔴 P0 | @面板不做第二键盘栏 | 搜索结果和新建/跳转动作属于同一个 mention assist panel；新建/跳转动作是面板 footer，禁止单独插一条 `keyboardToolbar` 挤在 MarkdownToolbar 和建议列表之间 |
 | 🔴 P0 | @面板与工具栏层级隔离 | `MentionAssistPanel` 必须包在 `mentionAssistHost`，MarkdownToolbar 必须包在 `markdownAccessoryHost`；前者 zIndex 高于后者，并保留真实底部间隔，防止 BlurView 视觉压住新建/跳转行 |
 | 🔴 P0 | @面板不参与页面布局 | MarkdownToolbar 继续留在 `bottomContainer` 的原布局中；`mentionAssistHost` 必须放在全屏绝对 `mentionAssistOverlay` 内，并按实测 toolbar 高度贴到工具栏上方；不能让 @面板增加页面布局高度，否则出现面板会压缩 `ScrollView` 视口并导致正文自动下滑 |
-| 🔴 P0 | 图片双落点 | 图片按钮同时支持文中图片和底部图片；文中图片必须完整显示，点击可预览删除，长按可直接确认删除 |
+| 🔴 P0 | 图片双落点 | 图片按钮同时支持文中图片和底部图片；文中图片必须完整显示，点击可预览删除，长按可直接确认删除；删除确认前必须 blur 编辑器并关闭键盘 |
 | 🔴 P0 | 想法标签不是灵魂色 | BioDetail 只能暴露“添加/设置标签”；保存 `tag_label` + `color`，不能恢复“设置灵魂色” |
 | 🔴 P0 | @建议面板禁空文案 | 无匹配时只显示新建入口，不显示空状态文字 |
 | 🔴 P0 | 顶部显隐体验冻结 | 下滑/回到顶部自然呼出左返回与右更多是稳定基线；禁止顺手修改 top bar 显隐逻辑 |

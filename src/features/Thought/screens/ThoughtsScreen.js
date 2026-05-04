@@ -32,6 +32,8 @@ import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import useThoughtsScreenActions from "../hooks/useThoughtsScreenActions";
 
+const PILE_ENTRY_SETTLE_MS = 340;
+
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
   const COLORS = theme.colors;
@@ -117,7 +119,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   });
   const { plans, loadPlans, loadHabitLogs } = scheduleData;
 
-  // 文件夹内页面判断
+  // 想法堆内页面判断
   const isInsidePile = !!route.params?.pile;
   const [pileEntryPosition, setPileEntryPosition] = useState(
     route.params?.pilePosition || null,
@@ -219,7 +221,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     const timer = setTimeout(() => {
       setPileEntryPosition(null);
       setIsPileEntrySettling(false);
-    }, 240);
+    }, PILE_ENTRY_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [pileEntryPosition]);
 
@@ -395,7 +397,7 @@ export default function ThoughtsScreen({ navigation, route }) {
             }
           } catch (e) {
             console.error("[ThoughtsScreen] link plan failed:", e);
-            Alert.alert("关联失败", "想法文件夹关联规划失败，请稍后重试。");
+            Alert.alert("关联失败", "想法堆关联规划失败，请稍后重试。");
           }
         }}
       />

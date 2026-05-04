@@ -24,6 +24,7 @@ import {
 } from "@shared/database";
 
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
+const INLINE_IMAGE_DELETE_ALERT_DELAY_MS = 160;
 
 function cleanupAfterImageRemoval(text) {
   const nextText = text || "";
@@ -410,6 +411,12 @@ export default function BioDetailScreen({ route, navigation }) {
     setPreviewImage,
   ]);
 
+  const dismissEditorKeyboardForModal = useCallback(() => {
+    methodsRef.current?.blur?.();
+    Keyboard.dismiss();
+    setKeyboardVisible(false);
+  }, [methodsRef, setKeyboardVisible]);
+
   const handleRequestDeleteInlineImage = useCallback(
     (uri, imageMeta = {}) => {
       if (readOnly) return;
@@ -421,21 +428,24 @@ export default function BioDetailScreen({ route, navigation }) {
         deletable: true,
       };
 
-      Alert.alert("删除图片", "确定删除这张图片？", [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: () => {
-            const nextContent = removeInlineImageFromContent(content, inlineImage);
-            if (nextContent !== content) {
-              handleTextChange(nextContent);
-            }
+      dismissEditorKeyboardForModal();
+      setTimeout(() => {
+        Alert.alert("删除图片", "确定删除这张图片？", [
+          { text: "取消", style: "cancel" },
+          {
+            text: "删除",
+            style: "destructive",
+            onPress: () => {
+              const nextContent = removeInlineImageFromContent(content, inlineImage);
+              if (nextContent !== content) {
+                handleTextChange(nextContent);
+              }
+            },
           },
-        },
-      ]);
+        ]);
+      }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
-    [content, handleTextChange, readOnly],
+    [content, dismissEditorKeyboardForModal, handleTextChange, readOnly],
   );
 
   const animateTopBar = useCallback(

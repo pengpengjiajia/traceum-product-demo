@@ -1,7 +1,7 @@
 /**
- * ThoughtCard — 想法/日记/想法文件夹卡片渲染组件
+ * ThoughtCard — 想法/日记/想法堆卡片渲染组件
  *
- * 入场动画：文件夹打开时从源文件夹位置同步滑入，否则 stagger fade-up
+ * 入场动画：想法堆打开时从源堆位置同步滑入，否则 stagger fade-up
  */
 
 import React, { useCallback, useRef, useEffect, useState } from "react";
@@ -13,6 +13,12 @@ import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
 import ThoughtPileStackCard from "./ThoughtPileStackCard";
 import ThoughtPinMarker from "./ThoughtPinMarker";
+
+const DEFAULT_ENTRY_STAGGER_MS = 50;
+const DEFAULT_ENTRY_DURATION_MS = 280;
+const PILE_ENTRY_DURATION_MS = 280;
+const DEFAULT_ENTRY_EASING = Easing.out(Easing.cubic);
+const PILE_ENTRY_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
 function ThoughtCard({
   item,
@@ -28,7 +34,7 @@ function ThoughtCard({
   enterAnimIndex, // number | undefined — 入场交错索引
   openFromPosition,
 }) {
-  // 文件夹内子卡片入场：有 pilePosition 时从源文件夹飞到最终卡位。
+  // 想法堆内子卡片入场：有 pilePosition 时从源堆飞到最终卡位。
   const shouldAnimate = enterAnimIndex != null;
   const shouldFlyFromPile = shouldAnimate && !!openFromPosition;
   const enterAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
@@ -36,28 +42,34 @@ function ThoughtCard({
   const enterStartedRef = useRef(false);
   const [entryDelta, setEntryDelta] = useState(null);
 
-  const startEnterAnimation = useCallback((delay, duration) => {
-    if (enterStartedRef.current) return undefined;
-    enterStartedRef.current = true;
-    const timer = setTimeout(() => {
-      Animated.timing(enterAnim, {
-        toValue: 1,
-        duration,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [enterAnim]);
+  const startEnterAnimation = useCallback(
+    (delay, duration, easing = DEFAULT_ENTRY_EASING) => {
+      if (enterStartedRef.current) return undefined;
+      enterStartedRef.current = true;
+      const timer = setTimeout(() => {
+        Animated.timing(enterAnim, {
+          toValue: 1,
+          duration,
+          easing,
+          useNativeDriver: true,
+        }).start();
+      }, delay);
+      return () => clearTimeout(timer);
+    },
+    [enterAnim],
+  );
 
   useEffect(() => {
     if (!shouldAnimate || shouldFlyFromPile) return undefined;
-    return startEnterAnimation((enterAnimIndex || 0) * 50, 280);
+    return startEnterAnimation(
+      (enterAnimIndex || 0) * DEFAULT_ENTRY_STAGGER_MS,
+      DEFAULT_ENTRY_DURATION_MS,
+    );
   }, [enterAnimIndex, shouldAnimate, shouldFlyFromPile, startEnterAnimation]);
 
   useEffect(() => {
     if (!shouldFlyFromPile || !entryDelta) return undefined;
-    return startEnterAnimation(0, 240);
+    return startEnterAnimation(0, PILE_ENTRY_DURATION_MS, PILE_ENTRY_EASING);
   }, [entryDelta, shouldFlyFromPile, startEnterAnimation]);
 
   const handleEntryLayout = useCallback(() => {
@@ -92,7 +104,13 @@ function ThoughtCard({
   const animStyle = shouldAnimate
     ? shouldFlyFromPile
       ? {
-          opacity: entryDelta ? 1 : 0,
+          opacity: entryDelta
+            ? enterAnim.interpolate({
+                inputRange: [0, 0.06, 1],
+                outputRange: [0, 1, 1],
+                extrapolate: "clamp",
+              })
+            : 0,
           zIndex: 1000 - (enterAnimIndex || 0),
           transform: [
             {
@@ -124,7 +142,7 @@ function ThoughtCard({
 
   const pileCardRef = useRef(null);
 
-  // --- 1. 想法文件夹渲染 ---
+  // --- 1. 想法堆渲染 ---
   if (item.type === "pile") {
     const count = item.child_count || 0;
     const isSelected = selectedThoughtIds.has(item.id);

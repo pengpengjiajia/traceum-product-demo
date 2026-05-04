@@ -154,8 +154,8 @@ export default function useWhiteboardData({
       return;
     }
 
-    setLinks((await getBoardLinks(board.id)) as WhiteboardLink[]);
-  }, [board?.id, boardType]);
+    setLinks((await getBoardLinks(board.id, categoryId)) as WhiteboardLink[]);
+  }, [board?.id, boardType, categoryId]);
 
   const loadGroups = useCallback(async () => {
     if (!board?.id) return;

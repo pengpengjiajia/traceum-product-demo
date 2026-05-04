@@ -6,7 +6,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 
 # 想法/沉思系统 (Thought System) — 索引
 
-> **定位**：想法卡片的诞生、组织、编辑 — 卡片 / 想法文件夹 / 白板 + 分类胶囊 + Markdown 富文本编辑。
+> **定位**：想法卡片的诞生、组织、编辑 — 卡片 / 想法堆 / 白板 + 分类胶囊 + Markdown 富文本编辑。
 >
 > **哲学锚点**：`product_philosophy.md` §2.5 涌现 — 「每一条记录都是一个可迭代的**活体**」
 
@@ -14,7 +14,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 
 | 工作场景 | 必读文件 |
 |---------|---------|
-| 沉思主页（瀑布流 / 分类胶囊 / 翻书动画 / 选择模式） | `resources/thoughts-screen.md` |
+| 沉思主页（瀑布流 / 分类胶囊 / 想法堆打开动画 / 选择模式） | `resources/thoughts-screen.md` |
 | BioDetail 编辑器（Markdown / @mention / 自动保存） | `resources/bio-detail.md` |
 | @mention 补全引擎 / 工具栏 / 编辑器状态机 | `eng-thought-template` |
 | @提及链接同步算法 | `eng-relationship-graph` |
@@ -25,8 +25,8 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 
 - ✅ 想法卡片瀑布流 (Masonry 双列布局)
 - ✅ BioDetail 统一编辑器 — Markdown 富文本 + 图片
-- ✅ 想法卡片 / 想法文件夹 / 白板
-- ✅ 翻书动画 (BookOpenOverlay)
+- ✅ 想法卡片 / 想法堆 / 白板
+- ✅ 想法堆打开动画（`measureInWindow` → `push ThoughtPile(pilePosition)`；`pilePosition` 只作为一次性入场动画源）
 - ✅ 胶囊导航行：**未分类 + 自定义分类**（地位等价，均为用户主动添加）+ **日记本**（特殊：外部注入）— ⛔ 规划空间 tab 已移除（见铁律）
 - ✅ N 级自定义分类（categories 表 domain='thought'）
 - ✅ 批量操作 — 选择（长按进入）、移动、组合、置顶、删除（GlassEditBar 四按钮）
@@ -93,15 +93,15 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 | GlassEditBar isVisible 仅绑定 isSelectionMode | `eng-shared-components` |
 | 根首页移动模式与仓库共享目标校验 | `thoughts-screen.md` + `../mod-warehouse/resources/category-hierarchy.md` |
 | **🔴 想法首页正文预览不得灰化** | `thoughts-screen.md` |
-| **🔴 想法卡片结构边界必须读共享 token** | `ThoughtCard` / 想法文件夹卡片的 `rim light + top bevel + bottom edge` 必须回到共享 token（如 `GLASS.borderColor / bevelTopColorLight / borderBottomColor`），不要在想法模块再手写一组 `rgba(150,150,150,0.12)` / `rgba(255,255,255,0.7)` |
+| **🔴 想法卡片结构边界必须读共享 token** | `ThoughtCard` / 想法堆卡片的 `rim light + top bevel + bottom edge` 必须回到共享 token（如 `GLASS.borderColor / bevelTopColorLight / borderBottomColor`），不要在想法模块再手写一组 `rgba(150,150,150,0.12)` / `rgba(255,255,255,0.7)` |
 | @提及创建实体到叶子分类 | `../mod-warehouse/resources/category-hierarchy.md` |
 | **🔴 禁止恢复「规划空间」tab** | 想法页面系统标签只保留「未分类/日记本」；Goal 管理入口在「日历→全景」；想法→目标升级路径由 BioDetail「🌱 种植」机制覆盖，无需专属 tab（2026-03-29）|
-| **🔴 getAllNodes 结果必须过滤 `type='board'`** | `ThoughtsScreen.loadThoughts` 取到数据后必须 `.filter(item => item.type !== 'board')`。实体白板（boardType='warehouse'）和规划白板（boardType='goal'）只在仓库首页 / PlanPanoramaScreen 访问，绝不在想法瀑布流显示。想法文件夹白板通过文件夹详情页的白板图标按钮进入，不作独立卡片（2026-04-07）|
+| **🔴 getAllNodes 结果必须过滤 `type='board'`** | `ThoughtsScreen.loadThoughts` 取到数据后必须 `.filter(item => item.type !== 'board')`。实体白板（boardType='warehouse'）和规划白板（boardType='goal'）只在仓库首页 / PlanPanoramaScreen 访问，绝不在想法瀑布流显示。想法堆白板通过想法堆详情页的白板图标按钮进入，不作独立卡片（2026-04-07）|
 | **🔴 白板私有想法不得进入首页/搜索** | 白板内新建想法的 `parent_id` 指向 `type='board'` 的 thoughts 记录，属于白板私有卡。`getAllNodes`、`searchThoughts`、`searchNodes` 必须排除这类记录；导入白板的已有想法必须通过 `board_thought_items` 投影，不得改原 `parent_id`。|
-| **🔴 禁止恢复「速记/收藏」等旧册子概念** | 历史设计里曾有「册子」语义和若干常驻入口，现已收敛为「卡片 + 想法文件夹 + 分类胶囊」。固定胶囊只保留「未分类 + 日记本」，其余均为分类层级（2026-03-30 后持续收口）|
+| **🔴 禁止恢复「速记/收藏」等旧册子概念** | 历史设计里曾有「册子」语义和若干常驻入口，现已收敛为「卡片 + 想法堆 + 分类胶囊」。固定胶囊只保留「未分类 + 日记本」，其余均为分类层级（2026-03-30 后持续收口）|
 | **🔴 未分类子栏一致性** | 未分类 (`cat_thought_uncategorized`) 与其他一级分类地位完全相同，支持 N 级子栏。子栏以 `parent_id='cat_thought_uncategorized'` 存储在 categories 表。首个子栏添加时自动迁移 `parent_id IS NULL` 的散落想法。有子栏时变非叶子（内容清空、FAB 隐藏）。|
 | **🔴 新建想法必须写 THOUGHT_UNCATEGORIZED_ID** | `ThoughtsScreen.handleAddThought` 在「未分类」下：`parentId = THOUGHT_UNCATEGORIZED_ID`（不写 null）。写 null 导致 `displayItems` 过滤 `parent_id === THOUGHT_UNCATEGORIZED_ID` 无法匹配 → 内容空白（2026-04-04 踩坑）。|
-| **🔴 新增想法必须传统一 onSave** | `handleAddThought` 打开 `BioDetail` 时必须传 `handleSaveFromDetail` 包装后的 `onSave`，并把当前叶子分类 / 当前文件夹 id 写入 `parent_id`。禁止再传 `onSave: null` 依赖 BioDetail 兜底直写，否则首页不会可靠刷新，当前分类下新增也可能丢归属。|
+| **🔴 新增想法必须传统一 onSave** | `handleAddThought` 打开 `BioDetail` 时必须传 `handleSaveFromDetail` 包装后的 `onSave`，并把当前叶子分类 / 当前想法堆 id 写入 `parent_id`。禁止再传 `onSave: null` 依赖 BioDetail 兜底直写，否则首页不会可靠刷新，当前分类下新增也可能丢归属。|
 | **🔴 getAllNodes(null) 三路径** | `nodeOps.getAllNodes(null)` 的 WHERE 条件必须包含三路径：`parent_id IS NULL OR parent_id = '' OR parent_id = 'cat_thought_uncategorized'`。历史数据有 IS NULL，迁移后有 cat_thought_uncategorized，缺一都会出现空白（2026-04-04 踩坑）。|
 | **🔴 DiaryEditorScreen @mention 空状态 Bug** | `DiaryEditorScreen.js` 第 134-139 行：无匹配时显示「没有找到匹配的内容」文字，违反 `eng-thought-template` 铁律。正确做法：无匹配时直接展示「新建想法」「新建实体」按鈕，禁止展示空状态文字 |
 | **🔴 想法模块 icon-only 按钮不得再手写** | 首页/弹层头部动作走 `ToolbarIconButton`；图片全屏预览等覆盖内容的关闭钮走 `GlassAddButton`；搜索清空、图片移除等内容内小按钮走 `InlineIconButton` |
@@ -127,7 +127,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 - [ ] 🔴 涉及想法模板输入性能时，是否确认 Live Preview 预算降级与 @mention 旧请求失效仍在？
 - [ ] 🔴 涉及 BioDetail 标签入口时 `npm run audit:thought-tags` 仍然通过？
 - [ ] 🟡 新增想法类型在 TYPE_CONFIG 中注册？
-- [ ] 🟡 翻书动画用了 `measureInWindow`？
+- [ ] 🟡 想法堆打开动画用了 `measureInWindow`，且 `pilePosition` 已一次性消费，返回子详情不重播？
 - [ ] 🟡 沉思页是否继续遵守“全局壁纸 + 统一明暗派生”而没有重新长出 `thoughtsWallpaperUri` 或页面独立壁纸状态？
 
 ## 交叉引用

@@ -451,6 +451,19 @@ if (!/renderAction\s*\(\s*action\b/.test(daseinGroups)) {
   fail("TidalDaseinGroupsView.js must reuse the shared ActionRow renderer for 朝向 actions.");
 }
 
+if (/daseinGroupBadge|group\.actions\.length/.test(daseinGroups + actionStyles)) {
+  fail("朝向分组标题 must not show action-count badges; the action cards already carry the concrete actions.");
+}
+
+if (
+  /compass-outline/.test(header) ||
+  !/SelectionPillSurface/.test(header) ||
+  !/map-outline/.test(header) ||
+  !/tidalHeaderPlanningPill/.test(daseinStyles)
+) {
+  fail("朝向全景入口 must use the shared white pill treatment with a map icon, not the old compass/text utility.");
+}
+
 for (const token of ["actionTrackLine", "actionTrackDot", "timeDot"]) {
   if (actionRowRenderers.includes(token) || actionStyles.includes(token)) {
     fail(`ActionRow must not restore the standalone time-rail visual token (${token}).`);
@@ -755,6 +768,20 @@ if (/durationScrubListOffset|durationScrubTimelineOffset/.test(actionRowRenderer
 
 if (!/ActionDurationProgressFill/.test(actionRowRenderers)) {
   fail("action rows must use the card-integrated duration progress fill.");
+}
+
+if (/styles\.actionDescription,\s*\{\s*color:\s*ac\.text2\s*\}/.test(actionCardBody)) {
+  fail("Action card body text is content, not metadata; descriptions must use primary text color.");
+}
+
+if (
+  !/const\s+contentTextColor\s*=\s*checked\s*\?\s*["']#8E8E93["']\s*:\s*ac\.text1/.test(
+    actionCardBody,
+  ) ||
+  !/checked\s*&&\s*styles\.actionDescriptionDone/.test(actionCardBody) ||
+  !/actionDescriptionDone:\s*\{[\s\S]{0,120}color:\s*["']#8E8E93["']/.test(actionStyles)
+) {
+  fail("Action card descriptions must stay primary while active and fade to gray with the completed action.");
 }
 
 if (

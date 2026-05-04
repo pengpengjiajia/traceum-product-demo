@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, Animated } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { SelectionPillSurface } from "@shared/components/ui/SelectionPill";
 import styles from "./DaseinView.styles";
 
 function HeaderTitle({ titleFade, titleText, color, isContextTitle = false }) {
@@ -110,10 +111,31 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
           style={styles.tidalHeaderPlanningButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Ionicons name="compass-outline" size={22} color={ac.text2} />
-          <Text style={[styles.tidalHeaderPlanningText, { color: ac.text3 }]}>
-            全景
-          </Text>
+          <SelectionPillSurface
+            state="selected"
+            isDark={ac?.isDark}
+            surfaceStyle={styles.tidalHeaderPlanningPill}
+            shadowStyle={styles.tidalHeaderPlanningShadow}
+            renderContent={() => (
+              <View style={styles.tidalHeaderPlanningContent}>
+                <MaterialCommunityIcons
+                  name="map-outline"
+                  size={15}
+                  color={ac?.text2 || "#8E8E93"}
+                />
+                <Text
+                  allowFontScaling={false}
+                  maxFontSizeMultiplier={1}
+                  style={[
+                    styles.tidalHeaderPlanningText,
+                    { color: ac?.text2 || "#8E8E93" },
+                  ]}
+                >
+                  全景
+                </Text>
+              </View>
+            )}
+          />
         </Bounceable>
       )}
     </View>

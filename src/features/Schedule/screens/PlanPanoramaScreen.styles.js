@@ -102,9 +102,9 @@ export const getStyles = (ac) =>
       borderCurve: "continuous",
       backgroundColor: "rgba(255,255,255,0.36)",
     },
-    stageLabelOnly: {
-      paddingTop: 10,
-      paddingBottom: 2,
+    stageFrameEmpty: {
+      borderColor: "transparent",
+      backgroundColor: "transparent",
     },
     stageHeader: {
       flexDirection: "row",

@@ -91,7 +91,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
             setPinnedPiles(piles);
             setSelectedPileIdx(prev => Math.min(prev, Math.max(0, piles.length - 1)));
         } catch (e) {
-            console.error('加载固定想法文件夹失败:', e);
+            console.error('加载固定想法堆失败:', e);
         }
     }, []);
 
@@ -100,7 +100,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
             const piles = await getAllNonDiaryPiles();
             setAllPiles(piles);
         } catch (e) {
-            console.error('加载全部想法文件夹失败:', e);
+            console.error('加载全部想法堆失败:', e);
         }
     }, []);
 

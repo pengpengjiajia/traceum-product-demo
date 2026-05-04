@@ -42,7 +42,7 @@
 ## P1 仍待处理
 
 - [x] `useBioEditor` 的初始数据加载链补本地失败保护
-- [x] `ThoughtsScreen` 的想法文件夹关联规划动作补失败提示
+- [x] `ThoughtsScreen` 的想法堆关联规划动作补失败提示
 - [x] `DataCenterScreen` 的总加载补失败提示
 - [x] `DayRecordCard` 的关闭保存 / 快速新增想法补失败保护，卸载 flush 不再抛未处理 Promise
 - [x] `useActionDetail.lifecycle` 的标签加载 / 详情初始化 / 日志加载补失败保护

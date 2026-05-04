@@ -37,7 +37,7 @@
 |---------|---------|-----------|------|
 | Warehouse 域 | 仓库 | 仓库首页 | 实体、分类、卡片堆的主入口 |
 | Schedule 域 | 当下 | 当下首页 | 当前行动、周日期条、DayRecord 主入口 |
-| Thoughts 域 | 想法 | 想法首页 | 想法卡片、想法文件夹、分类胶囊主入口 |
+| Thoughts 域 | 想法 | 想法首页 | 想法卡片、想法堆、分类胶囊主入口 |
 | Profile 域 | 设置 | 设置页 | 数据安全、回望、同步 |
 
 注意：
@@ -104,7 +104,7 @@
 | `BioDetail` | `BioDetailScreen` | 想法 | 想法详情页 | `Bio` / `BioDetail` 当产品名 |
 | `ActionThoughtDetail` | `BioDetailScreen` | 行动想法 | 行动关联想法页 | `ActionThoughtDetail` 当产品名 |
 | `DiaryDetail` | `DiaryEditorScreen` | 日记 | 日记页 | `DiaryDetail` 当产品名 |
-| `ThoughtPile` | `ThoughtsScreen` | 想法文件夹 | 想法文件夹页 | `Pile Screen` |
+| `ThoughtPile` | `ThoughtsScreen` | 想法堆 | 想法堆页 | `Pile Screen` |
 | `Whiteboard` | `WhiteboardScreen` | 白板 | 白板页 | `booklet` / `册` |
 
 说明：
@@ -153,7 +153,7 @@
 - 想法页
 - 日记页
 - 卡片堆详情页
-- 想法文件夹页
+- 想法堆页
 - 白板页 / 想法白板 / 规划白板 / 仓库白板
 - 回望页
 - 回收站页

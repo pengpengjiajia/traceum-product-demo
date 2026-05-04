@@ -2,7 +2,7 @@
  * WhiteboardScreen — 无限画布白板（编排层）
  *
  * 支持三种活跃白板类型：
- *   1. thought   — 想法文件夹白板（普通模式）
+ *   1. thought   — 想法堆白板（普通模式）
  *   2. warehouse — 仓库白板（子分类→分组框，实体→卡片）
  *   3. panorama  — 全景规划空间
  *

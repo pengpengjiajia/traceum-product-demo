@@ -137,10 +137,24 @@ export default function useEditorAccessoryStack({
 
   const handleDocumentScroll = useCallback(
     (event) => {
-      scrollYRef.current = event?.nativeEvent?.contentOffset?.y || 0;
+      const y = event?.nativeEvent?.contentOffset?.y || 0;
+      if (suppressMentionLayoutShift && lockedAccessoryScrollYRef.current != null) {
+        const lockedScrollY = lockedAccessoryScrollYRef.current;
+        if (Math.abs(y - lockedScrollY) > 1) {
+          requestAnimationFrame(() => {
+            scrollRef.current?.scrollTo?.({
+              y: lockedScrollY,
+              animated: false,
+            });
+          });
+        }
+        scrollYRef.current = lockedScrollY;
+        return;
+      }
+      scrollYRef.current = y;
       onScroll?.(event);
     },
-    [onScroll],
+    [onScroll, suppressMentionLayoutShift],
   );
 
   const handleMentionPanelLayout = useCallback((event) => {

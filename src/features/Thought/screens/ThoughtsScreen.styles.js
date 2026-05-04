@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     letterSpacing: HOME_TEXT.caption.letterSpacing,
   },
 
-  // ── 文件夹关联规划标签 ──
+  // ── 想法堆关联规划标签 ──
   pileLinkedPlansRow: {
     flexDirection: "row",
     flexWrap: "wrap",

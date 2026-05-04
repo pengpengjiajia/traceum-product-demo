@@ -46,12 +46,12 @@ export default function FocusTrendChart({
   );
   const maxMinutes = Math.max(...trend.map((day) => day.minutes || 0), 1);
   const activeDays = trend.filter((day) => (day.minutes || 0) > 0).length;
-  const lastSeven = trend.slice(-7);
-  const lastSevenAverage = useMemo(() => {
-    if (!lastSeven.length) return 0;
-    const total = lastSeven.reduce((sum, day) => sum + (day.minutes || 0), 0);
-    return Math.round(total / lastSeven.length);
-  }, [lastSeven]);
+  const isDense = trend.length > 45;
+  const rangeAverage = useMemo(() => {
+    if (!trend.length) return 0;
+    const total = trend.reduce((sum, day) => sum + (day.minutes || 0), 0);
+    return Math.round(total / trend.length);
+  }, [trend]);
 
   if (!trend.length && !rangeOptions?.length) return null;
 
@@ -78,16 +78,18 @@ export default function FocusTrendChart({
                 </Text>
               ) : null}
               <Text style={[styles.totalLabel, { color: colors.secondaryText }]}>
-                专注
+                本段专注
               </Text>
             </View>
-            <Text style={[styles.selectedValue, { color: accentColor }]}>
-              {formatSelectedDate(selected?.date)}
-              {selectedMinutes ? ` · ${selectedMinutes}` : ""}
-            </Text>
+            <View style={[styles.selectedChip, { backgroundColor: colors.background, borderColor: lineColor }]}>
+              <Text style={[styles.selectedValue, { color: colors.secondaryText }]} numberOfLines={1}>
+                {formatSelectedDate(selected?.date)}
+                {selectedMinutes ? ` · ${selectedMinutes}` : ""}
+              </Text>
+            </View>
           </View>
 
-          <View style={styles.chartRow}>
+          <View style={[styles.chartRow, isDense && styles.chartRowDense]}>
             {trend.map((day) => {
               const minutes = day.minutes || 0;
               const isSelected = day.date === selected?.date;
@@ -105,10 +107,11 @@ export default function FocusTrendChart({
                   <View
                     style={[
                       styles.bar,
+                      isDense && styles.barDense,
                       {
                         height,
-                        backgroundColor: hasValue ? accentColor : lineColor,
-                        opacity: isSelected ? 1 : hasValue ? 0.5 : 0.35,
+                        backgroundColor: isSelected ? accentColor : hasValue ? colors.secondaryText : lineColor,
+                        opacity: isSelected ? 1 : hasValue ? 0.34 : 0.3,
                       },
                     ]}
                   />
@@ -130,7 +133,7 @@ export default function FocusTrendChart({
               {formatShortDate(trend[0]?.date)}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-              {lastSevenAverage > 0 ? `近7日平均 ${formatMinutes(lastSevenAverage)}` : ""}
+              {rangeAverage > 0 ? `日均 ${formatMinutes(rangeAverage)}` : ""}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
               {formatShortDate(trend[trend.length - 1]?.date)}
@@ -144,21 +147,21 @@ export default function FocusTrendChart({
 
 const styles = StyleSheet.create({
   chartBlock: {
-    marginTop: 14,
+    marginTop: 16,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
     gap: 12,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   totalBlock: {
     flexShrink: 0,
   },
   totalValue: {
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 24,
+    lineHeight: 28,
     fontWeight: "600",
   },
   totalLabel: {
@@ -167,28 +170,43 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: "500",
   },
-  selectedValue: {
+  selectedChip: {
     flexShrink: 1,
+    maxWidth: "58%",
+    minHeight: 28,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectedValue: {
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "600",
     textAlign: "right",
   },
   chartRow: {
-    height: 92,
+    height: 84,
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 3,
   },
+  chartRowDense: {
+    gap: 1,
+  },
   barTouch: {
     flex: 1,
-    height: 92,
+    height: 84,
     justifyContent: "flex-end",
     alignItems: "center",
   },
   bar: {
     width: "70%",
     borderRadius: 999,
+  },
+  barDense: {
+    width: "82%",
   },
   selectedTick: {
     width: 4,

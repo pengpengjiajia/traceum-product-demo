@@ -36,6 +36,62 @@ const getBoardThoughtIdRows = async (boardId) =>
     boardId,
   );
 
+const collectDescendantCategoryIdsForLinks = async (parentId) => {
+  const children = await db.getAllAsync(
+    "SELECT id FROM categories WHERE parent_id = ?",
+    parentId,
+  );
+  let ids = children.map((child) => child.id);
+  for (const childId of [...ids]) {
+    const grandchildren = await collectDescendantCategoryIdsForLinks(childId);
+    ids = ids.concat(grandchildren);
+  }
+  return ids;
+};
+
+const getVisibleWarehouseBoardItemRows = async (boardId, categoryId = null) => {
+  const effectiveCategoryId =
+    categoryId ||
+    (
+      await db.getFirstAsync(
+        "SELECT id FROM categories WHERE board_id = ?",
+        boardId,
+      )
+    )?.id ||
+    null;
+
+  if (effectiveCategoryId === "__uncategorized__" || boardId === "__uncategorized_board__") {
+    return await db.getAllAsync(
+      `SELECT i.id
+         FROM items i
+         LEFT JOIN categories c ON i.category_id = c.id
+        WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
+          AND i.parent_id IS NULL
+          AND (i.status IS NULL OR i.status != '告别')
+          AND i.deleted_at IS NULL
+          AND i.board_x IS NOT NULL
+          AND i.board_y IS NOT NULL`,
+    );
+  }
+
+  if (!effectiveCategoryId) {
+    return [];
+  }
+
+  const descendantIds = await collectDescendantCategoryIdsForLinks(effectiveCategoryId);
+  const allCategoryIds = [effectiveCategoryId, ...descendantIds];
+  const placeholders = allCategoryIds.map(() => "?").join(",");
+  return await db.getAllAsync(
+    `SELECT id
+       FROM items
+      WHERE category_id IN (${placeholders})
+        AND deleted_at IS NULL
+        AND board_x IS NOT NULL
+        AND board_y IS NOT NULL`,
+    ...allCategoryIds,
+  );
+};
+
 export const ensureBoardPositions = async (pileId) => {
   try {
     const children = await db.getAllAsync(
@@ -84,20 +140,10 @@ export const updateBoardPosition = async (thoughtId, x, y) => {
   }
 };
 
-export const getBoardLinks = async (boardId) => {
+export const getBoardLinks = async (boardId, categoryId = null) => {
   try {
     const thoughts = await getBoardThoughtIdRows(boardId);
-    const category = await db.getFirstAsync(
-      "SELECT id FROM categories WHERE board_id = ?",
-      boardId,
-    );
-    let items = [];
-    if (category) {
-      items = await db.getAllAsync(
-        "SELECT id FROM items WHERE category_id = ? AND board_x IS NOT NULL",
-        category.id,
-      );
-    }
+    const items = await getVisibleWarehouseBoardItemRows(boardId, categoryId);
     const plans = await db.getAllAsync(
       "SELECT id FROM plans WHERE board_parent_id = ?",
       boardId,

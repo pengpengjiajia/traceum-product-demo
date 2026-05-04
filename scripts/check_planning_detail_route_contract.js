@@ -391,6 +391,12 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailContentSource,
+  'name="document-text-outline"',
+  "ActionDetailContent note entry must use the same naked icon rhythm as other action attributes",
+);
+requireInSource(
+  failures,
+  actionDetailContentSource,
   "<ActionDetailScheduleSection detail={detail} />\n\n      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}\n\n      <Bounceable",
   "ActionDetailContent must place the one-line note entry after schedule/unit attributes and before linked entities",
 );

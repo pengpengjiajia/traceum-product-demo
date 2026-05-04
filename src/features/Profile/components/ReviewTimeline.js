@@ -12,13 +12,12 @@ import {
   mergeReviewDays,
 } from "./ReviewTimeline.utils";
 import {
-  buildNarrative,
   buildPlanningProgress,
+  buildRangeHighlights,
   buildTextRecords,
   countUniqueConnections,
   flattenTextRecords,
   getMomentMeta,
-  getRangeLabel,
   hasDaySignal,
   summarizeRange,
 } from "./ReviewTimeline.model";
@@ -96,41 +95,52 @@ const JourneySubsection = ({ title, meta, children, colors }) => {
   );
 };
 
-const MetricRail = ({ metrics, colors, accentColor, lineColor }) => {
+const RangeDigest = ({ highlights, metrics, colors, accentColor, lineColor }) => {
   const visible = metrics.filter((metric) => metric.value);
-  if (!visible.length) return null;
+  if (!highlights.length && !visible.length) return null;
 
   return (
-    <View style={[localStyles.metricRail, { borderTopColor: lineColor }]}>
-      {visible.map((metric) => (
-        <View key={metric.label} style={localStyles.metricItem}>
-          <Text style={[localStyles.metricValue, { color: accentColor }]}>{metric.value}</Text>
-          <Text style={[localStyles.metricLabel, { color: colors.secondaryText }]}>{metric.label}</Text>
+    <View style={[localStyles.digestPanel, { borderTopColor: lineColor }]}>
+      {highlights.length ? (
+        <View style={localStyles.highlightGrid}>
+          {highlights.map((item) => (
+            <View
+              key={`${item.value}-${item.label}`}
+              style={[
+                localStyles.highlightToken,
+                { backgroundColor: colors.background, borderColor: lineColor },
+              ]}
+            >
+              <Text style={[localStyles.highlightValue, { color: colors.primaryText }]} numberOfLines={1}>
+                {item.value}
+              </Text>
+              <Text style={[localStyles.highlightLabel, { color: colors.secondaryText }]} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </View>
+          ))}
         </View>
-      ))}
-    </View>
-  );
-};
+      ) : null}
 
-const RangeStory = ({ lines, metrics, colors, accentColor, lineColor }) => {
-  if (!lines.length && !metrics.some((metric) => metric.value)) return null;
-
-  return (
-    <View
-      style={[
-        localStyles.storyPanel,
-        { backgroundColor: colors.card, shadowColor: colors.primaryText },
-      ]}
-    >
-      {lines.map((line, index) => (
-        <Text
-          key={`${line}-${index}`}
-          style={[localStyles.storyLine, { color: colors.primaryText }]}
+      {visible.length ? (
+        <View
+          style={[
+            localStyles.metricStrip,
+            highlights.length && {
+              borderTopColor: lineColor,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              paddingTop: 12,
+            },
+          ]}
         >
-          {line}
-        </Text>
-      ))}
-      <MetricRail metrics={metrics} colors={colors} accentColor={accentColor} lineColor={lineColor} />
+          {visible.map((metric) => (
+            <View key={metric.label} style={localStyles.metricItem}>
+              <Text style={[localStyles.metricValue, { color: accentColor }]}>{metric.value}</Text>
+              <Text style={[localStyles.metricLabel, { color: colors.secondaryText }]}>{metric.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 };
@@ -366,7 +376,6 @@ const CompleteSpaceSection = ({ colors, accentColor, lineColor, navigation, muse
 
 const DailyJournalSection = ({
   selectedDay,
-  selectedMeta,
   colors,
   accentColor,
   lineColor,
@@ -378,12 +387,6 @@ const DailyJournalSection = ({
 
   return (
     <View style={[localStyles.dailyPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-      <View style={localStyles.dayHeader}>
-        <Text style={[localStyles.dayTitle, { color: colors.primaryText }]}>
-          {selectedMeta.label}
-        </Text>
-      </View>
-
       <DaySummary day={selectedDay} colors={colors} accentColor={accentColor} />
 
       <SectionBlock title="做过" colors={colors}>
@@ -456,7 +459,6 @@ export default function ReviewTimeline({
   const selectedDay =
     days.find((day) => day.date === selectedDate) || days[days.length - 1] || null;
   const selectedMeta = getDateMeta(selectedDay?.date);
-  const rangeLabel = getRangeLabel(rangeOptions, activeRangeId);
   const trend = focusReview?.dailyTrend || [];
   const hasTimeLens = trend.length > 0 || Boolean(rangeOptions?.length);
   const rangeStats = useMemo(() => summarizeRange(days, entityReview), [days, entityReview]);
@@ -464,17 +466,15 @@ export default function ReviewTimeline({
   const textRecords = useMemo(() => flattenTextRecords(days), [days]);
   const connectionCount = useMemo(() => countUniqueConnections(days), [days]);
   const selectedDayHasSignal = hasDaySignal(selectedDay);
-  const narrative = useMemo(
+  const rangeHighlights = useMemo(
     () =>
-      buildNarrative({
-        rangeLabel,
+      buildRangeHighlights({
         stats: rangeStats,
         plans,
         entityReview,
-        textCount: rangeStats.recordCount,
         connectionCount,
       }),
-    [connectionCount, entityReview, plans, rangeLabel, rangeStats],
+    [connectionCount, entityReview, plans, rangeStats],
   );
 
   const metrics = [
@@ -485,7 +485,7 @@ export default function ReviewTimeline({
 
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <JourneySection title="最近回望" meta={rangeLabel} colors={colors}>
+      <JourneySection title="最近回望" colors={colors}>
         <View style={localStyles.recentStack}>
           <View style={localStyles.topArea}>
             {hasTimeLens ? (
@@ -501,16 +501,15 @@ export default function ReviewTimeline({
                   activeRangeId={activeRangeId}
                   onRangeChange={onRangeChange}
                 />
+                <RangeDigest
+                  highlights={rangeHighlights}
+                  metrics={metrics}
+                  colors={colors}
+                  accentColor={accentColor}
+                  lineColor={lineColor}
+                />
               </View>
             ) : null}
-
-            <RangeStory
-              lines={narrative}
-              metrics={metrics}
-              colors={colors}
-              accentColor={accentColor}
-              lineColor={lineColor}
-            />
           </View>
 
           <SignalsBlock
@@ -527,7 +526,6 @@ export default function ReviewTimeline({
             <JourneySubsection title="每日证据" meta={selectedMeta.label} colors={colors}>
               <DailyJournalSection
                 selectedDay={selectedDay}
-                selectedMeta={selectedMeta}
                 colors={colors}
                 accentColor={accentColor}
                 lineColor={lineColor}
@@ -599,35 +597,48 @@ const localStyles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: "500",
   },
-  storyPanel: {
-    borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 14,
-    gap: 8,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  storyLine: {
-    fontSize: 15,
-    lineHeight: 23,
-    fontWeight: "500",
-  },
-  metricRail: {
-    flexDirection: "row",
+  digestPanel: {
     gap: 12,
-    marginTop: 8,
+    marginTop: 2,
     paddingTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  highlightGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  highlightToken: {
+    flexBasis: "47%",
+    flexGrow: 1,
+    minHeight: 48,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    justifyContent: "center",
+  },
+  highlightValue: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: "600",
+  },
+  highlightLabel: {
+    marginTop: 2,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "500",
+  },
+  metricStrip: {
+    flexDirection: "row",
+    gap: 12,
   },
   metricItem: {
     flex: 1,
   },
   metricValue: {
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 20,
     fontWeight: "600",
   },
   metricLabel: {
@@ -710,14 +721,6 @@ const localStyles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
-  },
-  dayHeader: {
-    marginBottom: 12,
-  },
-  dayTitle: {
-    fontSize: 18,
-    lineHeight: 23,
-    fontWeight: "600",
   },
   spacePanel: {
     borderRadius: 20,

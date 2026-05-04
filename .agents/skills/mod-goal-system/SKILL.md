@@ -55,6 +55,7 @@ plans
 | 🟡 P1 | 全景分组纯函数化 | `usePlanPanoramaData` 只加载 stages 并调用 `buildPlanPanoramaGroups`；目标/阶段/项目/行动的当前/全部过滤、行动内嵌、未分阶段兼容展示都应在纯函数里表达，避免页面或 Hook 混入 JSX/导航状态 |
 | 🟡 P1 | 当前范围按规划窗口 | 规划全景收起态的“当前”只看目标 / 阶段 / 项目 / 行动是否仍在 `start_date` / `end_date` 规划窗口内；行动的 `weekly` / `interval` / 今日是否命中只属于当下 / 日程视图，不能把仍在规划窗口内的行动从全景当前范围过滤掉 |
 | 🟡 P1 | 范围切换原位展开 | 规划全景“当前 / 全部”切换必须在对应 Goal / Stage / Project 或独立区域内原位展开 / 收起非当前内容；禁止整页或整列表淡出刷新；新增 / 移除节点用 LayoutAnimation 承接高度变化，新增节点还要用局部 `Animated.View` 从上方轻拉出到原位，右上角图标可保留 140ms 轻反馈 |
+| 🟡 P1 | 阶段位置稳定 | 阶段标题在当前 / 全部范围切换前后必须占用同一套 `stageFrame` 几何位置；当前范围下没有可见项目的阶段只能弱化边框 / 底色，不能退化成单独的 label-only 行 |
 | 🟡 P1 | 行动不二次折叠 | `buildPlanPanoramaGroups` 已按当前 / 全部范围过滤 actions，`PlanPanoramaListView` 必须原样渲染项目下的 actions；禁止再用 `MAX_ACTION_PREVIEW` 或“还有 x 个行动”替代真实行动行 |
 | 🔴 P0 | 全景 Stage 禁止成行 | 列表中 Stage 是描边框容器 |
 | 🔴 P0 | Action 内嵌 Project 卡片 | 列表视图 Action 是 ProjectCard 内只读 dot + 文本，禁止独立行 |

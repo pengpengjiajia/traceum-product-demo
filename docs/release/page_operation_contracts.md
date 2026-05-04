@@ -135,7 +135,7 @@
 | `WAREHOUSE_CREATE_STACK_FROM_SELECTION` | Warehouse | 组合为堆叠 | writes |
 | `STACK_DETAIL_REMOVE_CHILD` | StackDetail | 长按移除子实体 | softDelete |
 | `THOUGHT_HOME_BATCH_DELETE` | Thoughts | 批量删除 | softDelete |
-| `THOUGHT_HOME_CREATE_PILE_FROM_SELECTION` | Thoughts | 新建想法文件夹并归档 | writes |
+| `THOUGHT_HOME_CREATE_PILE_FROM_SELECTION` | Thoughts | 新建想法堆并归档 | writes |
 | `THOUGHT_HOME_MOVE_SELECTED` | Thoughts | 批量移动 | writes |
 | `THOUGHT_HOME_DELETE_SUBCATEGORY` | Thoughts | 删除子栏 | writes |
 | `FOCUS_TIMER_EXIT_WITHOUT_SAVE` | Schedule | 专注退出 / 放弃 / 不保存 | none |
@@ -165,7 +165,7 @@
 | `WHITEBOARD_GROUP_CREATE_RENAME` | Whiteboard | 创建分组 / 编辑分组标题 | writes |
 | `WHITEBOARD_NOTE_EDIT_SAVE_DELETE` | Whiteboard | 编辑 / 保存 / 删除便签 | writes |
 | `MOMENT_BUBBLE_SUBMIT_WITH_IMAGE` | Schedule | 此刻提交 / 添加图片 | writes |
-| `MOVE_THOUGHT_MODAL_CREATE_PILE` | MoveThoughtModal | 新建想法文件夹 | writes |
+| `MOVE_THOUGHT_MODAL_CREATE_PILE` | MoveThoughtModal | 新建想法堆 | writes |
 
 ### 阶段 3：跨页导航和返回语义补充
 
@@ -176,7 +176,7 @@
 | `SCHEDULE_OPEN_DIARY_DETAIL` | Schedule | 打开日记详情 | writes |
 | `SCHEDULE_LEGACY_PLAN_BIO_EDITOR` | PlanDetailModal / ProjectDetailModal | 旧兼容编辑详情 | writes |
 | `THOUGHT_CARD_OPEN_DETAIL_OR_BOARD` | Thoughts | 想法卡片 / 空间卡片 | none |
-| `THOUGHT_PILE_OPEN` | Thoughts | 打开想法文件夹 | none |
+| `THOUGHT_PILE_OPEN` | Thoughts | 打开想法堆 | none |
 | `WHITEBOARD_CARD_OPEN_DETAIL` | Whiteboard | 想法 / 实体 / 规划卡片 | writes |
 | `WAREHOUSE_OPEN_ADD_ITEM_DETAIL` | Warehouse | 实体卡片 / 新增 FAB | writes |
 | `WAREHOUSE_OPEN_ITEM_NOTE_EDITOR` | AddItem | 新增小记 / 编辑小记 / 被提及 | writes |
@@ -208,7 +208,7 @@
 |---|---|---|---|
 | `THOUGHT_BIO_ITERATE_AND_PLANT` | BioDetail | 迭代 / 删除历史版本 / 种植为行动项目目标 | writes |
 | `PILE_PLAN_LINK_UNLINK` | ThoughtPile | 关联规划 / 取消关联 | writes |
-| `LINKED_THOUGHTS_SECTION_OPEN_PIN` | Schedule | 打开关联想法 / 打开文件夹预览 / 固定文件夹 | writes |
+| `LINKED_THOUGHTS_SECTION_OPEN_PIN` | Schedule | 打开关联想法 / 打开想法堆预览 / 固定想法堆 | writes |
 | `PROJECT_DETAIL_LINK_ACTIONS` | ProjectDetailModal | 关联已有行动 / 新建行动 / 打卡行动 | writes |
 | `ACTION_DETAIL_LINKED_ENTITY_PICKER` | ActionDetailModal | 添加关联实体 / 打开单位选择器 | writes |
 | `THOUGHT_SELECTION_BULK_BAR_ACTIONS` | Thoughts | 置顶 / 移动 / 组合 / 删除 | writes |

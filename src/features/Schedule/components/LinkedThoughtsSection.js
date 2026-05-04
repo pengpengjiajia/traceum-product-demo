@@ -55,7 +55,7 @@ const LinkedThoughtsSection = React.memo(({
         return containerRefs.current[pileId];
     };
 
-    // 打开白板/想法文件夹（单击）
+    // 打开白板/想法堆（单击）
     const handleOpenPile = (pile) => {
         if (!pile) return;
         navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
@@ -229,7 +229,7 @@ const LinkedThoughtsSection = React.memo(({
             })()}
 
 
-            {/* ====== 想法文件夹选择器 Modal ====== */}
+            {/* ====== 想法堆选择器 Modal ====== */}
             <Modal
                 visible={showPilePicker}
                 transparent
@@ -243,12 +243,12 @@ const LinkedThoughtsSection = React.memo(({
                 >
                     <View style={styles.pickerSheet}>
                         <View style={styles.pickerHandle} />
-                        <Text style={styles.pickerTitle}>选择想法文件夹</Text>
+                        <Text style={styles.pickerTitle}>选择想法堆</Text>
                         <Text style={styles.pickerSub}>勾选后将固定显示在规划页</Text>
                         <ScrollView style={styles.ltPickerScroll} showsVerticalScrollIndicator={false}>
                             {allPiles.length === 0 && (
                                 <Text style={styles.ltPickerEmpty}>
-                                    暂无想法文件夹，去想法页创建一个吧
+                                    暂无想法堆，去想法页创建一个吧
                                 </Text>
                             )}
                             {allPiles.map((pile) => {

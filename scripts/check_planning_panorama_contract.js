@@ -300,6 +300,18 @@ requireInSource(
   "standaloneHeader",
   "PlanPanoramaScreen styles must keep standalone content as its own lightweight region",
 );
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "stageFrameEmpty",
+  "PlanPanoramaScreen styles must keep empty/current stages on the same frame geometry as expanded stages",
+);
+requireNotInSource(
+  failures,
+  planPanoramaStylesSource,
+  "stageLabelOnly",
+  "PlanPanoramaScreen must not use a separate label-only stage layout that jumps when expanded",
+);
 requireNotInSource(
   failures,
   planPanoramaListSource,

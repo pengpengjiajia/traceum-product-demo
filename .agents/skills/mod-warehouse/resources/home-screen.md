@@ -133,7 +133,7 @@
 | 🔴 P0 | **原分类不可确认** | moveTargetCatId 必须排除选中实体的原 category_id；目标等于原分类时「确定」灰显且不执行 moveItem |
 | 🔴 P0 | **当前叶子可作候选目标** | 进入 moveMode 时若当前选中分类是叶子，先按同一套原分类校验设置为候选目标 |
 | 🔴 P0 | **移动目标共享实现** | 仓库首页必须通过 `src/shared/hooks/useSelectionMoveTarget.js` 判定源分类、候选目标与可移动 id，禁止复制一套只属于仓库的移动目标状态机 |
-| 🔴 P0 | **`__all__` → null** | moveTargetCatId=`'__all__'` 传给 moveItem 时转 null |
+| 🔴 P0 | **未分类真实 id** | 未分类移动目标必须使用 `WAREHOUSE_UNCATEGORIZED_ID`（`cat_warehouse_uncategorized`）真实分类 id；禁止恢复旧 `__all__` / `null` 目标语义 |
 | 🔴 P0 | **实体长按防冲突** | 长按优先进编辑模式，禁止附加竞争 PanResponder |
 | 🔴 P0 | **编辑栏生命周期** | isVisible 仅绑定 isEditing，操作后不退出编辑模式 |
 | 🔴 P0 | **搜索只做搜索** | 仓库首页搜索禁止恢复「正在使用 / 冷落期 / 告别 / 待购买」等状态筛选胶囊；空搜索词不展示全量实体 |

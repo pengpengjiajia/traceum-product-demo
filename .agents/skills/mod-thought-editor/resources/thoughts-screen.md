@@ -29,18 +29,18 @@
     {viewMode === 'card' && <View Masonry>}                   ← 瀑布流（默认）
       <View col flex=1>   ← 左列 (index 偶数)
         {leftItems}.map → <ThoughtCard 点击→BioDetail 长按→选择模式 />
-                       或 <FolderCard 点击→measureInWindow→push ThoughtPile(pilePosition) />
+                       或 <PileCard 点击→measureInWindow→push ThoughtPile(pilePosition) />
       </View>
       <View col flex=1>...</View>   ← 右列 (index 奇数)
     </View>
 
-    {currentPile && pileLinkedPlans.length > 0 &&             ← 文件夹关联目标行（文件夹内页面专属）
+    {currentPile && pileLinkedPlans.length > 0 &&             ← 想法堆关联目标行（堆内页面专属）
       <View row> [🎯目标][📋项目] (长按取消关联) </View>
     }
   </ScrollView>
 
   <ThoughtsModals />                                          ← 所有 Modal 聚合
-  <PilePlanPickerModal />                                     ← 文件夹关联目标选择器
+  <PilePlanPickerModal />                                     ← 想法堆关联目标选择器
   {!isSelectionMode && !isEditing && isLeafTabSelected &&
     <GlassIconButton onPress={handleAddThought} />}           ← 添加按钮（仅叶子分类可见）
 
@@ -60,7 +60,7 @@
 | 点击胶囊标题 | 选中 → 展开子标题行、显示该分类内容；再点 → 取消选中 |
 | 点击子标题 | 同上，支持逐级导航，再点取消 |
 | 点击想法卡片 | 进入编辑器 |
-| 点击想法文件夹 | 翻书动画 → 进入文件夹内页面 |
+| 点击想法堆 | `measureInWindow` 获取源卡片位置 → `push ThoughtPile(pilePosition)`；堆内卡片同步滑入，`pilePosition` 只消费一次 |
 | 长按想法卡片 | 进入选择模式 |
 | 右下角添加按钮 | 新建想法，自动归属到当前选中的分类 |
 | 搜索按钮 | 打开最简搜索页：只保留搜索框、取消和结果列表，不显示筛选胶囊或结果统计 |
@@ -91,8 +91,8 @@
 |------|------|------|
 | 顶部 ✓ | 退出选择/编辑模式并清空选中项 | 选择模式中 |
 | 📌 置顶 | 置顶/取消置顶；日记跳过并提示 | ≥1 项 |
-| 📂 移动 | 根首页进入统一移动模式；文件夹内页保留文件夹移动弹窗 | ≥1 项 |
-| 📑 组合 | 输入文件夹名，将选中内容合并为一个想法文件夹 | ≥2 项 |
+| 📂 移动 | 根首页进入统一移动模式；堆内页保留想法堆移动弹窗 | ≥1 项 |
+| 📑 组合 | 输入想法堆名，将选中内容合并为一个想法堆 | ≥2 项 |
 | 🗑 删除 | 确认后删除 | ≥1 项 |
 
 #### 根首页移动模式（与仓库首页统一）
@@ -103,20 +103,20 @@
 |------|----------------|
 | 选择集合 | `selectedThoughtIds` |
 | 源归属字段 | `thought.parent_id`，兼容 `parentId`，未分类归一为 `THOUGHT_UNCATEGORIZED_ID` |
-| 当前叶子候选 | `activeDrawerTab` 且 `isLeafTabSelected`，文件夹内页除外 |
+| 当前叶子候选 | `activeDrawerTab` 且 `isLeafTabSelected`，堆内页除外 |
 | 候选目标 state | `moveTargetCategoryId` |
 | 写库 | `updateThoughtsParent(ids, targetCategoryId)` |
-| 例外 | `currentPile` 文件夹内页保留 `MoveThoughtModal`，根首页不得打开该弹窗 |
+| 例外 | `currentPile` 堆内页保留 `MoveThoughtModal`，根首页不得打开该弹窗 |
 
 必须保持：底栏点「移动」后立即显示 checkmark +「确定」；目标等于原 parent_id 时灰显禁用；`useThoughtsScreenActions` 禁止自建第二套源归属快照或目标校验逻辑，必须调用 `src/shared/hooks/useSelectionMoveTarget.js`。
 
-### 文件夹内页面（翻书进入）
+### 想法堆内页面
 
 | 交互 | 行为 |
 |------|------|
 | 返回 | 系统返回上一页 |
-| 白板按钮 | 进入该文件夹的白板视图 |
-| 菜单按钮 | 关联目标 / 当前文件夹相关操作（不得再引入“升级为册”旧语义） |
+| 白板按钮 | 进入该想法堆的白板视图 |
+| 菜单按钮 | 关联目标 / 当前想法堆相关操作（不得再引入“升级为册”旧语义） |
 | 关联目标行 | 显示已关联的目标/项目，长按可取消关联 |
 
 ### 胶囊标题
@@ -131,11 +131,11 @@
 > 视觉合同：想法页分类胶囊与仓库页同一套 `DraggablePillRow` 合同；未选中态必须有极淡体块和柔和结构边界，普通选中态必须是与实体状态按钮同源的白色软浮卡 + 连续极轻灰色 rim + 三层黑色弥散阴影，禁止顶部边界断圈、灰色染色选中块或发平弱阴影。
 > 胶囊切换反馈由共享 `DraggablePill` 负责：普通选中态做 `120-180ms` 软点亮，新选中项点亮、旧选中项灰下去；实现上用 inactive / selected 两层 token surface 交叉淡入淡出，并配合轻微上浮/缩放/阴影淡入淡出，不直接插值颜色值，不升级成 spotlight。
 > 想法卡片正文预览保留卡片级 `13/20/400`，字重/颜色/字间距跟随 `READING.body`（`#2C2C2E`，opacity 1），禁止通过 `opacity`、`secondaryText` 或浅灰色把正文做虚。只有日期、计数、标签这类 meta 信息允许使用灰色。
-> 想法文件夹视觉合同：`ThoughtCard` 的 `type='pile'` 必须委托 `ThoughtPileStackCard` 渲染为「卡片堆」，不要再把文件夹堆叠视觉写回 `ThoughtCard.styles.js` 的普通卡片样式里。文件夹与白板卡片/普通想法卡片同源，使用白色软浮卡材质、rim、L1 阴影和选择框逻辑；不再使用口袋文件夹底形、拉伸 PNG、SVG 文件夹路径或额外口袋曲线。底层纸卡必须像 Procreate stack 一样由 3 张低角度纸卡组成，整体比例接近正方形，后方纸卡从左侧、右侧、顶部和底部露出轻微错位轮廓，禁止只露一条顶部纸边、旋转角度过大、或把堆叠做成竖向大卡片。主卡必须像完整内容卡，但内部元素不得升级层级：文件夹标题必须与普通想法卡片标题同级（`15/22/600`），最多三行后省略；置顶针必须复用 `ThoughtPinMarker`，与普通想法卡片同一个图标和尺寸，在浏览模式和编辑/选择模式都不得消失；底部堆叠图标只是 `18px` 小徽标，项数走 `HOME_TEXT.micro`，禁止把 icon badge / count badge 做成主视觉。标题、项数、置顶针必须位于主卡内部；选择框只作为右上角叠层，不能替代置顶针。文件夹色彩只能使用黑白灰中性阶，禁止蓝色/彩色高光和斜向彩色光斑。
+> 想法堆视觉合同：`ThoughtCard` 的 `type='pile'` 必须委托 `ThoughtPileStackCard` 渲染为「卡片堆」，不要再把堆叠视觉写回 `ThoughtCard.styles.js` 的普通卡片样式里。想法堆与白板卡片/普通想法卡片同源，使用白色软浮卡材质、rim、L1 阴影和选择框逻辑；不再使用口袋文件夹底形、拉伸 PNG、SVG 文件夹路径或额外口袋曲线。底层纸卡必须像 Procreate stack 一样由 3 张低角度纸卡组成，整体比例接近正方形，后方纸卡从左侧、右侧、顶部和底部露出轻微错位轮廓，禁止只露一条顶部纸边、旋转角度过大、或把堆叠做成竖向大卡片。主卡必须像完整内容卡，但内部元素不得升级层级：想法堆标题必须与普通想法卡片标题同级（`15/22/600`），最多三行后省略；置顶针必须复用 `ThoughtPinMarker`，与普通想法卡片同一个图标和尺寸，在浏览模式和编辑/选择模式都不得消失；底部堆叠图标只是 `18px` 小徽标，项数走 `HOME_TEXT.micro`，禁止把 icon badge / count badge 做成主视觉。标题、项数、置顶针必须位于主卡内部；选择框只作为右上角叠层，不能替代置顶针。想法堆色彩只能使用黑白灰中性阶，禁止蓝色/彩色高光和斜向彩色光斑。
 
 ## 首页视觉骨架
 
-想法根首页与仓库首页、当下首页共享 `src/shared/theme/homeLayout.js` 的根首页布局合同；根 Header、胶囊行、Masonry 左右 padding / 列间距 / 卡片行距、内容底部留白、FAB 位置都必须从 `HOME_LAYOUT` 读取。想法文件夹内页属于二级阅读/文件夹场景，可以保留自己的返回行和关联目标行，不强行套根首页 Header。
+想法根首页与仓库首页、当下首页共享 `src/shared/theme/homeLayout.js` 的根首页布局合同；根 Header、胶囊行、Masonry 左右 padding / 列间距 / 卡片行距、内容底部留白、FAB 位置都必须从 `HOME_LAYOUT` 读取。想法堆内页属于二级阅读/堆内场景，可以保留自己的返回行和关联目标行，不强行套根首页 Header。
 
 ### 叶子规则
 
@@ -162,12 +162,12 @@
 | 🔴 P0 | **正文预览不可灰化** | `ThoughtCard` 的正文预览保留卡片级 `13/20/400`，字重/颜色/字间距跟随 `READING.body`；禁止给正文加 `opacity < 1`、`secondaryText` 或其他弱化灰。只有日期/计数/tag 等 meta 可灰 |
 | 🔴 P0 | **搜索只做搜索** | 想法首页搜索禁止增加状态/类型/分类筛选胶囊；空搜索词不展示全量想法 |
 | 🔴 P0 | **置顶图标样式** | 参见 `sys-ui-design` / `eng-shared-components` |
-| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 想法文件夹 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑，也不存在全屏白色覆盖层或展开遮罩 |
+| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 想法堆 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑，也不存在全屏白色覆盖层或展开遮罩 |
 | 🟡 P1 | **页面不维护独立壁纸** | 沉思页背景统一来自 `WallpaperContext`；页面级图片壁纸 `thoughtsWallpaperUri` 已移除，禁止恢复双轨 |
-| 🟡 P1 | **文件夹打开动画** | 必须先 `measureInWindow` 获取源文件夹布局，再直接 `navigation.push('ThoughtPile', { pile, pilePosition })` 进入新 Screen，并通过 route option 关闭系统默认转场；`pilePosition` 只允许作为首次进入文件夹页的一次性动画源，动画完成后必须在本地消费掉，禁止从 BioDetail 等子页面右滑返回文件夹页时重播散开动画；禁止全屏白色覆盖层、展开遮罩或中间复刻卡片 |
-| 🟡 P1 | **文件夹内卡片同步滑入** | `ThoughtPile` 接收 `pilePosition` 后，文件夹内每张 `ThoughtCard` 必须在 `onLayout` 后 `measureInWindow` 获取自己的最终卡位，并从源文件夹中心同步 `translate` 到自己的目标位置；所有卡片同一时长、无 index stagger、无发牌式逐张延迟、无明显 scale/fade 牌面效果 |
-| 🟡 P1 | **文件夹页头部延后显露** | 从 `pilePosition` 打开文件夹时，`ThoughtsNavigationHeader` 的返回按钮和文件夹标题先保持布局但 `opacity: 0`，约 240ms 后显示，避免新页面 mount 第一帧标题突然卡到状态栏下方；禁止用全屏遮罩解决该问题 |
+| 🟡 P1 | **想法堆打开动画** | 必须先 `measureInWindow` 获取源想法堆布局，再直接 `navigation.push('ThoughtPile', { pile, pilePosition })` 进入新 Screen，并通过 route option 关闭系统默认转场；`pilePosition` 只允许作为首次进入想法堆页的一次性动画源，动画完成后必须在本地消费掉，禁止从 BioDetail 等子页面右滑返回想法堆页时重播散开动画；禁止全屏白色覆盖层、展开遮罩或中间复刻卡片 |
+| 🟡 P1 | **堆内卡片同步滑入** | `ThoughtPile` 接收 `pilePosition` 后，堆内每张 `ThoughtCard` 必须在 `onLayout` 后 `measureInWindow` 获取自己的最终卡位，并从源想法堆中心同步 `translate` 到自己的目标位置；所有卡片同一时长、无 index stagger、无发牌式逐张延迟、无明显 scale/fade 牌面效果；只允许极短 opacity ramp 避免首帧闪现 |
+| 🟡 P1 | **想法堆页头部延后显露** | 从 `pilePosition` 打开想法堆时，`ThoughtsNavigationHeader` 的返回按钮和想法堆标题先保持布局但 `opacity: 0`，延后到卡片入场窗口结束后显示（约 320-340ms），避免新页面 mount 第一帧标题突然卡到状态栏下方；禁止用全屏遮罩解决该问题 |
 | 🟡 P1 | **添加按钮可见条件** | `!isSelectionMode && !isEditing && isLeafTabSelected`，三条件同时满足才显示 |
-| 🟡 P1 | **文件夹关联目标行** | `currentPile` 存在时显示关联目标/项目标签行（`pileLinkedPlans`），长按触发 Alert 确认后调用 `deleteLink` |
+| 🟡 P1 | **想法堆关联目标行** | `currentPile` 存在时显示关联目标/项目标签行（`pileLinkedPlans`），长按触发 Alert 确认后调用 `deleteLink` |
 | 🟢 P2 | **Masonry 布局** | 双列等宽，按 index 奇偶分配左右列 |
 | 🟢 P2 | **系统标签顺序持久化** | 通过 AsyncStorage `thoughts_system_tabs_order` 持久化排序，编辑模式下可拖拽 |

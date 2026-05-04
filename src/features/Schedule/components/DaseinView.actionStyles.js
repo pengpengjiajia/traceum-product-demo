@@ -202,6 +202,10 @@ export const actionFlowStyles = {
     fontWeight: "500",
     letterSpacing: 0,
   },
+  actionDescriptionDone: {
+    color: "#8E8E93",
+    opacity: 0.72,
+  },
   actionMetaRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -291,20 +295,6 @@ export const actionFlowStyles = {
     lineHeight: 22,
     fontWeight: "600",
     letterSpacing: 0,
-  },
-  daseinGroupBadge: {
-    minWidth: 24,
-    height: 24,
-    borderRadius: 12,
-    paddingHorizontal: 7,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  daseinGroupBadgeText: {
-    fontSize: HOME_TEXT.micro.fontSize,
-    lineHeight: HOME_TEXT.micro.lineHeight,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
   },
   daseinGroupMeta: {
     fontSize: HOME_TEXT.caption.fontSize,

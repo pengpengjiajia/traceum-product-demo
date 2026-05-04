@@ -37,10 +37,14 @@ const thoughtDocumentEditorConfigSource = readSource(
 const documentEditorInlineFormatRuntimeSource = readSource(
   "src/engines/thought-template/documentEditorInlineFormatRuntime.js",
 );
+const documentEditorMentionActivationRuntimeSource = readSource(
+  "src/engines/thought-template/documentEditorMentionActivationRuntime.js",
+);
 const thoughtDocumentEditorContractSource = [
   thoughtDocumentEditorHtmlSource,
   thoughtDocumentEditorConfigSource,
   documentEditorInlineFormatRuntimeSource,
+  documentEditorMentionActivationRuntimeSource,
 ].join("\n");
 const documentEditorImageRuntimeSource = readSource(
   "src/engines/thought-template/documentEditorImageRuntime.js",
@@ -454,19 +458,28 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
   'import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";',
   'import { buildDocumentEditorInlineFormatRuntime } from "./documentEditorInlineFormatRuntime";',
+  'import { buildDocumentEditorMentionActivationRuntime } from "./documentEditorMentionActivationRuntime";',
   "buildDocumentEditorImageRuntime()",
   "buildDocumentEditorInlineFormatRuntime()",
+  "buildDocumentEditorMentionActivationRuntime()",
   'post("mentionQueryChanged"',
   'post("activeLinkChanged"',
   "function placeCursorAfterMentionNode(node)",
+  "function focusEditorWithoutScroll()",
+  "editor.focus({ preventScroll: true });",
+  "function activateMentionNode(mentionNode)",
+  'var activeMentionKey = "active:" + title + ":selection";',
   "function markMentionTouchIntent(event)",
+  "event.preventDefault();",
+  "event.stopPropagation();",
+  "activateMentionNode(mentionNode)",
   'editor.addEventListener(eventName, markMentionTouchIntent, true)',
   "clickedMentionNode = mentionNode",
   "activeMention = null; clickedMentionNode = null; suppressNextMentionAutoScroll = false;",
   "var suppressAutoScroll = selectedMentionNode === clickedMentionNode;",
   "suppressNextMentionAutoScroll = false;",
   "activeMention.block && clickBlock === activeMention.block",
-  "event.preventDefault(); event.stopPropagation(); editor.focus();",
+  "event.preventDefault(); event.stopPropagation(); activateMentionNode(mentionNode);",
   'post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true });',
   "function getMarkdownRangeForBlock(targetBlock)",
   "bindImageLongPressEvents();",
@@ -511,9 +524,30 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
+  "export function buildDocumentEditorMentionActivationRuntime()",
+  "function focusEditorWithoutScroll()",
+  "editor.focus({ preventScroll: true });",
+  "function activateMentionNode(mentionNode)",
+  "function markMentionTouchIntent(event)",
+  "event.preventDefault();",
+  "event.stopPropagation();",
+  "activateMentionNode(mentionNode)",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    documentEditorMentionActivationRuntimeSource,
+    snippet,
+    `Thought document editor mention activation runtime missing snippet: ${snippet}`,
+  ),
+);
+
+[
   "export function buildDocumentEditorImageRuntime()",
   "function imagePayloadFromFigure(figure)",
   "function postImageEvent(type, figure)",
+  "function blurEditorForImageModal()",
+  "document.activeElement.blur();",
+  "if (editor && editor.blur) editor.blur();",
   "function handleImageClick(event)",
   "function bindImageLongPressEvents()",
   "getMarkdownRangeForBlock(figure)",
@@ -701,6 +735,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
   'Alert.alert("删除图片"',
+  "const dismissEditorKeyboardForModal = useCallback(",
+  "methodsRef.current?.blur?.();",
+  "Keyboard.dismiss();",
+  "setKeyboardVisible(false);",
+  "dismissEditorKeyboardForModal();",
   "const handleRequestDeleteInlineImage = useCallback(",
   "removeInlineImageFromContent(content, inlineImage)",
   "onRequestDeleteInlineImage={handleRequestDeleteInlineImage}",
@@ -716,7 +755,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   "DETAIL_MENTION_ACTION_CLEARANCE = 76",
   "const DETAIL_TOP_BAR_GAP = 18",
-  "DETAIL_MENTION_PANEL_GAP = 12",
+  "DETAIL_MENTION_PANEL_GAP = 0",
   "mentionAssistOverlay: {",
   "bottom: 0",
   "position: \"absolute\"",
@@ -772,6 +811,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const lateTimer = setTimeout(restoreMentionScrollPosition, 180)",
   "setTimeout(scrollAboveAccessoryStack, 80)",
   "const handleDocumentScroll = useCallback(",
+  "Math.abs(y - lockedScrollY) > 1",
+  "scrollYRef.current = lockedScrollY;",
+  "return;",
   "const handleMentionPanelLayout = useCallback(",
   "const handleMarkdownToolbarLayout = useCallback(",
 ].forEach((snippet) =>

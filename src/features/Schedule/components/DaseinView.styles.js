@@ -101,16 +101,28 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tidalHeaderPlanningButton: {
-    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tidalHeaderPlanningPill: {
+    height: 30,
+    minWidth: 70,
+    paddingHorizontal: 10,
+    borderRadius: 15,
+  },
+  tidalHeaderPlanningShadow: {
+    borderRadius: 15,
+  },
+  tidalHeaderPlanningContent: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
+    justifyContent: "center",
+    gap: 5,
   },
   tidalHeaderPlanningText: {
-    fontSize: HOME_TEXT.caption.fontSize,
-    lineHeight: HOME_TEXT.caption.lineHeight,
-    fontWeight: HOME_TEXT.caption.fontWeight,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "500",
     letterSpacing: -0.2,
   },
   // ===== 面包屑 =====

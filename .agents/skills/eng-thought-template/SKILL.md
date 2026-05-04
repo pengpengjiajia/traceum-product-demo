@@ -15,7 +15,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 | 子模块 | 职责 | 文件 |
 |---|---|---|
-| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击/长按、@mention 桥、选区 inline 格式 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/thoughtDocumentEditorConfig.js`, `src/engines/thought-template/documentEditorImageRuntime.js`, `src/engines/thought-template/documentEditorInlineFormatRuntime.js`, `src/engines/thought-template/documentEditorStyles.js` |
+| BioDetail 文档编辑器 | WebView contenteditable、Markdown ⇄ DOM、点击落点、图片点击/长按、@mention 桥、选区 inline 格式 | `src/engines/thought-template/ThoughtDocumentEditor.js`, `src/engines/thought-template/thoughtDocumentEditorHtml.js`, `src/engines/thought-template/thoughtDocumentEditorConfig.js`, `src/engines/thought-template/documentEditorImageRuntime.js`, `src/engines/thought-template/documentEditorInlineFormatRuntime.js`, `src/engines/thought-template/documentEditorMentionActivationRuntime.js`, `src/engines/thought-template/documentEditorStyles.js` |
 | BioDetail @mention 状态桥 | WebView @事件、搜索防抖、精确命中、跳转/新建状态、合法清理 | `src/engines/thought-template/useMentionBridge.js` |
 | 连续 Markdown 输入 | Diary / DayRecord 原生 TextInput 输入面、图片预览、只读预览 | `src/engines/thought-template/LiveMarkdownEditor.js`, `src/engines/thought-template/AutocompleteInput.js` |
 | 工具栏与键盘附件 | MarkdownToolbar、命令桥、STT、iOS/Android 附件层 | `src/engines/thought-template/MarkdownToolbar.js`, `src/engines/thought-template/toolbarConfig.js`, `src/engines/thought-template/useSpeechToText.js`, `src/shared/components/ui/KeyboardMarkdownAccessory.shared.js` |
@@ -54,7 +54,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 光标命中 | WebView 扫描普通 `@query` 时必须排除已完成 `.mention` 内部的 `@`；只有折叠光标落在原子 token 上才显示跳转态，普通文字前后不得误触发 |
 | @mention 块边界 | 普通 `@query` 只能在当前 Markdown 块内扫描；段落、引用、列表项、图片等块之间可连续复制，但不得被同一个 @token 吃进去 |
 | @mention 边缘不继承 | 已完成 `.mention` 的跳转态不得用全局 text offset 的 include-edge 判断；下一块开头即使 offset 紧贴上一块 token，也必须清掉上一块 @状态 |
-| @mention 点击落点 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止 WebView 默认 selection 跳块；完成态用同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
+| @mention 点击落点 | 点击已完成 `.mention` 或当前活动 `@query` 必须阻止 WebView 默认 selection 跳块；完成态必须在 `touchstart/pointerdown` 阶段阻止默认触摸选择，用 no-scroll focus 和同块可编辑文本落点承接 caret，输入态用当前块 DOM Range 折叠到 query 末尾 |
 | @mention 选择后收尾 | 选择候选 / 新建后必须立即关闭 MentionAssistPanel；WebView 的普通 `@query` 检测结果必须携带当前块内 DOM Range，并用该 Range 原地替换 `@query`；禁止用全局 offset 重新选中或回找光标 |
 | @mention 中文 IME 兜底 | BioDetail WebView 除 `input/selectionchange` 外，必须在 `compositionend`、`keyup`、`mouseup/touchend` 后刷新 mention 状态，避免中文输入法组合态结束后候选面板不出现 |
 | @mention 精确命中即跳转态 | 光标在 `@标题` 末尾时，如果 `searchNodes(query)` 精确命中，RN 桥层必须设置结构化 `activeLinkNode` 与兼容字段 `activeLink`；同时保留 `suggestions/groupedSuggestions`，不能因为一个精确命中就隐藏其它类型候选 |
@@ -67,11 +67,11 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | @mention 面板层级隔离 | `MentionAssistPanel` 与 `KeyboardMarkdownAccessory` 必须分别包在独立 host；@动作条 host 层级高于 MarkdownToolbar，并保留真实底部间隔，避免 Toolbar BlurView 视觉压住新建/跳转行 |
 | @mention 面板不挤布局 | MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 `mentionAssistOverlay`，并用实测 toolbar 高度贴在工具栏上方，不能让 @面板参与页面纵向布局，否则面板出现会压缩 `ScrollView` 视口并造成正文自动下滑 |
 | @mention 点击不推页 | 点击/触碰已完成 `.mention` 或当前活动 `@query` 必须在 `touchstart/pointerdown` 阶段标记 `suppressAccessoryAutoScroll`，只允许显示跳转/候选面板，不允许触发附件栈主动 `scrollTo` 或布局占位把页面内容整体下推；正常键入 @ 时仍保留必要避让 |
-| @mention 面板锁定滚动 | 已有 @节点点击触发“跳转/新建想法/新建实体”面板时，`useEditorAccessoryStack` 必须锁住点击前的 ScrollView offset；面板出现、测量高度变化或 toolbar clearance 回写不得带动正文上滑；被 suppress 的 @面板不得计入正文 bottom padding |
+| @mention 面板锁定滚动 | 已有 @节点点击触发“跳转/新建想法/新建实体”面板时，`useEditorAccessoryStack` 必须锁住点击前的 ScrollView offset；面板出现、测量高度变化或 toolbar clearance 回写不得带动正文上滑；被 suppress 的 @面板不得计入正文 bottom padding，期间任何系统滚动事件必须立即回滚到锁定 offset |
 | @mention 跳转用结构化节点 | `MentionAssistPanel` 点击“跳转到”时优先传 `activeLinkNode`，`handleJumpToEntity` 直接按 `{id,type,subtype,title}` 水合跳转；只有 legacy 字符串才允许二次 `searchNodes(title)` |
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |
-| 文中图片长按删除 | `.image-block` 点击打开预览，长按必须上报 `imageLongPressed` 并由宿主确认删除；两条路径必须复用同一套 Markdown range 元数据 |
+| 文中图片长按删除 | `.image-block` 点击打开预览，长按必须上报 `imageLongPressed` 并由宿主确认删除；两条路径必须复用同一套 Markdown range 元数据；删除确认弹出前必须 blur WebView + `Keyboard.dismiss()`，禁止键盘留在确认弹窗后面 |
 | 创建后清除 mentionState | `handleCreateNewThought/Entity` 完成后必须 `setMentionState(null)` |
 | BioDetail 保存 owns 双链同步 | `useBioEditor.saveNow` 保存成功后必须集中调用 `syncMentionLinks(id, sourceType, content)`；外部 `onSave` 可额外刷新页面，但不能成为 @双链唯一同步点 |
 | DB mention 解析统一 | `syncMentionLinks` 必须使用 `shared/database/mentionParser.extractMentionTitles`；支持中文标点边界和 `@[[标题]]`，禁止直接 `/@([^\s@]+)/` |

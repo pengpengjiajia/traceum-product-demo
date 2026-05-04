@@ -35,9 +35,6 @@ export const getMomentMeta = (entry) => {
   return [entry?.timePoint, moodEmoji].filter(Boolean).join(" · ");
 };
 
-export const getRangeLabel = (rangeOptions, activeRangeId) =>
-  rangeOptions?.find((option) => option.id === activeRangeId)?.label || "这一段";
-
 export const hasDaySignal = (day) =>
   !!day &&
   ((day.minutes || 0) > 0 ||
@@ -155,39 +152,40 @@ export const countUniqueConnections = (days) => {
   return seen.size;
 };
 
-export const buildNarrative = ({
-  rangeLabel,
+export const buildRangeHighlights = ({
   stats,
   plans,
   entityReview,
-  textCount,
   connectionCount,
 }) => {
-  const lines = [];
+  const highlights = [];
   const topPlan = plans[0];
   const topEntity = entityReview?.touchedItems?.[0] || entityReview?.createdItems?.[0];
 
   if (stats.activeDays > 0) {
-    lines.push(`${rangeLabel}里有 ${stats.activeDays} 天留下了行动、想法或照面的痕迹。`);
+    highlights.push({
+      value: `${stats.activeDays} 天`,
+      label: "有痕迹",
+    });
   }
   if (topPlan) {
-    lines.push(
-      `主要推进的是「${topPlan.title}」${topPlan.goalTitle ? `，它归在「${topPlan.goalTitle}」之下` : ""}。`,
-    );
+    highlights.push({
+      value: topPlan.title,
+      label: topPlan.goalTitle || "主要推进",
+    });
   }
   if (topEntity) {
-    lines.push(`「${topEntity.title}」是这段时间反复出现的实体。`);
+    highlights.push({
+      value: topEntity.title,
+      label: "反复照面",
+    });
   }
-  if (textCount > 0 || connectionCount > 0) {
-    lines.push(
-      [
-        textCount > 0 ? `${textCount} 条想法/日记/此刻` : null,
-        connectionCount > 0 ? `${connectionCount} 条连接` : null,
-      ]
-        .filter(Boolean)
-        .join("，") + "把这段时间串了起来。",
-    );
+  if (connectionCount > 0) {
+    highlights.push({
+      value: `${connectionCount} 条`,
+      label: "连接",
+    });
   }
 
-  return lines.slice(0, 4);
+  return highlights.slice(0, 4);
 };

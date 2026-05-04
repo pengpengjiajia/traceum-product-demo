@@ -54,7 +54,7 @@ ProjectDetail.onAddHabit    → navigation.push("SchedulePlanDetail", habit-crea
 
 长期目标 / 项目 / 行动详情、行动创建统一复用 native stack 的从右进入、右滑返回；禁止用首页 state 切换或 RN `Modal`/PanResponder 模拟这三类详情的主导航。
 
-想法页 / 文件夹页中由计划链接、量化补录、创建目标触发的目标 / 项目 / 行动详情，也必须进入 `SchedulePlanDetail` native stack；禁止通过 `setIsHabitDetailVisible(true)` / `setIsVisionDetailVisible(true)` 恢复旧 Modal 主入口。
+想法页 / 想法堆页中由计划链接、量化补录、创建目标触发的目标 / 项目 / 行动详情，也必须进入 `SchedulePlanDetail` native stack；禁止通过 `setIsHabitDetailVisible(true)` / `setIsVisionDetailVisible(true)` 恢复旧 Modal 主入口。
 
 ## 首页日期数据流（DaseinView 中间人）
 

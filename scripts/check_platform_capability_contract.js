@@ -229,15 +229,6 @@ requireNotInSource(
     label: "BioDetailScreen.markdownStyles",
   },
   {
-    source: schedulePlanPeriodSectionSource,
-    required: [
-      'import { platformMonospaceFontFamily } from "@shared/platform/platformCapabilities";',
-      "fontFamily: platformMonospaceFontFamily,",
-    ],
-    forbidden: ["Platform.OS"],
-    label: "SchedulePlanPeriodSection",
-  },
-  {
     source: daseinViewContentSource,
     required: [
       'import { supportsScrollBounce } from "@shared/platform/platformCapabilities";',
@@ -284,6 +275,17 @@ requireNotInSource(
     ),
   );
 });
+
+requireNotInSource(
+  schedulePlanPeriodSectionSource,
+  "platformMonospaceFontFamily",
+  "SchedulePlanPeriodSection should use schedule detail typography, not platform monospace dates",
+);
+requireNotInSource(
+  schedulePlanPeriodSectionSource,
+  "Platform.OS",
+  "SchedulePlanPeriodSection should not own direct Platform.OS after host convergence",
+);
 
 const overlayImpactCount = (overlayGestureSource.match(/Haptics\.impactAsync/g) || []).length;
 if (overlayImpactCount !== 1) {

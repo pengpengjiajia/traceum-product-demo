@@ -1,5 +1,6 @@
 import { buildDocumentEditorInlineFormatRuntime } from "./documentEditorInlineFormatRuntime";
 import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";
+import { buildDocumentEditorMentionActivationRuntime } from "./documentEditorMentionActivationRuntime";
 import { buildThoughtDocumentEditorConfig } from "./thoughtDocumentEditorConfig";
 import { buildDocumentEditorStyles } from "./documentEditorStyles";
 import { safeJson } from "./documentEditorSafeJson";
@@ -347,7 +348,6 @@ export function buildThoughtDocumentEditorHtml({
         selection.removeAllRanges();
         selection.addRange(savedRange);
       }
-
       function getSelectionOffsets() {
         var selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return { start: 0, end: 0 };
@@ -548,7 +548,6 @@ export function buildThoughtDocumentEditorHtml({
       function clickedMentionNodeAtCaret() {
         var selection = window.getSelection(); if (!clickedMentionNode || !selection || selection.rangeCount === 0 || !selection.isCollapsed) return null; var range = selection.getRangeAt(0); var next = clickedMentionNode.nextSibling; return next && range.startContainer === next && range.startOffset <= 1 ? clickedMentionNode : null;
       }
-      function markMentionTouchIntent(event) { var mentionNode = closestMentionNode(event.target); if (mentionNode) { clickedMentionNode = mentionNode; suppressNextMentionAutoScroll = true; return; } var block = closestBlock(event.target); if (activeMention?.range && activeMention.block && block === activeMention.block) suppressNextMentionAutoScroll = true; }
       function mentionTitleFromNode(node) {
         if (!node) return "";
         return decodeText(node.getAttribute("data-title") || node.textContent || "").replace(/^@/, "").trim();
@@ -626,6 +625,7 @@ export function buildThoughtDocumentEditorHtml({
       function placeCursorAfterMentionNode(node) {
         var next = node.nextSibling; if (!next || next.nodeType !== Node.TEXT_NODE) { next = document.createTextNode(" "); node.parentNode.insertBefore(next, node.nextSibling); } var range = document.createRange(); range.setStart(next, next.nodeValue.charAt(0) === " " ? 1 : 0); range.collapse(true); return placeSelectionRange(range);
       }
+${buildDocumentEditorMentionActivationRuntime()}
       function normalizeMarkdownShortcut() {
         var block = currentBlock();
         if (!block || !/^(P|DIV)$/.test(block.tagName)) return false;
@@ -847,17 +847,7 @@ ${buildDocumentEditorInlineFormatRuntime()}
       editor.addEventListener("click", function (event) {
         var mentionNode = closestMentionNode(event.target);
         if (mentionNode) {
-          var title = mentionTitleFromNode(mentionNode);
-          if (isReadOnly) {
-            event.preventDefault(); event.stopPropagation();
-            if (title && lastMentionKey !== "active:" + title + ":readonly") {
-              lastMentionKey = "active:" + title + ":readonly";
-              post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true });
-            }
-            return;
-          }
-          event.preventDefault(); event.stopPropagation(); editor.focus(); clickedMentionNode = mentionNode; placeCursorAfterMentionNode(mentionNode);
-          if (title && lastMentionKey !== "active:" + title + ":selection") { lastMentionKey = "active:" + title + ":selection"; post("activeLinkChanged", { activeLink: title, suppressAccessoryAutoScroll: true }); }
+          event.preventDefault(); event.stopPropagation(); activateMentionNode(mentionNode);
           return;
         }
         var clickBlock = closestBlock(event.target);

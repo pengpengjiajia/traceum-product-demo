@@ -90,7 +90,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         return;
       }
 
-      navigation.push("SchedulePlanDetail", {
+      navigation.navigate("SchedulePlanDetail", {
         detailType: type || plan.type,
         plan,
       });

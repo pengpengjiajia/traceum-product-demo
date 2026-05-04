@@ -72,6 +72,8 @@ export default function ActionCardBody({
         onPress?.(action, 'habit');
     }, [action, isHorizontalDragRelease, isScrubbing, onPress, shouldSuppressPress, showMoodPicker]);
 
+    const contentTextColor = checked ? '#8E8E93' : ac.text1;
+
     return (
         <View
             style={[
@@ -92,7 +94,7 @@ export default function ActionCardBody({
                     <Text
                         style={[
                             styles.actionTitle,
-                            { color: ac.text1 },
+                            { color: contentTextColor },
                             checked && styles.actionTitleDone,
                         ]}
                         numberOfLines={1}
@@ -101,7 +103,11 @@ export default function ActionCardBody({
                     </Text>
                     {display.description ? (
                         <Text
-                            style={[styles.actionDescription, { color: ac.text2 }]}
+                            style={[
+                                styles.actionDescription,
+                                { color: contentTextColor },
+                                checked && styles.actionDescriptionDone,
+                            ]}
                             numberOfLines={3}
                         >
                             {display.description}

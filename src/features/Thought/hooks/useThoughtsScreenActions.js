@@ -111,8 +111,8 @@ export default function useThoughtsScreenActions({
 
   const handleCreatePile = useCallback(() => {
     prompt(
-      "新建想法文件夹",
-      "请输入想法文件夹名称",
+      "新建想法堆",
+      "请输入想法堆名称",
       [
         { text: "取消", style: "cancel" },
         {

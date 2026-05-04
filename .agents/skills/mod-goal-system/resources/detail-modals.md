@@ -63,7 +63,7 @@
 
 - 目标 / 项目的正文入口使用 `ScheduleThoughtPreviewCard`，但只作为一行正文预览，不显示“想法模板”标题行，不重复目标 / 项目标题。
 - 行动不使用 `ScheduleThoughtPreviewCard`；行动备注是普通说明文本入口，样式为一行属性行，空内容显示“添加备注”。
-- 计划周期在三类详情中必须复用 `src/features/Schedule/components/SchedulePlanPeriodSection.js`，但视觉上必须是普通属性行：左侧裸 calendar 图标 + 正文级“计划周期”标签，右侧一行 `YYYY.MM.DD - YYYY.MM.DD` 值和 chevron；禁止圆形图标底座、上下两行特殊块、monospace 日期或右侧换行日期。展开后显示“开始日期 / 截止日期”两行。
+- 计划周期在三类详情中必须复用 `src/features/Schedule/components/SchedulePlanPeriodSection.js`，但视觉上必须是普通属性行：左侧裸 calendar 图标 + 正文级“计划周期”标签，右侧一行 `YYYY.MM.DD - YYYY.MM.DD` 值和 chevron；日期值也走 `SCHEDULE_DETAIL_TEXT.body`，禁止圆形图标底座、上下两行特殊块、monospace 日期或右侧换行日期。展开后显示“开始日期 / 截止日期”两行。
 - 行动执行属性行必须与备注、关联实体共用同一白卡内容版心；不得在执行属性 block 上追加横向内距，避免计划周期 / 时间 / 频率 / 地点 / 单位整体内缩并挤压右侧值。
 - 统计归属：行动详情不展示次数、累计投入、连续天数；项目只展示项目推进必要的进度；长期目标不展示行动级历史统计。这类历史表现统一进入回望。
 - 行动关联实体是关系区的轻量行项，图标/缩略图固定 `34x34`、圆角 `17`，单位只作为副文案显示；不得恢复 40px+ 大图标或大实体卡，避免抢过执行规则。
@@ -149,7 +149,7 @@ ScheduleCenteredDetailCard
   linked entities
 ```
 
-- 行动详情只展示一行备注预览；空内容显示“添加备注”，位置固定在执行属性之后、关联实体之前，点击从当前 native stack 详情页进入当前行动 BioDetail 模板并写回 `plans.content`。
+- 行动详情只展示一行备注预览；空内容显示“添加备注”，位置固定在执行属性之后、关联实体之前，点击从当前 native stack 详情页进入当前行动 BioDetail 模板并写回 `plans.content`。备注入口必须是普通属性行：左侧裸文档图标 + 正文级“备注”标签，右侧一行预览和 chevron，禁止做成独立小标题。
 - 行动归属只能是一个项目或无关联：`ContextPicker targetType="action"` 必须显示“选择关联项目”，只渲染/接受 `type='project'`；长期目标和阶段不得作为行动可选项。
 - 行动详情不展示次数、累计投入、连续天数等历史统计；这些属于回望/复盘语义。
 

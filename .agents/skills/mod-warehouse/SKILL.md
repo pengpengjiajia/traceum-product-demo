@@ -82,7 +82,7 @@ description: 涉及仓库/实体系统修改时必须参照
 - [ ] 🔴 MuseumScreen 使用数据库层专用告别查询，而非树遍历？
 - [ ] 🔴 跨 Tab 告别导航先 pop 再 navigate？
 - [ ] 🔴 DraggablePillRow 修改前检查 `eng-shared-components` 影响范围？
-- [ ] 🔴 移动模式：allLeafIds 递归 + 无 pointerEvents 屏蔽 + `useSelectionMoveTarget` 共享目标校验 + __all__→null？
+- [ ] 🔴 移动模式：allLeafIds 递归 + 无 pointerEvents 屏蔽 + `useSelectionMoveTarget` 共享目标校验 + 未分类目标使用 `WAREHOUSE_UNCATEGORIZED_ID` 真实分类 id？
 - [ ] 🔴 实体小记未自动推入想法页（ThoughtsScreen 查询已过滤 note_type='item_note'）？
 - [ ] 🔴 被提及区块（BacklinksSection）只读，无 backlink 时不渲染？
 - [ ] 🟡 白板初始化顺序正确（groups → positions）？

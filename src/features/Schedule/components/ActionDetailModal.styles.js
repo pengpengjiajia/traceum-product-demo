@@ -60,10 +60,11 @@ export const getStyles = (ac) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginTop: 10,
+      marginTop: 4,
       marginBottom: 2,
-      paddingHorizontal: 2,
+      paddingVertical: 10,
     },
+    actionPlainTextIcon: { marginRight: 10 },
     actionPlainTextLabel: {
       ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text2,

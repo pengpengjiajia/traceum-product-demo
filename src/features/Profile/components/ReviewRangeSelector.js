@@ -56,17 +56,18 @@ export default function ReviewRangeSelector({
 
 const styles = StyleSheet.create({
   container: {
+    alignSelf: "flex-start",
     flexDirection: "row",
-    gap: 4,
+    gap: 2,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 4,
+    padding: 3,
   },
   option: {
-    flex: 1,
-    minHeight: 34,
+    minHeight: 30,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 11,
     alignItems: "center",
     justifyContent: "center",
     shadowOffset: { width: 0, height: 0 },
@@ -75,7 +76,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   label: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: "600",
   },
 });

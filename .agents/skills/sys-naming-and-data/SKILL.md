@@ -18,7 +18,7 @@ depends: []
 | 打卡 | `onCancelCheckIn()`, `isCheckedToday` | `habit_logs` | `TidalEnergyRow` |
 | 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji |
 | 种植 | `plantThought()` | `links` (thought→plan) | BioDetail |
-| 想法文件夹 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
+| 想法堆 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
 | 白板想法投影 | `boardThoughtItem`, `board_item_origin` | `board_thought_items` | `WhiteboardCard` |
 | 想法分类胶囊 | `activeDrawerTab`, `selectionPath` | `categories` (`domain='thought'`) | `DraggablePillRow` |
 | 此刻 | `moment` | `thoughts` (type='moment') + `moment_meta` | `MomentBubble` |
@@ -69,7 +69,7 @@ depends: []
 
 | 表 | 用途 | 列数 | 关键字段 |
 |----|------|:----:|---------|
-| `thoughts` | 想法/想法文件夹/白板/此刻 | 19 | tag_label, color, type, parent_id, board_x/y, board_group_id, deleted_at |
+| `thoughts` | 想法/想法堆/白板/此刻 | 19 | tag_label, color, type, parent_id, board_x/y, board_group_id, deleted_at |
 | `thought_logs` | 想法迭代归档 | 7 | thought_id, title |
 | `moment_meta` | 此刻薄扩展 | 5 | thought_id→thoughts, action_id, mood |
 

@@ -142,6 +142,12 @@ const ActionDetailContent = ({ detail }) => {
         onPress={handleOpenThoughtTemplate}
         contentStyle={styles.actionPlainTextBox}
       >
+        <Ionicons
+          name="document-text-outline"
+          size={18}
+          color={ac.text3}
+          style={styles.actionPlainTextIcon}
+        />
         <Text style={styles.actionPlainTextLabel}>备注</Text>
         <Text
           style={[styles.actionPlainText, { color: hasActionText ? ac.text2 : ac.text3 }]}

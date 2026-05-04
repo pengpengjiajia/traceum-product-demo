@@ -45,7 +45,7 @@
 |-----|----------|----------|
 | Warehouse | `HomeScreen` | 仓库首页：分类胶囊、实体卡片、卡片堆、仓库白板入口 |
 | Schedule | `ScheduleScreen` | 规划首页：当下、周日期条、行动流、DayRecord、规划详情弹窗 |
-| Thoughts | `ThoughtsScreen` | 想法首页：分类胶囊、瀑布流卡片、想法文件夹、想法白板入口 |
+| Thoughts | `ThoughtsScreen` | 想法首页：分类胶囊、瀑布流卡片、想法堆、想法白板入口 |
 
 ### 2.2 二级 Stack 页面
 
@@ -59,7 +59,7 @@
 | 想法详情 | `BioDetail` | 活跃 |
 | 行动想法详情 | `ActionThoughtDetail` | 活跃 |
 | 日记详情 | `DiaryDetail` | 活跃 |
-| 想法文件夹页 | `ThoughtPile` | 活跃 |
+| 想法堆页 | `ThoughtPile` | 活跃 |
 | 白板 | `Whiteboard` | 活跃 |
 | 回望 | `DataCenter` | 活跃 |
 | 回收站 | `RecycleBin` | 活跃 |
@@ -113,7 +113,7 @@
 想法系统当前活跃语义是：
 
 - `thought`：想法卡片
-- `pile`：想法文件夹
+- `pile`：想法堆
 - `board`：白板
 
 旧 `book / booklet / 册` 不再是活跃产品类型，只允许存在于迁移或统计归一语义中。

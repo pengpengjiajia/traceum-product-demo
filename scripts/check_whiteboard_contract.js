@@ -86,6 +86,9 @@ const radialMenuSource = readSource(
 const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
 );
+const whiteboardDataSource = readSource(
+  "src/features/Thought/hooks/useWhiteboardData.ts",
+);
 const boardThoughtsSource = readSource("src/shared/database/board/boardThoughts.js");
 const boardGroupsSource = readSource("src/shared/database/board/boardGroups.js");
 const planningProjectionLinksSource = readSource(
@@ -887,6 +890,10 @@ requireNotInSource(
 );
 
 [
+  "getBoardLinks = async (boardId, categoryId = null)",
+  "getVisibleWarehouseBoardItemRows(boardId, categoryId)",
+  'effectiveCategoryId === "__uncategorized__"',
+  "items.forEach((item) => boardCardIds.push(`entity_${item.id}`));",
   "groups.forEach((group) => boardCardIds.push(`group_${group.id}`));",
   "WHERE link_origin = 'whiteboard'",
   "AND source_id IN (${placeholders})",
@@ -897,6 +904,12 @@ requireNotInSource(
     snippet,
     `boardThoughts missing group link board membership snippet: ${snippet}`,
   ),
+);
+
+requireInSource(
+  whiteboardDataSource,
+  "getBoardLinks(board.id, categoryId)",
+  "useWhiteboardData must pass current categoryId so warehouse entity-to-entity links read back",
 );
 
 [
@@ -1023,6 +1036,8 @@ requireNotInSource(
   "规划白板是 Plans / Stages 的完整投影",
   "不展示删除规划卡片、删除阶段分组或手动创建普通分组入口",
   "实体 `category_id` 与规划 `stage_id` 只是数据语义",
+  "仓库白板的实体和实体之间也必须能连接",
+  "`getBoardLinks(boardId, categoryId)` 必须按当前分类/未分类画布实际可见实体集合过滤",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -1045,6 +1060,7 @@ requireNotInSource(
   "必须先把成员卡片最终坐标提交到本地 state 并清掉 preview",
   "实体 `category_id` 和规划 `stage_id` 只是数据语义",
   "卡片拖出框后再次拖分组框必须不再跟随",
+  "未分类白板也必须允许 `entity_ → entity_` 连线读回",
   "标题胶囊点击只负责重命名",
   "`legacy_goal` 只作为旧目标白板的兼容重定向",
   "不得新增活跃 `goal` 白板逻辑",
@@ -1073,6 +1089,7 @@ requireNotInSource(
   "连线通过连线中点删除",
   "长按空白处 → 六槽径向菜单",
   "`boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单",
+  "仓库白板的实体与实体也必须能连接",
   "点击标题胶囊",
   "静止长按标题胶囊或框体空白到阈值后拖拽",
   "实体 `category_id` 与规划 `stage_id` 不能作为跟随依据",

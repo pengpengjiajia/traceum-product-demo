@@ -76,6 +76,7 @@
 - `boardType='panorama'` 的编辑模式只允许移动、缩放、连接规划节点；不展示删除规划卡片、删除阶段分组或手动创建普通分组入口，相关数据调整必须回到规划列表。
 - thought / entity / plan 卡片和分组框都必须使用同一套端口拖拽链路；分组框节点 ID 固定为 `group_<board_groups.id>`。
 - 同一个 thought / entity / plan / group 节点允许同时连向多个不同目标；从已有连线的 source 端点继续拖到新卡片时必须新增分支，不能替换掉原连线。
+- 仓库白板的实体和实体之间也必须能连接；`getBoardLinks(boardId, categoryId)` 必须按当前分类/未分类画布实际可见实体集合过滤，不能只靠 `categories.board_id` 推断，否则未分类实体互连会创建后读不回。
 
 ### 分组框
 

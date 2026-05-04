@@ -88,7 +88,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **白板几何统一走 geometry helper** | 连线命中、分组框包围、定位回中、初始视口锚点都必须复用 `src/engines/whiteboard/whiteboardGeometry.js`；禁止在 hook / subcomponent 内继续写死 `CARD_W=170` 这类 thought-only 假设 | ← 2026-04-20 双端白板统一 |
 | 🔴 | **分组框也是可连接白板节点** | 编辑模式下 `BoardGroupFrame` 必须渲染同一套 `PortDot`，节点 ID 固定为 `group_<board_groups.id>`；其 `x/y/width/height` 必须同步到 `cardPosMap`，读取 links 时必须把分组框纳入当前白板节点集合 | ← 2026-04-27 分组框连线 |
 | 🔴 | **白板连线允许同源一对多** | 同一个 thought / entity / plan / group 节点必须能同时连向多个不同目标；已有连线 source 端点被拖到新卡片时应新增分支，不能删除或重连掉原连线；DB 唯一键只限制同一 source-target-origin 重复边，不得退化成 source 唯一 | ← 2026-04-29 同源多连 |
-| 🔴 | **白板连线只读写白板语义来源** | 普通白板 `getBoardLinks` 只读 `link_origin='whiteboard'`；规划白板 `getPlanningBoardLinks` 只读 `whiteboard` + 系统目标项目线 `auto_goal_project`；两者都必须保证两端属于当前白板节点集合。重连、删除、修改 label 必须把 `whiteboard` 传入 `deleteLink` / `updateLinkLabel` | ← 2026-04-28 关系语义污染收口 |
+| 🔴 | **白板连线只读写白板语义来源** | 普通白板 `getBoardLinks` 只读 `link_origin='whiteboard'`；仓库白板必须按当前 `categoryId` 收集实际可见实体节点，未分类白板也必须允许 `entity_ → entity_` 连线读回；规划白板 `getPlanningBoardLinks` 只读 `whiteboard` + 系统目标项目线 `auto_goal_project`；两者都必须保证两端属于当前白板节点集合。重连、删除、修改 label 必须把 `whiteboard` 传入 `deleteLink` / `updateLinkLabel` | ← 2026-04-28 关系语义污染收口 / 2026-05-04 实体互连 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
 | 🟡 | **Stage 分组框不特化** | 带 `stage_id` 的规划分组框必须复用普通 `BoardGroupFrame` 的中性灰分组框视觉；禁止蓝色底、schedule 配色、灵魂色边界或“阶段分组”特殊提示 | ← 2026-04-28 / 2026-04-30 |

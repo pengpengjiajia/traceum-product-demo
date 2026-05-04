@@ -104,7 +104,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 
 | 级 | 铁律 | 约束 |
 |----|------|------|
-| 🔴 | **isVisible 仅绑定编辑模式** | 严格绑定 isEditing，禁叠加 selectedIds.size > 0 |
+| 🔴 | **isVisible 仅绑定页面模式** | 严格绑定页面自己的编辑/选择模式 state：仓库用 `isEditing`，想法用 `isSelectionMode`；禁叠加 `selectedIds.size > 0` |
 | 🔴 | **材质参数只读 FLOATING_PILL** | 底部编辑胶囊的 blur / surface / wash / border / bevel 统一来自 `src/shared/theme/designTokens.js` 的 `FLOATING_PILL`，与主 TabBar 同源；禁止页面内另写第二套 `25/40`、局部强度调节或复制一份编辑栏材质 |
 | 🔴 | **编辑条是导航壳层的模式切换** | GlassEditBar 可以保留文字标签，但外壳高度、圆角、材质、阴影必须贴近底部 TabBar；禁止竖分割线、分段工具栏感或铺满全宽 |
 | 🔴 | **操作后不退出编辑** | 置顶/移动/删除后清空 selectedIds 但不退出编辑模式 |

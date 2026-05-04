@@ -65,8 +65,11 @@ export default function ActionDetailLinkedEntitiesSection({
               if (isCreateMode) return;
               setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
             };
-            const saveUnit = async (unit) => {
-              const saved = await updateHabitItemUnit(habit.id, item.id, unit);
+            const saveUnit = async (text) => {
+              if (typeof text !== "string" || text.trim().length === 0) {
+                return;
+              }
+              const saved = await updateHabitItemUnit(habit.id, item.id, text.trim());
               if (!saved) {
                 Alert.alert("保存失败", "单位暂时无法保存，请重新关联实体后再试。");
                 return;
@@ -80,6 +83,7 @@ export default function ActionDetailLinkedEntitiesSection({
                 <Bounceable
                   disabled={isCreateMode}
                   onPress={openUnitPicker}
+                  onLongPress={hasExplicitUnit ? openUnitPicker : undefined}
                   contentStyle={styles.linkedItemRow}
                 >
                   <View style={styles.linkedItemIcon}>

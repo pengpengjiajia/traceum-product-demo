@@ -48,7 +48,7 @@ export default function usePlanPanoramaCreateActions({
         );
         await loadPlans();
         if (created) {
-          navigation.push("SchedulePlanDetail", {
+          navigation.navigate("SchedulePlanDetail", {
             detailType: "goal",
             plan: created,
           });
@@ -77,7 +77,7 @@ export default function usePlanPanoramaCreateActions({
           await loadPlans();
           const createdProject = await getPlanById(projectId);
           if (createdProject) {
-            navigation.push("SchedulePlanDetail", {
+            navigation.navigate("SchedulePlanDetail", {
               detailType: "project",
               plan: createdProject,
             });
@@ -123,7 +123,7 @@ export default function usePlanPanoramaCreateActions({
           ? projectOrId
           : plans.find((plan) => plan.id === projectOrId) || null;
 
-      navigation.push("SchedulePlanDetail", {
+      navigation.navigate("SchedulePlanDetail", {
         detailType: "habit-create",
         parentPlanId: parentProject?.id || projectOrId || null,
         parentPlan: parentProject,
