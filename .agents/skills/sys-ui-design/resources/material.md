@@ -22,7 +22,7 @@
 
 ### 两种状态（同一套 shadow 层，只变颜色和强度）
 
-> 普通 selected 态不属于这里。只有系统级 spotlight 高光态才允许进入颜色悬浮。
+> 普通 selected 态不属于这里。只有系统级 spotlight 高光态才允许进入颜色悬浮；首页迁移目标的 `spotlightId` 不属于系统级高光，必须保持普通 selected 白色软浮卡。
 
 | 参数 | 纯粹悬浮（未选中） | 颜色悬浮（选中） |
 |------|------------------|----------------|
@@ -118,7 +118,7 @@ const SPOTLIGHT_SHADOW = {
 |------|------|
 | 未选中 | 读取 `PILL.inactiveFill*` + `PILL.inactiveBorder*`；极淡体块，不裸字，不硬线框 |
 | 普通选中 | 读取 `PILL.selectedFill*` + `PILL.selectedBorder*` + `PILL.shadowSelectedLayers`；白色软浮卡，延续实体状态选中胶囊的黑色弥散阴影感 |
-| 聚光高亮 | 仅 spotlight 可使用灵魂色实底 + 彩色 L2，不得用于普通分类选中 |
+| 迁移目标高亮 | 首页分类迁移目标必须复用普通选中的白色软浮卡，不使用灵魂色实底、黑色实底或彩色 L2 |
 
 > 平面软胶囊禁止使用 `BlurView` / Inner Bevel。它靠白色软面、连续极轻灰色 rim、底部轻压边和 `PILL.shadowSelectedLayers` 建立层级；顶部边界不得用纯白高光做成断圈。普通 selected 禁止再用黑色 alpha 或灵魂色 alpha 染成灰块，也禁止退回发平的 `SHADOW.light`。
 
@@ -196,9 +196,9 @@ const SPOTLIGHT_SHADOW = {
 > `dashed` = 占位式新增卡槽
 > ❌ 禁止每个模块再手写一套 `Ionicons add-circle-outline + Text`
 
-### 日期滚轮选择器（CustomCalendarModal）
+### 日期 / 时间滚轮选择器（CustomCalendarModal / WheelPicker）
 
-适用对象：行动开始/截止日期、项目开始/结束日期、实体日期属性、想法日期修改。
+适用对象：行动开始/截止日期、行动开始/结束时间、项目开始/结束日期、实体日期属性、想法日期修改。
 
 | 参数 | 真值 |
 |------|------|
@@ -209,7 +209,9 @@ const SPOTLIGHT_SHADOW = {
 | 非选中行 | `20 / 500 / textTertiary`，降低透明度 |
 | 提交 | 底部 `取消 / 确定`，确定后输出 `YYYY-MM-DD` |
 
+> ✅ 日期滚轮和时间滚轮必须读取 `src/shared/components/ui/wheelPickerTokens.js`，保持同一条视觉轴、同一吸附行高和同一选中态。
 > ❌ 禁止恢复月历网格、星期标题、左右滑动切换月份。
+> ❌ 禁止时间选择器另写 `40px` 行高、蓝色选中态或上下线选中框。
 > ✅ 月份/年份变化时，日期必须自动收敛到合法最大日。
 
 ## 三、边框

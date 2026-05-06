@@ -35,6 +35,7 @@ export default function BottomSheetBase({
   height = 0.65,
   showGrabber = true,
   surfaceColor,
+  elevated = true,
   children,
   keyboardEvents,
 }) {
@@ -183,6 +184,7 @@ export default function BottomSheetBase({
         <Animated.View
           style={[
             styles.card,
+            !elevated && styles.flatCard,
             {
               backgroundColor: surfaceColor || (ac.isDark ? "#1C1C1E" : "#FFFFFF"),
               maxHeight: SCREEN_HEIGHT - (insets.top || 20) - 20,
@@ -229,6 +231,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 16,
     elevation: 20,
+  },
+  flatCard: {
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
   },
   grabberWrap: {
     alignItems: "center",

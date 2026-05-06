@@ -59,7 +59,7 @@
 - `moment_meta.thought_id / action_id`
 - `habit_logs.plan_id`
 - `plan_logs.plan_id`
-- `focus_sessions.plan_id`
+- `focus_sessions.plan_id`（可为 `NULL` 表示纯专注；非空必须指向合法行动）
 - `goal_milestones.plan_id`
 - `stages.plan_id`
 - `habit_items.habit_id / item_id`

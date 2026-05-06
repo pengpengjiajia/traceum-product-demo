@@ -75,6 +75,9 @@ export interface UseActionDetailParams {
   onCreate?: CreateCallback;
   initialTime?: string | null;
   initialDate?: string | null;
+  initialTitle?: string | null;
+  initialContent?: string | null;
+  initialImages?: string[] | string | null;
 }
 
 export type AppleSyncAction = HabitLike & {

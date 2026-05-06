@@ -23,7 +23,9 @@ import {
   removeThoughtFromBoard,
   updateThoughtProjectionGroup,
   updateItemBoardPosition,
+  updateItemBoardProjection,
   removeItemFromBoard,
+  removeItemProjectionFromBoard,
   updatePlanBoardPosition,
   removePlanFromBoard,
   updatePlanDetails,
@@ -104,6 +106,9 @@ const isImportedBoardThoughtCard = (card?: WhiteboardThoughtCard | null) =>
   card?.board_item_origin === "imported" ||
   card?.is_board_projection === 1 ||
   card?.is_board_projection === true;
+
+const isImportedBoardEntityCard = (card?: WhiteboardEntityCard | null) =>
+  card?.board_item_origin === "imported";
 
 const isFrameFullyInsideGroup = (
   frame: { x: number; y: number; width: number; height: number } | null,
@@ -243,7 +248,12 @@ export default function useWhiteboardDragHandlers({
   const handleEntityDragEnd = useCallback(
     async (cardId: WhiteboardCardId, x: number, y: number) => {
       const realId = String(cardId).replace("entity_", "");
-      await updateItemBoardPosition(realId, x, y);
+      const entityCard = entityCards.find((card) => String(card.id) === realId);
+      if (isImportedBoardEntityCard(entityCard)) {
+        await updateItemBoardProjection(board?.id, realId, x, y);
+      } else {
+        await updateItemBoardPosition(realId, x, y);
+      }
       cardPosMap.current[cardId] = { x, y };
       setEntityCards((previousCards) =>
         previousCards.map((card) =>
@@ -252,7 +262,7 @@ export default function useWhiteboardDragHandlers({
       );
       updateLinksVersion();
     },
-    [cardPosMap, setEntityCards, updateLinksVersion],
+    [board?.id, cardPosMap, entityCards, setEntityCards, updateLinksVersion],
   );
 
   const handleEntityDragMove = useCallback(
@@ -383,7 +393,7 @@ export default function useWhiteboardDragHandlers({
   // ═══ Group Operations ═══
   const handleCreateGroup = useCallback(() => {
     if (boardType === "panorama") {
-      Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板只负责展示完整投影。");
+      Alert.alert("规划空间不使用分组框", "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。");
       return;
     }
 
@@ -435,7 +445,7 @@ export default function useWhiteboardDragHandlers({
   const handleDeleteGroup = useCallback(
     async (groupId: string) => {
       if (boardType === "panorama") {
-        Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板不会隐藏或删除阶段投影。");
+        Alert.alert("规划空间不使用分组框", "当前规划投影不包含阶段分组框，分组调整请回到普通白板。");
         return;
       }
 
@@ -450,7 +460,7 @@ export default function useWhiteboardDragHandlers({
   const handleGroupRename = useCallback(
     async (groupId: string, newTitle: string) => {
       if (boardType === "panorama") {
-        Alert.alert("规划空间分组来自阶段", "请在规划列表重命名阶段，白板标题会跟随阶段名称。");
+        Alert.alert("规划空间不使用分组框", "阶段名称请在规划列表或目标详情中调整，白板只显示目标和项目卡片。");
         return;
       }
 
@@ -484,29 +494,43 @@ export default function useWhiteboardDragHandlers({
     if (selectedCards.size === 0) return;
 
     const selectedIds = Array.from(selectedCards);
-    if (
-      boardType === "panorama" &&
-      selectedIds.some((cardId) => String(cardId).startsWith("plan_"))
-    ) {
+    const protectedPlanIds =
+      boardType === "panorama"
+        ? selectedIds.filter((cardId) => String(cardId).startsWith("plan_"))
+        : [];
+    const deletableIds =
+      protectedPlanIds.length > 0
+        ? selectedIds.filter((cardId) => !String(cardId).startsWith("plan_"))
+        : selectedIds;
+
+    if (protectedPlanIds.length > 0 && deletableIds.length === 0) {
       Alert.alert(
-        "规划空间是完整投影",
+        "规划节点来自规划列表",
         "目标和项目不能在白板里隐藏或删除；请回到规划列表删除、归档或调整它们。",
       );
       return;
     }
 
     Alert.alert(
-      `删除 ${selectedCards.size} 张卡片`,
-      "此操作不可恢复，确定删除？",
+      `删除 ${deletableIds.length} 张卡片`,
+      protectedPlanIds.length > 0
+        ? "规划节点会保留，只删除选中的白板本地卡片或导入映射。"
+        : "此操作不可恢复，确定删除？",
       [
         { text: "取消", style: "cancel" },
         {
           text: "删除",
           style: "destructive",
           onPress: async () => {
-            const deleteOps = selectedIds.map((cardId) => {
+            const deleteOps = deletableIds.map((cardId) => {
               if (String(cardId).startsWith("entity_")) {
-                return removeItemFromBoard(cardId.replace("entity_", ""));
+                const itemId = cardId.replace("entity_", "");
+                const entityCard = entityCards.find(
+                  (card) => String(card.id) === String(itemId),
+                );
+                return isImportedBoardEntityCard(entityCard)
+                  ? removeItemProjectionFromBoard(board?.id, itemId)
+                  : removeItemFromBoard(itemId);
               }
               if (String(cardId).startsWith("plan_")) {
                 const planId = cardId.replace("plan_", "");
@@ -527,7 +551,15 @@ export default function useWhiteboardDragHandlers({
         },
       ],
     );
-  }, [board?.id, boardType, cards, loadAll, selectedCards, setSelectedCards]);
+  }, [
+    board?.id,
+    boardType,
+    cards,
+    entityCards,
+    loadAll,
+    selectedCards,
+    setSelectedCards,
+  ]);
 
   const handleGroupResize = useCallback(
     async (groupId: string, width: number, height: number) => {
@@ -704,7 +736,14 @@ export default function useWhiteboardDragHandlers({
       for (const entityId of Object.keys(entitySnapshot)) {
         const nextX = entitySnapshot[entityId].x + dx;
         const nextY = entitySnapshot[entityId].y + dy;
-        operations.push(updateItemBoardPosition(entityId, nextX, nextY));
+        const entityCard = entityCards.find(
+          (card) => String(card.id) === String(entityId),
+        );
+        operations.push(
+          isImportedBoardEntityCard(entityCard)
+            ? updateItemBoardProjection(board?.id, entityId, nextX, nextY)
+            : updateItemBoardPosition(entityId, nextX, nextY),
+        );
         cardPosMap.current[`entity_${entityId}`] = { x: nextX, y: nextY };
       }
 
@@ -742,6 +781,7 @@ export default function useWhiteboardDragHandlers({
       boardType,
       cardPosMap,
       cards,
+      entityCards,
       groups,
       loadAll,
       commitGroupDragPreviewPositions,

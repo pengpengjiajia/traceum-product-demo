@@ -1,18 +1,11 @@
 /**
  * TidalEnergyRow.js — shared ActionRow
  *
- * ── 情绪呼吸（时间锚点的灵魂色） ──
- *   产品哲学连接三维度：行为 + 情绪 + 愿景。
- *   用户打卡选择的情绪（😣😐😊🔥）不应挤进卡片内部。
- *   行动卡只承载行动本身；灵魂色收在左侧时间锚点上，
- *   保持时间流可读，也避免卡片变成任务管理器色块。
- *   数据来源：action._mood（由 enrichActionForDisplay 注入）
- *
  * ── 行动时长 Scrubber ──
  *   横向拖动行动行 → 行动卡自身显示临时进度填充 → 松手提交。
- *   卡片排版保持稳定；情绪不进入横向手势反馈。
+ *   卡片排版保持稳定；第一版不展示情绪记录入口。
  *
- * v4: 情绪呼吸灵魂色 + 指针提升到 TidalFlowSection
+ * v5: 情绪记录入口隐藏，横滑后只保留分钟提交反馈
  */
 
 import React, { useMemo } from 'react';
@@ -45,14 +38,14 @@ export const ActionRow = React.memo(({
         [action, linkedThoughts],
     );
     const { checked, color } = display;
-    const shouldShowTimeAnchor = showTimeAnchor && !!action.start_time;
+    const shouldShowTimeAnchor = showTimeAnchor && display.hasTimeAnchor;
     const ac = useAdaptiveColors('schedule');
 
     const {
         scrubX, isScrubbing, displayMinutes,
-        showMoodPicker, moodFade,
+        commitFeedbackVisible, commitFeedbackFade,
         panHandlers, onGestureLayout, shouldSuppressPress,
-    } = useActionDurationScrub({ action, checked, selectedDate, onEnergyFill, onScrollLock });
+    } = useActionDurationScrub({ action, checked, onEnergyFill, onScrollLock });
 
     return (
         <View style={styles.actionRow}>
@@ -74,6 +67,7 @@ export const ActionRow = React.memo(({
 
                     <View style={styles.actionTimelineContent}>
                         <ActionTimeLabelStack
+                            visible={shouldShowTimeAnchor}
                             startTime={display.startTime}
                             durationLabel={display.durationLabel}
                             textColor={ac.text2}
@@ -94,8 +88,8 @@ export const ActionRow = React.memo(({
                                 active={isScrubbing}
                                 color={color}
                                 displayMinutes={displayMinutes}
-                                feedbackFade={moodFade}
-                                feedbackVisible={showMoodPicker}
+                                feedbackFade={commitFeedbackFade}
+                                feedbackVisible={commitFeedbackVisible}
                                 scrubX={scrubX}
                             />
                             <ActionCardBody
@@ -104,7 +98,7 @@ export const ActionRow = React.memo(({
                                 ac={ac}
                                 checked={checked}
                                 isScrubbing={isScrubbing}
-                                showMoodPicker={showMoodPicker}
+                                commitFeedbackVisible={commitFeedbackVisible}
                                 onPress={onPress}
                                 shouldSuppressPress={shouldSuppressPress}
                             />

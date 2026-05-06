@@ -240,7 +240,7 @@ requireInSource(
   },
   {
     source: whiteboardHeaderSource,
-    required: ["GlassAddButton", "FloatingGlassPill", "EditModeButton"],
+    required: ["GlassAddButton", "FloatingGlassPill", "HEADER_CONTROL_SIZE = 40"],
     forbidden: ["ToolbarIconButton", "Platform.OS"],
     label: "WhiteboardHeader",
   },

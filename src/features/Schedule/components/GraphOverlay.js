@@ -23,10 +23,12 @@ import GraphTimeline from '@shared/components/charts/GraphTimeline';
 import { getGraphTimeRange } from '@shared/database';
 import GlassIconButton from '@shared/components/ui/GlassAddButton';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { GLASS_CONTROL } from '@shared/theme';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-const CLOSE_BUTTON_TOP_OFFSET = 24;
+const COLLAPSED_TIMELINE_DASH_CENTER_OFFSET = 24;
+const CLOSE_BUTTON_TOP_OFFSET = COLLAPSED_TIMELINE_DASH_CENTER_OFFSET - GLASS_CONTROL.size / 2;
 const CLOSE_BUTTON_Z_INDEX = 90;
 const GRAPH_TIME_MIN_VALID_MS = Date.UTC(2000, 0, 1);
 const GRAPH_TIME_SECONDS_UPPER_BOUND = 10000000000;

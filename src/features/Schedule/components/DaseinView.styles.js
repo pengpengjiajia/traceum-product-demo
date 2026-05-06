@@ -100,6 +100,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  tidalHeaderDiaryIconStack: {
+    width: 22,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tidalHeaderDiaryIconLayer: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: 22,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   tidalHeaderPlanningButton: {
     alignItems: "center",
     justifyContent: "center",
@@ -229,6 +244,31 @@ const styles = StyleSheet.create({
     right: HOME_LAYOUT.fab.right,
     zIndex: 40,
     elevation: 20,
+  },
+  dayRecordAccessoryLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 80,
+    elevation: 40,
+  },
+  dayRecordMarkdownAccessoryHost: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    zIndex: 82,
+    elevation: 42,
+  },
+  dayRecordMentionAccessoryHost: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(60,60,67,0.06)",
+    overflow: "hidden",
+    zIndex: 84,
+    elevation: 44,
   },
 
   // ===== Pile Pill Tabs =====

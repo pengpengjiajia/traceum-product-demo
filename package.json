@@ -33,6 +33,7 @@
     "audit:whiteboard-data": "node scripts/check_whiteboard_thought_lifecycle.js",
     "audit:whiteboard-open": "node scripts/check_whiteboard_open_smoke.js",
     "audit:warehouse-detail": "node scripts/check_warehouse_detail_smoke.js",
+    "audit:search-contract": "node scripts/check_search_contract.js",
     "audit:restore-open": "node scripts/check_restore_open_smoke.js",
     "audit:runtime-schema": "node scripts/check_runtime_schema_contract.js",
     "audit:migration-roundtrip": "node scripts/check_migration_roundtrip_runtime.js",

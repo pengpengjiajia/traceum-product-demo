@@ -35,16 +35,22 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
-const COLORS = {
+const NODE_COLORS = {
     item: '#E07A5F', category: '#E07A5F',
     thought: '#8E9EAB', diary: '#8E9EAB',
     habit: '#5C8EBC', goal: '#5C8EBC', stage: '#5C8EBC', project: '#5C8EBC',
     default: '#999999'
 };
-const BASE_R = {
-    goal: 4, category: 2, stage: 2.5, project: 2.5,
-    habit: 2.5, thought: 2, diary: 2, item: 1.5, default: 2
-};
+const NODE_R = 2.8;
+const CATEGORY_LEVEL_1_R = 3.6;
+const CATEGORY_LEVEL_2_R = 3.4;
+const CATEGORY_LEVEL_3_R = 3.2;
+const GOAL_R = 3.6;
+const PROJECT_R = 3.2;
+const STAGE_R = 3.4;
+const CATEGORY_ROOT_RING_OFFSET = 18;
+const CATEGORY_DEPTH_RING_STEP = 12;
+const CATEGORY_INNER_RING_OFFSET_MAX = 18;
 const RINGS = {
     planningCore: 40,
     thoughtFirst: 120,
@@ -52,9 +58,35 @@ const RINGS = {
     uncategorizedThird: 300,
 };
 
-function getR(n) {
-    const base = n.isUncategorizedEmergent ? 1.2 : (BASE_R[n.type] || BASE_R.default);
-    return base + Math.min((n.connectionCount || 0) * 0.3, 5);
+function getCategoryDepth(n) {
+    const rawDepth = Number(n.categoryDepth ?? n.category_depth ?? (n.parent_id ? 1 : 0));
+    return Number.isFinite(rawDepth) ? Math.max(0, rawDepth) : 0;
+}
+
+function getCategoryRingRadius(node) {
+    const depth = getCategoryDepth(node);
+    const offset = Math.max(
+        -CATEGORY_INNER_RING_OFFSET_MAX,
+        CATEGORY_ROOT_RING_OFFSET - depth * CATEGORY_DEPTH_RING_STEP,
+    );
+    return RINGS.itemSecond + offset;
+}
+
+function getR(n = {}) {
+    if (n.type === 'goal') return GOAL_R;
+    if (n.type === 'project') return PROJECT_R;
+    if (n.type === 'stage') return STAGE_R;
+    if (n.type === 'category') {
+        const depth = getCategoryDepth(n);
+        if (depth === 0) return CATEGORY_LEVEL_1_R;
+        if (depth === 1) return CATEGORY_LEVEL_2_R;
+        if (depth === 2) return CATEGORY_LEVEL_3_R;
+    }
+    return NODE_R;
+}
+
+function getNodeColor(n) {
+    return NODE_COLORS[n.type] || NODE_COLORS.default;
 }
 
 let camX = 0, camY = 0, camScale = 1;
@@ -70,14 +102,31 @@ const COMPONENT_SECTOR_GAP_MAX = 0.12;
 const COMPONENT_SECTOR_GAP_RATIO = 0.12;
 const RING_SPAN_RATIO = 0.9;
 const RING_DENSITY_ANGLE_STEP = 0.17;
+const PLANNING_CORE_ANGLE_STEP = 0.28;
 const RING_MIN_ANGLE_GAP = 0.075;
 const RING_MIN_ANGLE_GAP_FLOOR = 0.035;
 const NEIGHBOR_ANGLE_WEIGHT = 0.38;
+const CROSS_RING_NEIGHBOR_WEIGHT = 0.58;
+const CROSS_RING_CACHE_WEIGHT = 0.18;
+const CROSS_RING_LAYOUT_TETHER = 0.32;
+const CROSS_RING_POST_BLEND = 0.68;
+const CROSS_RING_POST_MIN_DIFF = 0.08;
+const PLANNING_HIERARCHY_NEIGHBOR_WEIGHT = 0.14;
+const PLANNING_HIERARCHY_CACHE_WEIGHT = 0.05;
+const PLANNING_HIERARCHY_LAYOUT_TETHER = 0.78;
+const PLANNING_HIERARCHY_LINK_PULL = 0.35;
+const PLANNING_HIERARCHY_RADIUS_JITTER = 3;
 const CACHE_ANGLE_WEIGHT = 0.45;
 const FAN_OUT_ANGLE_STEP = 0.11;
 const FAN_OUT_ANGLE_MAX = 0.36;
+const OUTER_RING_UNIFORM_MIN_RADIUS = RINGS.itemSecond - CATEGORY_INNER_RING_OFFSET_MAX;
+const OUTER_RING_UNIFORM_TETHER = 0.45;
+const HIERARCHY_RELATION_KINDS = ['plan_parent', 'stage_parent', 'stage_project', 'auto_goal_project'];
 
 function getRingRadius(type, node) {
+    if (type === 'category') {
+        return getCategoryRingRadius(node);
+    }
     if (type === 'item' && node?.isUncategorizedEmergent) {
         return RINGS.uncategorizedThird + (node.uncategorizedProgress || 0) * 90;
     }
@@ -86,9 +135,21 @@ function getRingRadius(type, node) {
     return RINGS.itemSecond;
 }
 
+function normalizeGraphAngle(angle) {
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    return angle;
+}
+
+function shortestGraphAngle(from, to) {
+    return normalizeGraphAngle(to - from);
+}
+
 function initGraph(data) {
     const adj = {};
     const nodeMap = {};
+    const directedChildren = {};
+    const directedParents = {};
     const activeNodeIds = new Set(data.nodes.map(n => String(n.id)));
     data.nodes.forEach(n => {
         adj[n.id] = [];
@@ -99,6 +160,13 @@ function initGraph(data) {
         const t = typeof l.target === 'object' ? l.target.id : l.target;
         if (adj[s]) adj[s].push(t);
         if (adj[t]) adj[t].push(s);
+        const relationKind = l.relationKind || l.relation_kind || l.linkOrigin || l.link_origin;
+        if (HIERARCHY_RELATION_KINDS.includes(relationKind)) {
+            if (!directedChildren[s]) directedChildren[s] = [];
+            if (!directedParents[t]) directedParents[t] = [];
+            directedChildren[s].push(t);
+            directedParents[t].push(s);
+        }
     });
 
     function stableHash(value) {
@@ -112,13 +180,11 @@ function initGraph(data) {
     }
 
     function normalizeAngle(angle) {
-        while (angle > Math.PI) angle -= Math.PI * 2;
-        while (angle < -Math.PI) angle += Math.PI * 2;
-        return angle;
+        return normalizeGraphAngle(angle);
     }
 
     function shortestAngle(from, to) {
-        return normalizeAngle(to - from);
+        return shortestGraphAngle(from, to);
     }
 
     function blendAngle(from, to, weight) {
@@ -257,6 +323,131 @@ function initGraph(data) {
         return ordered;
     }
 
+    function getHierarchyOrder(ringNodes) {
+        if (ringNodes.length <= 1) return null;
+        const ringIds = new Set(ringNodes.map(n => n.id));
+        const hasHierarchyEdge = ringNodes.some(n =>
+            (directedChildren[n.id] || []).some(id => ringIds.has(id))
+            || (directedParents[n.id] || []).some(id => ringIds.has(id)),
+        );
+        if (!hasHierarchyEdge) return null;
+
+        const visited = new Set();
+        const ordered = [];
+        const subtreeSizeMemo = {};
+        const typeRank = { goal: 0, stage: 1, project: 2, habit: 3 };
+        const rankNode = id => typeRank[nodeMap[id]?.type] ?? 9;
+        const getSubtreeSize = (id, visiting = new Set()) => {
+            if (subtreeSizeMemo[id] != null) return subtreeSizeMemo[id];
+            if (visiting.has(id)) return 0;
+            visiting.add(id);
+            let size = 1;
+            (directedChildren[id] || [])
+                .filter(childId => ringIds.has(childId))
+                .forEach(childId => { size += getSubtreeSize(childId, visiting); });
+            visiting.delete(id);
+            subtreeSizeMemo[id] = size;
+            return size;
+        };
+        const sortHierarchyIds = ids => [...ids].sort((a, b) => {
+            const rankDiff = rankNode(a) - rankNode(b);
+            if (rankDiff !== 0) return rankDiff;
+            const sizeDiff = getSubtreeSize(b) - getSubtreeSize(a);
+            if (sizeDiff !== 0) return sizeDiff;
+            return compareNodeIds(a, b);
+        });
+        const buildCenteredSequence = id => {
+            if (visited.has(id) || !ringIds.has(id)) return [];
+            visited.add(id);
+            const children = sortHierarchyIds(
+                (directedChildren[id] || []).filter(childId => ringIds.has(childId)),
+            );
+            const splitIndex = Math.floor(children.length / 2);
+            return [
+                ...children.slice(0, splitIndex).flatMap(buildCenteredSequence),
+                nodeMap[id],
+                ...children.slice(splitIndex).flatMap(buildCenteredSequence),
+            ];
+        };
+
+        const rootIds = sortHierarchyIds(
+            ringNodes
+                .map(n => n.id)
+                .filter(id => !(directedParents[id] || []).some(parentId => ringIds.has(parentId))),
+        );
+        rootIds.forEach(id => { ordered.push(...buildCenteredSequence(id)); });
+        sortHierarchyIds(ringNodes.map(n => n.id))
+            .forEach(id => { ordered.push(...buildCenteredSequence(id)); });
+        return ordered.length === ringNodes.length ? ordered : null;
+    }
+
+    function getNeighborAnchorAngle(node) {
+        const neighborAngles = (adj[node.id] || [])
+            .map(nid => getKnownAngle(nid))
+            .filter(angleValue => angleValue != null);
+        if (neighborAngles.length === 0) return null;
+
+        return circularMeanAngle(neighborAngles);
+    }
+
+    function circularMeanAngle(angles) {
+        let sinSum = 0;
+        let cosSum = 0;
+        angles.forEach(angle => {
+            sinSum += Math.sin(angle);
+            cosSum += Math.cos(angle);
+        });
+        return Math.atan2(sinSum, cosSum);
+    }
+
+    function orderByNeighborAnchors(fallbackOrdered, centerAngle, availableSpan) {
+        if (fallbackOrdered.length <= 1) return null;
+
+        const anchorAngles = {};
+        let anchoredCount = 0;
+        fallbackOrdered.forEach(node => {
+            const angle = getNeighborAnchorAngle(node);
+            if (angle == null) return;
+            anchorAngles[node.id] = angle;
+            anchoredCount += 1;
+        });
+        if (anchoredCount < 2) return null;
+
+        const safeSpan = Math.max(0.02, availableSpan);
+        const startAngle = centerAngle - safeSpan / 2;
+        const denominator = Math.max(fallbackOrdered.length - 1, 1);
+        return [...fallbackOrdered].sort((a, b) => {
+            const fallbackA = startAngle + (fallbackOrdered.indexOf(a) / denominator) * safeSpan;
+            const fallbackB = startAngle + (fallbackOrdered.indexOf(b) / denominator) * safeSpan;
+            const angleA = anchorAngles[a.id] == null
+                ? fallbackA
+                : centerAngle + shortestAngle(centerAngle, anchorAngles[a.id]);
+            const angleB = anchorAngles[b.id] == null
+                ? fallbackB
+                : centerAngle + shortestAngle(centerAngle, anchorAngles[b.id]);
+            if (angleA !== angleB) return angleA - angleB;
+            return compareNodeIds(a.id, b.id);
+        });
+    }
+
+    function orderRingNodes(ringNodes, centerAngle, availableSpan) {
+        const hierarchyOrder = getHierarchyOrder(ringNodes);
+        if (hierarchyOrder) {
+            return {
+                ordered: hierarchyOrder,
+                usesHierarchyOrder: true,
+                usesNeighborOrder: false,
+            };
+        }
+        const fallbackOrder = bfsOrder(ringNodes);
+        const neighborOrder = orderByNeighborAnchors(fallbackOrder, centerAngle, availableSpan);
+        return {
+            ordered: neighborOrder || fallbackOrder,
+            usesHierarchyOrder: false,
+            usesNeighborOrder: !!neighborOrder,
+        };
+    }
+
     function getFanOutOffset(node, ringNodeIds, localAngles, componentSpan) {
         let best = null;
         (adj[node.id] || []).forEach(parentId => {
@@ -341,6 +532,71 @@ function initGraph(data) {
         return ordered;
     }
 
+    function rebalanceOuterRings() {
+        const buckets = {};
+        nodes.forEach(n => {
+            if (!Number.isFinite(n.ring) || n.ring < OUTER_RING_UNIFORM_MIN_RADIUS) return;
+            const ringKey = String(Math.round(n.ring * 100) / 100);
+            if (!buckets[ringKey]) buckets[ringKey] = [];
+            buckets[ringKey].push(n);
+        });
+
+        Object.values(buckets).forEach(bucket => {
+            if (bucket.length <= 1) return;
+            bucket.sort((a, b) => {
+                const angleDiffValue = Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x);
+                if (angleDiffValue !== 0) return angleDiffValue;
+                return String(a.title || a.id).localeCompare(String(b.title || b.id));
+            });
+            const step = Math.PI * 2 / bucket.length;
+            const startAngle = circularMeanAngle(
+                bucket.map((n, i) => normalizeAngle(Math.atan2(n.y, n.x) - i * step)),
+            );
+            bucket.forEach((n, i) => {
+                const angle = normalizeAngle(startAngle + i * step);
+                n.uniformRingAngle = angle;
+                n.x = Math.cos(angle) * n.ring;
+                n.y = Math.sin(angle) * n.ring;
+                n.vx = 0;
+                n.vy = 0;
+            });
+        });
+    }
+
+    function applyPostOuterCrossRingAnchors() {
+        const currentNodeMap = {};
+        nodes.forEach(n => { currentNodeMap[n.id] = n; });
+
+        nodes.forEach(n => {
+            if (n.ring !== RINGS.thoughtFirst || n.layoutAngle != null) return;
+            const neighborAngles = (adj[n.id] || [])
+                .map(nid => currentNodeMap[nid])
+                .filter(other => (
+                    other
+                    && Number.isFinite(other.ring)
+                    && other.ring !== n.ring
+                    && other.ring > n.ring
+                    && Number.isFinite(other.x)
+                    && Number.isFinite(other.y)
+                ))
+                .map(other => Math.atan2(other.y, other.x));
+
+            if (neighborAngles.length === 0) return;
+            const currentAngle = Math.atan2(n.y, n.x);
+            const targetAngle = circularMeanAngle(neighborAngles);
+            const angleDelta = shortestAngle(currentAngle, targetAngle);
+            if (Math.abs(angleDelta) < CROSS_RING_POST_MIN_DIFF) return;
+
+            const nextAngle = normalizeAngle(currentAngle + angleDelta * CROSS_RING_POST_BLEND);
+            const radius = Math.sqrt(n.x * n.x + n.y * n.y) || n.ring;
+            n.x = Math.cos(nextAngle) * radius;
+            n.y = Math.sin(nextAngle) * radius;
+            n.layoutAngle = nextAngle;
+            n.layoutTether = CROSS_RING_LAYOUT_TETHER;
+            nodeAngles[n.id] = nextAngle;
+        });
+    }
+
     rememberCurrentLayout();
     pruneLayoutCache();
 
@@ -370,14 +626,25 @@ function initGraph(data) {
             const ringNodes = component.nodes.filter(n => getRingRadius(n.type, n) === ringR);
             if (ringNodes.length === 0) continue;
 
-            const ordered = bfsOrder(ringNodes);
+            const orderedResult = orderRingNodes(
+                ringNodes,
+                component.centerAngle,
+                component.span * RING_SPAN_RATIO,
+            );
+            const ordered = orderedResult.ordered;
+            const usesHierarchyOrder = orderedResult.usesHierarchyOrder;
+            const usesNeighborOrder = orderedResult.usesNeighborOrder;
             const count = ordered.length;
+            const isPlanningHierarchyRing = usesHierarchyOrder && ringR === RINGS.planningCore;
             const ringNodeIds = new Set(ringNodes.map(n => n.id));
+            const densityAngleStep = ringR === RINGS.planningCore
+                ? PLANNING_CORE_ANGLE_STEP
+                : RING_DENSITY_ANGLE_STEP;
             const usableSpan = count <= 1
                 ? 0
                 : Math.min(
                     component.span * RING_SPAN_RATIO,
-                    Math.max(0.16, (count - 1) * RING_DENSITY_ANGLE_STEP),
+                    Math.max(0.16, (count - 1) * densityAngleStep),
                 );
             const startAngle = component.centerAngle - usableSpan / 2;
             const localAngles = {};
@@ -392,24 +659,40 @@ function initGraph(data) {
                     .filter(angleValue => angleValue != null);
 
                 if (placedNeighborAngles.length > 0) {
+                    const neighborAngleWeight = isPlanningHierarchyRing
+                        ? PLANNING_HIERARCHY_NEIGHBOR_WEIGHT
+                        : usesNeighborOrder
+                            ? CROSS_RING_NEIGHBOR_WEIGHT
+                            : NEIGHBOR_ANGLE_WEIGHT;
                     let sinSum = 0;
                     let cosSum = 0;
                     placedNeighborAngles.forEach(neighborAngle => {
                         sinSum += Math.sin(neighborAngle);
                         cosSum += Math.cos(neighborAngle);
                     });
-                    angle = blendAngle(angle, Math.atan2(sinSum, cosSum), NEIGHBOR_ANGLE_WEIGHT);
+                    angle = blendAngle(angle, Math.atan2(sinSum, cosSum), neighborAngleWeight);
                     angle = normalizeAngle(angle + getFanOutOffset(n, ringNodeIds, localAngles, component.span));
                 }
 
                 const cachedAngle = getCachedAngle(n.id);
                 if (cachedAngle != null) {
-                    angle = blendAngle(angle, cachedAngle, CACHE_ANGLE_WEIGHT);
+                    angle = blendAngle(
+                        angle,
+                        cachedAngle,
+                        isPlanningHierarchyRing
+                            ? PLANNING_HIERARCHY_CACHE_WEIGHT
+                            : usesNeighborOrder
+                                ? CROSS_RING_CACHE_WEIGHT
+                                : CACHE_ANGLE_WEIGHT,
+                    );
                 }
 
                 const angleJitter = ((stableHash(n.id) % 1000) / 1000 - 0.5)
-                    * Math.min(0.04, Math.max(usableSpan * 0.05, 0.01));
-                const radiusJitter = ((stableHash(n.id + ':' + ringR) % 1000) / 1000 - 0.5) * 10;
+                    * (isPlanningHierarchyRing
+                        ? 0.008
+                        : Math.min(0.04, Math.max(usableSpan * 0.05, 0.01)));
+                const radiusJitter = ((stableHash(n.id + ':' + ringR) % 1000) / 1000 - 0.5)
+                    * (isPlanningHierarchyRing ? PLANNING_HIERARCHY_RADIUS_JITTER : 10);
                 angle = normalizeAngle(angle + angleJitter);
                 const radius = ringR + radiusJitter;
                 localAngles[n.id] = angle;
@@ -428,10 +711,19 @@ function initGraph(data) {
                     y: Math.sin(angle) * radius,
                     vx: 0, vy: 0,
                     ring,
+                    layoutAngle: isPlanningHierarchyRing || usesNeighborOrder ? angle : null,
+                    layoutTether: isPlanningHierarchyRing
+                        ? PLANNING_HIERARCHY_LAYOUT_TETHER
+                        : usesNeighborOrder
+                            ? CROSS_RING_LAYOUT_TETHER
+                            : null,
                 });
             });
         }
     }
+
+    rebalanceOuterRings();
+    applyPostOuterCrossRingAnchors();
 
     links = data.links.map(l => ({...l}));
     sim = createSimulation(nodes, links);
@@ -453,6 +745,7 @@ function createSimulation(nodes, links) {
     const resolvedLinks = links.map(l => ({
         source: nodeMap[typeof l.source === 'object' ? l.source.id : l.source],
         target: nodeMap[typeof l.target === 'object' ? l.target.id : l.target],
+        relationKind: l.relationKind || l.relation_kind || l.linkOrigin || l.link_origin,
     })).filter(l => l.source && l.target);
 
     let alpha = 1;
@@ -471,6 +764,24 @@ function createSimulation(nodes, links) {
             const uy = n.y / dist;
             n.vx = (n.vx||0) - ux * diff * 0.15;
             n.vy = (n.vy||0) - uy * diff * 0.15;
+        }
+
+        for (const n of nodes) {
+            if (n.uniformRingAngle == null || n.fx != null || n.fy != null) continue;
+            const currentAngle = Math.atan2(n.y, n.x);
+            const angleDiff = shortestGraphAngle(currentAngle, n.uniformRingAngle);
+            const f = angleDiff * OUTER_RING_UNIFORM_TETHER * alpha;
+            n.vx += -Math.sin(currentAngle) * f;
+            n.vy += Math.cos(currentAngle) * f;
+        }
+
+        for (const n of nodes) {
+            if (n.layoutAngle == null || n.fx != null || n.fy != null) continue;
+            const currentAngle = Math.atan2(n.y, n.x);
+            const angleDiff = shortestGraphAngle(currentAngle, n.layoutAngle);
+            const f = angleDiff * (n.layoutTether || PLANNING_HIERARCHY_LAYOUT_TETHER) * alpha;
+            n.vx += -Math.sin(currentAngle) * f;
+            n.vy += Math.cos(currentAngle) * f;
         }
 
         for (let i = 0; i < nodes.length; i++) {
@@ -526,7 +837,11 @@ function createSimulation(nodes, links) {
                 let angleDiff = tAngle - sAngle;
                 while (angleDiff > Math.PI) angleDiff -= 2*Math.PI;
                 while (angleDiff < -Math.PI) angleDiff += 2*Math.PI;
-                const f = angleDiff * 2.0 * alpha;
+                const sameRingPull = s.layoutAngle != null && t.layoutAngle != null
+                    && HIERARCHY_RELATION_KINDS.includes(l.relationKind)
+                    ? PLANNING_HIERARCHY_LINK_PULL
+                    : 2.0;
+                const f = angleDiff * sameRingPull * alpha;
                 s.vx += (-Math.sin(sAngle)) * f;
                 s.vy += (Math.cos(sAngle)) * f;
                 t.vx -= (-Math.sin(tAngle)) * f;
@@ -552,6 +867,7 @@ function createSimulation(nodes, links) {
                 n.y += n.vy;
             }
         }
+
     }
 
     return { tick, restart: () => { alpha = 0.3; simRunning = true; }, setAlpha: (a) => { alpha = a; } };
@@ -588,11 +904,11 @@ function draw() {
 
     for (const n of nodes) {
         const r = getR(n);
-        const color = COLORS[n.type] || COLORS.default;
+        const color = getNodeColor(n);
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
         ctx.fillStyle = color;
-        ctx.globalAlpha = n.connectionCount > 0 ? 1 : 0.6;
+        ctx.globalAlpha = 1;
         ctx.fill();
         ctx.globalAlpha = 1;
     }

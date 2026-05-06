@@ -16,9 +16,16 @@ const {
 const failures = [];
 
 const thoughtsScreenSource = readSource("src/features/Thought/screens/ThoughtsScreen.js");
+const thoughtsMasonrySource = readSource("src/features/Thought/components/ThoughtsMasonry.js");
 const actionsSource = readSource("src/features/Thought/hooks/useThoughtsScreenActions.js");
 const sharedMoveSource = readSource("src/shared/hooks/useSelectionMoveTarget.js");
 const categoriesSource = readSource("src/features/Thought/hooks/useThoughtCategories.js");
+const thoughtCardSource = readSource("src/features/Thought/components/ThoughtCard.js");
+const thoughtRoutesSource = readSource("src/features/Thought/routes.js");
+const thoughtCrudSource = readSource("src/shared/database/thoughts/thoughtCrud.js");
+const thoughtHeaderSource = readSource("src/features/Thought/components/ThoughtsNavigationHeader.js");
+const draggablePillSource = readSource("src/features/Warehouse/components/DraggablePill.js");
+const moveDraftSource = readSource("src/features/Thought/state/thoughtMoveDraft.js");
 const editBarSource = readSource("src/features/Thought/components/ThoughtsSelectionEditBar.js");
 const orphanAuditSource = readSource("scripts/check_database_orphan_contract.js");
 const thoughtSkillSource = readSource(
@@ -33,7 +40,19 @@ const sharedComponentSkillSource = readSource(".agents/skills/eng-shared-compone
 [
   "const [isMoveMode, setIsMoveMode] = useState(false);",
   "const [moveTargetCategoryId, setMoveTargetCategoryId] = useState(null);",
-  "onMove={currentPile ? () => setMoveModalVisible(true) : handleMoveSelected}",
+  "const [moveDraftItems, setMoveDraftItems] = useState([]);",
+  "takeThoughtMoveDraft();",
+  "setThoughtMoveDraft({",
+  "onOpenPileAsMoveTarget={handleOpenPileAsMoveTarget}",
+  "onRenameCurrentPile={handleRenameCurrentPile}",
+  "canCreatePile={canCreatePileFromSelection}",
+  "const PILE_HEADER_DEFER_MS = 340;",
+  "const PILE_ENTRY_CONSUME_MS = 900;",
+  "navigation.push(\"ThoughtPile\", { pile });",
+  "targetId != null ? { targetId } : { forceNoTarget: true }",
+  "isInsidePile && !!pileEntryPosition && options.entryIndex != null;",
+  "const animIndex = shouldAnimatePileEntry ? options.entryIndex : undefined;",
+  "onMove={handleMoveSelected}",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -46,22 +65,112 @@ const sharedComponentSkillSource = readSource(".agents/skills/eng-shared-compone
 requireNotInSource(
   failures,
   thoughtsScreenSource,
-  "onMove={() => setMoveModalVisible(true)}",
-  "Thought home root move must not open MoveThoughtModal directly",
+  "cardAnimCounter++",
+  "Thought pile entry animation must not use a render-time counter; Masonry must pass a stable original entryIndex",
+);
+
+[
+  "const entry = { item, index };",
+  "renderThoughtOrPile(item, { entryIndex: index })",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtsMasonrySource,
+    snippet,
+    `Thought Masonry entry index contract missing snippet: ${snippet}`,
+  ),
+);
+
+const normalPileOpenMatch = thoughtsScreenSource.match(
+  /const handleOpenPile = useCallback\([\s\S]*?\n  \);\n\n  const handleOpenPileAsMoveTarget/,
+);
+if (!normalPileOpenMatch) {
+  failures.push("Normal thought pile opener must remain separate from move-target opener");
+} else {
+  [
+    "navigation.push(\"ThoughtPile\", { pile, pilePosition: position });",
+    "navigation.push(\"ThoughtPile\", { pile });",
+  ].forEach((snippet) =>
+    requireInSource(
+      failures,
+      normalPileOpenMatch[0],
+      snippet,
+      `Normal thought pile opener missing nested animation branch: ${snippet}`,
+    ),
+  );
+
+  if (normalPileOpenMatch[0].includes("currentPile")) {
+    failures.push(
+      "Normal thought pile opener must not special-case root vs nested piles; all nesting levels use the same pilePosition animation path",
+    );
+  }
+}
+
+const moveTargetOpenMatch = thoughtsScreenSource.match(
+  /const handleOpenPileAsMoveTarget = useCallback\([\s\S]*?\n  \);\n\n  const handleThoughtsGoBack/,
+);
+if (!moveTargetOpenMatch) {
+  failures.push("Thought move target pile opener must remain isolated from normal pile open animation");
+} else if (moveTargetOpenMatch[0].includes("pilePosition")) {
+  failures.push(
+    "Thought move target pile opener must not pass pilePosition or reuse the normal pile expansion animation",
+  );
+}
+
+requireNotInSource(
+  failures,
+  thoughtsScreenSource,
+  "setMoveModalVisible",
+  "Thought move flow must not restore the old MoveThoughtModal opener",
+);
+
+requireNotInSource(
+  failures,
+  thoughtsScreenSource,
+  "isMoveModalVisible",
+  "Thought move flow must not keep MoveThoughtModal state",
+);
+
+[
+  "let pendingThoughtMoveDraft = null;",
+  "export const setThoughtMoveDraft = (draft) => {",
+  "export const takeThoughtMoveDraft = () => {",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    moveDraftSource,
+    snippet,
+    `Thought cross-screen move draft missing snippet: ${snippet}`,
+  ),
 );
 
 [
   'import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";',
+  "moveDraftItems = [],",
+  "onClearMoveDraftItems,",
+  "const moveDraftItemMap = useMemo(",
+  "const selectedItemsForMoveDraft = useMemo(",
+  "const rawSelectionSourceKind = useMemo(() => {",
+  "const selectionSourceKind = useMemo(() => {",
+  "const canCreatePileFromSelection = useMemo(",
+  "const canMoveSelectionIntoPile = useMemo(",
+  "const handleRenameCurrentPile = useCallback(() => {",
+  "await updateThoughtTitle(currentPile.id, nextTitle);",
+  "navigation.setParams({ pile: { ...currentPile, title: nextTitle } });",
+  "rawSelectionSourceKind !== \"mixed\"",
   "const normalizeThoughtParentId = useCallback((parentId) => {",
   "const currentLeafCategoryId = useMemo(() => {",
+  "if (currentPile?.id) {",
   "} = useSelectionMoveTarget({",
   "selectedIds: Array.from(selectedThoughtIds),",
   "moveTargetId: moveTargetCategoryId,",
   "setMoveTargetId: setMoveTargetCategoryId,",
   "normalizeSourceId: normalizeThoughtParentId,",
   "isExcludedItem: isDiaryItem,",
+  "setValidatedMoveTargetId,",
   "if (!isMoveMode) {",
   "beginMoveMode();",
+  "setValidatedMoveTargetId(options.targetId);",
   "const { idsToMove, excludedIds } = getMovableSelectedIds();",
   "await updateThoughtsParent(idsToMove, moveTargetCategoryId);",
   "setIsMoveMode(false);",
@@ -73,6 +182,68 @@ requireNotInSource(
     actionsSource,
     snippet,
     `Thought home move action missing database snippet: ${snippet}`,
+  ),
+);
+
+[
+  "onRenameCurrentPile",
+  "onPress={onRenameCurrentPile}",
+  "currentPile.title",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtHeaderSource,
+    snippet,
+    `Thought pile title rename header contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "export const updateThoughtTitle = async (id, title) => {",
+  "UPDATE thoughts SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtCrudSource,
+    snippet,
+    `Thought pile title rename database contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const ENTRY_MEASURE_RETRY_LIMIT = 6;",
+  "const isValidPilePosition = (position) =>",
+  "const entryKey = shouldAnimate",
+  "enterAnim.setValue(shouldAnimate ? 0 : 1);",
+  "const measureEntryTarget = useCallback(() => {",
+  "const openPileFromMeasuredCard = useCallback(",
+  "const getItemSelectionKind = (item) => (item?.type === \"pile\" ? \"pile\" : \"content\");",
+  "const canSelectThisItem =",
+  "isSelectionMode && !canSelectThisItem",
+  "if (isMoveMode && canMoveSelectionIntoPile && !isSelected) {",
+  "onOpenPileAsMoveTarget?.(item);",
+  "requestAnimationFrame(() => run(attempt + 1));",
+  "onOpenPile?.(pile, { x, y, width, height });",
+  "const hasSelectedId = (selectedIds, id) =>",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtCardSource,
+    snippet,
+    `Thought pile target card contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "if (route.params?.pilePosition) {",
+  "animation: 'none'",
+  "animation: 'default'",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    thoughtRoutesSource,
+    snippet,
+    `Thought pile route animation contract missing snippet: ${snippet}`,
   ),
 );
 
@@ -109,6 +280,7 @@ requireNotInSource(
   'name={isMoveMode ? "checkmark" : "folder-open-outline"}',
   '{isMoveMode ? "确定" : "移动"}',
   "const canMove = hasSelection && (!isMoveMode || isMoveReady);",
+  "canCreatePileProp ?? selectedCount >= 2",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -122,7 +294,19 @@ requireNotInSource(
   "根首页移动模式（与仓库首页统一）",
   "目标等于原 parent_id 时灰显禁用",
   "必须调用 `src/shared/hooks/useSelectionMoveTarget.js`",
-  "根首页不得打开该弹窗",
+  "普通想法可移动到叶子分类或想法堆",
+  "想法堆本体只能移动到叶子分类",
+  "选择源互斥",
+  "`content` 与 `pile` 不能混选",
+  "任意层级正常浏览打开想法堆都必须",
+  "源想法堆测量首帧失败或宽高为 0 时必须短帧重试",
+  "目标测量失败或宽高为 0 时必须短帧重试",
+  "Masonry 必须传原始数组 `entryIndex`",
+  "移动目标不复用展开动画",
+  "移动目标高亮必须是白色 selected",
+  "MoveThoughtModal` / “移动到...”底部弹窗不得恢复",
+  "点击顶部想法堆标题",
+  "禁止复用 `updateThought` 覆盖 content/date/images",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -149,7 +333,8 @@ requireNotInSource(
 
 [
   "根首页移动模式与仓库共享目标校验",
-  "根首页移动是否继续调用 `useSelectionMoveTarget`",
+  "根首页/想法堆内页移动是否继续调用 `useSelectionMoveTarget`",
+  "想法堆详情页点击顶部标题是否能直接重命名",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -164,6 +349,20 @@ requireInSource(
   sharedComponentSkillSource,
   "移动确认文案跟 moveMode",
   "Shared component skill must document move button copy is controlled by moveMode",
+);
+
+requireInSource(
+  failures,
+  draggablePillSource,
+  'const visualState = isSpotlight || isActive ? "selected" : "inactive";',
+  "Thought move target highlight must reuse the shared white selected state",
+);
+
+requireInSource(
+  failures,
+  sharedComponentSkillSource,
+  "迁移目标也用白色选中态",
+  "Shared component skill must document move target pills use selected white chrome",
 );
 
 requireNotInSource(
@@ -203,11 +402,17 @@ try {
       INSERT INTO thoughts (id, title, type, parent_id, created_at, updated_at, deleted_at)
       VALUES
         ('thought_move_a', '待移动想法 A', 'thought', 'cat_thought_uncategorized', 1700000000000, 1700000000000, NULL),
-        ('thought_keep_b', '保留想法 B', 'thought', 'cat_thought_uncategorized', 1700000000000, 1700000000000, NULL);
+        ('thought_keep_b', '保留想法 B', 'thought', 'cat_thought_uncategorized', 1700000000000, 1700000000000, NULL),
+        ('thought_pile_target', '目标想法堆', 'pile', 'cat_thought_target', 1700000000000, 1700000000000, NULL),
+        ('thought_move_c', '待移动想法 C', 'thought', 'cat_thought_uncategorized', 1700000000000, 1700000000000, NULL);
 
       UPDATE thoughts
          SET parent_id = 'cat_thought_target', updated_at = 1700000001000
        WHERE id IN ('thought_move_a');
+
+      UPDATE thoughts
+         SET parent_id = 'thought_pile_target', updated_at = 1700000001000
+       WHERE id IN ('thought_move_c');
       `,
     );
 
@@ -216,13 +421,14 @@ try {
       `
       SELECT id, parent_id, updated_at
         FROM thoughts
-       WHERE id IN ('thought_move_a', 'thought_keep_b')
+       WHERE id IN ('thought_move_a', 'thought_keep_b', 'thought_move_c')
        ORDER BY id
       `,
     );
 
     const moved = movedRows.find((row) => row.id === "thought_move_a");
     const kept = movedRows.find((row) => row.id === "thought_keep_b");
+    const pileMoved = movedRows.find((row) => row.id === "thought_move_c");
 
     if (moved?.parent_id !== "cat_thought_target" || moved?.updated_at !== 1700000001000) {
       failures.push(`thought move update mismatch (${JSON.stringify(movedRows)})`);
@@ -230,6 +436,10 @@ try {
 
     if (kept?.parent_id !== "cat_thought_uncategorized") {
       failures.push(`thought move updated unselected row (${JSON.stringify(movedRows)})`);
+    }
+
+    if (pileMoved?.parent_id !== "thought_pile_target") {
+      failures.push(`thought move-to-pile update mismatch (${JSON.stringify(movedRows)})`);
     }
 
     const orphanRows = queryRows(
@@ -258,5 +468,5 @@ try {
 exitIfFailures(
   "Thought home move database contract",
   failures,
-  "Thought home move database contract OK: root move uses category parent_id, confirms through the edit bar, and stays covered by orphan checks.",
+  "Thought home move database contract OK: unified move writes category/pile parent_id targets through the edit bar and stays covered by orphan checks.",
 );

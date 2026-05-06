@@ -1,4 +1,9 @@
 import { db } from "../core";
+import {
+  getCategoryBoardItems,
+  getBoardItemProjections,
+  getUncategorizedBoardItems,
+} from "./categoryBoardItems";
 
 const BOARD_THOUGHT_PROJECTION_ORIGIN = "imported";
 const BOARD_THOUGHT_PRIVATE_ORIGIN = "private";
@@ -36,18 +41,10 @@ const getBoardThoughtIdRows = async (boardId) =>
     boardId,
   );
 
-const collectDescendantCategoryIdsForLinks = async (parentId) => {
-  const children = await db.getAllAsync(
-    "SELECT id FROM categories WHERE parent_id = ?",
-    parentId,
-  );
-  let ids = children.map((child) => child.id);
-  for (const childId of [...ids]) {
-    const grandchildren = await collectDescendantCategoryIdsForLinks(childId);
-    ids = ids.concat(grandchildren);
-  }
-  return ids;
-};
+const hasUsableBoardPosition = (item) =>
+  item.board_x != null &&
+  item.board_y != null &&
+  (item.board_x !== 0 || item.board_y !== 0);
 
 const getVisibleWarehouseBoardItemRows = async (boardId, categoryId = null) => {
   const effectiveCategoryId =
@@ -61,35 +58,18 @@ const getVisibleWarehouseBoardItemRows = async (boardId, categoryId = null) => {
     null;
 
   if (effectiveCategoryId === "__uncategorized__" || boardId === "__uncategorized_board__") {
-    return await db.getAllAsync(
-      `SELECT i.id
-         FROM items i
-         LEFT JOIN categories c ON i.category_id = c.id
-        WHERE (i.category_id IS NULL OR c.id IS NULL OR c.title = '未分类')
-          AND i.parent_id IS NULL
-          AND (i.status IS NULL OR i.status != '告别')
-          AND i.deleted_at IS NULL
-          AND i.board_x IS NOT NULL
-          AND i.board_y IS NOT NULL`,
-    );
+    return (await getUncategorizedBoardItems())
+      .filter(hasUsableBoardPosition)
+      .map((item) => ({ id: item.id }));
   }
 
   if (!effectiveCategoryId) {
     return [];
   }
 
-  const descendantIds = await collectDescendantCategoryIdsForLinks(effectiveCategoryId);
-  const allCategoryIds = [effectiveCategoryId, ...descendantIds];
-  const placeholders = allCategoryIds.map(() => "?").join(",");
-  return await db.getAllAsync(
-    `SELECT id
-       FROM items
-      WHERE category_id IN (${placeholders})
-        AND deleted_at IS NULL
-        AND board_x IS NOT NULL
-        AND board_y IS NOT NULL`,
-    ...allCategoryIds,
-  );
+  return (await getCategoryBoardItems(effectiveCategoryId))
+    .filter(hasUsableBoardPosition)
+    .map((item) => ({ id: item.id }));
 };
 
 export const ensureBoardPositions = async (pileId) => {
@@ -143,7 +123,8 @@ export const updateBoardPosition = async (thoughtId, x, y) => {
 export const getBoardLinks = async (boardId, categoryId = null) => {
   try {
     const thoughts = await getBoardThoughtIdRows(boardId);
-    const items = await getVisibleWarehouseBoardItemRows(boardId, categoryId);
+    const warehouseItems = await getVisibleWarehouseBoardItemRows(boardId, categoryId);
+    const projectedItems = await getBoardItemProjections(boardId);
     const plans = await db.getAllAsync(
       "SELECT id FROM plans WHERE board_parent_id = ?",
       boardId,
@@ -155,7 +136,12 @@ export const getBoardLinks = async (boardId, categoryId = null) => {
 
     const boardCardIds = [];
     thoughts.forEach((thought) => boardCardIds.push(String(thought.id)));
-    items.forEach((item) => boardCardIds.push(`entity_${item.id}`));
+    [...warehouseItems, ...projectedItems].forEach((item) => {
+      const nodeId = `entity_${item.id}`;
+      if (!boardCardIds.includes(nodeId)) {
+        boardCardIds.push(nodeId);
+      }
+    });
     plans.forEach((plan) => boardCardIds.push(`plan_${plan.id}`));
     groups.forEach((group) => boardCardIds.push(`group_${group.id}`));
     if (boardCardIds.length === 0) return [];

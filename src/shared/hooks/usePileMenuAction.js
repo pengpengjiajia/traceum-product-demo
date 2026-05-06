@@ -1,4 +1,5 @@
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 
 const usePileMenuAction = ({
     currentPile,
@@ -21,7 +22,7 @@ const usePileMenuAction = ({
                 switch (idx) {
                     case 0:
                         // 打开白板视图 — WhiteboardScreen mount 时自动调用 ensureBoardPositions
-                        navigation.navigate({ name: 'Whiteboard', params: { board: currentPile }, key: `wb_${currentPile.id}` });
+                        openWhiteboard(navigation, { board: currentPile });
                         break;
                 }
             },

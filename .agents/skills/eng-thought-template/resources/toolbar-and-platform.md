@@ -43,6 +43,8 @@ const MarkdownToolbar = ({
 - 页面统一 import `@shared/components/ui/KeyboardMarkdownAccessory`。
 - iOS：`InputAccessoryView`。
 - Android：键盘上方回退工具栏。
+- 对多行内联宿主（例如 DayRecord）若原生 `InputAccessoryView` 链路不稳定，可通过 `preferNativeAccessory={false}` 明确走共享可见 fallback；仍必须统一使用 `KeyboardMarkdownAccessory`，不能在页面里手写第二套 toolbar。
+- DayRecord 在当下页内使用时，fallback toolbar 必须由 `DaseinViewContent` 页面根层 host 承载，不能留在日记卡片或父级 `ScrollView removeClippedSubviews` 内部；`DayRecordCard` 只通过 `onAccessoryStateChange` 上报工具栏/@面板元素和键盘 bottom。
 - 工具条右侧固定收起键盘 icon，不进入横向 `ScrollView`。
 - `DiaryEditorScreen`、`DayRecordCard`、`BioDetail` 禁止各写一套平台分叉。
 - 输入桥真相在 `KeyboardMarkdownAccessory.shared.js`。

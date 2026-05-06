@@ -33,7 +33,7 @@ export const parseImageList = (rawImages: string | null | undefined): string[] =
 };
 
 export const buildDetailedFreqText = (type: string, value: string) => {
-  if (type === "none") return "无";
+  if (type === "none") return "未设定";
   if (type === "daily") return "每日";
   if (type === "interval") return `每 ${value} 天`;
   if (type === "weekly") {
@@ -54,7 +54,7 @@ export const buildDetailedFreqText = (type: string, value: string) => {
       .join("、");
     return `周${days}`;
   }
-  return "无";
+  return "未设定";
 };
 
 export const calculateTotalTimesFromRange = ({
@@ -76,6 +76,7 @@ export const calculateTotalTimesFromRange = ({
     return 0;
   }
 
+  if (frequencyType === "none" || frequencyType === "one_time") return 1;
   if (frequencyType === "daily") return totalDays;
   if (frequencyType === "interval") {
     const interval = parseInt(frequencyValue, 10) || 1;

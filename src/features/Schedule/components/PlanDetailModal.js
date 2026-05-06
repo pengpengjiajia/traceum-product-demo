@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { View, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
+  ensureSingleStageForGoal,
   getAllGoals,
   updateProjectStage,
   updatePlanDetails,
@@ -128,17 +129,13 @@ const PlanDetailModal = ({
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
       {
-        options: ["取消", "更改状态", "编辑项目", "删除项目"],
-        destructiveButtonIndex: 3,
+        options: ["取消", "删除项目"],
+        destructiveButtonIndex: 1,
         cancelButtonIndex: 0,
         title: "项目设置",
       },
       (idx) => {
         if (idx === 1) {
-          Alert.alert("提示", "状态更改功能待统一");
-        } else if (idx === 2) {
-          setIsEditing(true);
-        } else if (idx === 3) {
           handleDelete();
         }
       },
@@ -150,12 +147,21 @@ const PlanDetailModal = ({
       return;
     }
 
-    if (isCreateMode) {
-      onCreate && onCreate(title, content, startDate, endDate, colorType);
+    const nextTitle = title.trim();
+    if (!nextTitle) {
+      Alert.alert("提示", "标题不能为空");
+      setTitle(plan?.title || "");
+      setIsEditing(true);
       return;
     }
 
-    onUpdate && onUpdate(plan.id, title, content, startDate, endDate, colorType);
+    if (isCreateMode) {
+      onCreate && onCreate(nextTitle, content, startDate, endDate, colorType);
+      return;
+    }
+
+    setTitle(nextTitle);
+    onUpdate && onUpdate(plan.id, nextTitle, content, startDate, endDate, colorType);
     syncMentionLinks(plan.id, plan.type || "project", content || "");
     setIsEditing(false);
   }, [
@@ -257,7 +263,8 @@ const PlanDetailModal = ({
           return;
         }
         const newGoalId = ctx.id;
-        const newStageId = null;
+        const primaryStage = await ensureSingleStageForGoal(newGoalId);
+        const newStageId = primaryStage?.id || null;
 
         if (newGoalId !== plan.parent_id || newStageId !== plan.stage_id) {
           await updateProjectStage(plan.id, newGoalId, newStageId);
@@ -318,6 +325,7 @@ const PlanDetailModal = ({
                 isEditing={isEditing}
                 onChangeTitle={setTitle}
                 onSaveTitle={handleSave}
+                onBeginTitleEdit={() => setIsEditing(true)}
                 currentGoal={currentGoal}
                 content={content}
                 onOpenGoalPicker={() => setShowContextPicker(true)}

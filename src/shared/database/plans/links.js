@@ -62,7 +62,10 @@ export const getHabitLinkedItems = async (habitId) => {
         const results = await db.getAllAsync(
             `SELECT i.*, hi.unit as link_unit FROM items i
             INNER JOIN habit_items hi ON hi.item_id = i.id
+            INNER JOIN plans p ON p.id = hi.habit_id
             WHERE hi.habit_id = ?
+              AND p.type = 'habit'
+              AND p.deleted_at IS NULL
               AND i.deleted_at IS NULL
               AND (i.status IS NULL OR i.status != '告别')`,
             habitId,
@@ -106,16 +109,38 @@ export const updateHabitItemUnit = async (habitId, itemId, unit) => {
     }
 };
 
+export const unlinkHabitFromItem = async (habitId, itemId) => {
+    try {
+        const result = await db.runAsync(
+            `DELETE FROM habit_items
+             WHERE habit_id = ?
+               AND item_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM plans p
+                 WHERE p.id = habit_items.habit_id
+                   AND p.type = 'habit'
+                   AND p.deleted_at IS NULL
+               )`,
+            habitId, itemId,
+        );
+        return (result?.changes || 0) > 0;
+    } catch (e) {
+        console.error("unlinkHabitFromItem failed:", e);
+        return false;
+    }
+};
+
 
 
 
 export const getItemHabitDetails = async (itemId) => {
     try {
         const habits = await db.getAllAsync(
-            `SELECT p.id, p.title, p.color_type, COALESCE(hi.unit, p.unit_template) as unit
+            `SELECT p.id, p.title, p.color_type, hi.unit as unit
        FROM plans p
        INNER JOIN habit_items hi ON hi.habit_id = p.id
        WHERE hi.item_id = ?
+         AND p.type = 'habit'
          AND p.deleted_at IS NULL`,
             itemId,
         );

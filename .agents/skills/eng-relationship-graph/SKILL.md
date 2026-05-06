@@ -1,6 +1,6 @@
 ---
 name: eng-relationship-graph
-description: 涉及图谱数据查询、@提及链接同步、或可视化图谱构建修改时必须参照
+description: 涉及图谱数据查询、@提及链接同步、可视化图谱构建修改，或询问图谱引擎是否可收尾、可发布、可上架时必须参照
 ---
 
 # 关系图谱引擎 (Relationship Graph Engine)
@@ -8,6 +8,7 @@ description: 涉及图谱数据查询、@提及链接同步、或可视化图谱
 > **定位**：应用的神经系统 — 管理所有实体间的链接关系、@提及同步、图谱可视化数据构建。
 >
 > **哲学锚点**：`product_philosophy.md` §2.6 图谱 — 「图谱不是一个功能页面。图谱是 App 的**操作系统**」
+> **收尾判断**：凡是询问本引擎是否“可收尾 / 可发布 / 可上架 / 可提审”，必须先按 `docs/release/release_closure_standard.md` 分层声明，局部 audit 通过只能说明“模块代码可收尾”。
 >
 > 当前源码位于 `src/shared/database/graphNodes.ts`、`src/shared/database/graphMentions.ts`、`src/shared/database/mentionParser.ts`、`src/shared/database/links.ts`、`src/shared/database/relationshipTypes.ts`、`src/shared/database/graphData.js`，通过 `@shared/database` barrel re-export。
 
@@ -58,7 +59,7 @@ shared/database/
 | `createMentionLink` | `(sourceId, sourceType, targetId, targetType)` | syncMentionLinks |
 | `createManualLink` | `(sourceId, sourceType, targetId, targetType)` | useItemNotes, ThoughtsScreen, items.js |
 | `createWhiteboardLink` | `(sourceId, sourceType, targetId, targetType)` | WhiteboardScreen, useWhiteboardLinks |
-| `createPlantLink` | `(sourceId, sourceType, targetId, targetType)` | useBioEditor.plantAs |
+| `createPlantLink` | `(sourceId, sourceType, targetId, targetType)` | SchedulePlanDetail 新建确认后 |
 | `updateLinkLabel` | `(sourceId, targetId, label, linkOrigin?)` → bool | useWhiteboardLinks（必须传 `whiteboard`） |
 | `getEntityLinks` | `(sourceId)` → item[] | 历史兼容；行动打卡不得使用 |
 | `getAllLinksFromSource` | `(sourceId)` → link[] | mentionSync（仅内部使用） |
@@ -75,6 +76,7 @@ shared/database/
 
 > ⚠️ **`getBacklinks` 只返回 `link_origin='mention'`**。手动关联小记（`manual`）需用 `getItemManualNotes`。
 > 实体详情页必须同时调用两者，但只能并列分区展示：`getItemManualNotes` 进入“实体小记”，`getBacklinks(itemId, "item")` 进入“被提及”。禁止把 mention 反链合入实体小记列表；同一 thought 同时存在 manual 与 mention 时，manual 归属优先，被提及中要过滤掉它。
+> `plant` 链接只表示“源想法复制生成了某个规划节点”。关系图谱可显示这条边，但生命周期仍由两端各自拥有：删除规划不能级联删除源想法，删除源想法也不能把规划当成同一对象迁移处理。
 
 #### `syncMentionLinks` 算法流程
 
@@ -83,10 +85,10 @@ shared/database/
 2. 逐个 searchNodes(name) → 精确匹配标题（大小写不敏感）
 3. 比对 DB 已有链接 vs 当前文本提及
 4. 新增差集 → createLink(origin='mention')
-5. 删除差集 → deleteLink（仅删 link_origin='mention'，保护种植/手动/系统链接）
+5. 删除差集 → deleteLink（仅删 link_origin='mention'，保护建立规划/手动/系统链接）
 ```
 
-> ⛔ **铁律**：只清理 `link_origin='mention'` 的链接。种植链接（`plant`）、手动链接（`manual`）、白板连线（`whiteboard`）不受影响。
+> ⛔ **铁律**：只清理 `link_origin='mention'` 的链接。建立规划链接（`plant`）、手动链接（`manual`）、白板连线（`whiteboard`）不受影响。
 
 ### graphData.js — 图谱构建
 
@@ -124,7 +126,7 @@ shared/database/
 | D: categories.parent_id | 分类层级 |
 | E: items.category_id | 实体→分类归属 |
 
-每个节点附带 `connectionCount` 字段供可视化节点缩放。
+每个节点附带 `connectionCount` 字段供连接状态兼容和辅助判断；节点半径、透明度和明暗不得由连接数量驱动。
 每条边在 JS 图谱数据中附带 `link_origin`（DB links 来源才有）、`relation_kind`、`weight`、`created_at` 元数据；当前 UI 不按这些字段改变颜色或线型，先用于语义保真和后续布局/过滤扩展。
 图谱数据 helper 必须保留在 `src/shared/database/graphData.helpers.ts`，并导出 `GraphNode` / `GraphLink` 类型；新增关系来源或节点字段时，先扩展该 TS 边界，再接入 `graphData.js` 查询聚合。
 
@@ -147,11 +149,13 @@ shared/database/
 
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
-- 三环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；已分类实体/分类归属是第二环；仓库未分类实体是第三环。连通分量只占用圆周扇区，让相连节点在同一方向聚拢但不破坏分层语义
-- 初始布局必须做防纠缠：连通分量扇区权重要考虑最大环内密度；同一节点连向多个同环目标时必须做稳定 fan-out；每个环内要保留最小角距，避免多条线无必要地压成一条
+- 三环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；已分类实体/分类归属是第二环；仓库未分类实体是第三环。内层可按连通分量聚拢，外层实体/分类环必须做全环均匀化，并通过软角度牵引保持分散，禁止硬锁坐标或堆在一段弧上
+- 初始布局必须做防纠缠：连通分量扇区权重要考虑最大环内密度；规划核心同环节点优先按 `plan_parent/stage_parent/stage_project/auto_goal_project` 层级顺序排布，并使用更大的核心角距、更弱的父子角度吸附和软角度牵引，避免 goal/stage/project 在力模拟后重新挤成一团或穿插；核心层级顺序不得被布局缓存覆盖；跨环节点必须先按已放置邻居的角度排序并轻牵引，外层实体/分类环均匀化时必须保留原始锚点方向，外环确定后想法环还要反向参考外层连接点做二次轻锚定，避免同一组关系被排到相反方向造成直线交叉；同一节点连向多个同环目标时必须做稳定 fan-out；外层实体/分类环要在 fan-out 后按 ring 全环均匀分布；每个环内要保留最小角距，避免多条线无必要地压成一条。所有关系线统一使用直线，减少交叉只能通过初始节点分布、角度排序、扇区分配和力模拟处理，禁止为了掩盖布局问题改成曲线。
 - 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
 - 布局缓存只能作为方向偏好，不能覆盖防纠缠结果；如果缓存角度造成节点/线明显重叠，新的扇区密度、fan-out 和最小角距优先
-- 节点颜色：统一 #3C3C43 图标灰（无彩色区分，通过图标形状识别类型）
+- 节点色板：使用既定原色板，不随意重设计；规划核心（goal/project/habit/stage）为 `#5C8EBC`，想法（thought/diary）为 `#8E9EAB`，实体/分类（item/category）为 `#E07A5F`，默认兜底为 `#999999`。色彩只表达环层/类型语义，禁止引入新的业务状态色。
+- 节点内部不得绘制无语义小圆点、内侧高光点或类似状态标记；如果视觉元素看起来像标记，它就必须有明确数据语义，否则删除。
+- 节点尺寸以统一基础半径为准，只允许结构锚点小幅放大：普通节点 `2.8`，一级分类标题 `3.6`，二级分类标题 `3.4`，三级分类标题 `3.2`，更深层分类回到普通节点 `2.8`，长期目标 `3.6`，项目 `3.2`，阶段 `3.4`。`connectionCount` 禁止参与半径、透明度或明暗计算。分类层级主要通过位置表达：一级分类在第二环内略外，二级分类比一级更内，深层继续向内收。外层实体/分类节点按各自 ring 初始化均匀铺满圆周，后续必须和内层一样参与力模拟，只允许软角度牵引，不得硬锁为静态装饰环。
 - 节点点击通过 `postMessage` 回传给 RN
 - 所有 `GraphView` 实例必须传入 `onNodePress`，节点点击必须可跳转；禁止出现只展示、不可点击跳转的关系图谱
 - 数据注入：`useEffect([graphDataJson])` → `injectJavaScript` → `initGraph()`
@@ -174,7 +178,7 @@ shared/database/
 - 壁纸背景 + 毛玻璃层
 - `useMemo` 内存实时过滤：按时间范围过滤节点和链接，零 DB 调用
 - 浮动关闭按钮
-- 右上浮动关闭按钮是返回主界面的最高优先级触点，必须明确高于 `GraphTimeline` 和 `GraphView/WebView` 的触摸层级；按钮位置保持在顶部视觉带内，不得被时间轴透明区域拦截
+- 右上浮动关闭按钮是返回主界面的最高优先级触点，必须明确高于 `GraphTimeline` 和 `GraphView/WebView` 的触摸层级；按钮位置保持在顶部视觉带内，默认中心线与折叠时间条的灰色 dash 对齐，不得被时间轴透明区域拦截
 
 ### 节点点击导航 (`useGraphNodeNavigation`)
 
@@ -195,7 +199,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 等级 | 铁律 | 约束 | 来源 |
 |------|------|------|------|
 | 🔴 P0 | **引擎层依赖** | `engines/graph/` 只能 import `@shared/`，绝不 import `@features/` | ← 引擎是基础设施 |
-| 🔴 P0 | **link_origin 保护** | 删除只清理 `mention` 来源，永不误删 plant/manual/whiteboard 链接。`deleteLink` 必须传 `linkOrigin='mention'` | ← 误删种植链接 |
+| 🔴 P0 | **link_origin 保护** | 删除只清理 `mention` 来源，永不误删 plant/manual/whiteboard 链接。`deleteLink` 必须传 `linkOrigin='mention'` | ← 误删建立规划链接 |
 | 🔴 P0 | **mention 与 manual 可并存** | `syncMentionLinks` 判断“已存在”时必须限定 `link_origin='mention'`；已有 manual/plant/whiteboard 链接不能阻止创建 mention 链接 | ← 反链只查 mention |
 | 🔴 P0 | **createLink 禁止默认 linkOrigin** | `createLink` 无默认值，必须显式传入。高频场景用工厂函数 `createMentionLink` / `createManualLink` / `createWhiteboardLink` / `createPlantLink` | ← 默认 'mention' 污染 getBacklinks 2026-04-02 |
 | 🔴 P0 | **link_origin 值域** | 合法值：`mention` / `manual` / `plant` / `whiteboard` / `upgrade` / `system` / `auto_goal_project` / `unknown`。其他值禁止使用 | ← 2026-04-02 |
@@ -224,7 +228,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🔴 P0 | **@mention 创建 item → status = NULL** | `getOrCreateNode` 新建实体时 `status` 必须为 `NULL`，不预设「正在使用」。用户在编辑模式下手动添加状态。与通过 FAB 新建实体的默认行为一致 | ← 2026-03-28 |
 | 🔴 P0 | **查询端 link_origin 必须与写入端对齐** | 写入时用哪个 `link_origin`，查询时必须用同一个值。`getBacklinks` 只查 `mention`，不可用于加载 `manual` 小记。加载实体小记必须用 `getItemManualNotes`(`manual`)。实体详情的“被提及”必须用 `getBacklinks(itemId, "item")` 并与 manual 小记互斥。**禁止凭函数名推测其过滤条件** | ← 实体小记消失 2026-04-02 |
 | 🔴 P0 | **links 多态唯一约束包含类型** | `links` 的唯一语义是 `(source_id, source_type, target_id, target_type, link_origin)`；读写删除同一条关系时必须尽量同时限定 id、type、origin，禁止只靠 source/target id 猜关系 | ← 不同实体类型 id 重叠污染 |
-| 🔴 P0 | **白板连线全链路限定白板语义来源** | 普通白板读取、重连、删除、改 label 必须限定 `link_origin='whiteboard'`；规划白板读取额外允许系统生成的 `auto_goal_project`。查询当前白板连线时两端都必须属于当前白板节点集合 | ← 提及/种植/系统链接误显示成白板线 |
+| 🔴 P0 | **白板连线全链路限定白板语义来源** | 普通白板读取、重连、删除、改 label 必须限定 `link_origin='whiteboard'`；规划白板读取额外允许系统生成的 `auto_goal_project`。查询当前白板连线时两端都必须属于当前白板节点集合 | ← 提及/建立规划/系统链接误显示成白板线 |
 | 🔴 P0 | **行动想法限定 system** | `createActionThought` 写入 `link_origin='system'`，对应读取只能查 `system`；禁止把用户 @mention 或 plant 的 thought 拉进当下行动记录 | ← 行动记录串线 |
 | 🔴 P0 | **行动↔实体只走 habit_items** | 打卡日志、行动详情实体列表必须用 `getHabitLinkedItems` / `habit_items`；禁止用通用 `links/getEntityLinks` 推断行动关联实体 | ← 打卡实体日志误记 |
 

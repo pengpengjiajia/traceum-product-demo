@@ -9,8 +9,9 @@ export default function ThoughtsMasonry({ displayItems, renderThoughtOrPile }) {
   const rightCol = [];
 
   displayItems.forEach((item, index) => {
-    if (index % 2 === 0) leftCol.push(item);
-    else rightCol.push(item);
+    const entry = { item, index };
+    if (index % 2 === 0) leftCol.push(entry);
+    else rightCol.push(entry);
   });
 
   return (
@@ -21,13 +22,13 @@ export default function ThoughtsMasonry({ displayItems, renderThoughtOrPile }) {
       ]}
     >
       <View style={s.masonryCol}>
-        {leftCol.map((item) => (
-          <View key={item.id}>{renderThoughtOrPile(item)}</View>
+        {leftCol.map(({ item, index }) => (
+          <View key={item.id}>{renderThoughtOrPile(item, { entryIndex: index })}</View>
         ))}
       </View>
       <View style={s.masonryCol}>
-        {rightCol.map((item) => (
-          <View key={item.id}>{renderThoughtOrPile(item)}</View>
+        {rightCol.map(({ item, index }) => (
+          <View key={item.id}>{renderThoughtOrPile(item, { entryIndex: index })}</View>
         ))}
       </View>
     </View>

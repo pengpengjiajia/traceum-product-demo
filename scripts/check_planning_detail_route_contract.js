@@ -20,6 +20,7 @@ const thoughtsActionsSource = readSource(
   "src/features/Thought/hooks/useThoughtsScreenActions.js",
 );
 const actionHelpersSource = readSource("src/features/Schedule/utils/actionHelpers.js");
+const projectProgressSource = readSource("src/features/Schedule/utils/projectProgress.js");
 const visionDetailSource = readSource("src/features/Schedule/components/VisionDetailModal.js");
 const useVisionDetailSource = readSource("src/features/Schedule/hooks/useVisionDetail.ts");
 const horizontalDetailModalSource = readSource(
@@ -34,6 +35,9 @@ const projectDetailSource = readSource(
 );
 const projectDetailBodySource = readSource(
   "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
+);
+const projectActionRowSource = readSource(
+  "src/features/Schedule/components/project-detail/ProjectActionRow.js",
 );
 const projectDetailAuxModalsSource = readSource(
   "src/features/Schedule/components/project-detail/ProjectDetailAuxModals.js",
@@ -51,6 +55,13 @@ const schedulePlanPeriodSectionSource = readSource(
 );
 const scheduleThoughtPreviewCardSource = readSource(
   "src/features/Schedule/components/ScheduleThoughtPreviewCard.js",
+);
+const customCalendarModalSource = readSource(
+  "src/shared/components/ui/CustomCalendarModal.js",
+);
+const wheelPickerSource = readSource("src/shared/components/ui/WheelPicker.js");
+const wheelPickerTokensSource = readSource(
+  "src/shared/components/ui/wheelPickerTokens.js",
 );
 const actionDetailStylesSource = readSource(
   "src/features/Schedule/components/ActionDetailModal.styles.js",
@@ -79,14 +90,35 @@ const actionDetailAuxModalsSource = readSource(
 const actionDetailLifecycleSource = readSource(
   "src/features/Schedule/hooks/useActionDetail.lifecycle.ts",
 );
+const actionDetailMetricsSource = readSource(
+  "src/features/Schedule/hooks/useActionDetail.metrics.ts",
+);
+const actionDateFilterSource = readSource("src/features/Schedule/utils/actionDateFilter.js");
+const useDaseinDataSource = readSource("src/features/Schedule/hooks/useDaseinData.js");
+const usePlanActionsSource = readSource("src/shared/hooks/usePlanActions.js");
 const contextPickerSource = readSource("src/shared/components/domain/ContextPicker.js");
 const contextPickerContextModeSource = readSource(
   "src/shared/components/domain/context-picker/ContextPickerContextMode.js",
 );
+const contextPickerDataSource = readSource(
+  "src/shared/components/domain/context-picker/contextPickerData.js",
+);
+const selectionPillSource = readSource("src/shared/components/ui/SelectionPill.js");
 const itemQueriesSource = readSource("src/shared/database/items/itemQueries.js");
 const planLinksSource = readSource("src/shared/database/plans/links.js");
+const stageDbSource = readSource("src/shared/database/plans/stages.ts");
+const planningRuntimeMigrationsSource = readSource(
+  "src/shared/database/migrations/planningRuntimeMigrations.js",
+);
+const runCoreMigrationsSource = readSource(
+  "src/shared/database/migrations/runCoreMigrations.js",
+);
 const detailModalSkillSource = readSource(
   ".agents/skills/mod-goal-system/resources/detail-modals.md",
+);
+const modGoalSkillSource = readSource(".agents/skills/mod-goal-system/SKILL.md");
+const actionDetailSkillSource = readSource(
+  ".agents/skills/mod-schedule-homepage/resources/action-detail.md",
 );
 
 const failures = [];
@@ -150,6 +182,36 @@ requireInSource(
   schedulePlanDetailSource,
   "onAddHabit={(projectId) => openHabitCreator(projectId)}",
   "SchedulePlanDetailScreen project detail add-action callback is not opening the native action creator",
+);
+requireInSource(
+  failures,
+  schedulePlanDetailSource,
+  "PlanDraftCreateModal",
+  "SchedulePlanDetailScreen must host the thought-origin project/goal confirmation page",
+);
+requireInSource(
+  failures,
+  schedulePlanDetailSource,
+  'detailType === "project-create" || detailType === "goal-create"',
+  "SchedulePlanDetailScreen must route thought-origin project/goal drafts to create confirmation",
+);
+requireInSource(
+  failures,
+  schedulePlanDetailSource,
+  "handleCreatePlanFromDraft",
+  "SchedulePlanDetailScreen must create copied project/goal plans only from the confirmation handler",
+);
+requireInSource(
+  failures,
+  schedulePlanDetailSource,
+  'await createPlantLink(sourceThoughtIdText, "thought", String(created.id), type);',
+  "SchedulePlanDetailScreen must create plant links after confirming thought-origin planning",
+);
+requireInSource(
+  failures,
+  schedulePlanDetailSource,
+  "initialTitle={createDraft?.title || null}",
+  "SchedulePlanDetailScreen must seed action creation with the thought title when establishing planning",
 );
 requireInSource(
   failures,
@@ -357,11 +419,11 @@ requireInSource(
   'type: "stage"',
   "return stage.id;",
 ].forEach((snippet) =>
-  requireInSource(
+  requireNotInSource(
     failures,
     useVisionDetailSource,
     snippet,
-    `useVisionDetail stage BioDetail template must keep semantic id/type save closure: ${snippet}`,
+    `useVisionDetail must not expose stage BioDetail editing from goal detail: ${snippet}`,
   ),
 );
 requireInSource(
@@ -397,8 +459,8 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailContentSource,
-  "<ActionDetailScheduleSection detail={detail} />\n\n      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}\n\n      <Bounceable",
-  "ActionDetailContent must place the one-line note entry after schedule/unit attributes and before linked entities",
+  "<ActionDetailScheduleSection detail={detail} />\n\n      <Bounceable",
+  "ActionDetailContent must place the one-line note entry after schedule attributes and before linked entities",
 );
 requireInSource(
   failures,
@@ -418,17 +480,53 @@ requireInSource(
   "numberOfLines={1}",
   "ActionDetailContent note entry must stay one line by default",
 );
-requireInSource(
+requireNotInSource(
+  failures,
+  actionDetailContentSource,
+  "ActionDetailSummarySection",
+  "ActionDetailContent must not render a standalone action unit section; units belong only to linked entities",
+);
+requireNotInSource(
   failures,
   actionDetailContentSource,
   "hasLinkedEntityUnit",
-  "ActionDetailContent must derive action unit visibility from explicit linked-entity units",
+  "ActionDetailContent must not derive standalone unit visibility; action units are not a separate UI concept",
+);
+requireNotInSource(
+  failures,
+  actionDetailHookSource,
+  "tempUnit",
+  "ActionDetail hook must not keep standalone action unit state; units belong only to habit_items",
 );
 requireInSource(
   failures,
-  actionDetailContentSource,
-  "!hasLinkedEntityUnit && <ActionDetailSummarySection",
-  "ActionDetailContent must hide the standalone action unit row when a linked entity has an explicit unit",
+  usePlanActionsSource,
+  "行动单位只来自关联实体，不写 plans.unit_template",
+  "usePlanActions must document that action creation never writes a standalone unit template",
+);
+requireInSource(
+  failures,
+  usePlanActionsSource,
+  "colorType,\n                null,\n                freqType",
+  "usePlanActions must pass null for unit_template when creating actions",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "clear_legacy_habit_unit_templates_v1",
+  "Planning migrations must clear legacy standalone action unit templates",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "unit_template = NULL",
+  "Planning migrations must remove legacy habit unit_template values",
+);
+requireInSource(
+  failures,
+  runCoreMigrationsSource,
+  "clearLegacyHabitUnitTemplates(db)",
+  "Core migrations must run the legacy habit unit cleanup",
 );
 requireInSource(
   failures,
@@ -439,8 +537,60 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailLinkedEntitiesSource,
+  "onLongPress={confirmUnlink}",
+  "Linked entity row long press must expose unlink instead of hijacking unit selection",
+);
+requireInSource(
+  failures,
+  planLinksSource,
+  "unlinkHabitFromItem",
+  "Habit-item links must have an explicit unlink API that only removes the habit_items relation",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
+  'import SelectionPill from "@shared/components/ui/SelectionPill"',
+  "Linked entity unit picker must reuse the shared SelectionPill selected chrome",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
+  "surfaceStyle={styles.unitPillSurface}",
+  "Linked entity unit picker must use shared pill surfaces instead of local active colors",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
   "单位：{hasExplicitUnit ? item.link_unit : \"设置单位\"}",
   "Linked entity cards must show the explicit unit as the unit source",
+);
+requireInSource(
+  failures,
+  actionDetailLinkedEntitiesSource,
+  'const QUICK_UNITS = ["次", "km", "页"];',
+  "Linked entity unit picker default quick units must stay non-time and non-duplicated",
+);
+const linkedEntityQuickUnits = actionDetailLinkedEntitiesSource.match(
+  /const QUICK_UNITS = \[([^\]]*)\];/,
+)?.[1] || "";
+["h", "min", "小时", "分钟", "米", "千米"].forEach((forbiddenUnit) => {
+  if (linkedEntityQuickUnits.includes(`"${forbiddenUnit}"`)) {
+    failures.push(
+      `Linked entity unit picker must not include ${forbiddenUnit} in default quick units; use custom units or action time/focus records instead`,
+    );
+  }
+});
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "默认快捷单位只保留 `次 / km / 页 / + 自定义`",
+  "Action detail skill must lock linked entity quick units to non-time, non-duplicated defaults",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "默认快捷单位只保留 `次 / km / 页 / + 自定义`",
+  "Goal detail resource must lock linked entity quick units to non-time, non-duplicated defaults",
 );
 requireInSource(
   failures,
@@ -487,8 +637,254 @@ requireInSource(
 requireInSource(
   failures,
   schedulePlanPeriodSectionSource,
-  "计划周期",
-  "Action detail date range must render as a unified plan-period block",
+  "normalizePlanPeriodDate",
+  "Shared plan-period section must normalize timestamp/ISO legacy values before rendering",
+);
+requireInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "/^\\d{10,13}$/",
+  "Shared plan-period section must not leak numeric timestamps into the UI",
+);
+requireInSource(
+  failures,
+  schedulePlanPeriodSectionSource,
+  "日期",
+  "Action detail date range must render with the unified two-character date label",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "styles.frequencySubSection",
+  "Action detail frequency editor must expand inline inside the execution detail block",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  'import SelectionPill from "@shared/components/ui/SelectionPill"',
+  "Action detail frequency editor must reuse the shared SelectionPill selected chrome",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "configureLinearExpansion",
+  "Action detail expandable rows must use the shared linear expansion helper",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "LayoutAnimation.Types.linear",
+  "Action detail frequency expansion must animate linearly instead of popping in",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "styles.freqEditContainer",
+  "Action detail frequency editor must not use the old detached frequency container",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "styles.freqTypeSegment",
+  "Action detail frequency editor must not use the old standalone segmented control",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  '{ label: "待办", value: "none" }',
+  "Action detail frequency editor must not expose todo/none as a visible repeat option; no selected repeat means todo",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  ">重复</Text>",
+  "Action detail frequency expanded controls must not repeat the left label '重复'",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  'const nextFrequencyType = tempFreqType === option.value ? "none" : option.value;',
+  "Action detail frequency pills must toggle off to none when the selected option is tapped again",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "setFreqEnabled(nextFrequencyEnabled);",
+  "Action detail frequency enabled state must derive from the next frequency value",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  'updatePlanFrequency(habit.id, nextFrequencyType, "")',
+  "Action detail frequency persistence must write the toggled next value, including none",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "<Switch",
+  "Action detail time/frequency rows must use value + chevron disclosure rows, not Switch controls",
+);
+requireInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "setIsEditingFreq(true);",
+  "Action detail frequency selections must keep the editor expanded instead of auto-collapsing",
+);
+requireInSource(
+  failures,
+  actionDetailMetricsSource,
+  'frequencyType: tempFreqType || "none"',
+  "Action detail metrics must treat empty frequency as todo/none instead of daily",
+);
+requireNotInSource(
+  failures,
+  actionDetailMetricsSource,
+  'frequencyType: tempFreqType || "daily"',
+  "Action detail metrics must not fallback missing frequency to daily",
+);
+requireInSource(
+  failures,
+  actionDateFilterSource,
+  "const freqType = action.frequency_type || 'none';",
+  "Action projection must default missing frequency to none/todo, not daily",
+);
+requireInSource(
+  failures,
+  actionDateFilterSource,
+  "getFirstCompletionInRange",
+  "Action projection must account for one-time todo completion within its date range",
+);
+requireInSource(
+  failures,
+  actionDateFilterSource,
+  "if (firstCompletion && dateStr > firstCompletion)",
+  "Completed no-frequency todos must disappear from later dates in the range",
+);
+requireInSource(
+  failures,
+  useDaseinDataSource,
+  "shouldShowActionOnDate(p, selectedDate, habitLogs[p.id])",
+  "Dasein action projection must pass completion logs into the date filter",
+);
+requireInSource(
+  failures,
+  actionDetailLifecycleSource,
+  "shouldResetTransientPanels",
+  "Action detail lifecycle must not reset the expanded frequency panel on every parent reload",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "styles.weekBtnActive",
+  "Action detail weekday selection must not use the old blue active style",
+);
+requireNotInSource(
+  failures,
+  actionDetailScheduleSectionSource,
+  "styles.frequencyChoiceBtnActive",
+  "Action detail repeat selection must not use a local active pill style",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "freqEditContainer",
+  "Action detail styles must not keep the old detached frequency container",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "freqTypeSegment",
+  "Action detail styles must not keep the old standalone frequency segment",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "weekBtnActive",
+  "Action detail styles must not keep the old blue weekday active style",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "#007AFF",
+  "Action detail styles must not use the legacy iOS blue selected/action color",
+);
+requireNotInSource(
+  failures,
+  actionDetailStylesSource,
+  "frequencyChoiceBtnActive",
+  "Action detail styles must not keep local active chrome for repeat pills",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "频率折叠同源",
+  "Action detail skill must document the inline frequency disclosure contract",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "SelectionPill",
+  "Action detail skill must document that frequency selection reuses SelectionPill",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "开始时间 / 结束时间",
+  "Action detail skill must document the plain time-picker tab labels",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "wheelPickerTokens",
+  "Action detail skill must document that time wheels share the date-wheel axis tokens",
+);
+requireInSource(
+  failures,
+  customCalendarModalSource,
+  "wheelPickerTokens",
+  "CustomCalendarModal must consume the shared wheel picker tokens",
+);
+requireInSource(
+  failures,
+  wheelPickerSource,
+  "wheelPickerTokens",
+  "WheelPicker must consume the shared wheel picker tokens",
+);
+requireInSource(
+  failures,
+  wheelPickerTokensSource,
+  "WHEEL_PICKER_ITEM_HEIGHT = 44",
+  "Shared wheel picker tokens must define the unified 44px row height",
+);
+requireInSource(
+  failures,
+  wheelPickerTokensSource,
+  "WHEEL_PICKER_VISIBLE_ITEMS = 5",
+  "Shared wheel picker tokens must define the unified five-row wheel",
+);
+requireInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "ac={ac}",
+  "Action detail time wheels must receive the same adaptive colors as the time picker sheet",
+);
+requireNotInSource(
+  failures,
+  wheelPickerSource,
+  "const ITEM_HEIGHT = 40",
+  "WheelPicker must not keep its old independent 40px time axis",
+);
+requireNotInSource(
+  failures,
+  wheelPickerSource,
+  "#007AFF",
+  "WheelPicker must not keep a local blue selected state",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "不得出现“设置开始 / 设置结束”",
+  "Action detail skill must prevent the redundant 设置 prefix from returning",
 );
 requireNotInSource(
   failures,
@@ -553,14 +949,44 @@ requireInSource(
 requireInSource(
   failures,
   contextPickerSource,
-  'targetType === "action") return "选择关联项目"',
+  'targetType === "action") return "关联项目"',
   "ContextPicker action mode must label the picker as project-only",
 );
 requireInSource(
   failures,
   contextPickerSource,
-  'targetType === "project") return "选择关联长期目标"',
+  'targetType === "project") return "关联长期目标"',
   "ContextPicker project mode must label the picker as goal-only",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "isCompactContextPicker ? 0.62 : 0.78",
+  "Plan and linked-action context pickers should use a shorter bottom sheet than the full entity picker",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "!isCompactContextPicker ? (",
+  "Plan and linked-action context pickers must not render a dedicated no-parent row",
+);
+requireNotInSource(
+  failures,
+  contextPickerSource,
+  "无关联 (Inbox)",
+  "Plan context picker must not show implementation wording in the no-parent row",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "isSameContextSelection(selectedId, item.id)",
+  "Plan context picker must clear ownership when the selected parent is tapped again",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "if (!isPlanContextPicker)",
+  "Plan context picker must keep the sheet open after choosing or clearing a parent",
 );
 requireInSource(
   failures,
@@ -588,6 +1014,150 @@ requireInSource(
 );
 requireInSource(
   failures,
+  contextPickerContextModeSource,
+  "LinkActionOnlyMode",
+  "ContextPicker linked-action mode must render the action-only list",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  'if (targetType === "link_action")',
+  "ContextPicker linked-action mode must bypass the goal/stage/project tree",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  "orphanActions.map((action)",
+  "ContextPicker linked-action mode must list only unlinked actions",
+);
+requireNotInSource(
+  failures,
+  projectDetailAuxModalsSource,
+  'targetType="link_action"\n        selectedId={null}\n        onAddNew',
+  "Project linked-action picker must not duplicate the new-action entry; use the project detail + button",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  "PlanContextSelectionRow",
+  "Plan context picker must render goal/project choices through the shared row component",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  'import SelectionPill from "@shared/components/ui/SelectionPill"',
+  "Plan context picker choices must reuse SelectionPill selected chrome",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  "isSameSelection(selectedId, project.id)",
+  "Plan context picker selected state must be represented by the SelectionPill capsule",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "const CONTEXT_PICKER_SHADOW_GUARD = 16;",
+  "Plan context picker must reserve shared SelectionPill selected-shadow guard spacing",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "marginHorizontal: -CONTEXT_PICKER_SHADOW_GUARD",
+  "Plan context picker ScrollView must expose horizontal shadow guard outside the visible content column",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "paddingHorizontal: CONTEXT_PICKER_SHADOW_GUARD",
+  "Plan context picker content must pad back from its shadow guard",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "paddingTop: CONTEXT_PICKER_SHADOW_GUARD",
+  "Plan context picker content must keep top selected-shadow guard spacing",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "contextPillSelected",
+  "Plan context picker must keep selected row shadows above adjacent rows",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  "selected && styles.contextPillSelected",
+  "Plan context picker must apply selected row z-order only to the selected SelectionPill",
+);
+requireInSource(
+  failures,
+  selectionPillSource,
+  "shadowStyle={shadowStyle}",
+  "SelectionPill must forward custom shadowStyle to SelectionPillSurface for shared full-row selected chrome",
+);
+requireInSource(
+  failures,
+  contextPickerSource,
+  "projects={contextData.projects}",
+  "ContextPicker action mode must pass raw projects so the project picker is not limited to tree-grouped projects",
+);
+requireInSource(
+  failures,
+  contextPickerContextModeSource,
+  "ungrouped-projects",
+  "Action project picker must fall back to raw projects that are not present in the goal/stage grouping",
+);
+requireInSource(
+  failures,
+  contextPickerDataSource,
+  'targetType === "link_action"',
+  "Linked-action picker must use target-aware plan filtering",
+);
+requireInSource(
+  failures,
+  contextPickerDataSource,
+  'targetType === "action" ||',
+  "Planning ownership pickers must use target-aware plan filtering instead of the active-only context tree",
+);
+requireInSource(
+  failures,
+  contextPickerDataSource,
+  "!isFarewellPlan(plan)",
+  "Planning ownership picker must keep completed but selectable plans while excluding farewell plans",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "不渲染独立“无关联”行",
+  "mod-goal-system detail contract is missing the no-dedicated-row context picker rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "候选项复用 `SelectionPill`",
+  "mod-goal-system detail contract is missing the SelectionPill context picker visual rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "selected shadow guard",
+  "mod-goal-system detail contract is missing the context picker shadow guard rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "再次点击当前选中项清空归属",
+  "mod-goal-system detail contract is missing the tap-selected-to-clear context picker rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "选择或取消后保持 sheet 打开",
+  "mod-goal-system detail contract is missing the keep-open context picker selection rule",
+);
+requireInSource(
+  failures,
   actionDetailAuxModalsSource,
   'ctx && ctx.type !== "project"',
   "ActionDetail context picker must guard against non-project parents",
@@ -609,6 +1179,36 @@ requireInSource(
   actionDetailAuxModalsSource,
   "localParent?.id || null",
   "ActionDetail context picker selected state must ignore historical non-project parent ids",
+);
+requireInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  'label="开始时间"',
+  "ActionDetail time picker start tab must use the plain start-time label",
+);
+requireInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  'label="结束时间"',
+  "ActionDetail time picker end tab must use the plain end-time label",
+);
+requireNotInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "设置开始",
+  "ActionDetail time picker tabs must not include the redundant 设置 prefix",
+);
+requireNotInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "设置结束",
+  "ActionDetail time picker tabs must not include the redundant 设置 prefix",
+);
+requireNotInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "styles.pickerTitle",
+  "ActionDetail time picker header must not render a duplicate start/end title",
 );
 requireInSource(
   failures,
@@ -637,8 +1237,8 @@ requireInSource(
 requireInSource(
   failures,
   projectDetailAuxModalsSource,
-  "const newStageId = null;",
-  "ProjectDetail context picker must clear stage_id when assigning a goal parent",
+  "ensureSingleStageForGoal(newGoalId)",
+  "ProjectDetail context picker must assign the selected goal's primary stage",
 );
 requireInSource(
   failures,
@@ -655,8 +1255,8 @@ requireInSource(
 requireInSource(
   failures,
   planDetailSource,
-  "const newStageId = null;",
-  "PlanDetail context picker must clear stage_id when assigning a goal parent",
+  "ensureSingleStageForGoal(newGoalId)",
+  "PlanDetail context picker must assign the selected goal's primary stage",
 );
 requireInSource(
   failures,
@@ -666,9 +1266,286 @@ requireInSource(
 );
 requireInSource(
   failures,
+  stageDbSource,
+  "export const ensureSingleStageForGoal",
+  "stage database helpers must expose a single primary stage resolver for goals",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "AND (stage_id IS NULL OR stage_id = '' OR stage_id != ?)",
+  "single-stage resolver must move all goal-owned projects into the primary stage",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "fallbackStartDate",
+  "single-stage resolver must accept fallback dates for a newly created primary stage",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "withExclusiveTransactionAsync",
+  "single-stage resolver must use an exclusive transaction for get-or-create",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "ensurePrimaryStage",
+  "Vision detail must centralize primary stage resolution before stage writes or project creation",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "goal.start_date || null",
+  "Vision detail must pass goal dates when creating the primary stage fallback",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "handleSavePrimaryStageStartDate",
+  "Vision detail must expose a save path for the primary stage start date",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "handleSavePrimaryStageEndDate",
+  "Vision detail must expose a save path for the primary stage end date",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "handleSavePrimaryStageTitle",
+  "Vision detail must expose a save path for the primary stage title",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "isEditingStageTitle",
+  "Vision detail must support inline editing for the primary stage title",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "primaryStage",
+  "useVisionDetail must expose the goal detail primary stage directly",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "primaryProjects",
+  "useVisionDetail must expose one primary-stage project list directly",
+);
+requireNotInSource(
+  failures,
+  useVisionDetailSource,
+  "stageProjects",
+  "useVisionDetail must not expose legacy multi-stage project maps",
+);
+requireNotInSource(
+  failures,
+  useVisionDetailSource,
+  "orphanProjects",
+  "useVisionDetail must not expose an un-staged project state inside goal detail",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "setPrimaryProjects(allProjects)",
+  "Vision detail must keep every goal-owned project in the primary-stage list without helper grouping",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "primaryStage` / `primaryProjects",
+  "Goal detail resource must document the direct primary stage/project hook contract",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "primaryProjects",
+  "VisionDetailModal must render all goal-owned projects from one primary stage list",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  'title="阶段"',
+  "VisionDetailModal stage section header must be the simplified 阶段 label",
+);
+requireNotInSource(
+  failures,
+  visionDetailSource,
+  'title="阶段与项目"',
+  "VisionDetailModal must not label the stage section as 阶段与项目",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "primaryStageNameRow",
+  "VisionDetailModal must render an inline-editable primary stage name row",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "stageNameInput",
+  "VisionDetailModal must provide an inline TextInput for the primary stage title",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "primaryStageDateRow",
+  "VisionDetailModal must render a distinct primary stage date row",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "primaryStageProjectHeader",
+  "VisionDetailModal must place add-project affordance inside the stage project area",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "InlineCreateAction",
+  "VisionDetailModal must provide an empty-state add-project action inside the stage area",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "showStageDateSection",
+  "VisionDetailModal must let the primary stage row expand lightweight period controls",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "选择阶段开始日期",
+  "VisionDetailModal must provide a calendar entry for the primary stage period",
+);
+requireNotInSource(
+  failures,
+  visionDetailSource,
+  "未分阶段项目",
+  "VisionDetailModal must not render a separate un-staged project section inside a goal",
+);
+requireNotInSource(
+  failures,
+  visionDetailSource,
+  "onPress={handleAddStage}",
+  "VisionDetailModal must not expose add-stage as the section primary action",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "handleAddProject",
+  "useVisionDetail must expose one unified add-project path for the primary stage",
+);
+[
+  "handleAddStage",
+  "handleStageLongPress",
+  "toggleStage",
+  "handleAddProjectToStage",
+  "handleAddOrphanProject",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    useVisionDetailSource,
+    snippet,
+    `useVisionDetail must not keep legacy multi-stage controls: ${snippet}`,
+  ),
+);
+["stageBlock", "stageHeader", "stageContent", "addProjectBtn"].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    visionDetailStylesSource,
+    snippet,
+    `VisionDetailModal.styles must not keep legacy stage-card/add-project remnants: ${snippet}`,
+  ),
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "默认阶段",
+  "Planning runtime migration must create a single default stage for goals without one",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "goal.start_date || null",
+  "Planning runtime migration must seed the default stage period from the goal period",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "AND (stage_id IS NULL OR stage_id = '' OR stage_id != ?)",
+  "Planning runtime migration must normalize all goal-owned projects into the primary stage",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "Goal 只有一个 Stage",
+  "mod-goal-system root skill must document the one-stage-per-goal contract",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "单阶段创建必须原子化",
+  "mod-goal-system root skill must document atomic primary-stage creation",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "长期目标阶段闭环",
+  "mod-goal-system root skill must document the goal detail stage closure rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "不把 Stage 渲染成可折叠卡片",
+  "mod-goal-system detail contract must forbid a dedicated stage card in goal detail",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "阶段名称",
+  "mod-goal-system detail contract must define primary stage title editing",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "阶段日期表示当前阶段周期",
+  "mod-goal-system detail contract must define goal period versus stage period",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "新增项目只有一条路径",
+  "mod-goal-system detail contract must keep add-project on the single primary-stage path",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "UPDATE board_groups SET title = ? WHERE stage_id = ?",
+  "updateStage must keep existing planning board stage-group titles in sync",
+);
+requireInSource(
+  failures,
   scheduleDetailSpacingSource,
   "contentTop: 30,",
   "Schedule detail cards must define a shared top padding token",
+);
+[
+  "rowMinHeight: 44,",
+  "rowIconSize: 18,",
+  "rowIconSlot: 24,",
+  "rowLabelWidth: 64,",
+  "sectionHeaderMinHeight: 36,",
+  "listItemMinHeight: 52,",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    scheduleDetailSpacingSource,
+    snippet,
+    `Schedule detail cards must define the shared internal grid token: ${snippet}`,
+  ),
 );
 requireInSource(
   failures,
@@ -701,11 +1578,48 @@ requireInSource(
     `${label} must use the shared detail-card typography token`,
   );
 });
+[
+  ["SchedulePlanPeriodSection", schedulePlanPeriodSectionSource],
+  ["ActionDetailModal.styles.js", actionDetailStylesSource],
+  ["VisionDetailModal.styles.js", visionDetailStylesSource],
+].forEach(([label, source]) => {
+  requireInSource(
+    failures,
+    source,
+    "SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot",
+    `${label} must use the shared detail row icon slot`,
+  );
+  requireInSource(
+    failures,
+    source,
+    "SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth",
+    `${label} must use the shared detail row label width`,
+  );
+});
+[
+  ["PlanDetailModal.styles.js", planDetailStylesSource],
+  ["ProjectDetailModal.styles.js", projectDetailStylesSource],
+  ["ActionDetailModal.styles.js", actionDetailStylesSource],
+  ["VisionDetailModal.styles.js", visionDetailStylesSource],
+].forEach(([label, source]) => {
+  requireInSource(
+    failures,
+    source,
+    "sectionHeaderIcon",
+    `${label} must define a shared section header icon slot style`,
+  );
+  requireInSource(
+    failures,
+    source,
+    "SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderMinHeight",
+    `${label} must use the shared section header height token`,
+  );
+});
 requireInSource(
   failures,
   projectDetailSource,
   "handleOpenThoughtTemplate: handleEditProject",
-  "ProjectDetailModal is not routing the detail thought preview to BioDetail",
+  "ProjectDetailModal is not routing the detail note preview to BioDetail",
 );
 requireInSource(
   failures,
@@ -716,8 +1630,116 @@ requireInSource(
 requireInSource(
   failures,
   projectDetailBodySource,
+  "styles.projectNoteRow",
+  "ProjectDetailBody is missing the unified one-line note row",
+);
+requireInSource(
+  failures,
+  projectDetailBodySource,
+  "projectNoteText",
+  "ProjectDetailBody must render project content as a one-line note preview",
+);
+requireNotInSource(
+  failures,
+  projectDetailBodySource,
   "ScheduleThoughtPreviewCard",
-  "ProjectDetailBody is missing the unified thought preview card",
+  "ProjectDetailBody must not render the project note as a separate preview card",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "calculateProjectProgress",
+  "ProjectDetailModal must calculate progress from planned/completed action occurrences",
+);
+requireInSource(
+  failures,
+  projectProgressSource,
+  "calculateActionRequiredCount",
+  "Project progress utility must calculate each action's required occurrence count",
+);
+requireInSource(
+  failures,
+  projectProgressSource,
+  "calculateActionCompletedCount",
+  "Project progress utility must calculate completed occurrences from habit_logs",
+);
+requireInSource(
+  failures,
+  projectDetailBodySource,
+  "{stats.completed}/{stats.total} 次已完成",
+  "ProjectDetailBody progress copy must use occurrence counts, not action counts",
+);
+requireInSource(
+  failures,
+  projectDetailBodySource,
+  "title={`关联行动 (${actions.length})`}",
+  "ProjectDetailBody action section title must show action count only",
+);
+requireNotInSource(
+  failures,
+  projectDetailBodySource,
+  "bicycle-outline",
+  "ProjectDetailBody must use the neutral list section icon instead of the noisy bicycle icon",
+);
+requireNotInSource(
+  failures,
+  projectDetailBodySource,
+  "#007AFF",
+  "ProjectDetailBody must not use the legacy iOS blue add icon inside the unified detail card",
+);
+requireNotInSource(
+  failures,
+  projectDetailBodySource,
+  "HabitItem",
+  "ProjectDetailBody must not reuse the check-in HabitItem row for linked actions",
+);
+requireInSource(
+  failures,
+  projectActionRowSource,
+  "projectActionRow",
+  "Project linked action rows must use the lightweight project action row",
+);
+requireInSource(
+  failures,
+  projectActionRowSource,
+  "normalizePlanPeriodDate",
+  "Project linked action rows must normalize action end dates before overdue checks",
+);
+requireInSource(
+  failures,
+  projectActionRowSource,
+  "getTodayDate",
+  "Project linked action rows must compare overdue state against local today",
+);
+requireInSource(
+  failures,
+  projectActionRowSource,
+  "FINAL_PLAN_STATUSES",
+  "Project linked action rows must not mark final actions as overdue",
+);
+requireInSource(
+  failures,
+  projectActionRowSource,
+  "逾期",
+  "Project linked action rows must display a lightweight overdue marker",
+);
+requireInSource(
+  failures,
+  projectDetailStylesSource,
+  "projectActionOverdueBadge",
+  "Project linked action rows must style the overdue badge in the detail stylesheet",
+);
+requireNotInSource(
+  failures,
+  projectActionRowSource,
+  "checkmark",
+  "Project linked action row must not render a checkmark control",
+);
+requireNotInSource(
+  failures,
+  projectActionRowSource,
+  "连续",
+  "Project linked action row must not render streak/history copy",
 );
 requireInSource(
   failures,
@@ -742,6 +1764,18 @@ requireInSource(
   scheduleThoughtPreviewCardSource,
   'emptyText = "添加备注"',
   "Unified thought preview should use 添加备注 as the empty one-line entry",
+);
+requireInSource(
+  failures,
+  scheduleThoughtPreviewCardSource,
+  "SCHEDULE_DETAIL_CARD_SPACING.insetItemMinHeight",
+  "Unified thought preview must use the shared inset item height token",
+);
+requireInSource(
+  failures,
+  scheduleThoughtPreviewCardSource,
+  "SCHEDULE_DETAIL_TEXT.body",
+  "Unified thought preview must use the shared detail body typography",
 );
 requireNotInSource(
   failures,
@@ -776,6 +1810,24 @@ requireInSource(
 requireInSource(
   failures,
   detailModalSkillSource,
+  "禁止退回“今日已打卡行动数 / 行动数”",
+  "mod-goal-system detail contract must forbid project progress from using today's checked action count",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "禁止在项目详情行动行里恢复打卡圈",
+  "mod-goal-system detail contract must forbid check-in/streak chrome in project linked action rows",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "必要的轻量“逾期”标记",
+  "mod-goal-system detail contract must require a lightweight overdue marker on project linked action rows",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
   "三类详情卡统一视觉合同",
   "mod-goal-system detail contract is missing the unified visual contract for goal/project/action detail cards",
 );
@@ -794,25 +1846,37 @@ requireInSource(
 requireInSource(
   failures,
   detailModalSkillSource,
-  "时间区：计划周期",
+  "时间区：日期",
   "mod-goal-system detail contract is missing the plan-period zone rule",
 );
 requireInSource(
   failures,
+  visionDetailSource,
+  "goalNoteRow",
+  "VisionDetailModal must render the long-term goal content as a lightweight one-line note row",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "normalizePlanPeriodDate(localStartDate)",
+  "VisionDetailModal calendar pickers must receive normalized plan-period dates",
+);
+requireInSource(
+  failures,
   detailModalSkillSource,
-  "长期目标 | 想法预览优先",
+  "长期目标 | 日期 + 一行备注 / 定义入口",
   "mod-goal-system detail contract is missing the long-term goal content-state rule",
 );
 requireInSource(
   failures,
   detailModalSkillSource,
-  "项目 | 计划周期 + 当前进度 + 行动推进",
+  "项目 | 日期 + 一行备注入口 + 当前进度 + 行动推进",
   "mod-goal-system detail contract is missing the project content-state rule",
 );
 requireInSource(
   failures,
   detailModalSkillSource,
-  "行动 | 计划周期 + 时间 / 频率 / 地点等执行规则",
+  "行动 | 日期 + 时间 / 频率 / 地点等执行规则",
   "mod-goal-system detail contract is missing the action content-state rule",
 );
 requireInSource(
@@ -836,8 +1900,20 @@ requireInSource(
 requireInSource(
   failures,
   detailModalSkillSource,
-  "计划周期在三类详情中必须复用",
+  "日期行在三类详情中必须复用",
   "mod-goal-system detail contract is missing the unified plan-period visual rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "白卡内部栅格必须同源",
+  "mod-goal-system detail contract is missing the shared internal grid rule",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "详情白卡栅格同源",
+  "mod-goal-system root skill is missing the shared detail-card grid rule",
 );
 requireInSource(
   failures,
@@ -856,6 +1932,48 @@ requireInSource(
   detailModalSkillSource,
   "项目归属只能是一个长期目标或无关联",
   "mod-goal-system detail contract is missing the project single-goal parent rule",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "项目进度按次数汇总",
+  "mod-goal-system root skill is missing the occurrence-count project progress rule",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "应完成次数由行动 `start_date/end_date/frequency_type/frequency_value` 计算",
+  "mod-goal-system root skill must define how project required occurrences are calculated",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "项目行动行轻量",
+  "mod-goal-system root skill is missing the lightweight project action row rule",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "轻量逾期标记",
+  "mod-goal-system root skill is missing the lightweight overdue-marker rule for project action rows",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "禁止复用 `HabitItem`",
+  "mod-goal-system root skill must forbid reusing check-in rows in project details",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "ProjectActionRow.js",
+  "mod-goal-system root owner list must include the lightweight project action row",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "projectProgress.js",
+  "mod-goal-system root owner list must include the project progress utility",
 );
 
 exitIfFailures(

@@ -30,6 +30,10 @@ const daseinPath = path.join(
   root,
   "src/features/Schedule/components/DaseinView.js",
 );
+const daseinDataPath = path.join(
+  root,
+  "src/features/Schedule/hooks/useDaseinData.js",
+);
 const contentPath = path.join(
   root,
   "src/features/Schedule/components/DaseinViewContent.js",
@@ -118,6 +122,10 @@ const focusTimerPath = path.join(
   root,
   "src/features/Schedule/components/FocusTimer.js",
 );
+const focusTimerRunPath = path.join(
+  root,
+  "src/features/Schedule/components/FocusTimerRunView.js",
+);
 const focusTimerSetupPath = path.join(
   root,
   "src/features/Schedule/components/FocusTimerSetupView.js",
@@ -145,6 +153,10 @@ const actionStylesPath = path.join(
 const actionHelpersPath = path.join(
   root,
   "src/features/Schedule/utils/actionHelpers.js",
+);
+const actionTimePath = path.join(
+  root,
+  "src/features/Schedule/utils/actionTime.js",
 );
 const removedRiverbedPaths = [
   "src/features/Schedule/components/tidal-flow/QuietTimelinePane.js",
@@ -184,13 +196,16 @@ const actionTimeAnchor = fs.readFileSync(actionTimeAnchorPath, "utf8");
 const actionCardBody = fs.readFileSync(actionCardBodyPath, "utf8");
 const actionDurationLayer = fs.readFileSync(actionDurationLayerPath, "utf8");
 const focusTimer = fs.readFileSync(focusTimerPath, "utf8");
+const focusTimerRun = fs.readFileSync(focusTimerRunPath, "utf8");
 const focusTimerSetup = fs.readFileSync(focusTimerSetupPath, "utf8");
 const focusTimerStyles = fs.readFileSync(focusTimerStylesPath, "utf8");
+const daseinData = fs.readFileSync(daseinDataPath, "utf8");
 const bounceable = fs.readFileSync(bounceablePath, "utf8");
 const daseinGroups = fs.readFileSync(daseinGroupsPath, "utf8");
 const daseinStyles = fs.readFileSync(daseinStylesPath, "utf8");
 const actionStyles = fs.readFileSync(actionStylesPath, "utf8");
 const actionHelpers = fs.readFileSync(actionHelpersPath, "utf8");
+const actionTime = fs.readFileSync(actionTimePath, "utf8");
 const actionRowRenderers = [
   energyRow,
   actionTimeAnchor,
@@ -281,6 +296,90 @@ if (
   !/actionPillSurface/.test(focusTimerSetup + focusTimerStyles)
 ) {
   fail("FocusTimer associated actions must reuse SelectionPill with the same capsule highlight animation and a light soul-color dot.");
+}
+
+if (
+  /durationPanel:\s*\{[\s\S]{0,220}backgroundColor/.test(focusTimerStyles) ||
+  /durationUnitPill:\s*\{[\s\S]{0,220}(backgroundColor|borderWidth|borderColor)/.test(
+    focusTimerStyles,
+  )
+) {
+  fail("FocusTimer countdown picker must focus the highlight on the left number wheel; the unit text must not sit inside a panel or pill.");
+}
+
+if (
+  !/ringSoftSurface/.test(focusTimer + focusTimerStyles) ||
+  /stroke=\{themeColor\}/.test(focusTimer) ||
+  /stroke=\{COLOR\.divider\}/.test(focusTimerRun) ||
+  /themeColor,\s*\n\s*showNoteInput/.test(focusTimer) ||
+  !/runStage:\s*\{[\s\S]{0,120}StyleSheet\.absoluteFillObject/.test(focusTimerStyles) ||
+  !/runHeader:\s*\{[\s\S]{0,120}position:\s*["']absolute["']/.test(focusTimerStyles)
+) {
+  fail("FocusTimer running ring must stay visually centered with a neutral white highlight material, not a colored progress arc.");
+}
+
+if (
+  /RING_GLOW_PAD/.test(focusTimerRun) ||
+  !/stroke=\{COLOR\.textPrimary\}/.test(focusTimerRun) ||
+  !/strokeOpacity=\{0\.26\}/.test(focusTimerRun) ||
+  !/strokeWidth=\{RING_STROKE\}/.test(focusTimerRun) ||
+  !/RING_END_CAP_WIDTH\s*=\s*34/.test(focusTimerRun) ||
+  !/RING_END_CAP_HEIGHT\s*=\s*18/.test(focusTimerRun) ||
+  !/ringEndCap/.test(focusTimerRun + focusTimerStyles) ||
+  !/state=["']selected["']/.test(focusTimerRun) ||
+  !/ringEndCapSurface/.test(focusTimerRun + focusTimerStyles) ||
+  !/transform:\s*\[\{\s*translateY:\s*-28\s*\}\]/.test(focusTimerStyles)
+) {
+  fail("FocusTimer active progress must stay a subtle graphite arc with a SelectionPillSurface material end cap, slightly above optical center, without shadow-glow layers.");
+}
+
+if (
+  !/SelectionPillSurface/.test(focusTimerRun) ||
+  !/state=\{state\}/.test(focusTimerRun) ||
+  /ToolbarIconButton|onCloseAttempt|icon=["']close["']/.test(focusTimerRun) ||
+  !/Alert\.alert\(["']退出专注？["']/.test(focusTimer) ||
+  !/当前专注将不会被保存。/.test(focusTimer) ||
+  !/onPress:\s*resetAndClose/.test(focusTimer) ||
+  !/Alert\.alert\(["']退出专注？["'][\s\S]*saveAndCloseRef\.current\?\.\(\)/.test(focusTimer) ||
+  /finishSession|showNoteInput|setShowNoteInput/.test(focusTimer) ||
+  /TextInput|noteInput|saveBtn|写下一句话|保存感悟|跳过，直接结束/.test(
+    focusTimerRun + focusTimerStyles,
+  ) ||
+  !/saveFocusSession\([\s\S]{0,220}modeRef\.current,\s*\n\s*null,\s*\n\s*\)/.test(
+    focusTimer,
+  ) ||
+  !/saveAndCloseRef\.current\?\.\(\)/.test(focusTimer)
+) {
+  fail("FocusTimer running controls must reuse SelectionPillSurface and exit through pause/end confirmation, without a top-left close button or direct discard write.");
+}
+
+if (
+  /firstUnchecked/.test(focusTimer) ||
+  /setSelectedAction\(firstUnchecked/.test(focusTimer) ||
+  !/setSelectedAction\(null\)/.test(focusTimer) ||
+  !/stillAvailable/.test(focusTimer)
+) {
+  fail("FocusTimer setup must open with no associated action selected; users must opt in by tapping an action pill.");
+}
+
+if (
+  !/source:\s*["']focusTimer["']/.test(focusTimer) ||
+  !/ensureOnly:\s*true/.test(focusTimer) ||
+  !/saveFocusSession\(\s*actionToSave\?\.id\s*\?\?\s*null/.test(focusTimer) ||
+  /onCheckIn\([^)]*minutes/.test(focusTimer) ||
+  !/options\?\.ensureOnly\s*===\s*true/.test(scheduleData) ||
+  !/alreadyChecked/.test(scheduleData)
+) {
+  fail("FocusTimer completion must save pure focus when no action is selected and only ensure a missing action check-in when an action exists.");
+}
+
+if (
+  !/isSavingRef\s*=\s*useRef\(false\)/.test(focusTimer) ||
+  !/if\s*\(\s*isSavingRef\.current\s*\)\s*\{[\s\S]{0,80}return/.test(focusTimer) ||
+  !/isSavingRef\.current\s*=\s*true/.test(focusTimer) ||
+  !/isSavingRef\.current\s*=\s*false/.test(focusTimer)
+) {
+  fail("FocusTimer saveAndClose must be idempotent so rapid taps or auto/manual completion races cannot create duplicate focus_sessions.");
 }
 
 if (!/dayHit:\s*\{[\s\S]{0,80}flex:\s*1/.test(weekStrip)) {
@@ -394,8 +493,31 @@ if (!/ActionRow/.test(nowStrip) || !/nowActionList/.test(nowStrip)) {
   fail("TidalNowStripPane.js must own the stable action-row list.");
 }
 
-if (!/aHasTime/.test(nowStrip) || !/bHasTime/.test(nowStrip) || !/showTimeAnchor/.test(nowStrip)) {
+if (
+  !/export\s+const\s+getActionStartTime/.test(actionTime) ||
+  !/export\s+const\s+getActionEndTime/.test(actionTime) ||
+  !/export\s+const\s+hasActionTimeAnchor/.test(actionTime) ||
+  !/export\s+const\s+formatActionDuration/.test(actionTime)
+) {
+  fail("Action time anchors must use src/features/Schedule/utils/actionTime.js as the shared normalized time source.");
+}
+
+if (
+  !/MINUTES_IN_DAY/.test(actionTime) ||
+  !/value instanceof Date/.test(actionTime) ||
+  !/DATE_TIME_RE/.test(actionTime) ||
+  !/DATE_TIME_CLOCK_RE/.test(actionTime) ||
+  !/CLOCK_TIME_RE[\s\S]*\?:/.test(actionTime)
+) {
+  fail("actionTime.js must normalize HH:mm, HH:mm:ss, Date, and minute-of-day inputs so stored timed actions cannot lose their visible anchors.");
+}
+
+if (!/hasActionTimeAnchor/.test(nowStrip) || !/getActionStartTime/.test(nowStrip) || !/showTimeAnchor/.test(nowStrip)) {
   fail("TidalNowStripPane.js must sort timed and untimed actions together and render them through ActionRow anchors.");
+}
+
+if (/!!a\.start_time|!!b\.start_time|\baction\.start_time|\baction\.end_time/.test(nowStrip)) {
+  fail("TidalNowStripPane must use actionTime helpers for sorting, current action, and anchor visibility.");
 }
 
 if (/NowPointerOverlay|FullDayRail|TimedTimelinePane|QuietTimelinePane/.test(nowStrip)) {
@@ -443,12 +565,64 @@ if (
   fail("actionDisplayModel.js must own action card text, metadata, and mention display extraction.");
 }
 
+if (
+  !/getActionStartTime/.test(actionDisplayModel) ||
+  !/hasActionTimeAnchor/.test(actionDisplayModel) ||
+  !/formatActionDuration/.test(actionDisplayModel) ||
+  /startTime:\s*["']—/.test(actionDisplayModel)
+) {
+  fail("actionDisplayModel.js must derive visible time anchors from the normalized actionTime helper and never fall back to a dash for timed rows.");
+}
+
+if (/!!action\.start_time/.test(energyRow)) {
+  fail("ActionRow must use display.hasTimeAnchor instead of raw action.start_time for visible anchors.");
+}
+
+if (!/ActionTimeLabelStack[\s\S]*visible=\{shouldShowTimeAnchor\}/.test(energyRow) || !/visible\s*=\s*true/.test(actionTimeAnchor)) {
+  fail("Action time labels must share the same visibility gate as the anchor dot.");
+}
+
+const currentDotStyle = actionStyles.match(/timeAnchorDotCurrent:\s*\{[\s\S]*?\n\s*\},/)?.[0] || "";
+if (
+  /backgroundColor/.test(currentDotStyle) ||
+  /#1C1C1E|#000000|["']black["']/.test(currentDotStyle)
+) {
+  fail("Current action anchor dot must preserve the action soul color; current state may only add a subtle rim/size/shadow, never a black dot.");
+}
+
+if (
+  !/\{\s*backgroundColor:\s*color\s*\}[\s\S]{0,160}isCurrent\s*&&\s*styles\.timeAnchorDotCurrent/.test(
+    actionTimeAnchor,
+  )
+) {
+  fail("ActionTimeAnchor must apply the action soul color before current-state chrome so current dots never lose their color.");
+}
+
 if (!/ActionDurationProgressFill/.test(actionDurationLayer) || !/ActionDurationScrubber/.test(actionDurationLayer)) {
   fail("ActionDurationLayer.js must own the card-integrated duration progress and minutes pill composition.");
 }
 
 if (!/renderAction\s*\(\s*action\b/.test(daseinGroups)) {
   fail("TidalDaseinGroupsView.js must reuse the shared ActionRow renderer for 朝向 actions.");
+}
+
+if (
+  /selectedActions\.filter\(\(a\)\s*=>\s*a\.start_time/.test(dasein) ||
+  /timedActions\[i\]\.start_time|\baction\?\.start_time|\baction\.start_time|\baction\.end_time/.test(dasein)
+) {
+  fail("DaseinView must use normalized actionTime helpers for timed action filtering and current action detection.");
+}
+
+if (/\baction\.start_time|\baction\.end_time/.test(daseinGroups)) {
+  fail("TidalDaseinGroupsView must use actionTime helpers for grouped action anchors and durations.");
+}
+
+if (/\baction\.start_time|\baction\.end_time/.test(model)) {
+  fail("useTidalTimelineModel must use actionTime helpers for current action detection.");
+}
+
+if (/\baction\?\.start_time|\baction\.start_time|\baction\?\.end_time|\baction\.end_time/.test(durationScrub)) {
+  fail("useActionDurationScrub must use actionTime helpers for default duration limits.");
 }
 
 if (/daseinGroupBadge|group\.actions\.length/.test(daseinGroups + actionStyles)) {
@@ -537,7 +711,7 @@ if (
   !/actionTitleDone:\s*\{[\s\S]{0,160}textDecorationLine:\s*["']line-through["']/.test(
     actionStyles,
   ) ||
-  !/actionTitleDone:\s*\{[\s\S]{0,160}color:\s*["']#8E8E93["']/.test(actionStyles)
+  !/actionTitleDone:\s*\{[\s\S]{0,160}color:\s*ACTION_DONE_TEXT_COLOR/.test(actionStyles)
 ) {
   fail("ActionRow completion state must gray and strike through the action title.");
 }
@@ -559,6 +733,42 @@ if (/resolveFeedbackColor/.test(durationScrubberComponent)) {
 
 if (!/backgroundColor:\s*withAlpha\(progressColor,\s*["']2E["']/.test(durationScrubberComponent)) {
   fail("ActionDurationScrubber drag fill must stay visible and be derived from the action soul color.");
+}
+
+if (!/SCRUB_STEP_MINUTES\s*=\s*5\b/.test(durationScrub) || /return\s+10\s*;/.test(durationScrub)) {
+  fail("Action duration scrub must quantize horizontal card drags in 5-minute increments, not 10-minute steps.");
+}
+
+if (!/\{displayMinutes\}m/.test(durationScrubberComponent)) {
+  fail("Action duration scrub feedback must display minutes only, for example {displayMinutes}m.");
+}
+
+const durationScrubContractSources = [
+  durationScrub,
+  durationScrubberComponent,
+  actionDurationLayer,
+].join("\n");
+
+const forbiddenDurationCompletionPatterns = [
+  /halfComplete/i,
+  /completeThreshold/i,
+  /COMPLETION_THRESHOLD/,
+  /OVER_HALF/i,
+  /过半/,
+  /超过\s*50/,
+  /50%\s*[^;\n]{0,80}完成/,
+  /已完成/,
+  /completedLabel/i,
+  /completeLabel/i,
+  /onCheckIn/,
+  /handleCheckIn/,
+  /toggleCheckIn/,
+];
+
+for (const pattern of forbiddenDurationCompletionPatterns) {
+  if (pattern.test(durationScrubContractSources)) {
+    fail("Action duration scrub must stay minutes-only; horizontal swipe must not contain over-half completion, completed labels, or check-in handlers.");
+  }
 }
 
 if (!/COMMIT_FEEDBACK_FADE_MS/.test(durationScrub) || /COMMIT_FEEDBACK_HIDE_MS/.test(durationScrub)) {
@@ -604,6 +814,10 @@ if (
   !/checkInHabit\(id,\s*dateStr,\s*value,\s*quantificationTarget\.unit\)/.test(scheduleData)
 ) {
   fail("Duration scrub must prompt for linked entity quantity in-place and write habit_logs.value/unit before saving focus minutes.");
+}
+
+if (/plan\?\.unit_template/.test(scheduleData) || /source:\s*"actionUnit"/.test(scheduleData)) {
+  fail("Duration scrub quantification must only use explicit linked-entity units; plans.unit_template is legacy data and must not be a fallback.");
 }
 
 for (const token of ["durationCardProgressFill", "durationScrubCardPill"]) {
@@ -680,7 +894,7 @@ if (/const\s+weekdays\s*=|weekDayNames|周\$\{[A-Za-z_$][\w$]*\}/.test(dasein + 
 
 if (
   !/function\s+HeaderTitle\s*\([\s\S]*styles\.tidalHeaderTitle/.test(header) ||
-  !/hasContextTitle\s*\?\s*\(\s*<View\s+style=\{styles\.tidalHeaderTitleSlot\}>[\s\S]*<HeaderTitle/.test(
+  !/hasContextTitle\s*\?\s*\(\s*<>\s*<View\s+style=\{styles\.tidalHeaderTitleSlot\}>[\s\S]*<HeaderTitle/.test(
     header,
   ) ||
   !/style=\{styles\.tidalHeaderTitleSlot\}[\s\S]*<HeaderTitle/.test(header) ||
@@ -707,6 +921,28 @@ if (
   fail("TidalFlowHeader.js must keep mode title, focus timer, and diary entry vertically centered through shared header styles.");
 }
 
+if (
+  /journal-outline|note-edit-outline/.test(header) ||
+  !/const\s+DIARY_ICON_IDLE_COLOR\s*=\s*["']rgba\(28,\s*28,\s*30,\s*0\.72\)["']/.test(
+    header,
+  ) ||
+  !/const\s+DIARY_ICON_SIZE\s*=\s*22/.test(header) ||
+  !/const\s+DIARY_ICON_ACTIVE_DURATION\s*=\s*150/.test(header) ||
+  !/const\s+DIARY_ICON_IDLE_DURATION\s*=\s*130/.test(header) ||
+  !/function\s+AnimatedDiaryIcon\s*\(\s*\{\s*isDiaryView,\s*titleColor\s*\}\s*\)/.test(header) ||
+  !/Animated\.timing\s*\(\s*diaryIconProgress/.test(header) ||
+  !/useNativeDriver:\s*true/.test(header) ||
+  !/name="notebook-edit-outline"/.test(header) ||
+  !/name="notebook-edit"/.test(header) ||
+  !/size=\{DIARY_ICON_SIZE\}/.test(header) ||
+  !/color=\{DIARY_ICON_IDLE_COLOR\}/.test(header) ||
+  !/color=\{titleColor\}/.test(header) ||
+  !/tidalHeaderDiaryIconStack/.test(daseinStyles) ||
+  !/tidalHeaderDiaryIconLayer/.test(daseinStyles)
+) {
+  fail("TidalFlowHeader diary entry must keep the original 22px notebook icon pair and animate active state with a restrained cross-fade.");
+}
+
 if (/sectionHeaderRow,\s*\{[\s\S]*minHeight:\s*32/.test(header)) {
   fail("TidalFlowHeader.js must not restore inline header sizing that breaks title/tool vertical alignment.");
 }
@@ -718,10 +954,29 @@ if (/radio-button-on-outline|timer-outline/.test(header)) {
 if (
   !/focusTimerPill/.test(header) ||
   !/focusTimerText/.test(header) ||
+  !/focusTimerUnitText/.test(header + actionStyles) ||
+  !/function\s+FocusDurationText/.test(header) ||
   !/hourglass-outline/.test(header) ||
-  !/>00:00</.test(header)
+  !/focusDisplay\s*=\s*["']0m["']/.test(header) ||
+  !/value=\{focusDisplay\}/.test(header) ||
+  />00:00</.test(header) ||
+  /padStart\(2,\s*["']0["']\)\}:\$\{String\(m\)\.padStart\(2,\s*["']0["']\)/.test(daseinData) ||
+  /min`/.test(daseinData) ||
+  !/return\s+`\$\{m\}m`/.test(daseinData) ||
+  !/return\s+`\$\{h\}h`/.test(daseinData) ||
+  !/return\s+`\$\{h\}h\$\{String\(m\)\.padStart\(2,\s*["']0["']\)\}m`/.test(
+    daseinData,
+  )
 ) {
-  fail("TidalFlowHeader.js must render the focus timer as the compact hourglass 00:00 pill.");
+  fail("TidalFlowHeader.js must render the focus timer as a compact hourglass pill with semantic duration such as 45m or 5h10m and lighter unit text.");
+}
+
+if (
+  !/\{hasContextTitle\s*\?\s*\([\s\S]{0,900}<View\s+style=\{styles\.focusTimerPill\}[\s\S]{0,500}\{focusDisplay\}/.test(
+    header,
+  )
+) {
+  fail("TidalFlowHeader.js must show the same read-only focus duration pill next to non-today date context titles.");
 }
 
 if (
@@ -771,17 +1026,22 @@ if (!/ActionDurationProgressFill/.test(actionRowRenderers)) {
 }
 
 if (/styles\.actionDescription,\s*\{\s*color:\s*ac\.text2\s*\}/.test(actionCardBody)) {
-  fail("Action card body text is content, not metadata; descriptions must use primary text color.");
+  fail("Action card body text is content, not metadata; descriptions must not use metadata gray.");
 }
 
 if (
-  !/const\s+contentTextColor\s*=\s*checked\s*\?\s*["']#8E8E93["']\s*:\s*ac\.text1/.test(
+  !/ACTION_DESCRIPTION_ACTIVE_COLOR\s*=\s*["']rgba\(28,28,30,0\.78\)["']/.test(actionStyles) ||
+  !/ACTION_DONE_TEXT_COLOR\s*=\s*["']#8E8E93["']/.test(actionStyles) ||
+  !/const\s+titleTextColor\s*=\s*checked\s*\?\s*ACTION_DONE_TEXT_COLOR\s*:\s*ac\.text1/.test(
+    actionCardBody,
+  ) ||
+  !/const\s+descriptionTextColor\s*=\s*checked[\s\S]{0,100}\?\s*ACTION_DONE_TEXT_COLOR[\s\S]{0,100}:\s*ACTION_DESCRIPTION_ACTIVE_COLOR/.test(
     actionCardBody,
   ) ||
   !/checked\s*&&\s*styles\.actionDescriptionDone/.test(actionCardBody) ||
-  !/actionDescriptionDone:\s*\{[\s\S]{0,120}color:\s*["']#8E8E93["']/.test(actionStyles)
+  !/actionDescriptionDone:\s*\{[\s\S]{0,120}color:\s*ACTION_DONE_TEXT_COLOR/.test(actionStyles)
 ) {
-  fail("Action card descriptions must stay primary while active and fade to gray with the completed action.");
+  fail("Action card descriptions must use the softer content preview color while active and fade to gray when completed.");
 }
 
 if (

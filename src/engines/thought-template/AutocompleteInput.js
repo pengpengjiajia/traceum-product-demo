@@ -11,8 +11,13 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { TextInput, View, Text, StyleSheet } from "react-native";
-import { searchNodes, getOrCreateNode } from "@shared/database";
+import { getOrCreateNode } from "@shared/database";
 import { supportsOverlayTextPreview } from "@shared/platform/platformCapabilities";
+import {
+  MENTION_SEARCH_DEBOUNCE_MS,
+  groupMentionSuggestions,
+  searchMentionCandidates,
+} from "./useMentionBridge";
 
 // ==================== 类型配置 ====================
 // 定义各实体类型的图标、标签和颜色
@@ -34,7 +39,6 @@ const EMPTY_MENTION_STATE = {
   groupedSuggestions: {},
   activeLink: null,
 };
-const MENTION_SEARCH_DEBOUNCE_MS = 120;
 
 function extractPreviewContainerStyle(style) {
   const flat = StyleSheet.flatten(style) || {};
@@ -55,6 +59,26 @@ function extractPreviewContainerStyle(style) {
     marginHorizontal: flat.marginHorizontal,
   };
 }
+
+const commandSyntaxMap = {
+  toggleBold: { type: "wrap", syntax: "**" },
+  toggleItalic: { type: "wrap", syntax: "*" },
+  toggleStrike: { type: "wrap", syntax: "~~" },
+  toggleCode: { type: "wrap", syntax: "`" },
+  toggleQuote: { type: "prefix", syntax: "> " },
+  insertDivider: { type: "insert", syntax: "\n---\n" },
+};
+
+const getLineBounds = (text, cursor) => {
+  const lineStart = text.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
+  const nextLineBreak = text.indexOf("\n", lineStart);
+  const lineEnd = nextLineBreak === -1 ? text.length : nextLineBreak;
+  return {
+    lineStart,
+    lineEnd,
+    currentLine: text.substring(lineStart, lineEnd),
+  };
+};
 
 // ==================== 主组件 ====================
 const AutocompleteInput = ({
@@ -138,26 +162,6 @@ const AutocompleteInput = ({
     }
 
     return { query: queryText, atIndex };
-  }, []);
-
-  /**
-   * 计算分组建议
-   * @param {Array} results - 搜索结果
-   * @returns {Object} - 按类型分组的结果
-   */
-  const groupSuggestions = useCallback((results) => {
-    const grouped = {};
-    if (!Array.isArray(results)) return grouped;
-
-    results.forEach((s) => {
-      if (!s) return;
-      const key = s.type === "plan" ? s.subtype : s.type;
-      if (key) {
-        if (!grouped[key]) grouped[key] = [];
-        grouped[key].push(s);
-      }
-    });
-    return grouped;
   }, []);
 
   useEffect(
@@ -252,13 +256,9 @@ const AutocompleteInput = ({
           mentionSearchTimerRef.current = setTimeout(async () => {
             let results = [];
             try {
-              results = await searchNodes(searchText);
-              // 过滤掉当前想法自身，避免自引用
-              if (ignoreTitle) {
-                results = results.filter((r) => r.title !== ignoreTitle);
-              }
+              results = await searchMentionCandidates(searchText, { ignoreTitle });
             } catch (error) {
-              console.warn("[AutocompleteInput] searchNodes error:", error);
+              console.warn("[AutocompleteInput] searchMentionCandidates error:", error);
               results = [];
             }
 
@@ -271,7 +271,7 @@ const AutocompleteInput = ({
               showSuggestions: true,
               query: searchText,
               suggestions: results,
-              groupedSuggestions: groupSuggestions(results),
+              groupedSuggestions: groupMentionSuggestions(results),
               activeLink: null,
             });
           }, MENTION_SEARCH_DEBOUNCE_MS);
@@ -289,7 +289,7 @@ const AutocompleteInput = ({
         console.warn("[AutocompleteInput] handleTextChange error:", error);
       }
     },
-    [ignoreTitle, onChangeText, findMentionAtCursor, groupSuggestions, notifyParent],
+    [ignoreTitle, onChangeText, findMentionAtCursor, notifyParent],
   );
 
   /**
@@ -448,6 +448,98 @@ const AutocompleteInput = ({
     hasStyledPreview && supportsOverlayTextPreview;
   const previewContainerStyle = extractPreviewContainerStyle(style);
 
+  const updateSelection = useCallback(
+    (nextSelection) => {
+      selectionRef.current = nextSelection;
+      inputRef.current?.setNativeProps?.({ selection: nextSelection });
+      onSelectionStateChange?.(nextSelection);
+    },
+    [onSelectionStateChange],
+  );
+
+  const applyTextCommand = useCallback(
+    (command, payload = {}) => {
+      const mappedCommand =
+        command === "toggleHeading"
+          ? { type: "prefix", syntax: `${"#".repeat(payload.level || 2)} ` }
+          : command === "toggleList"
+            ? { type: "prefix", syntax: payload.kind === "ordered" ? "1. " : "- " }
+            : command === "insertText"
+              ? { type: "insert", syntax: payload.text || "" }
+              : commandSyntaxMap[command];
+
+      if (!mappedCommand) return false;
+
+      const text = valueRef.current || "";
+      const currentSelection = selectionRef.current || { start: 0, end: 0 };
+      const start = currentSelection.start || 0;
+      const end = currentSelection.end ?? start;
+      let nextText = text;
+      let nextCursor = start;
+
+      if (mappedCommand.type === "wrap") {
+        if (start !== end) {
+          const selectedText = text.substring(start, end);
+          nextText =
+            text.substring(0, start) +
+            mappedCommand.syntax +
+            selectedText +
+            mappedCommand.syntax +
+            text.substring(end);
+          nextCursor = start + mappedCommand.syntax.length + selectedText.length + mappedCommand.syntax.length;
+        } else {
+          nextText =
+            text.substring(0, start) +
+            mappedCommand.syntax +
+            mappedCommand.syntax +
+            text.substring(start);
+          nextCursor = start + mappedCommand.syntax.length;
+        }
+      } else if (mappedCommand.type === "prefix") {
+        const { lineStart, currentLine } = getLineBounds(text, start);
+        const isHeading = /^#{1,3}\s/.test(mappedCommand.syntax);
+        const headingPrefix = isHeading ? currentLine.match(/^#{1,3}\s/) : null;
+        const isSamePrefix = currentLine.startsWith(mappedCommand.syntax);
+
+        if (headingPrefix) {
+          const prefix = headingPrefix[0];
+          const replacement = prefix === mappedCommand.syntax ? "" : mappedCommand.syntax;
+          nextText =
+            text.substring(0, lineStart) +
+            replacement +
+            text.substring(lineStart + prefix.length);
+          nextCursor = Math.max(lineStart, start + replacement.length - prefix.length);
+        } else if (isSamePrefix) {
+          nextText =
+            text.substring(0, lineStart) +
+            text.substring(lineStart + mappedCommand.syntax.length);
+          nextCursor = Math.max(lineStart, start - mappedCommand.syntax.length);
+        } else {
+          nextText =
+            text.substring(0, lineStart) +
+            mappedCommand.syntax +
+            text.substring(lineStart);
+          nextCursor = start + mappedCommand.syntax.length;
+        }
+      } else if (mappedCommand.type === "insert") {
+        nextText =
+          text.substring(0, start) +
+          mappedCommand.syntax +
+          text.substring(end);
+        nextCursor = start + mappedCommand.syntax.length;
+      }
+
+      handleTextChange(nextText);
+      requestAnimationFrame(() => {
+        const nextSelection = { start: nextCursor, end: nextCursor };
+        updateSelection(nextSelection);
+        inputRef.current?.focus?.();
+      });
+      return true;
+    },
+    [handleTextChange, updateSelection],
+  );
+
   // ==================== 暴露方法给父组件 ====================
   useEffect(() => {
     if (methodsRef) {
@@ -456,14 +548,21 @@ const AutocompleteInput = ({
         createNode: handleCreateNode,
         // 供 MarkdownToolbar 更新光标位置
         setSelection: (sel) => {
-          selectionRef.current = sel;
-          inputRef.current?.setNativeProps?.({ selection: sel });
+          updateSelection(sel);
         },
         // 供 MarkdownToolbar 触发聚焦
         focus: () => inputRef.current?.focus(),
+        blur: () => inputRef.current?.blur(),
+        applyMarkdownCommand: applyTextCommand,
       };
     }
-  }, [methodsRef, handleSelectNode, handleCreateNode]);
+  }, [
+    methodsRef,
+    handleSelectNode,
+    handleCreateNode,
+    updateSelection,
+    applyTextCommand,
+  ]);
 
   const multilineBridgeProps = multiline
     ? {

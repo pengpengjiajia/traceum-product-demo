@@ -2,6 +2,7 @@
  * ColorLabelPicker — 策展色板选择器
  *
  * 标签与色板分组统一复用 SelectionPill 的平面选择胶囊。
+ * 选择器位于 BottomSheet 顶部，选中态必须保留 SelectionPill 的白色浮起阴影。
  * 下层（+添加展开）：三色系标签切换 + 10 色一行方块
  */
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -14,7 +15,7 @@ import {
   StyleSheet,
   Pressable,
 } from "react-native";
-import { SOUL_COLORS } from "@shared/theme/constants";
+import { SOUL_COLORS, getSoulAttribute } from "@shared/theme/constants";
 import {
   getCustomColorLabels,
   addColorLabel,
@@ -77,7 +78,17 @@ const COLOR_SYSTEMS = [
   },
 ];
 
-const CHIP_SHADOW_GUARD = 14;
+const CHIP_EDGE_GUARD = 16;
+
+const getCustomColorTypeValue = (row) => `custom|${row.color}|${row.label}`;
+
+const isRegisteredCustomColorType = (value, rows) => {
+  if (typeof value !== "string" || !value.startsWith("custom|")) {
+    return true;
+  }
+
+  return rows.some((row) => getCustomColorTypeValue(row) === value);
+};
 
 const ColorLabelPicker = ({
   visible,
@@ -96,6 +107,7 @@ const ColorLabelPicker = ({
   const [activePalette, setActivePalette] = useState("莫兰迪");
   const [customColorInput, setCustomColorInput] = useState("");
   const [customLabelInput, setCustomLabelInput] = useState("");
+  const [labelsLoaded, setLabelsLoaded] = useState(false);
   const scrollRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
   const isThoughtTagMode = mode === "thoughtTag";
@@ -104,8 +116,10 @@ const ColorLabelPicker = ({
     try {
       const rows = await getCustomColorLabels();
       setUserLabels(rows || []);
+      setLabelsLoaded(true);
     } catch (e) {
       console.error("[ColorLabelPicker] loadUserLabels failed:", e);
+      setLabelsLoaded(false);
       Alert.alert("加载失败", "颜色标签加载失败，请稍后重试。");
     }
   }, []);
@@ -113,6 +127,53 @@ const ColorLabelPicker = ({
   useEffect(() => {
     loadUserLabels();
   }, [loadUserLabels]);
+
+  useEffect(() => {
+    if (
+      !visible ||
+      isThoughtTagMode ||
+      !labelsLoaded ||
+      isRegisteredCustomColorType(currentColorType, userLabels)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const fallback = getSoulAttribute("pure");
+
+    const clearOrphanCustomLabel = async () => {
+      try {
+        if (!isCreateMode && planId) {
+          await updatePlanColorType(planId, "pure");
+        }
+        if (!cancelled) {
+          onSelect?.("pure", {
+            key: "pure",
+            color: fallback.color,
+            label: fallback.label,
+            source: "fallback",
+          });
+        }
+      } catch (e) {
+        console.error("[ColorLabelPicker] clearOrphanCustomLabel failed:", e);
+      }
+    };
+
+    void clearOrphanCustomLabel();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentColorType,
+    isCreateMode,
+    isThoughtTagMode,
+    labelsLoaded,
+    onSelect,
+    planId,
+    userLabels,
+    visible,
+  ]);
 
   const handleSelectPreset = async (key) => {
     try {
@@ -137,7 +198,7 @@ const ColorLabelPicker = ({
   const handleSelectCustom = async (ulKey) => {
     try {
       const labelRow = userLabels.find(
-        (ul) => `custom|${ul.color}|${ul.label}` === ulKey,
+        (ul) => getCustomColorTypeValue(ul) === ulKey,
       );
       if (!isCreateMode && planId) {
         await updatePlanColorType(planId, ulKey);
@@ -191,6 +252,7 @@ const ColorLabelPicker = ({
       onClose={onClose}
       height={0.48}
       showGrabber
+      elevated={false}
       surfaceColor={ac.isDark ? "#1C1C1E" : "#FFFFFF"}
     >
       <View style={styles.sheetContent}>
@@ -218,7 +280,7 @@ const ColorLabelPicker = ({
                 ))
               : null}
             {userLabels.map((ul) => {
-              const ulKey = `custom|${ul.color}|${ul.label}`;
+              const ulKey = getCustomColorTypeValue(ul);
               const isSelected = isThoughtTagMode
                 ? currentLabel === ul.label && currentColorType === ul.color
                 : currentColorType === ulKey;
@@ -329,8 +391,6 @@ const ColorLabelPicker = ({
                         color: ac.text1,
                       },
                     ]}
-                    placeholder="输入标签名称…"
-                    placeholderTextColor={ac.isDark ? "#8E8E93" : "#C7C7CC"}
                     value={customLabelInput}
                     onChangeText={setCustomLabelInput}
                     returnKeyType="done"
@@ -374,12 +434,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   scrollFrame: {
-    marginHorizontal: -CHIP_SHADOW_GUARD,
+    marginHorizontal: -CHIP_EDGE_GUARD,
   },
   scrollContent: {
-    paddingTop: CHIP_SHADOW_GUARD,
-    paddingHorizontal: CHIP_SHADOW_GUARD,
-    paddingBottom: 12,
+    paddingTop: CHIP_EDGE_GUARD,
+    paddingHorizontal: CHIP_EDGE_GUARD,
+    paddingBottom: 12 + CHIP_EDGE_GUARD,
   },
   sheetTitle: {
     fontSize: 17,

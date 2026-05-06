@@ -10,12 +10,16 @@ import {
   getLinkedPlansForThought,
   insertPlan,
   toggleThoughtPin,
+  updateThoughtTitle,
   updateThoughtsParent,
   THOUGHT_UNCATEGORIZED_ID,
 } from "@shared/database";
 import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
+
+const getSelectionSourceKind = (item) => (item?.type === "pile" ? "pile" : "content");
 
 export default function useThoughtsScreenActions({
   navigation,
@@ -40,19 +44,91 @@ export default function useThoughtsScreenActions({
   handleDeleteFromDetail,
   handleSubCategoryDelete,
   handleSubCategoryAdd,
+  moveDraftItems = [],
+  onClearMoveDraftItems,
 }) {
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
   const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
   const operationItems = displayItems || thoughts;
 
+  const moveDraftItemMap = useMemo(
+    () =>
+      new Map(
+        (moveDraftItems || [])
+          .filter((item) => item?.id != null)
+          .map((item) => [String(item.id), item]),
+      ),
+    [moveDraftItems],
+  );
+
   const selectedItems = useMemo(
     () =>
       Array.from(selectedThoughtIds)
-        .map((id) => operationItems.find((thought) => thought.id === id))
+        .map((id) => {
+          const visibleItem = operationItems.find(
+            (thought) => String(thought.id) === String(id),
+          );
+          return visibleItem || moveDraftItemMap.get(String(id));
+        })
         .filter(Boolean),
-    [operationItems, selectedThoughtIds],
+    [moveDraftItemMap, operationItems, selectedThoughtIds],
   );
+
+  const selectedItemsForMoveDraft = useMemo(
+    () => selectedItems.map((item) => ({ ...item })),
+    [selectedItems],
+  );
+
+  const rawSelectionSourceKind = useMemo(() => {
+    const kinds = new Set(selectedItems.map(getSelectionSourceKind));
+    if (kinds.size === 0) return null;
+    if (kinds.size === 1) return Array.from(kinds)[0];
+    return "mixed";
+  }, [selectedItems]);
+
+  const selectionSourceKind = useMemo(() => {
+    if (rawSelectionSourceKind !== "mixed") return rawSelectionSourceKind;
+    return selectedItems[0] ? getSelectionSourceKind(selectedItems[0]) : null;
+  }, [rawSelectionSourceKind, selectedItems]);
+
+  const canCreatePileFromSelection = useMemo(
+    () =>
+      selectedItems.length >= 2 &&
+      selectedItems.every((item) => getSelectionSourceKind(item) === "content"),
+    [selectedItems],
+  );
+
+  const canMoveSelectionIntoPile = useMemo(
+    () =>
+      selectedItems.length > 0 &&
+      selectedItems.every(
+        (item) => item?.type !== "pile" && item?.type !== "diary",
+      ),
+    [selectedItems],
+  );
+
+  useEffect(() => {
+    if (!isSelectionMode || rawSelectionSourceKind !== "mixed") return;
+
+    const allowedKind = selectionSourceKind;
+    const allowedIds = new Set(
+      selectedItems
+        .filter((item) => getSelectionSourceKind(item) === allowedKind)
+        .map((item) => String(item.id)),
+    );
+
+    setSelectedThoughtIds(
+      (prev) =>
+        new Set(Array.from(prev).filter((id) => allowedIds.has(String(id)))),
+    );
+  }, [
+    isSelectionMode,
+    rawSelectionSourceKind,
+    selectedItems,
+    selectionSourceKind,
+    setSelectedThoughtIds,
+  ]);
 
   const normalizeThoughtParentId = useCallback((parentId) => {
     const resolvedId = parentId ?? THOUGHT_UNCATEGORIZED_ID;
@@ -73,15 +149,19 @@ export default function useThoughtsScreenActions({
   );
 
   const currentLeafCategoryId = useMemo(() => {
-    if (currentPile || !isLeafTabSelected || !activeDrawerTab) {
+    if (currentPile?.id) {
+      return String(currentPile.id);
+    }
+    if (!isLeafTabSelected || !activeDrawerTab) {
       return null;
     }
     return String(activeDrawerTab);
-  }, [activeDrawerTab, currentPile, isLeafTabSelected]);
+  }, [activeDrawerTab, currentPile?.id, isLeafTabSelected]);
 
   const {
     isMoveReady,
     beginMoveMode,
+    setValidatedMoveTargetId,
     getMovableSelectedIds,
     resetMoveTarget,
   } = useSelectionMoveTarget({
@@ -110,6 +190,8 @@ export default function useThoughtsScreenActions({
   }, [activeDrawerTab, currentPile, loadTabContent, loadThoughts]);
 
   const handleCreatePile = useCallback(() => {
+    if (!canCreatePileFromSelection) return;
+
     prompt(
       "新建想法堆",
       "请输入想法堆名称",
@@ -125,6 +207,7 @@ export default function useThoughtsScreenActions({
             if (idsToMove.length === 0) return;
             await updateThoughtsParent(idsToMove, pileId);
             setSelectedThoughtIds(new Set());
+            onClearMoveDraftItems?.();
             await refreshThoughtLists();
             Alert.alert("已创建", `成功归档 ${idsToMove.length} 个想法到 "${validName}"`);
           },
@@ -137,6 +220,8 @@ export default function useThoughtsScreenActions({
     resolveCurrentContainerId,
     selectedItems,
     setSelectedThoughtIds,
+    onClearMoveDraftItems,
+    canCreatePileFromSelection,
   ]);
 
   const handleAddThought = useCallback(() => {
@@ -190,11 +275,18 @@ export default function useThoughtsScreenActions({
             }
           }
           setSelectedThoughtIds(new Set());
+          onClearMoveDraftItems?.();
           await refreshThoughtLists();
         },
       },
     ]);
-  }, [refreshThoughtLists, selectedItems, selectedThoughtIds.size, setSelectedThoughtIds]);
+  }, [
+    onClearMoveDraftItems,
+    refreshThoughtLists,
+    selectedItems,
+    selectedThoughtIds.size,
+    setSelectedThoughtIds,
+  ]);
 
   const handleBatchPin = useCallback(
     async (isPinned) => {
@@ -214,6 +306,7 @@ export default function useThoughtsScreenActions({
         }
 
         setSelectedThoughtIds(new Set());
+        onClearMoveDraftItems?.();
         await refreshThoughtLists();
 
         if (hasDiary) {
@@ -224,16 +317,21 @@ export default function useThoughtsScreenActions({
         Alert.alert("操作失败", "出了点小问题，再试一次？");
       }
     },
-    [refreshThoughtLists, selectedItems, setSelectedThoughtIds],
+    [onClearMoveDraftItems, refreshThoughtLists, selectedItems, setSelectedThoughtIds],
   );
 
-  const handleMoveSelected = useCallback(async () => {
+  const handleMoveSelected = useCallback(async (options = {}) => {
     if (selectedThoughtIds.size === 0) {
       return;
     }
 
     if (!isMoveMode) {
       beginMoveMode();
+      if (options.targetId != null) {
+        setValidatedMoveTargetId(options.targetId);
+      } else if (options.forceNoTarget) {
+        setMoveTargetCategoryId(null);
+      }
       setIsMoveMode(true);
       return;
     }
@@ -247,6 +345,7 @@ export default function useThoughtsScreenActions({
       }
 
       setSelectedThoughtIds(new Set());
+      onClearMoveDraftItems?.();
       setIsMoveMode(false);
       resetMoveTarget();
       await refreshThoughtLists();
@@ -263,10 +362,13 @@ export default function useThoughtsScreenActions({
     getMovableSelectedIds,
     isMoveMode,
     moveTargetCategoryId,
+    onClearMoveDraftItems,
     refreshThoughtLists,
     selectedThoughtIds,
     setIsMoveMode,
+    setMoveTargetCategoryId,
     setSelectedThoughtIds,
+    setValidatedMoveTargetId,
     resetMoveTarget,
   ]);
 
@@ -329,6 +431,7 @@ export default function useThoughtsScreenActions({
       setIsEditing(false);
       setIsSelectionMode(false);
       setSelectedThoughtIds(new Set());
+      onClearMoveDraftItems?.();
       setIsMoveMode(false);
       resetMoveTarget();
       return;
@@ -341,6 +444,7 @@ export default function useThoughtsScreenActions({
       } else {
         setIsSelectionMode(false);
         setSelectedThoughtIds(new Set());
+        onClearMoveDraftItems?.();
       }
       return next;
     });
@@ -350,17 +454,44 @@ export default function useThoughtsScreenActions({
     setIsMoveMode,
     setIsSelectionMode,
     setSelectedThoughtIds,
+    onClearMoveDraftItems,
     resetMoveTarget,
   ]);
 
   const handleOpenCurrentPileWhiteboard = useCallback(() => {
     if (!currentPile) return;
-    navigation.navigate({
-      name: "Whiteboard",
-      params: { board: currentPile },
-      key: `wb_${currentPile.id}`,
-    });
+    openWhiteboard(navigation, { board: currentPile });
   }, [currentPile, navigation]);
+
+  const handleRenameCurrentPile = useCallback(() => {
+    if (!currentPile?.id) return;
+
+    prompt(
+      "重命名想法堆",
+      "请输入新的想法堆标题",
+      [
+        { text: "取消", style: "cancel" },
+        {
+          text: "确定",
+          onPress: async (text) => {
+            const nextTitle = text?.trim();
+            if (!nextTitle || nextTitle === currentPile.title) return;
+
+            try {
+              await updateThoughtTitle(currentPile.id, nextTitle);
+              navigation.setParams({ pile: { ...currentPile, title: nextTitle } });
+              await refreshThoughtLists();
+            } catch (error) {
+              console.error("[ThoughtsScreen] rename pile failed:", error);
+              Alert.alert("重命名失败", "想法堆标题没有保存成功，请稍后重试。");
+            }
+          },
+        },
+      ],
+      "plain-text",
+      currentPile.title || "",
+    );
+  }, [currentPile, navigation, refreshThoughtLists]);
 
   const handleSubPillDeletePrompt = useCallback(
     (id, label) => {
@@ -427,11 +558,16 @@ export default function useThoughtsScreenActions({
     handleBatchPin,
     handleMoveSelected,
     isMoveReady,
+    selectedItemsForMoveDraft,
+    selectionSourceKind,
+    canCreatePileFromSelection,
+    canMoveSelectionIntoPile,
     handleAddVision,
     handleAddStandaloneProject,
     editBarPinLabel,
     handleThoughtsEditToggle,
     handleOpenCurrentPileWhiteboard,
+    handleRenameCurrentPile,
     handleSubPillDeletePrompt,
     handleSubPillAddPrompt,
     handleUnlinkPilePlan,

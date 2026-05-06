@@ -1,4 +1,9 @@
 import { extractMentionTitles } from '@shared/database/mentionParser';
+import {
+    formatActionDuration,
+    getActionStartTime,
+    hasActionTimeAnchor,
+} from '../../utils/actionTime';
 
 export const normalizeActionCardText = (value) => String(value || '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -72,27 +77,14 @@ export const getActionMetaItems = (action, linkedThoughts) => {
     return items.slice(0, 3);
 };
 
-export const formatActionDuration = (action) => {
-    if (!action?.start_time || !action?.end_time) return '';
-    const [sh, sm] = action.start_time.split(':').map(Number);
-    const [eh, em] = action.end_time.split(':').map(Number);
-    const mins = eh * 60 + em - (sh * 60 + sm);
-    if (!Number.isFinite(mins) || mins <= 0) return '';
-    if (mins >= 60) {
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return m > 0 ? `${h}h${m}m` : `${h}h`;
-    }
-    return `${mins}m`;
-};
-
 export const buildActionRowDisplayModel = (action, linkedThoughts = []) => {
     const title = action?.title?.trim() || '行动';
 
     return {
         checked: Boolean(action?._isChecked),
         color: action?._soul?.color || '#8E9AAF',
-        startTime: action?.start_time || '—',
+        hasTimeAnchor: hasActionTimeAnchor(action),
+        startTime: getActionStartTime(action),
         durationLabel: formatActionDuration(action),
         title,
         description: getActionCardDescription(action, linkedThoughts, title),

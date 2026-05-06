@@ -63,7 +63,7 @@ depends: [sys-product-context]
 | 🔴 | **主首页背景不得伪壁纸化** | 仓库 / 想法 / 此在首页背景必须直接取 `background/pageBg`；禁止继续读取 `wallpaper.colors` 或额外加浅彩渐变 |
 | 🔴 | **icon-only 按钮只允许四类合同** | `ToolbarIconButton`（头部裸图标） / `GlassAddButton`（悬浮圆形玻璃） / `FloatingGlassPill`（悬浮玻璃胶囊） / `InlineIconButton`（内容内联小图标）；禁止页面手写第五类 |
 | 🔴 | **重复视觉骨架必须复用** | 区块标题行、折叠/跳转行、空状态、加号+文案新增入口一律优先复用共享骨架（`SectionHeaderRow` / `DisclosureRow` / `EmptyStateBlock` / `InlineCreateAction`） |
-| 🔴 | **胶囊高光态离散切换** | 只有 spotlight 高光胶囊允许接入 L2，且必须用静态对象切换（非 Animated.interpolate） |
+| 🔴 | **胶囊高光态离散切换** | 只有系统级 spotlight 高光胶囊允许接入 L2，且必须用静态对象切换（非 Animated.interpolate）；首页迁移目标的 `spotlightId` 只表示候选目标语义，视觉必须走普通 selected 白色软浮卡 |
 | 🔴 | **字重 ≤ 600** | 禁止 700/800/900 |
 | 🔴 | **长文阅读走 READING 合同** | 想法详情、教程、说明文、长笔记等以阅读为主的页面，默认使用 `designTokens.READING`，禁止局部再发明第二套正文颜色 / 标题字号 / 段落节奏 |
 | 🟡 | **Bounceable** | 所有可点击元素用 Bounceable |

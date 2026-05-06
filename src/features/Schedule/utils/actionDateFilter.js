@@ -6,17 +6,37 @@
  * 
  * 检查逻辑（按顺序）：
  * 1. 日期范围：selectedDate 必须在 [start_date, end_date] 之间
- * 2. 频率匹配：daily / weekly / interval / one_time
+ * 2. 频率匹配：daily / weekly / interval / none / one_time
+ * 3. 无频率待办：范围内未完成前每天显示；完成一次后，后续日期不再显示
  */
+
+const getFirstCompletionInRange = (completedDates, startDate, endDate) => {
+    if (!completedDates || typeof completedDates.forEach !== 'function') {
+        return null;
+    }
+
+    let firstCompletion = null;
+    completedDates.forEach((completedDate) => {
+        if (!completedDate) return;
+        if (startDate && completedDate < startDate) return;
+        if (endDate && completedDate > endDate) return;
+        if (!firstCompletion || completedDate < firstCompletion) {
+            firstCompletion = completedDate;
+        }
+    });
+
+    return firstCompletion;
+};
 
 /**
  * 判断指定行动在给定日期是否应该显示
  * 
  * @param {Object} action - plans 表中的行动记录
  * @param {string} dateStr - 'YYYY-MM-DD' 格式日期字符串
+ * @param {Set<string>} completedDates - 该行动已完成日期集合
  * @returns {boolean} 是否应该在该日期显示
  */
-export function shouldShowActionOnDate(action, dateStr) {
+export function shouldShowActionOnDate(action, dateStr, completedDates) {
     if (!action || !dateStr) return false;
     if (action.type !== 'habit') return false;
     if (action.status === 'done' || action.status === 'farewell') return false;
@@ -34,12 +54,19 @@ export function shouldShowActionOnDate(action, dateStr) {
     }
 
     // ── 2. 频率匹配 ──
-    const freqType = action.frequency_type || 'daily';
+    const freqType = action.frequency_type || 'none';
 
-    // 一次性待办（UI 选择器存 'none'，代码中也兼容 'one_time'）：
-    // 在 [start_date, end_date] 范围内每天显示
-    // 打卡后 status='done' → 被上方 L22 过滤掉 → 自动消失
+    // 一次性待办（UI 不显示“待办”选项；没有频率选中即存 'none'）：
+    // 在 [start_date, end_date] 范围内未完成前每天显示；任意一天完成后，后续日期消失。
     if (freqType === 'one_time' || freqType === 'none') {
+        const firstCompletion = getFirstCompletionInRange(
+            completedDates,
+            action.start_date || null,
+            action.end_date || null,
+        );
+        if (firstCompletion && dateStr > firstCompletion) {
+            return false;
+        }
         return true; // 日期范围边界已在上方检查
     }
 

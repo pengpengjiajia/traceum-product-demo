@@ -1,7 +1,9 @@
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
-import { GLASS, READING, SHADOW } from "@shared/theme";
+import { GLASS, SHADOW } from "@shared/theme";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
 const CARD_RIM_COLOR = GLASS.borderColor;
 const CARD_RIM_TOP_COLOR = GLASS.bevelTopColorLight;
@@ -62,7 +64,7 @@ const ScheduleThoughtPreviewCard = ({
   return (
     <Container {...containerProps}>
       <Text
-        style={[styles.content, { color: hasPreview ? READING.body.color : ac.text3 }]}
+        style={[styles.content, { color: hasPreview ? ac.text2 : ac.text3 }]}
         numberOfLines={1}
       >
         {hasPreview ? previewText : emptyText}
@@ -84,16 +86,13 @@ const styles = StyleSheet.create({
     shadowOpacity: SHADOW.light.shadowOpacity,
     shadowRadius: SHADOW.light.shadowRadius,
     elevation: 2,
-    minHeight: 56,
+    minHeight: SCHEDULE_DETAIL_CARD_SPACING.insetItemMinHeight,
     justifyContent: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingHorizontal: 16,
+    paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
   },
   content: {
-    fontSize: 13,
-    fontWeight: READING.body.fontWeight,
-    lineHeight: 20,
-    letterSpacing: READING.body.letterSpacing,
+    ...SCHEDULE_DETAIL_TEXT.body,
   },
 });
 

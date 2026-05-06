@@ -1,14 +1,15 @@
 /**
  * SearchOverlay.js
  *
- * 模块化搜索覆盖层 — 全屏 Modal，各页面传入自己的数据、过滤和渲染函数。
+ * 模块化搜索覆盖层 — 全屏 Modal，各页面传入自己的数据/搜索函数和渲染函数。
  * 使用方式：
  *   <SearchOverlay
  *     visible={searchVisible}
  *     onClose={() => setSearchVisible(false)}
  *     data={items}
  *     filterFn={(item, query) => item.title?.includes(query)}
- *     renderItem={(item) => <MyItemCard item={item} />}
+ *     searchFn={async (query) => searchItems(query)}
+ *     renderItem={({ item, closeSearch }) => <MyItemCard item={item} onNavigateStart={closeSearch} />}
  *     placeholder="搜索..."
  *     keyExtractor={(item) => item.id}
  *   />
@@ -31,11 +32,15 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Bounceable from './Bounceable';
 import { searchOverlaySearchBarPaddingTop } from "@shared/platform/platformCapabilities";
 
+const DEFAULT_SEARCH_DEBOUNCE_MS = 120;
+
 const SearchOverlay = ({
     visible,
     onClose,
     data = [],
     filterFn,
+    searchFn,
+    searchDebounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
     renderItem,
     placeholder = "搜索...",
     keyExtractor = (item) => item.id,
@@ -45,7 +50,10 @@ const SearchOverlay = ({
     contentContainerStyle,
 }) => {
     const [query, setQuery] = useState("");
+    const [asyncResults, setAsyncResults] = useState([]);
+    const [isSearching, setIsSearching] = useState(false);
     const inputRef = useRef(null);
+    const requestSeqRef = useRef(0);
     const insets = useSafeAreaInsets();
     const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;
 
@@ -53,12 +61,54 @@ const SearchOverlay = ({
     useEffect(() => {
         if (visible) {
             setQuery("");
+            setAsyncResults([]);
+            setIsSearching(false);
             setTimeout(() => inputRef.current?.focus(), 200);
         }
     }, [visible]);
 
-    // 过滤数据
-    const filtered = useMemo(() => {
+    // 异步搜索：用于想法/仓库这类全局 DB 搜索；空 query 仍然不展示全量数据。
+    useEffect(() => {
+        if (!searchFn) {
+            setAsyncResults([]);
+            setIsSearching(false);
+            return undefined;
+        }
+
+        const trimmedQuery = query.trim();
+        const requestSeq = requestSeqRef.current + 1;
+        requestSeqRef.current = requestSeq;
+
+        if (!visible || !trimmedQuery) {
+            setAsyncResults([]);
+            setIsSearching(false);
+            return undefined;
+        }
+
+        setAsyncResults([]);
+        setIsSearching(true);
+        const timer = setTimeout(async () => {
+            try {
+                const results = await searchFn(trimmedQuery);
+                if (requestSeqRef.current === requestSeq) {
+                    setAsyncResults(Array.isArray(results) ? results : []);
+                    setIsSearching(false);
+                }
+            } catch (error) {
+                console.error("SearchOverlay search failed:", error);
+                if (requestSeqRef.current === requestSeq) {
+                    setAsyncResults([]);
+                    setIsSearching(false);
+                }
+            }
+        }, searchDebounceMs);
+
+        return () => clearTimeout(timer);
+    }, [query, searchDebounceMs, searchFn, visible]);
+
+    // 本地过滤数据：保留给规划等已经传入完整列表的页面。
+    const syncFiltered = useMemo(() => {
+        if (searchFn) return [];
         const trimmedQuery = query.trim();
         if (!trimmedQuery) return [];
         if (!filterFn) {
@@ -67,13 +117,22 @@ const SearchOverlay = ({
             return data.filter((item) => item.title?.toLowerCase().includes(q));
         }
         return data.filter((item) => filterFn(item, trimmedQuery));
-    }, [data, query, filterFn]);
+    }, [data, query, filterFn, searchFn]);
+
+    const filtered = searchFn ? asyncResults : syncFiltered;
 
     const handleClose = useCallback(() => {
         Keyboard.dismiss();
         setQuery("");
+        setAsyncResults([]);
+        setIsSearching(false);
         onClose?.();
     }, [onClose]);
+
+    const renderSearchItem = useCallback(
+        (info) => renderItem?.({ ...info, closeSearch: handleClose }),
+        [handleClose, renderItem],
+    );
 
     if (!visible) return null;
 
@@ -126,7 +185,7 @@ const SearchOverlay = ({
                         <FlatList
                             data={filtered}
                             keyExtractor={keyExtractor}
-                            renderItem={renderItem}
+                            renderItem={renderSearchItem}
                             numColumns={numColumns}
                             columnWrapperStyle={numColumns > 1 ? columnWrapperStyle : undefined}
                             contentContainerStyle={[
@@ -142,7 +201,7 @@ const SearchOverlay = ({
                             removeClippedSubviews={true}
                             ListHeaderComponent={ListHeaderComponent}
                             ListEmptyComponent={
-                                query.trim() !== "" ? (
+                                query.trim() !== "" && !isSearching ? (
                                     <View style={styles.emptyPrompt}>
                                         <Text style={styles.emptyPromptText}>没有找到匹配的内容</Text>
                                     </View>

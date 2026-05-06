@@ -196,20 +196,21 @@ export const getAllNodes = async (
 
 export const searchNodes = async (query: string): Promise<SearchNodeResult[]> => {
   try {
-    if (!query) return [];
+    const trimmedQuery = String(query || "").trim();
+    if (!trimmedQuery) return [];
     const sql = `
-      SELECT id, title, 'thought' as type, NULL as subtype FROM thoughts WHERE title LIKE ? AND type = 'thought' AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
+      SELECT id, title, 'thought' as type, NULL as subtype, NULL as status, NULL as start_date, NULL as end_date FROM thoughts WHERE (title LIKE ? OR content LIKE ?) AND type = 'thought' AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
       ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
       UNION
-      SELECT id, title, 'item' as type, NULL as subtype FROM items WHERE title LIKE ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
+      SELECT id, title, 'item' as type, NULL as subtype, NULL as status, NULL as start_date, NULL as end_date FROM items WHERE (title LIKE ? OR subtitle LIKE ? OR biography LIKE ? OR purchase_reason LIKE ? OR expected_value LIKE ? OR custom_fields LIKE ? OR basic_properties LIKE ?) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
       UNION
-      SELECT id, title, 'plan' as type, type as subtype FROM plans WHERE title LIKE ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
+      SELECT id, title, 'plan' as type, type as subtype, status, start_date, end_date FROM plans WHERE (title LIKE ? OR content LIKE ? OR root_text LIKE ? OR location LIKE ?) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
       UNION
-      SELECT id, title, 'stage' as type, NULL as subtype FROM stages WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
+      SELECT id, title, 'stage' as type, NULL as subtype, status, start_date, end_date FROM stages WHERE (title LIKE ? OR description LIKE ?) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
       UNION
-      SELECT id, title, 'category' as type, NULL as subtype FROM categories WHERE title LIKE ? AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
+      SELECT id, title, 'category' as type, NULL as subtype, NULL as status, NULL as start_date, NULL as end_date FROM categories WHERE (title LIKE ? OR subtitle LIKE ? OR content LIKE ?) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
     `;
-    const wildcard = `%${query}%`;
+    const wildcard = `%${trimmedQuery}%`;
     const rows = (await db.getAllAsync(
       sql,
       wildcard,
@@ -217,8 +218,21 @@ export const searchNodes = async (query: string): Promise<SearchNodeResult[]> =>
       wildcard,
       wildcard,
       wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
+      wildcard,
     )) as SearchNodeResult[];
-    return rankSearchNodes(rows, query);
+    return rankSearchNodes(rows, trimmedQuery);
   } catch (e) {
     console.error("Error searchNodes:", e);
     return [];

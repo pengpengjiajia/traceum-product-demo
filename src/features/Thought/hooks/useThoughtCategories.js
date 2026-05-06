@@ -239,16 +239,16 @@ export default function useThoughtCategories({
         return;
       }
 
-      setSelectionPath((prev) => {
-        if (prev.length > level && String(prev[level]) === String(categoryId)) {
-          return prev.slice(0, level);
-        }
-        const nextPath = prev.slice(0, level);
-        nextPath.push(String(categoryId));
-        return nextPath;
-      });
-      setActiveDrawerTab(categoryId);
-      void loadTabContent(categoryId);
+      const prev = selectionPathRef.current;
+      const nextPath =
+        prev.length > level && String(prev[level]) === String(categoryId)
+          ? prev.slice(0, level)
+          : [...prev.slice(0, level), String(categoryId)];
+      const nextActiveId = nextPath.length > 0 ? nextPath[nextPath.length - 1] : null;
+
+      setSelectionPath(nextPath);
+      setActiveDrawerTab(nextActiveId);
+      void loadTabContent(nextActiveId);
     },
     [allLeafIds, isMoveMode, loadTabContent, setMoveTargetCategoryId],
   );

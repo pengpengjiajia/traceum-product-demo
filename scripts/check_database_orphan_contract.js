@@ -132,7 +132,8 @@ const orphanChecks = [
     sql: `
       SELECT COUNT(*) AS count
         FROM focus_sessions fs
-       WHERE NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = fs.plan_id)
+       WHERE fs.plan_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = fs.plan_id)
     `,
   },
   {
@@ -245,6 +246,34 @@ const orphanChecks = [
        WHERE bti.board_group_id IS NOT NULL
          AND bti.board_group_id != ''
          AND NOT EXISTS (SELECT 1 FROM board_groups bg WHERE bg.id = bti.board_group_id)
+    `,
+  },
+  {
+    label: "board_item_items_missing_board",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE NOT EXISTS (
+         SELECT 1 FROM thoughts t WHERE t.id = bii.board_id AND t.type = 'board'
+       )
+    `,
+  },
+  {
+    label: "board_item_items_missing_item",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = bii.item_id)
+    `,
+  },
+  {
+    label: "board_item_items_missing_group",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE bii.board_group_id IS NOT NULL
+         AND bii.board_group_id != ''
+         AND NOT EXISTS (SELECT 1 FROM board_groups bg WHERE bg.id = bii.board_group_id)
     `,
   },
   {
@@ -430,6 +459,9 @@ const seedCleanFixture = (dbPath) => {
     INSERT INTO focus_sessions (id, plan_id, date, duration, created_at)
     VALUES ('focus_valid', 'habit_valid', '2026-04-27', 60, 52);
 
+    INSERT INTO focus_sessions (id, plan_id, date, duration, created_at)
+    VALUES ('focus_pure_valid', NULL, '2026-04-27', 120, 52);
+
     INSERT INTO goal_milestones (id, plan_id, title, created_at)
     VALUES ('milestone_valid', 'project_valid', '里程碑', 53);
 
@@ -450,6 +482,9 @@ const seedCleanFixture = (dbPath) => {
 
     INSERT INTO board_thought_items (board_id, thought_id, x, y, board_group_id, created_at, updated_at)
     VALUES ('board_valid', 'thought_valid', 2, 2, 'group_valid', 63, 63);
+
+    INSERT INTO board_item_items (board_id, item_id, x, y, board_group_id, created_at, updated_at)
+    VALUES ('board_valid', 'item_valid', 3, 3, 'group_valid', 64, 64);
 
     INSERT INTO links (id, source_id, source_type, target_id, target_type, link_origin, created_at)
     VALUES
@@ -520,6 +555,12 @@ const seedOrphanFixture = (dbPath) => {
       ('missing_board', 'thought_valid', 0, 0, NULL, 103, 103),
       ('board_valid', 'missing_thought', 0, 0, NULL, 104, 104),
       ('board_valid', 'thought_child_valid', 0, 0, 'missing_group', 105, 105);
+
+    INSERT INTO board_item_items (board_id, item_id, x, y, board_group_id, created_at, updated_at)
+    VALUES
+      ('missing_board', 'item_valid', 0, 0, NULL, 105, 105),
+      ('board_valid', 'missing_item', 0, 0, NULL, 105, 105),
+      ('board_valid', 'item_child_valid', 0, 0, 'missing_group', 105, 105);
 
     INSERT INTO board_groups (id, board_id, title, x, y, width, height, created_at, category_id, stage_id)
     VALUES

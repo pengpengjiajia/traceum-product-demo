@@ -16,8 +16,8 @@ const LiveMarkdownEditor = ({
 
 ## 使用边界
 
-- LiveMarkdownEditor 继续服务 DiaryEditor / DayRecord 等轻量连续 Markdown 输入场景。
-- DayRecord 编辑态传 `showStyledPreview={false}`，保持单一原生输入面。
+- LiveMarkdownEditor 继续服务 DiaryEditor 等轻量连续 Markdown 输入场景。
+- DayRecord 编辑态改用 `ThoughtDocumentEditor`，复用想法模板的 WebView 文档编辑、@mention 与 MarkdownToolbar 命令桥。
 - DayRecord 的 Markdown 效果只能在只读预览态出现。
 - 日记没有标题层：数据库标题由日期承担，面板只显示正文。
 - 需要标题真实放大和精确光标时，使用 `ThoughtDocumentEditor`。
@@ -70,6 +70,13 @@ const AutocompleteInput = ({
 | 有匹配 | `showSuggestions && suggestions.length > 0` | 按类型分组建议 |
 | 无匹配 | `showSuggestions && suggestions.length === 0` | 直接展示“新建想法 / 新建实体”，不显示空状态文字 |
 | 已有链接 | `activeLink !== null` | 展示“跳转到: 标题” |
+
+## 宿主复用
+
+- `MentionAssistPanel` 是引擎级共享 @ 面板，BioDetail 可用默认视觉，当下 DayRecord 必须用 `variant="compact"` 嵌入当前白色日记卡片语境。
+- `useMentionActions` 是轻量宿主动作 hook：选择候选、新建想法、新建实体、跳转 thought/item/plan/stage/category 都在这里复用；宿主只传 `mentionState`、`methodsRef`、`navigation` 和可选 `onBeforeNavigate`。
+- `ThoughtDocumentEditor` / `LiveMarkdownEditor` 必须对外暴露 `applyMarkdownCommand`；DayRecord 的 `KeyboardMarkdownAccessory` 必须传 `commandTargetRef={methodsRef}`，禁止退回工具栏 fallback 字符串编辑导致点击工具栏 blur、退键盘或命令丢失。
+- DayRecord 复用 @ 面板和动作 hook 时，保存仍由 `useDayRecordDiaryState.saveNow` 负责；跳转前可调用 `onBeforeNavigate` 刷新当天日记，但禁止改走 BioDetail 的标题、迭代、标签或图片保存链路。
 
 ## 数据库校验
 

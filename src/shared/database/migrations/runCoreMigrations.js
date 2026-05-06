@@ -9,6 +9,7 @@ import {
   runEarlyLegacyDataMigrations,
 } from "./legacyDataMigrations";
 import {
+  clearLegacyHabitUnitTemplates,
   ensureDefaultGoalStages,
   migratePlanLinkTypes,
   migratePlanningProjection,
@@ -28,6 +29,7 @@ export const runCoreMigrations = async ({ db, planningBoardId }) => {
   await seedDefaultTemplates(db);
   await pruneLegacyItemCheckinLogs(db);
   await ensureDefaultGoalStages(db);
+  await clearLegacyHabitUnitTemplates(db);
   await migratePlanLinkTypes(db);
   await rebuildLegacyLinksTable(db);
   await cleanupLegacyLinks(db);

@@ -108,7 +108,17 @@ export const hardDeleteThoughtTree = async (db, rootId) => {
   }
   await runForIds(
     db,
+    (placeholders) => `DELETE FROM board_item_items WHERE board_id IN (${placeholders})`,
+    thoughtIds,
+  );
+  await runForIds(
+    db,
     (placeholders) => `DELETE FROM board_thought_items WHERE board_group_id IN (${placeholders})`,
+    boardGroupIds,
+  );
+  await runForIds(
+    db,
+    (placeholders) => `DELETE FROM board_item_items WHERE board_group_id IN (${placeholders})`,
     boardGroupIds,
   );
   await runForIds(
@@ -164,6 +174,11 @@ export const hardDeleteItemTree = async (db, rootId) => {
   await runForIds(
     db,
     (placeholders) => `DELETE FROM item_logs WHERE item_id IN (${placeholders})`,
+    itemIds,
+  );
+  await runForIds(
+    db,
+    (placeholders) => `DELETE FROM board_item_items WHERE item_id IN (${placeholders})`,
     itemIds,
   );
   await runForIds(

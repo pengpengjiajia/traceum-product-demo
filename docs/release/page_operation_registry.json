@@ -477,8 +477,8 @@
       "domain": "thought",
       "page": "BioDetail",
       "surface": "更多 ActionSheet",
-      "control": "删除想法",
-      "trigger": "点击更多并选择删除想法",
+      "control": "删除当前想法",
+      "trigger": "点击更多并选择删除当前想法",
       "dataImpact": "softDelete",
       "successState": "handleDelete 执行删除链路；列表刷新；回收站可恢复。",
       "cancelState": "ActionSheet 取消时不删除。",
@@ -489,7 +489,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/screens/BioDetailScreen.js",
-          "snippets": ["{ label: \"删除想法\", onPress: handleDelete, destructive: true }", "destructiveButtonIndex"]
+          "snippets": ["label: \"删除当前想法\"", "onPress: handleDelete", "destructiveButtonIndex"]
         }
       ]
     },
@@ -515,7 +515,7 @@
         },
         {
           "path": "src/features/Thought/components/bio-detail/BioDetailBody.js",
-          "snippets": ["<Bounceable onPress={handlePreview} style={styles.previewImagePress}>", "<Bounceable style={styles.removeImageBtn} onPress={handleRemove}>"]
+          "snippets": ["onPress={handlePreview}", "style={styles.previewImagePress}", "<Bounceable style={styles.removeImageBtn} onPress={handleRemove}>"]
         },
         {
           "path": "src/features/Thought/components/bio-detail/BioDetailModals.js",
@@ -541,7 +541,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/screens/BioDetailScreen.js",
-          "snippets": ["{ label: \"查看关系图谱\", onPress: handleOpenMiniGraph }", "handleMiniGraphNodePress"]
+          "snippets": ["label: \"查看关系图谱\"", "onPress: handleOpenMiniGraph", "handleMiniGraphNodePress"]
         },
         {
           "path": "src/engines/thought-template/useBioEditor.js",
@@ -764,7 +764,7 @@
       "control": "分组",
       "trigger": "选择分组",
       "dataImpact": "writes",
-      "successState": "thought 白板创建 board group；panorama/warehouse 白板展示来源提示，不手动建普通分组。",
+      "successState": "thought 白板创建 board group；panorama 白板提示不使用分组框，warehouse 白板提示分组来自分类，不手动建普通分组。",
       "cancelState": "非 thought 白板仅提示，不写库。",
       "failureState": "不得在规划/仓库白板创建错误类型分组。",
       "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-data", "audit:page-contracts"],
@@ -773,7 +773,7 @@
       "sourceAnchors": [
         {
           "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
-          "snippets": ["await createBoardGroup(", "\"规划空间分组来自阶段\"", "\"仓库分组来自分类\""]
+          "snippets": ["await createBoardGroup(", "\"规划空间不使用分组框\"", "\"仓库分组来自分类\""]
         }
       ]
     },
@@ -869,7 +869,7 @@
         },
         {
           "path": "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
-          "snippets": ["styles.freqTypeBtn", "styles.weekBtn"]
+          "snippets": ["SelectionPill", "surfaceStyle={styles.frequencyChoicePillSurface}", "surfaceStyle={styles.weekPillSurface}"]
         }
       ]
     },
@@ -917,11 +917,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/screens/PlanPanoramaScreen.js",
-          "snippets": ["navigation.navigate(\"SchedulePlanDetail\"", "detailType: type || plan.type", "plan,"]
+          "snippets": ["navigation.push(\"SchedulePlanDetail\"", "detailType: type || plan.type", "plan,"]
         },
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
-          "snippets": ["onPress={() => handleProjectPress(proj)}", "onPress={() => handleStagePress(stage)}"]
+          "snippets": ["onPress={() => handleProjectPress(proj)}", "primaryStage"]
         }
       ]
     },
@@ -1253,7 +1253,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
-          "snippets": ["const handleMoveSelected = useCallback(async () => {", "await updateThoughtsParent(idsToMove, moveTargetCategoryId);", "Alert.alert(\"部分移动成功\""]
+          "snippets": ["const handleMoveSelected = useCallback(async (options = {}) => {", "await updateThoughtsParent(idsToMove, moveTargetCategoryId);", "Alert.alert(\"部分移动成功\""]
         }
       ]
     },
@@ -1319,7 +1319,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/FocusTimer.js",
-          "snippets": ["const saveAndClose = useCallback(async () => {", "const saved = await saveFocusSession(", "Alert.alert(\"保存失败\""]
+          "snippets": ["const saveAndClose = useCallback(async (durationOverride = null) => {", "const saved = await saveFocusSession(", "Alert.alert(\"保存失败\""]
         }
       ]
     },
@@ -1341,7 +1341,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/hooks/useActionDetail.ts",
-          "snippets": ["const options = [\"取消\", \"编辑标题\", \"删除行动\"]", "Alert.alert(\"删除\", \"确定删除该行动吗？\"", "onDelete?.(habit.id);"]
+          "snippets": ["const options = [\"取消\", \"删除行动\"]", "Alert.alert(\"删除\", \"确定删除该行动吗？\"", "onDelete?.(habit.id);"]
         },
         {
           "path": "src/features/Schedule/hooks/useScheduleData.js",
@@ -1376,28 +1376,6 @@
       ]
     },
     {
-      "id": "VISION_STAGE_DELETE",
-      "priority": "P0",
-      "domain": "planning",
-      "page": "VisionDetailModal",
-      "surface": "阶段 ActionSheet",
-      "control": "删除阶段",
-      "trigger": "长按阶段，选择删除阶段并确认",
-      "dataImpact": "writes",
-      "successState": "deleteStage 删除阶段；loadData 重新读取目标阶段和项目分布。",
-      "cancelState": "ActionSheet 取消或二次确认取消时不删除阶段。",
-      "failureState": "阶段删除后项目归属处理必须由阶段数据库函数保证，不能产生不可见项目。",
-      "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
-      "manualEvidence": ["device-smoke:vision-stage-delete"],
-      "releaseBlocker": true,
-      "sourceAnchors": [
-        {
-          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
-          "snippets": ["options: [\"取消\", \"设置开始日期\", \"设置结束日期\", \"编辑策略\", \"删除阶段\"]", "Alert.alert(\"删除阶段\"", "await deleteStage(stage.id);"]
-        }
-      ]
-    },
-    {
       "id": "VISION_PROJECT_DELETE",
       "priority": "P0",
       "domain": "planning",
@@ -1424,6 +1402,32 @@
       ]
     },
     {
+      "id": "VISION_GOAL_UPDATE_DETAILS",
+      "priority": "P0",
+      "domain": "planning",
+      "page": "VisionDetailModal",
+      "surface": "目标详情标题和备注",
+      "control": "目标标题 / 备注入口",
+      "trigger": "编辑目标标题后提交或点击备注进入编辑器",
+      "dataImpact": "writes",
+      "successState": "标题非空时 updatePlanTitle 写入目标标题；备注通过 BioDetail 保存后 updatePlanDetails 并同步 @ 提及链接。",
+      "cancelState": "标题为空时提示并恢复原标题；备注编辑器返回且无改动时不写库。",
+      "failureState": "标题和备注保存失败不得显示为已保存；不能导航到空白备注编辑器。",
+      "autoGates": ["audit:planning-lifecycle", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:vision-goal-update-details"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/hooks/useVisionDetail.ts",
+          "snippets": ["const handleSaveTitle = useCallback(async () => {", "Alert.alert(\"提示\", \"标题不能为空\");", "await updatePlanTitle(goal.id, nextTitle);", "navigation.navigate(\"BioDetail\", {", "await updatePlanDetails("]
+        },
+        {
+          "path": "src/features/Schedule/components/VisionDetailModal.js",
+          "snippets": ["onBlur={handleSaveTitle}", "onSubmitEditing={handleSaveTitle}", "onPress={handleOpenThoughtTemplate}"]
+        }
+      ]
+    },
+    {
       "id": "VISION_GOAL_DELETE",
       "priority": "P0",
       "domain": "planning",
@@ -1441,7 +1445,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/hooks/useVisionDetail.ts",
-          "snippets": ["options: [\"取消\", \"编辑标题\", \"标记完成\", \"归档\", \"删除目标\"]", "Alert.alert(\"删除\", \"确定删除该目标及其所有数据吗？\"", "onDelete && onDelete(goal.id);"]
+          "snippets": ["options: [\"取消\", \"删除目标\"]", "Alert.alert(\"删除\", \"确定删除该目标及其所有数据吗？\"", "onDelete && onDelete(goal.id);"]
         },
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
@@ -1679,7 +1683,7 @@
         },
         {
           "path": "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
-          "snippets": ["\"设置地点\"", "await updatePlanLocation(habit.id, null);", "await updatePlanLocation(habit.id, text.trim());", "onPress={() => openTimePicker(\"start\")}", "setTempFreqType(option.value);", "setTempFreqValue(nextValue);"]
+          "snippets": ["\"设置地点\"", "await updatePlanLocation(habit.id, nextLocation || null);", "onPress={() => openTimePicker(\"start\")}", "setTempFreqType(nextFrequencyType);", "setTempFreqValue(nextValue);"]
         }
       ]
     },
@@ -1688,11 +1692,11 @@
       "priority": "P0",
       "domain": "schedule",
       "page": "ActionDetailModal",
-      "surface": "行动单位和关联实体",
-      "control": "打卡单位 / 自定义实体单位",
-      "trigger": "选择内置单位或输入自定义单位",
+      "surface": "行动关联实体",
+      "control": "关联实体单位 / 自定义实体单位",
+      "trigger": "打开关联实体单位选择器，选择内置单位或输入自定义单位",
       "dataImpact": "writes",
-      "successState": "updatePlanUnit 更新行动打卡单位；updateHabitItemUnit 更新行动关联实体的用量单位。",
+      "successState": "updateHabitItemUnit 更新行动关联实体的用量单位。",
       "cancelState": "ActionSheet 取消或 prompt 取消/空值时不写库。",
       "failureState": "单位保存失败不能影响打卡数值语义。",
       "autoGates": ["audit:planning-lifecycle", "audit:warehouse-detail", "audit:page-contracts"],
@@ -1700,12 +1704,8 @@
       "releaseBlocker": true,
       "sourceAnchors": [
         {
-          "path": "src/features/Schedule/components/action-detail/ActionDetailSummarySection.js",
-          "snippets": ["options: [\"取消\", \"次\", \"km\", \"h\", \"min\", \"页\", \"自定义...\"]", "await updatePlanUnit(habit.id, unit);", "await updatePlanUnit(habit.id, text.trim());"]
-        },
-        {
           "path": "src/features/Schedule/components/action-detail/ActionDetailLinkedEntitiesSection.js",
-          "snippets": ["\"自定义单位\"", "await updateHabitItemUnit(habit.id, item.id, text.trim());"]
+          "snippets": ["const QUICK_UNITS = [\"次\", \"km\", \"页\"]", "onPress={openUnitPicker}", "\"自定义单位\"", "await updateHabitItemUnit(habit.id, item.id, text.trim());", "await saveUnit(text.trim());"]
         }
       ]
     },
@@ -1727,7 +1727,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/hooks/usePlanPanoramaCreateActions.js",
-          "snippets": ["const promptAddGoal = useCallback(() => {", "const projectId = await addProject(goalId, title", "navigation.navigate(\"SchedulePlanDetail\"", "showActionSheetWithOptions("]
+          "snippets": ["const promptAddGoal = useCallback(() => {", "const projectId = await addProject(null, title, null, \"\", null, todayStr);", "navigation.push(\"SchedulePlanDetail\"", "showActionSheetWithOptions("]
+        },
+        {
+          "path": "src/features/Schedule/components/PlanDraftCreateModal.js",
+          "snippets": ["const handleCreate = useCallback(async () => {", "Alert.alert(\"提示\", `请输入${typeLabel}名称`);", "Alert.alert(\"建立失败\", \"请稍后重试。\");", "onPress={handleCreate}"]
         },
         {
           "path": "src/features/Schedule/screens/PlanPanoramaScreen.js",
@@ -1783,7 +1787,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
-          "snippets": ["prompt(\"创建分组\"", "const groupId = await createBoardGroup(", "Alert.alert(\"规划空间分组来自阶段\""]
+          "snippets": ["prompt(\"创建分组\"", "const groupId = await createBoardGroup(", "Alert.alert(\"规划空间不使用分组框\""]
         },
         {
           "path": "src/features/Thought/components/BoardGroupFrame.js",
@@ -1824,10 +1828,10 @@
       "page": "Schedule",
       "surface": "此刻录入气泡",
       "control": "提交 / 添加图片",
-      "trigger": "输入文字、选择情绪或图片后提交",
+      "trigger": "输入文字或图片后提交",
       "dataImpact": "writes",
-      "successState": "图片 persistImageUri 后进入本地 images；提交时把 content、mood、images、timePoint 委托给父级 onSubmit。",
-      "cancelState": "空文字、无情绪、无图片时关闭不提交；系统相册取消不写图片。",
+      "successState": "图片 persistImageUri 后进入本地 images；提交时把 content、mood:null、images、timePoint 委托给父级 onSubmit。",
+      "cancelState": "空文字、无图片时关闭不提交；系统相册取消不写图片。",
       "failureState": "图片持久化失败不能把临时 URI 提交给父级。",
       "autoGates": ["audit:day-record-submit", "audit:backup-roundtrip", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:moment-bubble-submit-with-image"],
@@ -1835,29 +1839,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/MomentBubble.js",
-          "snippets": ["const handleSubmit = () => {", "onSubmit?.(data);", "const handlePickImage = async () => {", "setMood((prev) => (prev === m.value ? null : m.value));", "<Bounceable onPress={handlePickImage} contentStyle={s.toolBtn}>"]
-        }
-      ]
-    },
-    {
-      "id": "MOVE_THOUGHT_MODAL_CREATE_PILE",
-      "priority": "P1",
-      "domain": "thought",
-      "page": "MoveThoughtModal",
-      "surface": "移动想法弹窗",
-      "control": "新建想法堆",
-      "trigger": "移动弹窗中输入新想法堆名称并确认",
-      "dataImpact": "writes",
-      "successState": "insertThought 创建 pile，并把新 pile id 交给 onMove 完成后续移动。",
-      "cancelState": "prompt 取消或空名称时不创建 pile。",
-      "failureState": "创建失败必须 Alert，不能调用 onMove 到不存在的 pile。",
-      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
-      "manualEvidence": ["device-smoke:move-thought-modal-create-pile"],
-      "releaseBlocker": false,
-      "sourceAnchors": [
-        {
-          "path": "src/features/Thought/components/MoveThoughtModal.js",
-          "snippets": ["const handleCreateNewPile = () => {", "const newPileId = await insertThought(", "onMove(newPileId);", "onPress={handleCreateNewPile}"]
+          "snippets": ["const handleSubmit = () => {", "mood: null,", "onSubmit?.(data);", "const handlePickImage = async () => {", "persistImageUri(result.assets[0].uri, \"moment\")", "<Bounceable onPress={handlePickImage} contentStyle={s.toolBtn}>"]
         }
       ]
     },
@@ -1882,16 +1864,24 @@
           "snippets": ["const handleJumpToEntity = useCallback(async (target) => {", "navigation.push('BioDetail'", "navigation.navigate('AddItem'", "Alert.alert('提示', `找不到分类 \"${targetTitle}\" 的白板`);", "Alert.alert('未找到', `没有找到名为\"${targetTitle}\"的内容`);", "Alert.alert('跳转失败', `无法打开 \"${failedTitle}\"，请稍后重试。`);", "Alert.alert('创建失败', '新想法创建失败，请稍后重试。');", "Alert.alert('创建失败', '新实体创建失败，请稍后重试。');"]
         },
         {
+          "path": "src/engines/thought-template/useMentionActions.js",
+          "snippets": ["export default function useMentionActions", "navigation.push(\"BioDetail\"", "navigation?.navigate?.(\"AddItem\"", "Alert.alert(\"提示\", `找不到分类 \"${targetTitle}\" 的白板`);", "Alert.alert(\"未找到\", `没有找到名为\"${targetTitle}\"的内容`);", "Alert.alert(\"跳转失败\", `无法打开 \"${targetTitle}\"，请稍后重试。`);", "Alert.alert(\"创建失败\", \"新想法创建失败，请稍后重试。\");", "Alert.alert(\"创建失败\", \"新实体创建失败，请稍后重试。\");"]
+        },
+        {
           "path": "src/features/Thought/screens/BioDetailScreen.js",
-          "snippets": ["if (nodeType === \"item\")", "navigation.navigate(\"Main\"", "name: \"Whiteboard\""]
+          "snippets": ["if (nodeType === \"item\")", "navigation.navigate(\"Main\"", "openWhiteboard(navigation, { board, categoryId: \"__uncategorized__\" });", "openWhiteboard(navigation, { board, categoryId: nodeId });"]
         },
         {
           "path": "src/features/Schedule/screens/DiaryEditorScreen.js",
           "snippets": ["onPress={() => handleSelectSuggestion(item)}", "onPress={handleCreateNewThought}", "onPress={handleCreateNewEntity}", "onPress={() => handleJumpToEntity(toolbarContent.query)}"]
         },
         {
-          "path": "src/features/Thought/components/bio-detail/MentionAssistPanel.js",
-          "snippets": ["onPress={onCreateNewThought}", "onPress={onCreateNewEntity}"]
+          "path": "src/engines/thought-template/MentionAssistPanel.js",
+          "snippets": ["variant = \"default\"", "onPress={onCreateNewThought}", "onPress={onCreateNewEntity}", "onPress={() => onJumpToEntity(toolbarContent.node || toolbarContent.query)}"]
+        },
+        {
+          "path": "src/features/Schedule/components/DayRecordCard.js",
+          "snippets": ["onMentionStateChange={setMentionState}", "variant=\"compact\"", "onSelectSuggestion={handleSelectSuggestion}"]
         },
         {
           "path": "src/features/Thought/components/bio-detail/BioDetailBody.js",
@@ -1925,7 +1915,7 @@
         },
         {
           "path": "src/features/Schedule/components/ScheduleModals.js",
-          "snippets": ["navigation.navigate(\"SchedulePlanDetail\", {", "onPress={() => handleOpenPlanDetail(item, item.type)"]
+          "snippets": ["navigation.navigate(\"SchedulePlanDetail\", {", "closeSearch?.();", "handleOpenPlanDetail(item, item.type);"]
         },
         {
           "path": "src/features/Schedule/components/panorama/PlanPanoramaHeader.js",
@@ -1965,10 +1955,10 @@
       "domain": "planning",
       "page": "PlanDetailModal / ProjectDetailModal",
       "surface": "旧兼容规划详情",
-      "control": "编辑详情 / 打开 BioDetail",
-      "trigger": "旧 modal 中点击编辑规划正文",
+      "control": "编辑标题 / 编辑详情 / 打开 BioDetail",
+      "trigger": "旧 modal 中编辑规划标题或点击编辑规划正文",
       "dataImpact": "writes",
-      "successState": "打开 BioDetail，保存后 updatePlanDetails / updatePlanStartDate，并同步 @ 提及链接。",
+      "successState": "标题非空时写入标题；打开 BioDetail 后保存正文，回写 updatePlanDetails / updatePlanStartDate，并同步 @ 提及链接。",
       "cancelState": "关闭编辑器且无改动时保留原规划。",
       "failureState": "旧兼容 modal 不能绕过原生 SchedulePlanDetail 的字段合同。",
       "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:thought-tags", "audit:page-contracts"],
@@ -1981,7 +1971,7 @@
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["navigation.navigate(\"BioDetail\"", "await updatePlanDetails("]
+          "snippets": ["const handleSaveTitle = useCallback(async () => {", "Alert.alert(\"提示\", \"标题不能为空\");", "await updatePlanTitle(project.id, nextTitle);", "navigation.navigate(\"BioDetail\"", "await updatePlanDetails("]
         },
         {
           "path": "src/features/Schedule/components/ScheduleModals.js",
@@ -1992,8 +1982,12 @@
           "snippets": ["onPress={handleOpenThoughtTemplate}"]
         },
         {
+          "path": "src/features/Schedule/components/plan-detail/PlanDetailBody.js",
+          "snippets": ["ScheduleThoughtPreviewCard", "onPress={onOpenThoughtTemplate}"]
+        },
+        {
           "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
-          "snippets": ["onPress={handleOpenThoughtTemplate}"]
+          "snippets": ["onPress={handleOpenThoughtTemplate}", "styles.projectNoteRow", "styles.projectNoteText"]
         }
       ]
     },
@@ -2015,7 +2009,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/components/ThoughtCard.js",
-          "snippets": ["navigation.navigate({", "name: \"Whiteboard\"", "if (isSelectionMode)"]
+          "snippets": ["openWhiteboard(navigation, {", "board: item._raw || item", "categoryId: item._warehouseCategoryId || null", "if (isSelectionMode)"]
         },
         {
           "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
@@ -2032,9 +2026,9 @@
       "control": "打开想法堆",
       "trigger": "点击想法堆卡片或完成打开动画",
       "dataImpact": "none",
-      "successState": "使用 navigation.push 打开 ThoughtPile，保留上一层列表；带 pilePosition 时动画完成后入栈。",
+      "successState": "正常浏览点击任意层级想法堆时，先 measureInWindow 得到源卡片 pilePosition，再 navigation.push 打开 ThoughtPile；堆内普通想法和嵌套想法堆都从源堆同步滑到最终卡位，pilePosition 只消费一次。",
       "cancelState": "选择模式中只切换选中，不入栈。",
-      "failureState": "不得用 navigate 复用导致多层 pile 返回错乱。",
+      "failureState": "不得用 navigate 复用导致多层 pile 返回错乱；不得在普通浏览打开时丢失嵌套想法堆动画；移动模式进入目标想法堆不得传 pilePosition。",
       "autoGates": ["audit:thought-home-move", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:thought-pile-open"],
       "releaseBlocker": true,
@@ -2045,7 +2039,37 @@
         },
         {
           "path": "src/features/Thought/screens/ThoughtsScreen.js",
-          "snippets": ["const handleOpenPile = useCallback", "navigation.push(\"ThoughtPile\", { pile, pilePosition: position });"]
+          "snippets": ["const handleOpenPile = useCallback", "navigation.push(\"ThoughtPile\", { pile, pilePosition: position });", "navigation.push(\"ThoughtPile\", { pile });"]
+        }
+      ]
+    },
+    {
+      "id": "THOUGHT_PILE_RENAME_TITLE",
+      "priority": "P0",
+      "domain": "thought",
+      "page": "ThoughtPile",
+      "surface": "顶部标题",
+      "control": "想法堆标题",
+      "trigger": "点击想法堆详情页顶部标题，输入新标题并确认",
+      "dataImpact": "writes",
+      "successState": "调用 updateThoughtTitle 只更新当前想法堆 title/updated_at；同步 route params，当前页标题即时刷新。",
+      "cancelState": "取消、空标题或标题未变化时不写库。",
+      "failureState": "不得复用 updateThought 覆盖 content/date/images；保存失败必须 Alert。",
+      "autoGates": ["audit:thought-home-move", "audit:db-orphans", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:thought-pile-rename-title"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Thought/components/ThoughtsNavigationHeader.js",
+          "snippets": ["onRenameCurrentPile", "onPress={onRenameCurrentPile}", "currentPile.title"]
+        },
+        {
+          "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
+          "snippets": ["const handleRenameCurrentPile = useCallback(() => {", "prompt(", "重命名想法堆", "await updateThoughtTitle(currentPile.id, nextTitle);", "navigation.setParams({ pile: { ...currentPile, title: nextTitle } });"]
+        },
+        {
+          "path": "src/shared/database/thoughts/thoughtCrud.js",
+          "snippets": ["export const updateThoughtTitle = async (id, title) => {", "UPDATE thoughts SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"]
         }
       ]
     },
@@ -2080,9 +2104,9 @@
       "priority": "P0",
       "domain": "warehouse",
       "page": "Warehouse",
-      "surface": "实体卡片 / 新增 FAB",
+      "surface": "实体卡片 / 新增 FAB / 实体价值馆列表",
       "control": "打开实体详情 / 新增实体",
-      "trigger": "点击实体卡片、堆叠卡片或新增按钮",
+      "trigger": "点击实体卡片、堆叠卡片、实体价值馆记录或新增按钮",
       "dataImpact": "writes",
       "successState": "打开 AddItem，携带 categoryTitle、onSave、onDelete；新增时携带当前叶子分类 categoryId。",
       "cancelState": "批量编辑态点击实体只切换选择，不打开详情。",
@@ -2098,6 +2122,10 @@
         {
           "path": "src/features/Warehouse/hooks/useHomeScreenCategoryPills.js",
           "snippets": ["const handleFabPress = useCallback(() => {", "navigation.navigate(\"AddItem\"", "categoryId: targetCategoryId"]
+        },
+        {
+          "path": "src/features/Warehouse/screens/EntityValueMuseumScreen.js",
+          "snippets": ["onPress={() => navigation.navigate(\"AddItem\", { item, categoryTitle: \"实体详情\" })}"]
         },
         {
           "path": "src/features/Warehouse/screens/HomeScreen.js",
@@ -2218,46 +2246,64 @@
       "control": "打开白板视图",
       "trigger": "在想法堆菜单中选择白板视图",
       "dataImpact": "none",
-      "successState": "打开 Whiteboard，并用 pile id 构造稳定 key，Whiteboard mount 后补齐 board positions。",
+      "successState": "通过 openWhiteboard 打开 Whiteboard，由统一 helper 优先 push 新 route，Whiteboard mount 后补齐 board positions。",
       "cancelState": "ActionSheet 取消时不打开白板。",
-      "failureState": "不得复用错误白板 key 导致不同想法堆白板串页。",
+      "failureState": "不得复用旧 Whiteboard route/state 导致返回后再打开空白或串页。",
       "autoGates": ["audit:whiteboard-open", "audit:whiteboard-contract", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:pile-menu-open-whiteboard"],
       "releaseBlocker": false,
       "sourceAnchors": [
         {
           "path": "src/shared/hooks/usePileMenuAction.js",
-          "snippets": ["showActionSheetWithOptions(", "navigation.navigate({ name: 'Whiteboard'", "key: `wb_${currentPile.id}`"]
+          "snippets": ["showActionSheetWithOptions(", "openWhiteboard(navigation, { board: currentPile })"]
         }
       ]
     },
     {
-      "id": "REVIEW_OPEN_BIO_DETAIL",
+      "id": "REVIEW_OPEN_MUSEUM_ENTRY",
       "priority": "P1",
       "domain": "profile",
       "page": "DataCenter",
-      "surface": "回望文本记录",
-      "control": "想法 / 日记记录",
-      "trigger": "点击回望里的文本记录",
+      "surface": "回望馆入口",
+      "control": "想法馆 / 规划馆 / 实体价值馆 / 旧物博物馆",
+      "trigger": "点击回望页的想法馆、规划馆、实体价值馆或旧物博物馆入口",
       "dataImpact": "none",
-      "successState": "打开 BioDetail 并携带记录 id，供编辑器按 id 加载内容。",
+      "successState": "打开 ReviewThoughtMuseum、ReviewPlanningMuseum、EntityValueMuseum 或 Museum，保留回望页聚合状态；统计由回望聚合数据展示。",
       "cancelState": "无取消态；返回后仍在回望。",
-      "failureState": "不得打开空白编辑器或错误日期记录。",
+      "failureState": "不得打开不存在的 route 或错误页面；导航不可丢失当前导航栈。",
       "autoGates": ["audit:review-findings", "audit:page-contracts"],
-      "manualEvidence": ["device-smoke:review-open-bio-detail"],
+      "manualEvidence": ["device-smoke:review-open-museum-entry"],
       "releaseBlocker": false,
       "sourceAnchors": [
         {
-          "path": "src/features/Profile/components/ReviewDaySections.js",
-          "snippets": ["onPress={() => navigation?.navigate(\"BioDetail\", { bioItem: { id: entry.id } })}"]
-        },
-        {
           "path": "src/features/Profile/components/ReviewTimeline.js",
-          "snippets": ["onPress={entry.onPress}"]
+          "snippets": ["const ReviewMuseumCard = ({", "onPress={() => navigation?.navigate(\"ReviewThoughtMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewPlanningMuseum\")}", "onPress={() => navigation?.navigate(\"EntityValueMuseum\")}", "onPress={() => navigation?.navigate(\"Museum\")}", "museumCount={entityReview?.museumCount || 0}"]
         },
         {
-          "path": "src/features/Profile/components/ReviewEntitySection.js",
-          "snippets": ["<Bounceable scaleTo={0.96} onPress={onAction}", "navigation?.navigate(\"AddItem\""]
+          "path": "src/features/Warehouse/screens/EntityValueMuseumScreen.js",
+          "snippets": ["const nextItems = await getEntityValueMuseumItems();", "Alert.alert(\"加载失败\", \"实体价值馆暂时无法打开，请稍后再试。\");"]
+        }
+      ]
+    },
+    {
+      "id": "REVIEW_THOUGHT_MUSEUM_OPEN_DETAIL",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "ReviewThoughtMuseum",
+      "surface": "想法馆列表",
+      "control": "迭代想法条目",
+      "trigger": "点击想法馆中的迭代想法条目",
+      "dataImpact": "writes",
+      "successState": "打开 BioDetail 查看该想法；返回时沿用 BioDetail 的保存合同。",
+      "cancelState": "返回列表时不改变想法馆聚合状态。",
+      "failureState": "加载失败必须 Alert；不得白屏或打开错误想法。",
+      "autoGates": ["audit:review-findings", "audit:thought-tags", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:review-thought-museum-open-detail"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ReviewThoughtMuseumScreen.js",
+          "snippets": ["Alert.alert(\"加载失败\", \"想法馆暂时无法打开，请稍后再试。\");", "navigation.navigate(\"BioDetail\"", "bioItem: { ...item, type: \"thought\" }"]
         }
       ]
     },
@@ -2405,11 +2451,11 @@
       "domain": "planning",
       "page": "PlanDetailModal / ProjectDetailModal",
       "surface": "旧规划详情更多菜单",
-      "control": "更改状态 / 编辑详情 / 删除项目",
-      "trigger": "旧 modal 中打开更多 ActionSheet 并选择操作",
+      "control": "删除项目",
+      "trigger": "旧 modal 中打开更多 ActionSheet 并选择删除",
       "dataImpact": "writes",
-      "successState": "状态更改、编辑详情和删除项目走各自确认或保存链路；取消不写库。",
-      "cancelState": "ActionSheet 取消时不改状态、不打开编辑、不删除。",
+      "successState": "删除项目走二次确认；确认后委托删除链路并关闭详情。",
+      "cancelState": "ActionSheet 取消或删除确认取消时不删除。",
       "failureState": "旧 modal 不能和 SchedulePlanDetail 的状态保存产生分叉。",
       "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:legacy-plan-detail-action-sheet"],
@@ -2417,11 +2463,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/PlanDetailModal.js",
-          "snippets": ["options: [\"取消\", \"更改状态\", \"编辑项目\", \"删除项目\"]", "handleDelete();"]
+          "snippets": ["options: [\"取消\", \"删除项目\"]", "handleDelete();"]
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["options: [\"取消\", \"更改状态\", \"编辑详情\", \"删除项目\"]", "handleStatusSelect();"]
+          "snippets": ["options: [\"取消\", \"删除项目\"]", "handleDeleteProject();"]
         },
         {
           "path": "src/features/Schedule/components/plan-detail/PlanDetailHeader.js",
@@ -2439,11 +2485,11 @@
       "domain": "planning",
       "page": "ProjectDetailModal",
       "surface": "项目状态和日期",
-      "control": "项目状态 / 开始日期 / 结束日期",
-      "trigger": "选择项目状态，或保存项目开始/结束日期",
+      "control": "自动状态同步 / 开始日期 / 结束日期",
+      "trigger": "打开项目详情时根据项目日期同步状态，或保存项目开始/结束日期",
       "dataImpact": "writes",
-      "successState": "状态选择写 updateProjectStatus；未完成任务时完成项目需要二次确认；日期写 updatePlanStartDate/updatePlanEndDate。",
-      "cancelState": "状态 ActionSheet 取消、完成确认取消时不写库。",
+      "successState": "项目详情加载时按 start_date/end_date 推导 todo/in_progress/done 并写 updateProjectStatus；日期写 updatePlanStartDate/updatePlanEndDate。",
+      "cancelState": "日期弹窗取消时不写库。",
       "failureState": "日期保存失败必须 Alert 并返回 false，不得只改本地日期。",
       "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:project-detail-status-and-dates"],
@@ -2451,7 +2497,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["const handleStatusSelect = useCallback", "Alert.alert(\"确认完成？\"", "await updateProjectStatus(project.id, nextStatus);"]
+          "snippets": ["let targetStatus = currentStatus;", "await updateProjectStatus(project.id, targetStatus);", "project.status = targetStatus;"]
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
@@ -2525,7 +2571,7 @@
       "sourceAnchors": [
         {
           "path": "src/shared/components/domain/ColorLabelPicker.js",
-          "snippets": ["await updatePlanColorType(planId, key);", "await addColorLabel(key, customColorInput, labelName);", "await deleteColorLabel(ul.key);", "setCustomColorInput(hex);", "onPress={handleAddCustom}", "onClear?.();"]
+          "snippets": ["Alert.alert(\"加载失败\", \"颜色标签加载失败，请稍后重试。\");", "await updatePlanColorType(planId, key);", "await addColorLabel(key, customColorInput, labelName);", "await deleteColorLabel(ul.key);", "setCustomColorInput(hex);", "onPress={handleAddCustom}", "onClear?.();"]
         },
         {
           "path": "src/engines/thought-template/useBioEditor.js",
@@ -2565,10 +2611,10 @@
       "domain": "thought",
       "page": "BioDetail",
       "surface": "想法沉淀操作",
-      "control": "迭代 / 删除历史版本 / 种植为行动项目目标",
-      "trigger": "点击迭代、删除历史版本或种植菜单里的行动/项目/目标",
+      "control": "迭代 / 删除历史版本 / 种植为行动项目长期目标",
+      "trigger": "点击迭代、删除历史版本或种植菜单里的行动/项目/长期目标",
       "dataImpact": "writes",
-      "successState": "迭代将当前内容写入 thought_log 并清空编辑区；种植 insertPlan 后 createPlantLink；删除历史版本 deleteThoughtLog 后刷新本地列表。",
+      "successState": "迭代将当前内容写入 thought_log 并清空编辑区；种植先保存当前想法，再打开 PlanPanorama planningDraft，由规划流程完成行动 / 项目 / 长期目标创建与来源追溯；删除历史版本 deleteThoughtLog 后刷新本地列表。",
       "cancelState": "未保存想法、无内容或确认取消时不写库；种植菜单取消只关闭菜单。",
       "failureState": "种植失败必须 Alert；历史版本删除失败必须保留记录。",
       "autoGates": ["audit:thought-tags", "audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
@@ -2577,7 +2623,7 @@
       "sourceAnchors": [
         {
           "path": "src/engines/thought-template/useBioEditor.js",
-          "snippets": ["const handleIterate = useCallback(async () => {", "await addThoughtLog(bioItem.id", "await createPlantLink("]
+          "snippets": ["const handleIterate = useCallback(async () => {", "await addThoughtLog(bioItem.id", "const plantAs = useCallback(async (type) => {", "navigation.navigate('PlanPanorama'", "planningDraft"]
         },
         {
           "path": "src/features/Thought/components/bio-detail/BioDetailModals.js",
@@ -2643,10 +2689,10 @@
       "domain": "planning",
       "page": "ProjectDetailModal",
       "surface": "项目关联行动",
-      "control": "关联已有行动 / 新建行动 / 打卡行动",
-      "trigger": "点击关联按钮、新建行动按钮或项目内行动打卡",
+      "control": "关联已有行动 / 新建行动 / 打开行动",
+      "trigger": "点击关联按钮、新建行动按钮或项目内行动行",
       "dataImpact": "writes",
-      "successState": "关联已有行动通过 updatePlanParent 迁入项目；新建行动进入创建器；打卡委托 handleHabitCheckIn。",
+      "successState": "关联已有行动通过 updatePlanParent 迁入项目；新建行动进入创建器；点击行动打开行动详情。",
       "cancelState": "无未关联行动时只 Alert；关闭选择器不迁移行动。",
       "failureState": "关联失败必须 Alert，不能从未关联列表移除。",
       "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
@@ -2659,7 +2705,7 @@
         },
         {
           "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
-          "snippets": ["onPress={handleLinkExistingAction}", "onPress={handleCreateAction}", "onCheckIn={handleHabitCheckIn}"]
+          "snippets": ["onPress={handleLinkExistingAction}", "onPress={handleCreateAction}", "onPress={() => onOpenHabit && onOpenHabit(item)}"]
         }
       ]
     },
@@ -2670,7 +2716,7 @@
       "page": "ActionDetailModal",
       "surface": "行动关联实体",
       "control": "添加关联实体 / 打开单位选择器",
-      "trigger": "点击关联实体加号，或点击/长按实体单位入口",
+      "trigger": "点击关联实体加号，点击实体行打开单位选择器，长按实体行解除关联",
       "dataImpact": "writes",
       "successState": "打开 ContextPicker 选择实体；显式单位入口打开单位选择器并委托 updateHabitItemUnit。",
       "cancelState": "关闭 picker 或取消单位输入时不改关联。",
@@ -2681,7 +2727,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/action-detail/ActionDetailLinkedEntitiesSection.js",
-          "snippets": ["setPickerMode(\"item\");", "setShowContextPicker(true);", "onLongPress={hasExplicitUnit ? openUnitPicker : undefined}"]
+          "snippets": ["setPickerMode(\"item\");", "setShowContextPicker(true);", "onPress={openUnitPicker}", "onLongPress={confirmUnlink}"]
         },
         {
           "path": "src/features/Schedule/components/action-detail/ActionDetailContent.js",
@@ -2707,15 +2753,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/components/ThoughtsSelectionEditBar.js",
-          "snippets": ["onPress={onTogglePin}", "onPress={onMove}", "onPress={onCreatePile}"]
+          "snippets": ["onPress={onTogglePin}", "onPress={onMove}", "onPress={onCreatePile}", "onPress={onDelete}"]
         },
         {
           "path": "src/features/Thought/hooks/useThoughtsScreenActions.js",
-          "snippets": ["const handleBatchPin = useCallback", "await toggleThoughtPin(idsToPin, isPinned);", "Alert.alert(\"部分移动成功\""]
-        },
-        {
-          "path": "src/features/Thought/components/ThoughtsModals.js",
-          "snippets": ["Alert.alert('部分移动成功'", "Alert.alert('移动成功'", "Alert.alert('移动失败'"]
+          "snippets": ["const handleBatchPin = useCallback", "await toggleThoughtPin(idsToPin, isPinned);", "const handleMoveSelected = useCallback(async (options = {}) => {", "await updateThoughtsParent(idsToMove, moveTargetCategoryId);", "const handleCreatePile = useCallback(() => {", "await updateThoughtsParent(idsToMove, pileId);", "const handleBatchDelete = useCallback(() => {", "Alert.alert(\"部分移动成功\""]
         }
       ]
     },
@@ -2750,12 +2792,12 @@
       "priority": "P0",
       "domain": "planning",
       "page": "VisionDetailModal",
-      "surface": "目标详情阶段项目结构",
-      "control": "添加阶段 / 添加项目 / 展开阶段",
-      "trigger": "在目标详情中添加阶段、添加项目或展开阶段",
+      "surface": "目标详情 primary Stage 项目结构",
+      "control": "添加项目 / 展开阶段周期 / 打开项目 / 删除项目",
+      "trigger": "在目标详情中添加项目、展开 primary Stage 周期，点击项目打开详情，或长按项目删除",
       "dataImpact": "writes",
-      "successState": "addStage/addProject 写入后 loadData 刷新阶段项目结构；展开只改变本地 expandedStages。",
-      "cancelState": "prompt 取消或空名称时不写库；展开/收起不写库。",
+      "successState": "ensurePrimaryStage 获取或创建 primary Stage 后 addProject 写入该 stage_id，并通过 loadData 刷新项目结构；点击项目进入项目详情；删除项目后刷新结构。",
+      "cancelState": "prompt 取消或空名称时不写库；删除确认取消时不删除。",
       "failureState": "创建失败不能显示成已创建；目标详情必须保留原结构。",
       "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:vision-detail-structure-edit"],
@@ -2763,11 +2805,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
-          "snippets": ["onPress={handleAddStage}", "onPress={() => handleAddProjectToStage(stage.id)}", "onPress={handleAddOrphanProject}", "onPress={() => toggleStage(stage.id)}"]
+          "snippets": ["onPress={handleAddProject}", "onPress={() => setShowStageDateSection((value) => !value)}", "onPress={() => handleProjectPress(proj)}", "onLongPress={() => handleDeleteProject(proj.id, proj.title)}", "primaryStage"]
         },
         {
           "path": "src/features/Schedule/hooks/useVisionDetail.ts",
-          "snippets": ["const handleAddStage = useCallback(() => {", "await addStage(goal.id", "await addProject(goal.id"]
+          "snippets": ["const ensurePrimaryStage = useCallback(async () => {", "const handleAddProject = useCallback(() => {", "const primaryStage = await ensurePrimaryStage();", "await addProject(goal.id, text.trim(), primaryStage?.id || null"]
         }
       ]
     },
@@ -2859,7 +2901,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
-          "snippets": ["Alert.alert(", "\"规划空间是完整投影\"", "`删除 ${selectedCards.size} 张卡片`", "removeItemFromBoard", "removePlanFromBoard"]
+          "snippets": ["Alert.alert(", "\"规划节点来自规划列表\"", "`删除 ${deletableIds.length} 张卡片`", "removeItemFromBoard", "removePlanFromBoard"]
         }
       ]
     },
@@ -2894,16 +2936,16 @@
       "control": "已选分类再次点击",
       "trigger": "非编辑态点击当前分类胶囊，打开对应仓库白板",
       "dataImpact": "projection",
-      "successState": "为未分类或普通分类 getOrCreate*Board 后导航到 Whiteboard，并携带稳定 key/categoryId。",
+      "successState": "为未分类或普通分类 getOrCreate*Board 后通过 openWhiteboard 打开 Whiteboard，并携带 categoryId。",
       "cancelState": "编辑态点击只调整选择路径，不打开白板。",
-      "failureState": "不得为错误分类创建白板或使用不稳定 navigation key。",
+      "failureState": "不得为错误分类创建白板，也不得复用旧 Whiteboard route/state。",
       "autoGates": ["audit:whiteboard-data", "audit:warehouse-move", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:warehouse-category-open-whiteboard"],
       "releaseBlocker": false,
       "sourceAnchors": [
         {
           "path": "src/features/Warehouse/hooks/useHomeScreenCategoryPills.js",
-          "snippets": ["getOrCreateUncategorizedBoard()", "getOrCreateCategoryBoard(category.id, category.title)", "navigation.navigate({", "key: `wb_${category.id}`"]
+          "snippets": ["getOrCreateUncategorizedBoard()", "getOrCreateCategoryBoard(category.id, category.title)", "openWhiteboard(navigation, { board, categoryId: \"__uncategorized__\" });", "openWhiteboard(navigation, { board, categoryId: category.id });"]
         }
       ]
     }

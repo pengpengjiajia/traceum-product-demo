@@ -1,5 +1,6 @@
 import React from "react";
 import { View, StyleSheet, ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { useTheme } from "@shared/context/ThemeContext";
@@ -9,6 +10,7 @@ import ProfileMenuItem from "../components/ProfileMenuItem";
 
 export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const COLORS = theme.colors;
   const renderSectionHeader = (title) => (
     <SectionHeaderRow
@@ -36,7 +38,10 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
   return (
     <View style={[styles.container, { backgroundColor: COLORS.background }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + 36 },
+        ]}
         onScroll={onScroll}
         onScrollEndDrag={onScrollEndDrag}
         scrollEventThrottle={16}

@@ -22,21 +22,13 @@ const getPlannedMinutes = (plan) => {
     return (eh * 60 + em) - (sh * 60 + sm);
 };
 
-const findQuantificationTarget = (plan, linkedItems = []) => {
+const findQuantificationTarget = (linkedItems = []) => {
     const linkedTarget = linkedItems.find((item) => isQuantifiableUnit(item.link_unit));
     if (linkedTarget) {
         return {
             source: "linkedItem",
             unit: normalizeUnit(linkedTarget.link_unit),
             itemTitle: linkedTarget.title,
-        };
-    }
-
-    if (isQuantifiableUnit(plan?.unit_template)) {
-        return {
-            source: "actionUnit",
-            unit: normalizeUnit(plan.unit_template),
-            itemTitle: null,
         };
     }
 
@@ -102,7 +94,7 @@ export const useScheduleData = (onNeedQuantification) => {
                     logsMap[log.plan_id] = new Set();
                 }
                 logsMap[log.plan_id].add(log.date);
-                // 保留情绪数据：{ planId: { dateStr: mood } }
+                // 第一版隐藏情绪入口；这里仅保留旧数据映射，避免历史 mood 丢失。
                 if (log.mood != null) {
                     if (!moodsMap[log.plan_id]) moodsMap[log.plan_id] = {};
                     moodsMap[log.plan_id][log.date] = log.mood;
@@ -140,8 +132,14 @@ export const useScheduleData = (onNeedQuantification) => {
 
     const handleCheckIn = async (id, dateStr, options = {}) => {
         try {
+            const ensureOnly = options?.ensureOnly === true;
+            const checkInSource = options?.source;
             const isChecked = habitLogs[id]?.has(dateStr);
             if (isChecked) {
+                if (ensureOnly) {
+                    return { checked: true, alreadyChecked: true, planId: id, dateStr };
+                }
+
                 // 取消打卡 — 同时删除对应的 focus_session
                 await removeHabitLog(id, dateStr);
                 await deleteFocusSessionsByPlanDate(id, dateStr);
@@ -153,9 +151,9 @@ export const useScheduleData = (onNeedQuantification) => {
             const plan = plans.find(p => p.id === id);
 
             const linkedItems = await getHabitLinkedItems(id);
-            const quantificationTarget = findQuantificationTarget(plan, linkedItems);
+            const quantificationTarget = findQuantificationTarget(linkedItems);
 
-            if (quantificationTarget && options.source === "durationScrub") {
+            if (quantificationTarget && (checkInSource === "durationScrub" || checkInSource === "focusTimer")) {
                 const value = await requestCheckInValue(plan, quantificationTarget);
                 if (value == null) {
                     return { cancelled: true };
@@ -174,13 +172,13 @@ export const useScheduleData = (onNeedQuantification) => {
                 };
             }
 
-            // 如果行动本身有单位模板，或关联实体有量化单位 → 弹出详情让用户填写
+            // 只有关联实体存在非“次”的显式单位时，才需要补充完成量。
             if (quantificationTarget && onNeedQuantification) {
                 onNeedQuantification(plan);
                 return { needsQuantification: true };
             }
 
-            // 普通打卡（单位是"次"或无单位）
+            // 普通打卡（实体单位是“次”或没有关联实体单位）
             await checkInHabit(id, dateStr);
             loadHabitLogs();
 

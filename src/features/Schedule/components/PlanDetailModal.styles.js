@@ -59,8 +59,30 @@ export const getStyles = (ac) =>
       ...SCHEDULE_DETAIL_TEXT.captionStrong,
       color: ac.text3,
     },
-    thoughtPreviewCard: {
-      marginBottom: 0,
+    projectNoteRow: {
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.noteMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    projectNoteIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
+    projectNoteLabel: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
+    },
+    projectNoteText: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      flex: 1,
+      textAlign: "right",
+    },
+    projectNoteChevron: {
+      marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap,
     },
     card: {
       backgroundColor: ac.cardBg,
@@ -129,7 +151,13 @@ export const getStyles = (ac) =>
     planSectionHeader: {
       flexDirection: "row",
       alignItems: "center",
-      marginBottom: 12,
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderMinHeight,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderBottom,
+    },
+    sectionHeaderIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
     },
     planSectionTitle: {
       flex: 1,

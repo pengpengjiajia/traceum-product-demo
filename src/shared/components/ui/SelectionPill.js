@@ -19,6 +19,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
   surfaceStyle,
   textStyle,
   shadowStyle,
+  selectedShadowEnabled = true,
   disabled = false,
 }) {
   const visualState = state;
@@ -47,7 +48,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
   const transitionFromSelectedRef = useRef(visualState === "selected");
   const selectionAnimationRunRef = useRef(0);
   const [showSelectedShadow, setShowSelectedShadow] = useState(
-    visualState === "selected",
+    selectedShadowEnabled && visualState === "selected",
   );
   const [isSelectionAnimating, setIsSelectionAnimating] = useState(false);
   const isSelected = visualState === "selected";
@@ -58,6 +59,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
     ? previousSelectedRef.current
     : transitionFromSelectedRef.current;
   const selectedShadowLayers =
+    selectedShadowEnabled &&
     visualState !== "spotlight" &&
     (showSelectedShadow || (hasPendingSelectionChange && isSelected))
       ? selectedChrome.shadowLayers
@@ -74,7 +76,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
       transitionValue.setValue(nextSelected ? 1 : 0);
       shadowTransitionValue.setValue(nextSelected ? 1 : 0);
       transitionFromSelectedRef.current = nextSelected;
-      setShowSelectedShadow(nextSelected);
+      setShowSelectedShadow(selectedShadowEnabled && nextSelected);
       setIsSelectionAnimating(false);
       return;
     }
@@ -86,7 +88,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
     setIsSelectionAnimating(true);
 
     if (nextSelected) {
-      setShowSelectedShadow(true);
+      setShowSelectedShadow(selectedShadowEnabled);
       Animated.parallel([
         Animated.timing(transitionValue, {
           toValue: 1,
@@ -127,7 +129,7 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
         setIsSelectionAnimating(false);
       }
     });
-  }, [isSelected, shadowTransitionValue, transitionValue]);
+  }, [isSelected, selectedShadowEnabled, shadowTransitionValue, transitionValue]);
 
   const inactiveOpacity = transitionValue.interpolate({
     inputRange: [0, 1],
@@ -215,10 +217,12 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
   };
 
   const surface = renderSurface();
+  const staticShadowStyle =
+    visualState === "selected" && !selectedShadowEnabled ? null : chrome.shadowStyle;
 
   if (!selectedShadowLayers) {
     return (
-      <Animated.View style={[styles.shadowShell, chrome.shadowStyle, shadowStyle]}>
+      <Animated.View style={[styles.shadowShell, staticShadowStyle, shadowStyle]}>
         {surface}
       </Animated.View>
     );
@@ -285,7 +289,9 @@ const SelectionPill = React.memo(function SelectionPill({
   contentStyle,
   surfaceStyle,
   textStyle,
+  shadowStyle,
   renderContent,
+  selectedShadowEnabled = true,
   scaleTo = 0.96,
 }) {
   const visualState = getStateFromProps({ state, selected });
@@ -325,6 +331,8 @@ const SelectionPill = React.memo(function SelectionPill({
         tintColor={tintColor}
         surfaceStyle={surfaceStyle}
         renderContent={renderPillContent}
+        shadowStyle={shadowStyle}
+        selectedShadowEnabled={selectedShadowEnabled}
         disabled={disabled}
       />
     </Bounceable>

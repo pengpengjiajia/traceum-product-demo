@@ -16,23 +16,26 @@
   === 顶部浮层导航（绝对定位，zIndex=100，pointerEvents=box-none） ===
   <View position=absolute top=insets.top left=0 right=0
         paddingHorizontal=16 paddingTop=0>
-    <HeaderPill w=38 h=38 borderRadius=19 continuous>← 返回（正圆）
-      <Ionicons chevron-back size=24 />
-    </HeaderPill>
-    <HeaderPill h=38 borderRadius=19 continuous>     ← 白板标题（胶囊）
+    <GlassAddButton w=40 h=40 borderRadius=20 materialVariant=overlay>← 返回（正圆）
+      <Ionicons chevron-back size=22 />
+    </GlassAddButton>
+    <HeaderPill h=40 borderRadius=20 continuous>     ← 白板标题（胶囊）
       <Ionicons boardIcon size=15 color=#6366F1 />
       <Text NotoSerifSC_700Bold size=14>{title}</Text>
     </HeaderPill>
-    <HeaderPill h=38 minW=38 borderRadius=19 continuous> ← 操作区（默认正圆，选中后展开）
-      <EditModeButton size=34 iconSize=20 />              ← 非编辑态=进入编辑模式（显示端口/连线/选中工具）
-      {editMode && ≥2张 → albums-outline size=22}
-      {editMode && >0张 → trash-outline size=22}
-    </HeaderPill>
+    <GlassAddButton w=40 h=40 borderRadius=20 materialVariant=overlay> ← 默认编辑入口（正圆）
+      <Ionicons create-outline/checkmark size=22 />       ← 只进入/退出编辑模式（显示端口/连线/选中工具）
+    </GlassAddButton>
+    {选中后展开 → <HeaderPill h=40 minW=40 borderRadius=20 continuous>
+      <HeaderActionButton 40×40 transparent / checkmark size=22 / neutral />
+      {editMode && ≥2张 → HeaderActionButton 40×40 transparent / albums-outline size=22 / neutral}
+      {editMode && >0张 → HeaderActionButton 40×40 transparent / trash-outline size=22 / neutral}
+    </HeaderPill>}
   </View>
 
-  === HeaderPill 内部材质（BlurView 三层）===
+  === 头部玻璃材质（BlurView 三层）===
   外层 View: borderRadius=H/2, borderCurve=continuous
-             shadow color=#000 offset(0,2) opacity=0.05 radius=6
+             shadow 复用想法详情顶部 GlassAddButton 的三层软阴影
   内层 View: overflow=hidden, borderRadius=H/2, borderCurve=continuous
              border=hairline rgba(120,120,120,0.18)
     BlurView intensity=35 tint=light absoluteFill
@@ -48,6 +51,8 @@
 
 </View>
 ```
+
+右侧普通入口必须是白色 overlay `GlassAddButton`，不得在白底玻璃上再叠灰色内圆。右侧动作胶囊展开后，确认、分组、删除是同一套 `40 × 40` 透明圆形命中面；图标统一 `22`，颜色保持黑白灰。删除不在头部常驻红色裸图标，危险语义只在删除确认弹窗里表达。
 
 ## WhiteboardPreview 缩略图组件树
 
@@ -95,8 +100,8 @@
 - 想法白板卡文字：标题 `15 / 22 / 600 / #1A1A1A / 0`，正文预览保留卡片级 `13 / 20`，字重/颜色/字间距跟随 `READING.body`（`400 / #2C2C2E / 0`），日期 `micro` 且数字等宽。
 - 实体 / 规划白板卡的正文类预览也必须跟随 `READING.body` 的字重和正文色，不能退到辅助灰；副标题、状态、计数才使用 `micro/#8E8E93`。
 - 白板卡片可保持更小宽度和更紧凑留白；不得把正文降到不可读的浅灰，也不得在单个卡片组件里自造第二套边框/阴影参数。
-- 分组框统一复用普通 `BoardGroupFrame` 的中性灰虚线框与灰色标题胶囊；标题胶囊只显示标题本身，不显示“长按拖动”等说明文字；`stage_id` 只表达归属关系，不能触发蓝色底、schedule 配色、灵魂色边界或“阶段分组”特殊提示。
-- 规划白板的 Stage 分组框只为包含项目的阶段存在；空阶段、重复 `stage_id`、同名空分组和无效 `stage_id` 分组必须在布局准备阶段清理。
+- 分组框统一复用普通 `BoardGroupFrame` 的中性灰虚线框与灰色标题胶囊；标题胶囊只显示标题本身，不显示“长按拖动”等说明文字。
+- 规划白板不渲染 Stage 分组框；`stage_id` 只表达项目归属、阶段周期约束和默认布局 lane，历史带 `stage_id` 的 `board_groups`、无效 `stage_id` 分组和相关连线必须在布局准备阶段清理。
 
 ## 坐标变换公式
 

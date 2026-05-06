@@ -174,6 +174,16 @@ const requireInSource = (source, snippet, label) => {
   "pendingTemplateStructureRef",
   "const setBiographySynced = useCallback",
   "biographyRef.current = resolvedValue",
+  "const setImageSynced = useCallback",
+  "imageRef.current = resolvedValue",
+  "const setSubtitleSynced = useCallback",
+  "subtitleRef.current = resolvedValue",
+  "const setSelectedCategorySynced = useCallback",
+  "selectedCategoryRef.current = resolvedValue",
+  "setImage: handleSetImage",
+  "setSubtitle: setSubtitleSynced",
+  "setSelectedCategory: setSelectedCategorySynced",
+  "scheduleImmediateAutoSave();",
   "setBiography: setBiographySynced",
   "if (pendingTemplateStructureRef.current) {",
   "routeItemHydrationPromiseRef",
@@ -290,7 +300,9 @@ if (addItemControllerSource.includes("await syncActiveTemplateInfoFields(basicPr
 );
 
 [
-  "COALESCE(hi.unit, p.unit_template) as unit",
+  "INNER JOIN plans p ON p.id = hi.habit_id",
+  "AND p.type = 'habit'",
+  "hi.unit as unit",
   "AND p.deleted_at IS NULL",
   "SELECT date, value, COALESCE(unit, ?) as unit",
 ].forEach((snippet) =>
@@ -514,10 +526,11 @@ try {
     const habitRows = queryRows(
       dbPath,
       `
-      SELECT p.id, p.title, p.color_type, COALESCE(hi.unit, p.unit_template) as unit
+      SELECT p.id, p.title, p.color_type, hi.unit as unit
         FROM plans p
         INNER JOIN habit_items hi ON hi.habit_id = p.id
        WHERE hi.item_id = 'item_runtime_detail'
+         AND p.type = 'habit'
          AND p.deleted_at IS NULL
       `,
     );

@@ -27,6 +27,10 @@ export const SEARCH_COLUMN_WRAPPER = {
   justifyContent: "space-between",
 };
 
+export const SEARCH_CONTENT_CONTAINER = {
+  paddingHorizontal: 0,
+};
+
 export const CONTENT_CONTAINER = { paddingBottom: HOME_LAYOUT.content.bottomPadding };
 
 const EMPTY_LIST_STYLE = {

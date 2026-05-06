@@ -9,7 +9,7 @@ import React, { useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
-import { COLOR, FONT, RADIUS } from "@shared/theme";
+import { COLOR, FONT, RADIUS, SHADOW } from "@shared/theme";
 
 const ITEM_HEIGHT = 50;
 const VISIBLE_ITEMS = 3;
@@ -102,22 +102,23 @@ export const pad2 = (n) => String(n).padStart(2, '0');
 const wheelStyles = StyleSheet.create({
     container: {
         height: WHEEL_HEIGHT,
-        width: 112,
+        width: 108,
         alignSelf: 'center',
         position: 'relative',
     },
     highlight: {
         position: 'absolute',
         top: ITEM_HEIGHT * 1,
-        left: 0,
-        right: 0,
+        left: 6,
+        right: 6,
         height: ITEM_HEIGHT,
-        backgroundColor: COLOR.background,
+        backgroundColor: COLOR.card,
         borderRadius: RADIUS.standard,
         borderCurve: "continuous",
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: COLOR.divider,
+        borderColor: COLOR.rimLight,
         zIndex: 0,
+        ...SHADOW.light,
     },
     scroll: {
         position: 'relative',

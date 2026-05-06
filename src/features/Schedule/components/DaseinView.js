@@ -37,6 +37,11 @@ import { ActionRow } from "./TidalEnergyRow";
 import useOverlayGesture from "../hooks/useOverlayGesture";
 import { formatLocalDate } from "@shared/utils/date";
 import { useFocusEffect } from "@react-navigation/native";
+import {
+  getActionEndTime,
+  getActionStartTime,
+  hasActionTimeAnchor,
+} from "../utils/actionTime";
 
 // =============================================
 // 主组件
@@ -88,6 +93,7 @@ const DaseinView = ({
     linkedThoughts,
     setShowPilePicker,
     focusMinutes,
+    focusDisplay,
     todayDiary,
     todayThoughts,
     selectedActions,
@@ -106,7 +112,7 @@ const DaseinView = ({
 
   // ---- 潮汐流预计算：主行动列表由 TidalNowStripPane 统一接收 selectedActions ----
   const timedActions = useMemo(
-    () => selectedActions.filter((a) => a.start_time),
+    () => selectedActions.filter(hasActionTimeAnchor),
     [selectedActions],
   );
 
@@ -252,18 +258,11 @@ const DaseinView = ({
   const currentActionTitle = useMemo(() => {
     if (selectedDate !== todayStr) return null;
     for (let i = timedActions.length - 1; i >= 0; i--) {
-      if (timedActions[i].start_time <= nowStr) return timedActions[i].title;
+      const startTime = getActionStartTime(timedActions[i]);
+      if (startTime && startTime <= nowStr) return timedActions[i].title;
     }
     return null;
   }, [timedActions, nowStr, selectedDate, todayStr]);
-
-  const avgMood = useMemo(() => {
-    const checked = selectedActions.filter(
-      (a) => a._isChecked && a._mood > 0,
-    );
-    if (checked.length === 0) return null;
-    return checked.reduce((s, a) => s + a._mood, 0) / checked.length;
-  }, [selectedActions]);
 
   const diaryHintText = useMemo(
     () =>
@@ -272,17 +271,17 @@ const DaseinView = ({
         checkedCount,
         focusMinutes,
         currentActionTitle,
-        avgMood,
+        avgMood: null,
         thoughtCount,
       }),
-    [checkedCount, focusMinutes, currentActionTitle, avgMood, thoughtCount],
+    [checkedCount, focusMinutes, currentActionTitle, thoughtCount],
   );
 
   const isCurrentTimedAction = useCallback(
     (action) => {
-      if (selectedDate !== todayStr || !action?.start_time) return false;
-      const start = action.start_time;
-      const end = action.end_time || action.start_time;
+      const start = getActionStartTime(action);
+      if (selectedDate !== todayStr || !start) return false;
+      const end = getActionEndTime(action) || start;
       return start <= nowStr && nowStr < end;
     },
     [nowStr, selectedDate, todayStr],
@@ -346,6 +345,7 @@ const DaseinView = ({
         todayDiary={todayDiary}
         todayThoughts={todayThoughts}
         diaryHintText={diaryHintText}
+        focusDisplay={focusDisplay}
         actionThoughtsMap={actionThoughtsMap}
         onOpenPlanDetail={onOpenPlanDetail}
         handleEnergyFill={handleEnergyFill}

@@ -293,7 +293,7 @@ export const sanitizeBackupReferentialIntegrity = (rowsByTable: BackupRowsByTabl
     fields: ["plan_id"],
     validIdsByField: { plan_id: planIds },
   });
-  rowsByTable.focus_sessions = keepRowsWithValidRefs({
+  rowsByTable.focus_sessions = clearMissingOptionalRefs({
     rows: rowsByTable.focus_sessions,
     fields: ["plan_id"],
     validIdsByField: { plan_id: planIds },
@@ -332,6 +332,16 @@ export const sanitizeBackupReferentialIntegrity = (rowsByTable: BackupRowsByTabl
   });
   rowsByTable.board_thought_items = clearMissingOptionalRefs({
     rows: rowsByTable.board_thought_items,
+    fields: ["board_group_id"],
+    validIdsByField: { board_group_id: boardGroupIds },
+  });
+  rowsByTable.board_item_items = keepRowsWithValidRefs({
+    rows: rowsByTable.board_item_items,
+    fields: ["board_id", "item_id"],
+    validIdsByField: { board_id: boardIds, item_id: itemIds },
+  });
+  rowsByTable.board_item_items = clearMissingOptionalRefs({
+    rows: rowsByTable.board_item_items,
     fields: ["board_group_id"],
     validIdsByField: { board_group_id: boardGroupIds },
   });
@@ -551,7 +561,6 @@ export const assertBackupReferentialIntegrity = (rowsByTable: BackupRowsByTable)
     table: "focus_sessions",
     field: "plan_id",
     validIds: planIds,
-    required: true,
   });
   appendMissingRefFailures({
     failures,
@@ -657,6 +666,29 @@ export const assertBackupReferentialIntegrity = (rowsByTable: BackupRowsByTable)
     failures,
     rows: rowsByTable.board_thought_items,
     table: "board_thought_items",
+    field: "board_group_id",
+    validIds: boardGroupIds,
+  });
+  appendMissingRefFailures({
+    failures,
+    rows: rowsByTable.board_item_items,
+    table: "board_item_items",
+    field: "board_id",
+    validIds: boardIds,
+    required: true,
+  });
+  appendMissingRefFailures({
+    failures,
+    rows: rowsByTable.board_item_items,
+    table: "board_item_items",
+    field: "item_id",
+    validIds: itemIds,
+    required: true,
+  });
+  appendMissingRefFailures({
+    failures,
+    rows: rowsByTable.board_item_items,
+    table: "board_item_items",
     field: "board_group_id",
     validIds: boardGroupIds,
   });

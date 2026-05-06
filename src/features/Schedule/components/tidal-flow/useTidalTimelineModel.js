@@ -7,6 +7,7 @@ import {
   toMins,
 } from "../breathing-timeline/BreathingTimeline.constants";
 import { resolveTimelineHeight } from "./timelineLayout";
+import { getActionEndTime, getActionStartTime } from "../../utils/actionTime";
 
 export default function useTidalTimelineModel({
   selectedActions,
@@ -40,8 +41,16 @@ export default function useTidalTimelineModel({
     if (!isToday) return -1;
     const nm = toMins(nowStr);
     return timedActions.findIndex((action) => {
-      const start = toMins(action.start_time);
-      const end = getEndMins(action);
+      const startTime = getActionStartTime(action);
+      if (!startTime) return false;
+      const endTime = getActionEndTime(action);
+      const normalizedAction = {
+        ...action,
+        start_time: startTime,
+        ...(endTime ? { end_time: endTime } : {}),
+      };
+      const start = toMins(startTime);
+      const end = getEndMins(normalizedAction);
       return nm >= start && nm < end;
     });
   }, [isToday, nowStr, timedActions]);

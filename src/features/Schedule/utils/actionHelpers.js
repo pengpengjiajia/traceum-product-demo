@@ -11,13 +11,14 @@
  *   _contextText 上下文文本（所属愿景/项目名）
  *   _visionId  所属愿景 ID（用于「朝向」视角分组）
  *   _visionTitle 所属愿景标题
- *   _mood      当日打卡情绪值 1-4（用于灵魂色 opacity 呼吸）
+ *   _mood      旧版当日打卡情绪值 1-4（第一版不参与 UI，仅保留数据兼容）
  *              数据来源：habitMoods[planId][dateStr]
  */
 
 import { getColorLabelParts, getSoulAttribute } from '@shared/theme/constants';
 import { formatLocalDate } from '@shared/utils/date';
 import { extractMentionTitles } from '@shared/database/mentionParser';
+import { getActionEndTime, getActionStartTime } from './actionTime';
 
 /**
  * 计算连续打卡天数
@@ -167,21 +168,24 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitM
     const planMap = getPlanMap(plans);
     const streak = calculateStreak(action.id, habitLogs);
     const soul = resolveActionSoul(action, planMap);
+    const startTime = getActionStartTime(action);
+    const endTime = getActionEndTime(action);
 
     // 频率文本
+    const normalizedFreqType = action.frequency_type || 'none';
     const freqMap = {
         daily: '每日',
         weekly: '每周',
         interval: action.frequency_value ? `每${action.frequency_value}天` : '间隔',
-        one_time: '待办',
-        none: '待办',
+        one_time: '',
+        none: '',
     };
-    const freqText = freqMap[action.frequency_type] || '每日';
-    const timeText = action.start_time && action.end_time
-        ? `${action.start_time}-${action.end_time}`
+    const freqText = freqMap[normalizedFreqType] || '';
+    const timeText = startTime && endTime
+        ? `${startTime}-${endTime}`
         : '';
     const streakText = streak > 0 ? `连续 ${streak} 天 🔥` : '';
-    const isTodo = action.frequency_type === 'one_time' || action.frequency_type === 'none';
+    const isTodo = normalizedFreqType === 'one_time' || normalizedFreqType === 'none';
     const deadlineText = isTodo && action.end_date
         ? `截止 ${action.end_date.substring(5).replace('-', '/')}`
         : '';
@@ -190,11 +194,13 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitM
 
     const ctx = getContext(action, planMap);
 
-    // 情绪值：1(😣)→0.25, 2(😐)→0.5, 3(😊)→0.75, 4(🔥)→1.0, null→未记录
+    // 旧版情绪值：第一版不展示、不写入，仅保留历史数据兼容。
     const mood = habitMoods?.[action.id]?.[dateStr] ?? null;
 
     return {
         ...action,
+        ...(startTime ? { start_time: startTime, _startTime: startTime } : {}),
+        ...(endTime ? { end_time: endTime, _endTime: endTime } : {}),
         _class: 'habit',
         _soul: soul,
         _isChecked: habitLogs[action.id]?.has(dateStr) || false,
@@ -218,9 +224,11 @@ export function enrichActionForDisplay(action, plans, habitLogs, dateStr, habitM
  */
 export function sortActionsByTime(actions) {
     return actions.sort((a, b) => {
-        if (a.start_time && b.start_time) return a.start_time.localeCompare(b.start_time);
-        if (a.start_time && !b.start_time) return -1;
-        if (!a.start_time && b.start_time) return 1;
+        const aStart = getActionStartTime(a);
+        const bStart = getActionStartTime(b);
+        if (aStart && bStart) return aStart.localeCompare(bStart);
+        if (aStart && !bStart) return -1;
+        if (!aStart && bStart) return 1;
         return 0;
     });
 }

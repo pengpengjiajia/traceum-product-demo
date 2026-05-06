@@ -1,15 +1,18 @@
 import { db } from "./core";
-import { getPlanningBoardCards, getPlanningGoals } from "./planningProjectionRead";
+import {
+  getPlanningBoardCards,
+  getPlanningGoals,
+  getPlanningProjectsByGoal,
+} from "./planningProjectionRead";
 import { resolvePlanningBoardId } from "./planningProjectionConfig";
 
 import type { PlanningBoardLink } from "./planningProjection.types";
-import type { PlanIdRow } from "./plans/planTypes";
 
 interface ExistingLinkRow {
   id: string;
 }
 
-interface GroupIdRow {
+interface NodeIdRow {
   id: string;
 }
 
@@ -18,10 +21,7 @@ export const ensurePlanningGoalLinks = async (): Promise<void> => {
     const goals = await getPlanningGoals();
 
     for (const goal of goals) {
-      const projects = (await db.getAllAsync(
-        "SELECT id FROM plans WHERE parent_id = ? AND type = 'project' AND deleted_at IS NULL",
-        goal.id,
-      )) as PlanIdRow[];
+      const projects = await getPlanningProjectsByGoal(goal.id);
 
       for (const project of projects) {
         const sourceId = `plan_${goal.id}`;
@@ -58,19 +58,45 @@ export const getPlanningBoardLinks = async (
   try {
     const resolvedBoardId = resolvePlanningBoardId(boardId);
     const planCards = await getPlanningBoardCards(boardId);
-    const groups = (await db.getAllAsync(
-      "SELECT id FROM board_groups WHERE board_id = ?",
+    const thoughts = (await db.getAllAsync(
+      `SELECT t.id
+         FROM thoughts t
+        WHERE t.parent_id = ?
+          AND t.type = 'thought'
+          AND t.deleted_at IS NULL
+       UNION
+       SELECT t.id
+         FROM board_thought_items projection
+         JOIN thoughts t ON t.id = projection.thought_id
+        WHERE projection.board_id = ?
+          AND t.deleted_at IS NULL`,
       resolvedBoardId,
-    )) as GroupIdRow[];
+      resolvedBoardId,
+    )) as NodeIdRow[];
+    const items = (await db.getAllAsync(
+      `SELECT projection.item_id AS id
+         FROM board_item_items projection
+         JOIN items item ON item.id = projection.item_id
+        WHERE projection.board_id = ?
+          AND item.deleted_at IS NULL`,
+      resolvedBoardId,
+    )) as NodeIdRow[];
 
-    if (planCards.length === 0 && groups.length === 0) {
+    if (
+      planCards.length === 0 &&
+      thoughts.length === 0 &&
+      items.length === 0
+    ) {
       return [];
     }
 
-    const cardIds = [
-      ...planCards.map((card) => `plan_${card.id}`),
-      ...groups.map((group) => `group_${group.id}`),
-    ];
+    const cardIds = Array.from(
+      new Set([
+        ...thoughts.map((thought) => String(thought.id)),
+        ...items.map((item) => `entity_${item.id}`),
+        ...planCards.map((card) => `plan_${card.id}`),
+      ]),
+    );
     const placeholders = cardIds.map(() => "?").join(",");
 
     return (await db.getAllAsync(

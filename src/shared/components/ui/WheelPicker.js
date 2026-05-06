@@ -8,94 +8,141 @@
  * 使用方：ActionDetailModal, ActionCalendarView
  */
 
-import React, { useRef, useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
-
-const ITEM_HEIGHT = 40;
+import React, { useRef, useEffect, useCallback } from "react";
+import { View, Text, ScrollView, StyleSheet } from "react-native";
+import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import {
+  WHEEL_PICKER_COLUMN_WIDTH,
+  WHEEL_PICKER_ITEM_HEIGHT,
+  WHEEL_PICKER_VISIBLE_ITEMS,
+  getWheelPickerHighlightColors,
+  getWheelPickerTextState,
+} from "./wheelPickerTokens";
 
 // 预生成数据
-export const HOURS = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
-export const MINUTES = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
+export const HOURS = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, "0"));
+export const MINUTES = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, "0"));
 
-const WheelPicker = ({ data, selectedValue, onValueChange, visible, visibleItems = 5 }) => {
-    const scrollViewRef = useRef(null);
-    const selectedIndex = data.indexOf(selectedValue) >= 0 ? data.indexOf(selectedValue) : 0;
-    const paddingItems = Math.floor(visibleItems / 2);
+const WheelPicker = ({
+  data,
+  selectedValue,
+  onValueChange,
+  visible,
+  visibleItems = WHEEL_PICKER_VISIBLE_ITEMS,
+  width = WHEEL_PICKER_COLUMN_WIDTH,
+  ac: providedColors,
+}) => {
+  const adaptiveColors = useAdaptiveColors("schedule");
+  const ac = providedColors || adaptiveColors;
+  const scrollViewRef = useRef(null);
+  const selectedIndex = data.indexOf(selectedValue) >= 0 ? data.indexOf(selectedValue) : 0;
+  const paddingItems = Math.floor(visibleItems / 2);
 
-    useEffect(() => {
-        // When visible changes to true (modal opening) or selectedValue changes, scroll to position
-        const shouldScroll = visible !== undefined ? visible : true;
-        if (shouldScroll) {
-            setTimeout(() => {
-                scrollViewRef.current?.scrollTo({
-                    y: selectedIndex * ITEM_HEIGHT,
-                    animated: false,
-                });
-            }, 50);
-        }
-    }, [selectedIndex, visible]);
+  useEffect(() => {
+    const shouldScroll = visible !== undefined ? visible : true;
+    if (shouldScroll) {
+      const timer = setTimeout(() => {
+        scrollViewRef.current?.scrollTo({
+          y: selectedIndex * WHEEL_PICKER_ITEM_HEIGHT,
+          animated: false,
+        });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [selectedIndex, visible]);
 
-    const handleMomentumScrollEnd = (event) => {
-        const offsetY = event.nativeEvent.contentOffset.y;
-        const index = Math.round(offsetY / ITEM_HEIGHT);
-        const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
-        if (data[clampedIndex] !== selectedValue) {
-            onValueChange(data[clampedIndex]);
-        }
-    };
+  const commitOffset = useCallback((offsetY) => {
+    const index = Math.round(offsetY / WHEEL_PICKER_ITEM_HEIGHT);
+    const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
+    if (data[clampedIndex] !== selectedValue) {
+      onValueChange(data[clampedIndex]);
+    }
+  }, [data, onValueChange, selectedValue]);
 
-    return (
-        <View style={[wpStyles.container, { height: ITEM_HEIGHT * visibleItems }]}>
-            <View style={[wpStyles.highlight, { top: ITEM_HEIGHT * paddingItems, height: ITEM_HEIGHT }]} />
-            <ScrollView
-                ref={scrollViewRef}
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                decelerationRate="fast"
-                onMomentumScrollEnd={handleMomentumScrollEnd}
-                contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * paddingItems }}
+  const handleMomentumScrollEnd = (event) => {
+    const offsetY = event.nativeEvent.contentOffset.y;
+    commitOffset(offsetY);
+  };
+
+  const handleScrollEndDrag = (event) => {
+    commitOffset(event.nativeEvent.contentOffset.y);
+  };
+
+  return (
+    <View
+      style={[
+        wpStyles.container,
+        {
+          height: WHEEL_PICKER_ITEM_HEIGHT * visibleItems,
+          width,
+        },
+      ]}
+    >
+      <View
+        pointerEvents="none"
+        style={[
+          wpStyles.highlight,
+          {
+            top: WHEEL_PICKER_ITEM_HEIGHT * paddingItems,
+            height: WHEEL_PICKER_ITEM_HEIGHT,
+          },
+          getWheelPickerHighlightColors(ac),
+        ]}
+      />
+      <ScrollView
+        ref={scrollViewRef}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_PICKER_ITEM_HEIGHT}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        onScrollEndDrag={handleScrollEndDrag}
+        contentContainerStyle={{
+          paddingVertical: WHEEL_PICKER_ITEM_HEIGHT * paddingItems,
+        }}
+      >
+        {data.map((item, index) => (
+          <View key={index} style={wpStyles.item}>
+            <Text
+              style={[
+                wpStyles.itemText,
+                getWheelPickerTextState(ac, item === selectedValue),
+              ]}
             >
-                {data.map((item, index) => (
-                    <View key={index} style={[wpStyles.item, { height: ITEM_HEIGHT }]}>
-                        <Text style={[
-                            wpStyles.itemText,
-                            item === selectedValue && wpStyles.itemTextSelected,
-                        ]}>
-                            {item}
-                        </Text>
-                    </View>
-                ))}
-            </ScrollView>
-        </View>
-    );
+              {item}
+            </Text>
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
 };
 
 const wpStyles = StyleSheet.create({
-    container: {
-        overflow: 'hidden',
-        width: 70,
-    },
-    highlight: {
-        position: 'absolute',
-        width: '100%',
-        borderTopWidth: 1,
-        borderBottomWidth: 1,
-        borderColor: '#eee',
-        backgroundColor: '#fafafa',
-    },
-    item: {
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    itemText: {
-        fontSize: 18,
-        color: '#ccc',
-        fontWeight: '400',
-    },
-    itemTextSelected: {
-        color: '#007AFF',
-        fontWeight: '600',
-    },
+  container: {
+    overflow: "hidden",
+    position: "relative",
+  },
+  highlight: {
+    position: "absolute",
+    left: 4,
+    right: 4,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    zIndex: 1,
+  },
+  item: {
+    height: WHEEL_PICKER_ITEM_HEIGHT,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  itemText: {
+    fontSize: 20,
+    lineHeight: 28,
+    letterSpacing: -0.1,
+    fontVariant: ["tabular-nums"],
+  },
 });
 
 export default WheelPicker;

@@ -9,11 +9,16 @@ import {
 } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import Bounceable from "./Bounceable";
+import {
+  WHEEL_PICKER_COLUMN_WIDTH,
+  WHEEL_PICKER_HEIGHT,
+  WHEEL_PICKER_ITEM_HEIGHT,
+  WHEEL_PICKER_PADDING_ITEMS,
+  WHEEL_PICKER_YEAR_COLUMN_WIDTH,
+  getWheelPickerHighlightColors,
+  getWheelPickerTextState,
+} from "./wheelPickerTokens";
 
-const ITEM_HEIGHT = 44;
-const VISIBLE_ITEMS = 5;
-const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
-const PADDING_ITEMS = Math.floor(VISIBLE_ITEMS / 2);
 const YEAR_START = 1900;
 const YEAR_END = 2100;
 
@@ -68,7 +73,7 @@ function DateWheelColumn({
     if (!visible) return;
     const timer = setTimeout(() => {
       scrollRef.current?.scrollTo({
-        y: selectedIndex * ITEM_HEIGHT,
+        y: selectedIndex * WHEEL_PICKER_ITEM_HEIGHT,
         animated: false,
       });
       lastIndexRef.current = selectedIndex;
@@ -78,7 +83,7 @@ function DateWheelColumn({
 
   const commitOffset = useCallback(
     (offsetY) => {
-      const index = Math.round(offsetY / ITEM_HEIGHT);
+      const index = Math.round(offsetY / WHEEL_PICKER_ITEM_HEIGHT);
       const clampedIndex = Math.max(0, Math.min(index, data.length - 1));
       const nextValue = data[clampedIndex];
 
@@ -113,26 +118,19 @@ function DateWheelColumn({
         pointerEvents="none"
         style={[
           styles.wheelHighlight,
-          {
-            backgroundColor: ac.isDark
-              ? "rgba(255,255,255,0.09)"
-              : "rgba(60,60,67,0.055)",
-            borderColor: ac.isDark
-              ? "rgba(255,255,255,0.16)"
-              : "rgba(60,60,67,0.08)",
-          },
+          getWheelPickerHighlightColors(ac),
         ]}
       />
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
-        snapToInterval={ITEM_HEIGHT}
+        snapToInterval={WHEEL_PICKER_ITEM_HEIGHT}
         decelerationRate="fast"
         scrollEventThrottle={16}
         onMomentumScrollEnd={handleMomentumEnd}
         onScrollEndDrag={handleScrollEndDrag}
         contentContainerStyle={{
-          paddingVertical: ITEM_HEIGHT * PADDING_ITEMS,
+          paddingVertical: WHEEL_PICKER_ITEM_HEIGHT * WHEEL_PICKER_PADDING_ITEMS,
         }}
       >
         {data.map((value) => {
@@ -142,11 +140,7 @@ function DateWheelColumn({
               <Text
                 style={[
                   styles.wheelText,
-                  {
-                    color: isSelected ? ac.text1 : ac.text3,
-                    fontWeight: isSelected ? "600" : "500",
-                    opacity: isSelected ? 1 : 0.58,
-                  },
+                  getWheelPickerTextState(ac, isSelected),
                 ]}
               >
                 {value}
@@ -320,7 +314,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
               onValueChange={(year) => updateDraft({ year })}
               visible={visible}
               suffix="年"
-              width={108}
+              width={WHEEL_PICKER_YEAR_COLUMN_WIDTH}
               ac={ac}
             />
             <DateWheelColumn
@@ -329,7 +323,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
               onValueChange={(month) => updateDraft({ month })}
               visible={visible}
               suffix="月"
-              width={84}
+              width={WHEEL_PICKER_COLUMN_WIDTH}
               ac={ac}
             />
             <DateWheelColumn
@@ -338,7 +332,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
               onValueChange={(day) => updateDraft({ day })}
               visible={visible}
               suffix="日"
-              width={84}
+              width={WHEEL_PICKER_COLUMN_WIDTH}
               ac={ac}
             />
           </View>
@@ -396,29 +390,29 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   wheelRow: {
-    height: WHEEL_HEIGHT,
+    height: WHEEL_PICKER_HEIGHT,
     flexDirection: "row",
     justifyContent: "center",
     gap: 4,
     overflow: "hidden",
   },
   wheelColumn: {
-    height: WHEEL_HEIGHT,
+    height: WHEEL_PICKER_HEIGHT,
     overflow: "hidden",
     position: "relative",
   },
   wheelHighlight: {
     position: "absolute",
-    top: ITEM_HEIGHT * PADDING_ITEMS,
+    top: WHEEL_PICKER_ITEM_HEIGHT * WHEEL_PICKER_PADDING_ITEMS,
     left: 4,
     right: 4,
-    height: ITEM_HEIGHT,
+    height: WHEEL_PICKER_ITEM_HEIGHT,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     zIndex: 1,
   },
   wheelItem: {
-    height: ITEM_HEIGHT,
+    height: WHEEL_PICKER_ITEM_HEIGHT,
     justifyContent: "center",
     alignItems: "center",
   },

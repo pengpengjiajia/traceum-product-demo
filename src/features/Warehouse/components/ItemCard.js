@@ -105,12 +105,14 @@ export const renderItemCardFactory = ({
   onToggleSelectRef,
   isDarkBg,
   onCardLongPress,
+  onNavigateStart,
 }) =>
-  function renderItemCard(item, categoryId) {
+  function renderItemCard(item, categoryId, options = {}) {
     const palette = getCardPalette(isDarkBg);
     const isFarewell = item.status === "告别";
     const isNeglected = item.status === "冷落期";
     const isSelected = isEditing && selectedIdsRef?.current?.has(item.id);
+    const navigateStart = options.onNavigateStart || onNavigateStart;
     const cardRadius = cardDimensions.imageRadius || 18;
     const selectionFill = isSelected ? palette.selectionActive : palette.selectionInactiveBg;
     const selectionBorder = isSelected
@@ -143,6 +145,8 @@ export const renderItemCardFactory = ({
             onToggleSelectRef?.current?.(item.id);
             return;
           }
+
+          navigateStart?.(item);
 
           if (item.isStack) {
             navigation.navigate("AddItem", {

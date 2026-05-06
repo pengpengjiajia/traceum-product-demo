@@ -217,9 +217,12 @@ export default function ScheduleModals({
             item.content?.toLowerCase().includes(q)
           );
         }}
-        renderItem={({ item }) => (
+        renderItem={({ item, closeSearch }) => (
           <Bounceable
-            onPress={() => handleOpenPlanDetail(item, item.type)}
+            onPress={() => {
+              closeSearch?.();
+              handleOpenPlanDetail(item, item.type);
+            }}
             style={{
               backgroundColor: ac.cardBg,
               borderRadius: 20,

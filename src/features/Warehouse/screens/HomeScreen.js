@@ -47,6 +47,7 @@ import HomeModals from "../components/HomeModals";
 import WarehouseBackground from "../components/WarehouseBackground";
 import { renderItemCardFactory } from "../components/ItemCard";
 import WarehouseSelectionEditBar from "../components/WarehouseSelectionEditBar";
+import { searchWarehouseHomeItems } from "@shared/database";
 
 import { useHomeData } from "../hooks/useHomeData";
 import { useCategoryOps } from "../hooks/useCategoryOps";
@@ -63,6 +64,7 @@ import {
   EmptyList,
   KEY_EXTRACTOR,
   SEARCH_COLUMN_WRAPPER,
+  SEARCH_CONTENT_CONTAINER,
 } from "./HomeScreen.constants";
 
 export default function HomeScreen({ navigation }) {
@@ -196,17 +198,16 @@ export default function HomeScreen({ navigation }) {
 
   // --- Removed Responder handlers ---
 
-  // --- Search filter fn (stable) ---
-  const searchFilterFn = useCallback(
-    (item, query) => {
-      const q = query.toLowerCase();
-      return item.title?.toLowerCase().includes(q);
-    },
+  const searchHomeItems = useCallback(
+    (query) => searchWarehouseHomeItems(query),
     [],
   );
 
   const searchRenderItem = useCallback(
-    ({ item }) => renderItemCard(item, item.parentCategoryId),
+    ({ item, closeSearch }) =>
+      renderItemCard(item, item.parentCategoryId, {
+        onNavigateStart: closeSearch,
+      }),
     [renderItemCard],
   );
 
@@ -307,13 +308,13 @@ export default function HomeScreen({ navigation }) {
         <SearchOverlay
           visible={searchVisible}
           onClose={() => setSearchVisible(false)}
-          data={homeData.getFlatItems}
-          filterFn={searchFilterFn}
+          searchFn={searchHomeItems}
           renderItem={searchRenderItem}
-          placeholder="搜索实体..."
+          placeholder=""
           keyExtractor={KEY_EXTRACTOR}
           numColumns={CARD_COLUMNS}
           columnWrapperStyle={SEARCH_COLUMN_WRAPPER}
+          contentContainerStyle={SEARCH_CONTENT_CONTAINER}
         />
       </View>
     </SafeAreaView>

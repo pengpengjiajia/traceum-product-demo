@@ -11,6 +11,7 @@ const recycleBinSource = read("src/shared/database/recycleBin.js");
 const coreSource = read("src/shared/database/core.js");
 const cleanupSource = read("src/shared/database/maintenance/runRecycleCleanup.js");
 const schemaSource = read("src/shared/database/schema/databaseDdl.js");
+const compatibilityColumnsSource = read("src/shared/database/migrations/compatibilityColumns.js");
 const planCrudSource = read("src/shared/database/plans/planCrud.js");
 const planTreeSource = read("src/shared/database/plans/planTree.js");
 
@@ -24,6 +25,12 @@ const requireInSource = (source, snippet, label) => {
 
 const requirePattern = (source, pattern, label) => {
   if (!pattern.test(source)) {
+    missingChecks.push(label);
+  }
+};
+
+const requireNotInSource = (source, snippet, label) => {
+  if (source.includes(snippet)) {
     missingChecks.push(label);
   }
 };
@@ -55,6 +62,8 @@ requireInSource(
   [recycleBinSource, "restorePlanTree", "recycle restore is not using recursive plan restore"],
   [recycleBinSource, "hardDeletePlanTree", "recycle permanent delete is not using recursive hard delete"],
   [cleanupSource, "hardDeletePlanTree", "runRecycleCleanup is not using recursive hard delete"],
+  [compatibilityColumnsSource, '"plans", "images"', "compatibility migration missing plans.images"],
+  [compatibilityColumnsSource, '"plans", "root_thought_id"', "compatibility migration missing plans.root_thought_id"],
 ].forEach(([source, snippet, label]) => {
   requireInSource(source, snippet, label);
 });
@@ -82,6 +91,12 @@ requireInSource(
     `planTree.js missing recursive cleanup: ${snippet}`,
   );
 });
+
+requireNotInSource(
+  planTreeSource,
+  "DELETE FROM thoughts",
+  "planTree.js must not delete source thoughts when deleting planted plans",
+);
 
 requireInSource(
   schemaSource,

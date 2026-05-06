@@ -22,11 +22,20 @@ const EMPTY_DATA = {
 const isGoalLikeType = (type) => type === "goal" || type === "vision";
 
 const isArchivedPlan = (plan) => plan.status === "archived";
-const isCompletedPlan = (plan) =>
-  plan.status === "done" || plan.status === "farewell";
+const isFarewellPlan = (plan) => plan.status === "farewell";
+const isCompletedPlan = (plan) => plan.status === "done" || isFarewellPlan(plan);
 
-const getActivePlans = async () => {
+const getSelectablePlans = async (targetType) => {
   const allPlans = await getAllPlans();
+
+  if (
+    targetType === "action" ||
+    targetType === "project" ||
+    targetType === "link_action"
+  ) {
+    return allPlans.filter((plan) => !isArchivedPlan(plan) && !isFarewellPlan(plan));
+  }
+
   return allPlans.filter((plan) => !isArchivedPlan(plan) && !isCompletedPlan(plan));
 };
 
@@ -100,9 +109,9 @@ const buildCategoryNodes = (categories, items, parentId = null) =>
     })
     .filter((node) => node.children.length > 0 || node.items.length > 0);
 
-const loadContextModeData = async () => {
+const loadContextModeData = async (targetType) => {
   const [allPlans, allStages] = await Promise.all([
-    getActivePlans(),
+    getSelectablePlans(targetType),
     getAllStages(),
   ]);
 
@@ -148,9 +157,9 @@ const loadItemModeData = async () => {
   };
 };
 
-export const loadContextPickerData = async ({ mode }) => {
+export const loadContextPickerData = async ({ mode, targetType }) => {
   if (mode === "item") {
     return loadItemModeData();
   }
-  return loadContextModeData();
+  return loadContextModeData(targetType);
 };

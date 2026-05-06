@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, Modal, Alert } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
+import SelectionPill from "@shared/components/ui/SelectionPill";
 import WheelPicker, { HOURS, MINUTES } from "@shared/components/ui/WheelPicker";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
@@ -10,6 +11,7 @@ import { updatePlanSchedule, updatePlanParent } from "@shared/database";
 const ActionDetailAuxModals = ({ detail }) => {
   const {
     styles,
+    ac,
     habit,
     linkedItems,
     onUpdate,
@@ -115,9 +117,6 @@ const ActionDetailAuxModals = ({ detail }) => {
           <Bounceable style={{ flex: 1 }} onPress={() => setShowTimePicker(false)} />
           <View style={styles.pickerContainer}>
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>
-                {timeTarget === "start" ? "开始时间" : "结束时间"}
-              </Text>
               <Bounceable onPress={handleSaveTime}>
                 <Text style={styles.pickerDone}>完成</Text>
               </Bounceable>
@@ -128,6 +127,7 @@ const ActionDetailAuxModals = ({ detail }) => {
                 selectedValue={timeTarget === "start" ? tempStartHour : tempEndHour}
                 onValueChange={timeTarget === "start" ? setTempStartHour : setTempEndHour}
                 visible={showTimePicker}
+                ac={ac}
               />
               <Text style={styles.colon}>:</Text>
               <WheelPicker
@@ -135,21 +135,24 @@ const ActionDetailAuxModals = ({ detail }) => {
                 selectedValue={timeTarget === "start" ? tempStartMinute : tempEndMinute}
                 onValueChange={timeTarget === "start" ? setTempStartMinute : setTempEndMinute}
                 visible={showTimePicker}
+                ac={ac}
               />
             </View>
             <View style={styles.timePickerTabs}>
-              <Bounceable
+              <SelectionPill
+                label="开始时间"
+                selected={timeTarget === "start"}
+                isDark={ac.isDark}
                 onPress={() => setTimeTarget("start")}
-                style={[styles.timePickerTab, { opacity: timeTarget === "start" ? 1 : 0.5 }]}
-              >
-                <Text style={styles.timePickerTabText}>设置开始</Text>
-              </Bounceable>
-              <Bounceable
+                surfaceStyle={styles.timePickerTabPillSurface}
+              />
+              <SelectionPill
+                label="结束时间"
+                selected={timeTarget === "end"}
+                isDark={ac.isDark}
                 onPress={() => setTimeTarget("end")}
-                style={[styles.timePickerTab, { opacity: timeTarget === "end" ? 1 : 0.5 }]}
-              >
-                <Text style={styles.timePickerTabText}>设置结束</Text>
-              </Bounceable>
+                surfaceStyle={styles.timePickerTabPillSurface}
+              />
             </View>
           </View>
         </View>
@@ -221,6 +224,9 @@ const ActionDetailAuxModals = ({ detail }) => {
         planId={habit?.id}
         isCreateMode={isCreateMode}
         onSelect={(newType) => {
+          if (isCreateMode) {
+            setCreateColorType(newType);
+          }
           setLocalHabit((prev) => ({ ...prev, color_type: newType }));
           onUpdate && onUpdate();
         }}

@@ -1,10 +1,29 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { StyleSheet, View, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import FloatingGlassPill from "@shared/components/ui/FloatingGlassPill";
-import EditModeButton from "@shared/components/ui/EditModeButton";
+
+const HEADER_CONTROL_SIZE = 40;
+const HEADER_CONTROL_ICON_SIZE = 22;
+const HEADER_ACTION_SIZE = 40;
+const HEADER_ACTION_ICON_SIZE = 22;
+
+const HeaderActionButton = React.memo(({ icon, iconColor, onPress, accessibilityLabel }) => (
+  <Bounceable
+    onPress={onPress}
+    haptic
+    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+    contentStyle={localStyles.headerActionButton}
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+  >
+    <Ionicons name={icon} size={HEADER_ACTION_ICON_SIZE} color={iconColor} />
+  </Bounceable>
+));
+
+HeaderActionButton.displayName = "HeaderActionButton";
 
 const getBoardMeta = (boardType, boardTitle) => {
   if (boardType === "panorama" || boardType === "legacy_goal") {
@@ -38,6 +57,9 @@ export default function WhiteboardHeader({
   const showGroupAction = editMode && canCreateGroup && selectedCount >= 2;
   const showDeleteAction = editMode && canDeleteSelected && selectedCount > 0;
   const hasSelectionAction = showGroupAction || showDeleteAction;
+  const actionIconColor = ac.text1;
+  const editIcon = editMode ? "checkmark" : "create-outline";
+  const editAccessibilityLabel = editMode ? "完成编辑" : "进入编辑模式";
 
   return (
     <View
@@ -50,6 +72,8 @@ export default function WhiteboardHeader({
       <GlassIconButton
         onPress={onBack}
         icon="chevron-back"
+        size={HEADER_CONTROL_SIZE}
+        iconSize={HEADER_CONTROL_ICON_SIZE}
         iconColor={ac.text1}
         iconStyle={{ marginLeft: -2 }}
         materialVariant="overlay"
@@ -57,7 +81,11 @@ export default function WhiteboardHeader({
       />
 
       <View style={styles.pillCluster}>
-        <FloatingGlassPill materialVariant="overlay" contentStyle={styles.pill}>
+        <FloatingGlassPill
+          height={HEADER_CONTROL_SIZE}
+          materialVariant="overlay"
+          contentStyle={[styles.pill, { height: HEADER_CONTROL_SIZE }]}
+        >
           <Ionicons name={icon} size={15} color={accent} style={{ marginRight: 6 }} />
           <Text style={[styles.pillTxt, { color: ac.text1 }]} numberOfLines={1}>
             {title}
@@ -65,39 +93,63 @@ export default function WhiteboardHeader({
         </FloatingGlassPill>
       </View>
 
-      <FloatingGlassPill
-        minWidth={38}
-        materialVariant="overlay"
-        contentStyle={[
-          styles.toolbarActions,
-          { paddingHorizontal: hasSelectionAction ? 12 : 2 },
-        ]}
-      >
-        <EditModeButton
-          isActive={editMode}
-          onToggle={onToggleEditMode}
-          accentColor={accent}
-          inactiveColor={ac.text1}
-          size={34}
-          iconSize={20}
+      {hasSelectionAction ? (
+        <FloatingGlassPill
+          height={HEADER_CONTROL_SIZE}
+          minWidth={HEADER_CONTROL_SIZE}
+          materialVariant="overlay"
+          contentStyle={[
+            styles.toolbarActions,
+            { height: HEADER_CONTROL_SIZE, paddingHorizontal: 8 },
+          ]}
+        >
+          <HeaderActionButton
+            onPress={onToggleEditMode}
+            icon={editIcon}
+            iconColor={actionIconColor}
+            accessibilityLabel={editAccessibilityLabel}
+          />
+          {showGroupAction && (
+            <HeaderActionButton
+              onPress={onCreateGroup}
+              icon="albums-outline"
+              iconColor={actionIconColor}
+              accessibilityLabel="创建分组"
+            />
+          )}
+          {showDeleteAction && (
+            <HeaderActionButton
+              onPress={onDeleteSelected}
+              icon="trash-outline"
+              iconColor={actionIconColor}
+              accessibilityLabel="删除选中内容"
+            />
+          )}
+        </FloatingGlassPill>
+      ) : (
+        <GlassIconButton
+          onPress={onToggleEditMode}
+          icon={editIcon}
+          size={HEADER_CONTROL_SIZE}
+          iconSize={HEADER_CONTROL_ICON_SIZE}
+          iconColor={actionIconColor}
+          materialVariant="overlay"
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          haptic
+          accessibilityLabel={editAccessibilityLabel}
         />
-        {showGroupAction && (
-          <Bounceable
-            onPress={onCreateGroup}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="albums-outline" size={22} color={ac.text1} />
-          </Bounceable>
-        )}
-        {showDeleteAction && (
-          <Bounceable
-            onPress={onDeleteSelected}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-          </Bounceable>
-        )}
-      </FloatingGlassPill>
+      )}
     </View>
   );
 }
+
+const localStyles = StyleSheet.create({
+  headerActionButton: {
+    width: HEADER_ACTION_SIZE,
+    height: HEADER_ACTION_SIZE,
+    borderRadius: HEADER_ACTION_SIZE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+  },
+});

@@ -13,7 +13,7 @@ import { db } from './core';
  * @param {Object} params
  * @param {string} params.content  - 文字内容
  * @param {string} params.timePoint - 时间点 "HH:mm"
- * @param {number} params.mood     - 情绪 1-4 (😣😐😊🔥)
+ * @param {number|null} params.mood - 旧版/未来版本兼容字段；第一版入口传 null
  * @param {string} params.date     - 日期 "YYYY-MM-DD"
  * @param {string} [params.actionId] - 关联的行动 ID (plans.id)
  * @param {string} [params.images]  - 图片 JSON 数组

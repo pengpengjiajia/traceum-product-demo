@@ -1,5 +1,5 @@
 import { db } from "./core";
-import { getFarewellMuseumItems } from "./items/itemQueries";
+import { getEntityValueMuseumStats } from "./items/itemQueries";
 import { getMomentsByRange } from "./momentOperations";
 import {
   getDiaryCategoryIds,
@@ -49,6 +49,13 @@ const cleanTitle = (title, date) => {
   return value;
 };
 
+const calculateDayDiff = (startDate, endDate) => {
+  const start = toDate(startDate);
+  const end = toDate(endDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+  return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 86400000));
+};
+
 const toExcerpt = (content, fallbackTitle = "") => {
   const meaningful = getMeaningfulMarkdownText(content || "");
   const fallback = cleanTitle(fallbackTitle, null);
@@ -74,7 +81,83 @@ const normalizeThoughtRow = (row, kind) => {
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
     images: safeParseImages(row.images),
-    connections: [],
+  };
+};
+
+const normalizeThoughtPileRow = (row) => {
+  const title = cleanTitle(row.title, null);
+  if (!title) return null;
+
+  return {
+    id: row.id,
+    title,
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+};
+
+const buildReviewThoughtConditions = (alias, diaryCategoryIds = []) => {
+  const prefix = alias ? `${alias}.` : "";
+  const params = [CAPSULE_MOMENTS_PARENT_ID];
+  const conditions = [
+    `COALESCE(${prefix}type, 'thought') = 'thought'`,
+    `${prefix}deleted_at IS NULL`,
+    `${prefix}title IS NOT NULL`,
+    `TRIM(${prefix}title) != ''`,
+    `${prefix}title != '.'`,
+    `${prefix}title != '无题'`,
+    `${prefix}title != '未分类'`,
+    `(${prefix}parent_id IS NULL OR ${prefix}parent_id != ?)`,
+    `NOT EXISTS (
+      SELECT 1 FROM thoughts board_parent
+       WHERE board_parent.id = ${prefix}parent_id
+         AND board_parent.type = 'board'
+    )`,
+  ];
+
+  if (diaryCategoryIds.length) {
+    conditions.push(
+      `(${prefix}parent_id IS NULL OR ${prefix}parent_id = '' OR ${prefix}parent_id NOT IN (${buildInClause(
+        diaryCategoryIds,
+      )}))`,
+    );
+    params.push(...diaryCategoryIds);
+  }
+
+  return { where: conditions.join(" AND "), params };
+};
+
+const normalizeIteratedThoughtRow = (row) => {
+  const title = cleanTitle(row.title, row.date);
+  if (!title) return null;
+
+  return {
+    id: row.id,
+    title,
+    content: row.content || "",
+    date: row.date || null,
+    color: row.color || null,
+    tagLabel: row.tag_label || null,
+    images: safeParseImages(row.images),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+    iterationCount: Number(row.iteration_count || 0),
+    lastIterationAt: Number(row.last_iteration_at || row.updated_at || 0) || null,
+    lastIterationDate: row.last_iteration_date || null,
+  };
+};
+
+const normalizeOverduePlanRow = (row, today) => {
+  const title = cleanTitle(row.title, null);
+  if (!title || !row.end_date) return null;
+
+  return {
+    ...row,
+    title,
+    content: row.content || "",
+    overdueDays: calculateDayDiff(row.end_date, today),
+    parentTitle: row.parent_title || null,
+    parentType: row.parent_type || null,
   };
 };
 
@@ -137,53 +220,66 @@ const loadThoughtRowsByRange = async (startDate, endDate, diaryCategoryIds) => {
   };
 };
 
-const loadConnectionsBySource = async (sourceIds) => {
-  if (!sourceIds.length) return {};
+const loadCreatedThoughtsByRange = async (startDate, endDate, diaryCategoryIds) => {
+  const startMs = startOfLocalDay(startDate);
+  const endMs = endOfLocalDay(endDate);
+  const params = [startMs, endMs, CAPSULE_MOMENTS_PARENT_ID];
+  const conditions = [
+    "t.type = 'thought'",
+    "t.deleted_at IS NULL",
+    "t.created_at >= ?",
+    "t.created_at <= ?",
+    "(t.parent_id IS NULL OR t.parent_id != ?)",
+  ];
+
+  if (diaryCategoryIds.length) {
+    conditions.push(
+      `(t.parent_id IS NULL OR t.parent_id = '' OR t.parent_id NOT IN (${buildInClause(
+        diaryCategoryIds,
+      )}))`,
+    );
+    params.push(...diaryCategoryIds);
+  }
 
   const rows = await db.getAllAsync(
     `
-      SELECT l.source_id,
-             l.target_id,
-             l.target_type,
-             l.link_origin,
-             COALESCE(i.title, target_thought.title, p.title, s.title) as target_title,
-             p.type as plan_type
-      FROM links l
-      LEFT JOIN items i
-        ON l.target_type = 'item'
-       AND l.target_id = i.id
-       AND i.deleted_at IS NULL
-      LEFT JOIN thoughts target_thought
-        ON l.target_type = 'thought'
-       AND l.target_id = target_thought.id
-       AND target_thought.deleted_at IS NULL
-      LEFT JOIN plans p
-        ON l.target_type IN ('goal', 'project', 'habit', 'plan')
-       AND l.target_id = p.id
-       AND p.deleted_at IS NULL
-      LEFT JOIN stages s
-        ON l.target_type = 'stage'
-       AND l.target_id = s.id
-      WHERE l.source_type = 'thought'
-        AND l.source_id IN (${buildInClause(sourceIds)})
-        AND l.link_origin IN ('mention', 'manual', 'plant', 'system', 'upgrade')
-      ORDER BY l.created_at DESC
+      SELECT t.id, t.title, t.content, t.date, t.images, t.color, t.tag_label, t.created_at, t.updated_at
+      FROM thoughts t
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY t.created_at DESC
+      LIMIT 12
     `,
-    ...sourceIds,
+    ...params,
   );
 
-  return rows.reduce((acc, row) => {
-    if (!row.target_title) return acc;
-    const sourceId = String(row.source_id);
-    if (!acc[sourceId]) acc[sourceId] = [];
-    acc[sourceId].push({
-      id: row.target_id,
-      title: row.target_title,
-      type: row.plan_type || row.target_type,
-      origin: row.link_origin,
-    });
-    return acc;
-  }, {});
+  return rows.map((row) => normalizeThoughtRow(row, "thought")).filter(Boolean);
+};
+
+const loadThoughtPilesByRange = async (startDate, endDate) => {
+  const startMs = startOfLocalDay(startDate);
+  const endMs = endOfLocalDay(endDate);
+
+  const rows = await db.getAllAsync(
+    `
+      SELECT id, title, created_at, updated_at
+      FROM thoughts
+      WHERE type = 'pile'
+        AND deleted_at IS NULL
+        AND created_at >= ?
+        AND created_at <= ?
+        AND title IS NOT NULL
+        AND TRIM(title) != ''
+        AND title != '.'
+        AND title != '无题'
+        AND title != '未分类'
+      ORDER BY created_at DESC
+      LIMIT 12
+    `,
+    startMs,
+    endMs,
+  );
+
+  return rows.map(normalizeThoughtPileRow).filter(Boolean);
 };
 
 const loadItemTouchesByRange = async (startDate, endDate) => {
@@ -250,37 +346,25 @@ const normalizeMomentRow = (row) => {
     actionId: row.action_id || null,
     actionTitle: row.action_title || null,
     createdAt: row.created_at || null,
-    connections: [],
   };
 };
 
-const assignConnections = (entries, connectionsBySource) =>
-  entries.map((entry) => ({
-    ...entry,
-    connections: connectionsBySource[String(entry.id)] || [],
-  }));
-
 /**
- * 回望页时间痕迹聚合：按天整理想法、日记、此刻、实体触达与显式连接。
+ * 回望页时间聚合：保留范围内的日信号计数，并暴露新出现对象。
  * 这里只读取已有表，不制造新的统计实体。
  */
 export const getReviewTimelineByRange = async (startDate, endDate) => {
   try {
     const diaryCategoryIds = await getDiaryCategoryIds();
-    const [{ thoughts, diaries }, momentsRaw, itemTouches] = await Promise.all([
+    const [{ thoughts, diaries }, momentsRaw, itemTouches, createdPiles, createdThoughts] = await Promise.all([
       loadThoughtRowsByRange(startDate, endDate, diaryCategoryIds),
       getMomentsByRange(startDate, endDate),
       loadItemTouchesByRange(startDate, endDate),
+      loadThoughtPilesByRange(startDate, endDate),
+      loadCreatedThoughtsByRange(startDate, endDate, diaryCategoryIds),
     ]);
 
     const moments = momentsRaw.map(normalizeMomentRow).filter(Boolean);
-    const sourceIds = [
-      ...new Set([...thoughts, ...diaries, ...moments].map((entry) => String(entry.id))),
-    ];
-    const connectionsBySource = await loadConnectionsBySource(sourceIds);
-    const thoughtEntries = assignConnections(thoughts, connectionsBySource);
-    const diaryEntries = assignConnections(diaries, connectionsBySource);
-    const momentEntries = assignConnections(moments, connectionsBySource);
     const daysByDate = {};
 
     buildDateWindow(startDate, endDate).forEach((date) => {
@@ -294,17 +378,17 @@ export const getReviewTimelineByRange = async (startDate, endDate) => {
       };
     });
 
-    thoughtEntries.forEach((entry) => {
+    thoughts.forEach((entry) => {
       if (!daysByDate[entry.date]) return;
       daysByDate[entry.date].thoughts.push(entry);
     });
 
-    diaryEntries.forEach((entry) => {
+    diaries.forEach((entry) => {
       if (!daysByDate[entry.date]) return;
       daysByDate[entry.date].diaries.push(entry);
     });
 
-    momentEntries.forEach((entry) => {
+    moments.forEach((entry) => {
       if (!daysByDate[entry.date]) return;
       daysByDate[entry.date].moments.push(entry);
     });
@@ -325,10 +409,12 @@ export const getReviewTimelineByRange = async (startDate, endDate) => {
     return {
       days: Object.values(daysByDate),
       daysByDate,
+      createdThoughts,
+      createdPiles,
     };
   } catch (error) {
     console.error("getReviewTimelineByRange failed:", error);
-    return { days: [], daysByDate: {} };
+    return { days: [], daysByDate: {}, createdThoughts: [], createdPiles: [] };
   }
 };
 
@@ -345,43 +431,14 @@ const normalizeEntityRow = (row) => ({
   focusMinutes: Math.round(row.focus_minutes || 0),
 });
 
-const mergeEntityRows = (logRows, focusRows, linkedRows) => {
-  const byId = new Map();
-
-  [...logRows, ...focusRows, ...linkedRows].forEach((row) => {
-    const existing = byId.get(row.id) || normalizeEntityRow(row);
-    byId.set(row.id, {
-      ...existing,
-      title: existing.title || row.title || "未命名实体",
-      image: existing.image || row.image || null,
-      status: existing.status || row.status || null,
-      logCount: Math.max(existing.logCount || 0, row.log_count || 0),
-      linkCount: Math.max(existing.linkCount || 0, row.link_count || 0),
-      sessionCount: Math.max(existing.sessionCount || 0, row.session_count || 0),
-      focusMinutes: Math.max(existing.focusMinutes || 0, Math.round(row.focus_minutes || 0)),
-      updatedAt: Math.max(existing.updatedAt || 0, row.latest_at || row.updated_at || 0),
-    });
-  });
-
-  return [...byId.values()]
-    .sort(
-      (a, b) =>
-        (b.focusMinutes || 0) - (a.focusMinutes || 0) ||
-        (b.logCount || 0) - (a.logCount || 0) ||
-        (b.linkCount || 0) - (a.linkCount || 0) ||
-        (b.updatedAt || 0) - (a.updatedAt || 0),
-    )
-    .slice(0, 12);
-};
-
 /**
- * 回望页实体聚合：某段时间内新进入、被触达、与专注行动关联的实体，以及旧物博物馆预览。
+ * 回望页实体聚合：某段时间内新进入的实体，以及回望馆入口计数。
  */
 export const getEntityReviewByRange = async (startDate, endDate) => {
   try {
     const startMs = startOfLocalDay(startDate);
     const endMs = endOfLocalDay(endDate);
-    const [createdRows, logRows, focusRows, linkedRows, museumItems] = await Promise.all([
+    const [createdRows, museumCountRow, valueStats] = await Promise.all([
       db.getAllAsync(
         `
           SELECT id, title, image, status, created_at, updated_at
@@ -395,95 +452,171 @@ export const getEntityReviewByRange = async (startDate, endDate) => {
         startMs,
         endMs,
       ),
-      db.getAllAsync(
+      db.getFirstAsync(
         `
-          SELECT i.id,
-                 i.title,
-                 i.image,
-                 i.status,
-                 i.updated_at,
-                 COUNT(il.id) as log_count,
-                 MAX(il.created_at) as latest_at
-          FROM item_logs il
-          INNER JOIN items i
-            ON i.id = il.item_id
-           AND i.deleted_at IS NULL
-          WHERE il.date >= ?
-            AND il.date <= ?
-            AND (il.action_type IS NULL OR il.action_type NOT IN ('use', 'action_checkin'))
-          GROUP BY i.id
-          ORDER BY latest_at DESC
-          LIMIT 12
+          SELECT COUNT(*) as count
+          FROM items
+          WHERE status = '告别'
+            AND deleted_at IS NULL
         `,
-        startDate,
-        endDate,
       ),
-      db.getAllAsync(
-        `
-          SELECT i.id,
-                 i.title,
-                 i.image,
-                 i.status,
-                 i.updated_at,
-                 COUNT(DISTINCT fs.id) as session_count,
-                 CAST(COALESCE(SUM(fs.duration), 0) AS REAL) / 60.0 as focus_minutes,
-                 MAX(fs.created_at) as latest_at
-          FROM focus_sessions fs
-          INNER JOIN habit_items hi
-            ON hi.habit_id = fs.plan_id
-          INNER JOIN items i
-            ON i.id = hi.item_id
-           AND i.deleted_at IS NULL
-          WHERE fs.date >= ?
-            AND fs.date <= ?
-          GROUP BY i.id
-          ORDER BY focus_minutes DESC, latest_at DESC
-          LIMIT 12
-        `,
-        startDate,
-        endDate,
-      ),
-      db.getAllAsync(
-        `
-          SELECT i.id,
-                 i.title,
-                 i.image,
-                 i.status,
-                 i.updated_at,
-                 COUNT(DISTINCT l.source_id) as link_count,
-                 MAX(COALESCE(t.updated_at, t.created_at, l.created_at)) as latest_at
-          FROM links l
-          INNER JOIN thoughts t
-            ON l.source_id = t.id
-           AND l.source_type = 'thought'
-           AND t.deleted_at IS NULL
-          LEFT JOIN moment_meta mm
-            ON mm.thought_id = t.id
-          INNER JOIN items i
-            ON l.target_id = i.id
-           AND l.target_type = 'item'
-           AND i.deleted_at IS NULL
-          WHERE COALESCE(mm.date, t.date) >= ?
-            AND COALESCE(mm.date, t.date) <= ?
-            AND l.link_origin IN ('mention', 'manual', 'plant', 'system', 'upgrade')
-          GROUP BY i.id
-          ORDER BY latest_at DESC
-          LIMIT 12
-        `,
-        startDate,
-        endDate,
-      ),
-      getFarewellMuseumItems(),
+      getEntityValueMuseumStats(),
     ]);
 
     return {
       createdItems: createdRows.map(normalizeEntityRow),
-      touchedItems: mergeEntityRows(logRows, focusRows, linkedRows),
-      museumItems: (museumItems || []).slice(0, 8),
-      museumCount: museumItems?.length || 0,
+      touchedItems: [],
+      museumItems: [],
+      museumCount: museumCountRow?.count || 0,
+      valueMuseumCount: valueStats.count || 0,
+      valueMuseumTotal: valueStats.totalValue || 0,
+      valueMuseumDailyTotal: valueStats.totalDailyValue || 0,
     };
   } catch (error) {
     console.error("getEntityReviewByRange failed:", error);
-    return { createdItems: [], touchedItems: [], museumItems: [], museumCount: 0 };
+    return {
+      createdItems: [],
+      touchedItems: [],
+      museumItems: [],
+      museumCount: 0,
+      valueMuseumCount: 0,
+      valueMuseumTotal: 0,
+      valueMuseumDailyTotal: 0,
+    };
+  }
+};
+
+export const getIteratedThoughtMuseumItems = async (limit = 80) => {
+  try {
+    const diaryCategoryIds = await getDiaryCategoryIds();
+    const safeLimit = Math.max(1, Number(limit) || 80);
+    const { where, params } = buildReviewThoughtConditions("t", diaryCategoryIds);
+
+    const rows = await db.getAllAsync(
+      `
+        SELECT t.id,
+               t.title,
+               t.content,
+               t.date,
+               t.images,
+               t.color,
+               t.tag_label,
+               t.created_at,
+               t.updated_at,
+               COUNT(tl.id) AS iteration_count,
+               MAX(COALESCE(tl.created_at, 0)) AS last_iteration_at,
+               MAX(tl.date) AS last_iteration_date
+          FROM thoughts t
+          JOIN thought_logs tl
+            ON tl.thought_id = t.id
+         WHERE ${where}
+         GROUP BY t.id
+         ORDER BY last_iteration_at DESC, t.updated_at DESC, t.created_at DESC
+         LIMIT ${safeLimit}
+      `,
+      ...params,
+    );
+
+    return rows.map(normalizeIteratedThoughtRow).filter(Boolean);
+  } catch (error) {
+    console.error("getIteratedThoughtMuseumItems failed:", error);
+    return [];
+  }
+};
+
+export const getOverduePlanningMuseumItems = async (limit = 80) => {
+  try {
+    const today = formatDateFromLocalDate(new Date());
+    const safeLimit = Math.max(1, Number(limit) || 80);
+    const rows = await db.getAllAsync(
+      `
+        SELECT p.*,
+               parent.title AS parent_title,
+               parent.type AS parent_type
+          FROM plans p
+          LEFT JOIN plans parent
+            ON parent.id = p.parent_id
+           AND parent.deleted_at IS NULL
+         WHERE p.deleted_at IS NULL
+           AND p.type IN ('goal', 'project', 'habit')
+           AND p.end_date IS NOT NULL
+           AND TRIM(p.end_date) != ''
+           AND LENGTH(p.end_date) = 10
+           AND p.end_date < ?
+           AND COALESCE(p.status, 'todo') NOT IN ('done', 'farewell', 'completed')
+           AND p.title IS NOT NULL
+           AND TRIM(p.title) != ''
+           AND p.title != '.'
+           AND p.title != '无题'
+           AND p.title != '未分类'
+         ORDER BY p.end_date ASC, p.updated_at DESC, p.created_at DESC
+         LIMIT ${safeLimit}
+      `,
+      today,
+    );
+
+    return rows.map((row) => normalizeOverduePlanRow(row, today)).filter(Boolean);
+  } catch (error) {
+    console.error("getOverduePlanningMuseumItems failed:", error);
+    return [];
+  }
+};
+
+export const getReviewMuseumStats = async () => {
+  try {
+    const diaryCategoryIds = await getDiaryCategoryIds();
+    const today = formatDateFromLocalDate(new Date());
+    const { where, params } = buildReviewThoughtConditions("t", diaryCategoryIds);
+
+    const [thoughtRow, planningRow] = await Promise.all([
+      db.getFirstAsync(
+        `
+          SELECT COUNT(*) AS count,
+                 COALESCE(SUM(iteration_count), 0) AS total_iterations
+            FROM (
+              SELECT t.id,
+                     COUNT(tl.id) AS iteration_count
+                FROM thoughts t
+                JOIN thought_logs tl
+                  ON tl.thought_id = t.id
+               WHERE ${where}
+               GROUP BY t.id
+            ) iterated
+        `,
+        ...params,
+      ),
+      db.getFirstAsync(
+        `
+          SELECT COUNT(*) AS count
+            FROM plans p
+           WHERE p.deleted_at IS NULL
+             AND p.type IN ('goal', 'project', 'habit')
+             AND p.end_date IS NOT NULL
+             AND TRIM(p.end_date) != ''
+             AND LENGTH(p.end_date) = 10
+             AND p.end_date < ?
+             AND COALESCE(p.status, 'todo') NOT IN ('done', 'farewell', 'completed')
+             AND p.title IS NOT NULL
+             AND TRIM(p.title) != ''
+             AND p.title != '.'
+             AND p.title != '无题'
+             AND p.title != '未分类'
+        `,
+        today,
+      ),
+    ]);
+
+    return {
+      iteratedThoughtCount: thoughtRow?.count || 0,
+      thoughtIterationCount: thoughtRow?.total_iterations || 0,
+      overduePlanningCount: planningRow?.count || 0,
+    };
+  } catch (error) {
+    console.error("getReviewMuseumStats failed:", error);
+    return {
+      iteratedThoughtCount: 0,
+      thoughtIterationCount: 0,
+      overduePlanningCount: 0,
+    };
   }
 };

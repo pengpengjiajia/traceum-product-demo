@@ -1,4 +1,4 @@
-# BioDetail 文档编辑器
+# ThoughtDocumentEditor 文档编辑器
 
 ## ThoughtDocumentEditor API
 
@@ -18,29 +18,31 @@ const ThoughtDocumentEditor = ({
 
 ## 当前底座
 
-- BioDetail 只挂一个 `ThoughtDocumentEditor`。
+- BioDetail 只挂一个 `ThoughtDocumentEditor`；DayRecord 内联日记也复用同一编辑内核，只替换宿主保存链路与 compact @面板。
 - 编辑器内部是 `contenteditable` 文档：点击哪里，浏览器原生 selection 就落在哪里。
 - Markdown 保存格式不变：DOM 序列化回 Markdown，`useBioEditor` 保存 `thoughts.content` 并同步 @mention links。
 - 工具栏在 BioDetail 走 command mode：`H/B/I/S/列表/引用/分割线/@/图片/STT` 发送 `applyMarkdownCommand`。
-- 当前块显示源码标记；非当前块按阅读样式渲染。
+- 当前块显示源码标记；非当前块按阅读样式渲染。源码标记不只包括 `#` / `-` / `>` 等块级前缀，active block 内的 B/I/S/code 也必须显示真实可编辑的 `**` / `*` / `~~` / `` ` `` 标记；这些标记必须进入 DOM 文本与 Markdown 序列化链路，允许逐字符选择/删除，禁止用 CSS `::before/::after` 伪元素假显示。
 - 手输 `## `、`- `、`1. `、`---` 后由内核转换为对应块。
-- B/I/S/code 对非折叠选区必须手动包 inline node，并把 caret 放到格式节点后的普通文本落点；禁止使用浏览器默认 typing state 导致后续输入继续加粗/斜体/删除线/代码。若使用零宽落点，序列化回 Markdown 时必须剥离。
+- B/I/S/code 对非折叠选区必须手动包 inline node，并把 caret 放到格式节点后的普通文本落点；再次点击已在同类 inline 格式内的完整选区必须解包取消该格式，即使 iOS 把选区边界放在 inline 节点外沿或真实源码 marker 上，也要按当前选区反查并解包同一个格式片段；禁止嵌套 strong/em/s/code，禁止生成 `****文字****`、`~~~~文字~~~~` 等重复包裹；禁止使用浏览器默认 typing state 导致后续输入继续加粗/斜体/删除线/代码。若使用零宽落点，序列化回 Markdown 时必须剥离。
 - 已完成的 `@mention` 在 DOM 中是 `contenteditable=false` 原子 token，带 `data-title/data-raw`；只 token 变蓝，前后输入的普通文字不得进入同一个 span。
 - @query 检测必须与 `getSelectionOffsets()` 使用同一套 `Range.toString()` 文本，避免 `innerText` 与 Range offset 不一致导致候选面板不出现。
 - @mention 状态分两路：DOM 命中 `.mention` 原子 token 时只上报跳转态；普通文本 `@query` 才上报候选态，并在 `compositionend` 后刷新以覆盖中文输入法。
 - 点击已完成蓝色 `.mention` 后，RN 桥层必须立即显示 `跳转到`，不能先显示 `新建想法/新建实体` 的 create 中间态。
+- 点击已完成蓝色 `.mention` 的完成态面板必须互斥：只显示 `跳转到`，不显示想法/实体/规划候选列表，也不显示新建入口；候选和新建只属于正在输入的普通 `@query`。
 - 普通手输 `@query` 仍然只有精确命中 DB 节点时才显示 `跳转到`；未命中时显示新建入口。
 - 已完成 `.mention` 的跳转态不能用全局 text offset 的 include-edge 兜底；块边界处下一段开头不得继承上一块 token。只允许 DOM 命中 `.mention` 或刚点击该 token 且 caret 仍在其同块右侧落点时保持跳转态。
 - 普通 `@query` 检测结果必须携带当前块内 DOM Range；选择 @候选后只能用该 Range 原地替换 `@query` 并把 caret 折叠到 token 后空格，禁止再用全局 offset 选中或反查光标位置。
 - 点击已完成 `.mention` 不能只 `setStartAfter(span)`；块尾 `contenteditable=false` 在 iOS WebView 可能把 selection 纠正到上一段。必须在 `touchstart/pointerdown` 阶段阻止默认触摸选择，用 no-scroll focus 插入/复用同块文本落点承接 caret，再上报跳转态；点击当前活动 `@query` 时用该 query 的当前块 DOM Range 折叠到末尾。
 - 点击/触碰 `.mention` 或当前活动 `@query` 导致面板出现时，必须在 `touchstart/pointerdown` 阶段先标记 `suppressAccessoryAutoScroll`，避免后续 `touchend/selectionchange` 先触发无抑制的附件栈滚动；正常键入 @ 不带该标记。
-- MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 overlay，并用实测 toolbar 高度贴在工具栏上方。@面板不能作为普通 View 插在 `ScrollView` 与 MarkdownToolbar 之间；点击已完成 @节点触发的 suppress 面板也不能计入 ScrollView bottom padding，面板与 toolbar 之间不保留额外空白，否则会触发视口重排或视觉断层。
+- MarkdownToolbar 保持原来的底部正常布局；`MentionAssistPanel` 必须放进全屏绝对 overlay，并用实测 toolbar 高度贴在工具栏上方。@面板不能作为普通 View 插在 `ScrollView` 与 MarkdownToolbar 之间；点击已完成 @节点触发的 suppress 面板也不能计入 ScrollView bottom padding，面板与 toolbar 之间不保留额外空白或正文漏底，否则会触发视口重排或视觉断层。
 
 ## 图片合同
 
 - 文中图片是内容块：`![](...)` 渲染为完整 `contain / auto height` 图片。
+- 底部图片是 `thoughts.images` 附件缩略图；当前内容底部图片必须与文中图片一样支持点击预览、预览删除和长按删除确认，历史迭代图片只读。
 - 点击图片上报宿主预览；长按图片必须上报 `imageLongPressed` 并由宿主弹出删除确认，确认后删除对应 Markdown。
-- 长按删除确认弹出前必须先让 WebView 失焦并在宿主调用 `Keyboard.dismiss()`，确认弹窗后面不能保留系统键盘或 Markdown 工具栏输入态。
+- 长按删除确认弹出前必须先让 WebView 失焦并在宿主调用 `Keyboard.dismiss()`，确认弹窗后面不能保留系统键盘或 Markdown 工具栏输入态。底部图片长按也遵守同一规则。
 - 图片点击/长按运行时独立在 `src/engines/thought-template/documentEditorImageRuntime.js`，只依赖 WebView 内的 `editor`、`post`、`getMarkdownRangeForBlock`；不要把这段逻辑重新塞回 HTML 主内核。
 - preview modal 的删除按钮和长按删除必须复用同一套 Markdown range 元数据，不允许另写一套图片字符串匹配逻辑。
 - `.image-block` 保持 `border-radius: 20px`、`overflow: hidden`、细边框。

@@ -2,13 +2,12 @@ import React from "react";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
-import { updateProjectStage } from "@shared/database";
+import { ensureSingleStageForGoal, updateProjectStage } from "@shared/database";
 
 const ProjectDetailAuxModals = ({ detail }) => {
   const {
     project,
     onUpdate,
-    onOpenHabit,
     loadDeepData,
     isEditingStartDate,
     isEditingEndDate,
@@ -56,7 +55,8 @@ const ProjectDetailAuxModals = ({ detail }) => {
               return;
             }
             const newGoalId = ctx.id;
-            const newStageId = null;
+            const primaryStage = await ensureSingleStageForGoal(newGoalId);
+            const newStageId = primaryStage?.id || null;
 
             if (newGoalId !== project.parent_id || newStageId !== project.stage_id) {
               await updateProjectStage(project.id, newGoalId, newStageId);
@@ -89,12 +89,6 @@ const ProjectDetailAuxModals = ({ detail }) => {
         mode="context"
         targetType="link_action"
         selectedId={null}
-        onAddNew={() => {
-          setIsLinkActionModalVisible(false);
-          setTimeout(() => {
-            onOpenHabit && onOpenHabit(null, project);
-          }, 350);
-        }}
       />
 
       <ColorLabelPicker

@@ -34,6 +34,48 @@ export const searchThoughts = async (query) => {
   );
 };
 
+export const searchThoughtHomeCards = async (query, limit = 60) => {
+  const trimmedQuery = query?.trim();
+  if (!trimmedQuery) return [];
+
+  const safeLimit = Math.max(1, Number(limit) || 60);
+  const wildcard = `%${trimmedQuery}%`;
+  return await db.getAllAsync(
+    `
+      SELECT *,
+             (SELECT COUNT(*)
+                FROM thoughts child
+               WHERE child.parent_id = thoughts.id
+                 AND child.deleted_at IS NULL
+                 AND COALESCE(child.type, 'thought') = 'thought') AS child_count,
+             (SELECT COUNT(*)
+                FROM thought_logs tl
+               WHERE tl.thought_id = thoughts.id) AS log_count,
+             (SELECT COUNT(*)
+                FROM links l
+               WHERE l.target_id = thoughts.id) AS backlink_count
+        FROM thoughts
+       WHERE (title LIKE ? OR content LIKE ?)
+         AND COALESCE(type, 'thought') IN ('thought', 'pile')
+         AND deleted_at IS NULL
+         AND title IS NOT NULL
+         AND TRIM(title) != ''
+         AND title != '无题'
+         AND title != '未分类'
+         AND title != '.'
+         AND NOT EXISTS (
+           SELECT 1 FROM thoughts board_parent
+            WHERE board_parent.id = thoughts.parent_id
+              AND board_parent.type = 'board'
+         )
+       ORDER BY is_pinned DESC, updated_at DESC, created_at DESC
+       LIMIT ${safeLimit}
+    `,
+    wildcard,
+    wildcard,
+  );
+};
+
 export const getThoughtsLinkedToPlans = async () => {
   try {
     const rows = await db.getAllAsync(`

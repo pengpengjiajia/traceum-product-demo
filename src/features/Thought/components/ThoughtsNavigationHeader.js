@@ -28,6 +28,7 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
   onToggleEdit,
   onGoBack,
   onOpenCurrentPileWhiteboard,
+  onRenameCurrentPile,
   pillsData,
   activeDrawerTab,
   onPillPress,
@@ -46,6 +47,9 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
   pileLinkedPlans,
   onUnlinkPlan,
 }) {
+  const pileHeaderActionIsDone = currentPile && (isSelectionMode || isEditing);
+  const rootActivePillId = selectionPath.length > 0 ? selectionPath[0] : activeDrawerTab;
+
   return (
     <View>
       {!currentPile ? (
@@ -74,20 +78,30 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
                 style={s.backBtn}
               />
             )}
-            <Text
-              style={currentPile ? s.headerTitlePile : s.headerTitleRoot}
-              numberOfLines={1}
-            >
-              {currentPile ? currentPile.title : "想法"}
-            </Text>
+            {currentPile ? (
+              <Bounceable
+                onPress={onRenameCurrentPile}
+                scaleTo={0.98}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                style={s.headerTitleButton}
+              >
+                <Text style={s.headerTitlePile} numberOfLines={1}>
+                  {currentPile.title}
+                </Text>
+              </Bounceable>
+            ) : (
+              <Text style={s.headerTitleRoot} numberOfLines={1}>
+                想法
+              </Text>
+            )}
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             {currentPile ? (
               <ToolbarIconButton
-                onPress={onOpenCurrentPileWhiteboard}
-                icon="easel-outline"
-                color={colors.primaryText}
+                onPress={pileHeaderActionIsDone ? onToggleEdit : onOpenCurrentPileWhiteboard}
+                icon={pileHeaderActionIsDone ? "checkmark" : "easel-outline"}
+                color={pileHeaderActionIsDone ? "#1C1C1E" : colors.primaryText}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               />
             ) : (
@@ -101,7 +115,7 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
         <View style={PILL_CONTAINER}>
           <DraggablePillRow
             pills={pillsData}
-            activeId={activeDrawerTab}
+            activeId={rootActivePillId}
             spotlightId={spotlightPillId}
             moveMode={isMoveMode}
             onPress={onPillPress}

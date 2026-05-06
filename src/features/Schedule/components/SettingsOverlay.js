@@ -8,21 +8,38 @@
  * - Animated.spring 弹性回弹（与 GraphOverlay 一致）
  */
 
-import React, { useRef, useCallback } from "react";
+import React, { useRef, useCallback, useEffect } from "react";
 import { View, StyleSheet, Animated, Dimensions } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import ProfileScreen from "@features/Profile/screens/ProfileScreen";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 const DISMISS_THRESHOLD = 120;
+const SETTINGS_OVERLAY_Z_INDEX = 1200;
 
 const SettingsOverlay = ({ visible, peekAnim, onClose, navigation }) => {
   const insets = useSafeAreaInsets();
   const hinted = useRef(false);
+  const wasVisible = useRef(false);
   const ac = useAdaptiveColors("schedule");
+  const tabBarVis = useTabBarVisibility();
+
+  useEffect(() => {
+    if (visible) {
+      wasVisible.current = true;
+      tabBarVis?.hide();
+      return;
+    }
+
+    if (wasVisible.current) {
+      wasVisible.current = false;
+      tabBarVis?.show();
+    }
+  }, [visible, tabBarVis]);
 
   const handleClose = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -97,7 +114,7 @@ const s = StyleSheet.create({
   // 与 GraphOverlay 完全对称：overlay 无背景色
   overlay: {
     position: "absolute",
-    zIndex: 100,
+    zIndex: SETTINGS_OVERLAY_Z_INDEX,
   },
   closeBtn: {
     position: "absolute",

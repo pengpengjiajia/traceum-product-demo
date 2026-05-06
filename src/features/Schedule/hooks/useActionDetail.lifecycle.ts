@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import {
   getCustomColorLabels,
@@ -27,13 +27,15 @@ type UseActionDetailLifecycleParams = {
   parentPlan: ParentPlanLike | null;
   initialTime: string | null;
   initialDate: string | null;
+  initialTitle: string | null;
+  initialContent: string | null;
+  initialImages: string[] | string | null;
   setFullLogs: Dispatch<SetStateAction<LogRow[] | null>>;
   setIsEditingTitle: Dispatch<SetStateAction<boolean>>;
   setTitleInput: Dispatch<SetStateAction<string>>;
   setIsEditingFreq: Dispatch<SetStateAction<boolean>>;
   setTempFreqType: Dispatch<SetStateAction<string>>;
   setTempFreqValue: Dispatch<SetStateAction<string>>;
-  setTempUnit: Dispatch<SetStateAction<string>>;
   setTempStartHour: Dispatch<SetStateAction<string>>;
   setTempStartMinute: Dispatch<SetStateAction<string>>;
   setTempEndHour: Dispatch<SetStateAction<string>>;
@@ -89,14 +91,23 @@ const syncCreateModeTime = ({
 const resolveActionProjectParent = (parentPlan: ParentPlanLike | null) =>
   parentPlan?.type === "project" ? parentPlan : null;
 
+const normalizeInitialImages = (value: string[] | string | null): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter(Boolean);
+  }
+  return parseImageList(value || null);
+};
+
 const initializeCreateMode = ({
   parentPlan,
   initialTime,
   initialDate,
+  initialTitle,
+  initialContent,
+  initialImages,
   setTitleInput,
   setTempFreqType,
   setTempFreqValue,
-  setTempUnit,
   setCreateParent,
   setCreateLinkedItems,
   setCreateColorType,
@@ -121,10 +132,12 @@ const initializeCreateMode = ({
   | "parentPlan"
   | "initialTime"
   | "initialDate"
+  | "initialTitle"
+  | "initialContent"
+  | "initialImages"
   | "setTitleInput"
   | "setTempFreqType"
   | "setTempFreqValue"
-  | "setTempUnit"
   | "setCreateParent"
   | "setCreateLinkedItems"
   | "setCreateColorType"
@@ -148,27 +161,26 @@ const initializeCreateMode = ({
   const createDate = normalizeLocalDateString(initialDate);
   const projectParent = resolveActionProjectParent(parentPlan);
 
-  setTitleInput("");
+  setTitleInput((initialTitle || "").trim());
   setTempFreqType("none");
   setTempFreqValue("");
-  setTempUnit("");
   setCreateParent(projectParent);
   setCreateLinkedItems([]);
   setCreateColorType(projectParent?.color_type || "pure");
   setCreateStartDate(createDate);
   setCreateEndDate(createDate);
-  setCreateNote("");
+  setCreateNote(initialContent || "");
   setIsEditingTitle(true);
   setIsEditingFreq(false);
   setLocalHabit({
     id: "create_habit_preview",
     type: "habit",
-    title: "新建行动",
+    title: (initialTitle || "").trim() || "新建行动",
     color_type: projectParent?.color_type || "pure",
   });
   setFullLogs([]);
-  setContent("");
-  setImages([]);
+  setContent(initialContent || "");
+  setImages(normalizeInitialImages(initialImages));
   setLocationText("");
   setTimeEnabled(Boolean(initialTime));
   setFreqEnabled(false);
@@ -222,13 +234,15 @@ export const useActionDetailLifecycle = ({
   parentPlan,
   initialTime,
   initialDate,
+  initialTitle,
+  initialContent,
+  initialImages,
   setFullLogs,
   setIsEditingTitle,
   setTitleInput,
   setIsEditingFreq,
   setTempFreqType,
   setTempFreqValue,
-  setTempUnit,
   setTempStartHour,
   setTempStartMinute,
   setTempEndHour,
@@ -248,6 +262,7 @@ export const useActionDetailLifecycle = ({
   setLocalHabit,
   setLocalParent,
 }: UseActionDetailLifecycleParams) => {
+  const lastDetailKeyRef = useRef<string | null>(null);
   const loadUserLabels = useCallback(async () => {
     try {
       const rows = (await getCustomColorLabels()) as UserLabel[] | null;
@@ -267,6 +282,19 @@ export const useActionDetailLifecycle = ({
 
   useEffect(() => {
     let isCancelled = false;
+    if (!visible) {
+      lastDetailKeyRef.current = null;
+      return () => {
+        isCancelled = true;
+      };
+    }
+    const detailKey = isCreateMode
+      ? `create:${parentPlan?.id || "inbox"}:${initialDate || ""}:${initialTime || ""}:${initialTitle || ""}`
+      : habit?.id
+        ? `habit:${habit.id}`
+        : "empty";
+    const shouldResetTransientPanels = lastDetailKeyRef.current !== detailKey;
+    lastDetailKeyRef.current = detailKey;
 
     const syncVisibleState = async () => {
       try {
@@ -275,10 +303,12 @@ export const useActionDetailLifecycle = ({
             parentPlan,
             initialTime,
             initialDate,
+            initialTitle,
+            initialContent,
+            initialImages,
             setTitleInput,
             setTempFreqType,
             setTempFreqValue,
-            setTempUnit,
             setCreateParent,
             setCreateLinkedItems,
             setCreateColorType,
@@ -313,9 +343,10 @@ export const useActionDetailLifecycle = ({
         setTitleInput(habit.title);
         setTempFreqType(habit.frequency_type || "none");
         setTempFreqValue(habit.frequency_value || "");
-        setTempUnit(habit.unit_template || "");
         setIsEditingTitle(false);
-        setIsEditingFreq(false);
+        if (shouldResetTransientPanels) {
+          setIsEditingFreq(false);
+        }
 
         if (projectParent) {
           setLocalParent(projectParent);
@@ -357,6 +388,9 @@ export const useActionDetailLifecycle = ({
   }, [
     habit,
     initialDate,
+    initialImages,
+    initialContent,
+    initialTitle,
     initialTime,
     isCreateMode,
     parentPlan,
@@ -381,7 +415,6 @@ export const useActionDetailLifecycle = ({
     setTempFreqValue,
     setTempStartHour,
     setTempStartMinute,
-    setTempUnit,
     setTimeEnabled,
     setTitleInput,
     visible,

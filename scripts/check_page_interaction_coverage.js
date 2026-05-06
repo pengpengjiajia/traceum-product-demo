@@ -14,7 +14,7 @@ const INTERACTION_RE =
 const SKIP_LINE_RE = /^\s*(import\b|\/\/|\/\*|\*|\{\/\*)/;
 
 const LOW_RISK_LINE_PATTERNS = [
-  /onPress=\{?on(Close|Back|Dismiss|Cancel|GoBack|Blur|Focus|Select|Toggle|Press|Open|Change|Submit|Confirm|PrimaryAction|SecondaryAction|NavigatePlanning|Add|StartFocus|Finish|Stop|Resume|Pause|SaveAndClose|OpenPlanDetail)\}?/,
+  /onPress=\{?on(Close|Back|Dismiss|Cancel|GoBack|Blur|Focus|Select|Toggle|Press|Open|Change|Submit|Confirm|PrimaryAction|SecondaryAction|NavigatePlanning|Add|BeginTitleEdit|StartFocus|Finish|Stop|Resume|Pause|SaveAndClose|OpenPlanDetail)\}?/,
   /onPress=\{?handle(Press|Close|Dismiss|Cancel|Back|Open|Toggle|Select|Confirm|Submit)\}?$/,
   /onPress=\{?toggle[A-Z]/,
   /onPress=\{?set[A-Z]/,

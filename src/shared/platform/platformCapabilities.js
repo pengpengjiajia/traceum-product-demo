@@ -14,6 +14,8 @@ export const isAndroid = platformOS === "android";
 
 // InputAccessoryView 只在 iOS 真正挂到系统键盘顶部。
 export const supportsKeyboardAccessory = isIOS;
+export const keyboardAccessoryShowEvent = isIOS ? "keyboardWillShow" : "keyboardDidShow";
+export const keyboardAccessoryHideEvent = isIOS ? "keyboardWillHide" : "keyboardDidHide";
 export const supportsDenseGlassBlur = isIOS;
 export const screenKeyboardAvoidBehavior = isIOS ? "padding" : "height";
 export const modalKeyboardAvoidBehavior = isIOS ? "padding" : undefined;
@@ -48,6 +50,8 @@ export function getPlatformCapabilitySnapshot() {
     isIOS,
     isAndroid,
     supportsKeyboardAccessory,
+    keyboardAccessoryShowEvent,
+    keyboardAccessoryHideEvent,
     supportsDenseGlassBlur,
     screenKeyboardAvoidBehavior,
     modalKeyboardAvoidBehavior,

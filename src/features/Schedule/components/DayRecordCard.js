@@ -2,32 +2,37 @@
  * DayRecordCard.js — 「当下」页内联「今日记录」面板
  *
  * 单区设计：
- *   日记区：LiveMarkdownEditor 长文，auto-save → cat_thought_diary
+ *   日记区：ThoughtDocumentEditor 长文 + compact @mention，auto-save → cat_thought_diary
  *
  * 接收的 Props:
  *   todayDiary       null | { id, content, title, date }
  *   selectedDate     string 'YYYY-MM-DD'
  *   onClose          () => void
  *   onDiarySaved     () => void   — 日记 save 后通知父组件刷新
+ *   onAccessoryStateChange (state | null) => void — 可选，交给页面根层承载键盘附件栈
  *   ac               AdaptiveColors
  */
 
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   KeyboardAvoidingView,
   Pressable,
   Text,
 } from "react-native";
-import LiveMarkdownEditor from "@engines/thought-template/LiveMarkdownEditor";
+import { useNavigation } from "@react-navigation/native";
+import ThoughtDocumentEditor from "@engines/thought-template/ThoughtDocumentEditor";
+import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
+import useMentionActions from "@engines/thought-template/useMentionActions";
 import { hasMeaningfulMarkdownContent } from "@shared/database";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
 import {
   screenKeyboardAvoidBehavior,
-  supportsKeyboardAccessory,
 } from "@shared/platform/platformCapabilities";
 import DayRecordHeader from "./day-record/DayRecordHeader";
-import s from "./day-record/dayRecordStyles";
+import s, {
+  DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT,
+} from "./day-record/dayRecordStyles";
 import { DIARY_ACCESSORY_ID } from "./day-record/dayRecordShared";
 import useDayRecordDiaryState from "./day-record/useDayRecordDiaryState";
 
@@ -36,15 +41,18 @@ const DayRecordCard = ({
   selectedDate,
   onClose,
   onDiarySaved,
+  onAccessoryStateChange,
   ac,
 }) => {
+  const navigation = useNavigation();
+  const [mentionState, setMentionState] = useState(null);
   const {
     localContent,
     contentSelection,
     setContentSelection,
     keyboardVisible,
+    keyboardHeight,
     isDiaryEditing,
-    setIsDiaryEditing,
     methodsRef,
     saveNow,
     handleTextChange,
@@ -57,6 +65,7 @@ const DayRecordCard = ({
     hasDiaryRecord,
     skipUnmountFlush,
     dismissDiaryEditor,
+    handleEditorFocus,
     diaryPreviewChildren,
     shouldShowDiaryEditor,
     enterDiaryEditing,
@@ -67,7 +76,134 @@ const DayRecordCard = ({
     initiallyEditing: true,
   });
 
+  const {
+    toolbarContent,
+    handleSelectSuggestion,
+    handleCreateNewThought,
+    handleCreateNewEntity,
+    handleJumpToEntity,
+  } = useMentionActions({
+    mentionState,
+    setMentionState,
+    methodsRef,
+    navigation,
+    onBeforeNavigate: () => saveNow({ showAlert: false }),
+  });
+
+  const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;
+  const accessoryVisible = keyboardVisible || editorAccessoryVisible;
+  const accessoryBottom = keyboardVisible ? keyboardHeight : 0;
+  const accessoryStackHeight =
+    DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom;
+  const mentionPanelBottom =
+    DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom;
+
+  useEffect(() => {
+    if (!accessoryVisible) {
+      setMentionState(null);
+    }
+  }, [accessoryVisible]);
+
+  const shouldShowMentionAssist =
+    accessoryVisible && (Boolean(mentionState?.showSuggestions) || Boolean(toolbarContent));
+  const shouldUseRootAccessory = typeof onAccessoryStateChange === "function";
+
+  const mentionAssistElement = useMemo(() => {
+    if (!shouldShowMentionAssist) return null;
+    return (
+      <MentionAssistPanel
+        variant="compact"
+        mentionState={mentionState}
+        toolbarContent={toolbarContent}
+        onSelectSuggestion={handleSelectSuggestion}
+        onCreateNewThought={handleCreateNewThought}
+        onCreateNewEntity={handleCreateNewEntity}
+        onJumpToEntity={handleJumpToEntity}
+      />
+    );
+  }, [
+    shouldShowMentionAssist,
+    mentionState,
+    toolbarContent,
+    handleSelectSuggestion,
+    handleCreateNewThought,
+    handleCreateNewEntity,
+    handleJumpToEntity,
+  ]);
+
+  const handleAccessorySelectionUpdate = useCallback(
+    (newSel) => {
+      setContentSelection(newSel);
+      methodsRef.current?.setSelection?.(newSel);
+      methodsRef.current?.focus?.();
+    },
+    [methodsRef, setContentSelection],
+  );
+
+  const markdownAccessoryElement = useMemo(
+    () => (
+      <KeyboardMarkdownAccessory
+        enabled
+        keyboardVisible={accessoryVisible}
+        iosAccessoryId={DIARY_ACCESSORY_ID}
+        value={localContent}
+        selection={contentSelection}
+        onChangeText={handleTextChange}
+        onSelectionUpdate={handleAccessorySelectionUpdate}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onPickImage={null}
+        commandTargetRef={methodsRef}
+        preferNativeAccessory={false}
+      />
+    ),
+    [
+      accessoryVisible,
+      localContent,
+      contentSelection,
+      handleTextChange,
+      handleAccessorySelectionUpdate,
+      handleUndo,
+      handleRedo,
+      canUndo,
+      canRedo,
+      methodsRef,
+    ],
+  );
+
+  const accessoryState = useMemo(() => {
+    if (!accessoryVisible) return null;
+    return {
+      visible: true,
+      accessoryBottom,
+      mentionPanelBottom,
+      mentionAssistElement,
+      markdownAccessoryElement,
+    };
+  }, [
+    accessoryVisible,
+    accessoryBottom,
+    mentionPanelBottom,
+    mentionAssistElement,
+    markdownAccessoryElement,
+  ]);
+
+  useEffect(() => {
+    if (!shouldUseRootAccessory) return;
+    onAccessoryStateChange(accessoryState);
+  }, [shouldUseRootAccessory, onAccessoryStateChange, accessoryState]);
+
+  useEffect(() => {
+    if (!shouldUseRootAccessory) return undefined;
+    return () => {
+      onAccessoryStateChange(null);
+    };
+  }, [shouldUseRootAccessory, onAccessoryStateChange]);
+
   const handleCommitAndClose = useCallback(async () => {
+    setMentionState(null);
     clearDiarySaveTimer();
 
     const diaryDraft = getDiaryDraft();
@@ -112,7 +248,14 @@ const DayRecordCard = ({
       style={s.kav}
       keyboardVerticalOffset={0}
     >
-      <View style={[s.card, { backgroundColor: bgColor, borderColor, shadowColor }]}>
+      <View
+        style={[
+          s.card,
+          accessoryVisible && s.cardWithAccessory,
+          accessoryVisible && { marginBottom: accessoryStackHeight },
+          { backgroundColor: bgColor, borderColor, shadowColor },
+        ]}
+      >
         <DayRecordHeader
           hasDraftToCommit={hasDraftToCommit}
           onCommit={handleCommitAndClose}
@@ -120,19 +263,16 @@ const DayRecordCard = ({
         />
 
         {shouldShowDiaryEditor ? (
-          <LiveMarkdownEditor
+          <ThoughtDocumentEditor
             style={s.editor}
             value={localContent}
             onChangeText={handleTextChange}
+            onMentionStateChange={setMentionState}
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
-            showStyledPreview={false}
             placeholder="此刻想记点什么…"
-            placeholderTextColor={ac?.text3 || "#C7C7CC"}
             autoFocus={isDiaryEditing}
-            onFocus={() => setIsDiaryEditing(true)}
-            onBlur={() => setIsDiaryEditing(false)}
-            inputAccessoryViewID={supportsKeyboardAccessory ? DIARY_ACCESSORY_ID : undefined}
+            onFocus={handleEditorFocus}
           />
         ) : (
           <Pressable style={s.diaryPreview} onPress={enterDiaryEditing}>
@@ -141,24 +281,20 @@ const DayRecordCard = ({
         )}
       </View>
 
-      <KeyboardMarkdownAccessory
-        enabled
-        keyboardVisible={keyboardVisible}
-        iosAccessoryId={DIARY_ACCESSORY_ID}
-        value={localContent}
-        selection={contentSelection}
-        onChangeText={handleTextChange}
-        onSelectionUpdate={(newSel) => {
-          setContentSelection(newSel);
-          methodsRef.current?.setSelection?.(newSel);
-          methodsRef.current?.focus?.();
-        }}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onPickImage={null}
-      />
+      {!shouldUseRootAccessory && mentionAssistElement ? (
+        <View style={[s.mentionPanelHost, { bottom: mentionPanelBottom }]}>
+          {mentionAssistElement}
+        </View>
+      ) : null}
+
+      {!shouldUseRootAccessory ? (
+        <View
+          style={[s.markdownAccessoryHost, { bottom: accessoryBottom }]}
+          pointerEvents={accessoryVisible ? "auto" : "none"}
+        >
+          {markdownAccessoryElement}
+        </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 };

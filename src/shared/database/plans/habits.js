@@ -4,7 +4,7 @@ import { getTodayDate } from "@shared/utils/date";
 
 // --- Habit Check-in & Logs ---
 
-export const checkInHabit = async (planId, date, value = null, unit = null, mood = null) => {
+export const checkInHabit = async (planId, date, value = null, unit = null, mood = undefined) => {
     try {
         const id =
             typeof crypto !== "undefined" && crypto.randomUUID
@@ -12,10 +12,15 @@ export const checkInHabit = async (planId, date, value = null, unit = null, mood
                 : Math.random().toString(36).substring(2) + Date.now().toString(36);
 
         const timestamp = Date.now();
+        const shouldUpdateMood = mood !== undefined;
+        const insertedMood = shouldUpdateMood ? mood : null;
         await db.runAsync(
             `INSERT INTO habit_logs (id, plan_id, date, value, unit, mood, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(plan_id, date) DO UPDATE SET value = excluded.value, unit = excluded.unit, mood = excluded.mood`,
-            id, planId, date, value, unit, mood, timestamp,
+             ON CONFLICT(plan_id, date) DO UPDATE SET
+                value = excluded.value,
+                unit = excluded.unit,
+                mood = CASE WHEN ? = 1 THEN excluded.mood ELSE habit_logs.mood END`,
+            id, planId, date, value, unit, insertedMood, timestamp, shouldUpdateMood ? 1 : 0,
         );
 
         // 自动记录到关联项目的进化史
@@ -38,7 +43,7 @@ export const checkInHabit = async (planId, date, value = null, unit = null, mood
     }
 };
 
-// 更新打卡记录的情绪值（打卡后追加）
+// 旧版/未来版本兼容：第一版没有 UI 调用该接口。
 export const updateHabitMood = async (planId, date, mood) => {
     try {
         await db.runAsync(
@@ -102,7 +107,7 @@ export const getAllHabitLogs = async () => {
 
 /**
  * 获取日期范围内每天的情绪均值
- * 用于能量弧线的灵魂色呼吸（情绪着色）
+ * 旧版/未来版本兼容：第一版不用于前端展示。
  * @returns {Array<{ date: string, avgMood: number }>}
  */
 export const getMoodDailyByRange = async (startDate, endDate) => {

@@ -1,7 +1,10 @@
 import React, { useMemo } from "react";
 import { View, Text } from "react-native";
-import { toMins } from "./breathing-timeline/BreathingTimeline.constants";
 import styles from "./DaseinView.styles";
+import {
+  getActionDurationMinutes,
+  hasActionTimeAnchor,
+} from "../utils/actionTime";
 
 const formatMinutes = (mins) => {
   const h = Math.floor(mins / 60);
@@ -11,8 +14,7 @@ const formatMinutes = (mins) => {
 };
 
 const getActionMinutes = (action) => {
-  if (!action.start_time || !action.end_time) return 0;
-  return Math.max(0, toMins(action.end_time) - toMins(action.start_time));
+  return getActionDurationMinutes(action);
 };
 
 const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
@@ -88,7 +90,7 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
 
             {(() => {
               const timedIndexes = group.actions.reduce((indexes, action, index) => {
-                if (action.start_time) indexes.push(index);
+                if (hasActionTimeAnchor(action)) indexes.push(index);
                 return indexes;
               }, []);
               const firstTimedIndex = timedIndexes[0] ?? -1;

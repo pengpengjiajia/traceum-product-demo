@@ -38,7 +38,7 @@ const ScheduleView = ({
         const habits = plans.filter(p => {
             const isChecked = habitLogs[p.id]?.has(todayStr);
             if (isChecked && p.type === 'habit' && p.status !== 'done' && p.status !== 'farewell') return true;
-            if (!shouldShowActionOnDate(p, todayStr)) return false;
+            if (!shouldShowActionOnDate(p, todayStr, habitLogs[p.id])) return false;
             return true;
         });
         const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, todayStr, habitMoods));

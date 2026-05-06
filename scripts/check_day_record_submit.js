@@ -17,6 +17,15 @@ const dayRecordSharedSource = readSource(
 const dayRecordDiaryStateSource = readSource(
   "src/features/Schedule/components/day-record/useDayRecordDiaryState.js",
 );
+const daseinViewContentSource = readSource(
+  "src/features/Schedule/components/DaseinViewContent.js",
+);
+const tidalFlowSectionSource = readSource(
+  "src/features/Schedule/components/TidalFlowSection.js",
+);
+const daseinViewStylesSource = readSource(
+  "src/features/Schedule/components/DaseinView.styles.js",
+);
 const thoughtDiarySource = readSource(
   "src/shared/database/thoughts/thoughtDiary.js",
 );
@@ -33,8 +42,36 @@ const thoughtsFocusRefreshSource = readSource(
 [
   'import DayRecordHeader from "./day-record/DayRecordHeader";',
   'import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";',
+  'import ThoughtDocumentEditor from "@engines/thought-template/ThoughtDocumentEditor";',
+  'import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";',
+  'import useMentionActions from "@engines/thought-template/useMentionActions";',
+  "DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT",
   'import useDayRecordDiaryState from "./day-record/useDayRecordDiaryState";',
   "initiallyEditing: true,",
+  "const [mentionState, setMentionState] = useState(null);",
+  "onBeforeNavigate: () => saveNow({ showAlert: false }),",
+  "<ThoughtDocumentEditor",
+  "onMentionStateChange={setMentionState}",
+  "variant=\"compact\"",
+  "onSelectSuggestion={handleSelectSuggestion}",
+  "commandTargetRef={methodsRef}",
+  "preferNativeAccessory={false}",
+  "onAccessoryStateChange",
+  "const shouldUseRootAccessory = typeof onAccessoryStateChange === \"function\";",
+  "const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;",
+  "const accessoryVisible = keyboardVisible || editorAccessoryVisible;",
+  "const accessoryBottom = keyboardVisible ? keyboardHeight : 0;",
+  "DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom",
+  "const accessoryState = useMemo(() => {",
+  "onAccessoryStateChange(accessoryState);",
+  "onAccessoryStateChange(null);",
+  "accessoryVisible && s.cardWithAccessory",
+  "accessoryVisible && { marginBottom: accessoryStackHeight }",
+  "!shouldUseRootAccessory && mentionAssistElement",
+  "{!shouldUseRootAccessory ? (",
+  "style={[s.markdownAccessoryHost, { bottom: accessoryBottom }]}",
+  "keyboardVisible={accessoryVisible}",
+  "onFocus={handleEditorFocus}",
   "const hasDiaryDraft = hasMeaningfulMarkdownContent(diaryDraft);",
   "const shouldProcessDiary = hasDiaryDraft || hadDiaryRecord;",
   "const saved = await saveNow({ showAlert: true });",
@@ -45,7 +82,6 @@ const thoughtsFocusRefreshSource = readSource(
   "hasMeaningfulMarkdownContent(localContent)",
   "onCommit={handleCommitAndClose}",
   "placeholder=\"此刻想记点什么…\"",
-  "showStyledPreview={false}",
   "enabled",
 ].forEach((snippet) =>
   requireInSource(
@@ -53,6 +89,51 @@ const thoughtsFocusRefreshSource = readSource(
     dayRecordCardSource,
     snippet,
     `DayRecord submit contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const [dayRecordAccessoryState, setDayRecordAccessoryState] = useState(null);",
+  "const handleDayRecordAccessoryStateChange = useCallback((nextState) => {",
+  "onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}",
+  "</ScrollView>",
+  "styles.dayRecordAccessoryLayer",
+  "styles.dayRecordMentionAccessoryHost",
+  "styles.dayRecordMarkdownAccessoryHost",
+  "dayRecordAccessoryState.markdownAccessoryElement",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    daseinViewContentSource,
+    snippet,
+    `DaseinViewContent must host DayRecord keyboard accessory at the page root: ${snippet}`,
+  ),
+);
+
+[
+  "onDayRecordAccessoryStateChange",
+  "onDayRecordAccessoryStateChange?.(null);",
+  "onAccessoryStateChange={onDayRecordAccessoryStateChange}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    tidalFlowSectionSource,
+    snippet,
+    `TidalFlowSection must forward/clear DayRecord root accessory state: ${snippet}`,
+  ),
+);
+
+[
+  "dayRecordAccessoryLayer",
+  "...StyleSheet.absoluteFillObject",
+  "dayRecordMarkdownAccessoryHost",
+  "dayRecordMentionAccessoryHost",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    daseinViewStylesSource,
+    snippet,
+    `DaseinView root accessory styles missing snippet: ${snippet}`,
   ),
 );
 
@@ -76,8 +157,36 @@ const thoughtsFocusRefreshSource = readSource(
 );
 
 [
+  "onBlur={() => setIsDiaryEditing(false)}",
+  "onBlur={handleEditorBlur}",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    dayRecordCardSource,
+    snippet,
+    `DayRecord editor must not exit edit mode when toolbar/mention accessory steals focus: ${snippet}`,
+  ),
+);
+
+requireNotInSource(
+  failures,
+  dayRecordCardSource,
+  "inputAccessoryViewID={supportsKeyboardAccessory ? DIARY_ACCESSORY_ID : undefined}",
+  "DayRecord editor must use the shared visible accessory fallback instead of an unreliable multiline InputAccessoryView binding.",
+);
+
+[
   "appliedDiaryVersionRef",
   "hasLocalDiaryEditRef",
+  "keyboardAccessoryShowEvent",
+  "keyboardAccessoryHideEvent",
+  "useState(Boolean(initiallyEditing))",
+  "const [keyboardHeight, setKeyboardHeight] = useState(0);",
+  "resolveKeyboardHeight",
+  "setKeyboardHeight(resolveKeyboardHeight(event));",
+  "setKeyboardHeight(0);",
+  "const handleEditorFocus = useCallback(",
+  "setKeyboardVisible(true);",
   'title: selectedDateRef.current || "日记"',
   "const [isDiaryEditing, setIsDiaryEditing]",
   "markdownToStyledChildren(localContent, \"none\", true)",

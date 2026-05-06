@@ -72,6 +72,7 @@ const LEGACY_TABLE_ALIASES: Partial<Record<BackupTableName, string[]>> = {
   board_notes: ["boardNotes"],
   planning_board_items: ["planningBoardItems"],
   board_thought_items: ["boardThoughtItems"],
+  board_item_items: ["boardItemItems"],
   color_labels: ["colorLabels"],
   field_templates: ["fieldTemplates"],
   detail_templates: ["detailTemplates"],

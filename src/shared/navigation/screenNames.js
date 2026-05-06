@@ -17,6 +17,7 @@ export const SCREEN_NAMES = Object.freeze({
   AddItem: { product: "实体", formal: "实体详情页" },
   StackDetail: { product: "卡片堆", formal: "卡片堆详情页" },
   Museum: { product: "旧物博物馆", formal: "旧物博物馆页" },
+  EntityValueMuseum: { product: "实体价值馆", formal: "实体价值馆页" },
   MuseumDetail: { product: "馆藏详情", formal: "旧物馆藏详情页" },
   BioDetail: { product: "想法", formal: "想法详情页" },
   ActionThoughtDetail: { product: "行动想法", formal: "行动关联想法页" },
@@ -24,6 +25,8 @@ export const SCREEN_NAMES = Object.freeze({
   ThoughtPile: { product: "想法堆", formal: "想法堆页" },
   Whiteboard: { product: "白板", formal: "白板页" },
   DataCenter: { product: "回望", formal: "回望页" },
+  ReviewThoughtMuseum: { product: "想法馆", formal: "想法馆页" },
+  ReviewPlanningMuseum: { product: "规划馆", formal: "规划馆页" },
   RecycleBin: { product: "回收站", formal: "回收站页" },
 });
 

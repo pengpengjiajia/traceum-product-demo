@@ -227,7 +227,8 @@ export default function ScheduleScreen({ navigation, route }) {
   });
 
   const handleEventTimeUpdate = async (action, newStart, newEnd) => {
-    if (action.frequency_type && action.frequency_type !== "once") {
+    const isRepeatingAction = ["daily", "weekly", "interval"].includes(action?.frequency_type);
+    if (isRepeatingAction) {
       Alert.alert(
         "修改周期性行动时间",
         "这是一个周期性行动，是否将新的时间应用到所有日期的此行动？",
@@ -357,6 +358,9 @@ export default function ScheduleScreen({ navigation, route }) {
     setEditingDiaryId,
   });
 
+  const openPlanParam = route?.params?.openPlan;
+  const openTypeParam = route?.params?.openType;
+
   // ── PlanPanorama 跳转参数处理：从 route.params 自动打开对应详情 ──
   useEffect(() => {
     if (openPlanParam && openTypeParam) {
@@ -371,8 +375,6 @@ export default function ScheduleScreen({ navigation, route }) {
   const scheduleGradientColors = ac.isDark
     ? ["#1C1C1E", "#1C1C1E", "#1C1C1E"]
     : [ac.pageBg, ac.pageBg, ac.pageBg];
-  const openPlanParam = route?.params?.openPlan;
-  const openTypeParam = route?.params?.openType;
 
   return (
     <View

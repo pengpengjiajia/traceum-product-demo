@@ -3,17 +3,63 @@ import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
+
+const pad2 = (value) => String(value).padStart(2, "0");
+
+const formatDateObject = (date) => {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+};
+
+export const normalizePlanPeriodDate = (value) => {
+  if (value instanceof Date) {
+    return formatDateObject(value);
+  }
+
+  if (typeof value === "number") {
+    return formatDateObject(new Date(value));
+  }
+
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return "";
+  }
+
+  const dateMatch = trimmed.match(/^(\d{4})[-.](\d{2})[-.](\d{2})$/);
+  if (dateMatch) {
+    return `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+  }
+
+  const isoDateMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T/);
+  if (isoDateMatch) {
+    return `${isoDateMatch[1]}-${isoDateMatch[2]}-${isoDateMatch[3]}`;
+  }
+
+  if (/^\d{10,13}$/.test(trimmed)) {
+    const numericValue = Number(trimmed);
+    const timestamp = trimmed.length === 10 ? numericValue * 1000 : numericValue;
+    return formatDateObject(new Date(timestamp));
+  }
+
+  return "";
+};
 
 export const formatPlanPeriodDate = (value) => {
-  if (typeof value !== "string") {
-    return value;
+  const normalized = normalizePlanPeriodDate(value);
+
+  if (!normalized) {
+    return "";
   }
 
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) {
-    return value;
-  }
-
+  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return `${match[1]}.${match[2]}.${match[3]}`;
 };
 
@@ -23,17 +69,19 @@ export const getPlanPeriodText = ({
   emptyText = "设定周期",
   openEndedText = "长期",
 }) => {
-  const hasStart = typeof startDate === "string" && startDate.trim().length > 0;
-  const hasEnd = typeof endDate === "string" && endDate.trim().length > 0;
+  const normalizedStart = normalizePlanPeriodDate(startDate);
+  const normalizedEnd = normalizePlanPeriodDate(endDate);
+  const hasStart = normalizedStart.length > 0;
+  const hasEnd = normalizedEnd.length > 0;
 
   if (!hasStart && !hasEnd) {
     return emptyText;
   }
 
-  const formattedStart = hasStart ? formatPlanPeriodDate(startDate) : "开始日期";
-  const formattedEnd = hasEnd ? formatPlanPeriodDate(endDate) : openEndedText;
+  const formattedStart = hasStart ? formatPlanPeriodDate(normalizedStart) : "开始日期";
+  const formattedEnd = hasEnd ? formatPlanPeriodDate(normalizedEnd) : openEndedText;
 
-  if (hasStart && hasEnd && startDate === endDate) {
+  if (hasStart && hasEnd && normalizedStart === normalizedEnd) {
     return formattedStart;
   }
 
@@ -74,8 +122,12 @@ const SchedulePlanPeriodSection = ({
     openEndedText,
   });
   const canExpand = typeof onToggle === "function";
-  const startLabel = startDate ? formatPlanPeriodDate(startDate) : "开始日期";
-  const endLabel = endDate ? formatPlanPeriodDate(endDate) : openEndedText;
+  const startLabel = normalizePlanPeriodDate(startDate)
+    ? formatPlanPeriodDate(startDate)
+    : "开始日期";
+  const endLabel = normalizePlanPeriodDate(endDate)
+    ? formatPlanPeriodDate(endDate)
+    : openEndedText;
 
   return (
     <View style={style}>
@@ -93,11 +145,11 @@ const SchedulePlanPeriodSection = ({
       >
         <Ionicons
           name="calendar-clear-outline"
-          size={18}
+          size={SCHEDULE_DETAIL_CARD_SPACING.rowIconSize}
           color={ac.text3}
           style={styles.icon}
         />
-        <Text style={[styles.label, { color: ac.text2 }]}>计划周期</Text>
+        <Text style={[styles.label, { color: ac.text2 }]}>日期</Text>
         <Text
           style={[
             styles.value,
@@ -112,7 +164,7 @@ const SchedulePlanPeriodSection = ({
         {canExpand && (
           <Ionicons
             name={expanded ? "chevron-up" : "chevron-forward"}
-            size={14}
+            size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
             color={expanded ? ac.text1 : ac.text3}
             style={styles.chevron}
           />
@@ -143,12 +195,17 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+    paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
   },
-  icon: { marginRight: 10 },
+  icon: {
+    width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+    marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+    textAlign: "center",
+  },
   label: {
     ...SCHEDULE_DETAIL_TEXT.body,
-    width: 65,
+    width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
   },
   value: {
     ...SCHEDULE_DETAIL_TEXT.body,
@@ -156,17 +213,20 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   chevron: {
-    marginLeft: 6,
+    marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap,
   },
   subSection: {
-    paddingLeft: 28,
+    paddingLeft:
+      SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot +
+      SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
     paddingRight: 4,
     paddingBottom: 4,
   },
   subRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+    paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
   },
   subLabel: {
     ...SCHEDULE_DETAIL_TEXT.body,

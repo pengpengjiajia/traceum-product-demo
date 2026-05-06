@@ -28,9 +28,10 @@ const requireInSource = (snippet, label) => {
 };
 
 [
-  "SELECT COUNT(*) as count FROM stages WHERE plan_id = ?",
-  '"第一阶段：启程"',
-  'UPDATE plans SET stage_id = ? WHERE parent_id = ? AND type = "project"',
+  "SELECT id FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
+  '"默认阶段"',
+  "SET stage_id = ?, updated_at = ?",
+  'AND type = "project"',
   "INSERT OR IGNORE INTO planning_board_items",
   "UPDATE links SET target_type = (",
   "UPDATE links SET source_type = (",

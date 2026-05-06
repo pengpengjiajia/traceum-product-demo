@@ -71,8 +71,11 @@ assert(
   "GraphOverlay must pass the two-ended range into GraphTimeline.",
 );
 assert(
-  graphOverlay.includes("CLOSE_BUTTON_TOP_OFFSET = 24"),
-  "GraphOverlay close button should stay in the upper visual band.",
+  graphOverlay.includes("COLLAPSED_TIMELINE_DASH_CENTER_OFFSET = 24") &&
+    graphOverlay.includes(
+      "CLOSE_BUTTON_TOP_OFFSET = COLLAPSED_TIMELINE_DASH_CENTER_OFFSET - GLASS_CONTROL.size / 2",
+    ),
+  "GraphOverlay close button should align with the collapsed timeline dash.",
 );
 assert(
   graphOverlay.includes("CLOSE_BUTTON_Z_INDEX = 90") &&

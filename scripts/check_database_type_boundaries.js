@@ -256,15 +256,8 @@ if (!useBioEditorSource.includes("getBacklinks(bioItem.id, backlinkTargetType)")
 }
 
 const visionDetailSource = read("src/features/Schedule/hooks/useVisionDetail.ts");
-if (!visionDetailSource.includes('getBacklinks(projectId, "project")')) {
-  failures.push("useVisionDetail.ts must call getBacklinks with project target type");
-}
-
-const visionDetailHelpersSource = read(
-  "src/features/Schedule/hooks/useVisionDetail.helpers.ts",
-);
-if (visionDetailHelpersSource.includes("getBacklinks(String(project.id))")) {
-  failures.push("useVisionDetail.helpers.ts must not hide an untyped getBacklinks call");
+if (visionDetailSource.includes("getBacklinks(")) {
+  failures.push("useVisionDetail.ts must not eagerly load backlinks in the goal detail surface");
 }
 
 if (failures.length > 0) {

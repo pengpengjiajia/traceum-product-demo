@@ -2,17 +2,18 @@
  * useActionDurationScrub — 行动时长横向 Scrubber
  *
  * 只负责一件事：横向拖动选择本次投入时长，松手后提交。
- * 点击、取消打卡、情绪展示都不能混进手势判定里。
+ * 横滑没有“完成”语义；无论行动是否有开始时间，都只显示/提交分钟。
+ * 点击、取消打卡、提交反馈都不能混进手势判定里。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder } from "react-native";
 import * as Haptics from "expo-haptics";
-import { updateHabitMood } from "@shared/database";
-import { getTodayDate } from "@shared/utils/date";
+import { getActionDurationMinutes } from "../utils/actionTime";
 
 const AXIS_LOCK_PX = 6;
 const AXIS_LOCK_RATIO = 1.15;
+const SCRUB_STEP_MINUTES = 5;
 const DEFAULT_MAX_MINUTES = 60;
 const COMMIT_FEEDBACK_FADE_MS = 720;
 const SCRUB_PRESS_SUPPRESS_MS = 900;
@@ -28,26 +29,15 @@ function getMaxMinutes(action) {
     return action.duration_minutes;
   }
 
-  if (action?.start_time && action?.end_time) {
-    const [startH, startM] = action.start_time.split(":").map(Number);
-    const [endH, endM] = action.end_time.split(":").map(Number);
-    const duration = endH * 60 + endM - (startH * 60 + startM);
-    if (duration > 0) return duration;
-  }
+  const anchoredDuration = getActionDurationMinutes(action);
+  if (anchoredDuration > 0) return anchoredDuration;
 
   return DEFAULT_MAX_MINUTES;
-}
-
-function getStepMinutes(maxMinutes) {
-  if (maxMinutes <= 15) return 1;
-  if (maxMinutes <= 45) return 5;
-  return 10;
 }
 
 export default function useActionDurationScrub({
   action,
   checked,
-  selectedDate,
   onEnergyFill,
   onScrollLock,
 }) {
@@ -58,16 +48,15 @@ export default function useActionDurationScrub({
   const activeRef = useRef(false);
   const currentMinutesRef = useRef(0);
   const lastTickRef = useRef(null);
-  const moodTimerRef = useRef(null);
   const suppressPressUntilRef = useRef(0);
 
   const maxMinutes = useMemo(() => getMaxMinutes(action), [action]);
-  const stepMinutes = useMemo(() => getStepMinutes(maxMinutes), [maxMinutes]);
+  const stepMinutes = SCRUB_STEP_MINUTES;
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [displayMinutes, setDisplayMinutes] = useState(0);
-  const [showMoodPicker, setShowMoodPicker] = useState(false);
-  const moodFade = useRef(new Animated.Value(0)).current;
+  const [commitFeedbackVisible, setCommitFeedbackVisible] = useState(false);
+  const commitFeedbackFade = useRef(new Animated.Value(0)).current;
 
   const setScrubRatio = useCallback(
     (ratio) => {
@@ -89,12 +78,13 @@ export default function useActionDurationScrub({
   const setPreviewFromRatio = useCallback(
     (ratio) => {
       const rawMinutes = clamp(ratio, 0, 1) * maxMinutes;
+      const minimumStep = Math.min(stepMinutes, maxMinutes);
       const rounded =
-        rawMinutes < stepMinutes * 0.5
+        rawMinutes < minimumStep * 0.5
           ? 0
           : clamp(
-              Math.max(stepMinutes, Math.round(rawMinutes / stepMinutes) * stepMinutes),
-              stepMinutes,
+              Math.max(minimumStep, Math.round(rawMinutes / stepMinutes) * stepMinutes),
+              minimumStep,
               maxMinutes,
             );
       const nextRatio = maxMinutes > 0 ? rounded / maxMinutes : 0;
@@ -113,7 +103,6 @@ export default function useActionDurationScrub({
 
   const beginScrub = useCallback(
     (gestureState) => {
-      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
       suppressPressForGesture();
       activeRef.current = true;
       const initialMinutes = checked ? maxMinutes : 0;
@@ -123,13 +112,13 @@ export default function useActionDurationScrub({
       lastTickRef.current = initialMinutes;
 
       setIsScrubbing(true);
-      setShowMoodPicker(false);
-      moodFade.setValue(0);
+      setCommitFeedbackVisible(false);
+      commitFeedbackFade.setValue(0);
       onScrollLock?.(true);
       setPreviewFromRatio(initialRatio + gestureState.dx / Math.max(gestureWidthRef.current, 1));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
-    [checked, maxMinutes, moodFade, onScrollLock, setPreviewFromRatio, suppressPressForGesture],
+    [checked, commitFeedbackFade, maxMinutes, onScrollLock, setPreviewFromRatio, suppressPressForGesture],
   );
 
   const finishScrub = useCallback(async () => {
@@ -150,15 +139,14 @@ export default function useActionDurationScrub({
           setScrubRatio(0);
           return;
         }
-        setShowMoodPicker(true);
-        moodFade.setValue(1);
-        if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-        Animated.timing(moodFade, {
+        setCommitFeedbackVisible(true);
+        commitFeedbackFade.setValue(1);
+        Animated.timing(commitFeedbackFade, {
           toValue: 0,
           duration: COMMIT_FEEDBACK_FADE_MS,
           useNativeDriver: false,
         }).start(() => {
-          setShowMoodPicker(false);
+          setCommitFeedbackVisible(false);
           setDisplayMinutes(0);
           setScrubRatio(0);
         });
@@ -169,18 +157,18 @@ export default function useActionDurationScrub({
       setDisplayMinutes(0);
       setScrubRatio(0);
     }
-  }, [action, moodFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
+  }, [action, commitFeedbackFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
 
   const cancelScrub = useCallback(() => {
     onScrollLock?.(false);
     suppressPressForGesture();
     activeRef.current = false;
     setIsScrubbing(false);
-    setShowMoodPicker(false);
-    moodFade.setValue(0);
+    setCommitFeedbackVisible(false);
+    commitFeedbackFade.setValue(0);
     setDisplayMinutes(0);
     setScrubRatio(0);
-  }, [moodFade, onScrollLock, setScrubRatio, suppressPressForGesture]);
+  }, [commitFeedbackFade, onScrollLock, setScrubRatio, suppressPressForGesture]);
 
   const shouldClaimHorizontal = useCallback((gestureState) => {
     const absDx = Math.abs(gestureState.dx);
@@ -233,33 +221,6 @@ export default function useActionDurationScrub({
     [displayMinutes, maxMinutes, setScrubRatio],
   );
 
-  const handleMoodSelect = useCallback(
-    async (mood) => {
-      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-      const dateStr = selectedDate || getTodayDate();
-      try {
-        await updateHabitMood(action.id, dateStr, mood);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch (error) {
-        console.error("Action duration mood update failed:", error);
-      } finally {
-        Animated.timing(moodFade, {
-          toValue: 0,
-          duration: 160,
-          useNativeDriver: false,
-        }).start(() => setShowMoodPicker(false));
-      }
-    },
-    [action.id, moodFade, selectedDate],
-  );
-
-  useEffect(
-    () => () => {
-      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-    },
-    [],
-  );
-
   return {
     panHandlers: panResponder.panHandlers,
     onGestureLayout,
@@ -268,9 +229,8 @@ export default function useActionDurationScrub({
     isScrubbing,
     displayMinutes,
     maxMinutes,
-    showMoodPicker,
-    moodFade,
-    handleMoodSelect,
+    commitFeedbackVisible,
+    commitFeedbackFade,
     shouldSuppressPress,
   };
 }

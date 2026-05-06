@@ -99,14 +99,28 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     backgroundColor: "#F4F5F9",
   },
-  // Tag chip — 中性灰色标签（替代灵魂色）
+  metaFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  // Tag chip — bottom meta only; label comes from thoughts.tag_label.
   tagChip: {
+    flexDirection: "row",
+    alignItems: "center",
     alignSelf: "flex-start",
-    paddingHorizontal: 8,
+    maxWidth: "100%",
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 10,
     backgroundColor: "rgba(60,60,67,0.07)",
-    marginBottom: 7,
+  },
+  tagChipDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginRight: 4,
   },
   tagChipText: {
     fontSize: 10,

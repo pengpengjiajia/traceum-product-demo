@@ -31,8 +31,13 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import useThoughtsScreenActions from "../hooks/useThoughtsScreenActions";
+import {
+  setThoughtMoveDraft,
+  takeThoughtMoveDraft,
+} from "../state/thoughtMoveDraft";
 
-const PILE_ENTRY_SETTLE_MS = 340;
+const PILE_HEADER_DEFER_MS = 340;
+const PILE_ENTRY_CONSUME_MS = 900;
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -40,9 +45,12 @@ export default function ThoughtsScreen({ navigation, route }) {
   const ac = useAdaptiveColors("thoughts");
   const tabBarVis = useTabBarVisibility();
   const currentPile = route.params?.pile;
-  const [isMoveModalVisible, setMoveModalVisible] = useState(false);
   const [isMoveMode, setIsMoveMode] = useState(false);
   const [moveTargetCategoryId, setMoveTargetCategoryId] = useState(null);
+  const [moveDraftItems, setMoveDraftItems] = useState([]);
+  const [pendingMoveTargetId, setPendingMoveTargetId] = useState(null);
+  const [pendingMoveBeginToken, setPendingMoveBeginToken] = useState(0);
+  const clearMoveDraftItems = useCallback(() => setMoveDraftItems([]), []);
 
   // Plan & Project State (must be before screen data hook)
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -127,7 +135,6 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [isPileEntrySettling, setIsPileEntrySettling] = useState(
     !!route.params?.pilePosition,
   );
-  let cardAnimCounter = 0;
   const {
     activeDrawerTab,
     pillsData,
@@ -165,11 +172,16 @@ export default function ThoughtsScreen({ navigation, route }) {
     handleBatchPin,
     handleMoveSelected,
     isMoveReady,
+    selectedItemsForMoveDraft,
+    selectionSourceKind,
+    canCreatePileFromSelection,
+    canMoveSelectionIntoPile,
     handleAddVision,
     handleAddStandaloneProject,
     editBarPinLabel,
     handleThoughtsEditToggle,
     handleOpenCurrentPileWhiteboard,
+    handleRenameCurrentPile,
     handleSubPillDeletePrompt,
     handleSubPillAddPrompt,
     handleUnlinkPilePlan,
@@ -198,7 +210,57 @@ export default function ThoughtsScreen({ navigation, route }) {
     handleDeleteFromDetail,
     handleSubCategoryDelete,
     handleSubCategoryAdd,
+    moveDraftItems,
+    onClearMoveDraftItems: clearMoveDraftItems,
   });
+
+  const consumeThoughtMoveDraft = useCallback(() => {
+    const draft = takeThoughtMoveDraft();
+    if (!draft) return;
+
+    const ids = Array.isArray(draft.ids) ? draft.ids : [];
+    if (ids.length === 0) return;
+
+    setSelectedThoughtIds(new Set(ids));
+    setMoveDraftItems(Array.isArray(draft.items) ? draft.items : []);
+    setIsSelectionMode(true);
+    setIsEditing(false);
+    setIsMoveMode(false);
+    setMoveTargetCategoryId(null);
+    setPendingMoveTargetId(draft.targetId ?? null);
+    setPendingMoveBeginToken((token) => token + 1);
+  }, []);
+
+  useEffect(() => {
+    if (navigation.isFocused?.()) {
+      consumeThoughtMoveDraft();
+    }
+    const unsubscribe = navigation.addListener("focus", consumeThoughtMoveDraft);
+    return unsubscribe;
+  }, [consumeThoughtMoveDraft, navigation]);
+
+  const handledPendingMoveTokenRef = useRef(0);
+  useEffect(() => {
+    if (
+      pendingMoveBeginToken === 0 ||
+      handledPendingMoveTokenRef.current === pendingMoveBeginToken ||
+      selectedThoughtIds.size === 0
+    ) {
+      return;
+    }
+
+    handledPendingMoveTokenRef.current = pendingMoveBeginToken;
+    const targetId = pendingMoveTargetId;
+    setPendingMoveTargetId(null);
+    void handleMoveSelected(
+      targetId != null ? { targetId } : { forceNoTarget: true },
+    );
+  }, [
+    handleMoveSelected,
+    pendingMoveBeginToken,
+    pendingMoveTargetId,
+    selectedThoughtIds.size,
+  ]);
 
   useThoughtsScreenFocusRefresh({
     navigation,
@@ -218,11 +280,16 @@ export default function ThoughtsScreen({ navigation, route }) {
     }
 
     setIsPileEntrySettling(true);
-    const timer = setTimeout(() => {
-      setPileEntryPosition(null);
+    const headerTimer = setTimeout(() => {
       setIsPileEntrySettling(false);
-    }, PILE_ENTRY_SETTLE_MS);
-    return () => clearTimeout(timer);
+    }, PILE_HEADER_DEFER_MS);
+    const consumeTimer = setTimeout(() => {
+      setPileEntryPosition(null);
+    }, PILE_ENTRY_CONSUME_MS);
+    return () => {
+      clearTimeout(headerTimer);
+      clearTimeout(consumeTimer);
+    };
   }, [pileEntryPosition]);
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
@@ -260,9 +327,55 @@ export default function ThoughtsScreen({ navigation, route }) {
     [navigation],
   );
 
-  const renderThoughtOrPile = (item) => {
-    const shouldAnimatePileEntry = isInsidePile && isPileEntrySettling;
-    const animIndex = shouldAnimatePileEntry ? cardAnimCounter++ : undefined;
+  const handleOpenPileAsMoveTarget = useCallback(
+    (pile) => {
+      if (!pile?.id || selectedThoughtIds.size === 0) return;
+
+      setThoughtMoveDraft({
+        ids: Array.from(selectedThoughtIds),
+        items: selectedItemsForMoveDraft,
+        targetId: pile.id,
+        targetType: "pile",
+      });
+
+      setSelectedThoughtIds(new Set());
+      setMoveDraftItems([]);
+      setIsSelectionMode(false);
+      setIsEditing(false);
+      setIsMoveMode(false);
+      setMoveTargetCategoryId(null);
+
+      navigation.push("ThoughtPile", { pile });
+    },
+    [
+      navigation,
+      selectedItemsForMoveDraft,
+      selectedThoughtIds,
+      setSelectedThoughtIds,
+    ],
+  );
+
+  const handleThoughtsGoBack = useCallback(() => {
+    if (currentPile && isMoveMode && selectedThoughtIds.size > 0) {
+      setThoughtMoveDraft({
+        ids: Array.from(selectedThoughtIds),
+        items: selectedItemsForMoveDraft,
+        sourcePileId: currentPile.id,
+      });
+    }
+    navigation.goBack();
+  }, [
+    currentPile,
+    isMoveMode,
+    navigation,
+    selectedItemsForMoveDraft,
+    selectedThoughtIds,
+  ]);
+
+  const renderThoughtOrPile = (item, options = {}) => {
+    const shouldAnimatePileEntry =
+      isInsidePile && !!pileEntryPosition && options.entryIndex != null;
+    const animIndex = shouldAnimatePileEntry ? options.entryIndex : undefined;
     return (
       <ThoughtCard
         key={item.id}
@@ -276,6 +389,11 @@ export default function ThoughtsScreen({ navigation, route }) {
         startEditing={startEditing}
         navigation={navigation}
         onOpenPile={handleOpenPile}
+        onOpenPileAsMoveTarget={handleOpenPileAsMoveTarget}
+        onNavigateStart={options.onNavigateStart}
+        isMoveMode={isMoveMode}
+        selectionSourceKind={selectionSourceKind}
+        canMoveSelectionIntoPile={canMoveSelectionIntoPile}
         enterAnimIndex={animIndex}
         openFromPosition={shouldAnimatePileEntry ? pileEntryPosition : null}
       />
@@ -321,8 +439,9 @@ export default function ThoughtsScreen({ navigation, route }) {
         spotlightPillId={isMoveMode ? moveTargetCategoryId : null}
         onSearch={() => setSearchVisible(true)}
         onToggleEdit={handleThoughtsEditToggle}
-        onGoBack={() => navigation.goBack()}
+        onGoBack={handleThoughtsGoBack}
         onOpenCurrentPileWhiteboard={handleOpenCurrentPileWhiteboard}
+        onRenameCurrentPile={handleRenameCurrentPile}
         pillsData={pillsData}
         activeDrawerTab={activeDrawerTab}
         onPillPress={handlePillPress}
@@ -366,18 +485,8 @@ export default function ThoughtsScreen({ navigation, route }) {
         setIsPlanDetailVisible={setIsPlanDetailVisible}
         selectedProject={selectedProject}
         setSelectedProject={setSelectedProject}
-        isMoveModalVisible={isMoveModalVisible}
-        setMoveModalVisible={setMoveModalVisible}
-        selectedThoughtIds={selectedThoughtIds}
-        setSelectedThoughtIds={setSelectedThoughtIds}
-        thoughts={displayItems}
-        setIsSelectionMode={setIsSelectionMode}
-        loadThoughts={refreshThoughtLists}
-        currentPileId={route.params?.pile?.id || null}
-        excludeIds={Array.from(selectedThoughtIds)}
         searchVisible={searchVisible}
         setSearchVisible={setSearchVisible}
-        searchItems={displayItems}
         renderThoughtOrPile={renderThoughtOrPile}
         navigation={navigation}
       />
@@ -420,9 +529,10 @@ export default function ThoughtsScreen({ navigation, route }) {
         isPinnedSelection={editBarPinLabel}
         isMoveMode={isMoveMode}
         isMoveReady={isMoveReady}
+        canCreatePile={canCreatePileFromSelection}
         colors={COLORS}
         onTogglePin={() => handleBatchPin(!editBarPinLabel)}
-        onMove={currentPile ? () => setMoveModalVisible(true) : handleMoveSelected}
+        onMove={handleMoveSelected}
         onCreatePile={handleCreatePile}
         onDelete={handleBatchDelete}
       />

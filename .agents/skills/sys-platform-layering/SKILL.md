@@ -40,11 +40,13 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 - `docs/release/ios_release_master_plan.md`
 - `docs/release/ios_release_gate_checklist.md`
 - `docs/release/ios_master_surface_contract.md`
+- `docs/release/release_closure_standard.md`
 
 其中：
 
 - `ios_release_master_plan` 管主目标与 phase
 - `ios_master_surface_contract` 管 iOS 母页面长什么样、哪些壳层必须冻结
+- `release_closure_standard` 管“模块代码可收尾 / 代码可发布 / 可以提交 App Store 审核”的分层结论
 - Android 后续只能向这份母版合同贴齐，不能借共享页面反向改写它
 
 ## 四步决策树
@@ -156,6 +158,13 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 
 没有这些证据，不能声称双端问题已经解决。
 
+发布窗口下额外遵守：
+
+- 单个平台或单个模块只能声明“模块代码可收尾”。
+- 只有 `npm run health:ios-release`、`npx expo export --platform ios`、干净 git 快照同时成立，才允许声明“代码可发布”。
+- 只有 `npm run health:app-store-submission` 通过，并且 TestFlight / App Store Connect 证据真实完成，才允许声明“可以提交 App Store 审核”。
+- 具体口径见 `docs/release/release_closure_standard.md`。
+
 ## 交叉引用
 
 | 场景 | 继续加载 |
@@ -173,3 +182,4 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 - `docs/contracts/whiteboard_dual_platform_contract.md`
 - `docs/release/ios_release_master_plan.md`
 - `docs/release/ios_release_gate_checklist.md`
+- `docs/release/release_closure_standard.md`

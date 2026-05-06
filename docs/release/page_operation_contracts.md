@@ -76,6 +76,8 @@
 | `PROFILE_IMPORT_BACKUP` | ProfileScreen | 恢复数据 (Import) | restore |
 | `PROFILE_OPEN_RECYCLE_BIN` | ProfileScreen | 回收站 | none |
 | `PROFILE_OPEN_DATA_CENTER` | ProfileScreen | 回望 | none |
+| `REVIEW_OPEN_MUSEUM_ENTRY` | DataCenter | 实体价值馆 / 旧物博物馆 / 想法馆入口 | none |
+| `REVIEW_THOUGHT_MUSEUM_OPEN_DETAIL` | ReviewThoughtMuseum | 迭代想法条目 | writes |
 | `PROFILE_SET_UNCATEGORIZED_SEDIMENT` | ProfileScreen | 回收周期 | systemPreference |
 | `PROFILE_OPEN_ITEM_RECYCLE_BIN` | ProfileScreen | 查看实体回收站 | none |
 
@@ -101,7 +103,7 @@
 |---|---|---|---|
 | `THOUGHT_BIO_SAVE_ON_BACK` | BioDetail | 返回 / 右滑返回 / 关闭 | writes |
 | `THOUGHT_BIO_OPEN_MORE_MENU` | BioDetail | 右上角更多 | none |
-| `THOUGHT_BIO_DELETE_THOUGHT` | BioDetail | 删除想法 | softDelete |
+| `THOUGHT_BIO_DELETE_THOUGHT` | BioDetail | 删除当前想法 | softDelete |
 | `THOUGHT_BIO_DELETE_INLINE_IMAGE` | BioDetail | 删除图片 | writes |
 | `THOUGHT_BIO_OPEN_MINI_GRAPH` | BioDetail | 查看关系图谱 | read |
 | `DAY_RECORD_COMMIT_AND_CLOSE` | Schedule | DayRecord 提交 / 关闭 | writes |
@@ -142,8 +144,8 @@
 | `FOCUS_TIMER_SAVE_SESSION` | Schedule | 保存专注记录 | writes |
 | `ACTION_DETAIL_DELETE_ACTION` | ActionDetailModal | 删除行动 | softDelete |
 | `PLAN_TREE_DELETE` | SchedulePlanDetail | 删除目标 / 项目 / 行动树 | softDelete |
-| `VISION_STAGE_DELETE` | VisionDetailModal | 删除阶段 | writes |
 | `VISION_PROJECT_DELETE` | VisionDetailModal | 删除项目 | softDelete |
+| `VISION_GOAL_UPDATE_DETAILS` | VisionDetailModal | 标题 / 备注入口 | writes |
 | `VISION_GOAL_DELETE` | VisionDetailModal | 删除目标 | softDelete |
 
 ### 阶段 2：创建保存编辑写库补充
@@ -165,26 +167,26 @@
 | `WHITEBOARD_GROUP_CREATE_RENAME` | Whiteboard | 创建分组 / 编辑分组标题 | writes |
 | `WHITEBOARD_NOTE_EDIT_SAVE_DELETE` | Whiteboard | 编辑 / 保存 / 删除便签 | writes |
 | `MOMENT_BUBBLE_SUBMIT_WITH_IMAGE` | Schedule | 此刻提交 / 添加图片 | writes |
-| `MOVE_THOUGHT_MODAL_CREATE_PILE` | MoveThoughtModal | 新建想法堆 | writes |
 
 ### 阶段 3：跨页导航和返回语义补充
 
 | Operation ID | 页面 | 控件 / 手势 | 数据后果 |
 |---|---|---|---|
-| `MENTION_NAVIGATE_TO_NODE` | BioDetail | @ 提及 / 迷你图谱节点 | none |
+| `MENTION_NAVIGATE_TO_NODE` | BioDetail / DayRecord / DiaryEditor | @ 提及 / 迷你图谱节点 | none |
 | `SCHEDULE_OPEN_PLANNING_SURFACES` | Schedule | 规划入口 / 创建行动 / 打开行动详情 | none |
 | `SCHEDULE_OPEN_DIARY_DETAIL` | Schedule | 打开日记详情 | writes |
 | `SCHEDULE_LEGACY_PLAN_BIO_EDITOR` | PlanDetailModal / ProjectDetailModal | 旧兼容编辑详情 | writes |
 | `THOUGHT_CARD_OPEN_DETAIL_OR_BOARD` | Thoughts | 想法卡片 / 空间卡片 | none |
 | `THOUGHT_PILE_OPEN` | Thoughts | 打开想法堆 | none |
+| `THOUGHT_PILE_RENAME_TITLE` | ThoughtPile | 点击顶部标题重命名 | writes |
 | `WHITEBOARD_CARD_OPEN_DETAIL` | Whiteboard | 想法 / 实体 / 规划卡片 | writes |
-| `WAREHOUSE_OPEN_ADD_ITEM_DETAIL` | Warehouse | 实体卡片 / 新增 FAB | writes |
+| `WAREHOUSE_OPEN_ADD_ITEM_DETAIL` | Warehouse / EntityValueMuseum | 实体卡片 / 价值记录 / 新增 FAB | writes |
 | `WAREHOUSE_OPEN_ITEM_NOTE_EDITOR` | AddItem | 新增小记 / 编辑小记 / 被提及 | writes |
 | `MUSEUM_OPEN_DETAIL` | Museum | 档案卡片 | none |
 | `WAREHOUSE_ITERATION_OPEN_RELATED_ITEM` | AddItem / StackDetail | 旧物 / 接替 / 子实体 | writes |
 | `SHARED_PLAN_NAVIGATION_OPEN_DETAIL` | Shared plan surfaces | 打开目标 / 项目 / 行动 / 阶段 | writes |
 | `PILE_MENU_OPEN_WHITEBOARD` | ThoughtPile | 打开白板视图 | none |
-| `REVIEW_OPEN_BIO_DETAIL` | DataCenter | 回望文本记录 | none |
+| `REVIEW_OPEN_MUSEUM_ENTRY` | DataCenter | 实体价值馆 / 旧物博物馆入口 | none |
 | `THOUGHT_INPUT_OPEN_BIO_DETAIL` | Shared thought input | 编辑想法 | writes |
 
 ### 阶段 4：强手势和系统能力补充
@@ -195,8 +197,8 @@
 | `SPEECH_TO_TEXT_PERMISSION` | BioDetail | 开始听写 | writes |
 | `PROFILE_APPLE_SYNC_PERMISSIONS` | ProfileScreen | 日历同步 / 提醒事项同步 Switch | systemPreference |
 | `PROFILE_APPLE_CALENDAR_IMPORT_EXPORT` | ProfileScreen | 导入 Apple 日历 / 导出到 Apple 日历 | writes |
-| `LEGACY_PLAN_DETAIL_ACTION_SHEET` | PlanDetailModal / ProjectDetailModal | 更改状态 / 编辑详情 / 删除项目 | writes |
-| `PROJECT_DETAIL_STATUS_AND_DATES` | ProjectDetailModal | 项目状态 / 开始日期 / 结束日期 | writes |
+| `LEGACY_PLAN_DETAIL_ACTION_SHEET` | PlanDetailModal / ProjectDetailModal | 删除项目 | writes |
+| `PROJECT_DETAIL_STATUS_AND_DATES` | ProjectDetailModal | 自动状态同步 / 开始日期 / 结束日期 | writes |
 | `ACTION_DETAIL_AUX_DATE_PICKERS` | ActionDetailModal | 开始日期 / 截止日期 | writes |
 | `ITEM_MODAL_PICKER_SYSTEM_DIALOG` | AddItem | 输入框 / ActionSheet 选择器 / 日期选择器 | writes |
 | `COLOR_LABEL_PICKER_MANAGE_LABELS` | ColorLabelPicker | 选择 / 新建 / 删除颜色标签 | writes |
@@ -206,7 +208,7 @@
 
 | Operation ID | 页面 | 控件 / 手势 | 数据后果 |
 |---|---|---|---|
-| `THOUGHT_BIO_ITERATE_AND_PLANT` | BioDetail | 迭代 / 删除历史版本 / 种植为行动项目目标 | writes |
+| `THOUGHT_BIO_ITERATE_AND_PLANT` | BioDetail | 迭代 / 删除历史版本 / 种植为行动项目长期目标 | writes |
 | `PILE_PLAN_LINK_UNLINK` | ThoughtPile | 关联规划 / 取消关联 | writes |
 | `LINKED_THOUGHTS_SECTION_OPEN_PIN` | Schedule | 打开关联想法 / 打开想法堆预览 / 固定想法堆 | writes |
 | `PROJECT_DETAIL_LINK_ACTIONS` | ProjectDetailModal | 关联已有行动 / 新建行动 / 打卡行动 | writes |
@@ -218,7 +220,7 @@
 
 | Operation ID | 页面 | 控件 / 手势 | 数据后果 |
 |---|---|---|---|
-| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加阶段 / 添加项目 / 展开阶段 | writes |
+| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加项目 / 展开 primary Stage 周期 | writes |
 | `ACTION_DETAIL_LOAD_STATE` | ActionDetailModal | 加载颜色标签 / 详情 / 记录 | read |
 | `SCHEDULE_CHECK_IN_AND_OVERDUE_ACTIONS` | Schedule | 打卡 / 完成量 / 顺延 / 放弃 / 实际投入 | writes |
 | `SCHEDULE_EVENT_TIME_UPDATE` | Schedule | 时间轴拖拽改时间确认 | writes |
@@ -261,6 +263,7 @@
 | AddItem | 新增/编辑实体、保存返回、图片、分类、状态、实体小记、告别、删除 | `audit:warehouse-detail`, `audit:uncategorized-item-lifecycle`, `audit:db-orphans` | 图片裁剪、日期选择、键盘、关闭保存、告别弹窗 | 当前 `audit:warehouse-detail` 必须保持全绿 |
 | StackDetail | 组合实体详情、子实体打开/移除/删除、告别子实体过滤 | `audit:warehouse-detail`, `audit:db-orphans` | 子实体滑动/跳转、返回后列表刷新 | 建议补 Stack 专项 smoke |
 | Museum | 旧物博物馆列表、馆藏打开、空态、返回 | `mod-warehouse/resources/museum.md`, `audit:device-checklist` | 多列列表、图片缺失、返回后刷新 | 建议补 Museum 查询/删除后消失 smoke |
+| EntityValueMuseum | 实体价值馆列表、价值记录打开、空态、返回 | `audit:warehouse-detail`, `audit:page-contracts` | 有价格实体筛选、编辑后刷新、返回栈 | 需真机覆盖回望入口打开 |
 | MuseumDetail | 取出为使用中、取出为冷落期、删除到回收站、原始档案/记忆碎片展示 | `audit:uncategorized-restore`, `audit:db-orphans`, `mod-warehouse/resources/museum.md` | ActionSheet、二次删除确认、回收站恢复后字段完整 | 建议补 MuseumDetail 删除/恢复专项 audit |
 | CategoryPickerModal | 选择叶子分类、取消、层级滚动 | `audit:warehouse-move`, `mod-warehouse/resources/category-hierarchy.md` | 长层级滚动、键盘/安全区 | 可后置 |
 | ImageCropModal | 拖动、缩放、确认裁剪、取消 | `sys-gesture-principles`, `mod-warehouse/resources/entity-detail.md` | 双指缩放、裁剪后图片显示 | 需补真机手测记录 |
@@ -276,7 +279,6 @@
 | ThoughtPile | 卡片堆打开、子内容移动/返回、堆内编辑 | `audit:thought-home-move`, `mod-thought-editor/resources/thoughts-screen.md` | 入栈动画、返回语义、长列表 | 可补 Pile 专项 smoke |
 | Whiteboard | 打开、平移、缩放、长按新增、导入、分组、返回 | `audit:whiteboard-contract`, `audit:whiteboard-data`, `audit:whiteboard-open` | 双端手势、长按菜单、卡片拖拽、缩放边界 | 长按菜单具体动作可补 audit |
 | ImportCardModal | 导入想法/实体/照片/便签/分组 | `eng-whiteboard`, `audit:whiteboard-contract` | 弹窗选择、取消、导入后投影 | 可后置 |
-| MoveThoughtModal | 想法移动到分类/堆、取消 | `audit:thought-home-move`, `audit:db-orphans` | 移动后列表刷新 | 暂无 |
 
 ### Schedule / Planning Domain
 

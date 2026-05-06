@@ -19,6 +19,7 @@ const bulkActionsSource = readSource("src/features/Warehouse/hooks/useWarehouseB
 const sharedMoveSource = readSource("src/shared/hooks/useSelectionMoveTarget.js");
 const homeScreenSource = readSource("src/features/Warehouse/screens/HomeScreen.js");
 const editBarSource = readSource("src/features/Warehouse/components/WarehouseSelectionEditBar.js");
+const draggablePillSource = readSource("src/features/Warehouse/components/DraggablePill.js");
 const homeSkillSource = readSource(".agents/skills/mod-warehouse/resources/home-screen.md");
 const warehouseTopSkillSource = readSource(".agents/skills/mod-warehouse/SKILL.md");
 const categorySkillSource = readSource(
@@ -127,6 +128,20 @@ requireInSource(
   sharedComponentSkillSource,
   "移动确认文案跟 moveMode",
   "Shared component skill must document move button copy is controlled by moveMode",
+);
+
+requireInSource(
+  failures,
+  draggablePillSource,
+  'const visualState = isSpotlight || isActive ? "selected" : "inactive";',
+  "DraggablePill move target highlight must reuse the shared white selected state",
+);
+
+requireInSource(
+  failures,
+  sharedComponentSkillSource,
+  "迁移目标也用白色选中态",
+  "Shared component skill must document move target pills use selected white chrome",
 );
 
 requireNotInSource(

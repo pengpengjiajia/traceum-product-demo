@@ -73,6 +73,16 @@ export const updateThought = async (
   );
 };
 
+export const updateThoughtTitle = async (id, title) => {
+  const now = Date.now();
+  await db.runAsync(
+    "UPDATE thoughts SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    title,
+    now,
+    id,
+  );
+};
+
 export const createThoughtPile = async (title, parentId = null) => {
   const id = generateId();
   const now = Date.now();

@@ -18,6 +18,7 @@ import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import SectionHeaderRow from '@shared/components/ui/SectionHeaderRow';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { openWhiteboard } from '@shared/navigation/openWhiteboard';
 
 import WhiteboardPreview from '@engines/whiteboard/WhiteboardPreview';
 
@@ -58,7 +59,7 @@ const LinkedThoughtsSection = React.memo(({
     // 打开白板/想法堆（单击）
     const handleOpenPile = (pile) => {
         if (!pile) return;
-        navigation?.navigate({ name: 'Whiteboard', params: { board: pile }, key: `wb_${pile.id}` });
+        openWhiteboard(navigation, { board: pile });
     };
 
     // 点击白板内单张卡片 → 进入卡片详情

@@ -4,9 +4,12 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   addItemLog,
   checkInHabit,
+  createPlantLink,
   getHabitLinkedItems,
   getPlanById,
+  insertPlan,
   linkHabitToItem,
+  syncMentionLinks,
   updatePlanColorType,
   updatePlanDetails,
 } from "@shared/database";
@@ -15,6 +18,7 @@ import { usePlanActions } from "@shared/hooks/usePlanActions";
 import { useScheduleData } from "../hooks/useScheduleData";
 import ActionDetailModal from "../components/ActionDetailModal";
 import PlanDetailModal from "../components/PlanDetailModal";
+import PlanDraftCreateModal from "../components/PlanDraftCreateModal";
 import ProjectDetailModal from "../components/ProjectDetailModal";
 import VisionDetailModal from "../components/VisionDetailModal";
 
@@ -27,11 +31,32 @@ const DETAIL_TYPE_BY_PLAN_TYPE = {
 const resolveDetailType = (detailType, plan) =>
   detailType || DETAIL_TYPE_BY_PLAN_TYPE[plan?.type] || "plan";
 
+const normalizeDraftImages = (images) => {
+  if (Array.isArray(images)) {
+    return images.filter(Boolean);
+  }
+  if (!images || typeof images !== "string") {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(images);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+
+const serializeDraftImages = (images) => {
+  const normalized = normalizeDraftImages(images);
+  return normalized.length > 0 ? JSON.stringify(normalized) : null;
+};
+
 export default function SchedulePlanDetailScreen({ route, navigation }) {
   const ac = useAdaptiveColors("schedule");
   const params = route?.params || {};
   const routePlan = params.plan || null;
   const detailType = resolveDetailType(params.detailType, routePlan);
+  const createDraft = params.createDraft || null;
   const [currentPlan, setCurrentPlan] = useState(routePlan);
   const [linkedItems, setLinkedItems] = useState([]);
   const scheduleData = useScheduleData(() => {});
@@ -188,10 +213,59 @@ export default function SchedulePlanDetailScreen({ route, navigation }) {
 
   const handleCreateHabit = useCallback(
     async (...args) => {
-      await handleCreateHabitSubmit(...args);
+      await handleCreateHabitSubmit(...args, {
+        sourceThoughtId: createDraft?.sourceThoughtId || null,
+        images: normalizeDraftImages(createDraft?.images),
+      });
       await loadPlans();
     },
-    [handleCreateHabitSubmit, loadPlans],
+    [createDraft?.images, createDraft?.sourceThoughtId, handleCreateHabitSubmit, loadPlans],
+  );
+
+  const handleCreatePlanFromDraft = useCallback(
+    async ({
+      type,
+      title,
+      content,
+      startDate,
+      endDate,
+      colorType,
+      sourceThoughtId,
+      images: draftImages,
+    }) => {
+      const sourceThoughtIdText = sourceThoughtId ? String(sourceThoughtId) : null;
+      const created = await insertPlan(
+        type,
+        title,
+        content || "",
+        startDate,
+        endDate || null,
+        null,
+        0,
+        colorType || "pure",
+        null,
+        null,
+        null,
+        null,
+        null,
+        sourceThoughtIdText,
+        serializeDraftImages(draftImages),
+      );
+
+      if (!created) {
+        throw new Error("insertPlan returned null");
+      }
+
+      if (sourceThoughtIdText) {
+        await createPlantLink(sourceThoughtIdText, "thought", String(created.id), type);
+      }
+      if (content) {
+        await syncMentionLinks(created.id, type, content || "");
+      }
+
+      await loadPlans();
+    },
+    [loadPlans],
   );
 
   const parentPlan = useMemo(
@@ -258,8 +332,23 @@ export default function SchedulePlanDetailScreen({ route, navigation }) {
         parentPlan={parentPlan}
         initialTime={params.initialTime || null}
         initialDate={params.initialDate || params.selectedDate || null}
+        initialTitle={createDraft?.title || null}
+        initialContent={createDraft?.content || null}
+        initialImages={createDraft?.images || null}
         onCreate={handleCreateHabit}
         onUpdate={loadPlans}
+      />
+    );
+  } else if (detailType === "project-create" || detailType === "goal-create") {
+    const createType = detailType === "goal-create" ? "goal" : "project";
+    detail = (
+      <PlanDraftCreateModal
+        visible
+        nativeStack
+        createType={createType}
+        draft={createDraft}
+        onClose={closeDetail}
+        onCreate={handleCreatePlanFromDraft}
       />
     );
   } else {

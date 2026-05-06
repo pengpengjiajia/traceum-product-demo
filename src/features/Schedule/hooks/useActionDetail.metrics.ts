@@ -89,7 +89,7 @@ export const useActionDetailMetrics = ({
     return calculateTotalTimesFromRange({
       startDate: isCreateMode ? createStartDate : habit?.start_date || createStartDate,
       endDate: isCreateMode ? createEndDate : habit?.end_date || createEndDate,
-      frequencyType: tempFreqType || "daily",
+      frequencyType: tempFreqType || "none",
       frequencyValue: tempFreqValue,
     });
   }, [createEndDate, createStartDate, habit, isCreateMode, tempFreqType, tempFreqValue]);

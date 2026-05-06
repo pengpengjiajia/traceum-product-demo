@@ -1,5 +1,6 @@
 import { db } from "./core";
 import { resolvePlanningBoardId } from "./planningProjectionConfig";
+import { getTodayDate } from "@shared/utils/date";
 
 import type {
   PlanningActionMap,
@@ -11,6 +12,16 @@ import type {
 
 const GOAL_FALLBACK_X = 900;
 const GOAL_FALLBACK_Y = 900;
+const CURRENT_PLAN_FILTER_SQL = `
+         AND (p.status IS NULL OR p.status NOT IN ('done','farewell'))
+         AND (p.start_date IS NULL OR p.start_date = '' OR p.start_date <= ?)
+         AND (p.end_date IS NULL OR p.end_date = '' OR p.end_date >= ?)
+`;
+
+const getCurrentPlanFilterParams = (): [string, string] => {
+  const today = getTodayDate();
+  return [today, today];
+};
 
 const normalizeGoalProjection = (
   goal: PlanningGoalRecord,
@@ -26,6 +37,7 @@ export const getPlanningGoals = async (
 ): Promise<PlanningGoalRecord[]> => {
   try {
     const resolvedBoardId = resolvePlanningBoardId(boardId);
+    const currentParams = getCurrentPlanFilterParams();
     return (await db.getAllAsync(
       `SELECT p.*, p.color_type, projection.x AS board_x, projection.y AS board_y
        FROM plans p
@@ -33,10 +45,11 @@ export const getPlanningGoals = async (
          ON projection.plan_id = p.id
         AND projection.board_id = ?
        WHERE p.type = 'goal'
-         AND (p.status IS NULL OR p.status NOT IN ('done','farewell'))
+         ${CURRENT_PLAN_FILTER_SQL}
          AND p.deleted_at IS NULL
        ORDER BY p.created_at ASC`,
       resolvedBoardId,
+      ...currentParams,
     )) as PlanningGoalRecord[];
   } catch (e) {
     console.error("getPlanningGoals failed:", e);
@@ -50,6 +63,7 @@ export const getPlanningProjectsByGoal = async (
 ): Promise<PlanningProjectRecord[]> => {
   try {
     const resolvedBoardId = resolvePlanningBoardId(boardId);
+    const currentParams = getCurrentPlanFilterParams();
     return (await db.getAllAsync(
       `SELECT p.*, projection.x AS board_x, projection.y AS board_y
        FROM plans p
@@ -58,10 +72,12 @@ export const getPlanningProjectsByGoal = async (
         AND projection.board_id = ?
        WHERE p.parent_id = ?
          AND p.type = 'project'
+         ${CURRENT_PLAN_FILTER_SQL}
          AND p.deleted_at IS NULL
        ORDER BY p.stage_id ASC, p.created_at ASC`,
       resolvedBoardId,
       goalId,
+      ...currentParams,
     )) as PlanningProjectRecord[];
   } catch (e) {
     console.error("getPlanningProjectsByGoal failed:", e);
@@ -73,14 +89,17 @@ export const getPlanningProjectActions = async (
   projectId: string,
 ): Promise<PlanningActionRecord[]> => {
   try {
+    const currentParams = getCurrentPlanFilterParams();
     return (await db.getAllAsync(
       `SELECT id, title, status
-       FROM plans
-       WHERE parent_id = ?
-         AND type = 'habit'
-         AND deleted_at IS NULL
+       FROM plans p
+       WHERE p.parent_id = ?
+         AND p.type = 'habit'
+         ${CURRENT_PLAN_FILTER_SQL}
+         AND p.deleted_at IS NULL
        ORDER BY created_at ASC`,
       projectId,
+      ...currentParams,
     )) as PlanningActionRecord[];
   } catch (e) {
     console.error("getPlanningProjectActions failed:", e);
@@ -93,6 +112,7 @@ export const getPlanningBoardCards = async (
 ): Promise<PlanningBoardCard[]> => {
   try {
     const resolvedBoardId = resolvePlanningBoardId(boardId);
+    const currentParams = getCurrentPlanFilterParams();
     const visibleCards = (await db.getAllAsync(
       `SELECT p.*, p.color_type, projection.x AS board_x, projection.y AS board_y
        FROM planning_board_items projection
@@ -100,11 +120,12 @@ export const getPlanningBoardCards = async (
        WHERE projection.board_id = ?
          AND p.type IN ('goal', 'project')
          AND p.deleted_at IS NULL
-         AND (p.type != 'goal' OR p.status IS NULL OR p.status NOT IN ('done','farewell'))
+         ${CURRENT_PLAN_FILTER_SQL}
        ORDER BY
          CASE p.type WHEN 'goal' THEN 0 ELSE 1 END,
          p.created_at ASC`,
       resolvedBoardId,
+      ...currentParams,
     )) as PlanningBoardCard[];
 
     return visibleCards.map((card) =>

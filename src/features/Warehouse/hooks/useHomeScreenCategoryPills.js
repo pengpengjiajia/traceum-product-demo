@@ -5,6 +5,7 @@ import {
   getOrCreateUncategorizedBoard,
   WAREHOUSE_UNCATEGORIZED_ID,
 } from "@shared/database";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { prompt } from "@shared/services/platformDialogs";
 
 const collectLeafIds = (nodes) => {
@@ -85,22 +86,14 @@ export default function useHomeScreenCategoryPills({
         } else if (id === WAREHOUSE_UNCATEGORIZED_ID) {
           const board = await getOrCreateUncategorizedBoard();
           if (board) {
-            navigation.navigate({
-              name: "Whiteboard",
-              params: { board, categoryId: "__uncategorized__" },
-              key: "wb_uncategorized",
-            });
+            openWhiteboard(navigation, { board, categoryId: "__uncategorized__" });
           }
         } else {
           const category = homeData.categories.find((entry) => String(entry.id) === String(id));
           if (category) {
             const board = await getOrCreateCategoryBoard(category.id, category.title);
             if (board) {
-              navigation.navigate({
-                name: "Whiteboard",
-                params: { board, categoryId: category.id },
-                key: `wb_${category.id}`,
-              });
+              openWhiteboard(navigation, { board, categoryId: category.id });
             }
           }
         }

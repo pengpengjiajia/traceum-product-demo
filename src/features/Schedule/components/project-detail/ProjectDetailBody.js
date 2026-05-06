@@ -1,19 +1,48 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { View, Text, TextInput } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import Bounceable from "@shared/components/ui/Bounceable";
 import DisclosureRow from "@shared/components/ui/DisclosureRow";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
-import HabitItem from "@shared/components/domain/HabitItem";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
-import ScheduleThoughtPreviewCard from "../ScheduleThoughtPreviewCard";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
+import ProjectActionRow from "./ProjectActionRow";
+
+const normalizePreviewText = (value) => {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  return value
+    .replace(/<[^>]*>/g, "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^#{1,6}\s*/, "")
+        .replace(/^>\s*/, "")
+        .replace(/^[-*+]\s+/, "")
+        .replace(/^\d+[.)]\s+/, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[*_~`]/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+};
 
 const ProjectDetailBody = ({ detail }) => {
   const {
     ac,
     styles,
     project,
+    title,
+    isEditingTitle,
     goal,
     stage,
     status,
@@ -25,14 +54,19 @@ const ProjectDetailBody = ({ detail }) => {
     themeColor,
     onOpenHabit,
     handleOpenThoughtTemplate,
+    setLocalTitle,
+    setIsEditingTitle,
+    handleSaveTitle,
     handleGoalSelect,
     handleCreateAction,
     handleLinkExistingAction,
-    handleHabitCheckIn,
     setShowDateSection,
     setIsEditingStartDate,
     setIsEditingEndDate,
   } = detail;
+
+  const projectNoteText = normalizePreviewText(project.content);
+  const hasProjectNote = projectNoteText.length > 0;
 
   return (
     <ScheduleCenteredDetailCard
@@ -40,9 +74,25 @@ const ProjectDetailBody = ({ detail }) => {
       contentContainerStyle={styles.cardScrollContent}
     >
       <View style={styles.projectHero}>
-        <Text style={styles.projectTitle} numberOfLines={2}>
-          {project.title}
-        </Text>
+        {isEditingTitle ? (
+          <TextInput
+            style={styles.projectTitleInput}
+            value={title}
+            onChangeText={setLocalTitle}
+            autoFocus
+            onBlur={handleSaveTitle}
+            onSubmitEditing={handleSaveTitle}
+            returnKeyType="done"
+            placeholder="输入项目名称..."
+            placeholderTextColor={ac.text3}
+          />
+        ) : (
+          <Bounceable onPress={() => setIsEditingTitle(true)}>
+            <Text style={styles.projectTitle} numberOfLines={2}>
+              {title || project.title}
+            </Text>
+          </Bounceable>
+        )}
         {project.status !== "in_progress" && (
           <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
             <Text style={[styles.statusText, { color: status.color }]}>
@@ -71,15 +121,6 @@ const ProjectDetailBody = ({ detail }) => {
         style={styles.projectPathRow}
       />
 
-      <ScheduleThoughtPreviewCard
-        ac={ac}
-        content={project.content}
-        onPress={handleOpenThoughtTemplate}
-        style={styles.thoughtPreviewCard}
-      />
-
-      <View style={styles.divider} />
-
       <SchedulePlanPeriodSection
         ac={ac}
         startDate={localStartDate}
@@ -90,6 +131,36 @@ const ProjectDetailBody = ({ detail }) => {
         onPressEnd={() => setIsEditingEndDate(true)}
         withBottomBorder={false}
       />
+
+      <View style={styles.divider} />
+
+      <Bounceable
+        onPress={handleOpenThoughtTemplate}
+        contentStyle={styles.projectNoteRow}
+      >
+        <Ionicons
+          name="document-text-outline"
+          size={SCHEDULE_DETAIL_CARD_SPACING.rowIconSize}
+          color={ac.text3}
+          style={styles.projectNoteIcon}
+        />
+        <Text style={styles.projectNoteLabel}>备注</Text>
+        <Text
+          style={[
+            styles.projectNoteText,
+            { color: hasProjectNote ? ac.text2 : ac.text3 },
+          ]}
+          numberOfLines={1}
+        >
+          {hasProjectNote ? projectNoteText : "添加备注"}
+        </Text>
+        <Ionicons
+          name="chevron-forward"
+          size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
+          color={ac.text3}
+          style={styles.projectNoteChevron}
+        />
+      </Bounceable>
 
       <View style={styles.divider} />
 
@@ -107,17 +178,18 @@ const ProjectDetailBody = ({ detail }) => {
           />
         </View>
         <Text style={styles.progressDetailText}>
-          {stats.completed}/{stats.total} 个行动已完成
+          {stats.completed}/{stats.total} 次已完成
         </Text>
       </View>
 
       <View style={styles.divider} />
 
       <SectionHeaderRow
-        icon="bicycle-outline"
-        iconSize={20}
-        iconColor={ac.text1}
-        title={`关联行动 (${stats.completed}/${stats.total})`}
+        icon="list-outline"
+        iconSize={18}
+        iconColor={ac.text2}
+        iconStyle={styles.sectionHeaderIcon}
+        title={`关联行动 (${actions.length})`}
         titleStyle={[styles.planSectionTitle, { marginLeft: 0 }]}
         style={styles.planSectionHeader}
         right={
@@ -137,7 +209,7 @@ const ProjectDetailBody = ({ detail }) => {
               icon="add"
               size={24}
               iconSize={20}
-              color="#007AFF"
+              color={ac.text3}
             />
           </View>
         }
@@ -151,10 +223,10 @@ const ProjectDetailBody = ({ detail }) => {
         />
       ) : (
         actions.map((item) => (
-          <HabitItem
+          <ProjectActionRow
             key={item.id}
-            habit={item}
-            onCheckIn={handleHabitCheckIn}
+            action={item}
+            styles={styles}
             onPress={() => onOpenHabit && onOpenHabit(item)}
           />
         ))

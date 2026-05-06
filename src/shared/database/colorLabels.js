@@ -23,5 +23,20 @@ export const addColorLabel = async (key, color, label) => {
 
 /** 删除颜色标签 */
 export const deleteColorLabel = async (key) => {
-    await db.runAsync('DELETE FROM color_labels WHERE key = ?', key);
+    const row = await db.getFirstAsync(
+        'SELECT color, label FROM color_labels WHERE key = ?',
+        key
+    );
+
+    await db.withTransactionAsync(async () => {
+        await db.runAsync('DELETE FROM color_labels WHERE key = ?', key);
+
+        if (row?.color && row?.label) {
+            await db.runAsync(
+                "UPDATE plans SET color_type = 'pure', updated_at = ? WHERE color_type = ?",
+                Date.now(),
+                `custom|${row.color}|${row.label}`
+            );
+        }
+    });
 };

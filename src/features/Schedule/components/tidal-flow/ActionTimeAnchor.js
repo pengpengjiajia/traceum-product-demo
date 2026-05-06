@@ -34,10 +34,15 @@ export default function ActionTimeAnchor({
 }
 
 export function ActionTimeLabelStack({
+    visible = true,
     startTime,
     durationLabel,
     textColor,
 }) {
+    if (!visible) {
+        return <View style={styles.actionTimeStack} />;
+    }
+
     return (
         <View style={styles.actionTimeStack}>
             <Text

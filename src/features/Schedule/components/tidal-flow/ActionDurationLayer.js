@@ -24,7 +24,7 @@ export default function ActionDurationLayer({
                 color={color}
                 displayMinutes={displayMinutes}
                 feedbackFade={feedbackFade}
-                showMoodPicker={feedbackVisible}
+                feedbackVisible={feedbackVisible}
                 style={styles.durationScrubCardPill}
             />
         </>

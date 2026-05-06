@@ -61,11 +61,18 @@ sources.forEach(({ file, source }) => {
     const isAllowedLegacyConfigRemoval =
       file === "src/shared/database/migrations/legacyDataMigrations.js" &&
       statement === removedLegacyConfigTable;
+    const isAllowedFocusSessionsNullableMigration =
+      file === "src/shared/database/migrations/compatibilityColumns.js" &&
+      [
+        "DROP TABLE IF EXISTS FOCUS_SESSIONS_NEW;",
+        "DROP TABLE FOCUS_SESSIONS;",
+      ].includes(statement);
 
     if (
       !isAllowedLinksRebuild &&
       !isAllowedTemporaryLinksRebuildCleanup &&
-      !isAllowedLegacyConfigRemoval
+      !isAllowedLegacyConfigRemoval &&
+      !isAllowedFocusSessionsNullableMigration
     ) {
       failures.push(`${file} contains non-allowlisted DROP TABLE: ${match[0].trim()}`);
     }

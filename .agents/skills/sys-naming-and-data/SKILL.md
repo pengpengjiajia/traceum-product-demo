@@ -16,8 +16,8 @@ depends: []
 | 灵魂色 | `soulColor`, `getSoulAttribute()` | `plans.color_type` | `ColorLabelPicker` |
 | 想法标签 | `thoughtTagLabel`, `getThoughtTagAttribute()` | `thoughts.tag_label` + `thoughts.color` | `BioDetail` + `ColorLabelPicker(mode='thoughtTag')` |
 | 打卡 | `onCancelCheckIn()`, `isCheckedToday` | `habit_logs` | `TidalEnergyRow` |
-| 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 情绪 emoji |
-| 种植 | `plantThought()` | `links` (thought→plan) | BioDetail |
+| 情绪 | `mood`, `_lastMood` | `habit_logs.mood` (1-4) | 第一版隐藏入口；字段保留兼容旧数据 / 未来版本；`checkInHabit` 不传 mood 时必须保留旧值 |
+| 建立规划 | `plantAs(type)` → `planningDraft` → `SchedulePlanDetail` 确认创建 | `plans.root_thought_id` + `links` (thought→plan, plant) | BioDetail + PlanPanorama |
 | 想法堆 | `pile` | `thoughts` (type='pile') | `ThoughtPile` |
 | 白板想法投影 | `boardThoughtItem`, `board_item_origin` | `board_thought_items` | `WhiteboardCard` |
 | 想法分类胶囊 | `activeDrawerTab`, `selectionPath` | `categories` (`domain='thought'`) | `DraggablePillRow` |
@@ -31,6 +31,8 @@ depends: []
 | 意识指针 | `NowPointer` | — (纯 UI) | `TidalFlowSection` |
 | 图谱 | `Graph` | `links` | `GraphOverlay` |
 | @提及 | `mention` | `links` (link_origin='mention') | `useMentionPicker` |
+
+> 想法标签和规划灵魂色共用同一个 `ColorLabelPicker`、`SelectionPill` 和 `color_labels` 色标池；二者不是同一个业务字段。规划保存为 `plans.color_type`，想法保存为 `thoughts.tag_label + thoughts.color`，避免把想法标签误降级成单纯颜色。
 
 ## 状态值枚举
 
@@ -102,7 +104,7 @@ depends: []
 | `habit_logs` | 打卡记录 | 7 | plan_id, date, value, mood, UNIQUE(plan_id,date) |
 | `plan_logs` | 计划日志 | 7 | plan_id, log_type(manual/system) |
 | `item_logs` | 实体日志 | 12 | item_id, action_type, habit_id |
-| `focus_sessions` | 专注计时 | 8 | plan_id, duration, mode |
+| `focus_sessions` | 专注计时 | 8 | plan_id 可空（纯专注）, duration, mode |
 
 ### 关联表 + 白板 + 配置
 
@@ -143,14 +145,14 @@ depends: []
 | 关系类型 | 走哪张表 | 原因 |
 |---------|---------|------|
 | @提及 | `links` (mention) | 纯链接，无附加属性 |
-| 种植想法 | `links` (plant) | 纯链接 |
+| 想法建立规划 | `planningDraft` → `plans.root_thought_id` + `links` (plant) | 先进入规划新建确认页，确认后复制成规划 + 纯链接溯源；删除规划不得影响源想法 |
 | 白板连线 | `links` (whiteboard) | 纯链接 |
 | 手工关联 | `links` (manual) | 纯链接 |
 | 行动↔实体 | `habit_items` | **需要 unit 字段** |
 
 > 🔴 行动打卡和行动详情实体列表只能读 `habit_items`。`getEntityLinks` 是 links 历史兼容 API，不得用于行动↔实体。
 
-> 🔴 行动量化单位优先级：显式 `habit_items.unit` 是行动完成量的第一来源；`plans.unit_template` 只在没有显式实体单位时作为 fallback。`unit='次'` 表示计数，不弹数值输入，统计通过日志次数累计；非“次”单位的右滑完成必须写入 `habit_logs.value/unit`。
+> 🔴 行动量化单位唯一来源：显式 `habit_items.unit` 是行动完成量的唯一业务来源；`plans.unit_template` 仅保留为历史字段，历史行动上的值必须由迁移清空，不得在行动详情、右滑打卡、实体行动记录里作为 fallback。`unit='次'` 表示计数，不弹数值输入，统计通过日志次数累计；非“次”单位的右滑完成必须写入 `habit_logs.value/unit`。关联实体单位默认快捷项只保留 `次 / km / 页 / + 自定义`；时间单位 `h/min/小时/分钟` 归行动时间和专注记录，不能作为默认完成量单位；`米/千米` 不得与 `km` 同时作为默认距离候选。
 
 > 🔴 `linkHabitToItem` / `updateHabitItemUnit` 是行动↔实体写入真相源：必须校验 `plans.type='habit'`、`plans.deleted_at IS NULL`、`items.deleted_at IS NULL`、`items.status != '告别'`，并且 unit 更新必须根据实际 `changes` 返回成功/失败。旧物博物馆馆藏不得被新关联或继续改单位。
 
@@ -172,6 +174,8 @@ depends: []
 | `thoughts.tag_label` | 想法标签名，是真正的语义身份 |
 | `thoughts.color` | 想法标签的颜色属性；允许多个不同 `tag_label` 使用同一个颜色 |
 | `color_labels` | 用户维护的标签色板注册表，可复用同色不同名的标签 |
+
+> 🔴 自定义色标引用安全：`plans.color_type='custom|color|label'` 只能引用当前仍存在的 `color_labels(color,label)`；删除自定义色标时必须把引用它的 `plans.color_type` 回落到 `'pure'`，选择器打开时也要自动修复孤儿自定义色标，禁止顶部胶囊继续显示已删除的“幽灵标签”。
 
 > BioDetail 不再有「设置灵魂色」入口。涉及想法详情标签时，变量名必须使用 `thoughtTagLabel` / `tag_label`，禁止只用 `thoughtColor` 表达标签身份。
 

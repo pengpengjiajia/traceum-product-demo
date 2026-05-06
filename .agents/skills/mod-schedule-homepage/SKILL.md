@@ -1,12 +1,13 @@
 ---
 name: mod-schedule-homepage
-description: 涉及规划首页编排逻辑、视图路由、弹窗协作、或跨模块回调传递时必须参照
+description: 涉及规划首页编排逻辑、视图路由、弹窗协作、跨模块回调传递，或询问规划首页/Schedule 模块是否可收尾、可发布、可上架时必须参照
 ---
 
 # 规划首页编排 (Schedule Homepage)
 
 > **定位**：Schedule Tab 的总调度层 — 不渲染任何业务 UI，只做状态管理、hook 集成、弹窗编排。
 > 子模块文档：`mod-tidal-flow`（当下页）、`mod-goal-system`（目标/项目详情）
+> **收尾判断**：凡是询问本模块是否“可收尾 / 可发布 / 可上架 / 可提审”，必须先按 `docs/release/release_closure_standard.md` 分层声明，局部 audit 通过只能说明“模块代码可收尾”。
 
 ## 三层架构
 
@@ -102,6 +103,7 @@ TidalFlowSection 仅接受 prop + 回调，不维护本地 state
 | 级 | 铁律 | 约束 | 来源 |
 |----|------|------|------|
 | 🔴 | **详情路由闭环** | 三类详情和行动创建主路径走 `SchedulePlanDetail` native stack；下一层用 `navigation.push`，返回交给系统右滑/返回按钮 | ← 方向错乱/层叠竞态 |
+| 🔴 | **搜索结果不留中间层** | `ScheduleModals` 的 `SearchOverlay` 结果点击必须先调用 `closeSearch`，再进入 `SchedulePlanDetail`；详情返回只能回到当下/规划首页，禁止回到残留搜索页 | ← 搜索 Modal 变成伪导航层 |
 | 🔴 | **一进一出** | `closeAllDetailModals()` 打开前调用 | ← 多弹窗 crash |
 | 🔴 | **DaseinView 中间人** | WeekDateStrip↔TidalFlow 数据流必须经 DaseinView 透传 | ← 状态分叉 |
 | 🔴 | **日期选择不下沉到行动排版** | `selectedDate` 只能筛选当天行动与标题上下文，禁止驱动指针/布局算法 | ← 日期控件推动行动 |

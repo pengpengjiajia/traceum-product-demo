@@ -5,9 +5,10 @@ import KeyboardMarkdownAccessoryBase from "./KeyboardMarkdownAccessory.shared";
 import { supportsKeyboardAccessory } from "@shared/platform/platformCapabilities";
 
 export default function KeyboardMarkdownAccessory(props) {
-  const { iosAccessoryId } = props;
+  const { iosAccessoryId, preferNativeAccessory = true } = props;
+  const canUseNativeAccessory = supportsKeyboardAccessory && iosAccessoryId;
   const renderAccessory =
-    supportsKeyboardAccessory && iosAccessoryId
+    preferNativeAccessory && canUseNativeAccessory
       ? (toolbar) => <InputAccessoryView nativeID={iosAccessoryId}>{toolbar}</InputAccessoryView>
       : null;
 

@@ -17,6 +17,7 @@ export default function ThoughtsScreenContent({
   onToggleEdit,
   onGoBack,
   onOpenCurrentPileWhiteboard,
+  onRenameCurrentPile,
   pillsData,
   activeDrawerTab,
   onPillPress,
@@ -59,6 +60,7 @@ export default function ThoughtsScreenContent({
             onToggleEdit={onToggleEdit}
             onGoBack={onGoBack}
             onOpenCurrentPileWhiteboard={onOpenCurrentPileWhiteboard}
+            onRenameCurrentPile={onRenameCurrentPile}
             pillsData={pillsData}
             activeDrawerTab={activeDrawerTab}
             onPillPress={onPillPress}

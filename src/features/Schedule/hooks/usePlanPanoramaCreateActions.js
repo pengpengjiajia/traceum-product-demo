@@ -1,12 +1,32 @@
-import { useCallback, useMemo } from "react";
-import { Alert } from "react-native";
+import { useCallback } from "react";
 import { addProject, getPlanById, insertPlan } from "@shared/database";
 import { prompt, showActionSheetWithOptions } from "@shared/services/platformDialogs";
 
-const FINAL_PLAN_STATUSES = new Set(["done", "farewell"]);
 const DIALOG_CHAIN_DELAY_MS = 260;
+const CREATE_DETAIL_BY_TYPE = {
+  habit: "habit-create",
+  project: "project-create",
+  goal: "goal-create",
+};
 
-const isEditablePlan = (plan) => !FINAL_PLAN_STATUSES.has(plan.status);
+const normalizePlanningDraft = (draft, todayStr) => {
+  if (!draft || !CREATE_DETAIL_BY_TYPE[draft.type]) {
+    return null;
+  }
+
+  return {
+    requestId: draft.requestId || `draft-${Date.now()}`,
+    source: draft.source || "thought",
+    sourceThoughtId: draft.sourceThoughtId ? String(draft.sourceThoughtId) : null,
+    type: draft.type,
+    title: (draft.title || "").trim(),
+    content: draft.content || "",
+    images: Array.isArray(draft.images) ? draft.images.filter(Boolean) : [],
+    startDate: draft.startDate || todayStr,
+    endDate: draft.endDate || null,
+    colorType: draft.colorType || "pure",
+  };
+};
 
 export default function usePlanPanoramaCreateActions({
   plans,
@@ -14,15 +34,6 @@ export default function usePlanPanoramaCreateActions({
   navigation,
   todayStr,
 }) {
-  const availableGoals = useMemo(
-    () => plans.filter((plan) => plan.type === "goal" && isEditablePlan(plan)),
-    [plans],
-  );
-  const availableProjects = useMemo(
-    () => plans.filter((plan) => plan.type === "project" && isEditablePlan(plan)),
-    [plans],
-  );
-
   const promptAddGoal = useCallback(() => {
     prompt(
       "新增长期目标",
@@ -48,7 +59,7 @@ export default function usePlanPanoramaCreateActions({
         );
         await loadPlans();
         if (created) {
-          navigation.navigate("SchedulePlanDetail", {
+          navigation.push("SchedulePlanDetail", {
             detailType: "goal",
             plan: created,
           });
@@ -60,24 +71,21 @@ export default function usePlanPanoramaCreateActions({
   }, [loadPlans, navigation, todayStr]);
 
   const promptAddProject = useCallback(
-    (goalId = null) => {
-      const parentGoal = goalId
-        ? availableGoals.find((goal) => goal.id === goalId)
-        : null;
+    () => {
       prompt(
         "新增项目",
-        parentGoal ? `归属：${parentGoal.title}` : "不关联长期目标",
+        "输入项目名称：",
         async (name) => {
           const title = name?.trim();
           if (!title) {
             return;
           }
 
-          const projectId = await addProject(goalId, title, null, "", null, todayStr);
+          const projectId = await addProject(null, title, null, "", null, todayStr);
           await loadPlans();
           const createdProject = await getPlanById(projectId);
           if (createdProject) {
-            navigation.navigate("SchedulePlanDetail", {
+            navigation.push("SchedulePlanDetail", {
               detailType: "project",
               plan: createdProject,
             });
@@ -87,95 +95,45 @@ export default function usePlanPanoramaCreateActions({
         "",
       );
     },
-    [availableGoals, loadPlans, navigation, todayStr],
+    [loadPlans, navigation, todayStr],
   );
 
-  const selectProjectGoal = useCallback(() => {
-    const goalOptions = availableGoals.map((goal) => goal.title);
-    const standaloneIndex = goalOptions.length;
-    const cancelIndex = goalOptions.length + 1;
-
-    showActionSheetWithOptions(
-      {
-        title: "新增项目",
-        message: "选择项目所属长期目标",
-        options: [...goalOptions, "不关联长期目标", "取消"],
-        cancelButtonIndex: cancelIndex,
-      },
-      (selectedIndex) => {
-        if (selectedIndex === cancelIndex) {
-          return;
-        }
-
-        const goalId =
-          selectedIndex === standaloneIndex
-            ? null
-            : availableGoals[selectedIndex]?.id || null;
-        setTimeout(() => promptAddProject(goalId), DIALOG_CHAIN_DELAY_MS);
-      },
-    );
-  }, [availableGoals, promptAddProject]);
-
   const openActionCreator = useCallback(
-    (projectOrId) => {
+    (projectOrId, createDraft = null) => {
       const parentProject =
         typeof projectOrId === "object"
           ? projectOrId
           : plans.find((plan) => plan.id === projectOrId) || null;
 
-      navigation.navigate("SchedulePlanDetail", {
+      navigation.push("SchedulePlanDetail", {
         detailType: "habit-create",
         parentPlanId: parentProject?.id || projectOrId || null,
         parentPlan: parentProject,
+        createDraft,
       });
     },
     [navigation, plans],
   );
 
-  const selectActionProject = useCallback(() => {
-    if (availableProjects.length === 0) {
-      Alert.alert("先创建项目", "行动需要归属到项目。", [
-        { text: "取消", style: "cancel" },
-        {
-          text: "新增项目",
-          onPress: () => setTimeout(selectProjectGoal, DIALOG_CHAIN_DELAY_MS),
-        },
-      ]);
-      return;
-    }
+  const openCreateFromThoughtDraft = useCallback(
+    (draft) => {
+      const normalizedDraft = normalizePlanningDraft(draft, todayStr);
+      if (!normalizedDraft) {
+        return;
+      }
 
-    if (availableProjects.length === 1) {
-      openActionCreator(availableProjects[0]);
-      return;
-    }
+      if (normalizedDraft.type === "habit") {
+        openActionCreator(null, normalizedDraft);
+        return;
+      }
 
-    const projectOptions = availableProjects.map((project) => {
-      const parentGoal = project.parent_id
-        ? plans.find((plan) => plan.id === project.parent_id)
-        : null;
-      return parentGoal ? `${parentGoal.title} / ${project.title}` : project.title;
-    });
-    const cancelIndex = projectOptions.length;
-
-    showActionSheetWithOptions(
-      {
-        title: "新增行动",
-        message: "选择行动所属项目",
-        options: [...projectOptions, "取消"],
-        cancelButtonIndex: cancelIndex,
-      },
-      (selectedIndex) => {
-        if (selectedIndex === cancelIndex) {
-          return;
-        }
-
-        const selectedProject = availableProjects[selectedIndex];
-        if (selectedProject) {
-          openActionCreator(selectedProject);
-        }
-      },
-    );
-  }, [availableProjects, openActionCreator, plans, selectProjectGoal]);
+      navigation.push("SchedulePlanDetail", {
+        detailType: CREATE_DETAIL_BY_TYPE[normalizedDraft.type],
+        createDraft: normalizedDraft,
+      });
+    },
+    [navigation, openActionCreator, todayStr],
+  );
 
   const openCreateMenu = useCallback(() => {
     showActionSheetWithOptions(
@@ -188,15 +146,16 @@ export default function usePlanPanoramaCreateActions({
         if (selectedIndex === 0) {
           setTimeout(promptAddGoal, DIALOG_CHAIN_DELAY_MS);
         } else if (selectedIndex === 1) {
-          selectProjectGoal();
+          setTimeout(promptAddProject, DIALOG_CHAIN_DELAY_MS);
         } else if (selectedIndex === 2) {
-          selectActionProject();
+          setTimeout(() => openActionCreator(), DIALOG_CHAIN_DELAY_MS);
         }
       },
     );
-  }, [promptAddGoal, selectActionProject, selectProjectGoal]);
+  }, [openActionCreator, promptAddGoal, promptAddProject]);
 
   return {
     openCreateMenu,
+    openCreateFromThoughtDraft,
   };
 }

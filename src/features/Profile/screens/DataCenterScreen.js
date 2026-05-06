@@ -20,6 +20,7 @@ import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { getFocusReviewByRange } from "@shared/database/pomodoro";
 import {
   getEntityReviewByRange,
+  getReviewMuseumStats,
   getReviewTimelineByRange,
 } from "@shared/database/review";
 import { formatLocalDate } from "@shared/utils/date";
@@ -81,6 +82,7 @@ export default function DataCenterScreen({ navigation }) {
   const [focusReview, setFocusReview] = useState(null);
   const [reviewTimeline, setReviewTimeline] = useState(null);
   const [entityReview, setEntityReview] = useState(null);
+  const [reviewMuseumStats, setReviewMuseumStats] = useState(null);
   const [rangeId, setRangeId] = useState("30d");
   const [selectedDate, setSelectedDate] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -98,15 +100,17 @@ export default function DataCenterScreen({ navigation }) {
       const reviewEndDate = shiftDate(0);
       const selectedRange = RANGE_OPTIONS.find((option) => option.id === rangeId) || RANGE_OPTIONS[1];
       const reviewStartDate = shiftDate(-(selectedRange.days - 1));
-      const [review, timeline, entities] = await Promise.all([
+      const [review, timeline, entities, museumStats] = await Promise.all([
         getFocusReviewByRange(reviewStartDate, reviewEndDate),
         getReviewTimelineByRange(reviewStartDate, reviewEndDate),
         getEntityReviewByRange(reviewStartDate, reviewEndDate),
+        getReviewMuseumStats(),
       ]);
 
       setFocusReview(review);
       setReviewTimeline(timeline);
       setEntityReview(entities);
+      setReviewMuseumStats(museumStats);
       setSelectedDate((current) => resolveSelectedDate(review, timeline, current));
     } catch (error) {
       console.error("[DataCenterScreen] loadAll failed:", error);
@@ -155,6 +159,7 @@ export default function DataCenterScreen({ navigation }) {
             focusReview={focusReview}
             reviewTimeline={reviewTimeline}
             entityReview={entityReview}
+            reviewMuseumStats={reviewMuseumStats}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
             rangeOptions={RANGE_OPTIONS}

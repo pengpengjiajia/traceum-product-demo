@@ -9,10 +9,13 @@ export default function PlanPanoramaHeader({
   ac,
   topInset = 0,
   onBack,
+  title = "规划全景",
   scope,
   scopeTransition,
   onToggleScope,
   handleOpenPlanningBoard,
+  hideScopeToggle = false,
+  hidePlanningBoard = false,
 }) {
   const isAllScope = scope === SCOPE_ALL;
   const scopeToggleAnimatedStyle = useMemo(() => {
@@ -47,23 +50,27 @@ export default function PlanPanoramaHeader({
           style={styles.viewToggle}
         />
 
-        <Text style={styles.navTitle}>规划全景</Text>
+        <Text style={styles.navTitle}>{title}</Text>
 
         <View style={styles.headerActions}>
-          <Animated.View style={scopeToggleAnimatedStyle}>
+          {!hideScopeToggle ? (
+            <Animated.View style={scopeToggleAnimatedStyle}>
+              <ToolbarIconButton
+                onPress={onToggleScope}
+                icon={isAllScope ? "layers" : "layers-outline"}
+                color={isAllScope ? ac.text1 : ac.text2}
+                style={styles.viewToggle}
+              />
+            </Animated.View>
+          ) : null}
+          {!hidePlanningBoard ? (
             <ToolbarIconButton
-              onPress={onToggleScope}
-              icon={isAllScope ? "layers" : "layers-outline"}
-              color={isAllScope ? ac.text1 : ac.text2}
+              onPress={handleOpenPlanningBoard}
+              icon="map-outline"
+              color={ac.text1}
               style={styles.viewToggle}
             />
-          </Animated.View>
-          <ToolbarIconButton
-            onPress={handleOpenPlanningBoard}
-            icon="map-outline"
-            color={ac.text1}
-            style={styles.viewToggle}
-          />
+          ) : null}
         </View>
       </View>
     </View>

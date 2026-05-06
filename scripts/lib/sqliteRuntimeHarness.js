@@ -577,7 +577,7 @@ const sanitizeBackupRowsForRestore = (rows) => {
   rows.goal_milestones = keepValidRefs(rows.goal_milestones, { plan_id: planIds });
   rows.habit_logs = keepValidRefs(rows.habit_logs, { plan_id: planIds });
   rows.plan_logs = keepValidRefs(rows.plan_logs, { plan_id: planIds });
-  rows.focus_sessions = keepValidRefs(rows.focus_sessions, { plan_id: planIds });
+  rows.focus_sessions = clearMissingRefs(rows.focus_sessions, { plan_id: planIds });
   rows.item_logs = keepValidRefs(rows.item_logs, { item_id: itemIds });
   rows.item_logs = clearMissingRefs(rows.item_logs, {
     related_id: planIds,

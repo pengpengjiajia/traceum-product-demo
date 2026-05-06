@@ -13,6 +13,13 @@ const requireInSource = (source, snippet, label) => {
   }
 };
 
+const requireSourceCountAtLeast = (source, snippet, minCount, label) => {
+  const count = source.split(snippet).length - 1;
+  if (count < minCount) {
+    failures.push(label);
+  }
+};
+
 const rejectInSource = (source, snippet, label) => {
   if (source.includes(snippet)) {
     failures.push(label);
@@ -34,6 +41,8 @@ const crud = read("src/shared/database/thoughts/thoughtCrud.js");
 const editor = read("src/engines/thought-template/useBioEditor.js");
 const detail = read("src/features/Thought/screens/BioDetailScreen.js");
 const modals = read("src/features/Thought/components/bio-detail/BioDetailModals.js");
+const thoughtCard = read("src/features/Thought/components/ThoughtCard.js");
+const thoughtCardStyles = read("src/features/Thought/components/ThoughtCard.styles.js");
 const picker = read("src/shared/components/domain/ColorLabelPicker.js");
 const selectionPill = read("src/shared/components/ui/SelectionPill.js");
 const draggablePill = read("src/features/Warehouse/components/DraggablePill.js");
@@ -88,6 +97,31 @@ requireInSource(
   "BioDetail must use ColorLabelPicker thoughtTag mode",
 );
 requireInSource(
+  thoughtCard,
+  "getThoughtTagAttribute(item?.tag_label ?? item?.tagLabel, item?.color)",
+  "ThoughtCard must read semantic thought tag label before color",
+);
+requireInSource(
+  thoughtCard,
+  'label === "标签"',
+  "ThoughtCard must suppress generic tag placeholder labels",
+);
+requireInSource(
+  thoughtCard,
+  "styles.metaFooter",
+  "ThoughtCard must render thought tags in the bottom meta row",
+);
+rejectInSourceMatch(
+  thoughtCard,
+  /import\s+\{\s*getSoulAttribute\s*\}\s+from\s+["@']@shared\/theme["@']/,
+  "ThoughtCard must not use soul-color labels for thought tags",
+);
+requireInSource(
+  thoughtCardStyles,
+  "metaFooter",
+  "ThoughtCard styles must keep thought tag in the bottom meta area",
+);
+requireInSource(
   picker,
   'mode = "colorLabel"',
   "ColorLabelPicker must keep backward-compatible default mode",
@@ -122,6 +156,16 @@ requireInSource(
   "selected={showAddSection}",
   "ColorLabelPicker add pill must highlight when add mode is open",
 );
+rejectInSource(
+  picker,
+  'placeholder="输入标签名称…"',
+  "ColorLabelPicker custom label input must not show the old placeholder hint",
+);
+requireInSource(
+  picker,
+  "clearOrphanCustomLabel",
+  "ColorLabelPicker must auto-heal orphan custom plan color labels",
+);
 requireInSource(
   picker,
   "surfaceStyle={!showAddSection ? styles.addPillSurface : null}",
@@ -129,23 +173,28 @@ requireInSource(
 );
 requireInSource(
   picker,
-  "const CHIP_SHADOW_GUARD = 14;",
-  "ColorLabelPicker must reserve top space for selected pill shadows",
+  "elevated={false}",
+  "ColorLabelPicker must use a flat BottomSheet surface to avoid a top shadow boundary",
+);
+rejectInSource(
+  picker,
+  "selectedShadowEnabled={false}",
+  "ColorLabelPicker sheet pills must keep the shared selected shadows",
 );
 requireInSource(
   picker,
-  "paddingTop: CHIP_SHADOW_GUARD",
-  "ColorLabelPicker sheet content must apply the selected-pill shadow guard",
+  "const CHIP_EDGE_GUARD = 16;",
+  "ColorLabelPicker must reserve selected-pill shadow guard spacing",
 );
 requireInSource(
   picker,
-  "style={styles.scrollFrame}",
-  "ColorLabelPicker scroll frame must reserve horizontal space for selected pill shadows",
+  "paddingTop: CHIP_EDGE_GUARD",
+  "ColorLabelPicker sheet content must keep top spacing tied to the selected shadow contract",
 );
 requireInSource(
   picker,
-  "paddingHorizontal: CHIP_SHADOW_GUARD",
-  "ColorLabelPicker sheet content must apply left/right selected-pill shadow guards",
+  "paddingBottom: 12 + CHIP_EDGE_GUARD",
+  "ColorLabelPicker sheet content must keep bottom spacing tied to the selected shadow contract",
 );
 rejectInSourceMatch(
   picker,
@@ -184,6 +233,11 @@ requireInSource(
 );
 requireInSource(
   selectionPill,
+  "selectedShadowEnabled = true",
+  "SelectionPill selected shadows must remain enabled by default",
+);
+requireInSource(
+  selectionPill,
   "duration: 150",
   "SelectionPill selected animation must keep the shared soft-light timing",
 );
@@ -201,6 +255,11 @@ requireInSource(
   actionDetailSkill,
   "色标选择胶囊同源点亮",
   "action detail skill must document ColorLabelPicker pill reuse",
+);
+requireInSource(
+  actionDetailSkill,
+  "禁止关闭 `selectedShadowEnabled`",
+  "action detail skill must forbid disabling ColorLabelPicker selected shadows",
 );
 requireInSource(
   backup,

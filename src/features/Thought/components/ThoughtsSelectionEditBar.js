@@ -15,6 +15,7 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
   isPinnedSelection,
   isMoveMode,
   isMoveReady,
+  canCreatePile: canCreatePileProp,
   colors,
   onTogglePin,
   onMove,
@@ -24,7 +25,8 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
   const hasSelection = selectedCount > 0;
   const canTogglePin = hasSelection && !isMoveMode;
   const canMove = hasSelection && (!isMoveMode || isMoveReady);
-  const canCreatePile = selectedCount >= 2 && !isMoveMode;
+  const canCreatePile =
+    (canCreatePileProp ?? selectedCount >= 2) && !isMoveMode;
   const canDelete = hasSelection && !isMoveMode;
   const activeColor = colors.primaryText;
   const pinColor = canTogglePin ? activeColor : DISABLED_COLOR;

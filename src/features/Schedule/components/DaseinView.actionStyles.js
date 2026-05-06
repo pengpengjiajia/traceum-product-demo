@@ -8,6 +8,13 @@ const ACTION_ROW_GAP = 22;
 const ACTION_CARD_MIN_H = 72;
 const ACTION_CARD_PAD_V = 10;
 const ACTION_CARD_PAD_H = 20;
+const ACTION_RAIL_X = 9;
+const ACTION_RAIL_W = 0.75;
+const ACTION_DOT_SIZE = 7.2;
+const ACTION_DOT_CURRENT_SIZE = 8.2;
+const ACTION_DOT_CENTER_Y = 8.5;
+export const ACTION_DESCRIPTION_ACTIVE_COLOR = "rgba(28,28,30,0.78)";
+export const ACTION_DONE_TEXT_COLOR = "#8E8E93";
 
 export const actionFlowStyles = {
   // ── 行动整体容器：柔白大气层面板，创造时间流的深度感 ──
@@ -89,35 +96,41 @@ export const actionFlowStyles = {
   },
   timeAnchorLine: {
     position: "absolute",
-    top: -14,
-    bottom: -26,
-    left: 9,
-    width: StyleSheet.hairlineWidth,
+    top: 0,
+    bottom: -ACTION_ROW_GAP,
+    left: ACTION_RAIL_X - ACTION_RAIL_W / 2,
+    width: ACTION_RAIL_W,
     borderRadius: 20,
-    backgroundColor: "rgba(60,60,67,0.075)",
+    backgroundColor: "rgba(60,60,67,0.085)",
   },
   timeAnchorLineFirst: {
-    top: 9,
+    top: ACTION_DOT_CENTER_Y,
   },
   timeAnchorLineLast: {
     bottom: 132,
   },
   timeAnchorDot: {
     position: "absolute",
-    left: 5.5,
-    top: 5,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    left: ACTION_RAIL_X - ACTION_DOT_SIZE / 2,
+    top: ACTION_DOT_CENTER_Y - ACTION_DOT_SIZE / 2,
+    width: ACTION_DOT_SIZE,
+    height: ACTION_DOT_SIZE,
+    borderRadius: ACTION_DOT_SIZE / 2,
     backgroundColor: "#C7C7CC",
   },
   timeAnchorDotCurrent: {
-    left: 4.5,
-    top: 4,
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: "#1C1C1E",
+    left: ACTION_RAIL_X - ACTION_DOT_CURRENT_SIZE / 2,
+    top: ACTION_DOT_CENTER_Y - ACTION_DOT_CURRENT_SIZE / 2,
+    width: ACTION_DOT_CURRENT_SIZE,
+    height: ACTION_DOT_CURRENT_SIZE,
+    borderRadius: ACTION_DOT_CURRENT_SIZE / 2,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.92)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 1,
   },
   actionRowSurfaceCurrent: {
     backgroundColor: "rgba(60,60,67,0.035)",
@@ -189,11 +202,11 @@ export const actionFlowStyles = {
     letterSpacing: 0,
   },
   actionTitleDone: {
-    color: "#8E8E93",
+    color: ACTION_DONE_TEXT_COLOR,
     opacity: 0.72,
     textDecorationLine: "line-through",
     textDecorationStyle: "solid",
-    textDecorationColor: "#8E8E93",
+    textDecorationColor: ACTION_DONE_TEXT_COLOR,
   },
   actionDescription: {
     marginTop: 4,
@@ -203,7 +216,7 @@ export const actionFlowStyles = {
     letterSpacing: 0,
   },
   actionDescriptionDone: {
-    color: "#8E8E93",
+    color: ACTION_DONE_TEXT_COLOR,
     opacity: 0.72,
   },
   actionMetaRow: {
@@ -256,13 +269,13 @@ export const actionFlowStyles = {
   // ── 专注番茄钟入口：小号内联计时胶囊，只作为标题旁辅助入口 ──
   focusTimerPill: {
     height: 26,
-    minWidth: 78,
+    minWidth: 72,
     borderRadius: 20,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 9,
+    gap: 4,
+    paddingHorizontal: 8,
     backgroundColor: "rgba(142,142,147,0.06)",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(142,142,147,0.18)",
@@ -273,7 +286,13 @@ export const actionFlowStyles = {
     fontWeight: "600",
     color: "#8E8E93",
     fontVariant: ["tabular-nums"],
-    letterSpacing: 0.5,
+    letterSpacing: 0,
+  },
+  focusTimerUnitText: {
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: "600",
+    color: "#8E8E93",
   },
 
   // ── 朝向分组：目标标题高于行动标题，避免层级倒置 ──
@@ -307,23 +326,6 @@ export const actionFlowStyles = {
   },
   daseinGroupFreeMeta: {
     fontStyle: "italic",
-  },
-
-  // ── 情绪选择器 ──
-  moodPickerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 4,
-  },
-  moodBtn: {
-    width: 32,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moodEmoji: {
-    fontSize: 18,
   },
 
   // ── 行动时长 Scrubber（独立于行动卡片，不覆盖内容）──

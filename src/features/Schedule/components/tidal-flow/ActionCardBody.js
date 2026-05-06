@@ -2,6 +2,10 @@ import React, { useCallback, useRef } from 'react';
 import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
+import {
+    ACTION_DESCRIPTION_ACTIVE_COLOR,
+    ACTION_DONE_TEXT_COLOR,
+} from '../DaseinView.actionStyles';
 import styles from '../DaseinView.styles';
 
 const TOUCH_DRAG_CANCEL_PX = 6;
@@ -14,7 +18,7 @@ export default function ActionCardBody({
     ac,
     checked,
     isScrubbing,
-    showMoodPicker,
+    commitFeedbackVisible,
     onPress,
     shouldSuppressPress,
 }) {
@@ -63,22 +67,25 @@ export default function ActionCardBody({
     const handlePress = useCallback(() => {
         if (
             isScrubbing ||
-            showMoodPicker ||
+            commitFeedbackVisible ||
             shouldSuppressPress?.() ||
             isHorizontalDragRelease()
         ) {
             return;
         }
         onPress?.(action, 'habit');
-    }, [action, isHorizontalDragRelease, isScrubbing, onPress, shouldSuppressPress, showMoodPicker]);
+    }, [action, commitFeedbackVisible, isHorizontalDragRelease, isScrubbing, onPress, shouldSuppressPress]);
 
-    const contentTextColor = checked ? '#8E8E93' : ac.text1;
+    const titleTextColor = checked ? ACTION_DONE_TEXT_COLOR : ac.text1;
+    const descriptionTextColor = checked
+        ? ACTION_DONE_TEXT_COLOR
+        : ACTION_DESCRIPTION_ACTIVE_COLOR;
 
     return (
         <View
             style={[
                 styles.actionBody,
-                (isScrubbing || showMoodPicker) && styles.actionBodyScrubbing,
+                (isScrubbing || commitFeedbackVisible) && styles.actionBodyScrubbing,
             ]}
         >
             <Bounceable
@@ -94,7 +101,7 @@ export default function ActionCardBody({
                     <Text
                         style={[
                             styles.actionTitle,
-                            { color: contentTextColor },
+                            { color: titleTextColor },
                             checked && styles.actionTitleDone,
                         ]}
                         numberOfLines={1}
@@ -105,7 +112,7 @@ export default function ActionCardBody({
                         <Text
                             style={[
                                 styles.actionDescription,
-                                { color: contentTextColor },
+                                { color: descriptionTextColor },
                                 checked && styles.actionDescriptionDone,
                             ]}
                             numberOfLines={3}

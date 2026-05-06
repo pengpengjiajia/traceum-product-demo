@@ -5,6 +5,8 @@ import {
     addProject,
     linkHabitToItem,
     createLink,
+    createPlantLink,
+    syncMentionLinks,
 } from "@shared/database";
 import { prompt } from "@shared/services/platformDialogs";
 
@@ -22,7 +24,7 @@ export const usePlanActions = ({
     upgradeSourceHabit,
     setUpgradeSourceHabit,
 }) => {
-    // 创建行动提交（支持 startTime/endTime）
+    // 创建行动提交（支持 startTime/endTime）；行动单位只来自关联实体，不写 plans.unit_template。
     const handleCreateHabitSubmit = useCallback(
         async (
             title,
@@ -31,13 +33,20 @@ export const usePlanActions = ({
             endDate,
             content,
             colorType,
-            unitTemplate,
+            _unitTemplate,
             freqType,
             freqValue,
             linkedItems,
             startTime,
             endTime,
+            createOptions = null,
         ) => {
+            const sourceThoughtId = createOptions?.sourceThoughtId
+                ? String(createOptions.sourceThoughtId)
+                : null;
+            const images = Array.isArray(createOptions?.images) && createOptions.images.length > 0
+                ? JSON.stringify(createOptions.images)
+                : null;
             const newPlan = await insertPlan(
                 "habit",
                 title,
@@ -47,14 +56,23 @@ export const usePlanActions = ({
                 parentId,
                 0,
                 colorType,
-                unitTemplate,
+                null,
                 freqType,
                 freqValue,
                 startTime || null,
                 endTime || null,
+                sourceThoughtId,
+                images,
             );
 
             if (newPlan) {
+                if (sourceThoughtId) {
+                    await createPlantLink(sourceThoughtId, "thought", String(newPlan.id), "habit");
+                }
+                if (content) {
+                    await syncMentionLinks(newPlan.id, "habit", content || "");
+                }
+
                 // 关联实体
                 if (linkedItems && linkedItems.length > 0) {
                     for (const item of linkedItems) {
@@ -71,6 +89,7 @@ export const usePlanActions = ({
             }
 
             loadPlans();
+            return newPlan;
         },
         [upgradeSourceHabit, setUpgradeSourceHabit, loadPlans],
     );

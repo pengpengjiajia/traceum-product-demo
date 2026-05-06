@@ -6,11 +6,12 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
+import SelectionPill from "@shared/components/ui/SelectionPill";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
-import { updateHabitItemUnit } from "@shared/database";
+import { unlinkHabitFromItem, updateHabitItemUnit } from "@shared/database";
 import { prompt } from "@shared/services/platformDialogs";
 
-const QUICK_UNITS = ["次", "km", "h", "min", "页", "千米"];
+const QUICK_UNITS = ["次", "km", "页"];
 
 export default function ActionDetailLinkedEntitiesSection({
   ac,
@@ -22,6 +23,7 @@ export default function ActionDetailLinkedEntitiesSection({
   showUnitPicker,
   setShowUnitPicker,
   habit,
+  setCreateLinkedItems,
   onUpdate,
 }) {
   return (
@@ -30,7 +32,7 @@ export default function ActionDetailLinkedEntitiesSection({
         icon="cube"
         iconSize={18}
         iconColor={ac.text3}
-        iconStyle={styles.badgeIcon}
+        iconStyle={styles.sectionHeaderIcon}
         title={<Text style={styles.cardHeaderTitle}>关联实体</Text>}
         style={styles.linkedSectionHeader}
         right={
@@ -65,6 +67,46 @@ export default function ActionDetailLinkedEntitiesSection({
               if (isCreateMode) return;
               setShowUnitPicker(showUnitPicker === item.id ? null : item.id);
             };
+            const unlinkItem = async () => {
+              if (isCreateMode) {
+                setCreateLinkedItems?.((previous) =>
+                  previous.filter((linkedItem) => linkedItem.id !== item.id),
+                );
+                setShowUnitPicker(null);
+                return;
+              }
+
+              if (!habit?.id) {
+                return;
+              }
+
+              const unlinked = await unlinkHabitFromItem(habit.id, item.id);
+              if (!unlinked) {
+                Alert.alert("取消失败", "关联暂时无法取消，请稍后再试。");
+                return;
+              }
+              setShowUnitPicker(null);
+              onUpdate && onUpdate();
+            };
+            const confirmUnlink = () => {
+              Alert.alert(
+                item.title || "关联实体",
+                "删除这里只会移除当前行动与实体的关联，不会删除实体本身。",
+                [
+                  {
+                    text: "确定",
+                    style: "cancel",
+                  },
+                  {
+                    text: "删除",
+                    style: "destructive",
+                    onPress: () => {
+                      void unlinkItem();
+                    },
+                  },
+                ],
+              );
+            };
             const saveUnit = async (text) => {
               if (typeof text !== "string" || text.trim().length === 0) {
                 return;
@@ -81,9 +123,9 @@ export default function ActionDetailLinkedEntitiesSection({
             return (
               <View key={item.id + index}>
                 <Bounceable
-                  disabled={isCreateMode}
+                  disabled={false}
                   onPress={openUnitPicker}
-                  onLongPress={hasExplicitUnit ? openUnitPicker : undefined}
+                  onLongPress={confirmUnlink}
                   contentStyle={styles.linkedItemRow}
                 >
                   <View style={styles.linkedItemIcon}>
@@ -108,22 +150,16 @@ export default function ActionDetailLinkedEntitiesSection({
                 {showUnitPicker === item.id && !isCreateMode && (
                   <View style={styles.unitPickerRow}>
                     {QUICK_UNITS.map((unit) => (
-                      <Bounceable
+                      <SelectionPill
                         key={unit}
-                        style={[styles.unitBtn, item.link_unit === unit && styles.unitBtnActive]}
+                        label={unit}
+                        selected={item.link_unit === unit}
+                        isDark={ac.isDark}
                         onPress={() => {
-                          saveUnit(unit);
+                          void saveUnit(unit);
                         }}
-                      >
-                        <Text
-                          style={[
-                            styles.unitBtnText,
-                            item.link_unit === unit && styles.unitBtnTextActive,
-                          ]}
-                        >
-                          {unit}
-                        </Text>
-                      </Bounceable>
+                        surfaceStyle={styles.unitPillSurface}
+                      />
                     ))}
                     <Bounceable
                       style={styles.unitBtnCustom}

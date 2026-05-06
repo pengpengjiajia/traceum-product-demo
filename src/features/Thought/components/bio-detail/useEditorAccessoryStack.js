@@ -7,6 +7,7 @@ import styles, {
   BIO_DETAIL_MENTION_ACTION_CLEARANCE,
   BIO_DETAIL_MENTION_PANEL_GAP,
   BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE,
+  BIO_DETAIL_MENTION_TOOLBAR_OVERLAP,
 } from "../../screens/BioDetailScreen.styles";
 
 const shouldUpdateMeasuredHeight = (previousHeight, nextHeight) =>
@@ -20,6 +21,7 @@ export default function useEditorAccessoryStack({
 }) {
   const [mentionPanelHeight, setMentionPanelHeight] = useState(0);
   const [markdownToolbarHeight, setMarkdownToolbarHeight] = useState(0);
+  const [stableDocumentHeight, setStableDocumentHeight] = useState(0);
   const showMentionSuggestions = Boolean(mentionState?.showSuggestions);
   const suppressAccessoryAutoScroll = Boolean(mentionState?.suppressAccessoryAutoScroll);
   const hasSuggestionRows =
@@ -70,11 +72,20 @@ export default function useEditorAccessoryStack({
       styles.scrollPadTop,
       {
         paddingTop: BIO_DETAIL_DOCUMENT_TOP_CLEARANCE,
-        paddingBottom:
-          BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE +
-          bottomAccessoryClearance,
+        paddingBottom: BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE,
+        minHeight: stableDocumentHeight || undefined,
       },
     ],
+    [stableDocumentHeight],
+  );
+
+  const documentScrollInsets = useMemo(
+    () => ({
+      bottom: bottomAccessoryClearance,
+      left: 0,
+      right: 0,
+      top: 0,
+    }),
     [bottomAccessoryClearance],
   );
 
@@ -82,7 +93,10 @@ export default function useEditorAccessoryStack({
     () => [
       styles.mentionAssistOverlay,
       {
-        bottom: keyboardAccessoryClearance,
+        bottom: Math.max(
+          0,
+          keyboardAccessoryClearance - BIO_DETAIL_MENTION_TOOLBAR_OVERLAP,
+        ),
       },
     ],
     [keyboardAccessoryClearance],
@@ -157,6 +171,18 @@ export default function useEditorAccessoryStack({
     [onScroll, suppressMentionLayoutShift],
   );
 
+  const handleDocumentLayout = useCallback(
+    (event) => {
+      if (keyboardVisible) return;
+      const nextHeight = Math.ceil(event?.nativeEvent?.layout?.height || 0);
+      if (nextHeight <= 0) return;
+      setStableDocumentHeight((prev) =>
+        shouldUpdateMeasuredHeight(prev, nextHeight) ? nextHeight : prev,
+      );
+    },
+    [keyboardVisible],
+  );
+
   const handleMentionPanelLayout = useCallback((event) => {
     const nextHeight = Math.ceil(event?.nativeEvent?.layout?.height || 0);
     setMentionPanelHeight((prev) =>
@@ -174,7 +200,9 @@ export default function useEditorAccessoryStack({
   return {
     scrollRef,
     documentContentStyle,
+    documentScrollInsets,
     mentionAssistOverlayStyle,
+    handleDocumentLayout,
     handleDocumentScroll,
     handleMentionPanelLayout,
     handleMarkdownToolbarLayout,

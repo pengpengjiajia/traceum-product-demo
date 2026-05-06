@@ -2,8 +2,10 @@ import React from "react";
 import { Animated, View, ScrollView, Text } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
+import { getSoulAttribute } from "@shared/theme/constants";
 
 const SCOPE_ALL = "all";
+const SCOPE_OVERDUE = "overdue";
 
 const withAlpha = (color, alpha) => {
   if (/^#[0-9A-Fa-f]{6}$/.test(color)) return `${color}${alpha}`;
@@ -26,7 +28,6 @@ const revealScopedNode = (shouldReveal, scopeRevealStyle, node, key) => {
 const ProjectRow = ({
   project,
   actions,
-  isCheckedToday,
   styles,
   color,
   onOpenPlanDetail,
@@ -64,10 +65,7 @@ const ProjectRow = ({
                 <View key={action.id} style={styles.actionPreviewRow}>
                   <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "55") }]} />
                   <Text
-                    style={[
-                      styles.actionText,
-                      isCheckedToday(action.id) && styles.actionDone,
-                    ]}
+                    style={styles.actionText}
                     numberOfLines={1}
                   >
                     {action.title}
@@ -93,7 +91,6 @@ const ProjectRow = ({
 
 const ActionRow = ({
   action,
-  isCheckedToday,
   styles,
   color,
   onOpenPlanDetail,
@@ -110,10 +107,7 @@ const ActionRow = ({
     >
       <View style={[styles.actionDot, { backgroundColor: withAlpha(color, "70") }]} />
       <Text
-        style={[
-          styles.actionText,
-          isCheckedToday(action.id) && styles.actionDone,
-        ]}
+        style={styles.actionText}
         numberOfLines={1}
       >
         {action.title}
@@ -126,7 +120,6 @@ const ActionRow = ({
 
 const StandaloneActionProject = ({
   group,
-  isCheckedToday,
   styles,
   onOpenPlanDetail,
   leadingGap = false,
@@ -158,7 +151,6 @@ const StandaloneActionProject = ({
             <ActionRow
               key={action.id}
               action={action}
-              isCheckedToday={isCheckedToday}
               styles={styles}
               color={group.color}
               onOpenPlanDetail={onOpenPlanDetail}
@@ -181,10 +173,10 @@ export default function PlanPanoramaListView({
   standaloneGroup,
   hasAnyPlans,
   onOpenPlanDetail,
-  isCheckedToday,
   scopeRevealTransition,
 }) {
   const isAllScope = scope === SCOPE_ALL;
+  const isOverdueScope = scope === SCOPE_OVERDUE;
   const scopeRevealStyle = React.useMemo(() => {
     if (!scopeRevealTransition) {
       return null;
@@ -202,10 +194,16 @@ export default function PlanPanoramaListView({
       ],
     };
   }, [scopeRevealTransition]);
-  const emptyTitle = hasAnyPlans && !isAllScope ? "当前没有展开的方向" : "方向会自然浮现";
-  const emptyHint = hasAnyPlans && !isAllScope
-    ? "点右上角范围按钮查看全部"
-    : "点击右下角 + 创建你的第一个目标";
+  const emptyTitle = isOverdueScope
+    ? "没有逾期规划"
+    : hasAnyPlans && !isAllScope
+      ? "当前没有展开的方向"
+      : "方向会自然浮现";
+  const emptyHint = isOverdueScope
+    ? "没有超过结束日期的规划"
+    : hasAnyPlans && !isAllScope
+      ? "点右上角范围按钮查看全部"
+      : "点击右下角 + 创建你的第一个目标";
   const hasVisibleContent = goalGroups.length > 0 || !!standaloneGroup;
   const standaloneMeta = standaloneGroup
     ? [
@@ -233,12 +231,26 @@ export default function PlanPanoramaListView({
             styles.goalHeader,
             goal.isCurrent === false && styles.nonCurrentItem,
           ];
+          const soul = getSoulAttribute(goal.color_type);
+          const soulLabel = soul.label || "标签";
           const goalHeaderContent = (
             <>
-              <View style={[styles.goalDot, { backgroundColor: color }]} />
               <Text style={styles.goalTitle} numberOfLines={2}>
                 {goal.title}
               </Text>
+              <View
+                style={[
+                  styles.goalSoulBadge,
+                  {
+                    backgroundColor: withAlpha(color, "14"),
+                    borderColor: withAlpha(color, "32"),
+                  },
+                ]}
+              >
+                <Text style={[styles.goalSoulText, { color }]} numberOfLines={1}>
+                  {soulLabel}
+                </Text>
+              </View>
             </>
           );
 
@@ -271,7 +283,7 @@ export default function PlanPanoramaListView({
                           <Text
                             style={[
                               styles.stageLabel,
-                              { color: hasProjects ? color : ac.text3 },
+                              { color: hasProjects ? ac.text2 : ac.text3 },
                               stage.isCurrent === false && styles.nonCurrentItem,
                             ]}
                             numberOfLines={1}
@@ -291,7 +303,6 @@ export default function PlanPanoramaListView({
                             key={project.id}
                             project={project}
                             actions={project.actions || []}
-                            isCheckedToday={isCheckedToday}
                             styles={styles}
                             color={color}
                             onOpenPlanDetail={onOpenPlanDetail}
@@ -335,7 +346,6 @@ export default function PlanPanoramaListView({
                           key={child.item.id}
                           project={child.item}
                           actions={child.item.actions || []}
-                          isCheckedToday={isCheckedToday}
                           styles={styles}
                           color={color}
                           onOpenPlanDetail={onOpenPlanDetail}
@@ -380,7 +390,6 @@ export default function PlanPanoramaListView({
                     key={project.id}
                     project={project}
                     actions={project.actions || []}
-                    isCheckedToday={isCheckedToday}
                     styles={styles}
                     color={standaloneGroup.color}
                     onOpenPlanDetail={onOpenPlanDetail}
@@ -397,7 +406,6 @@ export default function PlanPanoramaListView({
                 {standaloneGroup.actions.length > 0 ? (
                   <StandaloneActionProject
                     group={standaloneGroup}
-                    isCheckedToday={isCheckedToday}
                     styles={styles}
                     onOpenPlanDetail={onOpenPlanDetail}
                     leadingGap={standaloneGroup.projects.length > 0}

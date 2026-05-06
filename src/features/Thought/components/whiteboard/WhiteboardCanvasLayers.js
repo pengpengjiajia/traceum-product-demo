@@ -208,36 +208,36 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
     () => makePreviewSets(groupDragPreview),
     [groupDragPreview],
   );
+  const visibleGroups = boardType === "panorama" ? [] : groups;
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {boardType !== "panorama" &&
-        cards.map((card) =>
-          withGroupDragPreview(
-            <WhiteboardCard
-              key={card.id}
-              item={card}
-              initialX={card.board_x ?? WHITEBOARD_CANVAS_CENTER}
-              initialY={card.board_y ?? WHITEBOARD_CANVAS_CENTER}
-              editMode={editMode}
-              selected={selectedCards.has(card.id)}
-              onDragEnd={handleDragEnd}
-              onDragMove={handleDragMove}
-              onPress={handleCardPress}
-              onSelect={handleSelect}
-              setScrollEnabled={setScrollEnabled}
-              onPortDragStart={handlePortDragStart}
-              onPortDragMove={handlePortDragMove}
-              onPortDragEnd={handlePortDragEnd}
-              onHeightChange={handleCardHeight}
-              zoomScaleRef={scale}
-              zoomScaleValue={zoomScaleValue}
-            />,
-            card.id,
-            previewSets.thoughtIds.has(String(card.id)),
-            groupDragPreview,
-          ),
-        )}
+      {cards.map((card) =>
+        withGroupDragPreview(
+          <WhiteboardCard
+            key={card.id}
+            item={card}
+            initialX={card.board_x ?? WHITEBOARD_CANVAS_CENTER}
+            initialY={card.board_y ?? WHITEBOARD_CANVAS_CENTER}
+            editMode={editMode}
+            selected={selectedCards.has(card.id)}
+            onDragEnd={handleDragEnd}
+            onDragMove={handleDragMove}
+            onPress={handleCardPress}
+            onSelect={handleSelect}
+            setScrollEnabled={setScrollEnabled}
+            onPortDragStart={handlePortDragStart}
+            onPortDragMove={handlePortDragMove}
+            onPortDragEnd={handlePortDragEnd}
+            onHeightChange={handleCardHeight}
+            zoomScaleRef={scale}
+            zoomScaleValue={zoomScaleValue}
+          />,
+          card.id,
+          previewSets.thoughtIds.has(String(card.id)),
+          groupDragPreview,
+        ),
+      )}
 
       {notes.map((note) => (
         <StickyNote
@@ -250,7 +250,7 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
         />
       ))}
 
-      {groups.map((group) => (
+      {visibleGroups.map((group) => (
         <BoardGroupFrame
           key={group.id}
           group={group}
@@ -272,34 +272,33 @@ export const WhiteboardCardLayer = React.memo(function WhiteboardCardLayer({
         />
       ))}
 
-      {boardType === "warehouse" &&
-        entityCards.map((entity) =>
-          withGroupDragPreview(
-            <EntityWhiteboardCard
-              key={`entity_${entity.id}`}
-              item={entity}
-              initialX={entity.board_x ?? WHITEBOARD_CANVAS_CENTER}
-              initialY={entity.board_y ?? WHITEBOARD_CANVAS_CENTER}
-              editMode={editMode}
-              selected={selectedCards.has(`entity_${entity.id}`)}
-              onDragEnd={handleEntityDragEnd}
-              onDragMove={handleEntityDragMove}
-              onPress={handleEntityPress}
-              onSelect={handleSelect}
-              setScrollEnabled={setScrollEnabled}
-              onPortDragStart={handlePortDragStart}
-              onPortDragMove={handlePortDragMove}
-              onPortDragEnd={handlePortDragEnd}
-              onHeightChange={handleCardHeight}
-              zoomScaleRef={scale}
-              zoomScaleValue={zoomScaleValue}
-              latestNote={entityNotesMap[String(entity.id)] || null}
-            />,
-            `entity_${entity.id}`,
-            previewSets.entityIds.has(String(entity.id)),
-            groupDragPreview,
-          ),
-        )}
+      {entityCards.map((entity) =>
+        withGroupDragPreview(
+          <EntityWhiteboardCard
+            key={`entity_${entity.id}`}
+            item={entity}
+            initialX={entity.board_x ?? WHITEBOARD_CANVAS_CENTER}
+            initialY={entity.board_y ?? WHITEBOARD_CANVAS_CENTER}
+            editMode={editMode}
+            selected={selectedCards.has(`entity_${entity.id}`)}
+            onDragEnd={handleEntityDragEnd}
+            onDragMove={handleEntityDragMove}
+            onPress={handleEntityPress}
+            onSelect={handleSelect}
+            setScrollEnabled={setScrollEnabled}
+            onPortDragStart={handlePortDragStart}
+            onPortDragMove={handlePortDragMove}
+            onPortDragEnd={handlePortDragEnd}
+            onHeightChange={handleCardHeight}
+            zoomScaleRef={scale}
+            zoomScaleValue={zoomScaleValue}
+            latestNote={entityNotesMap[String(entity.id)] || null}
+          />,
+          `entity_${entity.id}`,
+          previewSets.entityIds.has(String(entity.id)),
+          groupDragPreview,
+        ),
+      )}
 
       {planCards.map((planCard) => {
         const planType =

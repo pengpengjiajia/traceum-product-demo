@@ -1,5 +1,5 @@
 import React, { useCallback } from "react";
-import { Alert, Modal, View, Text, ScrollView } from "react-native";
+import { Alert, Modal, View, Text, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -240,22 +240,23 @@ export default function BioDetailModals({
         animationType="fade"
         onRequestClose={() => setShowPlantMenu(false)}
       >
-        <Bounceable style={styles.cpOverlay} onPress={() => setShowPlantMenu(false)}>
+        <View style={styles.cpOverlay}>
+          <Pressable
+            style={styles.cpOverlayDismiss}
+            onPress={() => setShowPlantMenu(false)}
+          />
           <View style={styles.cpSheet}>
-            <Text style={styles.pmTitle}>🌱 种植为...</Text>
+            <Text style={styles.pmTitle}>建立规划</Text>
             <Bounceable style={styles.pmRow} onPress={() => plantAs("habit")}>
-              <Ionicons name="flash-outline" size={22} color="#FF9800" />
-              <Text style={styles.pmLabel}>⚡ 行动</Text>
+              <Text style={styles.pmLabel}>行动</Text>
               <Text style={styles.pmHint}>每日可打卡的习惯</Text>
             </Bounceable>
             <Bounceable style={styles.pmRow} onPress={() => plantAs("project")}>
-              <Ionicons name="briefcase-outline" size={22} color="#2196F3" />
-              <Text style={styles.pmLabel}>📋 项目</Text>
+              <Text style={styles.pmLabel}>项目</Text>
               <Text style={styles.pmHint}>有明确目标的任务</Text>
             </Bounceable>
             <Bounceable style={styles.pmRowLast} onPress={() => plantAs("goal")}>
-              <Ionicons name="flag-outline" size={22} color="#9C27B0" />
-              <Text style={styles.pmLabel}>🎯 目标</Text>
+              <Text style={styles.pmLabel}>长期目标</Text>
               <Text style={styles.pmHint}>长期愿景</Text>
             </Bounceable>
             <Bounceable
@@ -265,7 +266,7 @@ export default function BioDetailModals({
               <Text style={styles.pmCancelText}>取消</Text>
             </Bounceable>
           </View>
-        </Bounceable>
+        </View>
       </Modal>
     </>
   );

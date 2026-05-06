@@ -76,6 +76,9 @@ export interface SearchNodeResult {
   title: string | null;
   type: "thought" | "item" | "plan" | "stage" | "category";
   subtype: LinkEntityType | null;
+  status?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 export interface BacklinkRecord {

@@ -9,6 +9,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { persistImageUri, persistImageUris } from '@shared/utils/persistImageUris';
+import { openWhiteboard } from '@shared/navigation/openWhiteboard';
 import { getTodayDate } from "@shared/utils/date";
 import {
     normalizeThoughtTagColor,
@@ -18,8 +19,8 @@ import { resolveMarkdownNewlineEdit } from './newlineContinuation';
 import { getMentionToolbarContent } from './useMentionBridge';
 import {
     getBacklinks, getOrCreateNode, searchNodes, getNodeWithConnections,
-    addThoughtLog, getThoughtLogs, deleteThoughtLog, insertPlan,
-    createPlantLink, getLinkedPlansForThought, getCustomColorLabels,
+    addThoughtLog, getThoughtLogs, deleteThoughtLog,
+    getLinkedPlansForThought, getCustomColorLabels,
     updateThought, insertThought, syncMentionLinks, getThought, getItem,
     getPlanById, getStageById, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard,
 } from '@shared/database';
@@ -201,6 +202,10 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     mentionSourceTypeRef.current = resolvedMentionSourceType;
     const readOnlyRef = useRef(readOnly);
     readOnlyRef.current = readOnly;
+    // liveIdRef: 新建 thought 首次保存后获得 id，后续 autoSave/建立规划使用真实 id。
+    const liveIdRef = useRef(bioItem?.id || null);
+    const autoSaveTimer = useRef(null);
+    const isSaving = useRef(false);
 
     const handleTextChange = useCallback((newText, meta = null) => {
         if (readOnlyRef.current) return;
@@ -275,38 +280,6 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
         ]);
     }, [bioItem, content, images, title, date]);
 
-    const plantAs = useCallback(async (type) => {
-        setShowPlantMenu(false);
-        if (!bioItem?.id) { Alert.alert('提示', '请先保存想法后再种植'); return; }
-        try {
-            const today = getTodayDate();
-            const newPlan = await insertPlan(
-                type,                       // type: habit | project | goal
-                title || '未命名想法',       // title
-                content,                    // content
-                today,                      // startDate
-                null,                       // endDate
-                null,                       // parentId
-                0,                          // targetValue
-                'pure',                     // colorType
-                null,                       // unitTemplate
-                'daily',                    // freqType
-                null,                       // freqValue
-                null,                       // startTime
-                null,                       // endTime
-                String(bioItem.id),         // rootThoughtId ← 种植根
-            );
-            if (!newPlan) { Alert.alert('失败', '创建规划失败'); return; }
-            await createPlantLink(String(bioItem.id), 'thought', String(newPlan.id), type);
-            setPlantedPlans(prev => [...prev, newPlan]);
-            const typeNames = { habit: '行动', project: '项目', goal: '目标' };
-            Alert.alert('🌱 种植成功', `已种植为${typeNames[type] || type}：${newPlan.title}`);
-        } catch (e) {
-            console.error('[plantAs] Error:', e);
-            Alert.alert('失败', '种植失败，请重试');
-        }
-    }, [bioItem, title, content]);
-
     const handleDeleteLog = useCallback(() => {
         if (!selectedIterationLog) return;
         Alert.alert('删除历史版本', '确定要删除这条迭代记录吗？', [
@@ -323,12 +296,6 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
             },
         ]);
     }, [selectedIterationLog]);
-
-    // ── Auto-Save 架构 ──
-    // liveIdRef: 新建 thought 首次保存后获得 id，后续 autoSave 用 update 而非 insert
-    const liveIdRef = useRef(bioItem?.id || null);
-    const autoSaveTimer = useRef(null);
-    const isSaving = useRef(false);
 
     // 核心保存函数（不含 goBack）— 从 ref 读取所有字段，确保 beforeRemove 时数据最新
     const saveNow = useCallback(async () => {
@@ -405,6 +372,39 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
     // Ref-Sync saveNow 以便 useEffect/cleanup 中使用最新版本
     const saveNowRef = useRef(saveNow);
     saveNowRef.current = saveNow;
+
+    const plantAs = useCallback(async (type) => {
+        setShowPlantMenu(false);
+        if (readOnlyRef.current) return;
+
+        try {
+            clearTimeout(autoSaveTimer.current);
+            await saveNowRef.current();
+
+            const sourceThoughtId = liveIdRef.current || bioItem?.id;
+            if (!sourceThoughtId) {
+                Alert.alert('提示', '请先保存想法后再建立规划');
+                return;
+            }
+
+            navigation.navigate('PlanPanorama', {
+                planningDraft: {
+                    requestId: `thought-plan-${sourceThoughtId}-${type}-${Date.now()}`,
+                    source: 'thought',
+                    sourceThoughtId: String(sourceThoughtId),
+                    type,
+                    title: (titleRef.current || '').trim() || '未命名想法',
+                    content: contentRef.current || '',
+                    images: Array.isArray(imagesRef.current) ? imagesRef.current : [],
+                    startDate: dateRef.current || getTodayDate(),
+                    colorType: thoughtColorRef.current || 'pure',
+                },
+            });
+        } catch (e) {
+            console.error('[plantAs] open planning draft failed:', e);
+            Alert.alert('失败', '无法打开规划建立流程，请重试');
+        }
+    }, [bioItem?.id, navigation]);
 
     // ── debounce auto-save: 内容变化后 1.5s 自动保存 ──
     const isFirstRender = useRef(true);
@@ -572,17 +572,11 @@ export default function useBioEditor({ bioItem, onSave, onDelete, linkedEntity, 
                         ? await getOrCreateUncategorizedBoard()
                         : await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title);
                     if (board) {
-                        navigation.navigate({
-                            name: 'Whiteboard',
-                            params: {
-                                board,
-                                categoryId: exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
-                                    ? '__uncategorized__'
-                                    : exactMatch.id,
-                            },
-                            key: exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
-                                ? 'wb_uncategorized'
-                                : `wb_${exactMatch.id}`,
+                        openWhiteboard(navigation, {
+                            board,
+                            categoryId: exactMatch.id === '__all__' || exactMatch.id === '__uncategorized__'
+                                ? '__uncategorized__'
+                                : exactMatch.id,
                         });
                     } else {
                         Alert.alert('提示', `找不到分类 "${targetTitle}" 的白板`);

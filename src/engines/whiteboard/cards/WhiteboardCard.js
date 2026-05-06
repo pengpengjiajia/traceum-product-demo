@@ -12,12 +12,18 @@
  * - 阴影：未选中=灰色小投影，选中=紫色光晕
  */
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { View, Text, Animated, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { HOME_TEXT, READING } from "@shared/theme";
 import useCardDrag from "../hooks/useCardDrag";
 import PortDot, { getPortPositions } from "./PortDot";
+import {
+    getWhiteboardTextPreview,
+    isWhiteboardImageOnlyCard,
+    parseWhiteboardImageUris,
+} from "../whiteboardMedia";
 import {
     getWhiteboardCardBorderStyle,
     getWhiteboardCardShadow,
@@ -63,9 +69,10 @@ const WhiteboardCard = ({
         itemId: item.id,
     });
 
-    const preview = item.content
-        ? item.content.replace(/<[^>]*>/g, "").replace(/[#*\n]/g, " ").trim().slice(0, 60)
-        : "";
+    const preview = getWhiteboardTextPreview(item.content);
+    const imageUris = useMemo(() => parseWhiteboardImageUris(item.images), [item.images]);
+    const firstImageUri = imageUris[0] || null;
+    const isImageOnlyCard = isWhiteboardImageOnlyCard(item, imageUris, preview);
 
     const ports = getPortPositions(CARD_W, cardHeight);
 
@@ -104,6 +111,7 @@ const WhiteboardCard = ({
                 <View
                     style={[
                         styles.cardInner,
+                        isImageOnlyCard && styles.photoCardInner,
                         borderStyle,
                         {
                           backgroundColor: surfaceColor,
@@ -131,20 +139,37 @@ const WhiteboardCard = ({
                         ]}
                     />
                     {/* 第3层：内容 */}
-                    {item.color && <View style={[styles.bar, { backgroundColor: item.color }]} />}
-                    <View style={styles.body}>
-                        <Text style={[styles.title, { color: titleColor }]} numberOfLines={2}>
-                            {item.title || "无题"}
-                        </Text>
-                        {preview ? (
-                            <Text style={[styles.preview, { color: previewColor }]} numberOfLines={3}>
-                                {preview}
-                            </Text>
-                        ) : null}
-                        {item.date && (
-                            <Text style={[styles.date, { color: dateColor }]}>{item.date}</Text>
-                        )}
-                    </View>
+                    {isImageOnlyCard ? (
+                        <Image
+                            source={{ uri: firstImageUri }}
+                            style={styles.photoImage}
+                            contentFit="cover"
+                        />
+                    ) : (
+                        <>
+                            {item.color && <View style={[styles.bar, { backgroundColor: item.color }]} />}
+                            {firstImageUri ? (
+                                <Image
+                                    source={{ uri: firstImageUri }}
+                                    style={styles.inlineImage}
+                                    contentFit="cover"
+                                />
+                            ) : null}
+                            <View style={styles.body}>
+                                <Text style={[styles.title, { color: titleColor }]} numberOfLines={2}>
+                                    {item.title || "无题"}
+                                </Text>
+                                {preview ? (
+                                    <Text style={[styles.preview, { color: previewColor }]} numberOfLines={3}>
+                                        {preview}
+                                    </Text>
+                                ) : null}
+                                {item.date && (
+                                    <Text style={[styles.date, { color: dateColor }]}>{item.date}</Text>
+                                )}
+                            </View>
+                        </>
+                    )}
                 </View>
             </Animated.View>
 
@@ -182,7 +207,19 @@ const styles = StyleSheet.create({
         overflow: "hidden",
         minHeight: CARD_H_MIN,
     },
+    photoCardInner: {
+        minHeight: 0,
+        aspectRatio: 1,
+    },
     bar: { height: 4, width: "100%" },
+    photoImage: {
+        width: "100%",
+        height: "100%",
+    },
+    inlineImage: {
+        width: "100%",
+        height: 112,
+    },
     body: {
         paddingHorizontal: 14,
         paddingTop: 13,

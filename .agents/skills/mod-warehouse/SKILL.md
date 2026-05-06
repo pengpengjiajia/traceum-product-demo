@@ -1,6 +1,6 @@
 ---
 name: mod-warehouse
-description: 涉及仓库/实体系统修改时必须参照
+description: 涉及仓库/实体系统修改，或询问仓库/实体模块是否可收尾、可发布、可上架时必须参照
 ---
 
 # 仓库 (Warehouse) — 索引
@@ -8,6 +8,7 @@ description: 涉及仓库/实体系统修改时必须参照
 > **定位**：万物陈列室 — 管理「物」：工具、书籍、设备，追踪使用状态与生命周期。
 >
 > **哲学锚点**：`product_philosophy.md` §2.4 照面 — 「仓库 = 我与世界接触的证据。意识总是**关于**什么的意识」
+> **收尾判断**：凡是询问本模块是否“可收尾 / 可发布 / 可上架 / 可提审”，必须先按 `docs/release/release_closure_standard.md` 分层声明，局部 audit 通过只能说明“模块代码可收尾”。
 >
 > 代码目录：`src/features/Warehouse/`（仓库首页 Tab + 实体管理子页面）。
 
@@ -18,6 +19,7 @@ description: 涉及仓库/实体系统修改时必须参照
 | 仓库首页（分类胶囊 / 实体列表 / 编辑模式 / 移动模式） | `resources/home-screen.md` |
 | 实体编辑 / Stack 组合 / 告别生命周期 / 迭代链 | `resources/entity-detail.md` |
 | 旧物博物馆 / 告别档案 | `resources/museum.md` |
+| 实体价值馆 / 价值档案 | `src/features/Warehouse/screens/EntityValueMuseumScreen.js` |
 | 分类层级系统 / N 级选择模型 / useHomeData | `resources/category-hierarchy.md` |
 | DraggablePillRow / GlassEditBar / ItemCard 共享组件 | `../eng-shared-components/SKILL.md` |
 
@@ -31,6 +33,7 @@ description: 涉及仓库/实体系统修改时必须参照
 | `src/features/Warehouse/components/DraggablePillRow.js` | 分类胶囊行（拖拽排序）→ 见 `eng-shared-components` |
 | `src/features/Warehouse/screens/AddItemScreen.js` | 实体新增/编辑 + Stack 子实体管理 + `isSavingRef` 并发锁 |
 | `src/features/Warehouse/screens/MuseumScreen.js` | 旧物博物馆（走数据库层专用告别查询，禁止树遍历） |
+| `src/features/Warehouse/screens/EntityValueMuseumScreen.js` | 实体价值馆（展示同时有日期和价格的非待购买实体，按日均持有价查看价值） |
 | `src/features/Warehouse/screens/MuseumDetailScreen.js` | 告别档案（复古风） |
 | `src/features/Warehouse/hooks/useItemLifecycle.js` | 告别/迭代全量生命周期 + `StackActions.pop` 跨 Tab 导航 |
 | `src/features/Warehouse/hooks/useItemNotes.js` | 实体小记（combinedNotes / iterationLinks / mentionedDiaries）|
@@ -71,6 +74,7 @@ description: 涉及仓库/实体系统修改时必须参照
 | 🔴 **onSave 回调必须 return id** | goToAddBio/goToEditBio 的 onSave 必须 `return thoughtId`，否则 useBioEditor.liveIdRef 永远 null → 每次 auto-save 都 INSERT 新记录 |
 | 🔴 **createLink 必须传正确 link_origin** | 实体小记用 `'manual'`，@提及用 `'mention'`，种植用 `'plant'`。默认值 `'mention'` 会污染 getBacklinks 查询 |
 | 🔴 **仓库页 LayoutAnimation 兼容必须走共享 helper** | `DraggablePillRow` / `AddItemScreen` 若需要开启 Android `LayoutAnimation` 支持，只能调用共享 `enableLayoutAnimationExperimental()`，禁止组件内再写 `Platform.OS === 'android'` |
+| 🟡 **实体价值馆只读入口** | EntityValueMuseumScreen 只做“日期 + 价格 → 日均持有价”的价值记录浏览与跳转实体详情；列表必须展示价值区间、持有天数、单项日均值和总价；顶部主指标必须展示所有单项日均值的加总；不得在馆内复刻仓库首页、分类胶囊、编辑模式或删除生命周期 |
 
 ## 核查清单
 

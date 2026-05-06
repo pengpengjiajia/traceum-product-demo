@@ -14,6 +14,9 @@ const srcDir = path.join(rootDir, "src");
 const planningProjectionLayoutSource = readSource(
   "src/shared/database/planningProjectionLayout.ts",
 );
+const planningProjectionReadSource = readSource(
+  "src/shared/database/planningProjectionRead.ts",
+);
 const planningProjectionMutationsSource = readSource(
   "src/shared/database/planningProjectionMutations.js",
 );
@@ -42,50 +45,44 @@ const failures = [];
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "const activeStageIds = new Set<string>();",
-  "planningProjectionLayout must track active stage groups explicitly",
+  "cleanupPlanningStageGroups",
+  "planningProjectionLayout must clean historical stage group projections",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
   "if (projects.length === 0)",
-  "planningProjectionLayout must skip empty stage groups",
-);
-requireInSource(
-  failures,
-  planningProjectionLayoutSource,
-  "deleteInactiveStageGroups(resolvedBoardId, activeStageIds)",
-  "planningProjectionLayout must clean empty/inactive stage group projections",
+  "planningProjectionLayout must skip empty stage lanes",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
   "cleanupBoardGroupProjection(group.id)",
-  "planningProjectionLayout must remove duplicate stage groups through group cleanup",
+  "planningProjectionLayout must remove historical stage groups through group cleanup",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "SELECT id, stage_id FROM board_groups WHERE board_id = ?",
-  "planningProjectionLayout must inspect every planning board group during cleanup",
+  "SELECT id, stage_id",
+  "planningProjectionLayout must inspect stage-derived planning board groups during cleanup",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "if (!group.stage_id || !activeStageIds.has(group.stage_id))",
-  "planningProjectionLayout must delete invalid or missing stage group projections",
+  "stage_id IS NOT NULL",
+  "planningProjectionLayout must only cleanup stage-derived board groups",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "normalizeStageGroupTitle(stage.title) || stage.id",
-  "planningProjectionLayout must dedupe same-title stages before creating groups",
+  "normalizeStageLaneTitle(stage.title) || stage.id",
+  "planningProjectionLayout must dedupe same-title stages before laying out lanes",
 );
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "stageSlotByTitle",
-  "planningProjectionLayout must merge same-title stage projects into one group slot",
+  "stageLaneByTitle",
+  "planningProjectionLayout must merge same-title stage projects into one layout lane",
 );
 requireInSource(
   failures,
@@ -102,8 +99,20 @@ requireInSource(
 requireInSource(
   failures,
   planningProjectionLayoutSource,
-  "UPDATE board_groups SET title = ? WHERE id = ?",
-  "planningProjectionLayout must preserve existing stage group coordinates",
+  "stageLaneWidth",
+  "planningProjectionLayout must position projects by stage lanes without group frames",
+);
+requireNotInSource(
+  failures,
+  planningProjectionLayoutSource,
+  "INSERT INTO board_groups",
+  "planningProjectionLayout must not create stage group frames for panorama",
+);
+requireNotInSource(
+  failures,
+  planningProjectionLayoutSource,
+  "upsertStageGroup",
+  "planningProjectionLayout must not upsert stage group frames for panorama",
 );
 requireInSource(
   failures,
@@ -114,7 +123,7 @@ requireInSource(
 requirePattern(
   failures,
   whiteboardScreenSource,
-  /navigation\.replace\("Whiteboard",\s*\{[\s\S]{0,120}boardType:\s*"panorama"/,
+  /navigation\.replace\(\s*WHITEBOARD_ROUTE_NAME,\s*[\s\S]{0,120}buildWhiteboardRouteParams\(\{[\s\S]{0,160}boardType:\s*"panorama"/,
   "WhiteboardScreen does not redirect legacy goal boards into panorama whiteboard",
 );
 requireInSource(
@@ -126,8 +135,14 @@ requireInSource(
 requireInSource(
   failures,
   boardTypeSource,
-  'if (paramGoalId) return "legacy_goal";',
+  'paramBoardType === "legacy_goal" || paramGoalId',
   "useBoardType is missing legacy goal detection by paramGoalId",
+);
+requireInSource(
+  failures,
+  boardTypeSource,
+  "resolveExplicitBoardType",
+  "useBoardType must resync explicit route params when Whiteboard route is reused",
 );
 requireInSource(
   failures,
@@ -150,31 +165,25 @@ requireInSource(
 requireInSource(
   failures,
   panoramaSkillSource,
-  "空阶段不占画布",
-  "mod-goal-system panorama contract is missing the empty-stage projection rule",
+  "Stage 在统一规划白板中只作为项目归属、当前周期约束和默认布局 lane",
+  "mod-goal-system panorama contract must define Stage as data/layout only",
 );
 requireInSource(
   failures,
   panoramaSkillSource,
-  "同一个 `board_id + stage_id` 只能保留一个分组框",
-  "mod-goal-system panorama contract is missing the stage-group dedupe rule",
+  "历史带 `stage_id` 的 `board_groups`",
+  "mod-goal-system panorama contract must cleanup historical stage groups",
 );
 requireInSource(
   failures,
   panoramaSkillSource,
-  "Stage 分组框复用普通白板中性灰分组框结构",
-  "mod-goal-system panorama contract is missing the neutral stage-group rule",
-);
-requireInSource(
-  failures,
-  panoramaSkillSource,
-  "已有规划卡片坐标、Stage 分组框坐标/尺寸必须保留用户手动调整结果",
+  "已有规划卡片坐标必须保留用户手动调整结果",
   "mod-goal-system panorama contract must preserve manual planning whiteboard coordinates",
 );
 requireInSource(
   failures,
   panoramaSkillSource,
-  "统一规划白板不提供隐藏活跃目标 / 项目 / 阶段分组的能力",
+  "统一规划白板不提供隐藏活跃目标 / 项目或创建分组框的能力",
   "mod-goal-system panorama contract must define planning whiteboard as a full projection",
 );
 requireInSource(
@@ -192,8 +201,8 @@ requireInSource(
 requireInSource(
   failures,
   whiteboardScreenSource,
-  "canDeleteSelected={!isPanoramaBoard}",
-  "WhiteboardScreen must hide selected-card deletion in planning panorama",
+  "canDeleteSelected={canDeleteSelectedCards}",
+  "WhiteboardScreen must allow deleting panorama local cards while keeping planning projections protected",
 );
 requireInSource(
   failures,
@@ -210,44 +219,70 @@ requireInSource(
 requireInSource(
   failures,
   whiteboardCanvasLayersSource,
-  'titleEditable={boardType !== "panorama"}',
-  "Planning panorama stage group titles must not expose board-level rename/delete prompts",
+  'const visibleGroups = boardType === "panorama" ? [] : groups',
+  "Planning panorama must not render stage group frames",
 );
 requireInSource(
   failures,
   whiteboardDragHandlersSource,
-  "规划空间是完整投影",
-  "Planning panorama selected-card deletion must be blocked in the drag handler",
+  "protectedPlanIds",
+  "Planning panorama selected-card deletion must protect planning cards separately from local cards",
 );
 requireInSource(
   failures,
   whiteboardDragHandlersSource,
-  "规划空间分组来自阶段",
+  "规划空间不使用分组框",
   "Planning panorama group create/delete/rename must be blocked in the drag handler",
 );
 requireInSource(
   failures,
   whiteboardRadialMenuSource,
-  "PANORAMA_RADIAL_ITEMS",
-  "Planning panorama blank long-press menu must use explicit panorama radial actions",
+  "return THOUGHT_RADIAL_ITEMS",
+  "Planning panorama blank long-press menu must reuse the ordinary six-slot whiteboard menu",
 );
 requireInSource(
   failures,
   whiteboardRadialMenuSource,
-  'key: "import_goal"',
-  "Planning panorama radial menu must expose goal import",
+  "规划空间不使用分组框",
+  "Planning panorama radial group action must not create manual groups",
 );
-requireInSource(
+requireNotInSource(
+  failures,
+  whiteboardRadialMenuSource,
+  "PANORAMA_RADIAL_ITEMS",
+  "Planning panorama radial menu must not keep a second panorama-only action set",
+);
+requireNotInSource(
   failures,
   whiteboardRadialMenuSource,
   'key: "import_action"',
-  "Planning panorama radial menu must expose action import",
+  "Planning panorama radial menu must not expose an independent action card slot",
 );
-requireInSource(
-  failures,
-  whiteboardRadialMenuSource,
-  "规划空间分组来自阶段",
-  "Planning panorama radial group action must not create manual stage groups",
+[
+  "CURRENT_PLAN_FILTER_SQL",
+  "p.status IS NULL OR p.status NOT IN ('done','farewell')",
+  "p.start_date IS NULL OR p.start_date = '' OR p.start_date <= ?",
+  "p.end_date IS NULL OR p.end_date = '' OR p.end_date >= ?",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    planningProjectionReadSource,
+    snippet,
+    `Planning projection read must filter current planning nodes: ${snippet}`,
+  ),
+);
+[
+  "CURRENT_STAGE_FILTER_SQL",
+  "status IS NULL OR status NOT IN ('completed','done','farewell')",
+  "start_date IS NULL OR start_date = '' OR start_date <= ?",
+  "end_date IS NULL OR end_date = '' OR end_date >= ?",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    planningProjectionLayoutSource,
+    snippet,
+    `Planning projection layout must filter current stages/projects: ${snippet}`,
+  ),
 );
 requireNotInSource(
   failures,
@@ -263,6 +298,7 @@ requireNotInSource(
 );
 
 const allowedLegacyGoalFiles = new Set([
+  "src/shared/navigation/openWhiteboard.js",
   "src/features/Thought/components/whiteboard/WhiteboardCanvas.js",
   "src/features/Thought/components/whiteboard/WhiteboardHeader.js",
   "src/features/Thought/hooks/useBoardType.ts",

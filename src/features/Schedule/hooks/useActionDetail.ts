@@ -16,7 +16,6 @@ import {
   supportsAppleReminderSync,
 } from "@shared/platform/platformCapabilities";
 import {
-  prompt,
   showActionSheetWithOptions,
 } from "@shared/services/platformDialogs";
 
@@ -54,6 +53,9 @@ export default function useActionDetail({
   onCreate,
   initialTime = null,
   initialDate = null,
+  initialTitle = null,
+  initialContent = null,
+  initialImages = null,
 }: UseActionDetailParams) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [fullLogs, setFullLogs] = useState<LogRow[] | null>(null);
@@ -63,7 +65,6 @@ export default function useActionDetail({
   const [isEditingFreq, setIsEditingFreq] = useState(false);
   const [tempFreqType, setTempFreqType] = useState("none");
   const [tempFreqValue, setTempFreqValue] = useState("");
-  const [tempUnit, setTempUnit] = useState("");
 
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [timeTarget, setTimeTarget] = useState<"start" | "end">("start");
@@ -110,13 +111,15 @@ export default function useActionDetail({
     parentPlan,
     initialTime,
     initialDate,
+    initialTitle,
+    initialContent,
+    initialImages,
     setFullLogs,
     setIsEditingTitle,
     setTitleInput,
     setIsEditingFreq,
     setTempFreqType,
     setTempFreqValue,
-    setTempUnit,
     setTempStartHour,
     setTempStartMinute,
     setTempEndHour,
@@ -173,6 +176,7 @@ export default function useActionDetail({
   const handleSaveTime = useCallback(async () => {
     const startTime = `${tempStartHour}:${tempStartMinute}`;
     const endTime = `${tempEndHour}:${tempEndMinute}`;
+    setTimeEnabled(true);
 
     if (!isCreateMode && habit?.id) {
       await updatePlanSchedule(habit.id, {
@@ -215,6 +219,7 @@ export default function useActionDetail({
     isCreateMode,
     localHabit,
     onUpdate,
+    setTimeEnabled,
     tempEndHour,
     tempEndMinute,
     tempStartHour,
@@ -265,7 +270,7 @@ export default function useActionDetail({
         createEndDate,
         createNote,
         createColorType,
-        tempUnit,
+        null,
         finalFreqType,
         finalFreqValue,
         createLinkedItems,
@@ -291,7 +296,6 @@ export default function useActionDetail({
     tempFreqValue,
     tempStartHour,
     tempStartMinute,
-    tempUnit,
     timeEnabled,
     titleInput,
   ]);
@@ -315,47 +319,19 @@ export default function useActionDetail({
       return;
     }
 
-    const today = getTodayDate();
-    const currentLogs =
-      fullLogs || (habitLogs ? Array.from(habitLogs).map((date) => ({ date })) : []);
-    const isDoneLocally = currentLogs.some((log) => log.date === today);
-
-    if (!isDoneLocally && habit.unit_template) {
-      prompt(
-        "量化打卡",
-        `请输入本次完成的数值 (单位: ${habit.unit_template})`,
-        [
-          { text: "取消", style: "cancel" },
-          {
-            text: "确定",
-            onPress: (value) =>
-              executeCheckIn(value ? parseFloat(value) : null, habit.unit_template),
-          },
-        ],
-        "plain-text",
-        "",
-      );
-      return;
-    }
-
     executeCheckIn();
-  }, [executeCheckIn, fullLogs, habit, habitLogs, isCreateMode, onCheckIn]);
+  }, [executeCheckIn, habit, isCreateMode, onCheckIn]);
 
   const handleMoreOptions = useCallback(() => {
     if (!habit?.id) {
       return;
     }
 
-    const options = ["取消", "编辑标题", "删除行动"];
+    const options = ["取消", "删除行动"];
     showActionSheetWithOptions(
-      { options, destructiveButtonIndex: 2, cancelButtonIndex: 0 },
+      { options, destructiveButtonIndex: 1, cancelButtonIndex: 0 },
       (index) => {
         if (index === 1) {
-          setIsEditingTitle(true);
-          return;
-        }
-
-        if (index === 2) {
           Alert.alert("删除", "确定删除该行动吗？", [
             { text: "取消" },
             {
@@ -436,8 +412,6 @@ export default function useActionDetail({
     setTempFreqType,
     tempFreqValue,
     setTempFreqValue,
-    tempUnit,
-    setTempUnit,
     showTimePicker,
     setShowTimePicker,
     timeTarget,

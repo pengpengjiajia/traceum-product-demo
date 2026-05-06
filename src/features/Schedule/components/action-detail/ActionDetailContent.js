@@ -5,7 +5,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import ActionDetailLinkedEntitiesSection from "./ActionDetailLinkedEntitiesSection";
 import ActionDetailScheduleSection from "./ActionDetailScheduleSection";
-import ActionDetailSummarySection from "./ActionDetailSummarySection";
+import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
 
 const normalizeActionText = (value) => {
   if (typeof value !== "string") {
@@ -45,6 +45,7 @@ const ActionDetailContent = ({ detail }) => {
     titleInput,
     setTitleInput,
     createLinkedItems,
+    setCreateLinkedItems,
     createNote,
     showUnitPicker,
     setShowUnitPicker,
@@ -61,9 +62,6 @@ const ActionDetailContent = ({ detail }) => {
   const actionText = normalizeActionText(isCreateMode ? createNote : content);
   const hasActionText = actionText.length > 0;
   const breadcrumbColor = displayParent ? ac.text2 : ac.text1;
-  const hasLinkedEntityUnit = linkedEntityList.some(
-    (item) => typeof item.link_unit === "string" && item.link_unit.trim().length > 0,
-  );
 
   return (
     <ScheduleCenteredDetailCard
@@ -135,8 +133,6 @@ const ActionDetailContent = ({ detail }) => {
 
       <ActionDetailScheduleSection detail={detail} />
 
-      {!hasLinkedEntityUnit && <ActionDetailSummarySection detail={detail} />}
-
       <Bounceable
         disabled={isCreateMode}
         onPress={handleOpenThoughtTemplate}
@@ -144,7 +140,7 @@ const ActionDetailContent = ({ detail }) => {
       >
         <Ionicons
           name="document-text-outline"
-          size={18}
+          size={SCHEDULE_DETAIL_CARD_SPACING.rowIconSize}
           color={ac.text3}
           style={styles.actionPlainTextIcon}
         />
@@ -158,7 +154,7 @@ const ActionDetailContent = ({ detail }) => {
         {!isCreateMode && (
           <Ionicons
             name="chevron-forward"
-            size={15}
+            size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
             color={ac.text3}
             style={styles.actionPlainTextChevron}
           />
@@ -175,6 +171,7 @@ const ActionDetailContent = ({ detail }) => {
         showUnitPicker={showUnitPicker}
         setShowUnitPicker={setShowUnitPicker}
         habit={habit}
+        setCreateLinkedItems={setCreateLinkedItems}
         onUpdate={onUpdate}
       />
     </ScheduleCenteredDetailCard>

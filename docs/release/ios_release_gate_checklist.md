@@ -7,6 +7,7 @@
 
 - [ios_release_master_plan.md](./ios_release_master_plan.md)
 - [ios_master_surface_contract.md](./ios_master_surface_contract.md)
+- [release_closure_standard.md](./release_closure_standard.md)
 - [active_feature_map.md](../active_feature_map.md)
 - [whiteboard_dual_platform_contract.md](../contracts/whiteboard_dual_platform_contract.md)
 - [health_checklist.md](../health/health_checklist.md)
@@ -23,6 +24,14 @@
 4. **发布门**：提审材料与构建链路齐备
 
 少一组，都不能声称“已可上架”。
+
+所有“收尾 / 可发布 / 可提审”的结论必须先按 [release_closure_standard.md](./release_closure_standard.md) 分层声明：
+
+- 模块代码可收尾
+- 代码可发布
+- 可以提交 App Store 审核
+
+局部模块 audit 通过只能支持第一层，不能替代全局 release gate 或 App Store Connect 外部证据。
 
 ---
 

@@ -35,6 +35,9 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
+  headerTitleButton: {
+    flexShrink: 1,
+  },
   backBtn: {
     marginRight: 6,
     marginLeft: -4,

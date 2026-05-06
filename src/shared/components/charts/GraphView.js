@@ -31,6 +31,10 @@ const GraphView = ({ nodes = [], links = [], onNodePress, transparentBg = false 
       title: n.title || "无题",
       type: n.type || "default",
       connectionCount: n.connectionCount || 0,
+      parent_id: n.parent_id == null ? null : String(n.parent_id),
+      stage_id: n.stage_id == null ? null : String(n.stage_id),
+      category_depth: n.category_depth ?? n.categoryDepth ?? null,
+      categoryDepth: n.categoryDepth ?? n.category_depth ?? null,
       isUncategorizedEmergent: !!n.is_uncategorized_emergent,
       uncategorizedProgress: n.uncategorized_progress || 0,
     }));

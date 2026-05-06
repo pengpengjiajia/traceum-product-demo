@@ -18,6 +18,7 @@ const PlanDetailBody = ({
   isEditing,
   onChangeTitle,
   onSaveTitle,
+  onBeginTitleEdit,
   currentGoal,
   content,
   onOpenGoalPicker,
@@ -39,8 +40,7 @@ const PlanDetailBody = ({
   onUpgradeHabit,
   onCheckInHabit,
   onHabitPress,
-}) => {
-  return (
+}) => (
     <ScheduleCenteredDetailCard
       cardStyle={[styles.card, { borderColor: ac.cardBorder }]}
       contentContainerStyle={styles.cardScrollContent}
@@ -56,7 +56,9 @@ const PlanDetailBody = ({
           returnKeyType="done"
         />
       ) : (
-        <Text style={styles.titleText}>{title}</Text>
+        <Bounceable onPress={onBeginTitleEdit}>
+          <Text style={styles.titleText}>{title}</Text>
+        </Bounceable>
       )}
 
       <DisclosureRow
@@ -72,15 +74,6 @@ const PlanDetailBody = ({
         style={styles.goalLink}
       />
 
-      <ScheduleThoughtPreviewCard
-        ac={ac}
-        content={content}
-        onPress={onOpenThoughtTemplate}
-        style={styles.thoughtPreviewCard}
-      />
-
-      <View style={styles.divider} />
-
       <SchedulePlanPeriodSection
         ac={ac}
         startDate={startDate}
@@ -90,6 +83,14 @@ const PlanDetailBody = ({
         onPressStart={() => onOpenCalendar("start")}
         onPressEnd={() => onOpenCalendar("end")}
         withBottomBorder={false}
+      />
+
+      <View style={styles.divider} />
+
+      <ScheduleThoughtPreviewCard
+        ac={ac}
+        content={content}
+        onPress={onOpenThoughtTemplate}
       />
 
       <View style={styles.divider} />
@@ -110,9 +111,10 @@ const PlanDetailBody = ({
       <View style={styles.divider} />
 
       <SectionHeaderRow
-        icon="bicycle-outline"
-        iconSize={20}
-        iconColor={ac.text1}
+        icon="list-outline"
+        iconSize={18}
+        iconColor={ac.text2}
+        iconStyle={styles.sectionHeaderIcon}
         title={`关联行动 (${checkedHabits}/${activeHabits})`}
         titleStyle={[styles.planSectionTitle, { marginLeft: 0 }]}
         style={styles.planSectionHeader}
@@ -190,6 +192,5 @@ const PlanDetailBody = ({
       )}
     </ScheduleCenteredDetailCard>
   );
-};
 
 export default React.memo(PlanDetailBody);

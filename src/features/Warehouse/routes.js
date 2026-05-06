@@ -2,6 +2,7 @@ import AddItemScreen from './screens/AddItemScreen';
 import StackDetailScreen from './screens/StackDetailScreen';
 import MuseumScreen from './screens/MuseumScreen';
 import MuseumDetailScreen from './screens/MuseumDetailScreen';
+import EntityValueMuseumScreen from './screens/EntityValueMuseumScreen';
 import { getScreenProductName } from '@shared/navigation/screenNames';
 
 export const museumRoutes = [
@@ -20,6 +21,14 @@ export const museumRoutes = [
         component: MuseumScreen,
         options: {
             title: getScreenProductName("Museum"),
+            headerShown: false,
+        }
+    },
+    {
+        name: "EntityValueMuseum",
+        component: EntityValueMuseumScreen,
+        options: {
+            title: getScreenProductName("EntityValueMuseum"),
             headerShown: false,
         }
     },

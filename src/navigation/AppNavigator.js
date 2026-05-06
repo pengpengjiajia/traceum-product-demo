@@ -8,7 +8,7 @@
  * 「我的」: 从仓库页面右上角 ⚙️ 进入（Stack 页面）
  */
 import React from "react";
-import { View, Animated, StyleSheet } from "react-native";
+import { View, Animated, Image, StyleSheet } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -53,6 +53,9 @@ const featureRoutes = [
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const APP_TAB_ICON = require("../../assets/icon.png");
+const APP_TAB_ICON_SIZE = 30;
+const APP_TAB_ICON_RADIUS = 9;
 
 // --- Tab 配置 ---
 const TAB_CONFIG = {
@@ -65,7 +68,7 @@ const TAB_CONFIG = {
     color: "#1C1C1E",
   },
   Schedule: {
-    icon: "calendar-outline",
+    appIcon: true,
     color: "#1C1C1E",
   },
 };
@@ -156,6 +159,7 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
                       <CapsuleTabItem
                         key={route.key}
                         iconName={config.icon}
+                        appIcon={config.appIcon}
                         isFocused={isFocused}
                         isDark={ac.isDark}
                         color={isFocused ? activeColor : inactiveColor}
@@ -175,7 +179,15 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
 };
 
 // --- 单个 Tab 按钮 ---
-const CapsuleTabItem = ({ iconName, color, isFocused, isDark, onPress, onLongPress }) => {
+const CapsuleTabItem = ({
+  iconName,
+  appIcon,
+  color,
+  isFocused,
+  isDark,
+  onPress,
+  onLongPress,
+}) => {
   const activeShadowColor = isDark
     ? "rgba(244,245,249,0.22)"
     : "rgba(28,28,30,0.18)";
@@ -187,21 +199,64 @@ const CapsuleTabItem = ({ iconName, color, isFocused, isDark, onPress, onLongPre
       scaleTo={0.98}
       style={capsuleStyles.tabItem}
     >
-      <Ionicons
-        name={iconName}
-        size={TAB_BAR.iconSize}
-        color={color}
-        style={[
-          capsuleStyles.tabIcon,
-          isFocused && [
-            capsuleStyles.tabIconActive,
-            { textShadowColor: activeShadowColor },
-          ],
-        ]}
-      />
+      {appIcon ? (
+        <EmbeddedAppIcon
+          activeShadowColor={activeShadowColor}
+          isDark={isDark}
+          isFocused={isFocused}
+        />
+      ) : (
+        <Ionicons
+          name={iconName}
+          size={TAB_BAR.iconSize}
+          color={color}
+          style={[
+            capsuleStyles.tabIcon,
+            isFocused && [
+              capsuleStyles.tabIconActive,
+              { textShadowColor: activeShadowColor },
+            ],
+          ]}
+        />
+      )}
     </Bounceable>
   );
 };
+
+const EmbeddedAppIcon = ({ activeShadowColor, isDark, isFocused }) => (
+  <View style={capsuleStyles.tabAppIconSlot}>
+    <View
+      style={[
+        capsuleStyles.tabAppIconShadow,
+        !isFocused && capsuleStyles.tabAppIconInactive,
+        isFocused && [
+          capsuleStyles.tabAppIconShadowActive,
+          { shadowColor: activeShadowColor },
+        ],
+      ]}
+    >
+      <View style={capsuleStyles.tabAppIconSurface}>
+        <Image
+          source={APP_TAB_ICON}
+          resizeMode="cover"
+          style={capsuleStyles.tabAppIconImage}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            capsuleStyles.tabAppIconRim,
+            {
+              borderColor: isDark
+                ? "rgba(244,245,249,0.16)"
+                : "rgba(28,28,30,0.08)",
+            },
+          ]}
+        />
+        <View pointerEvents="none" style={capsuleStyles.tabAppIconWash} />
+      </View>
+    </View>
+  </View>
+);
 
 const capsuleStyles = StyleSheet.create({
   wrapper: {
@@ -279,6 +334,45 @@ const capsuleStyles = StyleSheet.create({
   tabIconActive: {
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: TAB_BAR.activeIconShadowRadius,
+  },
+  tabAppIconSlot: {
+    width: APP_TAB_ICON_SIZE,
+    height: APP_TAB_ICON_SIZE,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
+  tabAppIconShadow: {
+    width: APP_TAB_ICON_SIZE,
+    height: APP_TAB_ICON_SIZE,
+    borderRadius: APP_TAB_ICON_RADIUS,
+    backgroundColor: "rgba(246,245,241,0.72)",
+  },
+  tabAppIconShadowActive: {
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.34,
+    shadowRadius: TAB_BAR.activeIconShadowRadius,
+  },
+  tabAppIconInactive: {
+    opacity: 0.62,
+  },
+  tabAppIconSurface: {
+    flex: 1,
+    borderRadius: APP_TAB_ICON_RADIUS,
+    overflow: "hidden",
+  },
+  tabAppIconImage: {
+    width: "100%",
+    height: "100%",
+  },
+  tabAppIconRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: APP_TAB_ICON_RADIUS,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tabAppIconWash: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(255,255,255,0.06)",
   },
 });
 

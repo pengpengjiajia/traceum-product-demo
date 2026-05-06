@@ -27,6 +27,7 @@ const planPanoramaStylesSource = readSource(
 const panoramaSkillSource = readSource(
   ".agents/skills/mod-goal-system/resources/panorama.md",
 );
+const modGoalSkillSource = readSource(".agents/skills/mod-goal-system/SKILL.md");
 
 const failures = [];
 
@@ -45,8 +46,14 @@ requireInSource(
 requireInSource(
   failures,
   planPanoramaSource,
-  'navigation.navigate("Whiteboard", { board, boardType: "panorama" });',
-  "PlanPanoramaScreen is not opening Whiteboard with boardType='panorama'",
+  "openWhiteboard(navigation, { board, boardType: \"panorama\" });",
+  "PlanPanoramaScreen is not opening Whiteboard through the unified panorama route helper",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  'navigation.navigate("Whiteboard"',
+  "PlanPanoramaScreen must not hand-write Whiteboard navigation",
 );
 requireInSource(
   failures,
@@ -90,6 +97,18 @@ requireNotInSource(
   "useMemo(() => getTodayDate(), [])",
   "PlanPanoramaScreen must not freeze today's date for the lifetime of the mounted page",
 );
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  "habitLogs",
+  "PlanPanoramaScreen must not load habit logs for panorama action completion chrome",
+);
+requireNotInSource(
+  failures,
+  planPanoramaSource,
+  "loadHabitLogs",
+  "PlanPanoramaScreen must not refresh habit logs for panorama action completion chrome",
+);
 requireInSource(
   failures,
   planPanoramaSource,
@@ -111,14 +130,26 @@ requireInSource(
 requireInSource(
   failures,
   createActionsSource,
+  'setTimeout(promptAddProject, DIALOG_CHAIN_DELAY_MS)',
+  "Plan panorama project creation must create a project directly from the FAB menu",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
   "const selectProjectGoal = useCallback",
-  "Plan panorama project creation must ask for a parent goal",
+  "Plan panorama project creation must not reuse the parent-goal picker",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
+  "选择项目所属长期目标",
+  "Plan panorama project creation must not show the parent-goal picker before creating a project",
 );
 requireInSource(
   failures,
   createActionsSource,
-  "const selectActionProject = useCallback",
-  "Plan panorama action creation must ask for a parent project",
+  "setTimeout(() => openActionCreator(), DIALOG_CHAIN_DELAY_MS)",
+  "Plan panorama action creation must open the action creator directly from the FAB menu",
 );
 requireInSource(
   failures,
@@ -129,8 +160,62 @@ requireInSource(
 requireInSource(
   failures,
   createActionsSource,
+  "const openCreateFromThoughtDraft = useCallback(",
+  "Plan panorama must expose a thought-draft create entry for BioDetail 建立规划",
+);
+requireInSource(
+  failures,
+  createActionsSource,
+  "openActionCreator(null, normalizedDraft);",
+  "Thought-origin action drafts must open the native action creator instead of direct-creating a habit",
+);
+requireInSource(
+  failures,
+  createActionsSource,
+  'detailType: CREATE_DETAIL_BY_TYPE[normalizedDraft.type]',
+  "Thought-origin project/goal drafts must open native create detail routes",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "const draft = route?.params?.planningDraft;",
+  "PlanPanoramaScreen must receive BioDetail planningDraft params",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "openCreateFromThoughtDraft(draft);",
+  "PlanPanoramaScreen must hand BioDetail planningDraft to create actions",
+);
+requireInSource(
+  failures,
+  planPanoramaSource,
+  "navigation.setParams?.({ planningDraft: undefined });",
+  "PlanPanoramaScreen must consume each BioDetail planningDraft only once",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
+  "const selectActionProject = useCallback",
+  "Plan panorama action creation must not reuse a parent-project picker",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
+  "选择行动所属项目",
+  "Plan panorama action creation must not show the parent-project picker before creating an action",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
   "行动需要归属到项目",
-  "Plan panorama must not silently create orphan actions from the FAB",
+  "Plan panorama action creation must not block direct independent actions",
+);
+requireNotInSource(
+  failures,
+  createActionsSource,
+  "Alert",
+  "Plan panorama action creation must not show a pre-create requirement alert",
 );
 requireInSource(
   failures,
@@ -237,6 +322,24 @@ requireInSource(
 requireInSource(
   failures,
   panoramaGroupsSource,
+  "const primaryStage = goalStages[0] ? stageMap.get(goalStages[0].id) || null : null;",
+  "buildPlanPanoramaGroups must use the full goal stage list to resolve the primary stage",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
+  "stageMap.get(child.stage_id) || primaryStage",
+  "buildPlanPanoramaGroups must fold legacy/missing project stage_id into the primary stage",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
+  "const isCurrent = (stage ? stage.isCurrent : true) && projectWindowCurrent;",
+  "buildPlanPanoramaGroups must let the primary stage period constrain current goal-owned projects",
+);
+requireInSource(
+  failures,
+  panoramaGroupsSource,
   "getSortedStandaloneActions",
   "buildPlanPanoramaGroups must normalize invalid/non-project action parents into standalone actions",
 );
@@ -302,9 +405,57 @@ requireInSource(
 );
 requireInSource(
   failures,
+  planPanoramaListSource,
+  "getSoulAttribute",
+  "PlanPanoramaListView must render the goal soul label from color_type",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  "goalSoulBadge",
+  "PlanPanoramaListView must render the goal soul color as a right-side label",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "goalDot",
+  "PlanPanoramaListView must not put a soul-color dot before the goal title",
+);
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "goalSoulBadge",
+  "PlanPanoramaScreen styles must define the goal soul label chrome",
+);
+requireNotInSource(
+  failures,
+  planPanoramaStylesSource,
+  "goalDot",
+  "PlanPanoramaScreen styles must not keep the left-side goal dot style",
+);
+requireInSource(
+  failures,
   planPanoramaStylesSource,
   "stageFrameEmpty",
   "PlanPanoramaScreen styles must keep empty/current stages on the same frame geometry as expanded stages",
+);
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "marginTop: 8",
+  "PlanPanoramaScreen styles must keep goal-to-stage spacing compact",
+);
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "paddingBottom: 4",
+  "PlanPanoramaScreen styles must compact empty stage vertical padding",
+);
+requireInSource(
+  failures,
+  planPanoramaStylesSource,
+  "minHeight: 66",
+  "PlanPanoramaScreen styles must keep project rows compact in panorama cards",
 );
 requireNotInSource(
   failures,
@@ -414,6 +565,30 @@ requireInSource(
   "outputRange: [-14, 0]",
   "PlanPanoramaListView reveal animation must slide added nodes down into place",
 );
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "expandedGoalIds",
+  "PlanPanoramaListView must not keep per-goal expansion state",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "toggleGoalExpansion",
+  "PlanPanoramaListView must not collapse goal sections",
+);
+requireNotInSource(
+  failures,
+  planPanoramaStylesSource,
+  "goalToggleMark",
+  "PlanPanorama styles must not expose a separate goal expand/collapse label",
+);
+requireInSource(
+  failures,
+  planPanoramaListSource,
+  'onPress={() => onOpenPlanDetail(goal, "goal")}',
+  "PlanPanoramaListView goal card press must open the goal detail instead of toggling collapse",
+);
 requireInSource(
   failures,
   planPanoramaListSource,
@@ -431,6 +606,30 @@ requireNotInSource(
   planPanoramaListSource,
   "还有 {hiddenActionCount} 个行动",
   "PlanPanoramaListView must render scoped actions in place instead of replacing them with a more-count row",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "isCheckedToday",
+  "PlanPanoramaListView must not render today's completion state in planning action rows",
+);
+requireNotInSource(
+  failures,
+  planPanoramaListSource,
+  "actionDone",
+  "PlanPanoramaListView must not gray or strike through actions that were completed today",
+);
+requireNotInSource(
+  failures,
+  planPanoramaStylesSource,
+  "actionDone",
+  "PlanPanorama styles must not keep a today-completed action style",
+);
+requireNotInSource(
+  failures,
+  planPanoramaStylesSource,
+  "textDecorationLine",
+  "PlanPanorama action styles must not use strike-through for today's completion state",
 );
 requireInSource(
   failures,
@@ -489,6 +688,24 @@ requireInSource(
 requireInSource(
   failures,
   panoramaSkillSource,
+  "长期目标标题左侧不得放灵魂色圆点",
+  "mod-goal-system panorama contract must keep goal title as the leftmost semantic anchor",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "Stage 标题用中性次级文字",
+  "mod-goal-system panorama contract must keep stage labels visually subordinate to goals",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "GoalCard 纵向节奏必须紧凑",
+  "mod-goal-system panorama contract must lock the compact goal-card vertical rhythm",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
   "Goal 下的“直接行动”",
   "mod-goal-system panorama contract is missing the no Goal-to-Action branch rule",
 );
@@ -497,6 +714,24 @@ requireInSource(
   panoramaSkillSource,
   "navigation.push()",
   "mod-goal-system panorama contract is missing the SchedulePlanDetail push rule",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "规划全景不展示“今日完成态”",
+  "mod-goal-system panorama contract must forbid today-completed action chrome",
+);
+requireInSource(
+  failures,
+  panoramaSkillSource,
+  "同时满足 primary Stage 周期和项目自身周期",
+  "mod-goal-system panorama contract must define stage period as a current-range constraint",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "全景不显示今日完成态",
+  "mod-goal-system root skill must forbid today-completed action chrome in panorama",
 );
 
 exitIfFailures(

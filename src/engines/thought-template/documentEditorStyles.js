@@ -112,6 +112,20 @@ export function buildDocumentEditorStyles(config) {
     h2.active-block::before { content: "## "; }
     h3.active-block::before { content: "### "; }
 
+    .md-source-marker {
+      display: inline-block;
+      color: var(--syntax);
+      font-style: normal;
+      font-weight: 500;
+      text-decoration: none !important;
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-family: inherit;
+      font-size: inherit;
+      line-height: inherit;
+    }
+
     strong, b {
       font-weight: 600;
       color: #1C1C1E;

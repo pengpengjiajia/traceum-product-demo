@@ -1,9 +1,14 @@
-import React from "react";
-import { View, Text, Animated } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { View, Text, Animated, Easing } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { SelectionPillSurface } from "@shared/components/ui/SelectionPill";
 import styles from "./DaseinView.styles";
+
+const DIARY_ICON_IDLE_COLOR = "rgba(28, 28, 30, 0.72)";
+const DIARY_ICON_SIZE = 22;
+const DIARY_ICON_ACTIVE_DURATION = 150;
+const DIARY_ICON_IDLE_DURATION = 130;
 
 function HeaderTitle({ titleFade, titleText, color, isContextTitle = false }) {
   return (
@@ -25,6 +30,117 @@ function HeaderTitle({ titleFade, titleText, color, isContextTitle = false }) {
   );
 }
 
+function AnimatedDiaryIcon({ isDiaryView, titleColor }) {
+  const diaryIconProgress = useRef(new Animated.Value(isDiaryView ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(diaryIconProgress, {
+      toValue: isDiaryView ? 1 : 0,
+      duration: isDiaryView ? DIARY_ICON_ACTIVE_DURATION : DIARY_ICON_IDLE_DURATION,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [diaryIconProgress, isDiaryView]);
+
+  const idleOpacity = diaryIconProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+  const idleScale = diaryIconProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.96],
+  });
+  const activeScale = diaryIconProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.92, 1],
+  });
+
+  return (
+    <View style={styles.tidalHeaderDiaryIconStack}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.tidalHeaderDiaryIconLayer,
+          {
+            opacity: idleOpacity,
+            transform: [{ scale: idleScale }],
+          },
+        ]}
+      >
+        <MaterialCommunityIcons
+          name="notebook-edit-outline"
+          size={DIARY_ICON_SIZE}
+          color={DIARY_ICON_IDLE_COLOR}
+        />
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.tidalHeaderDiaryIconLayer,
+          {
+            opacity: diaryIconProgress,
+            transform: [{ scale: activeScale }],
+          },
+        ]}
+      >
+        <MaterialCommunityIcons
+          name="notebook-edit"
+          size={DIARY_ICON_SIZE}
+          color={titleColor}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+function FocusDurationText({ value }) {
+  const text = typeof value === "string" && value.trim() ? value.trim() : "0m";
+  const hourMatch = text.match(/^(\d+)h(?:(\d{2})m)?$/);
+  const minuteMatch = text.match(/^(\d+)m$/);
+
+  if (hourMatch) {
+    const [, hours, minutes] = hourMatch;
+    return (
+      <Text
+        allowFontScaling={false}
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        style={styles.focusTimerText}
+      >
+        {hours}
+        <Text style={styles.focusTimerUnitText}>h</Text>
+        {minutes || ""}
+        {minutes ? <Text style={styles.focusTimerUnitText}>m</Text> : null}
+      </Text>
+    );
+  }
+
+  if (minuteMatch) {
+    return (
+      <Text
+        allowFontScaling={false}
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        style={styles.focusTimerText}
+      >
+        {minuteMatch[1]}
+        <Text style={styles.focusTimerUnitText}>m</Text>
+      </Text>
+    );
+  }
+
+  return (
+    <Text
+      allowFontScaling={false}
+      maxFontSizeMultiplier={1}
+      numberOfLines={1}
+      style={styles.focusTimerText}
+    >
+      {text}
+    </Text>
+  );
+}
+
 const TidalFlowHeader = React.memo(function TidalFlowHeader({
   titleFade,
   displayedTitle,
@@ -35,7 +151,7 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
   isDaseinView,
   openDiaryTab,
   isDiaryView,
-  diaryHintText,
+  focusDisplay = "0m",
   onNavigatePlanning,
 }) {
   const modeLabel = isDaseinView ? "朝向" : "当下";
@@ -46,14 +162,20 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
     <View style={styles.tidalHeaderRow}>
       <View style={styles.tidalHeaderLeft}>
         {hasContextTitle ? (
-          <View style={styles.tidalHeaderTitleSlot}>
-            <HeaderTitle
-              titleFade={titleFade}
-              titleText={titleText}
-              color={titleColor}
-              isContextTitle
-            />
-          </View>
+          <>
+            <View style={styles.tidalHeaderTitleSlot}>
+              <HeaderTitle
+                titleFade={titleFade}
+                titleText={titleText}
+                color={titleColor}
+                isContextTitle
+              />
+            </View>
+            <View style={styles.focusTimerPill}>
+              <Ionicons name="hourglass-outline" size={14} color="#8E8E93" />
+              <FocusDurationText value={focusDisplay} />
+            </View>
+          </>
         ) : (
           <>
             <Bounceable
@@ -78,7 +200,7 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="hourglass-outline" size={14} color="#8E8E93" />
-                <Text style={styles.focusTimerText}>00:00</Text>
+                <FocusDurationText value={focusDisplay} />
               </Bounceable>
             )}
           </>
@@ -92,17 +214,7 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
             style={styles.tidalHeaderIconButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <MaterialCommunityIcons
-              name={
-                isDiaryView
-                  ? "notebook-edit"
-                  : diaryHintText && diaryHintText.trim().length > 0
-                    ? "notebook-edit"
-                    : "notebook-edit-outline"
-              }
-              size={22}
-              color={isDiaryView ? ac.accent || ac.text1 : ac.text1}
-            />
+            <AnimatedDiaryIcon isDiaryView={isDiaryView} titleColor={titleColor} />
           </Bounceable>
         </View>
       ) : (

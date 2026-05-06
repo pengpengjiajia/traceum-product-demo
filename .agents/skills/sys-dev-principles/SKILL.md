@@ -1,12 +1,12 @@
 ---
 name: sys-dev-principles
-description: 减熵 App 工程开发原则 — 修改代码前必须自动遵守的铁律
+description: 减熵 App 工程开发原则 — 修改代码、判断代码健康、模块收尾、发布收口、可发布、可上架、可提审时必须自动遵守的铁律
 depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 ---
 
 # 开发原则
 
-> 适用场景：**任何代码修改**。AI 在修改代码前必须自动加载此 Skill。
+> 适用场景：**任何代码修改、代码健康判断、模块收尾判断、发布收口判断、可发布/可上架/可提审判断**。AI 在这些场景必须自动加载此 Skill。
 
 ---
 
@@ -68,6 +68,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | 🔴 P0 | **对齐优先** | 先确认理解与用户描述一致，再开始开发；只实现被要求的那个功能，禁止顺手改其他功能 | 需求偏移，功能做歪 |
 | 🔴 P0 | **Scope Confirmation Gate** | 每次修改前先列 `本次只改 / 明确不动 / 为什么够用 / 验证方式`，用户确认后才动业务代码；执行中需要越界必须重新确认 | AI 扩散修改、改坏未点名页面 |
 | 🔴 P0 | **发布窗口服从主方案** | 若当前处于 iOS-first 发布窗口，任务优先级必须服从 `docs/release/ios_release_master_plan.md`；凡是不直接服务于 iOS 上架的事项默认后置 | 主目标漂移，iOS 永远封不住 |
+| 🔴 P0 | **Release Closure 分层声明** | “模块代码可收尾 / 代码可发布 / 可以提交 App Store 审核”必须按 `docs/release/release_closure_standard.md` 分层判断；局部 audit 通过不能说成可上架 | 局部完成被误判为发布完成 |
 | 🔴 P0 | **iOS 母版合同优先** | 若当前处于 iOS-first 发布窗口，首页头部、白板头部、编辑器壳层、悬浮玻璃按钮必须对齐 `docs/release/ios_master_surface_contract.md`；Android 不得借共享页面反向加入口或改结构 | iOS 母版漂移，后续双端无法对齐 |
 | 🔴 P0 | **受保护页面门禁** | 受保护页面未被用户明确点名时，禁止修改其文件清单中的入口、样式、子组件、保存/导航链路；共享组件/token 修改必须确认不会改变受保护页面表现 | 顺手改坏用户已确认的页面 |
 | 🔴 P0 | **未明确处默认走系统规范** | 需求未写明的字号、字重、圆角、图标尺寸、阴影层级等，自动回落到 `sys-ui-design`；禁止局部自由发挥 | UI 漂移、同类页面不一致 |
@@ -94,6 +95,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | 🔴 | **没对齐就开工** — 还没确认理解一致，就直接开始实现 |
 | 🔴 | **边界没确认就开工** — 未列清 `本次只改 / 明确不动 / 为什么够用 / 验证方式`，或用户未确认，就直接修改业务代码 |
 | 🔴 | **发布窗口里继续扩主线** — 明明当前目标是 iOS 上架，却继续推进不直接服务于上架的功能或 Android 视觉细修 |
+| 🔴 | **把局部收尾说成可上架** — 单个页面 / 模块 audit 通过，只能声明模块代码可收尾，不能替代 `health:ios-release` 和 App Store 证据门 |
 | 🔴 | **在共享页面改坏 iOS 母版** — 为了修 Android，反向给首页 header、白板头部、编辑器壳层加第二套入口或第二套结构 |
 | 🔴 | 改了功能合同但没回写对应 Skill/resource |
 | 🔴 | **越界修改** — 用户未提及的文件/函数/样式，一律不动 |
@@ -142,6 +144,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 
 > **铁律：NO COMPLETION CLAIMS WITHOUT FRESH EVIDENCE。** 禁止「应该没问题」「大概修好了」。
 
+- [ ] 🔴 若声称“收尾 / 可发布 / 可提审”，必须先按 `docs/release/release_closure_standard.md` 选择结论等级，并报告自动证据、真机证据、外部证据、残余风险
 - [ ] 🔴 `npx expo export --platform ios` 构建通过
 - [ ] 🔴 若本轮涉及跨平台改动：`npx expo export --platform android` 也必须通过
 - [ ] 🔴 若本轮涉及跨平台改动：已明确本次修复落在 shared / adapter / platform-file 哪一层
@@ -173,3 +176,4 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 | iOS-first 发布窗口总方案 | `docs/release/ios_release_master_plan.md` |
 | iOS 母版页面合同 | `docs/release/ios_master_surface_contract.md` |
 | iOS 上架验收门 | `docs/release/ios_release_gate_checklist.md` |
+| 发布收尾分层标准 | `docs/release/release_closure_standard.md` |

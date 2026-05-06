@@ -2,6 +2,7 @@ import React, { useEffect, useCallback, useMemo, useRef, useState } from "react"
 import {
   Alert,
   Animated,
+  InteractionManager,
   Keyboard,
   KeyboardAvoidingView,
 } from "react-native";
@@ -11,6 +12,7 @@ import useBioEditor from "@engines/thought-template/useBioEditor";
 import BioDetailBody from "../components/bio-detail/BioDetailBody";
 import BioDetailModals from "../components/bio-detail/BioDetailModals";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { screenKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
 import {
@@ -25,6 +27,14 @@ import {
 
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 const INLINE_IMAGE_DELETE_ALERT_DELAY_MS = 160;
+const MORE_ACTION_IDS = {
+  date: "date",
+  iterate: "iterate",
+  plant: "plant",
+  tag: "tag",
+  graph: "graph",
+  delete: "delete",
+};
 
 function cleanupAfterImageRemoval(text) {
   const nextText = text || "";
@@ -196,21 +206,51 @@ export default function BioDetailScreen({ route, navigation }) {
     return unsubscribe;
   }, [navigation, saveNowRef]);
 
+  const handleOpenPlantMenu = useCallback(() => {
+    InteractionManager.runAfterInteractions(() => {
+      setShowPlantMenu(true);
+    });
+  }, [setShowPlantMenu]);
+
   const moreActions = useMemo(
     () =>
       [
-        { label: "修改日期", onPress: handleChangeDate },
-        bioItem?.id ? { label: "生成迭代", onPress: handleIterate } : null,
+        {
+          id: MORE_ACTION_IDS.date,
+          label: "日期",
+          onPress: handleChangeDate,
+        },
         bioItem?.id
-          ? { label: "种植为...", onPress: () => setShowPlantMenu(true) }
+          ? {
+              id: MORE_ACTION_IDS.iterate,
+              label: "迭代",
+              onPress: handleIterate,
+            }
+          : null,
+        bioItem?.id
+          ? {
+              id: MORE_ACTION_IDS.plant,
+              label: "建立规划",
+              onPress: handleOpenPlantMenu,
+            }
           : null,
         {
+          id: MORE_ACTION_IDS.tag,
           label: thoughtTagLabel ? "设置标签" : "添加标签",
           onPress: () => setShowColorPicker(true),
         },
-        { label: "查看关系图谱", onPress: handleOpenMiniGraph },
+        {
+          id: MORE_ACTION_IDS.graph,
+          label: "查看关系图谱",
+          onPress: handleOpenMiniGraph,
+        },
         bioItem?.id
-          ? { label: "删除想法", onPress: handleDelete, destructive: true }
+          ? {
+              id: MORE_ACTION_IDS.delete,
+              label: "删除当前想法",
+              onPress: handleDelete,
+              destructive: true,
+            }
           : null,
       ].filter(Boolean),
     [
@@ -218,16 +258,16 @@ export default function BioDetailScreen({ route, navigation }) {
       handleChangeDate,
       handleDelete,
       handleIterate,
+      handleOpenPlantMenu,
       handleOpenMiniGraph,
       setShowColorPicker,
-      setShowPlantMenu,
       thoughtTagLabel,
     ],
   );
 
   const effectiveMoreActions = useMemo(
     () => (readOnly
-      ? moreActions.filter((action) => action.label === "查看关系图谱")
+      ? moreActions.filter((action) => action.id === MORE_ACTION_IDS.graph)
       : moreActions),
     [moreActions, readOnly],
   );
@@ -348,22 +388,14 @@ export default function BioDetailScreen({ route, navigation }) {
           if (nodeId === "__all__" || nodeId === "__uncategorized__") {
             const board = await getOrCreateUncategorizedBoard();
             if (board) {
-              navigation.navigate({
-                name: "Whiteboard",
-                params: { board, categoryId: "__uncategorized__" },
-                key: "wb_uncategorized",
-              });
+              openWhiteboard(navigation, { board, categoryId: "__uncategorized__" });
             }
             return;
           }
 
           const board = await getOrCreateCategoryBoard(nodeId, node.title);
           if (board) {
-            navigation.navigate({
-              name: "Whiteboard",
-              params: { board, categoryId: nodeId },
-              key: `wb_${nodeId}`,
-            });
+            openWhiteboard(navigation, { board, categoryId: nodeId });
           }
         } catch (error) {
           console.error("[MiniGraphNodePress] getCategoryBoard failed:", error);
@@ -446,6 +478,32 @@ export default function BioDetailScreen({ route, navigation }) {
       }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
     [content, dismissEditorKeyboardForModal, handleTextChange, readOnly],
+  );
+
+  const handleRequestDeleteBottomImage = useCallback(
+    (uri, index) => {
+      if (readOnly) return;
+      if (!uri) return;
+      const currentImages = Array.isArray(images) ? images : [];
+      const indexToRemove =
+        Number.isInteger(index) && currentImages[index] === uri
+          ? index
+          : currentImages.findIndex((imageUri) => imageUri === uri);
+      if (indexToRemove < 0) return;
+
+      dismissEditorKeyboardForModal();
+      setTimeout(() => {
+        Alert.alert("删除图片", "确定删除这张图片？", [
+          { text: "取消", style: "cancel" },
+          {
+            text: "删除",
+            style: "destructive",
+            onPress: () => removeImage(indexToRemove),
+          },
+        ]);
+      }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
+    },
+    [dismissEditorKeyboardForModal, images, readOnly, removeImage],
   );
 
   const animateTopBar = useCallback(
@@ -536,6 +594,7 @@ export default function BioDetailScreen({ route, navigation }) {
           methodsRef={methodsRef}
           setPreviewImage={setPreviewImage}
           onRequestDeleteInlineImage={handleRequestDeleteInlineImage}
+          onRequestDeleteBottomImage={handleRequestDeleteBottomImage}
           iterationLogs={iterationLogs}
           setSelectedIterationLog={setSelectedIterationLog}
           plantedPlans={plantedPlans}

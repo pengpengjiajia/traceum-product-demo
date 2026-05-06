@@ -117,7 +117,8 @@ const ORPHAN_CHECKS = [
     sql: `
       SELECT COUNT(*) AS count
         FROM focus_sessions fs
-       WHERE NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = fs.plan_id)
+       WHERE fs.plan_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = fs.plan_id)
     `,
   },
   {
@@ -230,6 +231,34 @@ const ORPHAN_CHECKS = [
        WHERE bti.board_group_id IS NOT NULL
          AND bti.board_group_id != ''
          AND NOT EXISTS (SELECT 1 FROM board_groups bg WHERE bg.id = bti.board_group_id)
+    `,
+  },
+  {
+    label: "board_item_items_missing_board",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE NOT EXISTS (
+         SELECT 1 FROM thoughts t WHERE t.id = bii.board_id AND t.type = 'board'
+       )
+    `,
+  },
+  {
+    label: "board_item_items_missing_item",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = bii.item_id)
+    `,
+  },
+  {
+    label: "board_item_items_missing_group",
+    sql: `
+      SELECT COUNT(*) AS count
+        FROM board_item_items bii
+       WHERE bii.board_group_id IS NOT NULL
+         AND bii.board_group_id != ''
+         AND NOT EXISTS (SELECT 1 FROM board_groups bg WHERE bg.id = bii.board_group_id)
     `,
   },
   {

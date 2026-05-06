@@ -25,6 +25,8 @@ const PICKER_COLORS = {
   shadow: "#002B5B",
   shadowOpacity: 0.06,
 };
+const CONTEXT_PICKER_SHADOW_GUARD = 16;
+
 const NODE_COLORS = {
   accent: ACCENT_COLOR,
   success: SUCCESS_COLOR,
@@ -36,24 +38,37 @@ const NODE_COLORS = {
 
 const getContextPickerTitle = (mode, targetType) => {
   if (mode === "item") return "关联实体";
-  if (targetType === "action") return "选择关联项目";
-  if (targetType === "project") return "选择关联长期目标";
+  if (targetType === "action") return "关联项目";
+  if (targetType === "project") return "关联长期目标";
   if (targetType === "link_action") return "选择关联行动";
   return "选择关联";
 };
+
+const isSameContextSelection = (selectedId, itemId) => (
+  selectedId != null && itemId != null && String(selectedId) === String(itemId)
+);
 
 const ContextPicker = ({
   visible,
   onClose,
   onSelect,
-  onAddNew = null,
   selectedId = null,
   mode = "context",
   targetType = "action",
 }) => {
   const { height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => getStyles(PICKER_COLORS), []);
-  const listMaxHeight = Math.max(280, Math.min(windowHeight * 0.68, 620));
+  const isPlanContextPicker =
+    mode === "context" && (targetType === "action" || targetType === "project");
+  const isCompactContextPicker =
+    mode === "context" &&
+    (targetType === "action" ||
+      targetType === "project" ||
+      targetType === "link_action");
+  const sheetHeight = isCompactContextPicker ? 0.62 : 0.78;
+  const listMaxHeight = isCompactContextPicker
+    ? Math.max(260, Math.min(windowHeight * 0.58, 560))
+    : Math.max(280, Math.min(windowHeight * 0.68, 620));
 
   const [contextData, setContextData] = useState({
     visionGroups: [],
@@ -109,6 +124,10 @@ const ContextPicker = ({
         });
       } else if (targetType === "action") {
         if (type !== "project") return;
+        if (isPlanContextPicker && isSameContextSelection(selectedId, item.id)) {
+          onSelect(null);
+          return;
+        }
         onSelect({
           type,
           id: item.id,
@@ -119,6 +138,10 @@ const ContextPicker = ({
         });
       } else if (targetType === "project") {
         if (type !== "vision") return;
+        if (isPlanContextPicker && isSameContextSelection(selectedId, item.id)) {
+          onSelect(null);
+          return;
+        }
         onSelect({
           type,
           id: item.id,
@@ -128,9 +151,11 @@ const ContextPicker = ({
         });
       }
 
-      onClose();
+      if (!isPlanContextPicker) {
+        onClose();
+      }
     },
-    [mode, onClose, onSelect, targetType],
+    [isPlanContextPicker, mode, onClose, onSelect, selectedId, targetType],
   );
 
   const handleSelectNone = useCallback(() => {
@@ -138,17 +163,11 @@ const ContextPicker = ({
     onClose();
   }, [onClose, onSelect]);
 
-  const handleAddNew = useCallback(() => {
-    if (typeof onAddNew !== "function") return;
-    onClose();
-    onAddNew();
-  }, [onAddNew, onClose]);
-
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      height={0.78}
+      height={sheetHeight}
       showGrabber
       surfaceColor={PICKER_COLORS.cardBg}
     >
@@ -163,21 +182,38 @@ const ContextPicker = ({
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         >
-          <Bounceable style={[styles.itemRow, styles.inboxRow]} onPress={handleSelectNone}>
-            <View style={[styles.iconBox, styles.neutralIconBox]}>
-              <Ionicons name="apps-outline" size={18} color={PICKER_COLORS.icon2} />
-            </View>
-            <Text style={styles.itemTitle}>无关联 (Inbox)</Text>
-            {selectedId === null ? (
-              <Ionicons name="checkmark" size={20} color={ACCENT_COLOR} />
-            ) : null}
-          </Bounceable>
+          {!isCompactContextPicker ? (
+            <>
+              <Bounceable
+                style={[styles.itemRow, styles.inboxRow]}
+                onPress={handleSelectNone}
+              >
+                <View style={[styles.iconBox, styles.neutralIconBox]}>
+                  <Ionicons
+                    name="apps-outline"
+                    size={18}
+                    color={PICKER_COLORS.icon2}
+                  />
+                </View>
+                <Text style={styles.itemTitle}>无关联</Text>
+                {selectedId === null ? (
+                  <Ionicons
+                    name="checkmark"
+                    size={20}
+                    color={ACCENT_COLOR}
+                    style={styles.selectedCheck}
+                  />
+                ) : null}
+              </Bounceable>
 
-          <View style={styles.divider} />
+              <View style={styles.divider} />
+            </>
+          ) : null}
 
           {mode === "context" ? (
             <ContextPickerContextMode
               visionGroups={contextData.visionGroups}
+              projects={contextData.projects}
               orphanProjects={contextData.orphanProjects}
               orphanActions={contextData.orphanActions}
               targetType={targetType}
@@ -185,8 +221,6 @@ const ContextPicker = ({
               styles={styles}
               colors={NODE_COLORS}
               onSelect={handleSelect}
-              onAddNew={handleAddNew}
-              allowAddNew={typeof onAddNew === "function"}
             />
           ) : (
             <ContextPickerItemMode
@@ -217,20 +251,94 @@ const getStyles = (ac) => StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    minHeight: 44,
-    paddingBottom: 10,
+    minHeight: 42,
+    paddingBottom: 8,
   },
   title: {
-    fontSize: 17,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 28,
     fontWeight: "600",
     color: ac.text1,
   },
   list: {
     width: "100%",
+    marginHorizontal: -CONTEXT_PICKER_SHADOW_GUARD,
   },
   listContent: {
-    paddingBottom: 4,
+    paddingTop: CONTEXT_PICKER_SHADOW_GUARD,
+    paddingHorizontal: CONTEXT_PICKER_SHADOW_GUARD,
+    paddingBottom: 14 + CONTEXT_PICKER_SHADOW_GUARD,
+  },
+  contextSection: {
+    marginTop: 4,
+    overflow: "visible",
+  },
+  contextSectionTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+    color: ac.text3,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  contextPill: {
+    width: "100%",
+    marginVertical: 6,
+    position: "relative",
+  },
+  contextPillSelected: {
+    zIndex: 2,
+  },
+  contextPillShadow: {
+    borderRadius: RADIUS.standard,
+  },
+  contextPillSurface: {
+    width: "100%",
+    height: 48,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    alignItems: "stretch",
+    borderRadius: RADIUS.standard,
+  },
+  contextPillContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+  },
+  contextPillIcon: {
+    width: 22,
+    alignItems: "center",
+    marginRight: 10,
+  },
+  contextPillTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  contextPillTitle: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: ac.text1,
+  },
+  contextPillMeta: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
+    color: ac.text3,
+    marginTop: 2,
+  },
+  contextEmpty: {
+    minHeight: 72,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  contextEmptyText: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: "500",
+    color: ac.text3,
+  },
+  selectedCheck: {
+    marginLeft: 12,
   },
   itemRow: {
     flexDirection: "row",

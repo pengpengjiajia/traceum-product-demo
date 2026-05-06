@@ -74,13 +74,15 @@
 | 当前页面已在叶子分类 | 先把当前叶子作为候选目标，但必须经过“不是原归属”校验 |
 | 候选目标等于原归属 | 「确定」灰显禁用，不显示 spotlight，不执行空移动 |
 | 点到非叶子分类 | 只展开子级，清空候选目标，「确定」灰显 |
-| 点到其他叶子分类 | 该胶囊 spotlight，「确定」可点 |
+| 点到其他叶子分类 | 该胶囊使用普通白色 selected 高亮，「确定」可点 |
 | 仓库确认 | 调用 `moveItem(id, targetCategoryId)`，写 `items.category_id` |
 | 想法确认 | 调用 `updateThoughtsParent(ids, targetCategoryId)`，写 `thoughts.parent_id` |
+| 想法卡片点目标想法堆 | 进入该想法堆 Screen，沿用同一个 move draft，目标设为想法堆 id，按「确定」后写 `thoughts.parent_id = pile.id` |
+| 想法堆本体移动 | 只能选择叶子分类作为目标；想法堆是容器，禁止把想法堆移动进另一个想法堆 |
 
 铁律：`moveMode` 只决定“按钮显示为确定”；`isMoveReady` 只决定“确定是否可点”。禁止用 `isMoveReady` 控制按钮文案，否则无效目标场景会退回显示「移动」，与仓库/想法统一交互不一致。
 
-工程铁律：仓库首页和想法根首页的“源归属快照 / 当前叶子候选 / 原归属禁用 / 可移动 id 过滤”必须共用 `src/shared/hooks/useSelectionMoveTarget.js`；两边只允许在写库函数与字段名上不同：仓库写 `items.category_id`，想法写 `thoughts.parent_id`。
+工程铁律：仓库首页和想法首页/想法堆内页的“源归属快照 / 当前叶子候选 / 原归属禁用 / 可移动 id 过滤”必须共用 `src/shared/hooks/useSelectionMoveTarget.js`；两边只允许在写库函数与字段名上不同：仓库写 `items.category_id`，想法写 `thoughts.parent_id`。想法跨 Screen 移动只允许用 move draft 携带选中源对象，禁止恢复“移动到...”弹窗或另写一套目标校验。
 
 | 统一职责 | 所在层 |
 |----------|--------|
@@ -149,4 +151,4 @@
 | 🔴 P0 | 仓库首个子标题迁移用 `migrateItemsBetweenCategories(parentId, newId)`；想法页用 `migrateLooseThoughtsToCategory` / `migrateThoughtsBetweenCategories` |
 | 🔴 P0 | `insertSubCategory` 返回 `{ id, nextOrder }`，调用方必须解构。`nextOrder===0` 表示首个子标题，这时必须触发内容迁移 |
 | 🔴 P0 | **可删除性由外部注入决定**：有外部注入源的分类（仓库未分类、想法未分类、日记本）不可删除，`deleteCategory` + `noDelete` 双重守卫 |
-| 🔴 P0 | **移动目标共享实现**：仓库首页与想法根首页必须共用 `useSelectionMoveTarget`；页面只负责 leaf click 与最终写库 |
+| 🔴 P0 | **移动目标共享实现**：仓库首页与想法首页/想法堆内页必须共用 `useSelectionMoveTarget`；页面只负责 leaf/pile target click 与最终写库 |

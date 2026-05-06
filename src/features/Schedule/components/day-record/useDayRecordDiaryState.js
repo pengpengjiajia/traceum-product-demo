@@ -1,10 +1,14 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Alert, Keyboard } from "react-native";
+import { Alert, Dimensions, Keyboard } from "react-native";
 import { markdownToStyledChildren } from "@engines/thought-template/LiveMarkdownEditor";
 import {
   hasMeaningfulMarkdownContent,
   saveDiaryToThoughtsPile,
 } from "@shared/database";
+import {
+  keyboardAccessoryHideEvent,
+  keyboardAccessoryShowEvent,
+} from "@shared/platform/platformCapabilities";
 import {
   DEBOUNCE_MS,
   syncThoughtMentionsBestEffort,
@@ -18,7 +22,8 @@ const useDayRecordDiaryState = ({
 }) => {
   const [localContent, setLocalContent] = useState(todayDiary?.content || "");
   const [contentSelection, setContentSelection] = useState({ start: 0, end: 0 });
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(Boolean(initiallyEditing));
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isDiaryEditing, setIsDiaryEditing] = useState(initiallyEditing);
 
   const undoStackRef = useRef([]);
@@ -43,8 +48,24 @@ const useDayRecordDiaryState = ({
   }, [onDiarySaved]);
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    const resolveKeyboardHeight = (event) => {
+      const eventHeight = Number(event?.endCoordinates?.height) || 0;
+      const screenY = Number(event?.endCoordinates?.screenY);
+      const windowHeight = Dimensions.get("window").height;
+      const screenYHeight = Number.isFinite(screenY)
+        ? Math.max(0, windowHeight - screenY)
+        : 0;
+      return Math.ceil(Math.max(eventHeight, screenYHeight));
+    };
+
+    const show = Keyboard.addListener(keyboardAccessoryShowEvent, (event) => {
+      setKeyboardVisible(true);
+      setKeyboardHeight(resolveKeyboardHeight(event));
+    });
+    const hide = Keyboard.addListener(keyboardAccessoryHideEvent, () => {
+      setKeyboardVisible(false);
+      setKeyboardHeight(0);
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -206,6 +227,12 @@ const useDayRecordDiaryState = ({
   const dismissDiaryEditor = useCallback(() => {
     Keyboard.dismiss();
     setIsDiaryEditing(false);
+    setKeyboardHeight(0);
+  }, []);
+
+  const handleEditorFocus = useCallback(() => {
+    setIsDiaryEditing(true);
+    setKeyboardVisible(true);
   }, []);
 
   const diaryPreviewChildren = useMemo(
@@ -218,6 +245,7 @@ const useDayRecordDiaryState = ({
 
   const enterDiaryEditing = useCallback(() => {
     setIsDiaryEditing(true);
+    setKeyboardVisible(true);
     requestAnimationFrame(() => {
       methodsRef.current?.focus?.();
     });
@@ -228,6 +256,7 @@ const useDayRecordDiaryState = ({
     contentSelection,
     setContentSelection,
     keyboardVisible,
+    keyboardHeight,
     isDiaryEditing,
     setIsDiaryEditing,
     methodsRef,
@@ -242,6 +271,7 @@ const useDayRecordDiaryState = ({
     hasDiaryRecord,
     skipUnmountFlush,
     dismissDiaryEditor,
+    handleEditorFocus,
     diaryPreviewChildren,
     shouldShowDiaryEditor,
     enterDiaryEditing,

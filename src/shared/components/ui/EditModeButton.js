@@ -1,13 +1,14 @@
 /**
  * EditModeButton — 全局编辑模式切换按钮
  *
- * 普通态：create-outline 图标，透明背景
+ * 普通态：create-outline 图标，默认透明背景，可由调用方传入轻圆面
  * 激活态：checkmark 图标 + 聚光灯光晕（Boundary-Breaking Spotlight Glow）
  *
  * Props:
  *   isActive     — 当前是否处于编辑模式
  *   onToggle     — 切换回调
- *   accentColor  — 主题色（默认 #007AFF）
+ *   accentColor  — 激活色（默认 #007AFF）
+ *   inactiveBackgroundColor — 未激活圆面底色
  *   size         — 按钮尺寸（默认 36）
  *   iconSize     — 图标尺寸（默认 19）
  */
@@ -21,6 +22,7 @@ const EditModeButton = React.memo(({
     onToggle,
     accentColor = '#1C1C1E',
     inactiveColor = '#1C1C1E',
+    inactiveBackgroundColor = 'transparent',
     size = 36,
     iconSize = 20,
 }) => {
@@ -37,7 +39,7 @@ const EditModeButton = React.memo(({
                     borderRadius: radius,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    backgroundColor: isActive ? accentColor : 'transparent',
+                    backgroundColor: isActive ? accentColor : inactiveBackgroundColor,
                 },
                 isActive && {
                     shadowColor: accentColor,

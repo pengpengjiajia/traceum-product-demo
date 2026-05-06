@@ -118,6 +118,14 @@ const seedPlanTreeFixture = (dbPath) => {
       ('__planning_board__', '规划空间', 'board', NULL, 1),
       ('thought_stage_group_ref', '阶段组引用', 'thought', 'group_stage_tree', 11);
 
+    INSERT INTO categories (id, title, domain, created_at)
+    VALUES ('cat_tree', '分类', 'warehouse', 1);
+
+    INSERT INTO items (id, category_id, title, created_at)
+    VALUES
+      ('item_tree', 'cat_tree', '实体', 1),
+      ('item_other', 'cat_tree', '保留实体', 2);
+
     INSERT INTO planning_board_items (board_id, plan_id, x, y, created_at, updated_at)
     VALUES
       ('__planning_board__', 'goal_tree', 1, 1, 10, 10),
@@ -126,6 +134,9 @@ const seedPlanTreeFixture = (dbPath) => {
 
     INSERT INTO board_thought_items (board_id, thought_id, x, y, board_group_id, created_at, updated_at)
     VALUES ('__planning_board__', 'thought_stage_group_ref', 3, 3, 'group_stage_tree', 11, 11);
+
+    INSERT INTO board_item_items (board_id, item_id, x, y, board_group_id, created_at, updated_at)
+    VALUES ('__planning_board__', 'item_tree', 4, 4, 'group_stage_tree', 11, 11);
 
     INSERT INTO habit_logs (id, plan_id, date, created_at)
     VALUES ('habit_log_tree', 'habit_tree', '2026-04-25', 10);
@@ -176,7 +187,8 @@ const seedLifecycleCleanupFixture = (dbPath) => {
       ('thought_tree_child', '白板内想法', 'thought', 'thought_board_root', 2),
       ('thought_tree_leaf', '白板内子想法', 'thought', 'thought_tree_child', 3),
       ('thought_keep', '保留想法', 'thought', NULL, 4),
-      ('thought_group_outside', '外部分组引用', 'thought', NULL, 5);
+      ('thought_group_outside', '外部分组引用', 'thought', NULL, 5),
+      ('item_projection_board', '实体投影白板', 'board', NULL, 6);
 
     INSERT INTO plans (id, type, title, status, created_at)
     VALUES ('habit_keep', 'habit', '保留行动', 'todo', 1);
@@ -194,6 +206,11 @@ const seedLifecycleCleanupFixture = (dbPath) => {
 
     INSERT INTO board_thought_items (board_id, thought_id, x, y, board_group_id, created_at, updated_at)
     VALUES ('thought_board_root', 'thought_tree_child', 0, 0, 'group_lifecycle', 1, 1);
+
+    INSERT INTO board_item_items (board_id, item_id, x, y, board_group_id, created_at, updated_at)
+    VALUES
+      ('thought_board_root', 'item_tree_child', 0, 0, 'group_lifecycle', 1, 1),
+      ('item_projection_board', 'item_tree_leaf', 0, 0, NULL, 1, 1);
 
     INSERT INTO thought_logs (id, thought_id, content, created_at)
     VALUES ('thought_log_lifecycle', 'thought_tree_child', '日志', 1);
@@ -258,6 +275,7 @@ const runRuntimeChecks = async () => {
     assertCount(temp.dbPath, "hard delete removes stage groups", "SELECT COUNT(*) AS count FROM board_groups WHERE id = 'group_stage_tree'", 0);
     assertCount(temp.dbPath, "hard delete clears stage group thought refs", "SELECT COUNT(*) AS count FROM thoughts WHERE id = 'thought_stage_group_ref' AND board_group_id IS NULL", 1);
     assertCount(temp.dbPath, "hard delete clears stage group projection refs", "SELECT COUNT(*) AS count FROM board_thought_items WHERE thought_id = 'thought_stage_group_ref' AND board_group_id IS NULL", 1);
+    assertCount(temp.dbPath, "hard delete clears stage group item projection refs", "SELECT COUNT(*) AS count FROM board_item_items WHERE item_id = 'item_tree' AND board_group_id IS NULL", 1);
     assertCount(temp.dbPath, "hard delete removes projection rows for deleted plans", "SELECT COUNT(*) AS count FROM planning_board_items WHERE plan_id IN ('goal_tree', 'project_tree', 'habit_tree')", 0);
     assertCount(temp.dbPath, "hard delete keeps unrelated projection rows", "SELECT COUNT(*) AS count FROM planning_board_items WHERE plan_id = 'unrelated_plan'", 1);
     assertCount(temp.dbPath, "hard delete removes raw/prefixed/stage/group links", "SELECT COUNT(*) AS count FROM links WHERE id IN ('link_prefixed_tree', 'link_raw_tree', 'link_stage_tree', 'link_stage_group_tree')", 0);
@@ -287,6 +305,7 @@ const runLifecycleCleanupChecks = async () => {
     assertCount(temp.dbPath, "thought hard delete clears external board group refs", "SELECT COUNT(*) AS count FROM thoughts WHERE id = 'thought_group_outside' AND board_group_id IS NULL", 1);
     assertCount(temp.dbPath, "thought hard delete removes board notes", "SELECT COUNT(*) AS count FROM board_notes WHERE id = 'note_lifecycle'", 0);
     assertCount(temp.dbPath, "thought hard delete removes board projections", "SELECT COUNT(*) AS count FROM board_thought_items WHERE board_id = 'thought_board_root' OR thought_id = 'thought_tree_child'", 0);
+    assertCount(temp.dbPath, "thought hard delete removes item board projections", "SELECT COUNT(*) AS count FROM board_item_items WHERE board_id = 'thought_board_root'", 0);
     assertCount(temp.dbPath, "thought hard delete removes planning board projections", "SELECT COUNT(*) AS count FROM planning_board_items WHERE board_id = 'thought_board_root'", 0);
     assertCount(temp.dbPath, "thought hard delete removes logs", "SELECT COUNT(*) AS count FROM thought_logs WHERE id = 'thought_log_lifecycle'", 0);
     assertCount(temp.dbPath, "thought hard delete removes moment meta", "SELECT COUNT(*) AS count FROM moment_meta WHERE thought_id = 'thought_tree_child'", 0);
@@ -303,6 +322,7 @@ const runLifecycleCleanupChecks = async () => {
     assertCount(temp.dbPath, "item hard delete keeps unrelated item", "SELECT COUNT(*) AS count FROM items WHERE id = 'item_keep'", 1);
     assertCount(temp.dbPath, "item hard delete removes habit item links", "SELECT COUNT(*) AS count FROM habit_items WHERE id = 'habit_item_lifecycle'", 0);
     assertCount(temp.dbPath, "item hard delete removes item logs", "SELECT COUNT(*) AS count FROM item_logs WHERE id = 'item_log_lifecycle'", 0);
+    assertCount(temp.dbPath, "item hard delete removes item board projections", "SELECT COUNT(*) AS count FROM board_item_items WHERE item_id IN ('item_tree_root', 'item_tree_child', 'item_tree_leaf')", 0);
     assertCount(temp.dbPath, "item hard delete removes raw and prefixed entity links", "SELECT COUNT(*) AS count FROM links WHERE id IN ('link_entity_lifecycle', 'link_item_lifecycle')", 0);
   } finally {
     removeTempDb(temp.dir);

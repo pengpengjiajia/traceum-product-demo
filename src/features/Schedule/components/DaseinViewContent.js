@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import TidalFlowSection from "./TidalFlowSection";
@@ -30,6 +30,7 @@ const DaseinViewContent = ({
   todayDiary,
   todayThoughts,
   diaryHintText,
+  focusDisplay,
   actionThoughtsMap,
   onOpenPlanDetail,
   handleEnergyFill,
@@ -48,6 +49,10 @@ const DaseinViewContent = ({
   renderAction,
 }) => {
   const tidalCardContentMinHeight = isDaseinView ? 0 : 170;
+  const [dayRecordAccessoryState, setDayRecordAccessoryState] = useState(null);
+  const handleDayRecordAccessoryStateChange = useCallback((nextState) => {
+    setDayRecordAccessoryState(nextState);
+  }, []);
 
   return (
     <View
@@ -90,6 +95,7 @@ const DaseinViewContent = ({
             todayDiary={todayDiary}
             todayThoughts={todayThoughts}
             diaryHintText={diaryHintText}
+            focusDisplay={focusDisplay}
             actionThoughtsMap={actionThoughtsMap}
             onOpenPlanDetail={onOpenPlanDetail}
             onEnergyFill={handleEnergyFill}
@@ -108,6 +114,7 @@ const DaseinViewContent = ({
             isDaseinView={isDaseinView}
             onToggleDaseinView={handleToggleDaseinView}
             onNavigatePlanning={() => navigation.navigate("PlanPanorama")}
+            onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}
             renderAction={renderAction}
             timelineCanvasMinHeight={TIDAL_TIMELINE_MIN_HEIGHT}
             ac={ac}
@@ -127,6 +134,30 @@ const DaseinViewContent = ({
           iconSize={HOME_LAYOUT.fab.iconSize}
           style={styles.actionAddFab}
         />
+      ) : null}
+
+      {dayRecordAccessoryState?.visible ? (
+        <View pointerEvents="box-none" style={styles.dayRecordAccessoryLayer}>
+          {dayRecordAccessoryState.mentionAssistElement ? (
+            <View
+              style={[
+                styles.dayRecordMentionAccessoryHost,
+                { bottom: dayRecordAccessoryState.mentionPanelBottom },
+              ]}
+            >
+              {dayRecordAccessoryState.mentionAssistElement}
+            </View>
+          ) : null}
+          <View
+            style={[
+              styles.dayRecordMarkdownAccessoryHost,
+              { bottom: dayRecordAccessoryState.accessoryBottom },
+            ]}
+            pointerEvents="auto"
+          >
+            {dayRecordAccessoryState.markdownAccessoryElement}
+          </View>
+        </View>
       ) : null}
     </View>
   );

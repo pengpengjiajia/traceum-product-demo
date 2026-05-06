@@ -7,16 +7,17 @@
  *   - 6 个数据加载器 + loadAll 统一刷新
  *   - resetAllState 供 lifecycle hook 在 board 切换时调用
  *
- * 从 WhiteboardScreen.js 提取，零逻辑改动。
+ * 数据加载必须带当前 board/type/category 过期保护，旧请求不得覆盖新白板。
  */
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   getBoardChildren,
   getBoardLinks,
   getBoardGroups,
   getBoardNotes,
   getCategoryBoardItems,
+  getBoardItemProjections,
   getUncategorizedBoardItems,
   getLatestItemNotes,
   getBoardPlans,
@@ -111,6 +112,25 @@ export default function useWhiteboardData({
   const cardPosMap = useRef<Record<string, WhiteboardViewportPosition>>({});
   const cardHeightMap = useRef<Record<string, number>>({});
   const tempLineRef = useRef<WhiteboardTempLine | null>(null);
+  const dataKey = board?.id ? `${board.id}:${boardType}:${categoryId || ""}` : "";
+  const dataKeyRef = useRef(dataKey);
+
+  useEffect(() => {
+    dataKeyRef.current = dataKey;
+  }, [dataKey]);
+
+  const isCurrentLoad = useCallback(
+    (loadKey: string) => dataKeyRef.current === loadKey,
+    [],
+  );
+
+  const applyIfCurrent = useCallback((loadKey: string, apply: () => void) => {
+    if (!isCurrentLoad(loadKey)) {
+      return false;
+    }
+    apply();
+    return true;
+  }, [isCurrentLoad]);
 
   const runLoaderSafely = useCallback(
     async (label: string, loader: () => Promise<void>) => {
@@ -125,111 +145,194 @@ export default function useWhiteboardData({
 
   // ═══ Data Loaders ═══
   const loadCards = useCallback(async () => {
-    if (!board?.id || boardType === "panorama" || boardType === "legacy_goal") {
-      setCards([]);
+    const loadKey = dataKey;
+    if (!board?.id || boardType === "legacy_goal") {
+      applyIfCurrent(loadKey, () => setCards([]));
       return;
     }
 
     const data = (await getBoardChildren(board.id)) as WhiteboardThoughtCard[];
-    setCards(data);
-    data.forEach((card) => {
-      cardPosMap.current[card.id] = {
-        x: card.board_x ?? DEFAULT_CARD_POSITION.x,
-        y: card.board_y ?? DEFAULT_CARD_POSITION.y,
-      };
+    applyIfCurrent(loadKey, () => {
+      setCards(data);
+      data.forEach((card) => {
+        cardPosMap.current[card.id] = {
+          x: card.board_x ?? DEFAULT_CARD_POSITION.x,
+          y: card.board_y ?? DEFAULT_CARD_POSITION.y,
+        };
+      });
     });
-  }, [board?.id, boardType]);
+  }, [applyIfCurrent, board?.id, boardType, dataKey]);
 
   const loadLinks = useCallback(async () => {
+    const loadKey = dataKey;
     if (!board?.id) return;
 
     if (boardType === "panorama") {
       const allLinks = (await getPlanningBoardLinks(board.id)) as WhiteboardLink[];
-      setLinks(allLinks);
+      applyIfCurrent(loadKey, () => setLinks(allLinks));
       return;
     }
 
     if (boardType === "legacy_goal") {
-      setLinks([]);
+      applyIfCurrent(loadKey, () => setLinks([]));
       return;
     }
 
-    setLinks((await getBoardLinks(board.id, categoryId)) as WhiteboardLink[]);
-  }, [board?.id, boardType, categoryId]);
+    const allLinks = (await getBoardLinks(board.id, categoryId)) as WhiteboardLink[];
+    applyIfCurrent(loadKey, () => setLinks(allLinks));
+  }, [applyIfCurrent, board?.id, boardType, categoryId, dataKey]);
 
   const loadGroups = useCallback(async () => {
+    const loadKey = dataKey;
     if (!board?.id) return;
+    if (boardType === "panorama") {
+      applyIfCurrent(loadKey, () => {
+        syncGroupPositions(cardPosMap.current, []);
+        setGroups([]);
+        setLinksVersion((value) => value + 1);
+      });
+      return;
+    }
     const data = (await getBoardGroups(board.id)) as WhiteboardGroup[];
-    syncGroupPositions(cardPosMap.current, data);
-    setGroups(data);
-    setLinksVersion((value) => value + 1);
-  }, [board?.id]);
+    applyIfCurrent(loadKey, () => {
+      syncGroupPositions(cardPosMap.current, data);
+      setGroups(data);
+      setLinksVersion((value) => value + 1);
+    });
+  }, [applyIfCurrent, board?.id, boardType, dataKey]);
 
   const loadNotes = useCallback(async () => {
+    const loadKey = dataKey;
     if (!board?.id) return;
-    setNotes((await getBoardNotes(board.id)) as WhiteboardNote[]);
-  }, [board?.id]);
+    const data = (await getBoardNotes(board.id)) as WhiteboardNote[];
+    applyIfCurrent(loadKey, () => setNotes(data));
+  }, [applyIfCurrent, board?.id, dataKey]);
 
   const loadEntityCards = useCallback(async () => {
-    if (!categoryId || boardType !== "warehouse") {
-      setEntityCards([]);
-      setEntityNotesMap({});
+    const loadKey = dataKey;
+    if (boardType === "warehouse") {
+      if (!categoryId) {
+        applyIfCurrent(loadKey, () => {
+          setEntityCards([]);
+          setEntityNotesMap({});
+        });
+        return;
+      }
+
+      const categoryItems = (
+        categoryId === "__uncategorized__"
+          ? await getUncategorizedBoardItems()
+          : await getCategoryBoardItems(categoryId)
+      ) as WhiteboardEntityCard[];
+      if (!isCurrentLoad(loadKey)) return;
+      const projectedItems = board?.id
+        ? ((await getBoardItemProjections(board.id)) as WhiteboardEntityCard[])
+        : [];
+      if (!isCurrentLoad(loadKey)) return;
+      const projectedItemIds = new Set(
+        projectedItems.map((item) => String(item.id)),
+      );
+      const items = [
+        ...categoryItems.filter((item) => !projectedItemIds.has(String(item.id))),
+        ...projectedItems,
+      ];
+
+      applyIfCurrent(loadKey, () => {
+        setEntityCards(items);
+        items.forEach((item) => {
+          // ★ 防御：(0,0) 是历史脏数据（旧版 bug 写入），跳过视为无效
+          if (
+            item.board_x != null &&
+            item.board_y != null &&
+            (item.board_x !== 0 || item.board_y !== 0)
+          ) {
+            cardPosMap.current[`entity_${item.id}`] = {
+              x: item.board_x,
+              y: item.board_y,
+            };
+          }
+        });
+      });
+
+      const ids = items.map((item) => String(item.id));
+      if (!isCurrentLoad(loadKey)) return;
+      const notesMap = (await getLatestItemNotes(ids)) as LatestItemNotesMap;
+      applyIfCurrent(loadKey, () => setEntityNotesMap(notesMap));
       return;
     }
 
-    const items = (
-      categoryId === "__uncategorized__"
-        ? await getUncategorizedBoardItems()
-        : await getCategoryBoardItems(categoryId)
-    ) as WhiteboardEntityCard[];
+    if (!board?.id || boardType === "legacy_goal") {
+      applyIfCurrent(loadKey, () => {
+        setEntityCards([]);
+        setEntityNotesMap({});
+      });
+      return;
+    }
 
-    setEntityCards(items);
-    items.forEach((item) => {
-      // ★ 防御：(0,0) 是历史脏数据（旧版 bug 写入），跳过视为无效
-      if (
-        item.board_x != null &&
-        item.board_y != null &&
-        (item.board_x !== 0 || item.board_y !== 0)
-      ) {
-        cardPosMap.current[`entity_${item.id}`] = {
-          x: item.board_x,
-          y: item.board_y,
-        };
-      }
+    const items = (await getBoardItemProjections(board.id)) as WhiteboardEntityCard[];
+    applyIfCurrent(loadKey, () => {
+      setEntityCards(items);
+      items.forEach((item) => {
+        if (item.board_x != null && item.board_y != null) {
+          cardPosMap.current[`entity_${item.id}`] = {
+            x: item.board_x,
+            y: item.board_y,
+          };
+        }
+      });
     });
 
     const ids = items.map((item) => String(item.id));
+    if (!isCurrentLoad(loadKey)) return;
     const notesMap = (await getLatestItemNotes(ids)) as LatestItemNotesMap;
-    setEntityNotesMap(notesMap);
-  }, [categoryId, boardType]);
+    applyIfCurrent(loadKey, () => setEntityNotesMap(notesMap));
+  }, [
+    applyIfCurrent,
+    board?.id,
+    categoryId,
+    boardType,
+    dataKey,
+    isCurrentLoad,
+  ]);
 
   const loadPlanCards = useCallback(async () => {
+    const loadKey = dataKey;
     if (!board?.id) {
-      setPlanCards([]);
-      setPanoramaActionsMap({});
+      applyIfCurrent(loadKey, () => {
+        setPlanCards([]);
+        setPanoramaActionsMap({});
+      });
       return;
     }
 
     if (boardType === "panorama") {
       const allPlans = (await getPlanningBoardCards(board.id)) as PlanningBoardCard[];
-      setPlanCards(allPlans);
-      syncCardPositions(cardPosMap.current, "plan_", allPlans);
-      setPanoramaActionsMap(
-        (await getPlanningActionMap(allPlans)) as WhiteboardPanoramaActionsMap,
-      );
+      applyIfCurrent(loadKey, () => {
+        setPlanCards(allPlans);
+        syncCardPositions(cardPosMap.current, "plan_", allPlans);
+      });
+      if (!isCurrentLoad(loadKey)) return;
+      const actionsMap = (await getPlanningActionMap(
+        allPlans,
+      )) as WhiteboardPanoramaActionsMap;
+      applyIfCurrent(loadKey, () => setPanoramaActionsMap(actionsMap));
       return;
     }
 
     if (boardType === "legacy_goal") {
-      setPlanCards([]);
-      setPanoramaActionsMap({});
+      applyIfCurrent(loadKey, () => {
+        setPlanCards([]);
+        setPanoramaActionsMap({});
+      });
       return;
     }
 
     const plans = (await getBoardPlans(board.id)) as WhiteboardPlanCard[];
-    setPlanCards(plans);
-    syncCardPositions(cardPosMap.current, "plan_", plans);
-  }, [board?.id, boardType]);
+    applyIfCurrent(loadKey, () => {
+      setPlanCards(plans);
+      syncCardPositions(cardPosMap.current, "plan_", plans);
+    });
+  }, [applyIfCurrent, board?.id, boardType, dataKey, isCurrentLoad]);
 
   const loadAll = useCallback(async () => {
     if (!board?.id) return;

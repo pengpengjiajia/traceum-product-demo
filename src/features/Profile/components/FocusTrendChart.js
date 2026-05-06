@@ -4,18 +4,12 @@ import { StyleSheet, Text, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ReviewRangeSelector from "./ReviewRangeSelector";
 
-const WEEK_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+const MAX_VISIBLE_BARS = 45;
 
 const formatShortDate = (dateStr) => {
   if (!dateStr) return "";
   const [, month, day] = dateStr.split("-");
   return `${Number(month)}.${Number(day)}`;
-};
-
-const formatSelectedDate = (dateStr) => {
-  if (!dateStr) return "";
-  const date = new Date(`${dateStr}T00:00:00`);
-  return `${formatShortDate(dateStr)} 周${WEEK_LABELS[date.getDay()]}`;
 };
 
 const formatMinutes = (minutes) => {
@@ -40,23 +34,49 @@ export default function FocusTrendChart({
 }) {
   const trend = data || [];
   const selected = trend.find((day) => day.date === selectedDate) || trend[trend.length - 1];
-  const selectedMinutes = formatMinutes(selected?.minutes);
-  const totalMinutes = formatMinutes(
-    trend.reduce((sum, day) => sum + (day.minutes || 0), 0),
-  );
-  const maxMinutes = Math.max(...trend.map((day) => day.minutes || 0), 1);
+  const totalRawMinutes = trend.reduce((sum, day) => sum + (day.minutes || 0), 0);
+  const totalMinutes = formatMinutes(totalRawMinutes);
   const activeDays = trend.filter((day) => (day.minutes || 0) > 0).length;
-  const isDense = trend.length > 45;
+  const chartData = useMemo(() => {
+    if (trend.length <= MAX_VISIBLE_BARS) {
+      return trend.map((day) => ({
+        key: day.date,
+        date: day.date,
+        minutes: day.minutes || 0,
+        days: [day],
+      }));
+    }
+
+    const bucketSize = Math.ceil(trend.length / MAX_VISIBLE_BARS);
+    const buckets = [];
+    for (let index = 0; index < trend.length; index += bucketSize) {
+      const days = trend.slice(index, index + bucketSize);
+      const minutes = days.reduce((sum, day) => sum + (day.minutes || 0), 0);
+      const targetDay =
+        [...days].reverse().find((day) => (day.minutes || 0) > 0) ||
+        days[days.length - 1];
+      buckets.push({
+        key: `${days[0]?.date}-${days[days.length - 1]?.date}`,
+        date: targetDay?.date,
+        minutes,
+        days,
+      });
+    }
+    return buckets;
+  }, [trend]);
+  const maxMinutes = Math.max(...chartData.map((day) => day.minutes || 0), 1);
+  const isDense = chartData.length > 32;
   const rangeAverage = useMemo(() => {
     if (!trend.length) return 0;
     const total = trend.reduce((sum, day) => sum + (day.minutes || 0), 0);
     return Math.round(total / trend.length);
   }, [trend]);
+  const averageMinutes = formatMinutes(rangeAverage);
 
   if (!trend.length && !rangeOptions?.length) return null;
 
   return (
-    <View>
+    <View style={styles.root}>
       {rangeOptions?.length ? (
         <ReviewRangeSelector
           options={rangeOptions}
@@ -72,58 +92,53 @@ export default function FocusTrendChart({
         <View style={styles.chartBlock}>
           <View style={styles.header}>
             <View style={styles.totalBlock}>
-              {totalMinutes ? (
+              {averageMinutes ? (
                 <Text style={[styles.totalValue, { color: colors.primaryText }]}>
-                  {totalMinutes}
+                  {averageMinutes}
                 </Text>
               ) : null}
               <Text style={[styles.totalLabel, { color: colors.secondaryText }]}>
-                本段专注
-              </Text>
-            </View>
-            <View style={[styles.selectedChip, { backgroundColor: colors.background, borderColor: lineColor }]}>
-              <Text style={[styles.selectedValue, { color: colors.secondaryText }]} numberOfLines={1}>
-                {formatSelectedDate(selected?.date)}
-                {selectedMinutes ? ` · ${selectedMinutes}` : ""}
+                日均专注
               </Text>
             </View>
           </View>
 
           <View style={[styles.chartRow, isDense && styles.chartRowDense]}>
-            {trend.map((day) => {
+            {chartData.map((day) => {
               const minutes = day.minutes || 0;
-              const isSelected = day.date === selected?.date;
+              const isSelected = day.days?.some((item) => item.date === selected?.date);
               const hasValue = minutes > 0;
-              const height = hasValue ? Math.max((minutes / maxMinutes) * 72, 4) : 2;
+              const height = hasValue ? Math.max((minutes / maxMinutes) * 72, 4) : 3;
 
               return (
-                <Bounceable
-                  key={day.date}
-                  onPress={() => onSelectDate?.(day.date)}
-                  style={styles.barTouch}
-                  hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
-                  scaleTo={0.9}
-                >
-                  <View
-                    style={[
-                      styles.bar,
-                      isDense && styles.barDense,
-                      {
-                        height,
-                        backgroundColor: isSelected ? accentColor : hasValue ? colors.secondaryText : lineColor,
-                        opacity: isSelected ? 1 : hasValue ? 0.34 : 0.3,
-                      },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.selectedTick,
-                      {
-                        backgroundColor: isSelected ? accentColor : "transparent",
-                      },
-                    ]}
-                  />
-                </Bounceable>
+                <View key={day.key} style={styles.barSlot}>
+                  <Bounceable
+                    onPress={() => onSelectDate?.(day.date)}
+                    style={styles.barTouch}
+                    hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
+                    scaleTo={0.9}
+                  >
+                    <View
+                      style={[
+                        styles.bar,
+                        isDense && styles.barDense,
+                        {
+                          height,
+                          backgroundColor: isSelected ? accentColor : colors.secondaryText,
+                          opacity: isSelected ? 1 : hasValue ? 0.34 : 0.16,
+                        },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.selectedTick,
+                        {
+                          backgroundColor: isSelected ? accentColor : "transparent",
+                        },
+                      ]}
+                    />
+                  </Bounceable>
+                </View>
               );
             })}
           </View>
@@ -133,7 +148,7 @@ export default function FocusTrendChart({
               {formatShortDate(trend[0]?.date)}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-              {rangeAverage > 0 ? `日均 ${formatMinutes(rangeAverage)}` : ""}
+              {totalMinutes ? `总计 ${totalMinutes}` : ""}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
               {formatShortDate(trend[trend.length - 1]?.date)}
@@ -146,15 +161,19 @@ export default function FocusTrendChart({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    width: "100%",
+    alignSelf: "stretch",
+  },
   chartBlock: {
+    width: "100%",
+    alignSelf: "stretch",
     marginTop: 16,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 12,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   totalBlock: {
     flexShrink: 0,
@@ -170,23 +189,9 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: "500",
   },
-  selectedChip: {
-    flexShrink: 1,
-    maxWidth: "58%",
-    minHeight: 28,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  selectedValue: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600",
-    textAlign: "right",
-  },
   chartRow: {
+    width: "100%",
+    alignSelf: "stretch",
     height: 84,
     flexDirection: "row",
     alignItems: "flex-end",
@@ -195,18 +200,25 @@ const styles = StyleSheet.create({
   chartRowDense: {
     gap: 1,
   },
-  barTouch: {
+  barSlot: {
     flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    height: 84,
+    alignItems: "stretch",
+  },
+  barTouch: {
+    width: "100%",
     height: 84,
     justifyContent: "flex-end",
     alignItems: "center",
   },
   bar: {
-    width: "70%",
+    width: 5,
     borderRadius: 999,
   },
   barDense: {
-    width: "82%",
+    width: 3,
   },
   selectedTick: {
     width: 4,

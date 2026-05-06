@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo } from "react";
+import React, { memo, useCallback, useMemo, useRef } from "react";
 import { View, Text, TextInput, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -7,8 +7,8 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import { formatLocalDate } from "@shared/utils/date";
+import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
 import BioDetailBlockEditor from "./BioDetailBlockEditor";
-import MentionAssistPanel from "./MentionAssistPanel";
 import useEditorAccessoryStack from "./useEditorAccessoryStack";
 
 import styles, {
@@ -20,9 +20,16 @@ const BottomImageThumb = memo(function BottomImageThumb({
   index,
   onPreview,
   onRemove,
+  onRequestDelete,
   readOnly,
 }) {
+  const longPressTriggeredRef = useRef(false);
+
   const handlePreview = useCallback(() => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
     onPreview(uri, index);
   }, [index, onPreview, uri]);
 
@@ -30,9 +37,20 @@ const BottomImageThumb = memo(function BottomImageThumb({
     onRemove(index);
   }, [index, onRemove]);
 
+  const handleLongPress = useCallback(() => {
+    if (readOnly) return;
+    longPressTriggeredRef.current = true;
+    onRequestDelete?.(uri, index);
+  }, [index, onRequestDelete, readOnly, uri]);
+
   return (
     <View style={styles.previewImageWrapper}>
-      <Bounceable onPress={handlePreview} style={styles.previewImagePress}>
+      <Bounceable
+        onPress={handlePreview}
+        onLongPress={handleLongPress}
+        delayLongPress={320}
+        style={styles.previewImagePress}
+      >
         <Image source={uri} style={styles.previewImage} contentFit="cover" />
       </Bounceable>
       {!readOnly ? (
@@ -63,6 +81,7 @@ function BioDetailBody({
   methodsRef,
   setPreviewImage,
   onRequestDeleteInlineImage,
+  onRequestDeleteBottomImage,
   iterationLogs,
   setSelectedIterationLog,
   plantedPlans,
@@ -109,10 +128,16 @@ function BioDetailBody({
   );
 
   const hasBottomImages = Array.isArray(images) && images.length > 0;
+  const hasFooterSections =
+    iterationLogs.length > 0 ||
+    plantedPlans.length > 0 ||
+    backlinks.length > 0;
   const {
     scrollRef,
     documentContentStyle,
+    documentScrollInsets,
     mentionAssistOverlayStyle,
+    handleDocumentLayout,
     handleDocumentScroll,
     handleMentionPanelLayout,
     handleMarkdownToolbarLayout,
@@ -157,10 +182,13 @@ function BioDetailBody({
         ref={scrollRef}
         style={styles.scrollContainer}
         contentContainerStyle={documentContentStyle}
+        contentInset={documentScrollInsets}
         contentInsetAdjustmentBehavior="never"
+        scrollIndicatorInsets={documentScrollInsets}
         automaticallyAdjustContentInsets={false}
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
+        onLayout={handleDocumentLayout}
         onScroll={handleDocumentScroll}
         scrollEventThrottle={16}
       >
@@ -240,122 +268,124 @@ function BioDetailBody({
                 index={index}
                 onPreview={handlePreviewBottomImage}
                 onRemove={handleRemoveBottomImage}
+                onRequestDelete={onRequestDeleteBottomImage}
                 readOnly={readOnly}
               />
             ))}
           </ScrollView>
         ) : null}
 
-        {iterationLogs.length > 0 && (
-          <View style={styles.iterationContainer}>
-            <View style={styles.iterationHeader}>
-              <Ionicons name="time-outline" size={16} color={COLORS.secondaryText} />
-              <Text style={styles.iterationHeaderText}>
-                迭代历史 ({iterationLogs.length})
-              </Text>
-            </View>
-            {iterationLogs.map((log, index) => (
-              <View key={log.id} style={styles.iterationCard}>
-                <View style={styles.timelineTrack}>
-                  <View style={styles.timelineDot} />
-                  {index < iterationLogs.length - 1 && (
-                    <View style={styles.timelineLine} />
-                  )}
-                </View>
-                <Bounceable
-                  onPress={() => setSelectedIterationLog(log)}
-                  style={styles.iterationContent}
-                >
-                  <View style={styles.iterationMeta}>
-                    <Text style={styles.iterationDate}>
-                      {log.date || formatLocalDate(new Date(log.created_at))}
+        {hasFooterSections ? (
+          <>
+            <View style={styles.detailFooterSpacer} />
+            <View style={styles.detailFooterContainer}>
+              {iterationLogs.length > 0 && (
+                <View style={styles.iterationContainer}>
+                  <View style={styles.iterationHeader}>
+                    <Ionicons name="time-outline" size={16} color={COLORS.secondaryText} />
+                    <Text style={styles.iterationHeaderText}>
+                      迭代历史 ({iterationLogs.length})
                     </Text>
                   </View>
-                  {log.title ? (
-                    <Text style={styles.iterationTitle} numberOfLines={2}>
-                      {log.title}
-                    </Text>
-                  ) : null}
-                  {log.content ? (
-                    <Text style={styles.iterationText} numberOfLines={4}>
-                      {log.content}
-                    </Text>
-                  ) : null}
-                  {Array.isArray(log.images) && log.images.length > 0 && (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.iterationImages}
+                  {iterationLogs.map((log) => (
+                    <View key={log.id} style={styles.iterationCard}>
+                      <Bounceable
+                        onPress={() => setSelectedIterationLog(log)}
+                        style={styles.iterationContent}
+                      >
+                        <View style={styles.iterationMeta}>
+                          <Text style={styles.iterationDate}>
+                            {log.date || formatLocalDate(new Date(log.created_at))}
+                          </Text>
+                        </View>
+                        {log.title ? (
+                          <Text style={styles.iterationTitle} numberOfLines={2}>
+                            {log.title}
+                          </Text>
+                        ) : null}
+                        {log.content ? (
+                          <Text style={styles.iterationText} numberOfLines={4}>
+                            {log.content}
+                          </Text>
+                        ) : null}
+                        {Array.isArray(log.images) && log.images.length > 0 && (
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            style={styles.iterationImages}
+                          >
+                            {log.images.map((uri, imgIdx) => (
+                              <Image
+                                key={imgIdx}
+                                source={uri}
+                                style={styles.iterationThumb}
+                                contentFit="cover"
+                              />
+                            ))}
+                          </ScrollView>
+                        )}
+                      </Bounceable>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {plantedPlans.length > 0 && (
+                <View style={styles.plantedContainer}>
+                  <Text style={styles.plantedHeader}>已建立规划</Text>
+                  {plantedPlans.map((plan) => {
+                    const typeMap = {
+                      habit: "⚡ 行动",
+                      project: "📋 项目",
+                      goal: "🎯 长期目标",
+                    };
+                    return (
+                      <View key={plan.id} style={styles.plantedItem}>
+                        <Text style={styles.plantedText}>
+                          {typeMap[plan.type] || plan.type}：{plan.title}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {backlinks.length > 0 ? (
+                <View style={styles.backlinksContainer}>
+                  <Text style={styles.backlinksHeader}>
+                    被以下想法提及 ({backlinks.length})
+                  </Text>
+                  {backlinks.map((link) => (
+                    <Bounceable
+                      key={link.id}
+                      style={styles.backlinkItem}
+                      onPress={() =>
+                        navigation.push("BioDetail", {
+                          bioItem: { ...link, type: link.type || "thought" },
+                          onSave: null,
+                          onDelete: null,
+                        })
+                      }
                     >
-                      {log.images.map((uri, imgIdx) => (
-                        <Image
-                          key={imgIdx}
-                          source={uri}
-                          style={styles.iterationThumb}
-                          contentFit="cover"
-                        />
-                      ))}
-                    </ScrollView>
-                  )}
-                </Bounceable>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {plantedPlans.length > 0 && (
-          <View style={styles.plantedContainer}>
-            <Text style={styles.plantedHeader}>🌱 已种植为</Text>
-            {plantedPlans.map((plan) => {
-              const typeMap = {
-                habit: "⚡ 行动",
-                project: "📋 项目",
-                goal: "🎯 目标",
-              };
-              return (
-                <View key={plan.id} style={styles.plantedItem}>
-                  <Text style={styles.plantedText}>
-                    {typeMap[plan.type] || plan.type}：{plan.title}
-                  </Text>
+                      <Ionicons
+                        name="link-outline"
+                        size={16}
+                        color="#666"
+                        style={styles.backlinkIcon}
+                      />
+                      <View style={styles.flex1}>
+                        <Text style={styles.backlinkTitle} numberOfLines={1}>
+                          {link.title || "无题"}
+                        </Text>
+                        <Text style={styles.backlinkDate}>{link.date}</Text>
+                      </View>
+                    </Bounceable>
+                  ))}
                 </View>
-              );
-            })}
-          </View>
-        )}
-
-        {backlinks.length > 0 && (
-          <View style={styles.backlinksContainer}>
-            <Text style={styles.backlinksHeader}>
-              被以下想法提及 ({backlinks.length})
-            </Text>
-            {backlinks.map((link) => (
-              <Bounceable
-                key={link.id}
-                style={styles.backlinkItem}
-                onPress={() =>
-                  navigation.push("BioDetail", {
-                    bioItem: { ...link, type: link.type || "thought" },
-                    onSave: null,
-                    onDelete: null,
-                  })
-                }
-              >
-                <Ionicons
-                  name="link-outline"
-                  size={16}
-                  color="#666"
-                  style={styles.backlinkIcon}
-                />
-                <View style={styles.flex1}>
-                  <Text style={styles.backlinkTitle} numberOfLines={1}>
-                    {link.title || "无题"}
-                  </Text>
-                  <Text style={styles.backlinkDate}>{link.date}</Text>
-                </View>
-              </Bounceable>
-            ))}
-          </View>
-        )}
+              ) : null}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
 
       <View style={styles.bottomContainer}>

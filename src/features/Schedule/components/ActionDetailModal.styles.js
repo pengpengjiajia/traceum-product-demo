@@ -62,20 +62,24 @@ export const getStyles = (ac) =>
       justifyContent: "space-between",
       marginTop: 4,
       marginBottom: 2,
-      paddingVertical: 10,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
     },
-    actionPlainTextIcon: { marginRight: 10 },
+    actionPlainTextIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
     actionPlainTextLabel: {
       ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text2,
-      width: 65,
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
     },
     actionPlainText: {
       ...SCHEDULE_DETAIL_TEXT.body,
       flex: 1,
       textAlign: "right",
     },
-    actionPlainTextChevron: { marginLeft: 8 },
+    actionPlainTextChevron: { marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap },
 
     statLabel: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
 
@@ -88,61 +92,39 @@ export const getStyles = (ac) =>
     },
     actionBtnText: SCHEDULE_DETAIL_TEXT.sectionTitle,
 
-    freqTypeSegment: {
+    weekRow: {
+      flex: 1,
       flexDirection: "row",
-      backgroundColor: ac.divider,
-      borderRadius: 20,
-      padding: 3,
-      marginBottom: 16,
+      justifyContent: "flex-end",
+      gap: 6,
     },
-    freqTypeBtn: { flex: 1, paddingVertical: 8, alignItems: "center", borderRadius: 20 },
-    freqTypeBtnActive: {
-      backgroundColor: ac.cardBg,
-      shadowColor: ac.shadow,
-      shadowOpacity: 0.06,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 0 },
+    weekPillSurface: {
+      width: 32,
+      height: 32,
+      minWidth: 32,
+      paddingHorizontal: 0,
+      borderRadius: 16,
     },
-    freqTypeText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2 },
-    freqTypeTextActive: { color: ac.text1, fontWeight: "600" },
-
-    weekContainer: { marginVertical: 8 },
-    subLabel: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2, marginBottom: 8 },
-    weekRow: { flexDirection: "row", justifyContent: "space-between" },
-    weekBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: ac.divider,
-      justifyContent: "center",
-      alignItems: "center",
+    weekPillText: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      lineHeight: 18,
     },
-    weekBtnActive: {
-      backgroundColor: "#007AFF",
-      shadowColor: "#007AFF",
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.4,
-      shadowRadius: 8,
-      elevation: 3,
-    },
-    weekBtnText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
-    weekBtnTextActive: { color: "#FFF", fontWeight: "600" },
     intervalRow: {
+      flex: 1,
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      marginTop: 8,
+      justifyContent: "flex-end",
     },
     intervalInput: {
       backgroundColor: ac.divider,
       borderRadius: 20,
       color: ac.text1,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      width: 60,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      width: 48,
       textAlign: "center",
-      marginHorizontal: 10,
-      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
+      marginHorizontal: 8,
+      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
     },
 
     pickerOverlay: {
@@ -158,14 +140,14 @@ export const getStyles = (ac) =>
     },
     pickerHeader: {
       flexDirection: "row",
-      justifyContent: "space-between",
+      justifyContent: "flex-end",
       alignItems: "center",
       padding: 16,
       borderBottomWidth: 0.5,
       borderBottomColor: ac.cardBorder,
     },
     pickerTitle: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
-    pickerDone: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: "#007AFF" },
+    pickerDone: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
     wheelRow: {
       flexDirection: "row",
       justifyContent: "center",
@@ -193,13 +175,6 @@ export const getStyles = (ac) =>
       marginBottom: 12,
     },
 
-    freqEditContainer: {
-      backgroundColor: ac.glassBg,
-      borderRadius: 20,
-      padding: 12,
-      marginBottom: 12,
-    },
-
     linkedItemRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -215,7 +190,7 @@ export const getStyles = (ac) =>
       height: 34,
       borderRadius: 17,
       backgroundColor: ac.divider,
-      marginRight: 10,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
       overflow: "hidden",
       justifyContent: "center",
       alignItems: "center",
@@ -300,17 +275,27 @@ export const getStyles = (ac) =>
     detailRow: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 10,
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: ac.cardBorder,
     },
     detailRowNoBorder: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 10,
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
     },
-    detailIcon: { marginRight: 10 },
-    detailLabel: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2, width: 65 },
+    detailIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
+    detailLabel: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
+    },
     detailValue: {
       ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text1,
@@ -323,21 +308,80 @@ export const getStyles = (ac) =>
       flex: 1,
       textAlign: "right",
     },
-    detailChevron: { marginLeft: 6 },
+    detailChevron: { marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap },
+    frequencyValueButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      marginRight: 8,
+      maxWidth: "58%",
+      flexShrink: 1,
+    },
+    frequencyValueText: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text1,
+      textAlign: "right",
+    },
+    frequencyValueChevron: {
+      marginLeft: 6,
+    },
+    frequencySubSection: {
+      paddingLeft:
+        SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot +
+        SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      paddingRight: 4,
+      paddingBottom: 4,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: ac.cardBorder,
+    },
+    frequencySubRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    frequencyTypeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    frequencySubLabel: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      flex: 1,
+    },
+    frequencyChoiceRow: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: 6,
+      flexShrink: 1,
+    },
+    frequencyChoicePillSurface: {
+      height: 32,
+      minWidth: 46,
+      paddingHorizontal: 12,
+    },
 
     // Interval text
     intervalText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text2 },
 
     // Linked items section
-    linkedSectionContainer: { marginTop: 10 },
+    linkedSectionContainer: { marginTop: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderBottom },
     linkedSectionHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 4,
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderMinHeight,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderBottom,
     },
     linkedSectionTitleRow: { flexDirection: "row", alignItems: "center" },
     linkedItemBody: { flex: 1 },
+    sectionHeaderIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
 
     // Unit picker
     unitPickerRow: {
@@ -347,22 +391,11 @@ export const getStyles = (ac) =>
       paddingBottom: 10,
       gap: 8,
     },
-    unitBtn: {
+    unitPillSurface: {
+      height: 32,
+      minWidth: 46,
       paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 20,
-      backgroundColor: ac.divider,
     },
-    unitBtnActive: {
-      backgroundColor: "#007AFF",
-      shadowColor: "#007AFF",
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.4,
-      shadowRadius: 8,
-      elevation: 3,
-    },
-    unitBtnText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text2 },
-    unitBtnTextActive: { color: "#FFF", fontWeight: "600" },
     unitBtnCustom: {
       paddingHorizontal: 12,
       paddingVertical: 6,
@@ -395,10 +428,14 @@ export const getStyles = (ac) =>
     // Time picker tabs
     timePickerTabs: {
       flexDirection: "row",
-      justifyContent: "space-around",
+      justifyContent: "center",
+      gap: 10,
       paddingBottom: 20,
     },
-    timePickerTab: { padding: 10 },
-    timePickerTabText: { color: "#007AFF", fontWeight: "600" },
+    timePickerTabPillSurface: {
+      height: 32,
+      minWidth: 84,
+      paddingHorizontal: 14,
+    },
 
   });

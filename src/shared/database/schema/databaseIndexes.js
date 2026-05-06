@@ -25,6 +25,8 @@ export const DATABASE_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_planning_board_items_plan  ON planning_board_items(plan_id);
   CREATE INDEX IF NOT EXISTS idx_board_thought_items_board ON board_thought_items(board_id);
   CREATE INDEX IF NOT EXISTS idx_board_thought_items_thought ON board_thought_items(thought_id);
+  CREATE INDEX IF NOT EXISTS idx_board_item_items_board ON board_item_items(board_id);
+  CREATE INDEX IF NOT EXISTS idx_board_item_items_item ON board_item_items(item_id);
   CREATE INDEX IF NOT EXISTS idx_thought_logs_thought ON thought_logs(thought_id);
   CREATE INDEX IF NOT EXISTS idx_habit_items_habit ON habit_items(habit_id);
   CREATE INDEX IF NOT EXISTS idx_habit_items_item  ON habit_items(item_id);

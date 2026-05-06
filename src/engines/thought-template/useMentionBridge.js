@@ -11,7 +11,7 @@ export const EMPTY_MENTION_STATE = {
   activeLinkNode: null,
 };
 
-const MENTION_SEARCH_DEBOUNCE_MS = 120;
+export const MENTION_SEARCH_DEBOUNCE_MS = 120;
 const MENTION_TYPE_ORDER = {
   thought: 0,
   item: 1,
@@ -71,6 +71,21 @@ export function rankMentionSuggestions(results, query) {
 
     return String(a.title || "").localeCompare(String(b.title || ""), "zh-Hans");
   });
+}
+
+export async function searchMentionCandidates(query, options = {}) {
+  const searchText = String(query || "");
+  if (!searchText.trim()) return [];
+
+  const results = await searchNodes(searchText);
+  const ignoreTitle = options?.ignoreTitle;
+  const filteredResults = ignoreTitle
+    ? (Array.isArray(results) ? results : []).filter(
+        (item) => !isExactTitleMatch(item, ignoreTitle),
+      )
+    : results;
+
+  return rankMentionSuggestions(filteredResults, searchText);
 }
 
 export function findExactMentionMatch(results, query) {
@@ -158,15 +173,6 @@ export default function useMentionBridge({
     [clearMentionSearch, emitMentionState],
   );
 
-  const filterIgnoredTitle = useCallback(
-    (results) => {
-      const list = Array.isArray(results) ? results : [];
-      if (!ignoreTitle) return list;
-      return list.filter((item) => !isExactTitleMatch(item, ignoreTitle));
-    },
-    [ignoreTitle],
-  );
-
   const handleMentionQuery = useCallback(
     (query, options = {}) => {
       const searchText = String(query || "");
@@ -190,16 +196,15 @@ export default function useMentionBridge({
       if (!searchText.trim()) return;
 
       mentionTimerRef.current = setTimeout(async () => {
-        let results = [];
+        let rankedResults = [];
         try {
-          results = filterIgnoredTitle(await searchNodes(searchText));
+          rankedResults = await searchMentionCandidates(searchText, { ignoreTitle });
         } catch (error) {
           console.warn("[ThoughtDocumentEditor] searchNodes error:", error);
         }
 
         if (mentionSeqRef.current !== requestId) return;
 
-        const rankedResults = rankMentionSuggestions(results, searchText);
         const exactQueryMatch = findExactMentionMatch(rankedResults, searchText);
 
         emitMentionState(buildMentionState({
@@ -212,7 +217,7 @@ export default function useMentionBridge({
         }));
       }, MENTION_SEARCH_DEBOUNCE_MS);
     },
-    [emitMentionState, filterIgnoredTitle],
+    [emitMentionState, ignoreTitle],
   );
 
   const handleActiveLink = useCallback(
@@ -238,28 +243,28 @@ export default function useMentionBridge({
         suppressAccessoryAutoScroll,
       });
 
-      let results = [];
+      let rankedResults = [];
       try {
-        results = filterIgnoredTitle(await searchNodes(title));
+        rankedResults = await searchMentionCandidates(title, { ignoreTitle });
       } catch (error) {
         console.warn("[ThoughtDocumentEditor] active link search error:", error);
       }
 
       if (mentionSeqRef.current !== requestId) return;
 
-      const rankedResults = rankMentionSuggestions(results, title);
       const exactMatch = findExactMentionMatch(rankedResults, title);
 
-      emitMentionState(buildMentionState({
-        showSuggestions: true,
+      emitMentionState({
+        showSuggestions: false,
         query: title,
-        results: rankedResults,
+        suggestions: [],
+        groupedSuggestions: {},
         activeLink: exactMatch?.title || title,
         activeLinkNode: exactMatch || null,
         suppressAccessoryAutoScroll,
-      }));
+      });
     },
-    [clearMentionSearch, clearMentionState, emitMentionState, filterIgnoredTitle],
+    [clearMentionSearch, clearMentionState, emitMentionState, ignoreTitle],
   );
 
   useEffect(

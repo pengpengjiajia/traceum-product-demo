@@ -75,6 +75,7 @@ export type GraphNode = SqlRow & {
   title?: string | null;
   type?: string | null;
   parent_id?: string | null;
+  category_depth?: number;
   stage_id?: string | null;
   created_at?: CreatedAtValue;
   ended_at?: CreatedAtValue;
@@ -223,14 +224,51 @@ export const mapStageNodes = (stages: StageRow[]): GraphNode[] =>
     created_at: stage.created_at || null,
   }));
 
-export const mapCategoryNodes = (categories: CategoryRow[]): GraphNode[] =>
-  categories.map((category) => ({
-    id: String(category.id),
-    title: category.title,
-    type: "category",
-    parent_id: category.parent_id ? String(category.parent_id) : null,
-    created_at: category.created_at || null,
-  }));
+const normalizeCategoryParentId = (value: GraphIdValue) => {
+  if (!value || value === "null" || value === "undefined") {
+    return null;
+  }
+  return String(value);
+};
+
+export const mapCategoryNodes = (categories: CategoryRow[]): GraphNode[] => {
+  const categoryById = new Map(categories.map((category) => [String(category.id), category]));
+  const depthById = new Map<string, number>();
+
+  const resolveDepth = (categoryId: string, visiting = new Set<string>()): number => {
+    const cached = depthById.get(categoryId);
+    if (cached != null) {
+      return cached;
+    }
+    if (visiting.has(categoryId)) {
+      return 0;
+    }
+
+    visiting.add(categoryId);
+    const category = categoryById.get(categoryId);
+    const parentId = normalizeCategoryParentId(category?.parent_id);
+    const depth = parentId && categoryById.has(parentId)
+      ? resolveDepth(parentId, visiting) + 1
+      : 0;
+    visiting.delete(categoryId);
+
+    const cappedDepth = Math.min(depth, 8);
+    depthById.set(categoryId, cappedDepth);
+    return cappedDepth;
+  };
+
+  return categories.map((category) => {
+    const id = String(category.id);
+    return {
+      id,
+      title: category.title,
+      type: "category",
+      parent_id: normalizeCategoryParentId(category.parent_id),
+      category_depth: resolveDepth(id),
+      created_at: category.created_at || null,
+    };
+  });
+};
 
 const isNonEmptyForeignId = (value: GraphIdValue) =>
   value && value !== "null" && value !== "undefined";
@@ -564,7 +602,7 @@ export const hydrateConnectedNodes = async ({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
-        `SELECT id, title FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+        `SELECT id, title, parent_id FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
     }),
   ]);
 
@@ -595,9 +633,16 @@ export const hydrateConnectedNodes = async ({
   stageRows.forEach((row) =>
     appendNode({ id: String(row.id), title: row.title || "未命名阶段", type: "stage" }),
   );
-  categoryRows.forEach((row) =>
-    appendNode({ id: String(row.id), title: row.title, type: "category" }),
-  );
+  categoryRows.forEach((row) => {
+    const parentId = normalizeCategoryParentId(row.parent_id);
+    appendNode({
+      id: String(row.id),
+      title: row.title,
+      type: "category",
+      parent_id: parentId,
+      category_depth: parentId ? 1 : 0,
+    });
+  });
 
   return nodes;
 };

@@ -11,15 +11,17 @@ const DETAIL_TOP_BAR_GAP = 18;
 const DETAIL_TOP_BAR_CLEARANCE = DETAIL_TOP_BAR_SIZE + DETAIL_TOP_BAR_GAP;
 const DETAIL_BOTTOM_CONTENT_END_PADDING = 28;
 const DETAIL_KEYBOARD_ACCESSORY_CLEARANCE = 56;
-const DETAIL_MENTION_ACTION_CLEARANCE = 76;
+const DETAIL_MENTION_ACTION_CLEARANCE = 58;
 const DETAIL_MENTION_SUGGESTIONS_CLEARANCE = 180;
 const DETAIL_MENTION_PANEL_GAP = 0;
+const DETAIL_MENTION_TOOLBAR_OVERLAP = 1;
 export const BIO_DETAIL_DOCUMENT_TOP_CLEARANCE = DETAIL_TOP_BAR_CLEARANCE;
 export const BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE = DETAIL_BOTTOM_CONTENT_END_PADDING;
 export const BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE = DETAIL_KEYBOARD_ACCESSORY_CLEARANCE;
 export const BIO_DETAIL_MENTION_ACTION_CLEARANCE = DETAIL_MENTION_ACTION_CLEARANCE;
 export const BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE = DETAIL_MENTION_SUGGESTIONS_CLEARANCE;
 export const BIO_DETAIL_MENTION_PANEL_GAP = DETAIL_MENTION_PANEL_GAP;
+export const BIO_DETAIL_MENTION_TOOLBAR_OVERLAP = DETAIL_MENTION_TOOLBAR_OVERLAP;
 
 export const COLORS = {
   background: "#F8F8F6",
@@ -215,14 +217,12 @@ const styles = StyleSheet.create({
   mentionActionBar: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 52,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingVertical: 5,
     paddingHorizontal: 16,
     backgroundColor: "#F7F7F5",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(60,60,67,0.10)",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(60,60,67,0.08)",
   },
   mentionActionRow: {
     flexDirection: "row",
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flex: 1,
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   mentionActionText: {
     flexShrink: 1,
@@ -320,11 +320,18 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   backlinksContainer: {
-    marginTop: 20,
-    paddingTop: 15,
+    marginTop: 0,
+    paddingTop: 14,
     borderTopWidth: 1,
     borderTopColor: "#EEE",
-    marginBottom: 20,
+    marginBottom: 8,
+  },
+  detailFooterSpacer: {
+    flexGrow: 1,
+    minHeight: 48,
+  },
+  detailFooterContainer: {
+    width: "100%",
   },
   backlinksHeader: {
     fontSize: 13,
@@ -353,7 +360,7 @@ const styles = StyleSheet.create({
   },
   // 迭代历史样式
   iterationContainer: {
-    marginTop: 32,
+    marginTop: 0,
     marginBottom: 24,
   },
   iterationHeader: {
@@ -368,35 +375,14 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   iterationCard: {
-    flexDirection: "row",
-    marginBottom: 0,
-  },
-  timelineTrack: {
-    width: 24,
-    alignItems: "center",
-  },
-  timelineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#1C1C1E",
-    marginTop: 6,
-  },
-  timelineLine: {
-    width: 1.5,
-    flex: 1,
-    backgroundColor: "#E8E5DE",
-    marginTop: 6,
+    marginBottom: 14,
   },
   iterationContent: {
-    flex: 1,
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 15,
-    marginLeft: 10,
-    marginBottom: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(60,60,67,0.12)",
   },
@@ -636,6 +622,7 @@ const styles = StyleSheet.create({
 
   // Bottom sheet modal (shared by color picker / plant menu)
   cpOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  cpOverlayDismiss: StyleSheet.absoluteFillObject,
   cpSheet: {
     backgroundColor: "#FFF",
     borderTopLeftRadius: 16,
@@ -649,7 +636,7 @@ const styles = StyleSheet.create({
   pmTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#2E7D32",
+    color: COLORS.primaryText,
     marginBottom: 16,
     textAlign: "center",
   },
@@ -658,11 +645,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 14,
     borderBottomWidth: 0.5,
-    borderBottomColor: "#EEE",
+    borderBottomColor: "rgba(60,60,67,0.12)",
   },
   pmRowLast: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
-  pmLabel: { fontSize: 17, color: "#1C1C1E", marginLeft: 12 },
-  pmHint: { fontSize: 13, color: "#999", marginLeft: "auto" },
+  pmLabel: { fontSize: 17, color: COLORS.primaryText },
+  pmHint: { fontSize: 13, color: COLORS.secondaryText, marginLeft: "auto" },
   pmCancelBtn: {
     marginTop: 12,
     paddingVertical: 12,

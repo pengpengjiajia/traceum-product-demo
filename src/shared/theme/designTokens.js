@@ -486,9 +486,9 @@ export const TAB_BAR = {
   height: 56,
   radius: 28,
   itemSize: 42,
-  paddingHorizontal: 24,
+  paddingHorizontal: 22,
   paddingVertical: 7,
-  gap: 34,
+  gap: 28,
   iconSize: 24,
   activeIconShadowRadius: 4,
 };

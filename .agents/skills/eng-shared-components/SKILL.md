@@ -1,6 +1,6 @@
 ---
 name: eng-shared-components
-description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共享组件修改时必须参照
+description: 涉及 DraggablePillRow、GlassEditBar、ItemCard 等跨模块共享组件修改，或询问共享组件层是否可收尾、可发布、可上架时必须参照
 depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 ---
 
@@ -9,6 +9,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 > **核心约定**：本 skill 中的每个组件同时被 **多个模块** 使用。
 > 修改前必须 `grep -r "组件名" src/ --include="*.js" -l` 确认全部使用方。
 > **禁止只改一处就声称完成。**
+> **收尾判断**：凡是询问共享组件层是否“可收尾 / 可发布 / 可上架 / 可提审”，必须先按 `docs/release/release_closure_standard.md` 分层声明，局部 audit 通过只能说明“模块代码可收尾”。
 >
 > **平台约束**：凡是改 `GlassAddButton` / `FloatingGlassPill` / `GlassEditBar` / `GlassCard` 的 Android fallback、dense blur、双圈、脏边、材质差异，必须同时加载 `sys-platform-layering`。平台降级只能收在共享组件里，不能各页面自己补丁。
 
@@ -29,6 +30,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | `EmptyStateBlock` | `src/shared/components/ui/EmptyStateBlock.js` | mod-warehouse, mod-goal-system, mod-tidal-flow, profile |
 | `InlineCreateAction` | `src/shared/components/ui/InlineCreateAction.js` | mod-warehouse, mod-goal-system |
 | `CustomCalendarModal` | `src/shared/components/ui/CustomCalendarModal.js` | mod-warehouse, mod-thought-editor, mod-goal-system, mod-schedule-homepage |
+| `WheelPicker` / `wheelPickerTokens` | `src/shared/components/ui/WheelPicker.js`, `src/shared/components/ui/wheelPickerTokens.js` | mod-schedule-homepage, CustomCalendarModal |
 | `DraggablePillRow` | `src/features/Warehouse/components/DraggablePillRow.js` | mod-warehouse, mod-thought-editor |
 | `SelectionPill` | `src/shared/components/ui/SelectionPill.js` | non-draggable 分类/标签/色板切换胶囊 |
 | `GlassEditBar` | `src/shared/components/ui/GlassEditBar.js` | mod-warehouse, mod-thought-editor |
@@ -59,10 +61,10 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 |------|------|-------------|------|------|
 | `inactive` | `32` | 浅色主题用比旧版更淡的极淡灰体块 + 柔和 `1px` 结构边界；禁止裸字悬空，也禁止重灰实体块或硬线框 | L0 | `13px` / `500` / `textSecondary` |
 | `selected` | `32` | 接近实体状态选中态的白色软浮卡；干净白面 + 连续极轻灰色 rim，底部轻压边可略重；禁止顶部边界消失成断圈 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于 spotlight | `13px` / `600` / `textPrimary` |
-| `spotlight` | `32` | 完整灵魂色；默认移除普通边框 | L2 `0.35`（灵魂色） | `13px` / `600` / 跟随内容对比色 |
+| `spotlight` | `32` | 首页迁移目标不再使用实色/黑色高光，必须复用普通 `selected` 白色软浮卡视觉 | `PILL.shadowSelectedLayers` 三层黑色弥散，弱于系统级 L2 | `13px` / `600` / `textPrimary` |
 | 尺寸铁律 | `32` | 圆角必须等于高度 / 2 | 不允许自造第二套胶囊比例 | 不允许使用 `14px` |
 
-选中切换动效：普通 `selected` 允许 `120-180ms` 的软点亮过渡，必须同时包含“新选中项点亮”和“旧选中项灰下去”。实现方式为目标静态 token surface 常驻底层，旧状态 token surface 作为绝对覆盖层做 `opacity` 淡出，同时驱动 `PILL.shadowSelectedLayers` 的 `shadowOpacity`；状态变化后的第一帧必须直接进入过渡层，禁止先渲染静态目标态再切回过渡态造成二次闪烁；动画结束后不得替换成另一套 surface 树，必须自然露出底层静态 selected / inactive 结果，禁止留下额外边框、位移、缩放或更重阴影。`spotlight` 仍是离散高光态，不参与普通选中渐变。
+选中切换动效：普通 `selected` 允许 `120-180ms` 的软点亮过渡，必须同时包含“新选中项点亮”和“旧选中项灰下去”。实现方式为目标静态 token surface 常驻底层，旧状态 token surface 作为绝对覆盖层做 `opacity` 淡出，同时驱动 `PILL.shadowSelectedLayers` 的 `shadowOpacity`；状态变化后的第一帧必须直接进入过渡层，禁止先渲染静态目标态再切回过渡态造成二次闪烁；动画结束后不得替换成另一套 surface 树，必须自然露出底层静态 selected / inactive 结果，禁止留下额外边框、位移、缩放或更重阴影。系统级 `spotlight` 仍是离散高光态；首页迁移目标虽然传入 `spotlightId`，视觉必须按普通 `selected` 白色软浮卡渲染，不接入 L2、黑色实底或灵魂色实底。
 
 首页根视图里的 `DraggablePillRow` 左右 padding、行间距与子行间距必须读取 `src/shared/theme/homeLayout.js`，保持想法 / 仓库 / 当下首页骨架一致；组件自身继续只负责胶囊行，不在调用页面手写临时 padding/gap。
 
@@ -79,6 +81,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **动画驱动隔离** | `pressScale / dragScale / selected scale / translateY / opacity` 必须保持同一 native-driver 链路；`shadowOpacity` 若需要 JS-driver，必须使用独立 `Animated.Value`，禁止和 native-driven 值相乘或共用 |
 | 🔴 | **普通选中态不再染灰** | 仓库 / 想法 / 模板切换等普通 selected 胶囊必须读取 `PILL.selectedFill*` 白色软浮卡 token；禁止回到黑色/灵魂色 alpha 灰底 |
 | 🔴 | **普通选中态必须有实体状态级阴影感** | 普通 selected 胶囊必须读取 `PILL.shadowSelectedLayers`，形成接近实体状态按钮的三层黑色弥散；禁止退回 `SHADOW.light` 导致选中态发平 |
+| 🔴 | **迁移目标也用白色选中态** | 仓库/想法首页移动模式里的 `spotlightId` 只表示候选目标语义，视觉必须降级为普通 `selected` 白色软浮卡；禁止黑色、灵魂色实底或 L2 彩色高光 |
 | 🔴 | **编辑角标走 InlineIconButton 合同** | 分类胶囊右上角的重命名/删除角标属于内容内小图标动作，默认复用 `InlineIconButton`；不要在 feature 层手写一颗 20px 的 `BlurView` 小玻璃 |
 | 🟡 | **activeId 控制高亮** | 组件内部不做选中逻辑，只做渲染 |
 | 🔴 | **selected 与 spotlight 分离** | 普通选中态不得默认升级成高亮悬浮态；只有系统高光胶囊才能使用 L2 |
@@ -95,8 +98,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **选中不靠符号补救** | 普通选中态由白色软浮卡和三层弥散阴影表达；不要再用 `✓`、蓝色实心、灰色染色块弥补状态不清 |
 | 🔴 | **inactive 不像 disabled** | 未选中只读 `getFlatPillChrome(inactive)`，禁止把普通可点击项做成低透明、浅灰不可点或虚弱裸字 |
 | 🔴 | **动作胶囊与业务选项互斥** | `+ 添加`、`新增模板`、`添加标签` 这类展开/创建动作如果作为同一行的当前模式入口，展开态可以 selected，但必须让同组业务选项全部 inactive；禁止动作和业务项双选。展开后不要继续叠虚线动作边界，未展开态才保留动作语义 |
-| 🔴 | **首行阴影不被裁切** | `SelectionPill` selected 有三层弥散阴影；放在 BottomSheet / ScrollView 顶部首行时，调用方必须预留顶部 shadow guard，禁止让阴影在 sheet 顶部被裁成一条直线 |
-| 🔴 | **首尾阴影不被裁切** | `SelectionPill` 放在可滚动或 wrap 容器中时，左右两侧也必须预留 shadow guard；禁止首个/末个 selected 胶囊的阴影被 ScrollView 内容边界切断 |
+| 🔴 | **首行阴影不被裁切** | `SelectionPill` selected 默认有三层弥散阴影；普通 BottomSheet / ScrollView 顶部首行必须预留 shadow guard，禁止让阴影在 sheet 顶部被裁成一条直线。`ColorLabelPicker` 也不例外，必须保留 selected shadow，并通过内容 padding / edge guard 解决裁切。 |
+| 🔴 | **首尾阴影不被裁切** | `SelectionPill` 放在可滚动或 wrap 容器中时，普通 selected 阴影场景左右两侧也必须预留 shadow guard；列表型整行胶囊还必须让 selected 项高于相邻行，避免阴影被下一行压住。禁止首个/末个 selected 胶囊的阴影被 ScrollView 内容边界切断，也禁止为了避免裁切而关闭 `selectedShadowEnabled`。 |
 | 🟡 | **选择不自动关闭 Sheet** | 胶囊选择器里的业务选项点击后只保存并更新 selected，保持 sheet 打开；退出交给顶部遮罩/空白区域或显式关闭动作，避免用户连续选择时被打断 |
 | 🟡 | **状态真相在调用方** | 组件不推断业务选中项；`currentColorType`、`activePalette`、`activeId` 等由调用方持有并传入 |
 
@@ -170,6 +173,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 🔴 | **搜索只做搜索** | 搜索覆盖层只保留搜索框、取消和结果列表；禁止恢复状态筛选、分类筛选、结果统计或历史筛选胶囊 |
 | 🔴 | **空 query 不展示全量数据** | `query.trim()===""` 时结果列表为空，避免打开搜索页就把当前首页内容搬进搜索页 |
 | 🔴 | **过滤逻辑由调用方提供** | `SearchOverlay` 只负责 query 生命周期和列表壳层，不内置仓库状态、想法类型或规划类型等业务筛选 |
+| 🔴 | **全局搜索走 `searchFn`** | 想法首页、仓库首页这类需要跨分类/跨想法堆检索的入口必须传异步 `searchFn`，禁止把当前屏幕 `displayItems/getFlatItems` 传给 `data` 后只做局部 `title.includes`；`SearchOverlay` 负责 120ms 防抖与旧请求丢弃，业务层负责 DB 查询和结果水合 |
+| 🔴 | **首页搜索框不写业务占位词** | 仓库首页、想法首页的全屏搜索框只保留搜索 icon + 输入光标，禁止显示“搜索实体 / 搜索想法”等背景占位字；结果布局固定为仓库 3 列、想法 2 列 |
+| 🔴 | **结果点击先关闭搜索层** | `SearchOverlay.renderItem` 必须接收并向业务卡片传递 `closeSearch`；搜索结果进入详情 / 想法堆 / 白板前先调用 `closeSearch`，搜索层不是导航栈一层。详情页返回只能回到对应首页或来源页，禁止回到残留搜索页 |
 
 ## BottomSheet 铁律
 
@@ -224,6 +230,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 级 | 铁律 | 约束 |
 |----|------|------|
 | 🔴 | **日期选择只用三列滚轮** | 年 / 月 / 日 三个垂直滚轮是唯一日期选择 UI；禁止恢复月历网格、星期标题、左右滑月或年月二级选择器 |
+| 🔴 | **日期 / 时间滚轮同轴** | `CustomCalendarModal` 和行动时间 `WheelPicker` 必须读取 `wheelPickerTokens` 的同一套行高、可见行数、选中高亮、文字状态和吸附间距；禁止在日期或时间选择器里各自定义 `ITEM_HEIGHT`、蓝色选中态或另一套高亮轴 |
 | 🔴 | **接口不变** | 继续接收 `visible / onClose / onDateSelect / selectedDate / title`，并通过 `onDateSelect("YYYY-MM-DD")` 提交；调用方不感知内部 UI |
 | 🔴 | **合法日期自动收敛** | 年/月变化后 day 必须 clamp 到该月最大天数，避免 2 月 31 日这类无效日期 |
 

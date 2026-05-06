@@ -40,7 +40,7 @@
 | `habit_logs` | `plans.id` | 规划硬删时清理 |
 | `plan_logs` | `plans.id` | 规划硬删时清理 |
 | `item_logs` | `items.id`, 可选 `plans.id` | 实体/行动硬删时清理对应引用 |
-| `focus_sessions` | `plans.id` | 行动硬删时清理 |
+| `focus_sessions` | 可选 `plans.id` | 行动硬删时清理关联专注；`plan_id = NULL` 表示纯专注，不属于孤儿 |
 | `habit_items` | `plans.id`, `items.id` | 行动或实体硬删时清理 |
 | `goal_milestones` | `plans.id` | 项目硬删时清理 |
 | `stages` | `plans.id` | 愿景硬删时清理 |
@@ -75,6 +75,8 @@
 - `thoughts.board_group_id` 找不到白板分组
 
 硬孤儿必须被 `npm run audit:db-orphans` 阻断。
+
+例外：`focus_sessions.plan_id = NULL` 是合法纯专注记录，不视为孤儿；非空 `plan_id` 仍必须指向存在的 `plans.id`。
 
 ### 3.2 软删引用
 

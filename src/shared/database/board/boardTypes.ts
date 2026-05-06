@@ -38,6 +38,10 @@ export interface BoardItemCardRecord {
   status?: string | null;
   board_x?: number | null;
   board_y?: number | null;
+  board_group_id?: string | null;
+  board_item_origin?: "category" | "imported";
+  board_item_created_at?: number | null;
+  board_projection_updated_at?: number | null;
   deleted_at?: number | null;
 }
 

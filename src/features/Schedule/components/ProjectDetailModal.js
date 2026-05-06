@@ -4,21 +4,19 @@ import { useNavigation } from "@react-navigation/native";
 import {
   updateProjectStatus,
   getHabitsByProject,
-  checkInHabit,
   getPlanById,
   getStageById,
-  checkIsHabitDoneToday,
   getHabitLogs,
   getUnlinkedHabits,
   updatePlanDetails,
   updatePlanParent,
   updatePlanStartDate,
   updatePlanEndDate,
+  updatePlanTitle,
+  syncMentionLinks,
   deleteProject,
 } from "@shared/database";
-import { calculateStreak } from "../utils/actionHelpers";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
-import { syncMentionLinks } from "@shared/database";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import { getStyles } from "./ProjectDetailModal.styles";
@@ -26,6 +24,10 @@ import ProjectDetailHeader from "./project-detail/ProjectDetailHeader";
 import ProjectDetailBody from "./project-detail/ProjectDetailBody";
 import ProjectDetailAuxModals from "./project-detail/ProjectDetailAuxModals";
 import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
+import {
+  calculateProjectProgress,
+  enrichActionProgress,
+} from "../utils/projectProgress";
 
 const STATUS_MAP = {
   todo: { label: "待开始", color: "#8E8E93", bg: "#F4F5F9", icon: "hourglass-outline" },
@@ -77,6 +79,8 @@ const ProjectDetailModal = ({
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [localColorType, setLocalColorType] = useState(project?.color_type || "pure");
+  const [localTitle, setLocalTitle] = useState(project?.title || "");
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
 
   const loadDeepData = useCallback(async () => {
     if (!project) {
@@ -118,26 +122,16 @@ const ProjectDetailModal = ({
     const habitsData = await getHabitsByProject(project.id);
     const taggedHabits = await Promise.all(
       habitsData.map(async (habit) => {
-        const isChecked = await checkIsHabitDoneToday(habit.id);
         const logs = await getHabitLogs(habit.id);
-        const logsMap = { [habit.id]: new Set((logs || []).map((log) => log.date)) };
-        const streak = calculateStreak(habit.id, logsMap);
-
         return {
-          ...habit,
+          ...enrichActionProgress(habit, logs || []),
           type: "habit",
-          isCheckedToday: isChecked,
-          streak,
         };
       }),
     );
 
     setActions(taggedHabits);
-
-    const total = taggedHabits.length;
-    const completed = taggedHabits.filter((habit) => habit.isCheckedToday).length;
-    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-    setStats({ total, completed, percent });
+    setStats(calculateProjectProgress(taggedHabits));
   }, [onUpdate, project]);
 
   useEffect(() => {
@@ -146,58 +140,34 @@ const ProjectDetailModal = ({
       setLocalStartDate(project.start_date);
       setLocalEndDate(project.end_date);
       setLocalColorType(project.color_type || "pure");
+      setLocalTitle(project.title || "");
+      setIsEditingTitle(false);
       setShowDateSection(false);
     }
   }, [loadDeepData, project, visible]);
 
-  const handleStatusSelect = useCallback(() => {
-    const options = ["待开始", "进行中", "✅ 已完成", "取消"];
-    const values = ["todo", "in_progress", "done"];
-    const cancelIndex = 3;
+  const handleSaveTitle = useCallback(async () => {
+    if (!project) {
+      return;
+    }
 
-    showActionSheetWithOptions(
-      {
-        options,
-        cancelButtonIndex: cancelIndex,
-        title: "项目状态",
-        message: "请根据当前进度调整状态",
-      },
-      async (idx) => {
-        if (idx === cancelIndex) {
-          return;
-        }
+    const nextTitle = localTitle.trim();
+    if (!nextTitle) {
+      Alert.alert("提示", "标题不能为空");
+      setLocalTitle(project.title || "");
+      return;
+    }
 
-        const nextStatus = values[idx];
-        if (nextStatus === "done" && stats.percent < 100) {
-          Alert.alert("确认完成？", "当前项目下还有未完成的行动，确定要标记为完成吗？", [
-            { text: "取消", style: "cancel" },
-            {
-              text: "确认完成",
-              onPress: async () => {
-                await updateProjectStatus(project.id, nextStatus);
-                project.status = nextStatus;
-                onUpdate && onUpdate();
-              },
-            },
-          ]);
-          return;
-        }
-
-        await updateProjectStatus(project.id, nextStatus);
-        project.status = nextStatus;
-        onUpdate && onUpdate();
-      },
-    );
-  }, [onUpdate, project, stats.percent]);
-
-  const handleHabitCheckIn = useCallback(
-    async (habitId) => {
-      await checkInHabit(habitId, getTodayDate());
-      loadDeepData();
+    if (nextTitle !== project.title) {
+      setLocalTitle(nextTitle);
+      project.title = nextTitle;
+      await updatePlanTitle(project.id, nextTitle);
+      await syncMentionLinks(project.id, project.type || "project", project.content || "");
       onUpdate && onUpdate();
-    },
-    [loadDeepData, onUpdate],
-  );
+    }
+
+    setIsEditingTitle(false);
+  }, [localTitle, onUpdate, project]);
 
   const handleEditProject = useCallback(() => {
     if (!project) {
@@ -206,7 +176,7 @@ const ProjectDetailModal = ({
 
     const bioItem = {
       id: project.id,
-      title: project.title,
+      title: localTitle || project.title,
       content: project.content || "",
       date: project.start_date || getTodayDate(),
       images: project.images
@@ -252,7 +222,15 @@ const ProjectDetailModal = ({
     }
 
     closeWithTransition(openEditor);
-  }, [closeWithTransition, nativeStack, navigation, onEditProject, onUpdate, project]);
+  }, [
+    closeWithTransition,
+    localTitle,
+    nativeStack,
+    navigation,
+    onEditProject,
+    onUpdate,
+    project,
+  ]);
 
   const handleDeleteProject = useCallback(() => {
     if (!project) {
@@ -285,22 +263,18 @@ const ProjectDetailModal = ({
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
       {
-        options: ["取消", "更改状态", "编辑详情", "删除项目"],
-        destructiveButtonIndex: 3,
+        options: ["取消", "删除项目"],
+        destructiveButtonIndex: 1,
         cancelButtonIndex: 0,
         title: "项目设置",
       },
       async (idx) => {
         if (idx === 1) {
-          handleStatusSelect();
-        } else if (idx === 2) {
-          handleEditProject();
-        } else if (idx === 3) {
           handleDeleteProject();
         }
       },
     );
-  }, [handleDeleteProject, handleEditProject, handleStatusSelect]);
+  }, [handleDeleteProject]);
 
   const handleSaveStartDate = useCallback(
     async (dateStr) => {
@@ -398,6 +372,8 @@ const ProjectDetailModal = ({
     ac,
     styles,
     project,
+    title: localTitle,
+    isEditingTitle,
     goal,
     stage,
     status: STATUS_MAP[project.status] || STATUS_MAP.todo,
@@ -412,12 +388,14 @@ const ProjectDetailModal = ({
     onUpdate,
     onOpenPlan,
     onOpenHabit: handleOpenHabitWithTransition,
+    setLocalTitle,
+    setIsEditingTitle,
+    handleSaveTitle,
     handleMoreOptions,
     handleOpenThoughtTemplate: handleEditProject,
     handleGoalSelect: () => setShowContextPicker(true),
     handleCreateAction,
     handleLinkExistingAction,
-    handleHabitCheckIn,
     setShowDateSection,
     setShowColorPicker,
     setIsEditingStartDate,

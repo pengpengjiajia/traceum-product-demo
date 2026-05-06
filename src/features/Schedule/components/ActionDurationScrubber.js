@@ -46,10 +46,10 @@ export default function ActionDurationScrubber({
   color,
   displayMinutes,
   feedbackFade,
-  showMoodPicker,
+  feedbackVisible,
   style,
 }) {
-  if (!active && !showMoodPicker) return null;
+  if (!active && !feedbackVisible) return null;
 
   const pillBorderColor = withAlpha(color, "66", "rgba(60,60,67,0.18)");
 

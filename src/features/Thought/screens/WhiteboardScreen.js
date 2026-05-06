@@ -15,6 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { getOrCreatePlanningBoard } from "@shared/database";
+import {
+  buildWhiteboardRouteParams,
+  WHITEBOARD_ROUTE_NAME,
+} from "@shared/navigation/openWhiteboard";
 import useWhiteboardLinks from "@engines/whiteboard/hooks/useWhiteboardLinks";
 import useWhiteboardRadialMenu from "@engines/whiteboard/hooks/useWhiteboardRadialMenu";
 import useCanvasGesture from "@engines/whiteboard/hooks/useCanvasGesture";
@@ -64,10 +68,13 @@ export default function WhiteboardScreen({ navigation, route }) {
           return;
         }
         if (planningBoard?.id) {
-          navigation.replace("Whiteboard", {
-            board: planningBoard,
-            boardType: "panorama",
-          });
+          navigation.replace(
+            WHITEBOARD_ROUTE_NAME,
+            buildWhiteboardRouteParams({
+              board: planningBoard,
+              boardType: "panorama",
+            }),
+          );
           return;
         }
         navigation.replace("PlanPanorama");
@@ -277,21 +284,17 @@ export default function WhiteboardScreen({ navigation, route }) {
     () => cards.length + entityCards.length + planCards.length,
     [cards.length, entityCards.length, planCards.length],
   );
-  const panoramaStats = useMemo(() => {
-    if (!isPanoramaBoard) {
-      return null;
+  const canDeleteSelectedCards = useMemo(() => {
+    if (isLegacyGoalBoard) {
+      return false;
     }
-
-    const goals = planCards.filter((card) => card.type === "goal").length;
-    const projects = planCards.filter((card) => card.type === "project").length;
-    const actions = Object.values(panoramaActionsMap).reduce(
-      (sum, projectActions) => sum + projectActions.length,
-      0,
+    if (!isPanoramaBoard) {
+      return true;
+    }
+    return Array.from(selectedCards).some(
+      (cardId) => !String(cardId).startsWith("plan_"),
     );
-    const stages = groups.filter((group) => group.stage_id).length;
-
-    return { goals, projects, actions, stages };
-  }, [groups, isPanoramaBoard, panoramaActionsMap, planCards]);
+  }, [isLegacyGoalBoard, isPanoramaBoard, selectedCards]);
   const backgroundColors = useMemo(() => {
     if (isPanoramaBoard) {
       return ac.isDark
@@ -324,7 +327,7 @@ export default function WhiteboardScreen({ navigation, route }) {
         editMode={editMode}
         selectedCount={selectedCards.size}
         canCreateGroup={!isPanoramaBoard}
-        canDeleteSelected={!isPanoramaBoard}
+        canDeleteSelected={canDeleteSelectedCards}
         onBack={() => navigation.goBack()}
         onToggleEditMode={toggleEditMode}
         onCreateGroup={handleCreateGroup}
@@ -394,12 +397,8 @@ export default function WhiteboardScreen({ navigation, route }) {
       />
 
       <WhiteboardLocateButton
-        ac={ac}
         styles={styles}
-        boardType={boardType}
         totalCards={totalCards}
-        zoomPercent={zoomPercent}
-        panoramaStats={panoramaStats}
         cardPosMap={cardPosMap}
         cardHeightMap={cardHeightMap}
         groups={groups}
@@ -422,6 +421,7 @@ export default function WhiteboardScreen({ navigation, route }) {
         visible={importVisible}
         onClose={() => setImportVisible(false)}
         boardId={board?.id}
+        boardType={boardType}
         initialTab={importInitialTab}
         existingCardIds={[
           ...cards.map((card) => card.id),

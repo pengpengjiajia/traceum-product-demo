@@ -37,6 +37,7 @@ const packageSource = readSource("package.json");
 const headerSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardHeader.js",
 );
+const importCardModalSource = readSource("src/features/Thought/components/ImportCardModal.js");
 const screenSource = readSource("src/features/Thought/screens/WhiteboardScreen.js");
 const canvasSource = readSource(
   "src/features/Thought/components/whiteboard/WhiteboardCanvas.js",
@@ -47,6 +48,7 @@ const canvasLayersSource = readSource(
 const boardGroupFrameSource = readSource(
   "src/features/Thought/components/BoardGroupFrame.js",
 );
+const mentionBridgeSource = readSource("src/engines/thought-template/useMentionBridge.js");
 const stickyNoteSource = readSource("src/features/Thought/components/StickyNote.js");
 const canvasGestureSource = readSource("src/engines/whiteboard/hooks/useCanvasGesture.js");
 const canvasGestureSharedSource = readSource(
@@ -69,6 +71,7 @@ const planCardSource = readSource("src/engines/whiteboard/cards/PlanWhiteboardCa
 const cardDragSource = readSource("src/engines/whiteboard/hooks/useCardDrag.js");
 const cardChromeSource = readSource("src/engines/whiteboard/cards/whiteboardCardChrome.js");
 const geometrySource = readSource("src/engines/whiteboard/whiteboardGeometry.js");
+const mediaSource = readSource("src/engines/whiteboard/whiteboardMedia.js");
 const canvasConfigSource = readSource(
   "src/engines/whiteboard/whiteboardCanvasConfig.js",
 );
@@ -86,6 +89,7 @@ const radialMenuSource = readSource(
 const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
 );
+const boardTypeSource = readSource("src/features/Thought/hooks/useBoardType.ts");
 const whiteboardDataSource = readSource(
   "src/features/Thought/hooks/useWhiteboardData.ts",
 );
@@ -101,6 +105,30 @@ const locateButtonSource = readSource(
 const lifecycleSource = readSource(
   "src/features/Thought/hooks/useWhiteboardLifecycle.ts",
 );
+const openWhiteboardSource = readSource("src/shared/navigation/openWhiteboard.js");
+const whiteboardOpenSources = [
+  ["usePileMenuAction", readSource("src/shared/hooks/usePileMenuAction.js")],
+  [
+    "useThoughtsScreenActions",
+    readSource("src/features/Thought/hooks/useThoughtsScreenActions.js"),
+  ],
+  ["ThoughtCard", readSource("src/features/Thought/components/ThoughtCard.js")],
+  [
+    "useHomeScreenCategoryPills",
+    readSource("src/features/Warehouse/hooks/useHomeScreenCategoryPills.js"),
+  ],
+  [
+    "useGraphNodeNavigation",
+    readSource("src/features/Schedule/hooks/useGraphNodeNavigation.js"),
+  ],
+  ["BioDetailScreen", readSource("src/features/Thought/screens/BioDetailScreen.js")],
+  [
+    "LinkedThoughtsSection",
+    readSource("src/features/Schedule/components/LinkedThoughtsSection.js"),
+  ],
+  ["PlanPanoramaScreen", readSource("src/features/Schedule/screens/PlanPanoramaScreen.js")],
+  ["useBioEditor", readSource("src/engines/thought-template/useBioEditor.js")],
+];
 const designTokensSource = readSource("src/shared/theme/designTokens.js");
 const contractDocSource = readSource("docs/contracts/whiteboard_dual_platform_contract.md");
 const docsReadmeSource = readSource("docs/README.md");
@@ -130,11 +158,20 @@ if (contractGateMentions.length < 2) {
 }
 
 [
-  "onToggle={onToggleEditMode}",
   "canCreateGroup = true",
   "canDeleteSelected = true",
   "showGroupAction",
   "showDeleteAction",
+  "const HEADER_CONTROL_SIZE = 40",
+  "const HEADER_CONTROL_ICON_SIZE = 22",
+  "const HEADER_ACTION_SIZE = 40",
+  "const HEADER_ACTION_ICON_SIZE = 22",
+  "HeaderActionButton",
+  "icon={editIcon}",
+  "size={HEADER_CONTROL_SIZE}",
+  "iconSize={HEADER_CONTROL_ICON_SIZE}",
+  "backgroundColor: \"transparent\"",
+  "iconColor={actionIconColor}",
 ].forEach((snippet) =>
   requireInSource(
     headerSource,
@@ -146,11 +183,25 @@ if (contractGateMentions.length < 2) {
 [
   "onToggle={editMode ? onToggleEditMode : onQuickAdd}",
   "onQuickAdd",
+  "inactiveBackgroundColor={HEADER_ACTION_SURFACE}",
+  "HEADER_ACTION_SURFACE",
+  "backgroundColor: \"rgba(60,60,67,0.06)\"",
 ].forEach((snippet) =>
   requireNotInSource(
     headerSource,
     snippet,
-    `WhiteboardHeader must not route the edit button to add actions: ${snippet}`,
+    `WhiteboardHeader must not route edit to add actions or reintroduce gray inner button fill: ${snippet}`,
+  ),
+);
+
+[
+  'color="#FF3B30"',
+  'iconColor="#FF3B30"',
+].forEach((snippet) =>
+  requireNotInSource(
+    headerSource,
+    snippet,
+    `WhiteboardHeader edit actions must not use a permanent red standalone icon: ${snippet}`,
   ),
 );
 
@@ -217,13 +268,82 @@ if (headerOverlayMentions.length < 3) {
 
 [
   "canCreateGroup={!isPanoramaBoard}",
-  "canDeleteSelected={!isPanoramaBoard}",
+  "canDeleteSelected={canDeleteSelectedCards}",
+  "const canDeleteSelectedCards = useMemo",
 ].forEach((snippet) =>
   requireInSource(
     screenSource,
     snippet,
-    `WhiteboardScreen must hide projection-breaking panorama edit action: ${snippet}`,
+    `WhiteboardScreen must keep panorama projection-safe edit actions: ${snippet}`,
   ),
+);
+
+[
+  "resolveExplicitBoardType",
+  "setBoardType(resolveExplicitBoardType(paramCategoryId, paramGoalId, paramBoardType))",
+  "setCategoryId(paramCategoryId || null)",
+  "setCategoryId(null)",
+  "paramBoardType === \"legacy_goal\" || paramGoalId",
+].forEach((snippet) =>
+  requireInSource(
+    boardTypeSource,
+    snippet,
+    `useBoardType must resync latest route params when Whiteboard route is reused: ${snippet}`,
+  ),
+);
+
+[
+  "export const openWhiteboard",
+  "export const resolveWhiteboardRouteType",
+  "export const getWhiteboardRouteKey",
+  "export const buildWhiteboardRouteParams",
+  'return "thought"',
+  "boardType: resolveWhiteboardRouteType({ boardType, categoryId, goalId })",
+  "wb_panorama_",
+  "wb_warehouse_",
+  "wb_thought_",
+  "boardId == null || boardId === \"\"",
+  'navigation.push(WHITEBOARD_ROUTE_NAME, params)',
+  "Date.now()",
+  "merge: false",
+].forEach((snippet) =>
+  requireInSource(
+    openWhiteboardSource,
+    snippet,
+    `openWhiteboard helper must push a fresh route before falling back to navigate: ${snippet}`,
+  ),
+);
+
+[
+  "WHITEBOARD_ROUTE_NAME",
+  "buildWhiteboardRouteParams({",
+  'boardType: "panorama"',
+].forEach((snippet) =>
+  requireInSource(
+    screenSource,
+    snippet,
+    `WhiteboardScreen legacy redirect must reuse unified route params: ${snippet}`,
+  ),
+);
+
+whiteboardOpenSources.forEach(([name, source]) =>
+  requireInSource(
+    source,
+    "openWhiteboard(navigation",
+    `${name} must open Whiteboard through the unified helper`,
+  ),
+);
+
+requireNotInSources(
+  whiteboardOpenSources,
+  [
+    'navigation.navigate("Whiteboard"',
+    "navigation.navigate('Whiteboard'",
+    'name: "Whiteboard"',
+    "name: 'Whiteboard'",
+  ],
+  (name, snippet) =>
+    `${name} must not hand-write Whiteboard navigation after route helper consolidation: ${snippet}`,
 );
 
 [
@@ -239,13 +359,126 @@ if (headerOverlayMentions.length < 3) {
 );
 
 [
+  "searchMentionCandidates,",
+  "importItemToBoard,",
+  "upsertPlanningCardProjection,",
+  "const IMPORT_SEARCH_DEBOUNCE_MS = MENTION_SEARCH_DEBOUNCE_MS",
+  "const IMPORTABLE_NODE_TYPES = new Set([\"thought\", \"item\", \"goal\", \"project\", \"habit\"])",
+  "const PLAN_NODE_TYPES = new Set([\"goal\", \"project\", \"habit\"])",
+  "const PANORAMA_NODE_TYPES = new Set([\"thought\", \"item\", \"goal\", \"project\"])",
+  "isCurrentPlanningNode",
+  "searchSeqRef",
+  "searchTimerRef",
+  "const nodes = await searchMentionCandidates(queryText)",
+  "return filterAlreadyImported(nodes)",
+  "sheetBodyHeight",
+  "keyboardShouldPersistTaps=\"handled\"",
+  "keyboardDismissMode=\"on-drag\"",
+  "isNodeTypeAllowedForBoard",
+  "const visibleTabs = useMemo",
+  "const isGlobalSearch = query.trim().length > 0",
+  "const tabSelected = !isGlobalSearch && activeTab === tab.key",
+  'const searchPlaceholder = "搜索想法、实体、规划..."',
+  "Unsupported import node type",
+].forEach((snippet) =>
+  requireInSource(
+    importCardModalSource,
+    snippet,
+    `ImportCardModal must reuse @ mention global search semantics: ${snippet}`,
+  ),
+);
+
+[
+  "export const MENTION_SEARCH_DEBOUNCE_MS = 120",
+  "export async function searchMentionCandidates",
+  "const results = await searchNodes(searchText)",
+  "return rankMentionSuggestions(filteredResults, searchText)",
+].forEach((snippet) =>
+  requireInSource(
+    mentionBridgeSource,
+    snippet,
+    `useMentionBridge must expose reusable @ mention search semantics: ${snippet}`,
+  ),
+);
+
+[
+  "title?.toLowerCase().includes",
+  "searchThoughts(text)",
+  "searchImportableItems(text",
+].forEach((snippet) =>
+  requireNotInSource(
+    importCardModalSource,
+    snippet,
+    `ImportCardModal must not keep tab-local ad hoc search when query is typed: ${snippet}`,
+  ),
+);
+
+[
+  "CREATE TABLE IF NOT EXISTS board_item_items",
+  "PRIMARY KEY (board_id, item_id)",
+].forEach((snippet) =>
+  requireInSource(
+    databaseDdlSource,
+    snippet,
+    `databaseDdl must define entity board projection table: ${snippet}`,
+  ),
+);
+
+[
+  "idx_board_item_items_board",
+  "idx_board_item_items_item",
+].forEach((snippet) =>
+  requireInSource(
+    readSource("src/shared/database/schema/databaseIndexes.js"),
+    snippet,
+    `databaseIndexes must index entity board projection table: ${snippet}`,
+  ),
+);
+
+[
+  "getBoardItemProjections",
+  "importItemToBoard",
+  "updateItemBoardProjection",
+  "removeItemProjectionFromBoard",
+].forEach((snippet) =>
+  requireInSource(
+    readSource("src/shared/database/board/categoryBoardItems.js"),
+    snippet,
+    `categoryBoardItems must expose entity projection CRUD: ${snippet}`,
+  ),
+);
+
+[
+  "getBoardItemProjections",
+  "projectedItems",
+  'if (boardType === "panorama") {',
+  "syncGroupPositions(cardPosMap.current, []);",
+  "setGroups([]);",
+].forEach((snippet) =>
+  requireInSource(
+    whiteboardDataSource,
+    snippet,
+    `useWhiteboardData must load entity projections and reject panorama groups: ${snippet}`,
+  ),
+);
+
+[
+  "isImportedBoardEntityCard",
+  "updateItemBoardProjection",
+  "removeItemProjectionFromBoard",
+].forEach((snippet) =>
+  requireInSource(
+    dragHandlersSource,
+    snippet,
+    `useWhiteboardDragHandlers must move/delete imported entity projections: ${snippet}`,
+  ),
+);
+
+[
   'key: "group"',
   'label: "分组"',
-  "PANORAMA_RADIAL_ITEMS",
-  'key: "import_goal"',
-  'key: "import_action"',
   'boardTypeRef.current === "panorama"',
-  "规划空间分组来自阶段",
+  "规划空间不使用分组框",
   "createBoardGroup(",
   "handleRadialGestureMove",
   "handleRadialGestureEnd",
@@ -260,6 +493,19 @@ if (headerOverlayMentions.length < 3) {
     radialMenuSource,
     snippet,
     `Whiteboard radial menu missing hold-slide group add snippet: ${snippet}`,
+  ),
+);
+
+[
+  "PANORAMA_RADIAL_ITEMS",
+  'key: "import_goal"',
+  'key: "import_action"',
+  "图片卡片只用于想法白板",
+].forEach((snippet) =>
+  requireNotInSource(
+    radialMenuSource,
+    snippet,
+    `Whiteboard radial menu must not keep a special panorama-only action set: ${snippet}`,
   ),
 );
 
@@ -471,6 +717,54 @@ requireSectionNotInSource(
     `PlanWhiteboardCard missing shared chrome helper snippet: ${snippet}`,
   );
 });
+
+[
+  "parseWhiteboardImageUris",
+  "isWhiteboardImageOnlyCard",
+  "getWhiteboardTextPreview",
+  "isImageOnlyCard",
+  "styles.photoCardInner",
+  "styles.photoImage",
+  "contentFit=\"cover\"",
+].forEach((snippet) =>
+  requireInSource(
+    thoughtCardSource,
+    snippet,
+    `WhiteboardCard missing direct photo-card rendering snippet: ${snippet}`,
+  ),
+);
+
+[
+  "export const WHITEBOARD_IMAGE_CARD_STATUS",
+  "export const parseWhiteboardImageUris",
+  "export const isWhiteboardImageOnlyCard",
+  "item?.status === WHITEBOARD_IMAGE_CARD_STATUS",
+  "BLANK_TITLES",
+].forEach((snippet) =>
+  requireInSource(
+    mediaSource,
+    snippet,
+    `whiteboardMedia missing explicit image-card contract: ${snippet}`,
+  ),
+);
+
+[
+  "WHITEBOARD_IMAGE_CARD_STATUS",
+  "insertImageCard",
+  "persistImageUri",
+].forEach((snippet) =>
+  requireInSource(
+    radialMenuSource,
+    snippet,
+    `useWhiteboardRadialMenu must create explicit image cards: ${snippet}`,
+  ),
+);
+
+requireNotInSource(
+  radialMenuSource,
+  "WHITEBOARD_IMAGE_CARD_TAG",
+  "useWhiteboardRadialMenu must not write image-card markers into user tag_label",
+);
 
 [
   "gestureCancelled",
@@ -857,8 +1151,8 @@ requireNotInSource(
 );
 
 [
-  "规划空间是完整投影",
-  "规划空间分组来自阶段",
+  "protectedPlanIds",
+  "规划空间不使用分组框",
 ].forEach((snippet) =>
   requireInSource(
     dragHandlersSource,
@@ -892,8 +1186,9 @@ requireNotInSource(
 [
   "getBoardLinks = async (boardId, categoryId = null)",
   "getVisibleWarehouseBoardItemRows(boardId, categoryId)",
+  "getBoardItemProjections(boardId)",
   'effectiveCategoryId === "__uncategorized__"',
-  "items.forEach((item) => boardCardIds.push(`entity_${item.id}`));",
+  "[...warehouseItems, ...projectedItems].forEach((item) =>",
   "groups.forEach((group) => boardCardIds.push(`group_${group.id}`));",
   "WHERE link_origin = 'whiteboard'",
   "AND source_id IN (${placeholders})",
@@ -910,6 +1205,19 @@ requireInSource(
   whiteboardDataSource,
   "getBoardLinks(board.id, categoryId)",
   "useWhiteboardData must pass current categoryId so warehouse entity-to-entity links read back",
+);
+
+[
+  "dataKeyRef",
+  "isCurrentLoad",
+  "applyIfCurrent",
+  "数据加载必须带当前 board/type/category 过期保护",
+].forEach((snippet) =>
+  requireInSource(
+    whiteboardDataSource,
+    snippet,
+    `useWhiteboardData must prevent stale async loaders from overwriting a newly opened board: ${snippet}`,
+  ),
 );
 
 [
@@ -938,8 +1246,6 @@ requireInSource(
 );
 
 [
-  "SELECT id FROM board_groups WHERE board_id = ?",
-  "groups.map((group) => `group_${group.id}`)",
   "WHERE link_origin IN ('whiteboard', 'auto_goal_project')",
   "AND source_id IN (${placeholders})",
   "AND target_id IN (${placeholders})",
@@ -947,7 +1253,17 @@ requireInSource(
   requireInSource(
     planningProjectionLinksSource,
     snippet,
-    `planningProjectionLinks missing panorama group link snippet: ${snippet}`,
+    `planningProjectionLinks missing panorama link snippet: ${snippet}`,
+  ),
+);
+[
+  "SELECT id FROM board_groups WHERE board_id = ?",
+  "groups.map((group) => `group_${group.id}`)",
+].forEach((snippet) =>
+  requireNotInSource(
+    planningProjectionLinksSource,
+    snippet,
+    `planningProjectionLinks must not include panorama group nodes: ${snippet}`,
   ),
 );
 
@@ -1025,6 +1341,21 @@ requireNotInSource(
 );
 
 [
+  "lifecycleRunSeqRef",
+  "activeBoardKeyRef",
+  "currentBoardIdentity",
+  "prevBoardIdentity",
+  "const isCurrentRun = ()",
+  "activeBoardKeyRef.current !== focusBoardKey",
+].forEach((snippet) =>
+  requireInSource(
+    lifecycleSource,
+    snippet,
+    `useWhiteboardLifecycle must guard stale init/focus refreshes: ${snippet}`,
+  ),
+);
+
+[
   "## 统一目标",
   "## 视觉合同",
   "## 交互合同",
@@ -1033,11 +1364,31 @@ requireNotInSource(
   "分组框统一使用普通中性灰虚线框",
   "同名空分组",
   "focus 刷新只更新数据",
-  "规划白板是 Plans / Stages 的完整投影",
-  "不展示删除规划卡片、删除阶段分组或手动创建普通分组入口",
+  "`openWhiteboard(navigation, options)`",
+  "显式写入最终 `boardType`",
+  "普通想法堆白板固定为 `thought`",
+  '`navigation.push("Whiteboard", params)`',
+  "不能靠 `navigate` 复用旧实例",
+  "`merge: false`",
+  "`useBoardType()` 必须按最新 route params 同步",
+  "`useWhiteboardLifecycle` 初始化和 focus reload 必须有当前 board/type/category 过期保护",
+  "`useWhiteboardData` 的异步 loaders 在 setState 前也必须确认当前 data key",
+  "规划白板是普通白板交互层 + Plans / Stages 当前投影",
+  "不得删除规划卡片或手动创建普通分组",
   "实体 `category_id` 与规划 `stage_id` 只是数据语义",
   "仓库白板的实体和实体之间也必须能连接",
   "`getBoardLinks(boardId, categoryId)` 必须按当前分类/未分类画布实际可见实体集合过滤",
+  "创建时必须写入 `WHITEBOARD_IMAGE_CARD_STATUS`",
+  "渲染时通过 `isWhiteboardImageOnlyCard` 强制显示照片本身",
+  "禁止把图片卡标记写进用户语义字段 `tag_label`",
+  "左/右圆形控件统一 `40 × 40`、图标 `22`",
+  "右侧入口禁止再套灰色内底或灰色实心圆",
+  "确认、分组、删除必须统一为 `40 × 40` 透明圆形命中面",
+  "导入卡片弹窗输入搜索词后必须调用 @ 提及同源的 `searchMentionCandidates(query)`",
+  "键盘弹起时结果列表必须保留稳定可见高度",
+  "Tab 不得保持选中高亮误导为局部搜索",
+  "导入必须落到当前白板实际会读取的投影",
+  "item 走 `board_item_items`",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -1047,23 +1398,46 @@ requireNotInSource(
 );
 
 [
-  "Stage 分组框不特化",
-  "panorama 空 Stage 不生成分组框",
-  "复用普通 `BoardGroupFrame` 的中性灰分组框视觉",
+  "Stage 不进入分组框视觉层",
+  "panorama 不生成 Stage 分组框",
+  "历史 `board_groups` 只允许作为清理对象",
   "同名空分组",
-  "panorama 是完整规划投影",
+  "panorama 是普通白板 + 当前规划投影",
   "不提供白板内隐藏/删除活跃规划节点入口",
   "手势阈值统一来源",
-  "空白长按径向菜单必须是六槽入口",
-  "`thought` 与 `panorama` 的空白区长按都必须弹出六槽径向菜单",
+  "空白长按径向菜单必须是同一组六槽入口",
+  "`thought` 与 `panorama` 的空白区长按都必须复用同一组",
   "分组框交互四分区",
+  "照片是白板一等内容",
+  "必须写入 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记",
+  "`isWhiteboardImageOnlyCard` 强制渲染照片本身",
+  "禁止退化成显示“无题/日期”的普通想法模板",
+  "禁止把图片卡标记写进用户语义字段 `tag_label`",
+  "导入卡片搜索复用 @ 搜索",
+  "`ImportCardModal` 输入搜索词后必须调用 `searchMentionCandidates(query)`",
+  "结果列表必须在键盘弹起时保留稳定可见高度",
+  "Tab 不得保持选中高亮误导为局部搜索",
+  "导入必须落到当前白板投影",
+  "导入 item 走 `board_item_items`",
   "必须先把成员卡片最终坐标提交到本地 state 并清掉 preview",
   "实体 `category_id` 和规划 `stage_id` 只是数据语义",
   "卡片拖出框后再次拖分组框必须不再跟随",
+  "白板打开入口统一走 helper",
+  "openWhiteboard(navigation, options)",
+  "普通堆白板固定传 `thought`",
+  "新的 route 实例",
+  "二次打开必须重读路由类型",
+  "生命周期刷新必须有过期保护",
+  "`useWhiteboardData` 的异步 loaders 也必须在 setState 前确认当前 data key",
   "未分类白板也必须允许 `entity_ → entity_` 连线读回",
   "标题胶囊点击只负责重命名",
   "`legacy_goal` 只作为旧目标白板的兼容重定向",
   "不得新增活跃 `goal` 白板逻辑",
+  "右上编辑态工具视觉统一",
+  "同想法详情顶部按钮一致的圆形 `GlassAddButton`",
+  "按钮内部禁止灰色底",
+  "顶部三控件统一",
+  "删除不常驻红色裸图标",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardSkillSource,
@@ -1080,15 +1454,19 @@ requireNotInSource(
 
 [
   "规划全景投影",
-  "不提供隐藏/删除活跃目标、项目、阶段分组",
+  "普通白板交互层 + Plans / Stages 当前投影",
   "panorama 编辑工具",
-  "不显示创建普通分组或删除规划卡片/阶段分组入口",
+  "不显示创建普通分组或删除规划卡片入口",
   "iOS 使用原生 `ScrollView` 缩放",
   "编辑工具 - 创建分组",
   "批量删除选中的卡片",
   "连线通过连线中点删除",
   "长按空白处 → 六槽径向菜单",
   "`boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单",
+  "白板内新建照片",
+  "`WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记",
+  "画布上必须直接显示照片本身",
+  "禁止把图片卡标记写进用户语义字段 `tag_label`",
   "仓库白板的实体与实体也必须能连接",
   "点击标题胶囊",
   "静止长按标题胶囊或框体空白到阈值后拖拽",
@@ -1123,8 +1501,10 @@ requireNotInSource(
 [
   "中性灰虚线框",
   "不显示“长按拖动”等说明文字",
-  "同名空分组",
+  "规划白板不渲染 Stage 分组框",
   "无效 `stage_id`",
+  "HeaderActionButton 40×40",
+  "删除不在头部常驻红色裸图标",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardUiTreeSource,

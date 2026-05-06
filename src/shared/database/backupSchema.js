@@ -1,4 +1,4 @@
-export const BACKUP_SCHEMA_VERSION = 13;
+export const BACKUP_SCHEMA_VERSION = 14;
 
 export const BACKUP_APP_SETTINGS_KEYS = [
   "user_theme_preference",
@@ -32,6 +32,7 @@ export const PERSISTED_DATABASE_TABLES = [
   "board_notes",
   "planning_board_items",
   "board_thought_items",
+  "board_item_items",
   "color_labels",
   "field_templates",
   "detail_templates",
@@ -56,6 +57,7 @@ export const BACKUP_TABLES = [
   "board_notes",
   "planning_board_items",
   "board_thought_items",
+  "board_item_items",
   "color_labels",
   "field_templates",
   "detail_templates",
@@ -63,6 +65,7 @@ export const BACKUP_TABLES = [
 
 export const BACKUP_CLEAR_ORDER = [
   "board_notes",
+  "board_item_items",
   "board_thought_items",
   "board_groups",
   "planning_board_items",

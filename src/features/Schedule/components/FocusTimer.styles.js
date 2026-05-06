@@ -1,8 +1,6 @@
-import { StyleSheet, Dimensions } from "react-native";
+import { StyleSheet } from "react-native";
 
-import { COLOR, FONT, RADIUS, SPACE } from "@shared/theme";
-
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+import { COLOR, FONT, RADIUS, SHADOW, SPACE } from "@shared/theme";
 
 const s = StyleSheet.create({
   // ===== 设置界面 =====
@@ -15,7 +13,7 @@ const s = StyleSheet.create({
   sheetBackdrop: {
     flex: 1,
   },
-  // 底部白色内容卡片 — 内容有多高就多高
+  // 底部白色内容卡片
   setupCard: {
     backgroundColor: COLOR.card,
     borderTopLeftRadius: RADIUS.standard,
@@ -60,16 +58,19 @@ const s = StyleSheet.create({
     overflow: "visible",
   },
   modePill: {
+    height: 48,
+    justifyContent: "center",
     overflow: "visible",
   },
   modePillSurface: {
+    height: 36,
     minWidth: 82,
   },
   // 内容区
   setupContent: {
+    height: 184,
     justifyContent: "center",
     paddingVertical: SPACE.lg,
-    minHeight: 164,
   },
 
   // 滚轮区
@@ -78,26 +79,18 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "center",
-    backgroundColor: COLOR.background,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
-    gap: SPACE.md,
+    gap: SPACE.sm,
     height: 152,
-    paddingHorizontal: SPACE.md,
+    paddingHorizontal: 0,
   },
   durationUnitPill: {
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 52,
-    height: 34,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
-    backgroundColor: COLOR.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLOR.divider,
+    minWidth: 40,
+    height: 50,
   },
   wheelUnit: {
-    fontSize: FONT.caption,
+    fontSize: FONT.body,
     fontWeight: FONT.medium,
     color: COLOR.textSecondary,
   },
@@ -124,9 +117,14 @@ const s = StyleSheet.create({
   },
 
   // 番茄钟预设
+  pomodoroViewport: {
+    alignSelf: "stretch",
+    flexGrow: 0,
+  },
   pomodoroScroll: {
     paddingHorizontal: SPACE.xl,
     gap: SPACE.sm,
+    alignItems: "center",
   },
   pomodoroCard: {
     borderWidth: 1,
@@ -160,7 +158,8 @@ const s = StyleSheet.create({
 
   // 行动选择区
   actionSection: {
-    paddingBottom: SPACE.md,
+    paddingBottom: SPACE.xl,
+    overflow: "visible",
   },
   actionSectionHeader: {
     flexDirection: "row",
@@ -182,9 +181,14 @@ const s = StyleSheet.create({
     color: COLOR.textDisabled,
     fontWeight: FONT.medium,
   },
+  actionScrollView: {
+    overflow: "visible",
+  },
   actionScroll: {
     paddingHorizontal: SPACE.xl,
-    paddingVertical: 4,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.lg,
+    overflow: "visible",
   },
   actionPill: {
     marginRight: SPACE.sm,
@@ -247,9 +251,14 @@ const s = StyleSheet.create({
     backgroundColor: COLOR.background,
   },
   runHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     paddingHorizontal: SPACE.xl,
     paddingVertical: SPACE.md,
   },
@@ -261,38 +270,66 @@ const s = StyleSheet.create({
     textAlign: "center",
     marginHorizontal: 12,
   },
-
+  runStage: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  runNoteStage: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 64,
+    paddingBottom: SPACE.xxl,
+  },
   // 圆环
   ringContainer: {
-    width: SCREEN_WIDTH * 0.6,
-    height: SCREEN_WIDTH * 0.6,
+    width: 236,
+    height: 236,
     alignSelf: "center",
-    marginTop: 50,
     justifyContent: "center",
     alignItems: "center",
+    transform: [{ translateY: -28 }],
   },
-  ringBg: {
+  ringSoftSurface: {
     position: "absolute",
-    width: "100%",
-    height: "100%",
-    borderRadius: SCREEN_WIDTH * 0.3,
-    borderWidth: 8,
-    borderColor: COLOR.divider,
+    width: 236,
+    height: 236,
+    borderRadius: 118,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLOR.rimLight,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    ...SHADOW.light,
   },
-  ringProgress: {
+  progressSvg: {
     position: "absolute",
-    width: "100%",
-    height: "100%",
-    borderRadius: SCREEN_WIDTH * 0.3,
-    borderWidth: 8,
-    borderLeftColor: "transparent",
-    borderBottomColor: "transparent",
+  },
+  ringEndCap: {
+    position: "absolute",
+    width: 34,
+    height: 18,
+    zIndex: 2,
+    overflow: "visible",
+  },
+  ringEndCapSurface: {
+    width: 34,
+    minWidth: 34,
+    height: 18,
+    paddingHorizontal: 0,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  ringEndCapCore: {
+    width: 18,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(28,28,30,0.10)",
   },
   ringCenter: {
     alignItems: "center",
   },
   timeText: {
-    fontSize: 52,
+    fontSize: 48,
     fontWeight: FONT.ultraLight,
     color: COLOR.textPrimary,
     fontVariant: ["tabular-nums"],
@@ -304,74 +341,42 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
 
-  // 感悟
-  noteArea: {
-    paddingHorizontal: 24,
-    marginTop: 24,
-  },
-  notePrompt: {
-    fontSize: FONT.body,
-    color: COLOR.textSecondary,
-    fontStyle: "italic",
-    textAlign: "center",
-    marginBottom: 12,
-  },
-  noteInput: {
-    backgroundColor: COLOR.card,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
-    padding: 14,
-    fontSize: FONT.body,
-    color: COLOR.textPrimary,
-    minHeight: 60,
-    textAlignVertical: "top",
-    borderWidth: 1,
-    borderColor: COLOR.divider,
-  },
-  saveBtn: {
-    marginTop: SPACE.lg,
-    backgroundColor: COLOR.textPrimary,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  saveBtnText: {
-    color: COLOR.card,
-    fontSize: FONT.h3,
-    fontWeight: FONT.semibold,
-  },
-
   // 控制
   controls: {
-    flex: 1,
-    justifyContent: "flex-end",
-    paddingBottom: 60,
-    alignItems: "center",
-  },
-  bigStartBtn: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: COLOR.textPrimary,
-    justifyContent: "center",
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 52,
     alignItems: "center",
   },
   runControls: {
     flexDirection: "row",
-    gap: 16,
-  },
-  ctrlBtn: {
     alignItems: "center",
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderRadius: RADIUS.standard,
-    borderCurve: "continuous",
+    justifyContent: "center",
+    gap: SPACE.md,
+  },
+  ctrlPillPressable: {
+    minWidth: 82,
+    overflow: "visible",
+  },
+  ctrlPillPressableWide: {
+    minWidth: 136,
+  },
+  ctrlPillSurface: {
+    height: 58,
+    minWidth: 82,
+    paddingHorizontal: SPACE.lg,
+  },
+  ctrlPillSurfaceWide: {
+    minWidth: 136,
+  },
+  ctrlPillContent: {
+    alignItems: "center",
+    justifyContent: "center",
     gap: 4,
-    minWidth: 80,
   },
   ctrlBtnText: {
-    color: COLOR.card,
+    color: COLOR.textPrimary,
     fontSize: FONT.caption,
     fontWeight: FONT.medium,
   },

@@ -59,7 +59,7 @@ const bioDetailBodySource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailBody.js",
 );
 const mentionAssistPanelSource = readSource(
-  "src/features/Thought/components/bio-detail/MentionAssistPanel.js",
+  "src/engines/thought-template/MentionAssistPanel.js",
 );
 const editorAccessoryStackSource = readSource(
   "src/features/Thought/components/bio-detail/useEditorAccessoryStack.js",
@@ -73,6 +73,12 @@ const bioDetailStylesSource = readSource(
 const dayRecordCardSource = readSource(
   "src/features/Schedule/components/DayRecordCard.js",
 );
+const daseinViewContentSource = readSource(
+  "src/features/Schedule/components/DaseinViewContent.js",
+);
+const tidalFlowSectionSource = readSource(
+  "src/features/Schedule/components/TidalFlowSection.js",
+);
 const keyboardAccessorySource = readSource(
   "src/shared/components/ui/KeyboardMarkdownAccessory.shared.js",
 );
@@ -82,6 +88,18 @@ const newlineContinuationSource = readSource(
 const useBioEditorSource = readSource(
   "src/engines/thought-template/useBioEditor.js",
 );
+const bioDetailModalsSource = readSource(
+  "src/features/Thought/components/bio-detail/BioDetailModals.js",
+);
+const planPanoramaSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
+const planPanoramaCreateActionsSource = readSource(
+  "src/features/Schedule/hooks/usePlanPanoramaCreateActions.js",
+);
+const schedulePlanDetailSource = readSource(
+  "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
+);
+const planCrudSource = readSource("src/shared/database/plans/planCrud.js");
+const planTreeSource = readSource("src/shared/database/plans/planTree.js");
 const graphNodesSource = readSource("src/shared/database/graphNodes.ts");
 const graphMentionsSource = readSource("src/shared/database/graphMentions.ts");
 const mentionParserSource = readSource("src/shared/database/mentionParser.ts");
@@ -171,8 +189,12 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "blurOnSubmit: false",
   'returnKeyType: "default"',
   'submitBehavior: "newline"',
-  "inputRef.current?.setNativeProps?.({ selection: sel });",
+  "inputRef.current?.setNativeProps?.({ selection: nextSelection });",
+  "updateSelection(sel);",
   "selectionRef.current = newSel",
+  "applyMarkdownCommand: applyTextCommand",
+  "command === \"toggleHeading\"",
+  "command === \"insertText\"",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -348,7 +370,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   'import { searchNodes } from "@shared/database";',
   "export const EMPTY_MENTION_STATE =",
-  "const MENTION_SEARCH_DEBOUNCE_MS = 120",
+  "export const MENTION_SEARCH_DEBOUNCE_MS = 120",
+  "export async function searchMentionCandidates",
   "const mentionSeqRef = useRef(0)",
   "const mentionTimerRef = useRef(null)",
   "clearTimeout(mentionTimerRef.current)",
@@ -357,8 +380,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "export function rankMentionSuggestions(results, query)",
   "export function findExactMentionMatch(results, query)",
   "export function buildMentionState({",
-  "searchNodes(searchText)",
-  "const rankedResults = rankMentionSuggestions(results, searchText)",
+  "const results = await searchNodes(searchText)",
+  "return rankMentionSuggestions(filteredResults, searchText)",
+  "rankedResults = await searchMentionCandidates(searchText, { ignoreTitle })",
   "const exactQueryMatch = findExactMentionMatch(rankedResults, searchText)",
   "showSuggestions: true",
   "suppressAccessoryAutoScroll",
@@ -366,10 +390,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "results: rankedResults",
   "activeLink: exactQueryMatch?.title || null",
   "activeLinkNode: exactQueryMatch || null",
-  "searchNodes(title)",
+  "rankedResults = await searchMentionCandidates(title, { ignoreTitle })",
   "showSuggestions: false",
   "activeLink: title",
   "const exactMatch = findExactMentionMatch(rankedResults, title)",
+  "activeLink: exactMatch?.title || title",
   "groupedSuggestions: groupMentionSuggestions(rankedSuggestions)",
   "export function getMentionToolbarContent(mentionState)",
   "if (activeTitle) {",
@@ -385,11 +410,12 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
   "activeLink: exactQueryMatch?.title || searchText",
+  "showSuggestions: true,\n        query: title,\n        results: rankedResults",
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
     useMentionBridgeSource,
-    `Mention bridge must not turn every searched @query into jump state: ${snippet}`,
+    `Mention bridge must keep typed @query and completed @token states separate: ${snippet}`,
   ),
 );
 
@@ -511,6 +537,21 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "range.extractContents()",
   "range.insertNode(wrapper)",
   "return placeCaretAfterInlineNode(wrapper);",
+  "function selectionInsideSameInlineTag(range, tagName)",
+  "function rangeIntersectsNode(range, node)",
+  "function selectedInlineNodeForRange(range, tagName)",
+  "function selectionTextIsFullyFormatted(range, tagName)",
+  "function unwrapInlineNode(node)",
+  "function toggleFormattedSelectionOff(command)",
+  "function createInlineSourceMarker(marker)",
+  "function decorateInlineSourceMarkers(block)",
+  "function clearInlineSourceMarkers(block)",
+  "function normalizeActiveInlineSourceMarkers(block)",
+  "function inlineNodeContentText(node)",
+  'data-md-source-decorated',
+  "var inlineNode = selectedInlineNodeForRange(range, tagName);",
+  'var inlineNode = selectedInlineNodeForRange(range, "code");',
+  "selectionTextIsFullyFormatted(range, tagName) && toggleFormattedSelectionOff(command)",
   "function applyInlineFormat(tagName, command)",
   "document.execCommand(command, false, null)",
   "function applyInlineCodeFormat()",
@@ -580,7 +621,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const SEARCH_NODE_TYPE_ORDER",
   "const rankSearchNodes = (",
   ".slice(0, 60)",
-  "return rankSearchNodes(rows, query);",
+  "return rankSearchNodes(rows, trimmedQuery);",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -622,12 +663,14 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   'ul > li[data-task="checked"]::before',
   "table {",
+  ".active-block strong::before",
+  ".active-block code::after",
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
     documentEditorStylesSource,
     snippet,
-    `Thought document editor styles must not reintroduce removed task/table shortcuts: ${snippet}`,
+    `Thought document editor styles must not reintroduce removed task/table shortcuts or fake inline source markers: ${snippet}`,
   ),
 );
 
@@ -636,6 +679,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "line-height: var(--edit-body-line)",
   "margin: 0 0 14px",
   "h2.active-block::before { content: \"## \"; }",
+  ".md-source-marker",
+  "text-decoration: none !important",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -681,34 +726,79 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  "<LiveMarkdownEditor",
-  "showStyledPreview={false}",
+  'import ThoughtDocumentEditor from "@engines/thought-template/ThoughtDocumentEditor";',
+  "<ThoughtDocumentEditor",
+  "onMentionStateChange={setMentionState}",
+  "commandTargetRef={methodsRef}",
+  "preferNativeAccessory={false}",
+  "onAccessoryStateChange",
+  "const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;",
+  "const accessoryBottom = keyboardVisible ? keyboardHeight : 0;",
+  "DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom",
+  "onAccessoryStateChange(accessoryState);",
+  "accessoryVisible && s.cardWithAccessory",
+  "{!shouldUseRootAccessory ? (",
+  "style={[s.markdownAccessoryHost, { bottom: accessoryBottom }]}",
+  "keyboardVisible={accessoryVisible}",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     dayRecordCardSource,
     snippet,
-    `DayRecord must keep the diary editor on one native input surface: ${snippet}`,
+    `DayRecord must reuse the thought document editor and shared toolbar host: ${snippet}`,
+  ),
+);
+
+[
+  "onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}",
+  "</ScrollView>",
+  "dayRecordAccessoryState.markdownAccessoryElement",
+  "styles.dayRecordMarkdownAccessoryHost",
+  "styles.dayRecordMentionAccessoryHost",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    daseinViewContentSource,
+    snippet,
+    `DayRecord root toolbar host missing from DaseinViewContent: ${snippet}`,
+  ),
+);
+
+[
+  "onDayRecordAccessoryStateChange",
+  "onAccessoryStateChange={onDayRecordAccessoryStateChange}",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    tidalFlowSectionSource,
+    snippet,
+    `DayRecord root toolbar state must pass through TidalFlowSection: ${snippet}`,
   ),
 );
 
 [
   "memo, useCallback, useMemo",
-  'import MentionAssistPanel from "./MentionAssistPanel";',
+  'import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";',
   'import useEditorAccessoryStack from "./useEditorAccessoryStack";',
   "const tagAttribute = useMemo(",
   "const handleSelectionUpdate = useCallback(",
   "onSelectionUpdate={handleSelectionUpdate}",
   "showMentionAssistPanel,",
+  "documentScrollInsets,",
   "mentionAssistOverlayStyle,",
+  "handleDocumentLayout,",
   "onRequestDeleteInlineImage,",
+  "onRequestDeleteBottomImage,",
   "handleMentionPanelLayout,",
   "handleMarkdownToolbarLayout,",
   "useEditorAccessoryStack({",
   "onScroll={handleDocumentScroll}",
+  "contentInset={documentScrollInsets}",
   'contentInsetAdjustmentBehavior="never"',
+  "scrollIndicatorInsets={documentScrollInsets}",
   "automaticallyAdjustContentInsets={false}",
   'keyboardDismissMode="none"',
+  "onLayout={handleDocumentLayout}",
   "{!readOnly && showMentionAssistPanel && (",
   "style={mentionAssistOverlayStyle}",
   "styles.mentionAssistHost",
@@ -719,6 +809,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "onLayout={handleMarkdownToolbarLayout}",
   "commandTargetRef={methodsRef}",
   "onRequestDeleteImage={onRequestDeleteInlineImage}",
+  "onRequestDelete={onRequestDeleteBottomImage}",
+  "onLongPress={handleLongPress}",
   "editable={!readOnly}",
   "{!readOnly ? (",
   "onSave: null,",
@@ -734,6 +826,22 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
+  "const MORE_ACTION_IDS =",
+  'label: "日期"',
+  'label: "迭代"',
+  'label: "建立规划"',
+  'label: "删除当前想法"',
+  "action.id === MORE_ACTION_IDS.graph",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailScreenSource,
+    snippet,
+    `BioDetail more menu naming/id contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
   'Alert.alert("删除图片"',
   "const dismissEditorKeyboardForModal = useCallback(",
   "methodsRef.current?.blur?.();",
@@ -741,8 +849,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "setKeyboardVisible(false);",
   "dismissEditorKeyboardForModal();",
   "const handleRequestDeleteInlineImage = useCallback(",
+  "const handleRequestDeleteBottomImage = useCallback(",
   "removeInlineImageFromContent(content, inlineImage)",
+  "removeImage(indexToRemove)",
   "onRequestDeleteInlineImage={handleRequestDeleteInlineImage}",
+  "onRequestDeleteBottomImage={handleRequestDeleteBottomImage}",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -753,9 +864,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  "DETAIL_MENTION_ACTION_CLEARANCE = 76",
+  "DETAIL_MENTION_ACTION_CLEARANCE = 58",
   "const DETAIL_TOP_BAR_GAP = 18",
   "DETAIL_MENTION_PANEL_GAP = 0",
+  "DETAIL_MENTION_TOOLBAR_OVERLAP = 1",
   "mentionAssistOverlay: {",
   "bottom: 0",
   "position: \"absolute\"",
@@ -764,14 +876,33 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "markdownAccessoryHost: {",
   "overflow: \"hidden\"",
   "mentionActionBar: {",
-  "minHeight: 52",
-  "borderBottomWidth: StyleSheet.hairlineWidth",
+  "minHeight: 44",
+  "detailFooterSpacer: {",
+  "detailFooterContainer: {",
 ].forEach((snippet) =>
   requireInSource(
     failures,
     bioDetailStylesSource,
     snippet,
     `BioDetail mention accessory separation contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "timelineTrack:",
+  "timelineDot:",
+  "timelineLine:",
+  "BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE +\n          bottomAccessoryClearance",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    snippet.includes("bottomAccessoryClearance")
+      ? editorAccessoryStackSource
+      : bioDetailStylesSource,
+    snippet,
+    snippet.includes("bottomAccessoryClearance")
+      ? `BioDetail keyboard clearance must use ScrollView insets, not content padding: ${snippet}`
+      : `BioDetail iteration history must stay as plain cards, not timeline rails: ${snippet}`,
   ),
 );
 
@@ -788,23 +919,29 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "const showMentionAssistPanel = showMentionSuggestions || Boolean(toolbarContent);",
   "const [mentionPanelHeight, setMentionPanelHeight] = useState(0);",
   "const [markdownToolbarHeight, setMarkdownToolbarHeight] = useState(0);",
+  "const [stableDocumentHeight, setStableDocumentHeight] = useState(0);",
   "const hasSuggestionRows =",
   "keyboardAccessoryClearance",
   "mentionFallbackClearance",
   "mentionPanelClearance",
-  "BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE +",
+  "const documentScrollInsets = useMemo(",
+  "paddingBottom: BIO_DETAIL_DOCUMENT_BOTTOM_CLEARANCE",
+  "minHeight: stableDocumentHeight || undefined",
   "BIO_DETAIL_KEYBOARD_ACCESSORY_CLEARANCE",
   "BIO_DETAIL_MENTION_ACTION_CLEARANCE",
   "BIO_DETAIL_MENTION_PANEL_GAP",
   "BIO_DETAIL_MENTION_SUGGESTIONS_CLEARANCE",
+  "BIO_DETAIL_MENTION_TOOLBAR_OVERLAP",
   "const bottomAccessoryClearance =",
   "const mentionAssistOverlayStyle = useMemo(",
-  "bottom: keyboardAccessoryClearance",
+  "keyboardAccessoryClearance - BIO_DETAIL_MENTION_TOOLBAR_OVERLAP",
   "previousBottomAccessoryClearanceRef",
   "scrollRef.current?.scrollTo?.",
   "if (suppressAccessoryAutoScrollRef.current) return;",
   "if (!keyboardVisible || suppressAccessoryAutoScroll || delta <= 0) return undefined;",
   "const isNearDocumentTop = scrollYRef.current <= BIO_DETAIL_DOCUMENT_TOP_CLEARANCE;",
+  "const handleDocumentLayout = useCallback(",
+  "if (keyboardVisible) return;",
   "if (isNearDocumentTop) return undefined;",
   "restoreMentionScrollPosition",
   "animated: false",
@@ -826,11 +963,15 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  "styles.suggestionsContainer",
-  "styles.suggestionsScroll",
+  'variant = "default"',
+  'const s = variant === "compact" ? compactStyles : defaultStyles;',
+  "s.suggestionsContainer",
+  "s.suggestionsScroll",
+  "const isJumpMode = toolbarContent?.type === \"jump\";",
+  "Boolean(mentionState?.showSuggestions) && !isJumpMode",
   "TYPE_CONFIG[type]",
-  "styles.mentionActionBar",
-  "styles.mentionActionBtn",
+  "s.mentionActionBar",
+  "s.mentionActionBtn",
   "新建想法:",
   "新建实体:",
   "跳转到:",
@@ -954,11 +1095,16 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "if (readOnlyRef.current) return;",
   "const mentionSourceType = mentionSourceTypeRef.current;",
   "await syncMentionLinks(newBioItem.id, mentionSourceType, newBioItem.content || '');",
+  "const sourceThoughtId = liveIdRef.current || bioItem?.id;",
+  "planningDraft: {",
+  "title: (titleRef.current || '').trim() || '未命名想法',",
+  "content: contentRef.current || '',",
+  "images: Array.isArray(imagesRef.current) ? imagesRef.current : [],",
   "getPlanById, getStageById, getOrCreateCategoryBoard, getOrCreateUncategorizedBoard",
   "const planRow = await getPlanById(exactMatch.id);",
   "const stageRow = await getStageById(exactMatch.id);",
   "await getOrCreateCategoryBoard(exactMatch.id, exactMatch.title)",
-  "name: 'Whiteboard'",
+  "openWhiteboard(navigation, {",
   "onSave: null,\n                        onDelete: null,",
   "const query = mentionState?.query;",
   "setMentionState(null);\n        if (methodsRef.current) methodsRef.current.selectNode(item);",
@@ -967,7 +1113,109 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
     failures,
     useBioEditorSource,
     snippet,
-    `useBioEditor must keep newline, image, and @mention save contracts: ${snippet}`,
+    `useBioEditor must keep newline, image, @mention, and planning draft contracts: ${snippet}`,
+  ),
+);
+
+[
+  "await insertPlan(",
+  "await createPlantLink(",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    useBioEditorSource,
+    snippet,
+    `BioDetail must not directly create planning rows or plant links; it should hand off a planningDraft: ${snippet}`,
+  ),
+);
+
+[
+  "<Text style={styles.pmTitle}>建立规划</Text>",
+  '<Text style={styles.pmLabel}>行动</Text>',
+  '<Text style={styles.pmLabel}>项目</Text>',
+  '<Text style={styles.pmLabel}>长期目标</Text>',
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    bioDetailModalsSource,
+    snippet,
+    `BioDetail planning sheet must keep the concise text-only planning choices: ${snippet}`,
+  ),
+);
+
+["⚡ 行动", "📋 项目", "🎯 长期目标"].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    bioDetailModalsSource,
+    snippet,
+    `BioDetail planning sheet must not restore emoji/icon-prefixed rows: ${snippet}`,
+  ),
+);
+
+[
+  "const consumedPlanningDraftRef = useRef(null);",
+  "const draft = route?.params?.planningDraft;",
+  "openCreateFromThoughtDraft(draft);",
+  "navigation.setParams?.({ planningDraft: undefined });",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    planPanoramaSource,
+    snippet,
+    `PlanPanorama must consume BioDetail planning drafts once: ${snippet}`,
+  ),
+);
+
+[
+  "const openCreateFromThoughtDraft = useCallback(",
+  'detailType: CREATE_DETAIL_BY_TYPE[normalizedDraft.type]',
+  "openActionCreator(null, normalizedDraft);",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    planPanoramaCreateActionsSource,
+    snippet,
+    `PlanPanorama create actions must route thought drafts into native create details: ${snippet}`,
+  ),
+);
+
+[
+  "createDraft",
+  "initialTitle={createDraft?.title || null}",
+  "initialContent={createDraft?.content || null}",
+  "initialImages={createDraft?.images || null}",
+  "await createPlantLink(sourceThoughtIdText, \"thought\", String(created.id), type);",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    schedulePlanDetailSource,
+    snippet,
+    `SchedulePlanDetail must create copied plans and plant links only after confirmation: ${snippet}`,
+  ),
+);
+
+[
+  "images = null,",
+  "end_time, images, root_thought_id",
+  "startTime, endTime, images, rootThoughtId",
+  "end_time: endTime, images, root_thought_id: rootThoughtId",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    planCrudSource,
+    snippet,
+    `Plan creation copy contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "DELETE FROM thoughts",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    planTreeSource,
+    snippet,
+    `Plan deletion must not delete source thoughts copied into created plans: ${snippet}`,
   ),
 );
 

@@ -177,6 +177,7 @@
 | 背景 | 浅色 `rgba(255,255,255,0.82)`；深色 `rgba(255,255,255,0.08)` |
 | 边界 | 浅色 `rgba(150,150,150,0.16)`；深色 `rgba(255,255,255,0.12)` |
 | 阴影 | `SHADOW.medium` + 外层极弱 `shadowOpacity: 0.021` |
+| onChange | 必须同步写入 `subtitleRef.current` 和 `setSubtitle(text)`，避免刚改短描述就点保存时读到旧值 |
 
 ### 普通实体封面
 
@@ -589,7 +590,7 @@ key 合同：`NotesList` 禁止直接使用 `noteItem.id` 作为唯一 key。leg
 图片保存铁律：
 
 - 裁剪后的临时 URI 必须通过 `@shared/utils/persistImageUris.persistImageUri` 复制到 app documentDirectory，禁止在页面里重复拼 `FileSystem.documentDirectory`。
-- 文件存在才允许 `setImage(permanentPath)`。
+- 文件存在才允许调用控制器返回的 `setImage(permanentPath)`；该 setter 必须同步更新 `imageRef.current` 并触发即时自动保存，禁止只更新 React 本地 state。
 - 失败只能记录错误，不得写入无效路径。
 - 读取已有实体时必须兼容 `image` / `image_uri` / `imageUri`，但 DB 真相字段是 `items.image`。
 - `updateItem` 对未传入图片字段的调用必须保留 DB 现有 `image`；只有显式传入 `image: null` 才代表清除封面。
@@ -634,7 +635,8 @@ key 合同：`NotesList` 禁止直接使用 `noteItem.id` 作为唯一 key。leg
 - `saveData()` 遇到并发保存时必须返回并等待当前 in-flight promise，禁止直接返回旧 id；否则点勾保存未完成又返回首页会丢失刚新增的数据项。
 - 首次保存新实体后必须把返回 id 写入 `savedItemIdRef`，同一详情页后续保存必须 update 同一实体，禁止因为 `route.params.item` 仍为空而重复 insert 或丢结构。
 - 组合实体保存时必须带 `children` 和 `_deletedChildIds`。
-- 状态、图片、字段、分类、冷静期（`cooling_off_date`）必须通过 ref 读取当前值，避免闭包旧值。
+- 状态、图片、短描述、字段、分类、冷静期（`cooling_off_date`）必须通过 ref 读取当前值，避免闭包旧值。
+- 封面图上传后，详情页和首页卡片共用 `items.image`；裁剪确认后必须先写 `imageRef.current` 再自动保存，避免详情页显示本地图、首页仍读到旧 DB 空图。
 - `biography` 也必须走同步 setter 更新 `biographyRef.current`；实体小记迁移或删除后，外层 `saveData()` 不能再用旧 `biography[]` 覆盖数据库。
 - 保存已有实体时不得因为调用方字段不完整而把照片覆盖为空；数据库层必须防御 partial update。
 

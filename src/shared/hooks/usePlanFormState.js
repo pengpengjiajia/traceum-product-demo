@@ -19,7 +19,6 @@ export default function usePlanFormState() {
     const [parentPlanId, setParentPlanId] = useState(null);
     const [targetValue, setTargetValue] = useState('');
     const [planColorType, setPlanColorType] = useState('pure');
-    const [unitTemplate, setUnitTemplate] = useState('');
     const [freqType, setFreqType] = useState('daily');
     const [freqValue, setFreqValue] = useState('');
     const [targetGoalType, setTargetGoalType] = useState('days');
@@ -39,7 +38,6 @@ export default function usePlanFormState() {
         setParentPlanId(null);
         setTargetValue('');
         setPlanColorType('pure');
-        setUnitTemplate('');
         setFreqType('daily');
         setFreqValue('');
         setTargetGoalType('days');
@@ -57,7 +55,6 @@ export default function usePlanFormState() {
         parentPlanId, setParentPlanId,
         targetValue, setTargetValue,
         planColorType, setPlanColorType,
-        unitTemplate, setUnitTemplate,
         freqType, setFreqType,
         freqValue, setFreqValue,
         targetGoalType, setTargetGoalType,

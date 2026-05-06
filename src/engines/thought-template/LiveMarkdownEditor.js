@@ -491,6 +491,14 @@ const LiveMarkdownEditor = ({
       focus: () => {
         segMethodsRefs.current[focusedIdx]?.current?.focus?.();
       },
+      blur: () => {
+        segMethodsRefs.current[focusedIdx]?.current?.blur?.();
+      },
+      applyMarkdownCommand: (command, payload) =>
+        segMethodsRefs.current[focusedIdx]?.current?.applyMarkdownCommand?.(
+          command,
+          payload,
+        ),
     };
   }, [externalMethodsRef, focusedIdx, segments]);
 

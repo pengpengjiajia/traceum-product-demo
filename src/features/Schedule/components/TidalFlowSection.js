@@ -27,7 +27,7 @@
  * v8: 当下主视图收敛为行动横条；不再渲染独立横向时间河床或记录胶囊。
  */
 
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect } from "react";
 import { View, Animated } from "react-native";
 import DayRecordCard from "./DayRecordCard";
 import TidalTimelinePane from "./TidalTimelinePane";
@@ -44,6 +44,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   nowStr,
   todayDiary,
   diaryHintText,
+  focusDisplay,
   actionThoughtsMap,
   // callbacks
   onOpenPlanDetail,
@@ -58,6 +59,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   isDaseinView = false,
   onToggleDaseinView,
   onNavigatePlanning,
+  onDayRecordAccessoryStateChange,
   renderAction,
   timelineCanvasMinHeight = 360,
 
@@ -95,6 +97,11 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
     modeLabel,
   });
 
+  useEffect(() => {
+    if (isDiaryView) return;
+    onDayRecordAccessoryStateChange?.(null);
+  }, [isDiaryView, onDayRecordAccessoryStateChange]);
+
   return (
     <>
       <View style={{ paddingHorizontal: 0 }}>
@@ -109,6 +116,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
           openDiaryTab={openDiaryTab}
           isDiaryView={isDiaryView}
           diaryHintText={diaryHintText}
+          focusDisplay={focusDisplay}
           onNavigatePlanning={onNavigatePlanning}
         />
 
@@ -120,6 +128,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
                 selectedDate={selectedDate}
                 onClose={closeRecordPanel}
                 onDiarySaved={onDiarySaved}
+                onAccessoryStateChange={onDayRecordAccessoryStateChange}
                 ac={ac}
               />
             </Animated.View>

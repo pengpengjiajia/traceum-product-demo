@@ -8,13 +8,36 @@
 import { db } from "./core";
 import { getTodayDate } from "@shared/utils/date";
 
+const toSqlText = (value) => {
+    if (value == null) return null;
+    const text = String(value).trim();
+    return text.length > 0 ? text : null;
+};
+
+const toSqlInteger = (value) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? Math.round(numeric) : null;
+};
+
+const buildSqlInsertValues = (values) => {
+    const params = [];
+    const placeholders = values.map((value) => {
+        if (value == null) {
+            return "NULL";
+        }
+        params.push(value);
+        return "?";
+    });
+    return { placeholders, params };
+};
+
 /**
  * 保存一次专注记录
- * @param {string} planId - 行动 ID
+ * @param {string|null} planId - 行动 ID；为空时表示不归属行动的纯专注
  * @param {number} duration - 实际专注时长（秒）
  * @param {number|null} targetDuration - 目标时长（秒），正计时模式为 null
- * @param {string} mode - 'stopwatch' | 'countdown'
- * @param {string|null} note - 可选感悟
+ * @param {string} mode - 'stopwatch' | 'countdown' | 'pomodoro' | 'checkin'
+ * @param {string|null} note - 未来扩展字段；当前专注 UI 固定传 null
  */
 export const saveFocusSession = async (
     planId,
@@ -25,26 +48,49 @@ export const saveFocusSession = async (
     overrideDate = null,
 ) => {
     try {
+        const durationSeconds = toSqlInteger(duration);
+        if (!durationSeconds || durationSeconds <= 0) {
+            return null;
+        }
+
         const id =
             "focus_" +
             Date.now().toString(36) +
             Math.random().toString(36).substring(2, 6);
-        const date = overrideDate || getTodayDate();
+        const safePlanId = toSqlText(planId);
+        const date = toSqlText(overrideDate) || getTodayDate();
+        const targetSeconds = toSqlInteger(targetDuration);
+        const safeTargetDuration =
+            targetSeconds && targetSeconds > 0 ? targetSeconds : null;
+        const safeMode = toSqlText(mode) || "stopwatch";
+        const safeNote = toSqlText(note);
         const now = Date.now();
+        const { placeholders, params } = buildSqlInsertValues([
+            id,
+            safePlanId,
+            date,
+            durationSeconds,
+            safeTargetDuration,
+            safeMode,
+            safeNote,
+            now,
+        ]);
 
         await db.runAsync(
             `INSERT INTO focus_sessions (id, plan_id, date, duration, target_duration, mode, note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            id,
-            planId,
-            date,
-            duration,
-            targetDuration,
-            mode,
-            note,
-            now,
+       VALUES (${placeholders.join(", ")})`,
+            ...params,
         );
-        return { id, plan_id: planId, date, duration, target_duration: targetDuration, mode, note, created_at: now };
+        return {
+            id,
+            plan_id: safePlanId,
+            date,
+            duration: durationSeconds,
+            target_duration: safeTargetDuration,
+            mode: safeMode,
+            note: safeNote,
+            created_at: now,
+        };
     } catch (e) {
         console.error("saveFocusSession failed:", e);
         return null;
@@ -62,50 +108,53 @@ export const saveFocusSession = async (
 
 
 /**
- * 获取今日全局专注统计（所有行动合计）
+ * 获取某日全局专注统计（所有行动合计）
+ * 横条补记(mode='checkin')和专注计时器记录共用 focus_sessions，因此这里不按 mode 过滤。
  * @returns {{ count: number, totalMinutes: number }}
  */
-export const getTodayFocusStatsGlobal = async () => {
+export const getFocusStatsGlobalByDate = async (date = getTodayDate()) => {
     try {
-        const today = getTodayDate();
         const result = await db.getFirstAsync(
             "SELECT COUNT(*) as count, COALESCE(SUM(duration), 0) as totalSeconds FROM focus_sessions WHERE date = ?",
-            today,
+            date,
         );
         return {
             count: result?.count || 0,
             totalMinutes: Math.round((result?.totalSeconds || 0) / 60),
         };
     } catch (e) {
-        console.error("getTodayFocusStatsGlobal failed:", e);
+        console.error("getFocusStatsGlobalByDate failed:", e);
         return { count: 0, totalMinutes: 0 };
     }
 };
+
+export const getTodayFocusStatsGlobal = async () => getFocusStatsGlobalByDate(getTodayDate());
 
 
 
 
 /**
- * 获取今日所有专注记录（含行动名称）
+ * 获取某日所有专注记录（含行动名称）
  * @returns {Array<{ id, plan_id, plan_title, duration, mode, note, created_at }>}
  */
-export const getTodayFocusSessionsWithPlan = async () => {
+export const getFocusSessionsWithPlanByDate = async (date = getTodayDate()) => {
     try {
-        const today = getTodayDate();
         return await db.getAllAsync(
             `SELECT fs.id, fs.plan_id, fs.duration, fs.mode, fs.note, fs.created_at,
-                    p.title as plan_title, p.color_type
+                    COALESCE(p.title, '纯专注') as plan_title, COALESCE(p.color_type, 'pure') as color_type
              FROM focus_sessions fs
              LEFT JOIN plans p ON fs.plan_id = p.id
              WHERE fs.date = ?
              ORDER BY fs.created_at DESC`,
-            today,
+            date,
         );
     } catch (e) {
-        console.error("getTodayFocusSessionsWithPlan failed:", e);
+        console.error("getFocusSessionsWithPlanByDate failed:", e);
         return [];
     }
 };
+
+export const getTodayFocusSessionsWithPlan = async () => getFocusSessionsWithPlanByDate(getTodayDate());
 
 /**
  * 删除某行动某天的所有打卡产生的专注记录（mode = 'checkin'）
@@ -288,7 +337,7 @@ export const getFocusReviewByRange = async (startDate, endDate) => {
                 id: row.id,
                 date: row.date,
                 actionId,
-                actionTitle: row.action_title || "未命名行动",
+                actionTitle: row.plan_id ? row.action_title || "未命名行动" : "纯专注",
                 colorType: row.color_type || "pure",
                 minutes: Math.round((row.duration || 0) / 60),
                 mode: row.mode,

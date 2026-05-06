@@ -106,6 +106,7 @@
 | 长按实体卡片 | 进入编辑模式 |
 | 右下角添加按钮 | 新建实体，自动归属到当前选中的分类 |
 | 搜索按钮 | 打开最简搜索页：只保留搜索框、取消和结果列表，不显示状态筛选胶囊 |
+| 点击搜索结果 | 先关闭 `SearchOverlay`，再进入实体详情 / 实体组合详情；详情返回必须回到仓库首页当前导航层，禁止回到搜索页 |
 
 ### 编辑模式（✓ 按钮触发）
 
@@ -137,6 +138,9 @@
 | 🔴 P0 | **实体长按防冲突** | 长按优先进编辑模式，禁止附加竞争 PanResponder |
 | 🔴 P0 | **编辑栏生命周期** | isVisible 仅绑定 isEditing，操作后不退出编辑模式 |
 | 🔴 P0 | **搜索只做搜索** | 仓库首页搜索禁止恢复「正在使用 / 冷落期 / 告别 / 待购买」等状态筛选胶囊；空搜索词不展示全量实体 |
+| 🔴 P0 | **首页搜索必须全局** | 仓库首页搜索必须通过 `searchWarehouseHomeItems(query)` 跨全部叶子分类检索实体，并水合 `parentCategoryId/linkCount/stack children` 后交给 `ItemCard`；禁止用当前叶子分类的 `homeData.getFlatItems` 做局部过滤 |
+| 🔴 P0 | **首页搜索视觉固定** | 仓库首页全屏搜索框不显示“搜索实体”等占位字；结果固定三列 `numColumns={CARD_COLUMNS}` 且 `CARD_COLUMNS=3`，搜索列表必须取消 `SearchOverlay` 默认横向 padding，避免三列卡片被二次 padding 挤压 |
+| 🔴 P0 | **搜索结果不留中间层** | 仓库搜索结果卡片必须从 `SearchOverlay` 接收 `closeSearch`，并通过 `ItemCard` 的 `onNavigateStart` 在 `navigation.navigate("AddItem")` 前关闭搜索层；禁止让 AddItem 返回后露出上一次搜索页面 |
 | 🔴 P0 | **删标题进回收站** | 仓库分类删除只删除标题树，实体统一软删进回收站，禁止硬删 |
 | 🟡 P1 | **移动模式退出清理** | handleToggleEdit 必须同时重置 isMoveMode=false 和 moveTargetCatId=null |
 | 🟡 P1 | **添加按钮仅叶子显示** | 当前选中的分类有子标题时添加按钮隐藏 |

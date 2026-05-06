@@ -103,6 +103,97 @@ export const updateItemBoardPosition = async (itemId, x, y) => {
   }
 };
 
+export const getBoardItemProjections = async (boardId) => {
+  try {
+    if (!boardId) return [];
+    return await db.getAllAsync(
+      `SELECT i.*,
+              projection.x AS board_x,
+              projection.y AS board_y,
+              projection.board_group_id AS board_group_id,
+              projection.created_at AS board_item_created_at,
+              projection.updated_at AS board_projection_updated_at,
+              'imported' AS board_item_origin
+         FROM board_item_items projection
+         JOIN items i ON i.id = projection.item_id
+        WHERE projection.board_id = ?
+          AND i.deleted_at IS NULL
+        ORDER BY projection.created_at ASC`,
+      boardId,
+    );
+  } catch (e) {
+    console.error("getBoardItemProjections failed:", e);
+    return [];
+  }
+};
+
+export const importItemToBoard = async (itemId, boardId, x, y) => {
+  try {
+    if (!itemId || !boardId) return false;
+    const sourceItem = await db.getFirstAsync(
+      "SELECT id FROM items WHERE id = ? AND deleted_at IS NULL",
+      itemId,
+    );
+    if (!sourceItem) return false;
+
+    const now = Date.now();
+    await db.runAsync(
+      `INSERT INTO board_item_items
+          (board_id, item_id, x, y, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(board_id, item_id) DO UPDATE SET
+          x = excluded.x,
+          y = excluded.y,
+          updated_at = excluded.updated_at`,
+      boardId,
+      itemId,
+      x,
+      y,
+      now,
+      now,
+    );
+    return true;
+  } catch (e) {
+    console.error("importItemToBoard failed:", e);
+    return false;
+  }
+};
+
+export const updateItemBoardProjection = async (boardId, itemId, x, y) => {
+  try {
+    if (!boardId || !itemId) return false;
+    await db.runAsync(
+      `UPDATE board_item_items
+          SET x = ?, y = ?, updated_at = ?
+        WHERE board_id = ? AND item_id = ?`,
+      x,
+      y,
+      Date.now(),
+      boardId,
+      itemId,
+    );
+    return true;
+  } catch (e) {
+    console.error("updateItemBoardProjection failed:", e);
+    return false;
+  }
+};
+
+export const removeItemProjectionFromBoard = async (boardId, itemId) => {
+  try {
+    if (!boardId || !itemId) return false;
+    await db.runAsync(
+      "DELETE FROM board_item_items WHERE board_id = ? AND item_id = ?",
+      boardId,
+      itemId,
+    );
+    return true;
+  } catch (e) {
+    console.error("removeItemProjectionFromBoard failed:", e);
+    return false;
+  }
+};
+
 export const removeItemFromBoard = async (itemId) => {
   try {
     await db.runAsync(

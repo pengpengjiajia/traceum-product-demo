@@ -2,12 +2,16 @@ import React from "react";
 import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import SelectionPill from "@shared/components/ui/SelectionPill";
 
 const SELECTABLE_TYPES = {
   project: new Set(["vision"]),
   action: new Set(["project"]),
-  link_action: new Set(["action"]),
 };
+
+const isSameSelection = (selectedId, itemId) => (
+  selectedId != null && itemId != null && String(selectedId) === String(itemId)
+);
 
 const RowContainer = ({ selectable, onPress, children }) => {
   if (!selectable) {
@@ -16,9 +20,62 @@ const RowContainer = ({ selectable, onPress, children }) => {
   return <Bounceable onPress={onPress}>{children}</Bounceable>;
 };
 
+const PlanContextSelectionRow = ({
+  title,
+  subtitle,
+  icon,
+  selected,
+  styles,
+  onPress,
+}) => (
+  <SelectionPill
+    label={title}
+    selected={selected}
+    onPress={onPress}
+    style={[styles.contextPill, selected && styles.contextPillSelected]}
+    surfaceStyle={styles.contextPillSurface}
+    shadowStyle={styles.contextPillShadow}
+    renderContent={({ chrome }) => (
+      <View style={styles.contextPillContent}>
+        <View style={styles.contextPillIcon}>
+          <Ionicons name={icon} size={16} color={chrome.textColor} />
+        </View>
+        <View style={styles.contextPillTitleWrap}>
+          <Text
+            style={[
+              styles.contextPillTitle,
+              {
+                color: chrome.textColor,
+                fontWeight: chrome.textWeight,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={[styles.contextPillMeta, { color: chrome.textColor }]}
+              numberOfLines={1}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    )}
+  />
+);
+
+const PlanContextEmptyState = ({ label, styles }) => (
+  <View style={styles.contextEmpty}>
+    <Text style={styles.contextEmptyText}>{label}</Text>
+  </View>
+);
+
 const ProjectNode = ({ project, selectedId, styles, colors, targetType, onSelect }) => {
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("project");
-  const isSelected = selectedId === project.id;
+  const isSelected = isSameSelection(selectedId, project.id);
 
   return (
     <View key={project.id}>
@@ -34,7 +91,7 @@ const ProjectNode = ({ project, selectedId, styles, colors, targetType, onSelect
               styles.projectIconBox,
             ]}
           >
-            <Ionicons name="rocket" size={14} color="#FFF" />
+            <Ionicons name="folder-outline" size={14} color="#FFF" />
           </View>
           <Text style={styles.projectTitle}>{project.title}</Text>
           {isSelected && isSelectable ? (
@@ -42,36 +99,6 @@ const ProjectNode = ({ project, selectedId, styles, colors, targetType, onSelect
           ) : null}
         </View>
       </RowContainer>
-
-      {targetType === "link_action"
-        ? project.actions.map((action) => {
-            const isActionSelected = selectedId === action.id;
-            return (
-              <Bounceable
-                key={action.id}
-                style={[
-                  styles.itemRow,
-                  { paddingLeft: 40, paddingVertical: 10 },
-                ]}
-                onPress={() => onSelect(action, "action")}
-              >
-                <View style={[styles.connector, { left: 47 }]} />
-                <View
-                  style={[
-                    styles.iconBox,
-                    styles.softIconBox,
-                  ]}
-                >
-                  <Ionicons name="bicycle" size={12} color={colors.accent} />
-                </View>
-                <Text style={styles.actionTitle}>{action.title}</Text>
-                {isActionSelected ? (
-                  <Ionicons name="checkmark" size={16} color={colors.accent} />
-                ) : null}
-              </Bounceable>
-            );
-          })
-        : null}
     </View>
   );
 };
@@ -79,7 +106,7 @@ const ProjectNode = ({ project, selectedId, styles, colors, targetType, onSelect
 const StageNode = ({ stageGroup, selectedId, styles, colors, targetType, onSelect }) => {
   const { stage, projects } = stageGroup;
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("stage");
-  const isSelected = selectedId === stage.id;
+  const isSelected = isSameSelection(selectedId, stage.id);
   const shouldHideEmptyStage = projects.length === 0 && targetType === "action";
 
   if (shouldHideEmptyStage) {
@@ -117,7 +144,7 @@ const StageNode = ({ stageGroup, selectedId, styles, colors, targetType, onSelec
         </View>
       </RowContainer>
 
-      {targetType === "action" || targetType === "link_action"
+      {targetType === "action"
         ? projects.map((project) => (
             <ProjectNode
               key={project.id}
@@ -137,7 +164,7 @@ const StageNode = ({ stageGroup, selectedId, styles, colors, targetType, onSelec
 const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect }) => {
   const { vision, stages, directProjects } = group;
   const isSelectable = SELECTABLE_TYPES[targetType]?.has("vision");
-  const isSelected = selectedId === vision.id;
+  const isSelected = isSameSelection(selectedId, vision.id);
 
   return (
     <View key={vision.id} style={styles.visionGroup}>
@@ -153,7 +180,7 @@ const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect })
           ]}
         >
           <View style={[styles.iconBox, styles.goalIconBox]}>
-            <Ionicons name="star" size={16} color={colors.iconMuted} />
+            <Ionicons name="flag-outline" size={16} color={colors.iconMuted} />
           </View>
           <Text style={styles.visionTitle}>{vision.title}</Text>
           {isSelected && isSelectable ? (
@@ -174,7 +201,7 @@ const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect })
         />
       ))}
 
-      {targetType === "action" || targetType === "link_action"
+      {targetType === "action"
         ? directProjects.map((project) => (
             <ProjectNode
               key={project.id}
@@ -191,65 +218,114 @@ const VisionNode = ({ group, selectedId, styles, colors, targetType, onSelect })
   );
 };
 
-const buildActionProjectSections = ({ visionGroups, orphanProjects }) => {
+const appendProjectSection = (sections, seenProjectIds, id, title, projects) => {
+  const uniqueProjects = projects.filter((project) => {
+    if (!project?.id || seenProjectIds.has(project.id)) {
+      return false;
+    }
+    seenProjectIds.add(project.id);
+    return true;
+  });
+
+  if (uniqueProjects.length === 0) {
+    return;
+  }
+
+  sections.push({
+    id,
+    title,
+    projects: uniqueProjects,
+  });
+};
+
+const buildActionProjectSections = ({
+  visionGroups,
+  orphanProjects,
+  projects = [],
+}) => {
   const sections = [];
+  const seenProjectIds = new Set();
 
   if (orphanProjects.length > 0) {
-    sections.push({
-      id: "orphan-projects",
-      title: "独立项目",
-      projects: orphanProjects,
-    });
+    appendProjectSection(
+      sections,
+      seenProjectIds,
+      "orphan-projects",
+      "独立项目",
+      orphanProjects,
+    );
   }
 
   visionGroups.forEach((group) => {
     const { vision, stages, directProjects } = group;
 
     if (directProjects.length > 0) {
-      sections.push({
-        id: `vision-${vision.id}`,
-        title: vision.title,
-        projects: directProjects,
-      });
+      appendProjectSection(
+        sections,
+        seenProjectIds,
+        `vision-${vision.id}`,
+        vision.title,
+        directProjects,
+      );
     }
 
     stages.forEach(({ stage, projects }) => {
       if (projects.length === 0) return;
-      sections.push({
-        id: `stage-${stage.id}`,
-        title: `${vision.title} / ${stage.title}`,
+      appendProjectSection(
+        sections,
+        seenProjectIds,
+        `stage-${stage.id}`,
+        `${vision.title} / ${stage.title}`,
         projects,
-      });
+      );
     });
   });
+
+  const ungroupedProjects = projects.filter(
+    (project) => !seenProjectIds.has(project.id),
+  );
+  appendProjectSection(
+    sections,
+    seenProjectIds,
+    "ungrouped-projects",
+    sections.length > 0 ? "其他项目" : "项目",
+    ungroupedProjects,
+  );
 
   return sections;
 };
 
 const ActionProjectOnlyMode = ({
   visionGroups,
+  projects,
   orphanProjects,
   selectedId,
   styles,
-  colors,
   onSelect,
 }) => {
-  const sections = buildActionProjectSections({ visionGroups, orphanProjects });
+  const sections = buildActionProjectSections({
+    visionGroups,
+    orphanProjects,
+    projects,
+  });
+
+  if (sections.length === 0) {
+    return <PlanContextEmptyState label="暂无项目" styles={styles} />;
+  }
 
   return (
     <>
       {sections.map((section) => (
-        <View key={section.id} style={styles.visionGroup}>
-          <Text style={styles.sectionHeader}>{section.title}</Text>
+        <View key={section.id} style={styles.contextSection}>
+          <Text style={styles.contextSectionTitle}>{section.title}</Text>
           {section.projects.map((project) => (
-            <ProjectNode
+            <PlanContextSelectionRow
               key={project.id}
-              project={project}
-              selectedId={selectedId}
+              title={project.title}
+              icon="folder-outline"
+              selected={isSameSelection(selectedId, project.id)}
               styles={styles}
-              colors={colors}
-              targetType="action"
-              onSelect={onSelect}
+              onPress={() => onSelect(project, "project")}
             />
           ))}
         </View>
@@ -262,51 +338,76 @@ const ProjectGoalOnlyMode = ({
   visionGroups,
   selectedId,
   styles,
-  colors,
   onSelect,
-}) => (
-  <>
-    {visionGroups.map(({ vision }) => {
-      const isSelected = selectedId === vision.id;
-      return (
-        <View key={vision.id} style={styles.visionGroup}>
-          <Bounceable onPress={() => onSelect(vision, "vision")}>
-            <View style={[styles.itemRow, styles.visionRow]}>
-              <View style={[styles.iconBox, styles.goalIconBox]}>
-                <Ionicons name="star" size={16} color={colors.iconMuted} />
-              </View>
-              <Text style={styles.visionTitle}>{vision.title}</Text>
-              {isSelected ? (
-                <Ionicons name="checkmark" size={20} color={colors.accent} />
-              ) : null}
-            </View>
-          </Bounceable>
-        </View>
-      );
-    })}
-  </>
-);
+}) => {
+  if (visionGroups.length === 0) {
+    return <PlanContextEmptyState label="暂无长期目标" styles={styles} />;
+  }
+
+  return (
+    <>
+      {visionGroups.map(({ vision }) => {
+        const isSelected = isSameSelection(selectedId, vision.id);
+        return (
+          <PlanContextSelectionRow
+            key={vision.id}
+            title={vision.title}
+            icon="flag-outline"
+            selected={isSelected}
+            styles={styles}
+            onPress={() => onSelect(vision, "vision")}
+          />
+        );
+      })}
+    </>
+  );
+};
+
+const LinkActionOnlyMode = ({
+  orphanActions = [],
+  styles,
+  onSelect,
+}) => {
+  if (orphanActions.length === 0) {
+    return <PlanContextEmptyState label="暂无可关联行动" styles={styles} />;
+  }
+
+  return (
+    <View style={styles.contextSection}>
+      <Text style={styles.contextSectionTitle}>可关联行动</Text>
+      {orphanActions.map((action) => (
+        <PlanContextSelectionRow
+          key={action.id}
+          title={action.title}
+          icon="ellipse-outline"
+          selected={false}
+          styles={styles}
+          onPress={() => onSelect(action, "action")}
+        />
+      ))}
+    </View>
+  );
+};
 
 export default function ContextPickerContextMode({
-  visionGroups,
-  orphanProjects,
-  orphanActions,
+  visionGroups = [],
+  projects = [],
+  orphanProjects = [],
+  orphanActions = [],
   targetType,
   selectedId,
   styles,
   colors,
   onSelect,
-  onAddNew,
-  allowAddNew = false,
 }) {
   if (targetType === "action") {
     return (
       <ActionProjectOnlyMode
         visionGroups={visionGroups}
+        projects={projects}
         orphanProjects={orphanProjects}
         selectedId={selectedId}
         styles={styles}
-        colors={colors}
         onSelect={onSelect}
       />
     );
@@ -318,7 +419,16 @@ export default function ContextPickerContextMode({
         visionGroups={visionGroups}
         selectedId={selectedId}
         styles={styles}
-        colors={colors}
+        onSelect={onSelect}
+      />
+    );
+  }
+
+  if (targetType === "link_action") {
+    return (
+      <LinkActionOnlyMode
+        orphanActions={orphanActions}
+        styles={styles}
         onSelect={onSelect}
       />
     );
@@ -338,7 +448,7 @@ export default function ContextPickerContextMode({
         />
       ))}
 
-      {(targetType === "action" || targetType === "link_action") &&
+      {targetType === "action" &&
       orphanProjects.length > 0 ? (
         <View style={styles.visionGroup}>
           <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
@@ -361,69 +471,6 @@ export default function ContextPickerContextMode({
         </View>
       ) : null}
 
-      {targetType === "link_action" && orphanActions.length > 0 ? (
-        <View style={styles.visionGroup}>
-          <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-            <View style={[styles.iconBox, styles.neutralIconBox]}>
-              <Ionicons name="albums-outline" size={16} color={colors.iconMuted} />
-            </View>
-            <Text style={styles.visionTitle}>独立行动</Text>
-          </View>
-          {orphanActions.map((action) => {
-            const isSelected = selectedId === action.id;
-            return (
-              <Bounceable
-                key={action.id}
-                style={[styles.itemRow, styles.projectRow]}
-                onPress={() => onSelect(action, "action")}
-              >
-                <View style={styles.connector} />
-                <View
-                  style={[
-                    styles.iconBox,
-                    styles.softIconBox,
-                  ]}
-                >
-                  <Ionicons name="bicycle" size={12} color={colors.accent} />
-                </View>
-                <Text style={styles.actionTitle}>{action.title}</Text>
-                {isSelected ? (
-                  <Ionicons name="checkmark" size={16} color={colors.accent} />
-                ) : null}
-              </Bounceable>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {targetType === "link_action" &&
-      allowAddNew &&
-      typeof onAddNew === "function" ? (
-        <View style={styles.visionGroup}>
-          <View style={[styles.itemRow, styles.visionRow, { opacity: 0.6 }]}>
-            <View style={[styles.iconBox, styles.neutralIconBox]}>
-              <Ionicons name="flash-outline" size={16} color={colors.iconMuted} />
-            </View>
-            <Text style={styles.visionTitle}>快捷操作</Text>
-          </View>
-          <Bounceable
-            style={[styles.itemRow, styles.projectRow]}
-            onPress={onAddNew}
-          >
-            <View style={styles.connector} />
-            <View
-              style={[
-                styles.iconBox,
-                styles.softIconBox,
-              ]}
-            >
-              <Ionicons name="add" size={12} color={colors.accent} />
-            </View>
-            <Text style={styles.projectTitle}>新建行动</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.iconMuted} />
-          </Bounceable>
-        </View>
-      ) : null}
     </>
   );
 }

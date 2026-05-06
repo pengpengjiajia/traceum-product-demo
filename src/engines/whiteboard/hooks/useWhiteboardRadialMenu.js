@@ -13,6 +13,7 @@ import * as ImagePicker from "expo-image-picker";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
+import { WHITEBOARD_IMAGE_CARD_STATUS } from "@engines/whiteboard/whiteboardMedia";
 import {
   createBoardGroup,
   insertThought,
@@ -53,21 +54,9 @@ const WAREHOUSE_RADIAL_ITEMS = [
   { key: "note", icon: "document-text-outline", label: "便签", angle: 150 },
 ];
 
-const PANORAMA_RADIAL_ITEMS = [
-  { key: "card", icon: "add-circle-outline", label: "卡片", angle: 0 },
-  { key: "note", icon: "document-text-outline", label: "便签", angle: 60 },
-  { key: "import_goal", icon: "flag-outline", label: "目标", angle: 120 },
-  { key: "import_plan", icon: "layers-outline", label: "项目", angle: 180 },
-  { key: "import_action", icon: "flash-outline", label: "行动", angle: 240 },
-  { key: "group", icon: "albums-outline", label: "分组", angle: 300 },
-];
-
 const getRadialItems = (boardType) => {
   if (boardType === "warehouse") {
     return WAREHOUSE_RADIAL_ITEMS;
-  }
-  if (boardType !== "thought") {
-    return PANORAMA_RADIAL_ITEMS;
   }
   return THOUGHT_RADIAL_ITEMS;
 };
@@ -213,7 +202,7 @@ export default function useWhiteboardRadialMenu({
       "",
       now,
       [imageUri],
-      "seed",
+      WHITEBOARD_IMAGE_CARD_STATUS,
       "thought",
       boardIdRef.current,
     );
@@ -246,12 +235,6 @@ export default function useWhiteboardRadialMenu({
 
       const handlers = {
         card: () => {
-          if (boardTypeRef.current === "panorama") {
-            setImportInitialTabRef.current?.("project");
-            setImportVisibleRef.current?.(true);
-            return;
-          }
-
           if (boardTypeRef.current === "warehouse") {
             setImportInitialTabRef.current?.("entity");
             setImportVisibleRef.current?.(true);
@@ -316,11 +299,9 @@ export default function useWhiteboardRadialMenu({
         },
         import: () => {
           const initialTab =
-            boardTypeRef.current === "panorama"
-              ? "project"
-              : boardTypeRef.current === "warehouse"
-                ? "entity"
-                : "thought";
+            boardTypeRef.current === "warehouse"
+              ? "entity"
+              : "thought";
           setImportInitialTabRef.current?.(initialTab);
           setImportVisibleRef.current?.(true);
         },
@@ -328,24 +309,12 @@ export default function useWhiteboardRadialMenu({
           setImportInitialTabRef.current?.("entity");
           setImportVisibleRef.current?.(true);
         },
-        import_goal: () => {
-          setImportInitialTabRef.current?.("goal");
-          setImportVisibleRef.current?.(true);
-        },
-        import_plan: () => {
-          setImportInitialTabRef.current?.("project");
-          setImportVisibleRef.current?.(true);
-        },
-        import_action: () => {
-          setImportInitialTabRef.current?.("action");
-          setImportVisibleRef.current?.(true);
-        },
         group: async () => {
           if (!boardIdValue) {
             return;
           }
           if (boardTypeRef.current === "panorama") {
-            Alert.alert("规划空间分组来自阶段", "请在规划列表调整阶段或项目，白板不会手动新建普通分组。");
+            Alert.alert("规划空间不使用分组框", "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。");
             return;
           }
           if (boardTypeRef.current === "warehouse") {
@@ -363,8 +332,8 @@ export default function useWhiteboardRadialMenu({
           loadGroupsRef.current?.();
         },
         photo: async () => {
-          if (boardTypeRef.current !== "thought") {
-            Alert.alert("图片卡片只用于想法白板", "当前白板请使用“卡片”或“导入”添加对应类型的节点。");
+          if (boardTypeRef.current === "warehouse") {
+            Alert.alert("仓库白板请使用实体", "图片请先进入实体资料，或通过导入实体添加到当前白板。");
             return;
           }
           try {
@@ -385,8 +354,8 @@ export default function useWhiteboardRadialMenu({
           }
         },
         camera: async () => {
-          if (boardTypeRef.current !== "thought") {
-            Alert.alert("图片卡片只用于想法白板", "当前白板请使用“卡片”或“导入”添加对应类型的节点。");
+          if (boardTypeRef.current === "warehouse") {
+            Alert.alert("仓库白板请使用实体", "照片请先进入实体资料，或通过导入实体添加到当前白板。");
             return;
           }
           try {

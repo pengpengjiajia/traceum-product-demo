@@ -1,8 +1,9 @@
 import { getSoulAttribute } from "@shared/theme/constants";
 
-const FINAL_PLAN_STATUSES = new Set(["done", "farewell"]);
+const FINAL_PLAN_STATUSES = new Set(["done", "farewell", "completed"]);
 const FINAL_STAGE_STATUSES = new Set(["completed", "done", "farewell"]);
 const SCOPE_ALL = "all";
+const SCOPE_OVERDUE = "overdue";
 const STANDALONE_GROUP_ID = "__standalone_projects__";
 const STANDALONE_GROUP_COLOR = "#8E8E93";
 
@@ -24,6 +25,14 @@ const isStageCurrent = (stage, dateStr) =>
 
 const isActionCurrentForPanorama = (action, dateStr) =>
   !FINAL_PLAN_STATUSES.has(action.status) && isWithinDateWindow(action, dateStr);
+
+const isPlanOverdue = (plan, dateStr) =>
+  Boolean(dateStr && plan?.end_date && dateStr > plan.end_date) &&
+  !FINAL_PLAN_STATUSES.has(plan.status);
+
+const isStageOverdue = (stage, dateStr) =>
+  Boolean(dateStr && stage?.end_date && dateStr > stage.end_date) &&
+  !FINAL_STAGE_STATUSES.has(stage.status);
 
 const buildChildrenByParent = (plans) => {
   const map = {};
@@ -83,16 +92,21 @@ const getVisibleProjectActions = ({
   parentId,
   dateStr,
   showAll,
+  showOverdue,
 }) =>
   (childrenByParent[parentId] || [])
     .filter((plan) => plan.type === "habit")
-    .map((action) => ({
-      ...action,
-      isCurrent: isActionCurrentForPanorama(action, dateStr),
-    }))
-    .filter((action) => showAll || action.isCurrent);
+    .map((action) => {
+      const isCurrent = isActionCurrentForPanorama(action, dateStr);
+      return {
+        ...action,
+        isCurrent: showOverdue ? true : isCurrent,
+        isOverdue: isPlanOverdue(action, dateStr),
+      };
+    })
+    .filter((action) => showAll || (showOverdue ? action.isOverdue : action.isCurrent));
 
-const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, showAll }) => {
+const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, showAll, showOverdue }) => {
   const projects = [];
   const actions = [];
 
@@ -102,23 +116,31 @@ const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, show
       parentId: projectPlan.id,
       dateStr,
       showAll,
+      showOverdue,
     });
     const isCurrent =
       !FINAL_PLAN_STATUSES.has(projectPlan.status) &&
       (isWithinDateWindow(projectPlan, dateStr) || actions.length > 0);
-    if (!showAll && !isCurrent) {
+    const isOverdue = isPlanOverdue(projectPlan, dateStr) || actions.length > 0;
+    if (!showAll && (showOverdue ? !isOverdue : !isCurrent)) {
       return;
     }
 
-    projects.push({ ...projectPlan, isCurrent, actions });
+    projects.push({
+      ...projectPlan,
+      isCurrent: showOverdue ? true : isCurrent,
+      isOverdue,
+      actions,
+    });
   });
 
   getSortedStandaloneActions(plans, planById).forEach((actionPlan) => {
     const action = {
       ...actionPlan,
-      isCurrent: isActionCurrentForPanorama(actionPlan, dateStr),
+      isCurrent: showOverdue ? true : isActionCurrentForPanorama(actionPlan, dateStr),
+      isOverdue: isPlanOverdue(actionPlan, dateStr),
     };
-    if (showAll || action.isCurrent) {
+    if (showAll || (showOverdue ? action.isOverdue : action.isCurrent)) {
       actions.push(action);
     }
   });
@@ -144,6 +166,7 @@ export const buildPlanPanoramaGroups = ({
   dateStr,
 }) => {
   const showAll = scope === SCOPE_ALL;
+  const showOverdue = scope === SCOPE_OVERDUE;
   const goals = getSortedGoals(plans);
   const childrenByParent = buildChildrenByParent(plans);
   const planById = getPlanByIdMap(plans);
@@ -155,6 +178,7 @@ export const buildPlanPanoramaGroups = ({
     const visibleStageMap = new Map();
     const stages = [];
     const looseChildren = [];
+    const goalStages = stagesMap[goal.id] || [];
 
     const ensureVisibleStage = (stage) => {
       if (visibleStageMap.has(stage.id)) {
@@ -165,38 +189,51 @@ export const buildPlanPanoramaGroups = ({
       return stage;
     };
 
-    (stagesMap[goal.id] || []).forEach((stage) => {
+    goalStages.forEach((stage) => {
+      const stageCurrent = isStageCurrent(stage, dateStr);
       const nextStage = {
         ...stage,
         color,
-        isCurrent: isStageCurrent(stage, dateStr),
+        isCurrent: showOverdue ? true : stageCurrent,
+        isOverdue: isStageOverdue(stage, dateStr),
         projects: [],
       };
       stageMap.set(nextStage.id, nextStage);
-      if (showAll || nextStage.isCurrent) {
+      if (showAll || (showOverdue ? nextStage.isOverdue : nextStage.isCurrent)) {
         ensureVisibleStage(nextStage);
       }
     });
 
+    const primaryStage = goalStages[0] ? stageMap.get(goalStages[0].id) || null : null;
+
     (childrenByParent[goal.id] || []).forEach((child) => {
       if (child.type === "project") {
+        const stage = child.stage_id ? stageMap.get(child.stage_id) || primaryStage : primaryStage;
         const actions = getVisibleProjectActions({
           childrenByParent,
           parentId: child.id,
           dateStr,
           showAll,
+          showOverdue,
         });
-        const isCurrent =
+        const projectWindowCurrent =
           !FINAL_PLAN_STATUSES.has(child.status) &&
           (isWithinDateWindow(child, dateStr) || actions.length > 0);
-        if (!showAll && !isCurrent) {
+        const isCurrent = (stage ? stage.isCurrent : true) && projectWindowCurrent;
+        const isOverdue = isPlanOverdue(child, dateStr) || actions.length > 0;
+        if (!showAll && (showOverdue ? !isOverdue : !isCurrent)) {
           return;
         }
 
-        const project = { ...child, isCurrent, actions };
-        const stage = child.stage_id ? stageMap.get(child.stage_id) : null;
+        const project = {
+          ...child,
+          isCurrent: showOverdue ? true : isCurrent,
+          isOverdue,
+          actions,
+        };
         if (stage) {
           stage.isCurrent = stage.isCurrent || isCurrent;
+          stage.isOverdue = stage.isOverdue || isOverdue;
           ensureVisibleStage(stage).projects.push(project);
         } else {
           looseChildren.push({ type: "project", item: project });
@@ -212,13 +249,17 @@ export const buildPlanPanoramaGroups = ({
       (isWithinDateWindow(goal, dateStr) ||
         stages.length > 0 ||
         looseChildren.length > 0);
+    const isOverdue =
+      isPlanOverdue(goal, dateStr) ||
+      stages.length > 0 ||
+      looseChildren.length > 0;
 
-    if (!showAll && !isCurrent) {
+    if (!showAll && (showOverdue ? !isOverdue : !isCurrent)) {
       return null;
     }
 
     return {
-      goal: { ...goal, isCurrent },
+      goal: { ...goal, isCurrent: showOverdue ? true : isCurrent, isOverdue },
       color,
       stages,
       looseChildren,
@@ -232,6 +273,7 @@ export const buildPlanPanoramaGroups = ({
     planById,
     dateStr,
     showAll,
+    showOverdue,
   });
   const visibleGroups = goalGroups.filter(Boolean);
 

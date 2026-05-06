@@ -33,6 +33,10 @@ export const deleteBoardGroup = async (groupId) => {
       groupId,
     );
     await db.runAsync(
+      "UPDATE board_item_items SET board_group_id = NULL WHERE board_group_id = ?",
+      groupId,
+    );
+    await db.runAsync(
       "DELETE FROM links WHERE link_origin = 'whiteboard' AND (source_id = ? OR target_id = ?)",
       groupNodeId,
       groupNodeId,
@@ -101,31 +105,54 @@ export const assignCardsToGroup = async (cardIds, groupId) => {
     );
     if (!group?.board_id) return false;
 
-    const placeholders = cardIds.map(() => "?").join(",");
+    const thoughtIds = cardIds.filter(
+      (id) => !String(id).startsWith("entity_") && !String(id).startsWith("plan_"),
+    );
+    const entityIds = cardIds
+      .filter((id) => String(id).startsWith("entity_"))
+      .map((id) => String(id).replace("entity_", ""));
     const now = Date.now();
-    await db.runAsync(
-      `
-        UPDATE thoughts
-           SET board_group_id = ?
-         WHERE parent_id = ?
-           AND id IN (${placeholders})
-      `,
-      groupId,
-      group.board_id,
-      ...cardIds,
-    );
-    await db.runAsync(
-      `
-        UPDATE board_thought_items
-           SET board_group_id = ?, updated_at = ?
-         WHERE board_id = ?
-           AND thought_id IN (${placeholders})
-      `,
-      groupId,
-      now,
-      group.board_id,
-      ...cardIds,
-    );
+    if (thoughtIds.length > 0) {
+      const thoughtPlaceholders = thoughtIds.map(() => "?").join(",");
+      await db.runAsync(
+        `
+          UPDATE thoughts
+             SET board_group_id = ?
+           WHERE parent_id = ?
+             AND id IN (${thoughtPlaceholders})
+        `,
+        groupId,
+        group.board_id,
+        ...thoughtIds,
+      );
+      await db.runAsync(
+        `
+          UPDATE board_thought_items
+             SET board_group_id = ?, updated_at = ?
+           WHERE board_id = ?
+             AND thought_id IN (${thoughtPlaceholders})
+        `,
+        groupId,
+        now,
+        group.board_id,
+        ...thoughtIds,
+      );
+    }
+    if (entityIds.length > 0) {
+      const entityPlaceholders = entityIds.map(() => "?").join(",");
+      await db.runAsync(
+        `
+          UPDATE board_item_items
+             SET board_group_id = ?, updated_at = ?
+           WHERE board_id = ?
+             AND item_id IN (${entityPlaceholders})
+        `,
+        groupId,
+        now,
+        group.board_id,
+        ...entityIds,
+      );
+    }
     return true;
   } catch (e) {
     console.error("assignCardsToGroup failed:", e);

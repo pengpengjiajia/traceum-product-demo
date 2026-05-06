@@ -1,8 +1,8 @@
 /**
  * MomentBubble.js — 轻量级「此刻」录入气泡
  *
- * 底部弹出式 Modal：情绪(4选1) + 一行文字 + 拍照按钮
- * 零摩擦：写一句话 + 选个情绪 = 2 秒完成
+ * 底部弹出式 Modal：一行文字 + 拍照按钮
+ * 第一版隐藏情绪记录入口，保留 mood:null 兼容数据结构。
  * 使用跨平台 slide modal 样式
  */
 
@@ -26,16 +26,8 @@ import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import { modalKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 
-const MOOD_OPTIONS = [
-  { value: 1, emoji: "😣" },
-  { value: 2, emoji: "😐" },
-  { value: 3, emoji: "😊" },
-  { value: 4, emoji: "🔥" },
-];
-
 const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
   const [text, setText] = useState("");
-  const [mood, setMood] = useState(null);
   const [images, setImages] = useState([]);
   const inputRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
@@ -44,7 +36,6 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
   useEffect(() => {
     if (visible) {
       setText("");
-      setMood(null);
       setImages([]);
       setTimeout(() => inputRef.current?.focus(), 300);
     }
@@ -56,14 +47,14 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
   };
 
   const handleSubmit = () => {
-    if (!text.trim() && !mood && images.length === 0) {
+    if (!text.trim() && images.length === 0) {
       handleDismiss();
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const data = {
       content: text.trim(),
-      mood,
+      mood: null,
       images: images.length > 0 ? JSON.stringify(images) : null,
       timePoint,
     };
@@ -109,30 +100,6 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
           rightOnPress={handleSubmit}
           backgroundColor={ac.isDark ? "#1C1C1E" : "#F4F5F9"}
         />
-
-        {/* ── 情绪选择 ── */}
-        <View style={s.moodRow}>
-          {MOOD_OPTIONS.map((m) => (
-            <Bounceable
-              key={m.value}
-              onPress={() => {
-                setMood((prev) => (prev === m.value ? null : m.value));
-                Haptics.selectionAsync();
-              }}
-              contentStyle={[
-                s.moodBtn,
-                {
-                  backgroundColor: ac.isDark
-                    ? "rgba(255,255,255,0.06)"
-                    : "rgba(0,0,0,0.04)",
-                },
-                mood === m.value && s.moodBtnActive,
-              ]}
-            >
-              <Text style={s.moodEmoji}>{m.emoji}</Text>
-            </Bounceable>
-          ))}
-        </View>
 
         {/* ── 文字输入 ── */}
         <View style={[s.inputWrap, { backgroundColor: ac.isDark ? "#1C1C1E" : "#FFF" }]}>
@@ -235,30 +202,10 @@ const s = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  // ── 情绪 ──
-  moodRow: {
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 16,
-  },
-  moodBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moodBtnActive: {
-    backgroundColor: "rgba(0,122,255,0.12)",
-    borderWidth: 2,
-    borderColor: "rgba(0,122,255,0.3)",
-  },
-  moodEmoji: { fontSize: 22 },
   // ── 输入 ──
   inputWrap: {
     marginHorizontal: 20,
+    marginTop: 20,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 12,

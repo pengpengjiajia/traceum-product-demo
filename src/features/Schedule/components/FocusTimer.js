@@ -4,7 +4,7 @@
  * 专注计时器
  * 设置界面：浅色 token 体系 + 滚轮选时 + 横滑关联行动
  * 计时界面：全屏沉浸 + 圆环进度
- * 完成：自动打卡 + 可选感悟记录
+ * 完成：保存专注；未打卡的关联行动只补打卡，不反向取消
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -39,8 +39,6 @@ const FocusTimer = ({
   const [isRunning, setIsRunning] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const [selectedAction, setSelectedAction] = useState(null);
-  const [showNoteInput, setShowNoteInput] = useState(false);
-  const [note, setNote] = useState("");
   const [pomodoroPreset, setPomodoroPreset] = useState(0);
   const [pomodoroPhase, setPomodoroPhase] = useState("work");
   const [currentSet, setCurrentSet] = useState(1);
@@ -52,6 +50,8 @@ const FocusTimer = ({
   const pomodoroPhaseRef = useRef("work");
   const currentSetRef = useRef(1);
   const totalWorkSecondsRef = useRef(0);
+  const saveAndCloseRef = useRef(null);
+  const isSavingRef = useRef(false);
 
   const availableActions = useMemo(() => {
     if (actions.length > 0) {
@@ -70,16 +70,12 @@ const FocusTimer = ({
       elapsedRef.current = 0;
       setIsRunning(false);
       setIsFinished(false);
-      setShowNoteInput(false);
-      setNote("");
       setPomodoroPhase("work");
       pomodoroPhaseRef.current = "work";
       setCurrentSet(1);
       currentSetRef.current = 1;
       totalWorkSecondsRef.current = 0;
-
-      const firstUnchecked = availableActions.find((action) => !action._isChecked);
-      setSelectedAction(firstUnchecked || availableActions[0] || null);
+      setSelectedAction(null);
     }
 
     return () => {
@@ -87,7 +83,20 @@ const FocusTimer = ({
         clearInterval(intervalRef.current);
       }
     };
-  }, [availableActions, visible]);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || !selectedAction?.id) {
+      return;
+    }
+
+    const stillAvailable = availableActions.some(
+      (action) => action.id === selectedAction.id,
+    );
+    if (!stillAvailable) {
+      setSelectedAction(null);
+    }
+  }, [availableActions, selectedAction, visible]);
 
   useEffect(() => {
     if (mode === "pomodoro") {
@@ -141,6 +150,11 @@ const FocusTimer = ({
   }, [pomodoroPreset]);
 
   const startTimer = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+
     setPhase("running");
     setIsRunning(true);
 
@@ -155,6 +169,7 @@ const FocusTimer = ({
         setIsRunning(false);
         setIsFinished(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void saveAndCloseRef.current?.(targetSecondsRef.current);
       } else if (
         currentMode === "pomodoro" &&
         elapsedRef.current >= targetSecondsRef.current
@@ -166,6 +181,7 @@ const FocusTimer = ({
           setIsRunning(false);
           setIsFinished(true);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          void saveAndCloseRef.current?.(totalWorkSecondsRef.current);
         }
       }
     }, 1000);
@@ -179,13 +195,6 @@ const FocusTimer = ({
     setIsRunning(false);
   }, []);
 
-  const finishSession = useCallback(() => {
-    pauseTimer();
-    setIsFinished(true);
-    setShowNoteInput(true);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  }, [pauseTimer]);
-
   const resetAndClose = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
@@ -195,42 +204,39 @@ const FocusTimer = ({
     setElapsed(0);
     setIsRunning(false);
     setIsFinished(false);
-    setShowNoteInput(false);
-    setNote("");
     setPhase("setup");
+    isSavingRef.current = false;
     onClose();
   }, [onClose]);
 
-  const handleCloseAttempt = useCallback(() => {
-    if (isRunning || elapsed > 0) {
-      Alert.alert("退出专注？", "当前专注将不会被保存。", [
-        { text: "继续专注", style: "cancel" },
-        { text: "退出", style: "destructive", onPress: resetAndClose },
-      ]);
-      return;
-    }
-
-    resetAndClose();
-  }, [elapsed, isRunning, resetAndClose]);
-
   const stopTimer = useCallback(() => {
     if (elapsedRef.current < 60) {
-      Alert.alert("专注时间太短", "不足 1 分钟，不会记录。", [
-        { text: "好的", onPress: resetAndClose },
-      ]);
+      resetAndClose();
       return;
     }
 
-    Alert.alert("结束专注", `已专注 ${formatTime(elapsedRef.current)}，是否保存？`, [
-      { text: "不保存", style: "cancel", onPress: resetAndClose },
-      { text: "保存", onPress: finishSession },
+    Alert.alert("退出专注？", "当前专注将不会被保存。", [
+      { text: "继续专注", style: "cancel" },
+      { text: "不保存", style: "destructive", onPress: resetAndClose },
+      {
+        text: "保存",
+        onPress: () => {
+          void saveAndCloseRef.current?.();
+        },
+      },
     ]);
-  }, [finishSession, resetAndClose]);
+  }, [resetAndClose]);
 
-  const saveAndClose = useCallback(async () => {
+  const saveAndClose = useCallback(async (durationOverride = null) => {
+    if (isSavingRef.current) {
+      return;
+    }
+
+    isSavingRef.current = true;
+
     try {
-      let duration = elapsedRef.current;
-      if (modeRef.current === "pomodoro") {
+      let duration = durationOverride ?? elapsedRef.current;
+      if (durationOverride == null && modeRef.current === "pomodoro") {
         duration = totalWorkSecondsRef.current;
         if (pomodoroPhaseRef.current === "work") {
           duration += elapsedRef.current;
@@ -242,23 +248,40 @@ const FocusTimer = ({
         return;
       }
 
-      const actionToSave = selectedAction || habit;
-      if (actionToSave?.id) {
-        const saved = await saveFocusSession(
-          actionToSave.id,
-          duration,
-          modeRef.current !== "stopwatch" ? targetSecondsRef.current : null,
-          modeRef.current,
-          note.trim() || null,
-        );
-        if (!saved) {
-          throw new Error("saveFocusSession returned null");
-        }
+      const actionToSave = selectedAction;
+      let targetDurationForSave = null;
+      if (modeRef.current === "pomodoro") {
+        const preset = POMODORO_PRESETS[pomodoroPreset];
+        targetDurationForSave = preset.work * preset.sets * 60;
+      } else if (modeRef.current !== "stopwatch") {
+        targetDurationForSave = targetSecondsRef.current;
+      }
 
+      const saved = await saveFocusSession(
+        actionToSave?.id ?? null,
+        duration,
+        targetDurationForSave,
+        modeRef.current,
+        null,
+      );
+      if (!saved) {
+        throw new Error("saveFocusSession returned null");
+      }
+
+      if (actionToSave?.id) {
         if (onCheckIn) {
           const today = getTodayDate();
-          const minutes = Math.round(duration / 60);
-          await onCheckIn(actionToSave.id, today, minutes, "min");
+          try {
+            const checkInResult = await onCheckIn(actionToSave.id, today, {
+              source: "focusTimer",
+              ensureOnly: true,
+            });
+            if (checkInResult?.error) {
+              console.warn("[FocusTimer] ensure check-in returned error:", checkInResult);
+            }
+          } catch (checkInError) {
+            console.warn("[FocusTimer] ensure check-in failed:", checkInError);
+          }
         }
       }
 
@@ -266,9 +289,14 @@ const FocusTimer = ({
       resetAndClose();
     } catch (e) {
       console.error("[FocusTimer] saveAndClose failed:", e);
+      isSavingRef.current = false;
       Alert.alert("保存失败", "本次专注记录未能保存，请稍后重试。");
     }
-  }, [selectedAction, habit, note, onCheckIn, onComplete, resetAndClose]);
+  }, [selectedAction, onCheckIn, onComplete, pomodoroPreset, resetAndClose]);
+
+  useEffect(() => {
+    saveAndCloseRef.current = saveAndClose;
+  }, [saveAndClose]);
 
   const handlePrimaryAction = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -293,8 +321,7 @@ const FocusTimer = ({
       : null;
 
   const themeColor =
-    getSoulAttribute(selectedAction?.color_type || habit?.color_type || "pure")?.color ||
-    COLOR.action;
+    selectedAction ? getSoulAttribute(selectedAction.color_type)?.color || COLOR.action : COLOR.icon;
 
   if (phase === "setup") {
     return (
@@ -322,22 +349,13 @@ const FocusTimer = ({
       isRunning={isRunning}
       elapsed={elapsed}
       isFinished={isFinished}
-      selectedAction={selectedAction}
-      habit={habit}
       displayTime={displayTime}
       mode={mode}
       pomodoroLabel={pomodoroLabel}
       progress={progress}
-      themeColor={themeColor}
-      showNoteInput={showNoteInput}
-      note={note}
-      setNote={setNote}
-      onCloseAttempt={handleCloseAttempt}
       onPause={pauseTimer}
       onResume={startTimer}
-      onFinish={finishSession}
       onStop={stopTimer}
-      onSaveAndClose={saveAndClose}
     />
   );
 };

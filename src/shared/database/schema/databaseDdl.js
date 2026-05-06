@@ -220,7 +220,7 @@ export const DATABASE_DDL_SQL = `
 
   CREATE TABLE IF NOT EXISTS focus_sessions (
     id TEXT PRIMARY KEY NOT NULL,
-    plan_id TEXT NOT NULL,
+    plan_id TEXT,
     date TEXT NOT NULL,
     duration INTEGER NOT NULL,
     target_duration INTEGER,
@@ -272,6 +272,17 @@ export const DATABASE_DDL_SQL = `
     created_at INTEGER,
     updated_at INTEGER,
     PRIMARY KEY (board_id, thought_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS board_item_items (
+    board_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    board_group_id TEXT,
+    created_at INTEGER,
+    updated_at INTEGER,
+    PRIMARY KEY (board_id, item_id)
   );
 
   -- 配置表

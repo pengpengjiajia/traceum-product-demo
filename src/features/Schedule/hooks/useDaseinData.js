@@ -14,8 +14,8 @@ import {
     getPinnedPilesWithChildren,
     getAllNonDiaryPiles,
     toggleThoughtPin,
-    getTodayFocusStatsGlobal,
-    getTodayFocusSessionsWithPlan,
+    getFocusStatsGlobalByDate,
+    getFocusSessionsWithPlanByDate,
     getStandaloneProjects,
     getUnlinkedHabits,
     getDiaries,
@@ -132,17 +132,17 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
 
     const loadFocusStats = useCallback(async () => {
         try {
-            const stats = await getTodayFocusStatsGlobal();
+            const stats = await getFocusStatsGlobalByDate(selectedDate);
             setFocusMinutes(stats.totalMinutes);
             setFocusCount(stats.count);
-            const sessions = await getTodayFocusSessionsWithPlan();
+            const sessions = await getFocusSessionsWithPlanByDate(selectedDate);
             setTodayFocusSessions(sessions);
         } catch {
             setFocusMinutes(0);
             setFocusCount(0);
             setTodayFocusSessions([]);
         }
-    }, []);
+    }, [selectedDate]);
 
     const loadStandalone = useCallback(async () => {
         try {
@@ -300,7 +300,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
     }, [isCheckedToday, getActiveProjects, getActiveActions]);
 
     const selectedActions = useMemo(() => {
-        const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate));
+        const habits = plans.filter(p => shouldShowActionOnDate(p, selectedDate, habitLogs[p.id]));
         const mapped = habits.map(h => enrichActionForDisplay(h, plans, habitLogs, selectedDate, habitMoods));
         return sortActionsByTime(mapped);
     }, [plans, habitLogs, habitMoods, selectedDate]);
@@ -316,12 +316,12 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
     }, [habitLogs]);
 
     const focusDisplay = useMemo(() => {
-        if (focusMinutes >= 60) {
-            const h = Math.floor(focusMinutes / 60);
-            const m = focusMinutes % 60;
-            return m > 0 ? `${h}h${m}m` : `${h}h`;
-        }
-        return `${focusMinutes}m`;
+        const totalMinutes = Math.max(0, Math.round(focusMinutes || 0));
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
+        if (h === 0) return `${m}m`;
+        if (m === 0) return `${h}h`;
+        return `${h}h${String(m).padStart(2, "0")}m`;
     }, [focusMinutes]);
 
     // =============================================

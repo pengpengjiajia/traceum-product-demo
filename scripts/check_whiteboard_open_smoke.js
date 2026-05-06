@@ -37,6 +37,8 @@ const requireInSource = (source, snippet, label) => {
 [
   "collectDescendantCategoryIds",
   "category_id IN (${placeholders})",
+  "getBoardItemProjections",
+  "importItemToBoard",
 ].forEach((snippet) =>
   requireInSource(
     categoryBoardItemsSource,
@@ -49,6 +51,7 @@ const requireInSource = (source, snippet, label) => {
   "source_port, target_port",
   "FROM board_thought_items projection",
   "board_item_origin",
+  "getBoardItemProjections(boardId)",
 ].forEach((snippet) =>
   requireInSource(
     boardThoughtsSource,
@@ -90,10 +93,14 @@ try {
       )
       VALUES
         ('item_runtime_root', 'cat_runtime_board_root', '主分类实体', '[]', 1700000100004, 1700000100004, '[]', '[]', '[]', '[]', 1180, 1120),
-        ('item_runtime_child', 'cat_runtime_board_child', '子分类实体', '[]', 1700000100005, 1700000100005, '[]', '[]', '[]', '[]', NULL, NULL);
+        ('item_runtime_child', 'cat_runtime_board_child', '子分类实体', '[]', 1700000100005, 1700000100005, '[]', '[]', '[]', '[]', NULL, NULL),
+        ('item_runtime_imported', NULL, '投影实体', '[]', 1700000100006, 1700000100006, '[]', '[]', '[]', '[]', NULL, NULL);
+
+      INSERT INTO board_item_items (board_id, item_id, x, y, created_at, updated_at)
+      VALUES ('board_runtime_open', 'item_runtime_imported', 1260, 1200, 1700000100009, 1700000100009);
 
       INSERT INTO plans (id, type, title, status, created_at, board_parent_id, board_x, board_y)
-      VALUES ('project_runtime_board', 'project', '白板项目', 'todo', 1700000100006, 'board_runtime_open', 1420, 980);
+      VALUES ('project_runtime_board', 'project', '白板项目', 'todo', 1700000100010, 'board_runtime_open', 1420, 980);
 
       INSERT INTO links (
         id, source_id, source_type, target_id, target_type, link_origin,
@@ -174,6 +181,17 @@ try {
       `,
     );
 
+    const boardItemProjections = queryRows(
+      dbPath,
+      `
+      SELECT i.id, projection.x, projection.y
+        FROM board_item_items projection
+        JOIN items i ON i.id = projection.item_id
+       WHERE projection.board_id = 'board_runtime_open'
+       ORDER BY i.id ASC
+      `,
+    );
+
     const importedSource = queryRows(
       dbPath,
       `
@@ -221,6 +239,17 @@ try {
     if (importedSource[0]?.parent_id !== "cat_thought_uncategorized") {
       failures.push(
         `imported thought source parent drifted (${JSON.stringify(importedSource)})`,
+      );
+    }
+
+    if (
+      boardItemProjections.length !== 1 ||
+      boardItemProjections[0].id !== "item_runtime_imported" ||
+      boardItemProjections[0].x !== 1260 ||
+      boardItemProjections[0].y !== 1200
+    ) {
+      failures.push(
+        `imported entity projection mismatch (${JSON.stringify(boardItemProjections)})`,
       );
     }
 

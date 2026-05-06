@@ -54,15 +54,16 @@ export const insertPlan = async (
     startTime = null,
     endTime = null,
     rootThoughtId = null,
+    images = null,
 ) => {
     try {
         const id = generateId();
         const now = Date.now();
         await db.runAsync(
-            "INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, root_thought_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO plans (id, type, title, content, status, start_date, end_date, parent_id, target_value, color_type, unit_template, frequency_type, frequency_value, start_time, end_time, images, root_thought_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             id, type, title, content, "todo", startDate, endDate, parentId,
             targetValue, colorType, unitTemplate, freqType, freqValue,
-            startTime, endTime, rootThoughtId, now, now,
+            startTime, endTime, images, rootThoughtId, now, now,
         );
         return {
             id, type, title, content, status: "todo",
@@ -70,7 +71,7 @@ export const insertPlan = async (
             target_value: targetValue, color_type: colorType,
             unit_template: unitTemplate, frequency_type: freqType,
             frequency_value: freqValue, start_time: startTime,
-            end_time: endTime, root_thought_id: rootThoughtId,
+            end_time: endTime, images, root_thought_id: rootThoughtId,
             created_at: now, updated_at: now,
         };
     } catch (e) {

@@ -7,8 +7,9 @@
 import React, { useCallback, useRef, useEffect, useState } from "react";
 import { View, Text, Image, Animated, Easing } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getSoulAttribute } from "@shared/theme";
+import { getThoughtTagAttribute } from "@shared/theme/constants";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
 import ThoughtPileStackCard from "./ThoughtPileStackCard";
@@ -17,8 +18,42 @@ import ThoughtPinMarker from "./ThoughtPinMarker";
 const DEFAULT_ENTRY_STAGGER_MS = 50;
 const DEFAULT_ENTRY_DURATION_MS = 280;
 const PILE_ENTRY_DURATION_MS = 280;
+const ENTRY_MEASURE_RETRY_LIMIT = 6;
 const DEFAULT_ENTRY_EASING = Easing.out(Easing.cubic);
 const PILE_ENTRY_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+
+const isValidPilePosition = (position) =>
+  Boolean(position) &&
+  Number.isFinite(position.x) &&
+  Number.isFinite(position.y) &&
+  Number.isFinite(position.width) &&
+  Number.isFinite(position.height) &&
+  position.width > 0 &&
+  position.height > 0;
+
+const getConcreteThoughtTag = (item) => {
+  const attr = getThoughtTagAttribute(item?.tag_label ?? item?.tagLabel, item?.color);
+  const label = typeof attr?.label === "string" ? attr.label.trim() : "";
+  if (!label || label === "标签") return null;
+  return { ...attr, label };
+};
+
+const hasSelectedId = (selectedIds, id) =>
+  selectedIds.has(id) || selectedIds.has(String(id));
+
+const toggleSelectedId = (selectedIds, id) => {
+  const next = new Set(selectedIds);
+  if (next.has(id)) {
+    next.delete(id);
+  } else if (next.has(String(id))) {
+    next.delete(String(id));
+  } else {
+    next.add(id);
+  }
+  return next;
+};
+
+const getItemSelectionKind = (item) => (item?.type === "pile" ? "pile" : "content");
 
 function ThoughtCard({
   item,
@@ -31,15 +66,34 @@ function ThoughtCard({
   startEditing,
   navigation,
   onOpenPile,
+  onOpenPileAsMoveTarget,
+  onNavigateStart,
+  isMoveMode,
+  selectionSourceKind,
+  canMoveSelectionIntoPile,
   enterAnimIndex, // number | undefined — 入场交错索引
   openFromPosition,
 }) {
   // 想法堆内子卡片入场：有 pilePosition 时从源堆飞到最终卡位。
   const shouldAnimate = enterAnimIndex != null;
-  const shouldFlyFromPile = shouldAnimate && !!openFromPosition;
+  const shouldFlyFromPile = shouldAnimate && isValidPilePosition(openFromPosition);
+  const entryKey = shouldAnimate
+    ? shouldFlyFromPile
+      ? [
+          "pile",
+          item?.id,
+          enterAnimIndex ?? 0,
+          openFromPosition.x,
+          openFromPosition.y,
+          openFromPosition.width,
+          openFromPosition.height,
+        ].join(":")
+      : ["fade", item?.id, enterAnimIndex ?? 0].join(":")
+    : "idle";
   const enterAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
   const cardRef = useRef(null);
   const enterStartedRef = useRef(false);
+  const lastEntryKeyRef = useRef(entryKey);
   const [entryDelta, setEntryDelta] = useState(null);
 
   const startEnterAnimation = useCallback(
@@ -60,6 +114,14 @@ function ThoughtCard({
   );
 
   useEffect(() => {
+    if (lastEntryKeyRef.current === entryKey) return;
+    lastEntryKeyRef.current = entryKey;
+    enterStartedRef.current = false;
+    setEntryDelta(null);
+    enterAnim.setValue(shouldAnimate ? 0 : 1);
+  }, [enterAnim, entryKey, shouldAnimate]);
+
+  useEffect(() => {
     if (!shouldAnimate || shouldFlyFromPile) return undefined;
     return startEnterAnimation(
       (enterAnimIndex || 0) * DEFAULT_ENTRY_STAGGER_MS,
@@ -72,34 +134,51 @@ function ThoughtCard({
     return startEnterAnimation(0, PILE_ENTRY_DURATION_MS, PILE_ENTRY_EASING);
   }, [entryDelta, shouldFlyFromPile, startEnterAnimation]);
 
-  const handleEntryLayout = useCallback(() => {
-    if (!shouldFlyFromPile || entryDelta) return;
+  const measureEntryTarget = useCallback(() => {
+    if (!shouldFlyFromPile) return;
 
-    requestAnimationFrame(() => {
-      const node = cardRef.current;
-      if (!node?.measureInWindow) {
-        setEntryDelta({ x: 0, y: 0 });
-        return;
-      }
-
-      node.measureInWindow((x, y, width, height) => {
-        if (!width || !height) {
+    const run = (attempt) => {
+      requestAnimationFrame(() => {
+        const node = cardRef.current;
+        if (!node?.measureInWindow) {
+          if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+            run(attempt + 1);
+            return;
+          }
           setEntryDelta({ x: 0, y: 0 });
           return;
         }
 
-        const sourceCenterX = openFromPosition.x + openFromPosition.width / 2;
-        const sourceCenterY = openFromPosition.y + openFromPosition.height / 2;
-        const targetCenterX = x + width / 2;
-        const targetCenterY = y + height / 2;
+        node.measureInWindow((x, y, width, height) => {
+          if (!width || !height) {
+            if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+              run(attempt + 1);
+              return;
+            }
+            setEntryDelta({ x: 0, y: 0 });
+            return;
+          }
 
-        setEntryDelta({
-          x: sourceCenterX - targetCenterX,
-          y: sourceCenterY - targetCenterY,
+          const sourceCenterX = openFromPosition.x + openFromPosition.width / 2;
+          const sourceCenterY = openFromPosition.y + openFromPosition.height / 2;
+          const targetCenterX = x + width / 2;
+          const targetCenterY = y + height / 2;
+
+          setEntryDelta({
+            x: sourceCenterX - targetCenterX,
+            y: sourceCenterY - targetCenterY,
+          });
         });
       });
-    });
-  }, [entryDelta, openFromPosition, shouldFlyFromPile]);
+    };
+
+    run(0);
+  }, [openFromPosition, shouldFlyFromPile]);
+
+  const handleEntryLayout = useCallback(() => {
+    if (!shouldFlyFromPile || entryDelta) return;
+    measureEntryTarget();
+  }, [entryDelta, measureEntryTarget, shouldFlyFromPile]);
 
   const animStyle = shouldAnimate
     ? shouldFlyFromPile
@@ -128,47 +207,84 @@ function ThoughtCard({
           ],
         }
       : {
-        opacity: enterAnim,
-        transform: [
-          {
-            translateY: enterAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [18, 0],
-            }),
-          },
-        ],
-      }
+          opacity: enterAnim,
+          transform: [
+            {
+              translateY: enterAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [18, 0],
+              }),
+            },
+          ],
+        }
     : {};
 
   const pileCardRef = useRef(null);
+  const openPileFromMeasuredCard = useCallback(
+    (pile) => {
+      const run = (attempt) => {
+        const node = pileCardRef.current;
+        if (!node?.measureInWindow) {
+          if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+            requestAnimationFrame(() => run(attempt + 1));
+            return;
+          }
+          onNavigateStart?.(pile);
+          onOpenPile?.(pile, null);
+          return;
+        }
+
+        node.measureInWindow((x, y, width, height) => {
+          if (!width || !height) {
+            if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+              requestAnimationFrame(() => run(attempt + 1));
+              return;
+            }
+            onNavigateStart?.(pile);
+            onOpenPile?.(pile, null);
+            return;
+          }
+
+          onNavigateStart?.(pile);
+          onOpenPile?.(pile, { x, y, width, height });
+        });
+      };
+
+      run(0);
+    },
+    [onNavigateStart, onOpenPile],
+  );
 
   // --- 1. 想法堆渲染 ---
   if (item.type === "pile") {
     const count = item.child_count || 0;
-    const isSelected = selectedThoughtIds.has(item.id);
+    const isSelected = hasSelectedId(selectedThoughtIds, item.id);
+    const itemSelectionKind = getItemSelectionKind(item);
+    const canSelectThisItem =
+      !selectionSourceKind || selectionSourceKind === itemSelectionKind || isSelected;
 
     const handlePilePress = () => {
+      if (isMoveMode && canMoveSelectionIntoPile && !isSelected) {
+        onNavigateStart?.(item);
+        onOpenPileAsMoveTarget?.(item);
+        return;
+      }
+
+      if (isSelectionMode && !canSelectThisItem) {
+        return;
+      }
+
       if (isSelectionMode) {
-        const newSet = new Set(selectedThoughtIds);
-        if (newSet.has(item.id)) newSet.delete(item.id);
-        else newSet.add(item.id);
-        setSelectedThoughtIds(newSet);
+        setSelectedThoughtIds(toggleSelectedId(selectedThoughtIds, item.id));
         return;
       }
       if (!onOpenPile) {
+        onNavigateStart?.(item);
         navigation.push("ThoughtPile", { pile: item });
         return;
       }
 
-      const node = pileCardRef.current;
-      if (!node?.measureInWindow) {
-        onOpenPile(item, null);
-        return;
-      }
-
-      node.measureInWindow((x, y, width, height) => {
-        onOpenPile(item, { x, y, width, height });
-      });
+      openPileFromMeasuredCard(item);
     };
 
     const handlePileLongPress = () => {
@@ -188,7 +304,7 @@ function ThoughtCard({
           ref={pileCardRef}
           item={item}
           count={count}
-          isSelectionMode={isSelectionMode}
+          isSelectionMode={isSelectionMode && (canSelectThisItem || isSelected)}
           isSelected={isSelected}
           selectionColor={COLORS.accent}
           onPress={handlePilePress}
@@ -201,6 +317,10 @@ function ThoughtCard({
   // --- 2. BOARD 渲染 ---
   if (item.type === "board") {
     const count = item.child_count || 0;
+    const isSelected = hasSelectedId(selectedThoughtIds, item.id);
+    const itemSelectionKind = getItemSelectionKind(item);
+    const canSelectThisItem =
+      !selectionSourceKind || selectionSourceKind === itemSelectionKind || isSelected;
 
     return (
       <Animated.View
@@ -217,20 +337,18 @@ function ThoughtCard({
             style={styles.pileCardOuter}
             contentStyle={[styles.pileCardContent, { backgroundColor: COLORS.card }]}
             onPress={() => {
-              if (isSelectionMode) {
-                const newSet = new Set(selectedThoughtIds);
-                if (newSet.has(item.id)) newSet.delete(item.id);
-                else newSet.add(item.id);
-                setSelectedThoughtIds(newSet);
+              if (isSelectionMode && !canSelectThisItem) {
                 return;
               }
-              navigation.navigate({
-                name: "Whiteboard",
-                params: {
-                  board: item._raw || item,
-                  categoryId: item._warehouseCategoryId || null,
-                },
-                key: `wb_${item.id}`,
+
+              if (isSelectionMode) {
+                setSelectedThoughtIds(toggleSelectedId(selectedThoughtIds, item.id));
+                return;
+              }
+              onNavigateStart?.(item);
+              openWhiteboard(navigation, {
+                board: item._raw || item,
+                categoryId: item._warehouseCategoryId || null,
               });
             }}
             onLongPress={() => {
@@ -239,12 +357,12 @@ function ThoughtCard({
               setSelectedThoughtIds(new Set([item.id]));
             }}
           >
-            {isSelectionMode && (
+            {isSelectionMode && (canSelectThisItem || isSelected) && (
               <View style={styles.selectionOverlay}>
                 <Ionicons
-                  name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
+                  name={hasSelectedId(selectedThoughtIds, item.id) ? "checkbox" : "square-outline"}
                   size={24}
-                  color={selectedThoughtIds.has(item.id) ? COLORS.accent : "#CCC"}
+                  color={hasSelectedId(selectedThoughtIds, item.id) ? COLORS.accent : "#CCC"}
                 />
               </View>
             )}
@@ -290,6 +408,11 @@ function ThoughtCard({
   const bgColor = "#FFFFFF";
   const textPrimaryColor = "#1C1C1E";
   const metaTextColor = COLORS.secondaryText;
+  const thoughtTag = getConcreteThoughtTag(item);
+  const isSelected = hasSelectedId(selectedThoughtIds, item.id);
+  const itemSelectionKind = getItemSelectionKind(item);
+  const canSelectThisItem =
+    !selectionSourceKind || selectionSourceKind === itemSelectionKind || isSelected;
 
   return (
     <Animated.View
@@ -304,13 +427,15 @@ function ThoughtCard({
         haptic={true}
         contentStyle={[styles.thoughtCard, { backgroundColor: bgColor }]}
         onPress={() => {
-          if (isSelectionMode) {
-            const newSet = new Set(selectedThoughtIds);
-            if (newSet.has(item.id)) newSet.delete(item.id);
-            else newSet.add(item.id);
-            setSelectedThoughtIds(newSet);
+          if (isSelectionMode && !canSelectThisItem) {
             return;
           }
+
+          if (isSelectionMode) {
+            setSelectedThoughtIds(toggleSelectedId(selectedThoughtIds, item.id));
+            return;
+          }
+          onNavigateStart?.(item);
           startEditing(item);
         }}
         onLongPress={() => {
@@ -319,12 +444,12 @@ function ThoughtCard({
           setSelectedThoughtIds(new Set([item.id]));
         }}
       >
-        {isSelectionMode && (
+        {isSelectionMode && (canSelectThisItem || isSelected) && (
           <View style={{ position: "absolute", top: 8, right: 8, zIndex: 10 }}>
             <Ionicons
-              name={selectedThoughtIds.has(item.id) ? "checkbox" : "square-outline"}
+              name={hasSelectedId(selectedThoughtIds, item.id) ? "checkbox" : "square-outline"}
               size={24}
-              color={selectedThoughtIds.has(item.id) ? COLORS.accent : "#CCC"}
+              color={hasSelectedId(selectedThoughtIds, item.id) ? COLORS.accent : "#CCC"}
             />
           </View>
         )}
@@ -338,16 +463,6 @@ function ThoughtCard({
         )}
 
         <View style={styles.cardPad16}>
-          {item.color &&
-            (() => {
-              const attr = getSoulAttribute(item.color);
-              return (
-                <View style={styles.tagChip}>
-                  <Text style={styles.tagChipText}>{attr.label}</Text>
-                </View>
-              );
-            })()}
-
           <View style={styles.titleRow}>
             <Text
               style={[
@@ -369,11 +484,26 @@ function ThoughtCard({
             </Text>
           ) : null}
 
-          <View style={styles.metaRow}>
-            <Ionicons name="time-outline" size={12} color={metaTextColor} />
-            <Text style={[styles.metaText, { color: metaTextColor }]}>
-              {item.date || formatLocalDate(new Date(item.created_at))}
-            </Text>
+          <View style={styles.metaFooter}>
+            <View style={styles.metaRow}>
+              <Ionicons name="time-outline" size={12} color={metaTextColor} />
+              <Text style={[styles.metaText, { color: metaTextColor }]}>
+                {item.date || formatLocalDate(new Date(item.created_at))}
+              </Text>
+            </View>
+            {thoughtTag ? (
+              <View style={styles.tagChip}>
+                <View
+                  style={[
+                    styles.tagChipDot,
+                    { backgroundColor: thoughtTag.color || metaTextColor },
+                  ]}
+                />
+                <Text style={styles.tagChipText} numberOfLines={1}>
+                  {thoughtTag.label}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {(item.log_count > 0 || item.backlink_count > 0) && (

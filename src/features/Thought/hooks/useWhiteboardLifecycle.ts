@@ -7,7 +7,7 @@
  *   - Focus re-entry（返回白板时刷新数据 + 恢复 scrollEnabled）
  *   - Canvas layout 回调
  *
- * 从 WhiteboardScreen.js 提取，零逻辑改动。
+ * 进入/返回白板时异步刷新必须带当前 board/type/category 过期保护。
  */
 
 import {
@@ -114,25 +114,42 @@ export default function useWhiteboardLifecycle({
   }, [loadAll]);
 
   const [canvasReady, setCanvasReady] = useState(false);
+  const lifecycleRunSeqRef = useRef(0);
+  const activeBoardKeyRef = useRef<string | null>(null);
+  const currentBoardIdentity =
+    board?.id && boardTypeReady
+      ? `${board.id}:${boardType}:${categoryId || ""}`
+      : null;
 
   // ═══ Board change reset (handles navigation reuse) ═══
-  const prevBoardId = useRef(board?.id);
+  const prevBoardIdentity = useRef<string | null>(currentBoardIdentity);
   useEffect(() => {
-    if (prevBoardId.current && prevBoardId.current !== board?.id) {
+    if (
+      prevBoardIdentity.current &&
+      currentBoardIdentity &&
+      prevBoardIdentity.current !== currentBoardIdentity
+    ) {
       setCanvasReady(false);
       resetAllState();
     }
-    prevBoardId.current = board?.id;
-  }, [board?.id, resetAllState]);
+    if (currentBoardIdentity) {
+      prevBoardIdentity.current = currentBoardIdentity;
+    }
+  }, [currentBoardIdentity, resetAllState]);
 
   // ═══ Main initialization effect ═══
   useEffect(() => {
-    if (!board?.id || !boardTypeReady) return;
+    if (!board?.id || !boardTypeReady || !currentBoardIdentity) return;
 
+    const runSeq = lifecycleRunSeqRef.current + 1;
+    lifecycleRunSeqRef.current = runSeq;
+    activeBoardKeyRef.current = currentBoardIdentity;
     setCanvasReady(false);
     cardPosMap.current = {};
 
     let cancelled = false;
+    const isCurrentRun = () =>
+      !cancelled && lifecycleRunSeqRef.current === runSeq;
 
     (async () => {
       try {
@@ -157,16 +174,16 @@ export default function useWhiteboardLifecycle({
         console.error("[useWhiteboardLifecycle] initialization failed:", error);
       }
 
-      if (cancelled) return;
+      if (!isCurrentRun()) return;
 
       await loadAllRef.current();
-      if (cancelled) return;
+      if (!isCurrentRun()) return;
 
       const positions = await readViewportPositions(board.id, cardPosMap, cardHeightMap);
       const bounds = getWhiteboardBounds(positions);
       const { x, y } = getWhiteboardViewportAnchor(bounds, getViewportOptions(boardType).mode);
 
-      if (cancelled) return;
+      if (!isCurrentRun()) return;
       setCanvasReady(true);
       jumpTo?.(x, y);
     })();
@@ -174,12 +191,23 @@ export default function useWhiteboardLifecycle({
     return () => {
       cancelled = true;
     };
-  }, [board?.id, boardType, categoryId, boardTypeReady, cardHeightMap, cardPosMap, jumpTo]);
+  }, [
+    board?.id,
+    boardType,
+    categoryId,
+    boardTypeReady,
+    cardHeightMap,
+    cardPosMap,
+    currentBoardIdentity,
+    jumpTo,
+  ]);
 
   // ═══ Focus re-entry ═══
   useEffect(() => {
+    const focusBoardKey = currentBoardIdentity;
     const unsubscribe = navigation.addListener("focus", async () => {
-      if (!board?.id || !boardTypeReady) return;
+      if (!board?.id || !boardTypeReady || !focusBoardKey) return;
+      if (activeBoardKeyRef.current !== focusBoardKey) return;
 
       cardPosMap.current = {};
       try {
@@ -193,11 +221,20 @@ export default function useWhiteboardLifecycle({
         console.error("[useWhiteboardLifecycle] focus refresh failed:", error);
       }
 
+      if (activeBoardKeyRef.current !== focusBoardKey) return;
       await loadAllRef.current();
     });
 
     return unsubscribe;
-  }, [navigation, boardType, board?.id, boardTypeReady, cardPosMap]);
+  }, [
+    navigation,
+    boardType,
+    board?.id,
+    categoryId,
+    boardTypeReady,
+    cardPosMap,
+    currentBoardIdentity,
+  ]);
 
   // ═══ Canvas layout handler（已废弃，保留接口兼容性）═══
   const handleCanvasLayout = useCallback(() => {}, []);

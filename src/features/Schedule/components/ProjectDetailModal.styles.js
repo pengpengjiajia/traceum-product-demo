@@ -65,6 +65,13 @@ export const getStyles = (ac) =>
       textAlign: "center",
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
     },
+    projectTitleInput: {
+      ...SCHEDULE_DETAIL_TEXT.title,
+      color: ac.text1,
+      textAlign: "center",
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.titleBottom,
+      padding: 0,
+    },
     projectPathRow: {
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.contextBottom,
       opacity: 0.9,
@@ -72,8 +79,29 @@ export const getStyles = (ac) =>
     projectPathText: {
       ...SCHEDULE_DETAIL_TEXT.caption,
     },
-    thoughtPreviewCard: {
-      marginBottom: 0,
+    projectNoteRow: {
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.noteMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    projectNoteIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
+    projectNoteLabel: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
+    },
+    projectNoteText: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      flex: 1,
+      textAlign: "right",
+    },
+    projectNoteChevron: {
+      marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap,
     },
     statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100 },
     statusText: SCHEDULE_DETAIL_TEXT.caption,
@@ -119,7 +147,17 @@ export const getStyles = (ac) =>
       borderRadius: 20,
     },
     countText: { ...SCHEDULE_DETAIL_TEXT.caption, color: ac.text3 },
-    planSectionHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+    planSectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderMinHeight,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderBottom,
+    },
+    sectionHeaderIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
     planSectionTitle: {
       flex: 1,
       ...SCHEDULE_DETAIL_TEXT.sectionTitle,
@@ -128,6 +166,40 @@ export const getStyles = (ac) =>
     },
     emptyContainer: { alignItems: "center", paddingVertical: 40 },
     emptyText: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text3 },
+    projectActionRow: {
+      backgroundColor: ac.cardBg,
+      borderRadius: 20,
+      marginBottom: SCHEDULE_DETAIL_CARD_SPACING.itemGap,
+      shadowColor: ac.shadow,
+      shadowOffset: SHADOW.light.shadowOffset,
+      shadowOpacity: SHADOW.light.shadowOpacity,
+      shadowRadius: SHADOW.light.shadowRadius,
+      elevation: SHADOW.light.elevation,
+    },
+    projectActionRowContent: {
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.insetItemMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    projectActionTitle: {
+      flex: 1,
+      ...SCHEDULE_DETAIL_TEXT.sectionTitle,
+      color: ac.text1,
+      marginRight: 10,
+    },
+    projectActionOverdueBadge: {
+      backgroundColor: "rgba(214,75,64,0.1)",
+      borderRadius: 20,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    projectActionOverdueText: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: "#D64B40",
+    },
     editModalOverlay: {
       flex: 1,
       backgroundColor: "rgba(0,0,0,0.5)",

@@ -234,7 +234,7 @@ export default function useAddItemScreenController({
   const [isBasicInfoEditing, setIsBasicInfoEditing] = useState(false);
   const [name, setName] = useState(item?.title || "");
   const [subtitle, setSubtitle] = useState(item?.subtitle || "");
-  const [image, setImage] = useState(() => getInitialImage(item));
+  const [image, setImageState] = useState(() => getInitialImage(item));
   const [basicProperties, setBasicPropertiesState] = useState(() => buildBasicProperties(item));
   const basicPropertiesRef = useRef(basicProperties);
   const [status, setStatus] = useState(item?.status || null);
@@ -446,6 +446,35 @@ export default function useAddItemScreenController({
     setStatus(resolvedValue);
   }, []);
 
+  const setSubtitleSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(subtitleRef.current) : nextValue;
+    subtitleRef.current = resolvedValue;
+    setSubtitle(resolvedValue);
+  }, []);
+
+  const setImageSynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(imageRef.current) : nextValue;
+    imageRef.current = resolvedValue;
+    setImageState(resolvedValue);
+  }, []);
+
+  const setSelectedCategorySynced = useCallback((nextValue) => {
+    const resolvedValue =
+      typeof nextValue === "function" ? nextValue(selectedCategoryRef.current) : nextValue;
+    selectedCategoryRef.current = resolvedValue;
+    setSelectedCategory(resolvedValue);
+  }, []);
+
+  const handleSetImage = useCallback(
+    (nextValue) => {
+      setImageSynced(nextValue);
+      scheduleImmediateAutoSave();
+    },
+    [scheduleImmediateAutoSave, setImageSynced],
+  );
+
   useEffect(() => {
     nameRef.current = name;
     subtitleRef.current = subtitle;
@@ -505,11 +534,11 @@ export default function useAddItemScreenController({
         isCoolingOffEnabledRef.current = !!fullItem.cooling_off_date;
 
         setName(fullItem.title || "");
-        setSubtitle(fullItem.subtitle || "");
+        setSubtitleSynced(fullItem.subtitle || "");
         setStatusSynced(fullItem.status || null);
         setBiographySynced(fullItem.biography || []);
-        setSelectedCategory(fullItem.category_id || categoryId || null);
-        setImage(nextImage);
+        setSelectedCategorySynced(fullItem.category_id || categoryId || null);
+        setImageSynced(nextImage);
         setCoolingOffDateSynced(fullItem.cooling_off_date || null);
         setIsCoolingOffEnabledSynced(!!fullItem.cooling_off_date);
         setBasicPropertiesSynced(nextBasicProperties);
@@ -541,6 +570,9 @@ export default function useAddItemScreenController({
     setCoolingOffDateSynced,
     setCustomFields,
     setIsCoolingOffEnabledSynced,
+    setImageSynced,
+    setSelectedCategorySynced,
+    setSubtitleSynced,
     setStatusSynced,
   ]);
 
@@ -820,9 +852,9 @@ export default function useAddItemScreenController({
     name,
     setName,
     subtitle,
-    setSubtitle,
+    setSubtitle: setSubtitleSynced,
     image,
-    setImage,
+    setImage: handleSetImage,
     basicProperties,
     setBasicProperties: setBasicPropertiesSynced,
     status,
@@ -831,7 +863,7 @@ export default function useAddItemScreenController({
     isCategoryPickerVisible,
     setCategoryPickerVisible,
     selectedCategory,
-    setSelectedCategory,
+    setSelectedCategory: setSelectedCategorySynced,
     autoLogs,
     habitDetails,
     showActionLogs,

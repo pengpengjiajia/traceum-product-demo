@@ -148,6 +148,11 @@ export const hardDeletePlanTree = async (db, rootId) => {
     (placeholders) => `UPDATE board_thought_items SET board_group_id = NULL WHERE board_group_id IN (${placeholders})`,
     stageBoardGroupIds,
   );
+  await runForIds(
+    db,
+    (placeholders) => `UPDATE board_item_items SET board_group_id = NULL WHERE board_group_id IN (${placeholders})`,
+    stageBoardGroupIds,
+  );
   await deleteLinksForEntityIds(db, linkIds);
   await runForIds(
     db,

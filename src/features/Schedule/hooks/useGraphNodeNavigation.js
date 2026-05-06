@@ -6,6 +6,7 @@ import {
     getThought,
     updateItem as updateItemDB,
 } from "@shared/database";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 
 const useGraphNodeNavigation = ({
     plans = [],
@@ -115,19 +116,21 @@ const useGraphNodeNavigation = ({
                 if (nodeId === "__all__" || nodeId === "__uncategorized__") {
                     const board = await getOrCreateUncategorizedBoard();
                     if (board) {
-                        navigation?.navigate({
-                            name: "Whiteboard",
-                            params: withGraphSourceParams({ board, categoryId: "__uncategorized__" }),
-                            key: "wb_uncategorized",
+                        openWhiteboard(navigation, {
+                            board,
+                            categoryId: "__uncategorized__",
+                            source: "relationshipGraph",
+                            returnToGraph: true,
                         });
                     }
                 } else {
                     const board = await getOrCreateCategoryBoard(nodeId, node.title);
                     if (board) {
-                        navigation?.navigate({
-                            name: "Whiteboard",
-                            params: withGraphSourceParams({ board, categoryId: nodeId }),
-                            key: `wb_${nodeId}`,
+                        openWhiteboard(navigation, {
+                            board,
+                            categoryId: nodeId,
+                            source: "relationshipGraph",
+                            returnToGraph: true,
                         });
                     }
                 }

@@ -30,7 +30,7 @@ const DraggablePill = React.memo(function DraggablePill({
   onRename,
 }) {
   const pillPressScale = getPressScale(pill.id);
-  const visualState = isSpotlight ? "spotlight" : isActive ? "selected" : "inactive";
+  const visualState = isSpotlight || isActive ? "selected" : "inactive";
   const pillColor = pill.color_type ? getSoulAttribute(pill.color_type).color : "#1C1C1E";
   const renderPillContent = ({ chrome, isTransitionOverlay }) => {
     if (isTransitionOverlay) {

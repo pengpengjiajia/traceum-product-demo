@@ -20,6 +20,7 @@ import PlanPanoramaListView from "../components/panorama/PlanPanoramaListView";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { getOrCreatePlanningBoard } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { getTodayDate } from "@shared/utils/date";
 import { getStyles } from "./PlanPanoramaScreen.styles";
 import { enableLayoutAnimationExperimental } from "@shared/platform/layoutAnimation";
@@ -28,6 +29,7 @@ enableLayoutAnimationExperimental();
 
 const PANORAMA_SCOPE_CURRENT = "current";
 const PANORAMA_SCOPE_ALL = "all";
+const PANORAMA_SCOPE_OVERDUE = "overdue";
 const PANORAMA_SCOPE_LAYOUT_ANIMATION = {
   duration: 240,
   create: {
@@ -43,43 +45,68 @@ const PANORAMA_SCOPE_LAYOUT_ANIMATION = {
   },
 };
 
-const PlanPanoramaScreen = ({ navigation }) => {
+const PlanPanoramaScreen = ({ navigation, route }) => {
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getStyles(ac), [ac]);
   const insets = useSafeAreaInsets();
+  const routeParams = route?.params || {};
+  const initialScope =
+    routeParams.panoramaScope === PANORAMA_SCOPE_OVERDUE
+      ? PANORAMA_SCOPE_OVERDUE
+      : PANORAMA_SCOPE_CURRENT;
+  const isOverdueReviewMode = initialScope === PANORAMA_SCOPE_OVERDUE;
   const [todayStr, setTodayStr] = useState(() => getTodayDate());
-  const [panoramaScope, setPanoramaScope] = useState(PANORAMA_SCOPE_CURRENT);
+  const [panoramaScope, setPanoramaScope] = useState(initialScope);
   const scopeTransition = useRef(new Animated.Value(1)).current;
   const scopeRevealTransition = useRef(new Animated.Value(1)).current;
   const scopeTransitioningRef = useRef(false);
+  const consumedPlanningDraftRef = useRef(null);
 
-  const { plans, habitLogs, loadPlans, loadHabitLogs } = useScheduleData(() => {});
+  const { plans, loadPlans } = useScheduleData(() => {});
 
-  const isCheckedToday = useCallback(
-    (id) => habitLogs[id]?.has(todayStr) || false,
-    [habitLogs, todayStr],
-  );
+  useEffect(() => {
+    if (routeParams.panoramaScope === PANORAMA_SCOPE_OVERDUE) {
+      setPanoramaScope(PANORAMA_SCOPE_OVERDUE);
+    }
+  }, [routeParams.panoramaScope]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
       setTodayStr(getTodayDate());
       loadPlans();
-      loadHabitLogs();
     });
     return unsubscribe;
-  }, [navigation, loadPlans, loadHabitLogs]);
+  }, [navigation, loadPlans]);
 
   const { goalGroups, standaloneGroup, hasAnyPlans } = usePlanPanoramaData({
     plans,
     scope: panoramaScope,
     dateStr: todayStr,
   });
-  const { openCreateMenu } = usePlanPanoramaCreateActions({
+  const { openCreateMenu, openCreateFromThoughtDraft } = usePlanPanoramaCreateActions({
     plans,
     loadPlans,
     navigation,
     todayStr,
   });
+
+  useEffect(() => {
+    const draft = route?.params?.planningDraft;
+    if (!draft?.type) {
+      return;
+    }
+
+    const draftKey =
+      draft.requestId ||
+      `${draft.type}:${draft.sourceThoughtId || "unknown"}:${draft.title || ""}`;
+    if (consumedPlanningDraftRef.current === draftKey) {
+      return;
+    }
+
+    consumedPlanningDraftRef.current = draftKey;
+    openCreateFromThoughtDraft(draft);
+    navigation.setParams?.({ planningDraft: undefined });
+  }, [navigation, openCreateFromThoughtDraft, route?.params?.planningDraft]);
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
@@ -90,7 +117,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
         return;
       }
 
-      navigation.navigate("SchedulePlanDetail", {
+      navigation.push("SchedulePlanDetail", {
         detailType: type || plan.type,
         plan,
       });
@@ -101,11 +128,14 @@ const PlanPanoramaScreen = ({ navigation }) => {
   const handleOpenPlanningBoard = useCallback(async () => {
     const board = await getOrCreatePlanningBoard();
     if (board?.id) {
-      navigation.navigate("Whiteboard", { board, boardType: "panorama" });
+      openWhiteboard(navigation, { board, boardType: "panorama" });
     }
   }, [navigation]);
 
   const handleTogglePanoramaScope = useCallback(() => {
+    if (isOverdueReviewMode) {
+      return;
+    }
     if (scopeTransitioningRef.current) {
       return;
     }
@@ -140,7 +170,7 @@ const PlanPanoramaScreen = ({ navigation }) => {
     ]).start(() => {
       scopeTransitioningRef.current = false;
     });
-  }, [panoramaScope, scopeRevealTransition, scopeTransition]);
+  }, [isOverdueReviewMode, panoramaScope, scopeRevealTransition, scopeTransition]);
 
   const fabBottom = useMemo(
     () => Math.max(insets.bottom + 16, 24),
@@ -154,10 +184,13 @@ const PlanPanoramaScreen = ({ navigation }) => {
         ac={ac}
         topInset={insets.top}
         onBack={() => navigation.goBack()}
+        title={routeParams.title || "规划全景"}
         scope={panoramaScope}
         scopeTransition={scopeTransition}
         onToggleScope={handleTogglePanoramaScope}
         handleOpenPlanningBoard={handleOpenPlanningBoard}
+        hideScopeToggle={isOverdueReviewMode}
+        hidePlanningBoard={Boolean(routeParams.hidePlanningBoard)}
       />
 
       <View style={styles.panoramaListContainer}>
@@ -169,18 +202,19 @@ const PlanPanoramaScreen = ({ navigation }) => {
           standaloneGroup={standaloneGroup}
           hasAnyPlans={hasAnyPlans}
           onOpenPlanDetail={onOpenPlanDetail}
-          isCheckedToday={isCheckedToday}
           scopeRevealTransition={scopeRevealTransition}
         />
       </View>
 
-      <GlassIconButton
-        onPress={openCreateMenu}
-        icon="add"
-        size={52}
-        iconSize={28}
-        style={[styles.fabButton, { bottom: fabBottom }]}
-      />
+      {!routeParams.hideCreate ? (
+        <GlassIconButton
+          onPress={openCreateMenu}
+          icon="add"
+          size={52}
+          iconSize={28}
+          style={[styles.fabButton, { bottom: fabBottom }]}
+        />
+      ) : null}
     </View>
   );
 };

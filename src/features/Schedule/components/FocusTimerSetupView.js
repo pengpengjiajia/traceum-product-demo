@@ -88,6 +88,7 @@ const FocusTimerSetupView = ({
 
             {mode === "pomodoro" && (
               <ScrollView
+                style={s.pomodoroViewport}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.pomodoroScroll}
@@ -119,7 +120,6 @@ const FocusTimerSetupView = ({
                 })}
               </ScrollView>
             )}
-
           </View>
 
           <View style={s.actionSection}>
@@ -131,8 +131,10 @@ const FocusTimerSetupView = ({
             </View>
             {availableActions.length > 0 ? (
               <ScrollView
+                style={s.actionScrollView}
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                removeClippedSubviews={false}
                 contentContainerStyle={s.actionScroll}
               >
                 {availableActions.map((action) => {
@@ -146,7 +148,7 @@ const FocusTimerSetupView = ({
                       label={action.title}
                       selected={isSelected}
                       tintColor={actionColor}
-                      onPress={() => setSelectedAction(action)}
+                      onPress={() => setSelectedAction(isSelected ? null : action)}
                       style={[s.actionPill, action._isChecked && s.actionPillChecked]}
                       surfaceStyle={s.actionPillSurface}
                       renderContent={({ chrome }) => (

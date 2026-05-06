@@ -40,6 +40,7 @@ export function buildThoughtDocumentEditorHtml({
       var lastMentionKey = "";
       var activeMention = null;
       var clickedMentionNode = null;
+      var activeBlockNode = null;
       var suppressNextMentionAutoScroll = false;
       var applyingExternalContent = false;
       var imageSourceMap = config.imageSourceMap || {};
@@ -219,6 +220,9 @@ export function buildThoughtDocumentEditorHtml({
         var tag = node.tagName;
         if (tag === "BR") return "";
         if (tag === "IMG") return "![](" + (node.getAttribute("src") || "") + ")";
+        if (node.classList && node.classList.contains("md-source-marker")) {
+          return decodeText(node.textContent || "");
+        }
         if (node.classList && node.classList.contains("mention")) {
           return decodeText(node.getAttribute("data-raw") || node.textContent || "");
         }
@@ -228,10 +232,10 @@ export function buildThoughtDocumentEditorHtml({
           text += inlineNodeToMarkdown(child);
         });
 
-        if (tag === "STRONG" || tag === "B") return "**" + text + "**";
-        if (tag === "EM" || tag === "I") return "*" + text + "*";
-        if (tag === "S" || tag === "STRIKE") return "~~" + text + "~~";
-        if (tag === "CODE") return "\`" + text + "\`";
+        if (tag === "STRONG" || tag === "B") return inlineNodeHasSourceMarkers(node) ? text : "**" + text + "**";
+        if (tag === "EM" || tag === "I") return inlineNodeHasSourceMarkers(node) ? text : "*" + text + "*";
+        if (tag === "S" || tag === "STRIKE") return inlineNodeHasSourceMarkers(node) ? text : "~~" + text + "~~";
+        if (tag === "CODE") return inlineNodeHasSourceMarkers(node) ? text : "\`" + text + "\`";
         return text;
       }
       function blockToMarkdown(node) {
@@ -604,11 +608,18 @@ export function buildThoughtDocumentEditorHtml({
       }
 
       function updateActiveBlock() {
+        var block = currentBlock();
+        if (activeBlockNode && activeBlockNode !== block) {
+          clearInlineSourceMarkers(activeBlockNode);
+        }
         Array.prototype.forEach.call(editor.querySelectorAll(".active-block"), function (node) {
           node.classList.remove("active-block");
         });
-        var block = currentBlock();
-        if (block) block.classList.add("active-block");
+        if (block) {
+          block.classList.add("active-block");
+          decorateInlineSourceMarkers(block);
+        }
+        activeBlockNode = block || null;
         post("selectionChanged", { selection: getSelectionOffsets(), blockTag: block ? block.tagName.toLowerCase() : null });
         emitMentionState();
       }
@@ -679,6 +690,7 @@ ${buildDocumentEditorMentionActivationRuntime()}
 
       function setContentFromMarkdown(markdown) {
         applyingExternalContent = true;
+        activeBlockNode = null;
         editor.innerHTML = markdownToHtml(markdown);
         normalizeMentionSpans();
         lastMarkdown = serializeMarkdown();
@@ -820,6 +832,7 @@ ${buildDocumentEditorInlineFormatRuntime()}
           postHeight();
           return;
         }
+        normalizeActiveInlineSourceMarkers(activeBlockNode || currentBlock());
         normalizeMentionSpans();
         normalizeMarkdownShortcut();
         saveSelection();

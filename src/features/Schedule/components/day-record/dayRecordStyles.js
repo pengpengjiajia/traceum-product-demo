@@ -1,8 +1,13 @@
 import { StyleSheet } from "react-native";
 import { READING } from "@shared/theme";
 
+export const DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT = 48;
+
 const dayRecordStyles = StyleSheet.create({
-  kav: { flex: 1 },
+  kav: {
+    flex: 1,
+    position: "relative",
+  },
   card: {
     flex: 1,
     borderRadius: 20,
@@ -13,6 +18,9 @@ const dayRecordStyles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 3,
+  },
+  cardWithAccessory: {
+    marginBottom: DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT,
   },
   header: {
     flexDirection: "row",
@@ -46,6 +54,28 @@ const dayRecordStyles = StyleSheet.create({
     fontWeight: READING.body.fontWeight,
     color: READING.body.color,
     letterSpacing: READING.body.letterSpacing,
+  },
+  mentionPanelHost: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(60,60,67,0.06)",
+    overflow: "hidden",
+    zIndex: 20,
+    elevation: 20,
+  },
+  markdownAccessoryHost: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    zIndex: 18,
+    elevation: 18,
   },
 });
 

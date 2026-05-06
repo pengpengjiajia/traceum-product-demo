@@ -4,6 +4,14 @@ const path = require("path");
 const root = path.resolve(__dirname, "..");
 const navigatorPath = path.join(root, "src/navigation/AppNavigator.js");
 const tokensPath = path.join(root, "src/shared/theme/designTokens.js");
+const settingsOverlayPath = path.join(
+  root,
+  "src/features/Schedule/components/SettingsOverlay.js",
+);
+const profileScreenPath = path.join(
+  root,
+  "src/features/Profile/screens/ProfileScreen.js",
+);
 const glassAddButtonPath = path.join(
   root,
   "src/shared/components/ui/GlassAddButton.shared.js",
@@ -15,6 +23,8 @@ const floatingGlassPillPath = path.join(
 
 const navigator = fs.readFileSync(navigatorPath, "utf8");
 const tokens = fs.readFileSync(tokensPath, "utf8");
+const settingsOverlay = fs.readFileSync(settingsOverlayPath, "utf8");
+const profileScreen = fs.readFileSync(profileScreenPath, "utf8");
 const glassAddButton = fs.readFileSync(glassAddButtonPath, "utf8");
 const floatingGlassPill = fs.readFileSync(floatingGlassPillPath, "utf8");
 
@@ -33,6 +43,75 @@ if (/activeGlow/.test(tokens)) {
 
 if (!/height:\s*56/.test(tokens) || !/radius:\s*28/.test(tokens)) {
   fail("TAB_BAR must keep the 56x28 full capsule proportion.");
+}
+
+[
+  ["itemSize", 42],
+  ["paddingHorizontal", 22],
+  ["paddingVertical", 7],
+  ["gap", 28],
+  ["iconSize", 24],
+  ["activeIconShadowRadius", 4],
+].forEach(([name, value]) => {
+  const pattern = new RegExp(`${name}:\\s*${value}`);
+  if (!pattern.test(tokens)) {
+    fail(`TAB_BAR.${name} must stay frozen at ${value}.`);
+  }
+});
+
+const tabScreenOrder = [...navigator.matchAll(/<Tab\.Screen\s+name="([^"]+)"/g)].map(
+  (match) => match[1],
+);
+if (tabScreenOrder.join(",") !== "Warehouse,Schedule,Thoughts") {
+  fail("MainTabs must stay exactly Warehouse / Schedule / Thoughts in that order.");
+}
+
+if (!/Warehouse:\s*\{[\s\S]*?icon:\s*"home-outline"/.test(navigator)) {
+  fail("Warehouse tab icon must stay home-outline.");
+}
+
+if (!/Thoughts:\s*\{[\s\S]*?icon:\s*"document-text-outline"/.test(navigator)) {
+  fail("Thoughts tab icon must stay document-text-outline.");
+}
+
+if (!/Schedule:\s*\{[\s\S]*?appIcon:\s*true/.test(navigator)) {
+  fail("Schedule tab must stay on the embedded App icon.");
+}
+
+if (!/const APP_TAB_ICON = require\("\.\.\/\.\.\/assets\/icon\.png"\)/.test(navigator)) {
+  fail("Schedule tab must keep using assets/icon.png as the embedded App icon source.");
+}
+
+if (!/const APP_TAB_ICON_SIZE = 30/.test(navigator) || !/const APP_TAB_ICON_RADIUS = 9/.test(navigator)) {
+  fail("Embedded App icon size/radius must stay frozen at 30/9.");
+}
+
+if (!/source=\{APP_TAB_ICON\}/.test(navigator)) {
+  fail("Embedded App icon must render from APP_TAB_ICON.");
+}
+
+if (!/SETTINGS_OVERLAY_Z_INDEX\s*=\s*1200/.test(settingsOverlay)) {
+  fail("SettingsOverlay must stay above the frozen bottom TabBar at zIndex 1200.");
+}
+
+if (!/zIndex:\s*SETTINGS_OVERLAY_Z_INDEX/.test(settingsOverlay)) {
+  fail("SettingsOverlay must read its zIndex from SETTINGS_OVERLAY_Z_INDEX.");
+}
+
+if (!/useTabBarVisibility/.test(settingsOverlay)) {
+  fail("SettingsOverlay must use TabBarVisibilityContext directly as a visibility fallback.");
+}
+
+if (!/tabBarVis\?\.hide\(\)/.test(settingsOverlay) || !/tabBarVis\?\.show\(\)/.test(settingsOverlay)) {
+  fail("SettingsOverlay must hide/show the bottom TabBar with its visible lifecycle.");
+}
+
+if (!/useSafeAreaInsets/.test(profileScreen)) {
+  fail("ProfileScreen must read safe-area insets for bottom scroll padding.");
+}
+
+if (!/paddingBottom:\s*insets\.bottom\s*\+\s*36/.test(profileScreen)) {
+  fail("ProfileScreen must keep safe bottom scroll padding so settings rows are not obscured.");
 }
 
 if (/selectedPlate(Size|Radius)|selectedPlate|activePlate/.test(tokens + navigator)) {
