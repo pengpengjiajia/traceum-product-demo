@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { COLOR, FONT, RADIUS, SHADOW, SPACE } from "@shared/theme";
+import { COLOR, FONT, RADIUS, SPACE } from "@shared/theme";
 
 const s = StyleSheet.create({
   // ===== 设置界面 =====
@@ -275,13 +275,6 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  runNoteStage: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 64,
-    paddingBottom: SPACE.xxl,
-  },
   // 圆环
   ringContainer: {
     width: 236,
@@ -291,15 +284,26 @@ const s = StyleSheet.create({
     alignItems: "center",
     transform: [{ translateY: -28 }],
   },
-  ringSoftSurface: {
+  ringSurfaceLayer: {
     position: "absolute",
     width: 236,
     height: 236,
     borderRadius: 118,
+    borderCurve: "continuous",
+    overflow: "visible",
+  },
+  ringSoftSurface: {
+    width: 236,
+    minWidth: 236,
+    height: 236,
+    paddingHorizontal: 0,
+    borderRadius: 118,
+    borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLOR.rimLight,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    ...SHADOW.light,
+  },
+  ringSoftSurfaceShadow: {
+    borderRadius: 118,
+    borderCurve: "continuous",
   },
   progressSvg: {
     position: "absolute",

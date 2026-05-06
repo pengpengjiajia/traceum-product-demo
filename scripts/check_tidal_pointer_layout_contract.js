@@ -309,13 +309,18 @@ if (
 
 if (
   !/ringSoftSurface/.test(focusTimer + focusTimerStyles) ||
+  !/ringSurfaceLayer/.test(focusTimerRun + focusTimerStyles) ||
+  !/surfaceStyle=\{s\.ringSoftSurface\}/.test(focusTimerRun) ||
+  !/shadowStyle=\{s\.ringSoftSurfaceShadow\}/.test(focusTimerRun) ||
+  !/ringSoftSurfaceShadow/.test(focusTimerStyles) ||
+  /SHADOW\.light/.test(focusTimerStyles) ||
   /stroke=\{themeColor\}/.test(focusTimer) ||
   /stroke=\{COLOR\.divider\}/.test(focusTimerRun) ||
   /themeColor,\s*\n\s*showNoteInput/.test(focusTimer) ||
   !/runStage:\s*\{[\s\S]{0,120}StyleSheet\.absoluteFillObject/.test(focusTimerStyles) ||
   !/runHeader:\s*\{[\s\S]{0,120}position:\s*["']absolute["']/.test(focusTimerStyles)
 ) {
-  fail("FocusTimer running ring must stay visually centered with a neutral white highlight material, not a colored progress arc.");
+  fail("FocusTimer running ring must stay visually centered and reuse SelectionPillSurface selected shadow material for the round base, not a colored progress arc or handwritten shadow.");
 }
 
 if (

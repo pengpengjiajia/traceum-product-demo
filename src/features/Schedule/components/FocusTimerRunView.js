@@ -80,7 +80,14 @@ const FocusTimerRunView = ({
 
   const timerRing = (
     <View style={s.ringContainer}>
-      <View style={s.ringSoftSurface} />
+      <View pointerEvents="none" style={s.ringSurfaceLayer}>
+        <SelectionPillSurface
+          state="selected"
+          surfaceStyle={s.ringSoftSurface}
+          shadowStyle={s.ringSoftSurfaceShadow}
+          renderContent={() => null}
+        />
+      </View>
       <Svg
         width={RING_SIZE}
         height={RING_SIZE}
