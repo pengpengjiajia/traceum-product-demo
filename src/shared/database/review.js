@@ -1,9 +1,7 @@
 import { db } from "./core";
 import { getEntityValueMuseumStats } from "./items/itemQueries";
-import { getMomentsByRange } from "./momentOperations";
 import {
   getDiaryCategoryIds,
-  getMeaningfulMarkdownText,
   safeParseImages,
 } from "./thoughts/thoughtsShared";
 
@@ -20,27 +18,6 @@ const formatDateFromLocalDate = (date) => {
   return `${year}-${month}-${day}`;
 };
 
-const startOfLocalDay = (dateStr) => toDate(dateStr).getTime();
-
-const endOfLocalDay = (dateStr) => {
-  const date = toDate(dateStr);
-  date.setHours(23, 59, 59, 999);
-  return date.getTime();
-};
-
-const buildDateWindow = (startDate, endDate) => {
-  const days = [];
-  const cursor = toDate(startDate);
-  const end = toDate(endDate);
-
-  while (cursor <= end) {
-    days.push(formatDateFromLocalDate(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return days;
-};
-
 const cleanTitle = (title, date) => {
   const value = String(title || "").trim();
   if (!value || value === "." || value === "无题" || value === date) {
@@ -54,46 +31,6 @@ const calculateDayDiff = (startDate, endDate) => {
   const end = toDate(endDate);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 86400000));
-};
-
-const toExcerpt = (content, fallbackTitle = "") => {
-  const meaningful = getMeaningfulMarkdownText(content || "");
-  const fallback = cleanTitle(fallbackTitle, null);
-  const text = meaningful || fallback || "";
-  return text.length > 90 ? `${text.slice(0, 90)}...` : text;
-};
-
-const normalizeThoughtRow = (row, kind) => {
-  const title = cleanTitle(row.title, row.date);
-  const excerpt = toExcerpt(row.content, row.title);
-  if (!title && !excerpt && !safeParseImages(row.images).length) {
-    return null;
-  }
-
-  return {
-    id: row.id,
-    kind,
-    title,
-    contentExcerpt: excerpt,
-    date: row.date,
-    color: row.color || null,
-    tagLabel: row.tag_label || null,
-    createdAt: row.created_at || null,
-    updatedAt: row.updated_at || null,
-    images: safeParseImages(row.images),
-  };
-};
-
-const normalizeThoughtPileRow = (row) => {
-  const title = cleanTitle(row.title, null);
-  if (!title) return null;
-
-  return {
-    id: row.id,
-    title,
-    createdAt: row.created_at || null,
-    updatedAt: row.updated_at || null,
-  };
 };
 
 const buildReviewThoughtConditions = (alias, diaryCategoryIds = []) => {
@@ -161,297 +98,13 @@ const normalizeOverduePlanRow = (row, today) => {
   };
 };
 
-const loadThoughtRowsByRange = async (startDate, endDate, diaryCategoryIds) => {
-  const baseSelect =
-    "t.id, t.title, t.content, t.date, t.images, t.color, t.tag_label, t.created_at, t.updated_at";
-
-  const nonDiaryParams = [startDate, endDate];
-  const nonDiaryConditions = [
-    "t.type = 'thought'",
-    "t.deleted_at IS NULL",
-    "t.date >= ?",
-    "t.date <= ?",
-    "(t.parent_id IS NULL OR t.parent_id != ?)",
-  ];
-  nonDiaryParams.push(CAPSULE_MOMENTS_PARENT_ID);
-
-  if (diaryCategoryIds.length) {
-    nonDiaryConditions.push(
-      `(t.parent_id IS NULL OR t.parent_id = '' OR t.parent_id NOT IN (${buildInClause(
-        diaryCategoryIds,
-      )}))`,
-    );
-    nonDiaryParams.push(...diaryCategoryIds);
-  }
-
-  const nonDiarySql = `
-    SELECT ${baseSelect}
-    FROM thoughts t
-    WHERE ${nonDiaryConditions.join(" AND ")}
-    ORDER BY t.date DESC, t.created_at DESC
-  `;
-
-  const nonDiaryRows = await db.getAllAsync(nonDiarySql, ...nonDiaryParams);
-  let diaryRows = [];
-
-  if (diaryCategoryIds.length) {
-    diaryRows = await db.getAllAsync(
-      `
-        SELECT ${baseSelect}
-        FROM thoughts t
-        WHERE t.parent_id IN (${buildInClause(diaryCategoryIds)})
-          AND t.type = 'thought'
-          AND t.deleted_at IS NULL
-          AND t.date >= ?
-          AND t.date <= ?
-        ORDER BY t.date DESC, t.created_at DESC
-      `,
-      ...diaryCategoryIds,
-      startDate,
-      endDate,
-    );
-  }
-
-  return {
-    thoughts: nonDiaryRows
-      .map((row) => normalizeThoughtRow(row, "thought"))
-      .filter(Boolean),
-    diaries: diaryRows.map((row) => normalizeThoughtRow(row, "diary")).filter(Boolean),
-  };
-};
-
-const loadCreatedThoughtsByRange = async (startDate, endDate, diaryCategoryIds) => {
-  const startMs = startOfLocalDay(startDate);
-  const endMs = endOfLocalDay(endDate);
-  const params = [startMs, endMs, CAPSULE_MOMENTS_PARENT_ID];
-  const conditions = [
-    "t.type = 'thought'",
-    "t.deleted_at IS NULL",
-    "t.created_at >= ?",
-    "t.created_at <= ?",
-    "(t.parent_id IS NULL OR t.parent_id != ?)",
-  ];
-
-  if (diaryCategoryIds.length) {
-    conditions.push(
-      `(t.parent_id IS NULL OR t.parent_id = '' OR t.parent_id NOT IN (${buildInClause(
-        diaryCategoryIds,
-      )}))`,
-    );
-    params.push(...diaryCategoryIds);
-  }
-
-  const rows = await db.getAllAsync(
-    `
-      SELECT t.id, t.title, t.content, t.date, t.images, t.color, t.tag_label, t.created_at, t.updated_at
-      FROM thoughts t
-      WHERE ${conditions.join(" AND ")}
-      ORDER BY t.created_at DESC
-      LIMIT 12
-    `,
-    ...params,
-  );
-
-  return rows.map((row) => normalizeThoughtRow(row, "thought")).filter(Boolean);
-};
-
-const loadThoughtPilesByRange = async (startDate, endDate) => {
-  const startMs = startOfLocalDay(startDate);
-  const endMs = endOfLocalDay(endDate);
-
-  const rows = await db.getAllAsync(
-    `
-      SELECT id, title, created_at, updated_at
-      FROM thoughts
-      WHERE type = 'pile'
-        AND deleted_at IS NULL
-        AND created_at >= ?
-        AND created_at <= ?
-        AND title IS NOT NULL
-        AND TRIM(title) != ''
-        AND title != '.'
-        AND title != '无题'
-        AND title != '未分类'
-      ORDER BY created_at DESC
-      LIMIT 12
-    `,
-    startMs,
-    endMs,
-  );
-
-  return rows.map(normalizeThoughtPileRow).filter(Boolean);
-};
-
-const loadItemTouchesByRange = async (startDate, endDate) => {
-  const rows = await db.getAllAsync(
-    `
-      SELECT il.id,
-             il.item_id,
-             il.action_type,
-             il.related_id,
-             il.content,
-             il.date,
-             il.created_at,
-             il.title as log_title,
-             il.value,
-             il.unit,
-             i.title as item_title,
-             i.image as item_image,
-             p.id as action_id,
-             p.title as action_title
-      FROM item_logs il
-      INNER JOIN items i
-        ON i.id = il.item_id
-       AND i.deleted_at IS NULL
-      LEFT JOIN plans p
-        ON p.id = COALESCE(il.habit_id, il.related_id)
-       AND p.deleted_at IS NULL
-      WHERE il.date >= ?
-        AND il.date <= ?
-        AND (il.action_type IS NULL OR il.action_type NOT IN ('use', 'action_checkin'))
-      ORDER BY il.date DESC, il.created_at DESC
-    `,
-    startDate,
-    endDate,
-  );
-
-  return rows.map((row) => ({
-    id: row.id,
-    date: row.date,
-    itemId: row.item_id,
-    itemTitle: row.item_title || "未命名实体",
-    itemImage: row.item_image || null,
-    actionType: row.action_type || null,
-    actionId: row.action_id || null,
-    actionTitle: row.action_title || null,
-    title: cleanTitle(row.log_title, row.date),
-    contentExcerpt: toExcerpt(row.content, row.log_title),
-    value: row.value || null,
-    unit: row.unit || null,
-    createdAt: row.created_at || null,
-  }));
-};
-
-const normalizeMomentRow = (row) => {
-  const excerpt = toExcerpt(row.content || row.title, row.title);
-  if (!excerpt && !row.action_title) return null;
-
-  return {
-    id: row.id,
-    date: row.date,
-    title: cleanTitle(row.title, row.date),
-    contentExcerpt: excerpt,
-    timePoint: row.time_point || null,
-    mood: row.mood || null,
-    actionId: row.action_id || null,
-    actionTitle: row.action_title || null,
-    createdAt: row.created_at || null,
-  };
-};
 
 /**
- * 回望页时间聚合：保留范围内的日信号计数，并暴露新出现对象。
- * 这里只读取已有表，不制造新的统计实体。
+ * 回望馆实体入口计数：只服务实体价值馆与旧物博物馆。
  */
-export const getReviewTimelineByRange = async (startDate, endDate) => {
+export const getReviewEntityMuseumStats = async () => {
   try {
-    const diaryCategoryIds = await getDiaryCategoryIds();
-    const [{ thoughts, diaries }, momentsRaw, itemTouches, createdPiles, createdThoughts] = await Promise.all([
-      loadThoughtRowsByRange(startDate, endDate, diaryCategoryIds),
-      getMomentsByRange(startDate, endDate),
-      loadItemTouchesByRange(startDate, endDate),
-      loadThoughtPilesByRange(startDate, endDate),
-      loadCreatedThoughtsByRange(startDate, endDate, diaryCategoryIds),
-    ]);
-
-    const moments = momentsRaw.map(normalizeMomentRow).filter(Boolean);
-    const daysByDate = {};
-
-    buildDateWindow(startDate, endDate).forEach((date) => {
-      daysByDate[date] = {
-        date,
-        thoughts: [],
-        diaries: [],
-        moments: [],
-        itemTouches: [],
-        signalCount: 0,
-      };
-    });
-
-    thoughts.forEach((entry) => {
-      if (!daysByDate[entry.date]) return;
-      daysByDate[entry.date].thoughts.push(entry);
-    });
-
-    diaries.forEach((entry) => {
-      if (!daysByDate[entry.date]) return;
-      daysByDate[entry.date].diaries.push(entry);
-    });
-
-    moments.forEach((entry) => {
-      if (!daysByDate[entry.date]) return;
-      daysByDate[entry.date].moments.push(entry);
-    });
-
-    itemTouches.forEach((entry) => {
-      if (!daysByDate[entry.date]) return;
-      daysByDate[entry.date].itemTouches.push(entry);
-    });
-
-    Object.values(daysByDate).forEach((day) => {
-      day.signalCount =
-        day.thoughts.length +
-        day.diaries.length +
-        day.moments.length +
-        day.itemTouches.length;
-    });
-
-    return {
-      days: Object.values(daysByDate),
-      daysByDate,
-      createdThoughts,
-      createdPiles,
-    };
-  } catch (error) {
-    console.error("getReviewTimelineByRange failed:", error);
-    return { days: [], daysByDate: {}, createdThoughts: [], createdPiles: [] };
-  }
-};
-
-const normalizeEntityRow = (row) => ({
-  id: row.id,
-  title: row.title || "未命名实体",
-  image: row.image || null,
-  status: row.status || null,
-  createdAt: row.created_at || null,
-  updatedAt: row.updated_at || null,
-  logCount: row.log_count || 0,
-  linkCount: row.link_count || 0,
-  sessionCount: row.session_count || 0,
-  focusMinutes: Math.round(row.focus_minutes || 0),
-});
-
-/**
- * 回望页实体聚合：某段时间内新进入的实体，以及回望馆入口计数。
- */
-export const getEntityReviewByRange = async (startDate, endDate) => {
-  try {
-    const startMs = startOfLocalDay(startDate);
-    const endMs = endOfLocalDay(endDate);
-    const [createdRows, museumCountRow, valueStats] = await Promise.all([
-      db.getAllAsync(
-        `
-          SELECT id, title, image, status, created_at, updated_at
-          FROM items
-          WHERE deleted_at IS NULL
-            AND created_at >= ?
-            AND created_at <= ?
-          ORDER BY created_at DESC
-          LIMIT 12
-        `,
-        startMs,
-        endMs,
-      ),
+    const [museumCountRow, valueStats] = await Promise.all([
       db.getFirstAsync(
         `
           SELECT COUNT(*) as count
@@ -464,20 +117,14 @@ export const getEntityReviewByRange = async (startDate, endDate) => {
     ]);
 
     return {
-      createdItems: createdRows.map(normalizeEntityRow),
-      touchedItems: [],
-      museumItems: [],
       museumCount: museumCountRow?.count || 0,
       valueMuseumCount: valueStats.count || 0,
       valueMuseumTotal: valueStats.totalValue || 0,
       valueMuseumDailyTotal: valueStats.totalDailyValue || 0,
     };
   } catch (error) {
-    console.error("getEntityReviewByRange failed:", error);
+    console.error("getReviewEntityMuseumStats failed:", error);
     return {
-      createdItems: [],
-      touchedItems: [],
-      museumItems: [],
       museumCount: 0,
       valueMuseumCount: 0,
       valueMuseumTotal: 0,

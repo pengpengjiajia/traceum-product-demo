@@ -5,16 +5,13 @@
  *   - Board 切换时 reset state
  *   - 主初始化 effect（per-type 布局准备、loadAll、scroll 定位）
  *   - Focus re-entry（返回白板时刷新数据 + 恢复 scrollEnabled）
- *   - Canvas layout 回调
  *
  * 进入/返回白板时异步刷新必须带当前 board/type/category 过期保护。
  */
 
 import {
-  useState,
   useEffect,
   useRef,
-  useCallback,
 } from "react";
 import {
   ensureBoardPositions,
@@ -113,7 +110,6 @@ export default function useWhiteboardLifecycle({
     loadAllRef.current = loadAll;
   }, [loadAll]);
 
-  const [canvasReady, setCanvasReady] = useState(false);
   const lifecycleRunSeqRef = useRef(0);
   const activeBoardKeyRef = useRef<string | null>(null);
   const currentBoardIdentity =
@@ -129,7 +125,6 @@ export default function useWhiteboardLifecycle({
       currentBoardIdentity &&
       prevBoardIdentity.current !== currentBoardIdentity
     ) {
-      setCanvasReady(false);
       resetAllState();
     }
     if (currentBoardIdentity) {
@@ -144,7 +139,6 @@ export default function useWhiteboardLifecycle({
     const runSeq = lifecycleRunSeqRef.current + 1;
     lifecycleRunSeqRef.current = runSeq;
     activeBoardKeyRef.current = currentBoardIdentity;
-    setCanvasReady(false);
     cardPosMap.current = {};
 
     let cancelled = false;
@@ -184,7 +178,6 @@ export default function useWhiteboardLifecycle({
       const { x, y } = getWhiteboardViewportAnchor(bounds, getViewportOptions(boardType).mode);
 
       if (!isCurrentRun()) return;
-      setCanvasReady(true);
       jumpTo?.(x, y);
     })();
 
@@ -236,8 +229,4 @@ export default function useWhiteboardLifecycle({
     currentBoardIdentity,
   ]);
 
-  // ═══ Canvas layout handler（已废弃，保留接口兼容性）═══
-  const handleCanvasLayout = useCallback(() => {}, []);
-
-  return { canvasReady, handleCanvasLayout };
 }

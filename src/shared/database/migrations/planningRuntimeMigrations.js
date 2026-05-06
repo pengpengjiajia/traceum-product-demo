@@ -9,7 +9,7 @@ export const ensureDefaultGoalStages = async (db) => {
     );
     const activeStages = stages.filter((stage) => stage.status === "active");
     const openStages = stages.filter(
-      (stage) => !["completed", "done", "farewell"].includes(stage.status),
+      (stage) => !["completed", "done", "farewell", "future"].includes(stage.status),
     );
     let primaryStageId =
       activeStages[activeStages.length - 1]?.id ||

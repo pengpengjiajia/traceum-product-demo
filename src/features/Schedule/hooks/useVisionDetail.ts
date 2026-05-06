@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -52,6 +52,8 @@ export default function useVisionDetail({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [stageTitle, setStageTitle] = useState("");
   const [isEditingStageTitle, setIsEditingStageTitle] = useState(false);
+  const [isAdvancingStage, setIsAdvancingStage] = useState(false);
+  const isAdvancingStageRef = useRef(false);
 
   const loadData = useCallback(async () => {
     if (!goal) return;
@@ -306,29 +308,37 @@ export default function useVisionDetail({
 
   const runAdvanceStage = useCallback(
     async (carryOpenProjects: boolean) => {
-      if (!goal) {
+      if (!goal || isAdvancingStageRef.current) {
         return;
       }
 
-      const nextStage = await advanceGoalStage(goal.id, { carryOpenProjects });
-      if (!nextStage) {
-        Alert.alert("进入下一阶段失败", "当前阶段暂时无法完成迭代，请稍后重试。");
-        return;
-      }
+      isAdvancingStageRef.current = true;
+      setIsAdvancingStage(true);
 
-      await loadData();
-      onUpdate && onUpdate();
+      try {
+        const nextStage = await advanceGoalStage(goal.id, { carryOpenProjects });
+        if (!nextStage) {
+          Alert.alert("下一阶段失败", "当前阶段暂时无法完成迭代，请稍后重试。");
+          return;
+        }
+
+        await loadData();
+        onUpdate && onUpdate();
+      } finally {
+        isAdvancingStageRef.current = false;
+        setIsAdvancingStage(false);
+      }
     },
     [goal, loadData, onUpdate],
   );
 
   const handleAdvanceStage = useCallback(() => {
-    if (!goal) {
+    if (!goal || isAdvancingStageRef.current) {
       return;
     }
 
     Alert.alert(
-      "进入下一阶段",
+      "下一阶段",
       "当前阶段会归入历史，并创建一个新的当前阶段。未完成项目可以结转到新阶段，也可以留在历史阶段。",
       [
         { text: "取消", style: "cancel" },
@@ -419,6 +429,7 @@ export default function useVisionDetail({
     setStageTitle,
     isEditingStageTitle,
     setIsEditingStageTitle,
+    isAdvancingStage,
     loadData,
     handleOpenThoughtTemplate,
     handleProjectPress,

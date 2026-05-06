@@ -94,13 +94,7 @@ export default function getVisionDetailStyles(ac) {
 
     primaryStagePanel: {
       marginTop: 0,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: ac.cardBorder,
-      borderRadius: 20,
-      paddingHorizontal: 12,
-      paddingTop: 2,
-      paddingBottom: 6,
-      overflow: "hidden",
+      paddingBottom: 0,
     },
     primaryStageNameRow: {
       flexDirection: "row",
@@ -165,13 +159,13 @@ export default function getVisionDetailStyles(ac) {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      minHeight: SCHEDULE_DETAIL_CARD_SPACING.sectionHeaderMinHeight,
-      marginTop: 6,
-      marginBottom: 4,
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
     },
     primaryStageProjectTitle: {
-      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
-      color: ac.text1,
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
     },
     primaryStageProjectActions: {
       flexDirection: "row",
@@ -183,32 +177,31 @@ export default function getVisionDetailStyles(ac) {
       marginRight: 8,
     },
     primaryProjectList: {
-      marginTop: 2,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: ac.cardBorder,
     },
     primaryProjectCreateRow: {
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight,
-      justifyContent: "center",
+      justifyContent: "flex-start",
+      paddingLeft: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
     },
     primaryProjectCreateText: {
       ...SCHEDULE_DETAIL_TEXT.body,
     },
-    stageAdvanceRow: {
-      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+    stageAdvanceHeaderAction: {
       flexDirection: "row",
       alignItems: "center",
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: ac.cardBorder,
-      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+      justifyContent: "flex-end",
+      paddingLeft: 10,
+      paddingVertical: 4,
     },
-    stageAdvanceIcon: {
-      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
-      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
-      textAlign: "center",
+    stageAdvanceHeaderActionDisabled: {
+      opacity: 0.45,
     },
-    stageAdvanceText: {
-      flex: 1,
-      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
-      color: ac.text1,
+    stageAdvanceHeaderText: {
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
+      color: ac.text2,
+      marginRight: 2,
     },
     stageHistoryBlock: {
       marginTop: 12,
@@ -260,6 +253,7 @@ export default function getVisionDetailStyles(ac) {
       alignItems: "center",
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight,
       paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+      paddingLeft: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: ac.cardBorder,
     },
@@ -274,7 +268,7 @@ export default function getVisionDetailStyles(ac) {
       marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
       marginRight: 8,
     },
-    projectTitle: { ...SCHEDULE_DETAIL_TEXT.bodyStrong, color: ac.text1 },
+    projectTitle: { ...SCHEDULE_DETAIL_TEXT.body, color: ac.text1 },
 
     emptyHint: {
       ...SCHEDULE_DETAIL_TEXT.caption,

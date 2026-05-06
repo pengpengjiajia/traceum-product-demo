@@ -619,6 +619,17 @@ requireSectionNotInSource(
 );
 
 [
+  "canvasReady={canvasReady}",
+  "const { canvasReady } = useWhiteboardLifecycle",
+].forEach((snippet) =>
+  requireNotInSource(
+    screenSource,
+    snippet,
+    `WhiteboardScreen must not pass initialization readiness back into the canvas render path: ${snippet}`,
+  ),
+);
+
+[
   'import useCanvasGesture from "./useCanvasGesture.shared";',
 ].forEach((snippet) =>
   requireInSource(
@@ -1402,6 +1413,7 @@ requireNotInSource(
   "item 走 `board_item_items`",
   "点阵和画布宿主不能被 `canvasReady`",
   "`canvasReady` 只允许表达初始化定位是否完成",
+  "`WhiteboardScreen` 禁止再把 `canvasReady` 作为 prop",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -1453,6 +1465,7 @@ requireNotInSource(
   "删除不常驻红色裸图标",
   "点阵不能被 canvasReady 阻断",
   "`canvasReady` 只表示初始化定位是否完成",
+  "禁止再把 `canvasReady` 作为 prop",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardSkillSource,

@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Animated,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
-import Bounceable from "./Bounceable";
+import WheelPickerSheet from "./WheelPickerSheet";
 import {
   WHEEL_PICKER_COLUMN_WIDTH,
   WHEEL_PICKER_HEIGHT,
@@ -156,15 +154,7 @@ function DateWheelColumn({
 
 const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, title }) => {
   const ac = useAdaptiveColors("schedule");
-  const overlayBackground = ac.isDark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.26)";
-  const accentColor = ac.isDark ? "#FF6B6B" : "#FF3B30";
-
-  const [isRendered, setIsRendered] = useState(false);
-  const [isConfirming, setIsConfirming] = useState(false);
   const [draftDate, setDraftDate] = useState(() => toDateParts(selectedDate));
-
-  const animProgress = useRef(new Animated.Value(0)).current;
-  const isClosingRef = useRef(false);
 
   const years = useMemo(
     () => Array.from({ length: YEAR_END - YEAR_START + 1 }, (_, index) => YEAR_START + index),
@@ -188,71 +178,25 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     });
   }, [draftDate.month, draftDate.year]);
 
-  const closeWithAnimation = useCallback((notifyParent = true) => {
-    if (isClosingRef.current) {
-      return;
-    }
-    isClosingRef.current = true;
-    Animated.timing(animProgress, {
-      toValue: 0,
-      duration: 180,
-      useNativeDriver: true,
-    }).start(() => {
-      isClosingRef.current = false;
-      setIsRendered(false);
-      setIsConfirming(false);
-      if (notifyParent) {
-        onClose?.();
-      }
-    });
-  }, [animProgress, onClose]);
-
   useEffect(() => {
     if (visible) {
-      if (!isRendered) {
-        isClosingRef.current = false;
-        setIsRendered(true);
-        setIsConfirming(false);
-        setDraftDate(toDateParts(selectedDate));
-        animProgress.setValue(0);
-        Animated.spring(animProgress, {
-          toValue: 1,
-          friction: 7,
-          tension: 80,
-          useNativeDriver: true,
-        }).start();
-      }
-      return;
+      setDraftDate(toDateParts(selectedDate));
     }
-
-    if (isRendered) {
-      closeWithAnimation(false);
-    }
-  }, [animProgress, closeWithAnimation, isRendered, selectedDate, visible]);
-
-  const handleClose = useCallback(() => {
-    closeWithAnimation(true);
-  }, [closeWithAnimation]);
+  }, [selectedDate, visible]);
 
   const handleConfirm = useCallback(async () => {
-    if (isConfirming) {
-      return;
-    }
-
     const nextDate = buildDateString(draftDate);
-    setIsConfirming(true);
     try {
       const result = await onDateSelect?.(nextDate);
       if (result === false) {
-        setIsConfirming(false);
-        return;
+        return false;
       }
-      closeWithAnimation(true);
+      return true;
     } catch (error) {
       console.error("[CustomCalendarModal] confirm failed:", error);
-      setIsConfirming(false);
+      return false;
     }
-  }, [closeWithAnimation, draftDate, isConfirming, onDateSelect]);
+  }, [draftDate, onDateSelect]);
 
   const updateDraft = useCallback((patch) => {
     setDraftDate((prev) => {
@@ -265,129 +209,54 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     });
   }, []);
 
-  if (!isRendered) return null;
-
-  const modalScale = animProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.96, 1],
-  });
-  const modalOpacity = animProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
+  const datePreview = `${draftDate.year}年 ${draftDate.month}月 ${draftDate.day}日`;
 
   return (
-    <Modal
-      visible={isRendered}
-      animationType="none"
-      transparent
-      statusBarTranslucent
-      onRequestClose={handleClose}
+    <WheelPickerSheet
+      visible={visible}
+      onClose={onClose}
+      onConfirm={handleConfirm}
+      title={title || "选择日期"}
+      subtitle={datePreview}
+      contentStyle={styles.sheetContent}
     >
-      <Animated.View
-        style={[
-          styles.overlay,
-          { opacity: modalOpacity, backgroundColor: overlayBackground },
-        ]}
-      >
-        <Bounceable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <Animated.View
-          style={[
-            styles.container,
-            {
-              backgroundColor: ac.cardBg,
-              shadowColor: ac.shadow,
-              shadowOpacity: ac.shadowOpacity,
-              transform: [{ scale: modalScale }],
-            },
-          ]}
-        >
-          <Text style={[styles.title, { color: ac.text1 }]}>{title || "选择日期"}</Text>
-          <Text style={[styles.datePreview, { color: ac.text2 }]}>
-            {draftDate.year}年 {draftDate.month}月 {draftDate.day}日
-          </Text>
-
-          <View style={styles.wheelRow}>
-            <DateWheelColumn
-              data={years}
-              selectedValue={draftDate.year}
-              onValueChange={(year) => updateDraft({ year })}
-              visible={visible}
-              suffix="年"
-              width={WHEEL_PICKER_YEAR_COLUMN_WIDTH}
-              ac={ac}
-            />
-            <DateWheelColumn
-              data={months}
-              selectedValue={draftDate.month}
-              onValueChange={(month) => updateDraft({ month })}
-              visible={visible}
-              suffix="月"
-              width={WHEEL_PICKER_COLUMN_WIDTH}
-              ac={ac}
-            />
-            <DateWheelColumn
-              data={days}
-              selectedValue={draftDate.day}
-              onValueChange={(day) => updateDraft({ day })}
-              visible={visible}
-              suffix="日"
-              width={WHEEL_PICKER_COLUMN_WIDTH}
-              ac={ac}
-            />
-          </View>
-
-          <View style={styles.actions}>
-            <Bounceable
-              onPress={handleClose}
-              disabled={isConfirming}
-              contentStyle={styles.cancelButton}
-            >
-              <Text style={[styles.cancelText, { color: ac.text2 }]}>取消</Text>
-            </Bounceable>
-            <Bounceable
-              onPress={handleConfirm}
-              disabled={isConfirming}
-              contentStyle={[styles.confirmButton, { backgroundColor: accentColor }]}
-            >
-              <Text style={styles.confirmText}>{isConfirming ? "保存中" : "确定"}</Text>
-            </Bounceable>
-          </View>
-        </Animated.View>
-      </Animated.View>
-    </Modal>
+      <View style={styles.wheelRow}>
+        <DateWheelColumn
+          data={years}
+          selectedValue={draftDate.year}
+          onValueChange={(year) => updateDraft({ year })}
+          visible={visible}
+          suffix="年"
+          width={WHEEL_PICKER_YEAR_COLUMN_WIDTH}
+          ac={ac}
+        />
+        <DateWheelColumn
+          data={months}
+          selectedValue={draftDate.month}
+          onValueChange={(month) => updateDraft({ month })}
+          visible={visible}
+          suffix="月"
+          width={WHEEL_PICKER_COLUMN_WIDTH}
+          ac={ac}
+        />
+        <DateWheelColumn
+          data={days}
+          selectedValue={draftDate.day}
+          onValueChange={(day) => updateDraft({ day })}
+          visible={visible}
+          suffix="日"
+          width={WHEEL_PICKER_COLUMN_WIDTH}
+          ac={ac}
+        />
+      </View>
+    </WheelPickerSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  container: {
-    width: 326,
-    borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingTop: 20,
-    paddingBottom: 16,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  title: {
-    fontSize: 17,
-    lineHeight: 24,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  datePreview: {
-    marginTop: 6,
-    marginBottom: 14,
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "500",
-    textAlign: "center",
+  sheetContent: {
+    paddingTop: 18,
+    paddingBottom: 24,
   },
   wheelRow: {
     height: WHEEL_PICKER_HEIGHT,
@@ -425,36 +294,6 @@ const styles = StyleSheet.create({
   wheelSuffix: {
     fontSize: 13,
     fontWeight: "500",
-  },
-  actions: {
-    marginTop: 18,
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 10,
-  },
-  cancelButton: {
-    height: 38,
-    minWidth: 92,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(60,60,67,0.06)",
-  },
-  confirmButton: {
-    height: 38,
-    minWidth: 112,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelText: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  confirmText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
   },
 });
 

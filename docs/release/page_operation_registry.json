@@ -1682,6 +1682,10 @@
           "snippets": ["const handleSaveTime = useCallback(async () => {", "await updatePlanSchedule(habit.id, {"]
         },
         {
+          "path": "src/features/Schedule/components/action-detail/ActionDetailAuxModals.js",
+          "snippets": ["<WheelPickerSheet", "onConfirm={handleSaveTime}", "onValueChange={timeTarget === \"start\" ? setTempStartHour : setTempEndHour}", "onValueChange={timeTarget === \"start\" ? setTempStartMinute : setTempEndMinute}"]
+        },
+        {
           "path": "src/features/Schedule/components/action-detail/ActionDetailScheduleSection.js",
           "snippets": ["\"设置地点\"", "await updatePlanLocation(habit.id, nextLocation || null);", "onPress={() => openTimePicker(\"start\")}", "setTempFreqType(nextFrequencyType);", "setTempFreqValue(nextValue);"]
         }
@@ -2277,7 +2281,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/components/ReviewTimeline.js",
-          "snippets": ["const ReviewMuseumCard = ({", "onPress={() => navigation?.navigate(\"ReviewThoughtMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewPlanningMuseum\")}", "onPress={() => navigation?.navigate(\"EntityValueMuseum\")}", "onPress={() => navigation?.navigate(\"Museum\")}", "museumCount={entityReview?.museumCount || 0}"]
+          "snippets": ["const ReviewMuseumCard = ({", "onPress={() => navigation?.navigate(\"ReviewThoughtMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewPlanningMuseum\")}", "onPress={() => navigation?.navigate(\"EntityValueMuseum\")}", "onPress={() => navigation?.navigate(\"Museum\")}", "museumCount={entityMuseumStats?.museumCount || 0}"]
         },
         {
           "path": "src/features/Warehouse/screens/EntityValueMuseumScreen.js",
@@ -2793,10 +2797,10 @@
       "domain": "planning",
       "page": "VisionDetailModal",
       "surface": "目标详情当前阶段结构",
-      "control": "添加项目 / 展开阶段周期 / 进入下一阶段 / 打开项目 / 删除项目",
-      "trigger": "在目标详情中添加项目、展开当前阶段周期、推进到下一阶段，点击项目打开详情，或长按项目删除",
+      "control": "添加项目 / 展开阶段周期 / 下一阶段 / 打开项目 / 删除项目",
+      "trigger": "在目标详情中添加项目、展开当前阶段周期、点击下一阶段，点击项目打开详情，或长按项目删除",
       "dataImpact": "writes",
-      "successState": "ensurePrimaryStage 获取或创建当前 active Stage 后 addProject 写入该 stage_id，并通过 loadData 刷新当前/历史阶段；进入下一阶段会完成当前 Stage、创建新 active Stage，并按用户选择结转未完成项目；点击项目进入项目详情；删除项目后刷新结构。",
+      "successState": "ensurePrimaryStage 获取或创建当前 active Stage 后 addProject 写入该 stage_id，并通过 loadData 刷新当前/历史阶段；点击下一阶段会完成当前 Stage、创建新 active Stage，并按用户选择结转未完成项目；点击项目进入项目详情；删除项目后刷新结构。",
       "cancelState": "prompt 取消或空名称时不写库；删除确认取消时不删除。",
       "failureState": "创建失败不能显示成已创建；目标详情必须保留原结构。",
       "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
@@ -2805,7 +2809,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
-          "snippets": ["onPress={handleAddProject}", "onPress={() => setShowStageDateSection((value) => !value)}", "onPress={handleAdvanceStage}", "进入下一阶段", "historicalStages", "onPress={() => handleProjectPress(proj)}", "onLongPress={() => handleDeleteProject(proj.id, proj.title)}", "primaryStage"]
+          "snippets": ["onPress={handleAddProject}", "onPress={() => setShowStageDateSection((value) => !value)}", "onPress={handleAdvanceStage}", "下一阶段", "historicalStages", "onPress={() => handleProjectPress(proj)}", "onLongPress={() => handleDeleteProject(proj.id, proj.title)}", "primaryStage"]
         },
         {
           "path": "src/features/Schedule/hooks/useVisionDetail.ts",

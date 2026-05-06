@@ -213,7 +213,7 @@ export default function useActionDetail({
       }
     }
 
-    setShowTimePicker(false);
+    return true;
   }, [
     habit,
     isCreateMode,

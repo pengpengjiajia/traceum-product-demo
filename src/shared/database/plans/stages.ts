@@ -24,6 +24,7 @@ type AdvanceGoalStageOptions = {
 let stageWriteQueue: Promise<unknown> = Promise.resolve();
 
 const FINAL_STAGE_STATUSES = new Set(["completed", "done", "farewell"]);
+const NON_CURRENT_STAGE_STATUSES = new Set([...FINAL_STAGE_STATUSES, "future"]);
 const OPEN_PROJECT_STATUS_SQL = "('done','farewell','completed','overachieved')";
 
 const serializeStageImages = (images: StageImageInput): string | null => {
@@ -117,7 +118,9 @@ const selectCurrentStage = (stages: StageRecord[]): StageRecord | null => {
     return activeStages[activeStages.length - 1];
   }
 
-  const openStages = sortedStages.filter((stage) => !FINAL_STAGE_STATUSES.has(stage.status || ""));
+  const openStages = sortedStages.filter(
+    (stage) => !NON_CURRENT_STAGE_STATUSES.has(stage.status || ""),
+  );
   if (openStages.length > 0) {
     return openStages[openStages.length - 1];
   }

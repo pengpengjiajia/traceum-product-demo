@@ -52,6 +52,7 @@
 
 - `WhiteboardCanvas` 只负责平台宿主装配：iOS 原生 `ScrollView` 或 Android/shared transform 宿主。
 - `canvasReady` 只允许表达初始化定位是否完成，不能作为 `WhiteboardCanvas` 是否挂载点阵、手势宿主和内容层的渲染开关。
+- `WhiteboardScreen` 禁止再把 `canvasReady` 作为 prop 传给 `WhiteboardCanvas`；画布是否挂载只由 active board 类型决定，不能被异步初始化状态控制。
 - 背景、连线、卡片必须分别收在 `WhiteboardGridLayer`、`WhiteboardLinkLayer`、`WhiteboardCardLayer`。
 - 三个渲染层都必须 `React.memo`；视口 tile 更新不能带动整棵卡片树重渲染。
 - thought/entity/plan 卡片、便签、分组框应保持 memo 化，避免父层刷新时无意义重算。

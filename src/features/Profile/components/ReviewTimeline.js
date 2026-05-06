@@ -1,138 +1,9 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import FocusTrendChart from "./FocusTrendChart";
-import { buildReviewNewArrivals } from "./ReviewTimeline.model";
-import { mergeReviewDays } from "./ReviewTimeline.utils";
-
-const MAX_GROUP_ROWS = 3;
-
-const ARRIVAL_GROUP_CONFIG = {
-  thoughts: { title: "新想法" },
-  piles: { title: "新想法堆" },
-  entities: { title: "新实体" },
-};
-
-const NewArrivalChip = ({ item, colors, lineColor, emphasized = false }) => (
-  <View
-    style={[
-      localStyles.arrivalChip,
-      emphasized && localStyles.arrivalChipEmphasized,
-      {
-        backgroundColor: emphasized ? colors.backgroundSecondary || colors.background : colors.background,
-        borderColor: lineColor,
-      },
-    ]}
-  >
-    <Text
-      style={[
-        emphasized ? localStyles.arrivalChipTextEmphasized : localStyles.arrivalChipText,
-        { color: emphasized ? colors.primaryText : colors.secondaryText },
-      ]}
-      numberOfLines={1}
-    >
-      {item.title}
-    </Text>
-  </View>
-);
-
-const MoreChip = ({ count, colors, lineColor }) => (
-  <View
-    style={[
-      localStyles.arrivalChip,
-      {
-        backgroundColor: colors.background,
-        borderColor: lineColor,
-      },
-    ]}
-  >
-    <Text style={[localStyles.arrivalChipText, { color: colors.secondaryText }]}>
-      +{count}
-    </Text>
-  </View>
-);
-
-const NewArrivalGroup = ({ group, colors, lineColor, isLast }) => {
-  const { title, items } = group;
-  if (!items?.length) return null;
-  const visibleItems = items.slice(0, MAX_GROUP_ROWS);
-  const hiddenCount = Math.max(items.length - visibleItems.length, 0);
-
-  return (
-    <View
-      style={[
-        localStyles.arrivalGroup,
-        !isLast && {
-          borderBottomColor: lineColor,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      <View style={localStyles.arrivalGroupLabel}>
-        <Text style={[localStyles.arrivalGroupTitle, { color: colors.primaryText }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <View
-          style={[
-            localStyles.arrivalCountPill,
-            {
-              backgroundColor: colors.backgroundSecondary || colors.background,
-              borderColor: lineColor,
-            },
-          ]}
-        >
-          <Text style={[localStyles.arrivalGroupCount, { color: colors.secondaryText }]}>
-            {items.length}
-          </Text>
-        </View>
-      </View>
-      <View style={localStyles.arrivalChipWrap}>
-        {visibleItems.map((item, index) => (
-          <NewArrivalChip
-            key={`${item.id || item.title}-${index}`}
-            item={item}
-            colors={colors}
-            lineColor={lineColor}
-          />
-        ))}
-        {hiddenCount > 0 ? (
-          <MoreChip count={hiddenCount} colors={colors} lineColor={lineColor} />
-        ) : null}
-      </View>
-    </View>
-  );
-};
-
-const NewArrivalsCard = ({ arrivals, colors, lineColor }) => {
-  const groups = [
-    { key: "thoughts", ...ARRIVAL_GROUP_CONFIG.thoughts, items: arrivals?.thoughts || [] },
-    { key: "piles", ...ARRIVAL_GROUP_CONFIG.piles, items: arrivals?.piles || [] },
-    { key: "entities", ...ARRIVAL_GROUP_CONFIG.entities, items: arrivals?.entities || [] },
-  ].filter((group) => group.items.length > 0);
-
-  if (!groups.length) return null;
-
-  return (
-    <View style={[localStyles.arrivalsCard, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-      <View style={localStyles.arrivalsHeader}>
-        <Text style={[localStyles.arrivalsTitle, { color: colors.primaryText }]}>新出现</Text>
-      </View>
-      <View style={localStyles.arrivalBody}>
-        {groups.map((group, index) => (
-          <NewArrivalGroup
-            key={group.key}
-            group={group}
-            colors={colors}
-            lineColor={lineColor}
-            isLast={index === groups.length - 1}
-          />
-        ))}
-      </View>
-    </View>
-  );
-};
 
 const formatCurrency = (value) => {
   const amount = Number(value || 0);
@@ -153,15 +24,7 @@ const formatDailyCurrency = (value) => {
   return `¥${amount.toFixed(amount >= 10 ? 1 : 2)}/天`;
 };
 
-const ReviewMuseumEntryRow = ({
-  colors,
-  lineColor,
-  icon,
-  title,
-  subtitle,
-  onPress,
-  isLast = false,
-}) => (
+const ReviewMuseumEntryRow = ({ colors, lineColor, icon, title, metric, caption, onPress, isLast = false }) => (
   <Bounceable scaleTo={0.98} onPress={onPress} style={localStyles.reviewMuseumRow}>
     <View
       style={[
@@ -176,12 +39,27 @@ const ReviewMuseumEntryRow = ({
         <Ionicons name={icon} size={18} color={colors.secondaryText} />
         <View style={localStyles.reviewMuseumTitleBlock}>
           <Text style={[localStyles.reviewMuseumTitle, { color: colors.primaryText }]}>{title}</Text>
-          <Text style={[localStyles.reviewMuseumSubtitle, { color: colors.secondaryText }]} numberOfLines={1}>
-            {subtitle}
+          <Text style={[localStyles.reviewMuseumCaption, { color: colors.secondaryText }]} numberOfLines={1}>
+            {caption}
           </Text>
         </View>
       </View>
-      <Ionicons name="chevron-forward" size={17} color={colors.secondaryText} />
+      <View style={localStyles.reviewMuseumAction}>
+        <View
+          style={[
+            localStyles.reviewMuseumMetricPill,
+            {
+              backgroundColor: colors.backgroundSecondary || colors.background,
+              borderColor: lineColor,
+            },
+          ]}
+        >
+          <Text style={[localStyles.reviewMuseumMetricText, { color: colors.secondaryText }]} numberOfLines={1}>
+            {metric}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={17} color={colors.secondaryText} />
+      </View>
     </View>
   </Bounceable>
 );
@@ -211,11 +89,12 @@ const ReviewMuseumCard = ({
       lineColor={lineColor}
       icon="bulb-outline"
       title="想法馆"
-      subtitle={
+      metric={
         iteratedThoughtCount > 0
           ? `${iteratedThoughtCount} 条想法 · ${thoughtIterationCount || 0} 次迭代`
           : "迭代档案"
       }
+      caption="迭代沉淀"
       onPress={() => navigation?.navigate("ReviewThoughtMuseum")}
     />
     <ReviewMuseumEntryRow
@@ -223,7 +102,8 @@ const ReviewMuseumCard = ({
       lineColor={lineColor}
       icon="flag-outline"
       title="规划馆"
-      subtitle={overduePlanningCount > 0 ? `${overduePlanningCount} 个逾期规划` : "时间档案"}
+      metric={overduePlanningCount > 0 ? `${overduePlanningCount} 个逾期规划` : "时间档案"}
+      caption="逾期未结"
       onPress={() => navigation?.navigate("ReviewPlanningMuseum")}
     />
     <ReviewMuseumEntryRow
@@ -231,11 +111,12 @@ const ReviewMuseumCard = ({
       lineColor={lineColor}
       icon="pricetag-outline"
       title="实体价值馆"
-      subtitle={
+      metric={
         valueMuseumCount > 0
           ? `${valueMuseumCount} 件记录 · ${formatDailyCurrency(valueMuseumDailyTotal)}`
           : "价值档案"
       }
+      caption="持有价值"
       onPress={() => navigation?.navigate("EntityValueMuseum")}
     />
     <ReviewMuseumEntryRow
@@ -243,7 +124,8 @@ const ReviewMuseumCard = ({
       lineColor={lineColor}
       icon="archive-outline"
       title="旧物博物馆"
-      subtitle={museumCount > 0 ? `${museumCount} 件馆藏` : "告别档案"}
+      metric={museumCount > 0 ? `${museumCount} 件馆藏` : "告别档案"}
+      caption="告别馆藏"
       onPress={() => navigation?.navigate("Museum")}
       isLast
     />
@@ -255,8 +137,7 @@ export default function ReviewTimeline({
   colors,
   navigation,
   focusReview,
-  reviewTimeline,
-  entityReview,
+  entityMuseumStats,
   reviewMuseumStats,
   selectedDate,
   onSelectDate,
@@ -266,23 +147,8 @@ export default function ReviewTimeline({
   accentColor,
   lineColor,
 }) {
-  const days = useMemo(
-    () => mergeReviewDays(focusReview, reviewTimeline),
-    [focusReview, reviewTimeline],
-  );
-  const selectedDay =
-    days.find((day) => day.date === selectedDate) || days[days.length - 1] || null;
   const trend = focusReview?.dailyTrend || [];
   const hasTimeLens = trend.length > 0 || Boolean(rangeOptions?.length);
-  const arrivals = useMemo(
-    () =>
-      buildReviewNewArrivals({
-        createdThoughts: reviewTimeline?.createdThoughts || [],
-        createdPiles: reviewTimeline?.createdPiles || [],
-        entityReview,
-      }),
-    [entityReview, reviewTimeline?.createdPiles, reviewTimeline?.createdThoughts],
-  );
 
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -291,7 +157,7 @@ export default function ReviewTimeline({
           <View style={[localStyles.softPanel, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
             <FocusTrendChart
               data={trend}
-              selectedDate={selectedDay?.date}
+              selectedDate={selectedDate}
               onSelectDate={onSelectDate}
               colors={colors}
               accentColor={accentColor}
@@ -303,12 +169,6 @@ export default function ReviewTimeline({
           </View>
         ) : null}
 
-        <NewArrivalsCard
-          arrivals={arrivals}
-          colors={colors}
-          lineColor={lineColor}
-        />
-
         <ReviewMuseumCard
           colors={colors}
           lineColor={lineColor}
@@ -316,9 +176,9 @@ export default function ReviewTimeline({
           iteratedThoughtCount={reviewMuseumStats?.iteratedThoughtCount || 0}
           thoughtIterationCount={reviewMuseumStats?.thoughtIterationCount || 0}
           overduePlanningCount={reviewMuseumStats?.overduePlanningCount || 0}
-          museumCount={entityReview?.museumCount || 0}
-          valueMuseumCount={entityReview?.valueMuseumCount || 0}
-          valueMuseumDailyTotal={entityReview?.valueMuseumDailyTotal || 0}
+          museumCount={entityMuseumStats?.museumCount || 0}
+          valueMuseumCount={entityMuseumStats?.valueMuseumCount || 0}
+          valueMuseumDailyTotal={entityMuseumStats?.valueMuseumDailyTotal || 0}
         />
       </View>
 
@@ -340,88 +200,6 @@ const localStyles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  arrivalsCard: {
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  arrivalsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  arrivalsTitle: {
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: "600",
-  },
-  arrivalBody: {
-    marginTop: 8,
-  },
-  arrivalGroup: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingVertical: 11,
-    gap: 10,
-  },
-  arrivalGroupLabel: {
-    width: 74,
-    flexShrink: 0,
-    gap: 6,
-  },
-  arrivalGroupTitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "600",
-  },
-  arrivalCountPill: {
-    alignSelf: "flex-start",
-    minWidth: 28,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  arrivalGroupCount: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "600",
-  },
-  arrivalChipWrap: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  arrivalChip: {
-    maxWidth: "100%",
-    minHeight: 28,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    justifyContent: "center",
-  },
-  arrivalChipEmphasized: {
-    minHeight: 28,
-    paddingHorizontal: 10,
-  },
-  arrivalChipText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "500",
-  },
-  arrivalChipTextEmphasized: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "500",
-  },
   reviewMuseumCard: {
     borderRadius: 20,
     overflow: "hidden",
@@ -433,7 +211,7 @@ const localStyles = StyleSheet.create({
   },
   reviewMuseumHeader: {
     paddingHorizontal: 16,
-    paddingBottom: 4,
+    paddingBottom: 6,
   },
   reviewMuseumHeaderTitle: {
     fontSize: 17,
@@ -441,14 +219,14 @@ const localStyles = StyleSheet.create({
     fontWeight: "600",
   },
   reviewMuseumRow: {
-    minHeight: 62,
+    minHeight: 64,
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
   },
   reviewMuseumText: {
     flex: 1,
-    minHeight: 62,
+    minHeight: 64,
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -464,14 +242,35 @@ const localStyles = StyleSheet.create({
   reviewMuseumTitleBlock: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    gap: 2,
   },
   reviewMuseumTitle: {
     fontSize: 15,
     lineHeight: 20,
     fontWeight: "600",
   },
-  reviewMuseumSubtitle: {
+  reviewMuseumAction: {
+    maxWidth: 150,
+    flexShrink: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 5,
+  },
+  reviewMuseumMetricPill: {
+    minHeight: 22,
+    maxWidth: 126,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 8,
+    justifyContent: "center",
+  },
+  reviewMuseumMetricText: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "600",
+  },
+  reviewMuseumCaption: {
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "500",

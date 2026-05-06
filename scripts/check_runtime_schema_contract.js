@@ -28,7 +28,7 @@ const requireInSource = (snippet, label) => {
 };
 
 [
-  "SELECT id FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
+  "SELECT id, status FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
   '"默认阶段"',
   "SET stage_id = ?, updated_at = ?",
   'AND type = "project"',

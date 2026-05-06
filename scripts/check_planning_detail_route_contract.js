@@ -60,6 +60,7 @@ const customCalendarModalSource = readSource(
   "src/shared/components/ui/CustomCalendarModal.js",
 );
 const wheelPickerSource = readSource("src/shared/components/ui/WheelPicker.js");
+const wheelPickerSheetSource = readSource("src/shared/components/ui/WheelPickerSheet.js");
 const wheelPickerTokensSource = readSource(
   "src/shared/components/ui/wheelPickerTokens.js",
 );
@@ -846,9 +847,39 @@ requireInSource(
 );
 requireInSource(
   failures,
+  customCalendarModalSource,
+  "WheelPickerSheet",
+  "CustomCalendarModal must render through the shared bottom wheel picker sheet",
+);
+requireInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "WheelPickerSheet",
+  "Action detail time picker must render through the shared bottom wheel picker sheet",
+);
+requireNotInSource(
+  failures,
+  actionDetailAuxModalsSource,
+  "<Modal visible={showTimePicker}",
+  "Action detail time picker must not keep a hand-written Modal shell",
+);
+requireInSource(
+  failures,
   wheelPickerSource,
   "wheelPickerTokens",
   "WheelPicker must consume the shared wheel picker tokens",
+);
+requireInSource(
+  failures,
+  wheelPickerSheetSource,
+  "justifyContent: \"flex-end\"",
+  "WheelPickerSheet must be a bottom sheet instead of a centered floating card",
+);
+requireInSource(
+  failures,
+  wheelPickerSheetSource,
+  "confirmLabel = \"完成\"",
+  "WheelPickerSheet must use the unified top-right completion action",
 );
 requireInSource(
   failures,
@@ -1332,6 +1363,12 @@ requireInSource(
 );
 requireInSource(
   failures,
+  stageDbSource,
+  "NON_CURRENT_STAGE_STATUSES",
+  "current-stage resolver must distinguish future stages from the active current stage",
+);
+requireInSource(
+  failures,
   useVisionDetailSource,
   "ensurePrimaryStage",
   "Vision detail must centralize primary stage resolution before stage writes or project creation",
@@ -1410,6 +1447,12 @@ requireInSource(
 );
 requireInSource(
   failures,
+  useVisionDetailSource,
+  "isAdvancingStageRef",
+  "Vision detail must guard stage advancement against duplicate submissions",
+);
+requireInSource(
+  failures,
   detailModalSkillSource,
   "primaryStage` / `primaryProjects",
   "Goal detail resource must document the direct primary stage/project hook contract",
@@ -1459,8 +1502,26 @@ requireInSource(
 requireInSource(
   failures,
   visionDetailSource,
+  "下一阶段",
+  "VisionDetailModal must provide a stage iteration action in the stage section header",
+);
+requireNotInSource(
+  failures,
+  visionDetailSource,
   "进入下一阶段",
-  "VisionDetailModal must provide a stage iteration action inside the stage panel",
+  "VisionDetailModal stage header action should use the compact 下一阶段 label",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "stageAdvanceHeaderAction",
+  "VisionDetailModal must place the stage iteration action on the stage header",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "disabled={isAdvancingStage}",
+  "VisionDetailModal must disable the stage iteration action while it is submitting",
 );
 requireInSource(
   failures,
@@ -1471,8 +1532,20 @@ requireInSource(
 requireInSource(
   failures,
   visionDetailStylesSource,
+  "stageAdvanceHeaderAction",
+  "VisionDetailModal styles must include a lightweight next-stage header action",
+);
+requireInSource(
+  failures,
+  visionDetailStylesSource,
+  "stageAdvanceHeaderActionDisabled",
+  "VisionDetailModal styles must include a disabled state for the next-stage header action",
+);
+requireNotInSource(
+  failures,
+  visionDetailStylesSource,
   "stageAdvanceRow",
-  "VisionDetailModal styles must include a lightweight next-stage row",
+  "VisionDetailModal must not keep the next-stage action as a project-like bottom row",
 );
 requireInSource(
   failures,
@@ -1561,6 +1634,12 @@ requireInSource(
   planningRuntimeMigrationsSource,
   "UPDATE stages SET status = 'active' WHERE id = ?",
   "Planning runtime migration must mark the selected current stage as active",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  '["completed", "done", "farewell", "future"]',
+  "Planning runtime migration must not revive future stages as the current active stage",
 );
 requireNotInSource(
   failures,

@@ -29,6 +29,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | `DisclosureRow` | `src/shared/components/ui/DisclosureRow.js` | mod-warehouse, mod-goal-system |
 | `EmptyStateBlock` | `src/shared/components/ui/EmptyStateBlock.js` | mod-warehouse, mod-goal-system, mod-tidal-flow, profile |
 | `InlineCreateAction` | `src/shared/components/ui/InlineCreateAction.js` | mod-warehouse, mod-goal-system |
+| `WheelPickerSheet` | `src/shared/components/ui/WheelPickerSheet.js` | mod-schedule-homepage, CustomCalendarModal |
 | `CustomCalendarModal` | `src/shared/components/ui/CustomCalendarModal.js` | mod-warehouse, mod-thought-editor, mod-goal-system, mod-schedule-homepage |
 | `WheelPicker` / `wheelPickerTokens` | `src/shared/components/ui/WheelPicker.js`, `src/shared/components/ui/wheelPickerTokens.js` | mod-schedule-homepage, CustomCalendarModal |
 | `DraggablePillRow` | `src/features/Warehouse/components/DraggablePillRow.js` | mod-warehouse, mod-thought-editor |
@@ -231,6 +232,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 |----|------|------|
 | 🔴 | **日期选择只用三列滚轮** | 年 / 月 / 日 三个垂直滚轮是唯一日期选择 UI；禁止恢复月历网格、星期标题、左右滑月或年月二级选择器 |
 | 🔴 | **日期 / 时间滚轮同轴** | `CustomCalendarModal` 和行动时间 `WheelPicker` 必须读取 `wheelPickerTokens` 的同一套行高、可见行数、选中高亮、文字状态和吸附间距；禁止在日期或时间选择器里各自定义 `ITEM_HEIGHT`、蓝色选中态或另一套高亮轴 |
+| 🔴 | **日期 / 时间同底部壳层** | 日期选择和行动时间选择都必须复用 `WheelPickerSheet` 的底部 sheet 边界；禁止日期选择恢复居中浮卡或时间选择在业务层手写第二套 Modal 壳 |
 | 🔴 | **接口不变** | 继续接收 `visible / onClose / onDateSelect / selectedDate / title`，并通过 `onDateSelect("YYYY-MM-DD")` 提交；调用方不感知内部 UI |
 | 🔴 | **合法日期自动收敛** | 年/月变化后 day 必须 clamp 到该月最大天数，避免 2 月 31 日这类无效日期 |
 

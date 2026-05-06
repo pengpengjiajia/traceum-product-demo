@@ -101,6 +101,7 @@ const VisionDetailModal = ({
     setStageTitle,
     isEditingStageTitle,
     setIsEditingStageTitle,
+    isAdvancingStage,
     handleOpenThoughtTemplate,
     handleProjectPress,
     handleAddProject,
@@ -262,6 +263,28 @@ const VisionDetailModal = ({
                   title="阶段"
                   titleStyle={styles.sectionLabel}
                   style={styles.inCardSectionHeader}
+                  right={
+                    primaryStage ? (
+                      <Bounceable
+                        onPress={handleAdvanceStage}
+                        contentStyle={[
+                          styles.stageAdvanceHeaderAction,
+                          isAdvancingStage && styles.stageAdvanceHeaderActionDisabled,
+                        ]}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        disabled={isAdvancingStage}
+                      >
+                        <Text style={styles.stageAdvanceHeaderText}>
+                          下一阶段
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
+                          color={ac.text3}
+                        />
+                      </Bounceable>
+                    ) : null
+                  }
                 />
 
                 {primaryStage ? (
@@ -390,23 +413,6 @@ const VisionDetailModal = ({
                       />
                     )}
 
-                    <Bounceable
-                      onPress={handleAdvanceStage}
-                      contentStyle={styles.stageAdvanceRow}
-                    >
-                      <Ionicons
-                        name="arrow-forward-circle-outline"
-                        size={16}
-                        color={ac.text2}
-                        style={styles.stageAdvanceIcon}
-                      />
-                      <Text style={styles.stageAdvanceText}>进入下一阶段</Text>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
-                        color={ac.text3}
-                      />
-                    </Bounceable>
                   </View>
                 ) : null}
 

@@ -220,7 +220,7 @@
 
 | Operation ID | 页面 | 控件 / 手势 | 数据后果 |
 |---|---|---|---|
-| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加项目 / 展开当前阶段周期 / 进入下一阶段 | writes |
+| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加项目 / 展开当前阶段周期 / 下一阶段 | writes |
 | `ACTION_DETAIL_LOAD_STATE` | ActionDetailModal | 加载颜色标签 / 详情 / 记录 | read |
 | `SCHEDULE_CHECK_IN_AND_OVERDUE_ACTIONS` | Schedule | 打卡 / 完成量 / 顺延 / 放弃 / 实际投入 | writes |
 | `SCHEDULE_EVENT_TIME_UPDATE` | Schedule | 时间轴拖拽改时间确认 | writes |

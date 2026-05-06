@@ -1,9 +1,9 @@
 import React from "react";
-import { View, Text, Modal, Alert } from "react-native";
-import Bounceable from "@shared/components/ui/Bounceable";
+import { View, Text, Alert } from "react-native";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import SelectionPill from "@shared/components/ui/SelectionPill";
 import WheelPicker, { HOURS, MINUTES } from "@shared/components/ui/WheelPicker";
+import WheelPickerSheet from "@shared/components/ui/WheelPickerSheet";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import { updatePlanSchedule, updatePlanParent } from "@shared/database";
@@ -112,51 +112,47 @@ const ActionDetailAuxModals = ({ detail }) => {
         title="选择截止日期"
       />
 
-      <Modal visible={showTimePicker} transparent animationType="fade">
-        <View style={styles.pickerOverlay}>
-          <Bounceable style={{ flex: 1 }} onPress={() => setShowTimePicker(false)} />
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerHeader}>
-              <Bounceable onPress={handleSaveTime}>
-                <Text style={styles.pickerDone}>完成</Text>
-              </Bounceable>
-            </View>
-            <View style={styles.wheelRow}>
-              <WheelPicker
-                data={HOURS}
-                selectedValue={timeTarget === "start" ? tempStartHour : tempEndHour}
-                onValueChange={timeTarget === "start" ? setTempStartHour : setTempEndHour}
-                visible={showTimePicker}
-                ac={ac}
-              />
-              <Text style={styles.colon}>:</Text>
-              <WheelPicker
-                data={MINUTES}
-                selectedValue={timeTarget === "start" ? tempStartMinute : tempEndMinute}
-                onValueChange={timeTarget === "start" ? setTempStartMinute : setTempEndMinute}
-                visible={showTimePicker}
-                ac={ac}
-              />
-            </View>
-            <View style={styles.timePickerTabs}>
-              <SelectionPill
-                label="开始时间"
-                selected={timeTarget === "start"}
-                isDark={ac.isDark}
-                onPress={() => setTimeTarget("start")}
-                surfaceStyle={styles.timePickerTabPillSurface}
-              />
-              <SelectionPill
-                label="结束时间"
-                selected={timeTarget === "end"}
-                isDark={ac.isDark}
-                onPress={() => setTimeTarget("end")}
-                surfaceStyle={styles.timePickerTabPillSurface}
-              />
-            </View>
+      <WheelPickerSheet
+        visible={showTimePicker}
+        onClose={() => setShowTimePicker(false)}
+        onConfirm={handleSaveTime}
+        footer={
+          <View style={styles.timePickerTabs}>
+            <SelectionPill
+              label="开始时间"
+              selected={timeTarget === "start"}
+              isDark={ac.isDark}
+              onPress={() => setTimeTarget("start")}
+              surfaceStyle={styles.timePickerTabPillSurface}
+            />
+            <SelectionPill
+              label="结束时间"
+              selected={timeTarget === "end"}
+              isDark={ac.isDark}
+              onPress={() => setTimeTarget("end")}
+              surfaceStyle={styles.timePickerTabPillSurface}
+            />
           </View>
+        }
+      >
+        <View style={styles.wheelRow}>
+          <WheelPicker
+            data={HOURS}
+            selectedValue={timeTarget === "start" ? tempStartHour : tempEndHour}
+            onValueChange={timeTarget === "start" ? setTempStartHour : setTempEndHour}
+            visible={showTimePicker}
+            ac={ac}
+          />
+          <Text style={styles.colon}>:</Text>
+          <WheelPicker
+            data={MINUTES}
+            selectedValue={timeTarget === "start" ? tempStartMinute : tempEndMinute}
+            onValueChange={timeTarget === "start" ? setTempStartMinute : setTempEndMinute}
+            visible={showTimePicker}
+            ac={ac}
+          />
         </View>
-      </Modal>
+      </WheelPickerSheet>
 
       <ContextPicker
         visible={showContextPicker}

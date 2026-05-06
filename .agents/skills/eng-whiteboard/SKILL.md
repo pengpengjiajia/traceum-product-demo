@@ -97,7 +97,7 @@ depends: [sys-dev-principles, sys-platform-layering, sys-gesture-principles, sys
 | 🔴 | **白板连线允许同源一对多** | 同一个 thought / entity / plan / group 节点必须能同时连向多个不同目标；已有连线 source 端点被拖到新卡片时应新增分支，不能删除或重连掉原连线；DB 唯一键只限制同一 source-target-origin 重复边，不得退化成 source 唯一 | ← 2026-04-29 同源多连 |
 | 🔴 | **白板连线只读写白板语义来源** | 普通白板 `getBoardLinks` 只读 `link_origin='whiteboard'`；仓库白板必须按当前 `categoryId` 收集实际可见实体节点，未分类白板也必须允许 `entity_ → entity_` 连线读回；规划白板 `getPlanningBoardLinks` 只读 `whiteboard` + 系统目标项目线 `auto_goal_project`；两者都必须保证两端属于当前白板节点集合。重连、删除、修改 label 必须把 `whiteboard` 传入 `deleteLink` / `updateLinkLabel` | ← 2026-04-28 关系语义污染收口 / 2026-05-04 实体互连 |
 | 🔴 | **点阵背景双端都必须可见** | 白板点阵背景是基线视觉身份，不能因为平台不同直接消失；若 Android 性能受限，也必须提供等价实现，禁止返回 `null` | ← 2026-04-20 双端白板统一 |
-| 🔴 | **点阵不能被 canvasReady 阻断** | `canvasReady` 只表示初始化定位是否完成，不能决定 `WhiteboardCanvas` 是否挂载点阵、手势宿主和内容层；数据加载或布局准备异常时也必须先显示点阵白板，禁止退回只有头部和空背景的纯空白页 | ← 2026-05-06 二次打开空白兜底 |
+| 🔴 | **点阵不能被 canvasReady 阻断** | `canvasReady` 只表示初始化定位是否完成，不能决定 `WhiteboardCanvas` 是否挂载点阵、手势宿主和内容层；`WhiteboardScreen` 禁止再把 `canvasReady` 作为 prop 传给 `WhiteboardCanvas`；数据加载或布局准备异常时也必须先显示点阵白板，禁止退回只有头部和空背景的纯空白页 | ← 2026-05-06 二次打开空白兜底 |
 | 🔴 | **panorama 规划卡语义对齐** | `PlanWhiteboardCard` 在 panorama 下必须表达“goal=摘要节点 / project=执行单元”，项目卡要显示行动完成度与预览，不得回退成旧的泛用标签卡 | ← 2026-04-18 UI0 |
 | 🟡 | **Stage 不进入分组框视觉层** | 带 `stage_id` 的历史 `board_groups` 只允许作为清理对象；规划白板不得把 Stage 渲染为蓝色底、schedule 配色、灵魂色边界、中性灰虚线框或任何“阶段分组”提示 | ← 2026-04-28 / 2026-04-30 / 2026-05-06 |
 | 🟡 | **boardTitle 来源** | 必须用 `pile.title`，禁 `goalBoard?.title` 或 `goal.title` | ← 2026-03-29 踩坑 |

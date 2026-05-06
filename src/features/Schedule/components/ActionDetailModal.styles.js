@@ -127,27 +127,6 @@ export const getStyles = (ac) =>
       ...SCHEDULE_DETAIL_TEXT.bodyStrong,
     },
 
-    pickerOverlay: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.15)",
-      justifyContent: "flex-end",
-    },
-    pickerContainer: {
-      backgroundColor: ac.cardBg,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      paddingBottom: 40,
-    },
-    pickerHeader: {
-      flexDirection: "row",
-      justifyContent: "flex-end",
-      alignItems: "center",
-      padding: 16,
-      borderBottomWidth: 0.5,
-      borderBottomColor: ac.cardBorder,
-    },
-    pickerTitle: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
-    pickerDone: { ...SCHEDULE_DETAIL_TEXT.sectionTitle, color: ac.text1 },
     wheelRow: {
       flexDirection: "row",
       justifyContent: "center",

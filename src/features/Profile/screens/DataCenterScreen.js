@@ -1,7 +1,7 @@
 /**
  * DataCenterScreen — 回望
  *
- * 以日期为入口回看专注、想法、此刻、实体触达，以及它们之间的连接。
+ * 以时间范围回看专注变化，并进入回望馆里的沉淀空间。
  */
 
 import React, { useState, useCallback, useRef } from "react";
@@ -19,9 +19,8 @@ import { useTheme } from "@shared/context/ThemeContext";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { getFocusReviewByRange } from "@shared/database/pomodoro";
 import {
-  getEntityReviewByRange,
+  getReviewEntityMuseumStats,
   getReviewMuseumStats,
-  getReviewTimelineByRange,
 } from "@shared/database/review";
 import { formatLocalDate } from "@shared/utils/date";
 
@@ -42,24 +41,8 @@ const shiftDate = (days) => {
   return formatLocalDate(date);
 };
 
-const resolveSelectedDate = (focusReview, reviewTimeline, currentDate) => {
-  const byDate = {};
-  (focusReview?.dailyTrend || []).forEach((day) => {
-    byDate[day.date] = {
-      date: day.date,
-      minutes: day.minutes || 0,
-      sessionCount: day.sessionCount || 0,
-      signalCount: 0,
-    };
-  });
-  (reviewTimeline?.days || []).forEach((day) => {
-    byDate[day.date] = {
-      ...(byDate[day.date] || { date: day.date, minutes: 0, sessionCount: 0 }),
-      signalCount: day.signalCount || 0,
-    };
-  });
-
-  const days = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
+const resolveSelectedDate = (focusReview, currentDate) => {
+  const days = [...(focusReview?.dailyTrend || [])].sort((a, b) => a.date.localeCompare(b.date));
   if (currentDate && days.some((day) => day.date === currentDate)) {
     return currentDate;
   }
@@ -67,9 +50,7 @@ const resolveSelectedDate = (focusReview, reviewTimeline, currentDate) => {
   return (
     [...days]
       .reverse()
-      .find(
-        (day) => (day.minutes || 0) > 0 || (day.sessionCount || 0) > 0 || (day.signalCount || 0) > 0,
-      )?.date ||
+      .find((day) => (day.minutes || 0) > 0 || (day.sessionCount || 0) > 0)?.date ||
     days[days.length - 1]?.date ||
     null
   );
@@ -80,8 +61,7 @@ export default function DataCenterScreen({ navigation }) {
   const colors = theme.colors;
 
   const [focusReview, setFocusReview] = useState(null);
-  const [reviewTimeline, setReviewTimeline] = useState(null);
-  const [entityReview, setEntityReview] = useState(null);
+  const [entityMuseumStats, setEntityMuseumStats] = useState(null);
   const [reviewMuseumStats, setReviewMuseumStats] = useState(null);
   const [rangeId, setRangeId] = useState("30d");
   const [selectedDate, setSelectedDate] = useState(null);
@@ -100,18 +80,16 @@ export default function DataCenterScreen({ navigation }) {
       const reviewEndDate = shiftDate(0);
       const selectedRange = RANGE_OPTIONS.find((option) => option.id === rangeId) || RANGE_OPTIONS[1];
       const reviewStartDate = shiftDate(-(selectedRange.days - 1));
-      const [review, timeline, entities, museumStats] = await Promise.all([
+      const [review, entityStats, museumStats] = await Promise.all([
         getFocusReviewByRange(reviewStartDate, reviewEndDate),
-        getReviewTimelineByRange(reviewStartDate, reviewEndDate),
-        getEntityReviewByRange(reviewStartDate, reviewEndDate),
+        getReviewEntityMuseumStats(),
         getReviewMuseumStats(),
       ]);
 
       setFocusReview(review);
-      setReviewTimeline(timeline);
-      setEntityReview(entities);
+      setEntityMuseumStats(entityStats);
       setReviewMuseumStats(museumStats);
-      setSelectedDate((current) => resolveSelectedDate(review, timeline, current));
+      setSelectedDate((current) => resolveSelectedDate(review, current));
     } catch (error) {
       console.error("[DataCenterScreen] loadAll failed:", error);
       Alert.alert("加载失败", "回望数据加载失败，请稍后重试。");
@@ -157,8 +135,7 @@ export default function DataCenterScreen({ navigation }) {
             colors={colors}
             navigation={navigation}
             focusReview={focusReview}
-            reviewTimeline={reviewTimeline}
-            entityReview={entityReview}
+            entityMuseumStats={entityMuseumStats}
             reviewMuseumStats={reviewMuseumStats}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}

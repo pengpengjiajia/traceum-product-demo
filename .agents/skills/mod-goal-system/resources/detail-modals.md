@@ -98,13 +98,12 @@ ScheduleCenteredDetailCard
   centered title
   SchedulePlanPeriodSection(startDate = goal.start_date, endDate = goal.end_date)
   one-line note / definition preview (tap -> BioDetail goal template)
-  阶段 section
-    current stage panel
+  阶段 section + 下一阶段 action
+    current stage area
       名称 row (inline edit current stage title)
       日期 row (tap -> inline stage period rows)
       项目 header + 添加项目
-      projects in current active stage
-      进入下一阶段
+      indented projects in current active stage
     history stages compact list
   danger zone
 ```
@@ -115,13 +114,13 @@ ScheduleCenteredDetailCard
 - 灵魂色胶囊打开 `ColorLabelPicker`。
 - 长期目标详情的章节标题只显示“阶段”，不显示“阶段与项目”；项目是阶段区里的下级内容，不和阶段并列成标题。
 - 长期目标只有一个当前 active Stage；历史 Stage 可以保留为 `completed` 轻量回看，但详情页不提供“添加阶段”，也不把 Stage 渲染成可折叠卡片。
-- 当前 Stage 是目标下项目的时间容器：阶段区必须用一个轻量阶段面板包住名称行、日期行、项目区和“进入下一阶段”；阶段名称支持原位编辑 `stages.title`，日期行显示阶段周期并可展开轻量行设置 `start_date/end_date`；目标日期表示长期边界，阶段日期表示当前阶段周期，二者不得合并成同一个字段。
+- 当前 Stage 是目标下项目的时间容器：阶段区必须用一个轻量阶段区域承载名称行、日期行和项目区；“下一阶段”是阶段级动作，放在“阶段”标题行右侧，不能伪装成项目列表里的下一行。阶段名称支持原位编辑 `stages.title`，日期行显示阶段周期并可展开轻量行设置 `start_date/end_date`；目标日期表示长期边界，阶段日期表示当前阶段周期，二者不得合并成同一个字段。
 - 目标详情只在当前 Stage 下展示当前阶段项目；`parent_id` 已指向当前目标但缺失 / 无效 `stage_id` 的项目必须归入当前 active Stage；已经属于历史 Stage 的项目不得被兜底搬回当前 Stage。
 - 目标详情 hook 对外暴露 `primaryStage` / `primaryProjects` / `historicalStages`；禁止继续暴露 `stageProjects` / `orphanProjects` 这类未分阶段兼容状态。
-- `ensureSingleStageForGoal` 必须在 `stages.ts` 内串行化阶段写入，并对 SQLite `database is locked` 做短退避重试；其语义是确保当前 active Stage，页面层不得靠延时或跳过加载来规避锁。运行时迁移如果只看到已完成历史 Stage，必须新建当前 Stage，禁止把 completed 历史阶段复活成当前阶段。
-- `advanceGoalStage` 必须先完成当前 Stage，再创建新的 active Stage；用户必须能选择“结转未完成项目”或“空阶段开始”，禁止自动无条件结转。
+- `ensureSingleStageForGoal` 必须在 `stages.ts` 内串行化阶段写入，并对 SQLite `database is locked` 做短退避重试；其语义是确保当前 active Stage，页面层不得靠延时或跳过加载来规避锁。运行时迁移如果只看到已完成历史 Stage 或 `future` 非当前 Stage，必须新建当前 Stage，禁止把 completed / future 阶段复活成当前阶段。
+- `advanceGoalStage` 必须先完成当前 Stage，再创建新的 active Stage；用户必须能选择“结转未完成项目”或“空阶段开始”，禁止自动无条件结转。详情页触发“下一阶段”时必须有进行中锁，防止重复点击 / 重复确认创建多个 active Stage。
 - 新增项目入口必须放在阶段区的项目 header / 空态里，不能放在“阶段”章节标题右侧造成“添加阶段”的歧义；新增项目只有一条路径：先通过 `ensureSingleStageForGoal` 获取 / 创建当前 active Stage，再把项目写入该 `stage_id`；不得在组件里分“已有阶段 / 无阶段”两条兜底逻辑。
-- 项目行：打开项目详情。
+- 项目行：作为“项目”标签下的缩进子行展示，字号 / 字重低于阶段名，点击打开项目详情。
 - 目标详情不再提供单目标白板入口，也不嵌入单目标专注图表。
 
 ## ProjectDetailModal / PlanDetailModal
