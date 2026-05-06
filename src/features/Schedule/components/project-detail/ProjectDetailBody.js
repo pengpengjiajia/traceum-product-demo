@@ -45,6 +45,7 @@ const ProjectDetailBody = ({ detail }) => {
     isEditingTitle,
     goal,
     stage,
+    statusKey,
     status,
     stats,
     actions,
@@ -93,7 +94,7 @@ const ProjectDetailBody = ({ detail }) => {
             </Text>
           </Bounceable>
         )}
-        {project.status !== "in_progress" && (
+        {statusKey !== "in_progress" && (
           <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
             <Text style={[styles.statusText, { color: status.color }]}>
               {status.label}

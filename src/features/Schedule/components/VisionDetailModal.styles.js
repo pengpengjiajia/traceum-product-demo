@@ -94,6 +94,13 @@ export default function getVisionDetailStyles(ac) {
 
     primaryStagePanel: {
       marginTop: 0,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: ac.cardBorder,
+      borderRadius: 20,
+      paddingHorizontal: 12,
+      paddingTop: 2,
+      paddingBottom: 6,
+      overflow: "hidden",
     },
     primaryStageNameRow: {
       flexDirection: "row",
@@ -184,6 +191,68 @@ export default function getVisionDetailStyles(ac) {
     },
     primaryProjectCreateText: {
       ...SCHEDULE_DETAIL_TEXT.body,
+    },
+    stageAdvanceRow: {
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: ac.cardBorder,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    stageAdvanceIcon: {
+      width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,
+      marginRight: SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
+      textAlign: "center",
+    },
+    stageAdvanceText: {
+      flex: 1,
+      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
+      color: ac.text1,
+    },
+    stageHistoryBlock: {
+      marginTop: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: ac.cardBorder,
+      paddingTop: 10,
+    },
+    stageHistoryHeader: {
+      minHeight: 28,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    stageHistoryHeaderText: {
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
+      color: ac.text2,
+    },
+    stageHistoryHeaderCount: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
+    },
+    stageHistoryRow: {
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: ac.cardBorder,
+    },
+    stageHistoryTextWrap: {
+      flex: 1,
+      marginRight: 8,
+    },
+    stageHistoryTitle: {
+      ...SCHEDULE_DETAIL_TEXT.bodyStrong,
+      color: ac.text1,
+    },
+    stageHistoryMeta: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
+      marginTop: 2,
+    },
+    stageHistoryCount: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
     },
 
     projectRow: {

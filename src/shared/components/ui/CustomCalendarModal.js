@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
   wheelText: {
     fontSize: 20,
     lineHeight: 28,
-    letterSpacing: -0.1,
+    letterSpacing: 0,
     fontVariant: ["tabular-nums"],
   },
   wheelSuffix: {

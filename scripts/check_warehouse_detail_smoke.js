@@ -40,6 +40,7 @@ const itemNotesSectionSource = readSource(
   "src/features/Warehouse/components/ItemNotesSection.js",
 );
 const itemNotesHookSource = readSource("src/features/Warehouse/hooks/useItemNotes.js");
+const itemCardSource = readSource("src/features/Warehouse/components/ItemCard.js");
 const bioEditorSource = readSource("src/engines/thought-template/useBioEditor.js");
 
 const failures = [];
@@ -180,6 +181,8 @@ const requireInSource = (source, snippet, label) => {
   "subtitleRef.current = resolvedValue",
   "const setSelectedCategorySynced = useCallback",
   "selectedCategoryRef.current = resolvedValue",
+  "if (saveDataRef.current) {",
+  "void saveDataRef.current();",
   "setImage: handleSetImage",
   "setSubtitle: setSubtitleSynced",
   "setSelectedCategory: setSelectedCategorySynced",
@@ -196,6 +199,20 @@ const requireInSource = (source, snippet, label) => {
     addItemControllerSource,
     snippet,
     `useAddItemScreenController.js missing farewell iteration snapshot prop: ${snippet}`,
+  ),
+);
+
+[
+  "const [retryCount, setRetryCount] = React.useState(0);",
+  "setRetryCount(0);",
+  "retryCount >= 3",
+  'key={`${source}:${retryCount}`}',
+  "return () => clearTimeout(timer);",
+].forEach((snippet) =>
+  requireInSource(
+    itemCardSource,
+    snippet,
+    `ItemCard.js missing cover image retry/reset contract snippet: ${snippet}`,
   ),
 );
 

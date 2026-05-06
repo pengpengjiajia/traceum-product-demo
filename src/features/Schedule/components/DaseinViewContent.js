@@ -65,6 +65,7 @@ const DaseinViewContent = ({
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
         scrollEnabled={scrollEnabled}
+        keyboardShouldPersistTaps="always"
         bounces={supportsScrollBounce}
         alwaysBounceVertical={supportsScrollBounce}
         onLayout={handleScrollLayout}

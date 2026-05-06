@@ -34,6 +34,17 @@ const isStageOverdue = (stage, dateStr) =>
   Boolean(dateStr && stage?.end_date && dateStr > stage.end_date) &&
   !FINAL_STAGE_STATUSES.has(stage.status);
 
+const selectCurrentStageForFallback = (goalStages, stageMap) => {
+  const activeStages = goalStages.filter((stage) => stage.status === "active");
+  const openStages = goalStages.filter((stage) => !FINAL_STAGE_STATUSES.has(stage.status));
+  const currentStage =
+    activeStages[activeStages.length - 1] ||
+    openStages[openStages.length - 1] ||
+    goalStages[0] ||
+    null;
+  return currentStage ? stageMap.get(currentStage.id) || null : null;
+};
+
 const buildChildrenByParent = (plans) => {
   const map = {};
   plans.forEach((plan) => {
@@ -204,7 +215,7 @@ export const buildPlanPanoramaGroups = ({
       }
     });
 
-    const primaryStage = goalStages[0] ? stageMap.get(goalStages[0].id) || null : null;
+    const primaryStage = selectCurrentStageForFallback(goalStages, stageMap);
 
     (childrenByParent[goal.id] || []).forEach((child) => {
       if (child.type === "project") {

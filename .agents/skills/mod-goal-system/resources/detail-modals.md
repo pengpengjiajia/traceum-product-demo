@@ -72,6 +72,7 @@
 - 行动频率展开后仍属于白卡内的执行属性区：只展示 `每日 / 每周 / 间隔` 三个频率胶囊，禁止显示“重复”标签或“待办”胶囊；再次点击当前选中的胶囊必须取消选中并写 `frequency_type='none'`。没有频率选中即一次性待办：在日期范围内未完成前每天投影，任意一天完成一次后后续日期不再出现；项目进度应完成次数按 1 计算。星期、间隔子行都使用 `SelectionPill`，点击选项只更新值并保持展开，保存后的父级刷新也不得把展开态重置；收起必须由用户再次点击频率行或离开页面触发；禁止选中后自动折叠、关闭详情或关闭 sheet。
 - 统计归属：行动详情不展示次数、累计投入、连续天数；项目只展示项目推进必要的进度；长期目标不展示行动级历史统计。这类历史表现统一进入回望。
 - 项目详情的“当前进度”基于关联行动的计划完成次数汇总：每个行动按 `start_date/end_date/frequency_type/frequency_value` 计算应完成次数，再用该行动 `habit_logs` 中落在计划周期内的去重日期数作为已完成次数；项目百分比 = 已完成次数合计 / 应完成次数合计。禁止退回“今日已打卡行动数 / 行动数”。
+- 项目详情的状态胶囊只能做展示态派生：未完成项目超过 `end_date` 时显示“已逾期”，但不得写库把 `plans.status` 改成 `done`。0% 进度的过期项目不能被自动标成“已完成”。
 - 项目详情的“关联行动”列表只展示行动本身：轻量白行 + 行动标题 + 必要的轻量“逾期”标记，可点击进入行动详情；逾期只在行动 `end_date < today` 且状态不是 `done/farewell/completed` 时显示；禁止在项目详情行动行里恢复打卡圈、checkmark、连续天数、火焰图标或行动历史统计。
 - 项目详情右侧 link 按钮只用于关联已有行动：`ContextPicker targetType="link_action"` 必须显示“选择关联行动”，内容只列出未关联行动的轻量 `SelectionPill` 行，禁止复用长期目标 / 阶段 / 项目层级树，禁止显示“无关联”行，禁止在该 sheet 内重复提供“新建行动”；新建行动只走项目详情右侧 `+`。
 - 行动关联实体是关系区的轻量行项，图标/缩略图固定 `34x34`、圆角 `17`，单位只作为副文案显示；不得恢复 40px+ 大图标或大实体卡，避免抢过执行规则。
@@ -98,10 +99,13 @@ ScheduleCenteredDetailCard
   SchedulePlanPeriodSection(startDate = goal.start_date, endDate = goal.end_date)
   one-line note / definition preview (tap -> BioDetail goal template)
   阶段 section
-    名称 row (inline edit primary stage title)
-    日期 row (tap -> inline stage period rows)
-    项目 header + 添加项目
-    projects in primary stage
+    current stage panel
+      名称 row (inline edit current stage title)
+      日期 row (tap -> inline stage period rows)
+      项目 header + 添加项目
+      projects in current active stage
+      进入下一阶段
+    history stages compact list
   danger zone
 ```
 
@@ -110,11 +114,13 @@ ScheduleCenteredDetailCard
 - 标题点击直接 inline 编辑，不通过 action sheet。
 - 灵魂色胶囊打开 `ColorLabelPicker`。
 - 长期目标详情的章节标题只显示“阶段”，不显示“阶段与项目”；项目是阶段区里的下级内容，不和阶段并列成标题。
-- 长期目标只有一个 primary Stage；详情页不提供“添加阶段”，也不把 Stage 渲染成可折叠卡片。
-- primary Stage 是目标下项目的时间容器：阶段区必须提供名称行、日期行、项目区；阶段名称支持原位编辑 `stages.title`，日期行显示阶段周期并可展开轻量行设置 `start_date/end_date`；目标日期表示长期边界，阶段日期表示当前阶段周期，二者不得合并成同一个字段。
-- 目标下项目全部展示在 primary Stage 下；`parent_id` 已指向当前目标但缺失 / 遗留 `stage_id` 的项目必须归入这个 Stage，禁止另起“未分阶段项目”区。
-- 目标详情 hook 对外只暴露 `primaryStage` / `primaryProjects`；禁止继续暴露 `stages` / `stageProjects` / `orphanProjects` 这类多阶段或未分阶段兼容状态。
-- 新增项目入口必须放在阶段区的项目 header / 空态里，不能放在“阶段”章节标题右侧造成“添加阶段”的歧义；新增项目只有一条路径：先通过 `ensureSingleStageForGoal` 获取 / 创建 primary Stage，再把项目写入该 `stage_id`；不得在组件里分“已有阶段 / 无阶段”两条兜底逻辑。
+- 长期目标只有一个当前 active Stage；历史 Stage 可以保留为 `completed` 轻量回看，但详情页不提供“添加阶段”，也不把 Stage 渲染成可折叠卡片。
+- 当前 Stage 是目标下项目的时间容器：阶段区必须用一个轻量阶段面板包住名称行、日期行、项目区和“进入下一阶段”；阶段名称支持原位编辑 `stages.title`，日期行显示阶段周期并可展开轻量行设置 `start_date/end_date`；目标日期表示长期边界，阶段日期表示当前阶段周期，二者不得合并成同一个字段。
+- 目标详情只在当前 Stage 下展示当前阶段项目；`parent_id` 已指向当前目标但缺失 / 无效 `stage_id` 的项目必须归入当前 active Stage；已经属于历史 Stage 的项目不得被兜底搬回当前 Stage。
+- 目标详情 hook 对外暴露 `primaryStage` / `primaryProjects` / `historicalStages`；禁止继续暴露 `stageProjects` / `orphanProjects` 这类未分阶段兼容状态。
+- `ensureSingleStageForGoal` 必须在 `stages.ts` 内串行化阶段写入，并对 SQLite `database is locked` 做短退避重试；其语义是确保当前 active Stage，页面层不得靠延时或跳过加载来规避锁。运行时迁移如果只看到已完成历史 Stage，必须新建当前 Stage，禁止把 completed 历史阶段复活成当前阶段。
+- `advanceGoalStage` 必须先完成当前 Stage，再创建新的 active Stage；用户必须能选择“结转未完成项目”或“空阶段开始”，禁止自动无条件结转。
+- 新增项目入口必须放在阶段区的项目 header / 空态里，不能放在“阶段”章节标题右侧造成“添加阶段”的歧义；新增项目只有一条路径：先通过 `ensureSingleStageForGoal` 获取 / 创建当前 active Stage，再把项目写入该 `stage_id`；不得在组件里分“已有阶段 / 无阶段”两条兜底逻辑。
 - 项目行：打开项目详情。
 - 目标详情不再提供单目标白板入口，也不嵌入单目标专注图表。
 

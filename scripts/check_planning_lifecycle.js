@@ -14,6 +14,10 @@ const schemaSource = read("src/shared/database/schema/databaseDdl.js");
 const compatibilityColumnsSource = read("src/shared/database/migrations/compatibilityColumns.js");
 const planCrudSource = read("src/shared/database/plans/planCrud.js");
 const planTreeSource = read("src/shared/database/plans/planTree.js");
+const scheduleDataSource = read("src/features/Schedule/hooks/useScheduleData.js");
+const visionDetailSource = read("src/features/Schedule/hooks/useVisionDetail.ts");
+const planDetailModalSource = read("src/features/Schedule/components/PlanDetailModal.js");
+const actionDetailSource = read("src/features/Schedule/hooks/useActionDetail.ts");
 
 const missingChecks = [];
 
@@ -47,6 +51,11 @@ requirePattern(
 );
 requireInSource(
   projectsSource,
+  "AND h.deleted_at IS NULL",
+  "projects.ts task counters must ignore deleted habits",
+);
+requireInSource(
+  projectsSource,
   'type = "habit" AND deleted_at IS NULL',
   'projects.ts missing deleted_at filter for unlinked habits',
 );
@@ -54,6 +63,16 @@ requireInSource(
   projectsSource,
   'type = "project" AND deleted_at IS NULL',
   'projects.ts missing deleted_at filter for standalone projects',
+);
+requireInSource(
+  planCrudSource,
+  "SELECT * FROM plans WHERE id = ? AND deleted_at IS NULL",
+  "getPlanById must not reopen soft-deleted plans",
+);
+requireInSource(
+  planCrudSource,
+  "AND h.deleted_at IS NULL",
+  "planCrud.js task counters must ignore deleted habits",
 );
 
 [
@@ -64,6 +83,36 @@ requireInSource(
   [cleanupSource, "hardDeletePlanTree", "runRecycleCleanup is not using recursive hard delete"],
   [compatibilityColumnsSource, '"plans", "images"', "compatibility migration missing plans.images"],
   [compatibilityColumnsSource, '"plans", "root_thought_id"', "compatibility migration missing plans.root_thought_id"],
+].forEach(([source, snippet, label]) => {
+  requireInSource(source, snippet, label);
+});
+
+[
+  [
+    scheduleDataSource,
+    "const deleted = await deletePlan(id);",
+    "useScheduleData must await deletePlan before refreshing",
+  ],
+  [
+    scheduleDataSource,
+    "await Promise.all([loadPlans(), loadHabitLogs()]);",
+    "useScheduleData must await post-delete plan/log refresh",
+  ],
+  [
+    visionDetailSource,
+    "const deleted = await onDelete?.(goal.id);",
+    "VisionDetail delete must await the shared delete callback before closing",
+  ],
+  [
+    planDetailModalSource,
+    "const deleted = await onDelete?.(plan.id);",
+    "PlanDetail delete must await the shared delete callback before closing",
+  ],
+  [
+    actionDetailSource,
+    "const deleted = await onDelete?.(habit.id);",
+    "ActionDetail delete must await the shared delete callback before closing",
+  ],
 ].forEach(([source, snippet, label]) => {
   requireInSource(source, snippet, label);
 });

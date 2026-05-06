@@ -90,9 +90,9 @@ const DayRecordCard = ({
     onBeforeNavigate: () => saveNow({ showAlert: false }),
   });
 
-  const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;
-  const accessoryVisible = keyboardVisible || editorAccessoryVisible;
-  const accessoryBottom = keyboardVisible ? keyboardHeight : 0;
+  const keyboardAccessoryVisible = keyboardVisible && keyboardHeight > 0;
+  const accessoryVisible = keyboardAccessoryVisible;
+  const accessoryBottom = keyboardAccessoryVisible ? keyboardHeight : 0;
   const accessoryStackHeight =
     DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom;
   const mentionPanelBottom =
@@ -218,7 +218,6 @@ const DayRecordCard = ({
 
     if (isDiaryEditing) {
       dismissDiaryEditor();
-      return;
     }
 
     skipUnmountFlush();

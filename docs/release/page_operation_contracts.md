@@ -198,7 +198,7 @@
 | `PROFILE_APPLE_SYNC_PERMISSIONS` | ProfileScreen | 日历同步 / 提醒事项同步 Switch | systemPreference |
 | `PROFILE_APPLE_CALENDAR_IMPORT_EXPORT` | ProfileScreen | 导入 Apple 日历 / 导出到 Apple 日历 | writes |
 | `LEGACY_PLAN_DETAIL_ACTION_SHEET` | PlanDetailModal / ProjectDetailModal | 删除项目 | writes |
-| `PROJECT_DETAIL_STATUS_AND_DATES` | ProjectDetailModal | 自动状态同步 / 开始日期 / 结束日期 | writes |
+| `PROJECT_DETAIL_STATUS_AND_DATES` | ProjectDetailModal | 展示状态 / 开始日期 / 结束日期 | writes |
 | `ACTION_DETAIL_AUX_DATE_PICKERS` | ActionDetailModal | 开始日期 / 截止日期 | writes |
 | `ITEM_MODAL_PICKER_SYSTEM_DIALOG` | AddItem | 输入框 / ActionSheet 选择器 / 日期选择器 | writes |
 | `COLOR_LABEL_PICKER_MANAGE_LABELS` | ColorLabelPicker | 选择 / 新建 / 删除颜色标签 | writes |
@@ -220,7 +220,7 @@
 
 | Operation ID | 页面 | 控件 / 手势 | 数据后果 |
 |---|---|---|---|
-| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加项目 / 展开 primary Stage 周期 | writes |
+| `VISION_DETAIL_STRUCTURE_EDIT` | VisionDetailModal | 添加项目 / 展开当前阶段周期 / 进入下一阶段 | writes |
 | `ACTION_DETAIL_LOAD_STATE` | ActionDetailModal | 加载颜色标签 / 详情 / 记录 | read |
 | `SCHEDULE_CHECK_IN_AND_OVERDUE_ACTIONS` | Schedule | 打卡 / 完成量 / 顺延 / 放弃 / 实际投入 | writes |
 | `SCHEDULE_EVENT_TIME_UPDATE` | Schedule | 时间轴拖拽改时间确认 | writes |

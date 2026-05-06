@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
+  advanceGoalStage,
   addProject,
   deleteProject,
   ensureSingleStageForGoal,
   getProjectsByGoal,
+  getStagesByGoal,
   syncMentionLinks,
   updatePlanDetails,
   updatePlanEndDate,
@@ -24,6 +26,10 @@ import type {
   VisionBioItem,
 } from "./useVisionDetail.types";
 
+type StageWithProjectCount = StageRecord & {
+  projectCount: number;
+};
+
 export default function useVisionDetail({
   goal,
   visible,
@@ -38,6 +44,7 @@ export default function useVisionDetail({
   const [title, setTitle] = useState("");
   const [primaryStage, setPrimaryStage] = useState<StageRecord | null>(null);
   const [primaryProjects, setPrimaryProjects] = useState<ProjectRecord[]>([]);
+  const [historicalStages, setHistoricalStages] = useState<StageWithProjectCount[]>([]);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [localColorType, setLocalColorType] = useState(goal?.color_type || "pure");
   const [localStartDate, setLocalStartDate] = useState<string | null>(goal?.start_date || null);
@@ -56,18 +63,35 @@ export default function useVisionDetail({
         goal.start_date || null,
         goal.end_date || null,
       );
-      const projectResult = await getProjectsByGoal(goal.id);
+      const [projectResult, stageListResult] = await Promise.all([
+        getProjectsByGoal(goal.id),
+        getStagesByGoal(goal.id),
+      ]);
 
       const allProjects = projectResult as ProjectRecord[];
+      const stageList = stageListResult as StageRecord[];
+      const currentStageId = stageResult?.id || null;
+      const projectsInCurrentStage = currentStageId
+        ? allProjects.filter((project) => project.stage_id === currentStageId)
+        : [];
+      const history = stageList
+        .filter((stage) => stage.id !== currentStageId)
+        .map((stage) => ({
+          ...stage,
+          projectCount: allProjects.filter((project) => project.stage_id === stage.id).length,
+        }))
+        .reverse();
 
       setPrimaryStage(stageResult);
       setStageTitle(stageResult?.title || "默认阶段");
-      setPrimaryProjects(allProjects);
+      setPrimaryProjects(projectsInCurrentStage);
+      setHistoricalStages(history);
     } catch (e) {
       console.error("loadVisionDetailData failed:", e);
       setPrimaryStage(null);
       setStageTitle("");
       setPrimaryProjects([]);
+      setHistoricalStages([]);
     }
   }, [goal]);
 
@@ -280,6 +304,50 @@ export default function useVisionDetail({
     });
   }, [ensurePrimaryStage, goal, loadData, onUpdate]);
 
+  const runAdvanceStage = useCallback(
+    async (carryOpenProjects: boolean) => {
+      if (!goal) {
+        return;
+      }
+
+      const nextStage = await advanceGoalStage(goal.id, { carryOpenProjects });
+      if (!nextStage) {
+        Alert.alert("进入下一阶段失败", "当前阶段暂时无法完成迭代，请稍后重试。");
+        return;
+      }
+
+      await loadData();
+      onUpdate && onUpdate();
+    },
+    [goal, loadData, onUpdate],
+  );
+
+  const handleAdvanceStage = useCallback(() => {
+    if (!goal) {
+      return;
+    }
+
+    Alert.alert(
+      "进入下一阶段",
+      "当前阶段会归入历史，并创建一个新的当前阶段。未完成项目可以结转到新阶段，也可以留在历史阶段。",
+      [
+        { text: "取消", style: "cancel" },
+        {
+          text: "空阶段开始",
+          onPress: () => {
+            void runAdvanceStage(false);
+          },
+        },
+        {
+          text: "结转未完成项目",
+          onPress: () => {
+            void runAdvanceStage(true);
+          },
+        },
+      ],
+    );
+  }, [goal, runAdvanceStage]);
+
   const handleDeleteProject = useCallback(
     (projectId: string, projectTitle: string) => {
       Alert.alert("删除项目", `确定删除「${projectTitle}」及其所有任务吗？`, [
@@ -313,16 +381,25 @@ export default function useVisionDetail({
             {
               text: "删除",
               style: "destructive",
-              onPress: () => {
-                onDelete && onDelete(goal.id);
-                onClose && onClose();
+              onPress: async () => {
+                try {
+                  const deleted = await onDelete?.(goal.id);
+                  if (deleted === false) {
+                    return;
+                  }
+                  onUpdate && onUpdate();
+                  onClose && onClose();
+                } catch (error) {
+                  console.error("delete goal failed:", error);
+                  Alert.alert("删除失败", "无法删除该目标");
+                }
               },
             },
           ]);
         }
       },
     );
-  }, [goal, onClose, onDelete]);
+  }, [goal, onClose, onDelete, onUpdate]);
 
   return {
     title,
@@ -331,6 +408,7 @@ export default function useVisionDetail({
     setIsEditingTitle,
     primaryStage,
     primaryProjects,
+    historicalStages,
     showColorPicker,
     setShowColorPicker,
     localColorType,
@@ -345,6 +423,7 @@ export default function useVisionDetail({
     handleOpenThoughtTemplate,
     handleProjectPress,
     handleAddProject,
+    handleAdvanceStage,
     handleDeleteProject,
     handleSaveGoalStartDate,
     handleSaveGoalEndDate,

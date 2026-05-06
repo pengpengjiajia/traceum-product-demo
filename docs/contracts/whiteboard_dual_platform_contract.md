@@ -42,6 +42,7 @@
 ### 背景
 
 - 点阵背景是白板的视觉身份，双端必须都能看到。
+- 点阵和画布宿主不能被 `canvasReady`、数据初始化或布局定位状态阻断；即使数据加载失败，用户也必须先看到可操作的白板点阵，而不是纯空白页面。
 - 允许实现层做性能降级，但不能直接变成空白背景。
 - 网格实现不得再使用单个超大 `Svg` 直接覆盖整张白板；大画布必须分块平铺，否则 Android 会在绘制阶段触发超大 bitmap 崩溃。
 - 点阵背景必须按 `viewportBounds + buffer` 生成可见 tile；禁止按完整逻辑画布预生成 `GRID_TILES`。
@@ -50,6 +51,7 @@
 ### 渲染层
 
 - `WhiteboardCanvas` 只负责平台宿主装配：iOS 原生 `ScrollView` 或 Android/shared transform 宿主。
+- `canvasReady` 只允许表达初始化定位是否完成，不能作为 `WhiteboardCanvas` 是否挂载点阵、手势宿主和内容层的渲染开关。
 - 背景、连线、卡片必须分别收在 `WhiteboardGridLayer`、`WhiteboardLinkLayer`、`WhiteboardCardLayer`。
 - 三个渲染层都必须 `React.memo`；视口 tile 更新不能带动整棵卡片树重渲染。
 - thought/entity/plan 卡片、便签、分组框应保持 memo 化，避免父层刷新时无意义重算。

@@ -470,6 +470,10 @@ export default function useAddItemScreenController({
   const handleSetImage = useCallback(
     (nextValue) => {
       setImageSynced(nextValue);
+      if (saveDataRef.current) {
+        void saveDataRef.current();
+        return;
+      }
       scheduleImmediateAutoSave();
     },
     [scheduleImmediateAutoSave, setImageSynced],

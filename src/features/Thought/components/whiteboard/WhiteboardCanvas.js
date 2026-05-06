@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { View, ActivityIndicator, Animated, ScrollView } from "react-native";
+import { View, Animated, ScrollView } from "react-native";
 import {
   WHITEBOARD_MAX_SCALE,
   WHITEBOARD_MIN_SCALE,
@@ -12,7 +12,6 @@ import {
 
 export default function WhiteboardCanvas({
   styles,
-  canvasReady,
   isLegacyGoalBoard,
   nativeScrollView,
   scrollRef,
@@ -80,12 +79,10 @@ export default function WhiteboardCanvas({
     [zoomPercent],
   );
 
-  if (!canvasReady || isLegacyGoalBoard) {
+  if (isLegacyGoalBoard) {
     return (
       <View style={styles.flex1}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color="rgba(99,102,241,0.4)" />
-        </View>
+        <View style={styles.loadingContainer} />
       </View>
     );
   }

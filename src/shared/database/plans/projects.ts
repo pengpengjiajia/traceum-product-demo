@@ -17,13 +17,20 @@ export const getProjectsByGoal = async (
       `
       SELECT
           p.*,
-          (SELECT COUNT(*) FROM plans h WHERE h.parent_id = p.id AND h.type = 'habit') as total_tasks,
+          (
+              SELECT COUNT(*)
+              FROM plans h
+              WHERE h.parent_id = p.id
+                AND h.type = 'habit'
+                AND h.deleted_at IS NULL
+          ) as total_tasks,
           (
               SELECT COUNT(DISTINCT hl.plan_id)
               FROM habit_logs hl
               JOIN plans h ON h.id = hl.plan_id
               WHERE h.parent_id = p.id
               AND h.type = 'habit'
+              AND h.deleted_at IS NULL
               AND hl.date = date('now', 'localtime')
           ) as completed_tasks
       FROM plans p

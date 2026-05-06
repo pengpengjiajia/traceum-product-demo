@@ -3,8 +3,8 @@
   "purpose": "上架级全仓交互入口覆盖基线：把当前源码里的按钮、长按、Switch、ActionSheet、Alert、系统选择器和导航入口分成 Operation ID 已覆盖、低风险本地 UI、共享基础设施三类；业务域冻结入口当前必须保持为 0。任何新增交互入口都必须更新 Operation Registry 或本基线，否则 audit:page-interactions 失败。",
   "scanner": "scripts/check_page_interaction_coverage.js",
   "baseline": {
-    "totalInteractionEntrypoints": 661,
-    "registeredOperationAnchors": 555,
+    "totalInteractionEntrypoints": 668,
+    "registeredOperationAnchors": 562,
     "lowRiskLocalUi": 54,
     "ignoredInfrastructure": 52,
     "domainTriagedEntrypoints": 0

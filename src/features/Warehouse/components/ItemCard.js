@@ -72,8 +72,27 @@ function EntityCoverImage({
   showIcon = true,
 }) {
   const [hasFailed, setHasFailed] = React.useState(false);
+  const [retryCount, setRetryCount] = React.useState(0);
 
-  if (!source || hasFailed) {
+  React.useEffect(() => {
+    setHasFailed(false);
+    setRetryCount(0);
+  }, [source]);
+
+  React.useEffect(() => {
+    if (!source || !hasFailed || retryCount >= 3) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setRetryCount((count) => count + 1);
+      setHasFailed(false);
+    }, 180);
+
+    return () => clearTimeout(timer);
+  }, [hasFailed, retryCount, source]);
+
+  if (!source || (hasFailed && retryCount >= 3)) {
     return (
       <EntityCoverPlaceholder
         colors={fallbackColors}
@@ -86,6 +105,7 @@ function EntityCoverImage({
 
   return (
     <Image
+      key={`${source}:${retryCount}`}
       source={source}
       style={[styles.fullSize, { backgroundColor: fallbackColor }]}
       contentFit="cover"

@@ -608,6 +608,17 @@ requireSectionNotInSource(
 );
 
 [
+  "if (!canvasReady",
+  "ActivityIndicator",
+].forEach((snippet) =>
+  requireNotInSource(
+    canvasSource,
+    snippet,
+    `WhiteboardCanvas must not block the grid/canvas host behind initialization state: ${snippet}`,
+  ),
+);
+
+[
   'import useCanvasGesture from "./useCanvasGesture.shared";',
 ].forEach((snippet) =>
   requireInSource(
@@ -1389,6 +1400,8 @@ requireNotInSource(
   "Tab 不得保持选中高亮误导为局部搜索",
   "导入必须落到当前白板实际会读取的投影",
   "item 走 `board_item_items`",
+  "点阵和画布宿主不能被 `canvasReady`",
+  "`canvasReady` 只允许表达初始化定位是否完成",
 ].forEach((snippet) =>
   requireInSource(
     contractDocSource,
@@ -1438,6 +1451,8 @@ requireNotInSource(
   "按钮内部禁止灰色底",
   "顶部三控件统一",
   "删除不常驻红色裸图标",
+  "点阵不能被 canvasReady 阻断",
+  "`canvasReady` 只表示初始化定位是否完成",
 ].forEach((snippet) =>
   requireInSource(
     whiteboardSkillSource,

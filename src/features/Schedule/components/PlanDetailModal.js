@@ -117,9 +117,17 @@ const PlanDetailModal = ({
         {
           text: "确认删除",
           style: "destructive",
-          onPress: () => {
-            onDelete && onDelete(plan.id);
-            closeWithTransition();
+          onPress: async () => {
+            try {
+              const deleted = await onDelete?.(plan.id);
+              if (deleted === false) {
+                return;
+              }
+              closeWithTransition();
+            } catch (error) {
+              console.error("delete plan failed:", error);
+              Alert.alert("删除失败", "无法删除该项目");
+            }
           },
         },
       ],

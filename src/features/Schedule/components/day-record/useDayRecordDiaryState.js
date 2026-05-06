@@ -227,6 +227,7 @@ const useDayRecordDiaryState = ({
   const dismissDiaryEditor = useCallback(() => {
     Keyboard.dismiss();
     setIsDiaryEditing(false);
+    setKeyboardVisible(false);
     setKeyboardHeight(0);
   }, []);
 

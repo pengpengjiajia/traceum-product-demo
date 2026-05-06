@@ -337,9 +337,17 @@ export default function useActionDetail({
             {
               text: "删除",
               style: "destructive",
-              onPress: () => {
-                onDelete?.(habit.id);
-                onClose();
+              onPress: async () => {
+                try {
+                  const deleted = await onDelete?.(habit.id);
+                  if (deleted === false) {
+                    return;
+                  }
+                  onClose();
+                } catch (error) {
+                  console.error("delete action failed:", error);
+                  Alert.alert("删除失败", "无法删除该行动");
+                }
               },
             },
           ]);

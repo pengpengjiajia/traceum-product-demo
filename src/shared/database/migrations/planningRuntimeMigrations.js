@@ -4,10 +4,17 @@ export const ensureDefaultGoalStages = async (db) => {
   const goals = await db.getAllAsync('SELECT * FROM plans WHERE type = "goal"');
   for (const goal of goals) {
     const stages = await db.getAllAsync(
-      "SELECT id FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
+      "SELECT id, status FROM stages WHERE plan_id = ? ORDER BY sort_order ASC, created_at ASC",
       goal.id,
     );
-    let primaryStageId = stages[0]?.id || null;
+    const activeStages = stages.filter((stage) => stage.status === "active");
+    const openStages = stages.filter(
+      (stage) => !["completed", "done", "farewell"].includes(stage.status),
+    );
+    let primaryStageId =
+      activeStages[activeStages.length - 1]?.id ||
+      openStages[openStages.length - 1]?.id ||
+      null;
 
     if (!primaryStageId) {
       primaryStageId =
@@ -27,17 +34,28 @@ export const ensureDefaultGoalStages = async (db) => {
       );
     }
 
+    await db.runAsync("UPDATE stages SET status = 'active' WHERE id = ?", primaryStageId);
+    await db.runAsync(
+      "UPDATE stages SET status = 'future' WHERE plan_id = ? AND id != ? AND status = 'active'",
+      goal.id,
+      primaryStageId,
+    );
+
     await db.runAsync(
       `UPDATE plans
           SET stage_id = ?, updated_at = ?
         WHERE parent_id = ?
           AND type = "project"
           AND deleted_at IS NULL
-          AND (stage_id IS NULL OR stage_id = '' OR stage_id != ?)`,
+          AND (
+            stage_id IS NULL
+            OR stage_id = ''
+            OR stage_id NOT IN (SELECT id FROM stages WHERE plan_id = ?)
+          )`,
       primaryStageId,
       Date.now(),
       goal.id,
-      primaryStageId,
+      goal.id,
     );
   }
 };

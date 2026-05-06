@@ -591,9 +591,11 @@ key 合同：`NotesList` 禁止直接使用 `noteItem.id` 作为唯一 key。leg
 
 - 裁剪后的临时 URI 必须通过 `@shared/utils/persistImageUris.persistImageUri` 复制到 app documentDirectory，禁止在页面里重复拼 `FileSystem.documentDirectory`。
 - 文件存在才允许调用控制器返回的 `setImage(permanentPath)`；该 setter 必须同步更新 `imageRef.current` 并触发即时自动保存，禁止只更新 React 本地 state。
+- 封面图 setter 若 `saveDataRef.current` 可用，必须直接调用保存；`scheduleImmediateAutoSave()` 只能作为保存函数尚未就绪时的回退，避免页面快速返回时 timer 被卸载清理后首页先刷新旧封面。
 - 失败只能记录错误，不得写入无效路径。
 - 读取已有实体时必须兼容 `image` / `image_uri` / `imageUri`，但 DB 真相字段是 `items.image`。
 - `updateItem` 对未传入图片字段的调用必须保留 DB 现有 `image`；只有显式传入 `image: null` 才代表清除封面。
+- 仓库首页实体卡片的 `EntityCoverImage` 必须在 `source` 变化时清空失败态，并对同一 `source` 的瞬时解码失败做有限重试；禁止一次 `onError` 后永久显示占位，导致详情页已保存封面但首页延迟到重挂载才显示。
 
 ## 保存生命周期
 

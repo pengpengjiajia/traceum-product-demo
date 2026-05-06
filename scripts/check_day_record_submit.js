@@ -58,9 +58,9 @@ const thoughtsFocusRefreshSource = readSource(
   "preferNativeAccessory={false}",
   "onAccessoryStateChange",
   "const shouldUseRootAccessory = typeof onAccessoryStateChange === \"function\";",
-  "const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;",
-  "const accessoryVisible = keyboardVisible || editorAccessoryVisible;",
-  "const accessoryBottom = keyboardVisible ? keyboardHeight : 0;",
+  "const keyboardAccessoryVisible = keyboardVisible && keyboardHeight > 0;",
+  "const accessoryVisible = keyboardAccessoryVisible;",
+  "const accessoryBottom = keyboardAccessoryVisible ? keyboardHeight : 0;",
   "DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom",
   "const accessoryState = useMemo(() => {",
   "onAccessoryStateChange(accessoryState);",
@@ -96,6 +96,7 @@ const thoughtsFocusRefreshSource = readSource(
   "const [dayRecordAccessoryState, setDayRecordAccessoryState] = useState(null);",
   "const handleDayRecordAccessoryStateChange = useCallback((nextState) => {",
   "onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}",
+  "keyboardShouldPersistTaps=\"always\"",
   "</ScrollView>",
   "styles.dayRecordAccessoryLayer",
   "styles.dayRecordMentionAccessoryHost",
@@ -176,6 +177,18 @@ requireNotInSource(
 );
 
 [
+  "const accessoryVisible = keyboardVisible || editorAccessoryVisible;",
+  "dismissDiaryEditor();\n      return;",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    dayRecordCardSource,
+    snippet,
+    `DayRecord submit/accessory regression must stay removed: ${snippet}`,
+  ),
+);
+
+[
   "appliedDiaryVersionRef",
   "hasLocalDiaryEditRef",
   "keyboardAccessoryShowEvent",
@@ -185,6 +198,7 @@ requireNotInSource(
   "resolveKeyboardHeight",
   "setKeyboardHeight(resolveKeyboardHeight(event));",
   "setKeyboardHeight(0);",
+  "setKeyboardVisible(false);",
   "const handleEditorFocus = useCallback(",
   "setKeyboardVisible(true);",
   'title: selectedDateRef.current || "日记"',

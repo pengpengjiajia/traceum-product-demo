@@ -732,8 +732,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "commandTargetRef={methodsRef}",
   "preferNativeAccessory={false}",
   "onAccessoryStateChange",
-  "const editorAccessoryVisible = shouldShowDiaryEditor && isDiaryEditing;",
-  "const accessoryBottom = keyboardVisible ? keyboardHeight : 0;",
+  "const keyboardAccessoryVisible = keyboardVisible && keyboardHeight > 0;",
+  "const accessoryBottom = keyboardAccessoryVisible ? keyboardHeight : 0;",
   "DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT + accessoryBottom",
   "onAccessoryStateChange(accessoryState);",
   "accessoryVisible && s.cardWithAccessory",
@@ -751,6 +751,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
   "onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}",
+  "keyboardShouldPersistTaps=\"always\"",
   "</ScrollView>",
   "dayRecordAccessoryState.markdownAccessoryElement",
   "styles.dayRecordMarkdownAccessoryHost",

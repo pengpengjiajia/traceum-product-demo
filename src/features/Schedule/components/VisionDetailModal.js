@@ -90,6 +90,7 @@ const VisionDetailModal = ({
     setIsEditingTitle,
     primaryStage,
     primaryProjects,
+    historicalStages,
     showColorPicker,
     setShowColorPicker,
     localColorType,
@@ -103,6 +104,7 @@ const VisionDetailModal = ({
     handleOpenThoughtTemplate,
     handleProjectPress,
     handleAddProject,
+    handleAdvanceStage,
     handleDeleteProject,
     handleSaveGoalStartDate,
     handleSaveGoalEndDate,
@@ -150,6 +152,27 @@ const VisionDetailModal = ({
       </View>
       <Ionicons name="chevron-forward" size={15} color={ac.text3} />
     </Bounceable>
+  );
+
+  const renderStageHistoryRow = (stage, isLast) => (
+    <View
+      key={stage.id}
+      style={[styles.stageHistoryRow, isLast && { borderBottomWidth: 0 }]}
+    >
+      <View style={styles.stageHistoryTextWrap}>
+        <Text style={styles.stageHistoryTitle} numberOfLines={1}>
+          {stage.title || "历史阶段"}
+        </Text>
+        <Text style={styles.stageHistoryMeta} numberOfLines={1}>
+          {getPlanPeriodText({
+            startDate: stage.start_date,
+            endDate: stage.end_date,
+            emptyText: "未设日期",
+          })}
+        </Text>
+      </View>
+      <Text style={styles.stageHistoryCount}>{stage.projectCount || 0} 项目</Text>
+    </View>
   );
 
   return (
@@ -365,6 +388,41 @@ const VisionDetailModal = ({
                         style={styles.primaryProjectCreateRow}
                         textStyle={styles.primaryProjectCreateText}
                       />
+                    )}
+
+                    <Bounceable
+                      onPress={handleAdvanceStage}
+                      contentStyle={styles.stageAdvanceRow}
+                    >
+                      <Ionicons
+                        name="arrow-forward-circle-outline"
+                        size={16}
+                        color={ac.text2}
+                        style={styles.stageAdvanceIcon}
+                      />
+                      <Text style={styles.stageAdvanceText}>进入下一阶段</Text>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
+                        color={ac.text3}
+                      />
+                    </Bounceable>
+                  </View>
+                ) : null}
+
+                {historicalStages.length > 0 ? (
+                  <View style={styles.stageHistoryBlock}>
+                    <View style={styles.stageHistoryHeader}>
+                      <Text style={styles.stageHistoryHeaderText}>历史阶段</Text>
+                      <Text style={styles.stageHistoryHeaderCount}>
+                        {historicalStages.length} 个
+                      </Text>
+                    </View>
+                    {historicalStages.map((stage, index) =>
+                      renderStageHistoryRow(
+                        stage,
+                        index === historicalStages.length - 1,
+                      ),
                     )}
                   </View>
                 ) : null}

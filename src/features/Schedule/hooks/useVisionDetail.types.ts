@@ -15,7 +15,7 @@ export interface UseVisionDetailParams {
   onClose?: (afterClose?: () => void) => void;
   onUpdate?: () => void;
   onOpenPlan?: (project: ProjectRecord) => void;
-  onDelete?: (goalId: string) => void;
+  onDelete?: (goalId: string) => boolean | void | Promise<boolean | void>;
   nativeStack?: boolean;
 }
 

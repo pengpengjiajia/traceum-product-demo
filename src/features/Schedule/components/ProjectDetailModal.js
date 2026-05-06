@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { View, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
-  updateProjectStatus,
   getHabitsByProject,
   getPlanById,
   getStageById,
@@ -43,6 +42,43 @@ const STATUS_MAP = {
     bg: "rgba(60,60,67,0.08)",
     icon: "checkmark-circle-outline",
   },
+  farewell: {
+    label: "已告别",
+    color: "#8E8E93",
+    bg: "rgba(60,60,67,0.08)",
+    icon: "archive-outline",
+  },
+  overachieved: {
+    label: "已超额",
+    color: "#34C759",
+    bg: "rgba(52,199,89,0.12)",
+    icon: "sparkles-outline",
+  },
+  overdue: {
+    label: "已逾期",
+    color: "#D64B40",
+    bg: "rgba(214,75,64,0.1)",
+    icon: "alert-circle-outline",
+  },
+};
+
+const FINAL_PROJECT_STATUSES = new Set(["done", "farewell", "completed", "overachieved"]);
+
+const getProjectStatusKey = (project, today = getTodayDate()) => {
+  const status = project?.status;
+  if (FINAL_PROJECT_STATUSES.has(status)) {
+    return status === "completed" ? "done" : status;
+  }
+
+  if (project?.start_date && today < project.start_date) {
+    return "todo";
+  }
+
+  if (project?.end_date && today > project.end_date) {
+    return "overdue";
+  }
+
+  return "in_progress";
 };
 
 const ProjectDetailModal = ({
@@ -85,28 +121,6 @@ const ProjectDetailModal = ({
   const loadDeepData = useCallback(async () => {
     if (!project) {
       return;
-    }
-
-    const today = getTodayDate();
-    let currentStatus = project.status;
-
-    if (project.start_date && project.end_date) {
-      let targetStatus = currentStatus;
-
-      if (today < project.start_date) {
-        targetStatus = "todo";
-      } else if (today >= project.start_date && today <= project.end_date) {
-        targetStatus = "in_progress";
-      } else if (today > project.end_date && currentStatus !== "overachieved") {
-        targetStatus = "done";
-      }
-
-      if (targetStatus !== currentStatus) {
-        await updateProjectStatus(project.id, targetStatus);
-        project.status = targetStatus;
-        currentStatus = targetStatus;
-        onUpdate && onUpdate();
-      }
     }
 
     let goalData = null;
@@ -368,6 +382,8 @@ const ProjectDetailModal = ({
     return null;
   }
 
+  const statusKey = getProjectStatusKey(project);
+
   const detail = {
     ac,
     styles,
@@ -376,7 +392,8 @@ const ProjectDetailModal = ({
     isEditingTitle,
     goal,
     stage,
-    status: STATUS_MAP[project.status] || STATUS_MAP.todo,
+    statusKey,
+    status: STATUS_MAP[statusKey] || STATUS_MAP.todo,
     stats,
     actions,
     localStartDate,

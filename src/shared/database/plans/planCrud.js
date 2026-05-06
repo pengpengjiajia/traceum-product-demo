@@ -20,13 +20,20 @@ export const getPlans = async () => {
         return await db.getAllAsync(`
             SELECT 
                 p.*, 
-                (SELECT COUNT(*) FROM plans h WHERE h.parent_id = p.id AND h.type = 'habit') as total_tasks,
+                (
+                    SELECT COUNT(*)
+                    FROM plans h
+                    WHERE h.parent_id = p.id
+                    AND h.type = 'habit'
+                    AND h.deleted_at IS NULL
+                ) as total_tasks,
                 (
                     SELECT COUNT(DISTINCT hl.plan_id)
                     FROM habit_logs hl
                     JOIN plans h ON h.id = hl.plan_id
                     WHERE h.parent_id = p.id
                     AND h.type = 'habit'
+                    AND h.deleted_at IS NULL
                     AND hl.date = date('now', 'localtime')
                 ) as completed_tasks
             FROM plans p
@@ -210,7 +217,10 @@ export const deletePlan = async (id) => {
 // Generic Getters for Deep Linking
 export const getPlanById = async (id) => {
     try {
-        return await db.getFirstAsync("SELECT * FROM plans WHERE id = ?", id);
+        return await db.getFirstAsync(
+            "SELECT * FROM plans WHERE id = ? AND deleted_at IS NULL",
+            id,
+        );
     } catch (e) {
         console.error("getPlanById failed:", e);
         return null;

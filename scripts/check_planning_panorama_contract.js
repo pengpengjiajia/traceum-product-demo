@@ -322,8 +322,8 @@ requireInSource(
 requireInSource(
   failures,
   panoramaGroupsSource,
-  "const primaryStage = goalStages[0] ? stageMap.get(goalStages[0].id) || null : null;",
-  "buildPlanPanoramaGroups must use the full goal stage list to resolve the primary stage",
+  "selectCurrentStageForFallback",
+  "buildPlanPanoramaGroups must resolve loose projects against the current active stage",
 );
 requireInSource(
   failures,

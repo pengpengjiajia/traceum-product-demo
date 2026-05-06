@@ -68,7 +68,7 @@ export interface UseActionDetailParams {
   linkedItems?: LinkedItem[];
   onCheckIn?: CheckInCallback;
   onUpdate?: () => void;
-  onDelete?: (habitId: string) => void;
+  onDelete?: (habitId: string) => boolean | void | Promise<boolean | void>;
   onUpdateParent?: (parent: ParentPlanLike | null) => void;
   onUpdateItems?: (items: LinkedItem[]) => void;
   isCreateMode?: boolean;

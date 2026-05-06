@@ -171,7 +171,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     setImportInitialTab,
   });
 
-  const { canvasReady } = useWhiteboardLifecycle({
+  useWhiteboardLifecycle({
     board,
     boardType,
     categoryId,
@@ -336,7 +336,6 @@ export default function WhiteboardScreen({ navigation, route }) {
 
       <WhiteboardCanvas
         styles={styles}
-        canvasReady={canvasReady}
         isLegacyGoalBoard={isLegacyGoalBoard}
         nativeScrollView={nativeScrollView}
         scrollRef={scrollRef}

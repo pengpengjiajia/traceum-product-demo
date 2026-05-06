@@ -122,11 +122,18 @@ export const useScheduleData = (onNeedQuantification) => {
     // Actions
     const handleDeletePlan = async (id) => {
         try {
-            await deletePlan(id);
-            loadPlans();
+            const deleted = await deletePlan(id);
+            if (!deleted) {
+                Alert.alert("删除失败", "无法删除该计划");
+                return false;
+            }
+
+            await Promise.all([loadPlans(), loadHabitLogs()]);
+            return true;
         } catch (e) {
             console.error("Delete failed", e);
             Alert.alert("删除失败", "无法删除该计划");
+            return false;
         }
     };
 

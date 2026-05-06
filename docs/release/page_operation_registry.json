@@ -1436,7 +1436,7 @@
       "control": "删除目标",
       "trigger": "点击更多，选择删除目标并确认",
       "dataImpact": "softDelete",
-      "successState": "调用 onDelete(goal.id)，上层 handleDeletePlan 软删除目标整棵树，并关闭目标详情。",
+      "successState": "调用 onDelete(goal.id)，上层 handleDeletePlan 软删除目标整棵树；若返回 false 则不关闭，否则刷新并关闭目标详情。",
       "cancelState": "ActionSheet 取消或确认弹窗取消时不删除、不关闭。",
       "failureState": "onDelete 失败不应关闭详情；阶段 1 将其列为需要真机和上层失败态复核。",
       "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
@@ -1445,7 +1445,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/hooks/useVisionDetail.ts",
-          "snippets": ["options: [\"取消\", \"删除目标\"]", "Alert.alert(\"删除\", \"确定删除该目标及其所有数据吗？\"", "onDelete && onDelete(goal.id);"]
+          "snippets": ["options: [\"取消\", \"删除目标\"]", "Alert.alert(\"删除\", \"确定删除该目标及其所有数据吗？\"", "const deleted = await onDelete?.(goal.id);", "if (deleted === false)"]
         },
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
@@ -2485,10 +2485,10 @@
       "domain": "planning",
       "page": "ProjectDetailModal",
       "surface": "项目状态和日期",
-      "control": "自动状态同步 / 开始日期 / 结束日期",
-      "trigger": "打开项目详情时根据项目日期同步状态，或保存项目开始/结束日期",
+      "control": "展示状态 / 开始日期 / 结束日期",
+      "trigger": "打开项目详情时根据项目日期派生展示状态，或保存项目开始/结束日期",
       "dataImpact": "writes",
-      "successState": "项目详情加载时按 start_date/end_date 推导 todo/in_progress/done 并写 updateProjectStatus；日期写 updatePlanStartDate/updatePlanEndDate。",
+      "successState": "项目详情加载时按 start_date/end_date 派生 todo/in_progress/overdue 展示态，过期未完成项目不得自动写成 done；日期写 updatePlanStartDate/updatePlanEndDate。",
       "cancelState": "日期弹窗取消时不写库。",
       "failureState": "日期保存失败必须 Alert 并返回 false，不得只改本地日期。",
       "autoGates": ["audit:legacy-planning", "audit:planning-lifecycle", "audit:page-contracts"],
@@ -2497,7 +2497,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["let targetStatus = currentStatus;", "await updateProjectStatus(project.id, targetStatus);", "project.status = targetStatus;"]
+          "snippets": ["const getProjectStatusKey = (project, today = getTodayDate()) => {", "return \"overdue\";", "const statusKey = getProjectStatusKey(project);"]
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
@@ -2792,11 +2792,11 @@
       "priority": "P0",
       "domain": "planning",
       "page": "VisionDetailModal",
-      "surface": "目标详情 primary Stage 项目结构",
-      "control": "添加项目 / 展开阶段周期 / 打开项目 / 删除项目",
-      "trigger": "在目标详情中添加项目、展开 primary Stage 周期，点击项目打开详情，或长按项目删除",
+      "surface": "目标详情当前阶段结构",
+      "control": "添加项目 / 展开阶段周期 / 进入下一阶段 / 打开项目 / 删除项目",
+      "trigger": "在目标详情中添加项目、展开当前阶段周期、推进到下一阶段，点击项目打开详情，或长按项目删除",
       "dataImpact": "writes",
-      "successState": "ensurePrimaryStage 获取或创建 primary Stage 后 addProject 写入该 stage_id，并通过 loadData 刷新项目结构；点击项目进入项目详情；删除项目后刷新结构。",
+      "successState": "ensurePrimaryStage 获取或创建当前 active Stage 后 addProject 写入该 stage_id，并通过 loadData 刷新当前/历史阶段；进入下一阶段会完成当前 Stage、创建新 active Stage，并按用户选择结转未完成项目；点击项目进入项目详情；删除项目后刷新结构。",
       "cancelState": "prompt 取消或空名称时不写库；删除确认取消时不删除。",
       "failureState": "创建失败不能显示成已创建；目标详情必须保留原结构。",
       "autoGates": ["audit:planning-lifecycle", "audit:db-orphans", "audit:page-contracts"],
@@ -2805,11 +2805,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/VisionDetailModal.js",
-          "snippets": ["onPress={handleAddProject}", "onPress={() => setShowStageDateSection((value) => !value)}", "onPress={() => handleProjectPress(proj)}", "onLongPress={() => handleDeleteProject(proj.id, proj.title)}", "primaryStage"]
+          "snippets": ["onPress={handleAddProject}", "onPress={() => setShowStageDateSection((value) => !value)}", "onPress={handleAdvanceStage}", "进入下一阶段", "historicalStages", "onPress={() => handleProjectPress(proj)}", "onLongPress={() => handleDeleteProject(proj.id, proj.title)}", "primaryStage"]
         },
         {
           "path": "src/features/Schedule/hooks/useVisionDetail.ts",
-          "snippets": ["const ensurePrimaryStage = useCallback(async () => {", "const handleAddProject = useCallback(() => {", "const primaryStage = await ensurePrimaryStage();", "await addProject(goal.id, text.trim(), primaryStage?.id || null"]
+          "snippets": ["const ensurePrimaryStage = useCallback(async () => {", "const handleAddProject = useCallback(() => {", "const primaryStage = await ensurePrimaryStage();", "await addProject(goal.id, text.trim(), primaryStage?.id || null", "const handleAdvanceStage = useCallback", "advanceGoalStage(goal.id, { carryOpenProjects })", "historicalStages"]
         }
       ]
     },

@@ -1273,8 +1273,32 @@ requireInSource(
 requireInSource(
   failures,
   stageDbSource,
-  "AND (stage_id IS NULL OR stage_id = '' OR stage_id != ?)",
-  "single-stage resolver must move all goal-owned projects into the primary stage",
+  "assignLooseGoalProjectsToStage",
+  "current-stage resolver must only assign loose or invalid goal-owned projects into the current stage",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "stage_id NOT IN (SELECT id FROM stages WHERE plan_id = ?)",
+  "current-stage resolver must preserve projects already assigned to historical stages",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "export const advanceGoalStage",
+  "stage database helpers must expose a goal-stage iteration helper",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "carryOpenProjects",
+  "stage iteration must support carrying open projects into the next stage",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "status = ?, end_date = ?",
+  "stage iteration must complete the current stage before creating the next one",
 );
 requireInSource(
   failures,
@@ -1287,6 +1311,24 @@ requireInSource(
   stageDbSource,
   "withExclusiveTransactionAsync",
   "single-stage resolver must use an exclusive transaction for get-or-create",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "stageWriteQueue",
+  "stage database writes must be serialized to avoid concurrent SQLite exclusive transactions",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "isDatabaseLockedError",
+  "stage database writes must detect transient SQLite locked errors",
+);
+requireInSource(
+  failures,
+  stageDbSource,
+  "runWithDatabaseLockRetry",
+  "stage database writes must retry transient SQLite locked errors in the helper layer",
 );
 requireInSource(
   failures,
@@ -1351,8 +1393,20 @@ requireNotInSource(
 requireInSource(
   failures,
   useVisionDetailSource,
-  "setPrimaryProjects(allProjects)",
-  "Vision detail must keep every goal-owned project in the primary-stage list without helper grouping",
+  "setPrimaryProjects(projectsInCurrentStage)",
+  "Vision detail must show only projects assigned to the current stage in the primary-stage list",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "historicalStages",
+  "Vision detail must expose historical stages after stage iteration",
+);
+requireInSource(
+  failures,
+  useVisionDetailSource,
+  "handleAdvanceStage",
+  "Vision detail must expose an action for advancing to the next stage",
 );
 requireInSource(
   failures,
@@ -1401,6 +1455,30 @@ requireInSource(
   visionDetailSource,
   "primaryStageProjectHeader",
   "VisionDetailModal must place add-project affordance inside the stage project area",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "进入下一阶段",
+  "VisionDetailModal must provide a stage iteration action inside the stage panel",
+);
+requireInSource(
+  failures,
+  visionDetailSource,
+  "historicalStages",
+  "VisionDetailModal must render historical stages after stage iteration",
+);
+requireInSource(
+  failures,
+  visionDetailStylesSource,
+  "stageAdvanceRow",
+  "VisionDetailModal styles must include a lightweight next-stage row",
+);
+requireInSource(
+  failures,
+  visionDetailStylesSource,
+  "stageHistoryBlock",
+  "VisionDetailModal styles must include a compact historical stage block",
 );
 requireInSource(
   failures,
@@ -1475,20 +1553,50 @@ requireInSource(
 requireInSource(
   failures,
   planningRuntimeMigrationsSource,
-  "AND (stage_id IS NULL OR stage_id = '' OR stage_id != ?)",
-  "Planning runtime migration must normalize all goal-owned projects into the primary stage",
+  "stage_id NOT IN (SELECT id FROM stages WHERE plan_id = ?)",
+  "Planning runtime migration must normalize only loose or invalid projects into the current stage",
+);
+requireInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "UPDATE stages SET status = 'active' WHERE id = ?",
+  "Planning runtime migration must mark the selected current stage as active",
+);
+requireNotInSource(
+  failures,
+  planningRuntimeMigrationsSource,
+  "stages[0]?.id",
+  "Planning runtime migration must create a new current stage instead of reviving completed history",
 );
 requireInSource(
   failures,
   modGoalSkillSource,
-  "Goal 只有一个 Stage",
-  "mod-goal-system root skill must document the one-stage-per-goal contract",
+  "Goal 只有一个当前 Stage",
+  "mod-goal-system root skill must document the one-current-stage-per-goal contract",
 );
 requireInSource(
   failures,
   modGoalSkillSource,
-  "单阶段创建必须原子化",
-  "mod-goal-system root skill must document atomic primary-stage creation",
+  "当前阶段创建必须原子化",
+  "mod-goal-system root skill must document atomic current-stage creation",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "阶段迭代要留历史",
+  "mod-goal-system root skill must document stage iteration history semantics",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "退避重试",
+  "mod-goal-system root skill must document SQLite lock retry for single-stage creation",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "database is locked",
+  "mod-goal-system detail contract must document that stage writes handle SQLite lock retries in the helper layer",
 );
 requireInSource(
   failures,
@@ -1668,6 +1776,30 @@ requireInSource(
   projectDetailBodySource,
   "{stats.completed}/{stats.total} 次已完成",
   "ProjectDetailBody progress copy must use occurrence counts, not action counts",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "getProjectStatusKey",
+  "ProjectDetailModal must derive project display status without mutating persisted status",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "overdue",
+  "ProjectDetailModal must render overdue projects as an overdue display state",
+);
+requireNotInSource(
+  failures,
+  projectDetailSource,
+  "updateProjectStatus",
+  "ProjectDetailModal must not auto-write overdue projects as done when opened",
+);
+requireNotInSource(
+  failures,
+  projectDetailSource,
+  "targetStatus = \"done\"",
+  "ProjectDetailModal must not treat end_date < today as project completion",
 );
 requireInSource(
   failures,

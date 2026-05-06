@@ -5,13 +5,13 @@ export const SCHEDULE_DETAIL_TEXT = {
     fontSize: FONT.h2,
     lineHeight: 28,
     fontWeight: FONT.semibold,
-    letterSpacing: -0.3,
+    letterSpacing: 0,
   },
   sectionTitle: {
     fontSize: FONT.h3,
     lineHeight: 24,
     fontWeight: FONT.semibold,
-    letterSpacing: -0.2,
+    letterSpacing: 0,
   },
   body: {
     fontSize: FONT.body,
