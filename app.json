@@ -66,6 +66,12 @@
           "speechRecognitionPermission": "「有迹」需要语音识别以将语音转为文字。"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "25f1809a-7bc7-4639-8e04-1e7a34a13c8c"
+      }
+    },
+    "owner": "changxuan"
   }
 }
