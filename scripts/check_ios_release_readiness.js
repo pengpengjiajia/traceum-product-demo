@@ -187,6 +187,12 @@ if (!ios.buildNumber) {
   }
 });
 
+if (infoPlist.ITSAppUsesNonExemptEncryption !== false) {
+  failures.push(
+    "app.json expo.ios.infoPlist.ITSAppUsesNonExemptEncryption must be false unless non-exempt encryption is introduced.",
+  );
+}
+
 if (!build.preview?.ios) {
   failures.push("eas.json build.preview.ios is required.");
 }

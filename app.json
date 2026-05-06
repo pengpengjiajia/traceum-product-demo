@@ -23,7 +23,8 @@
         "NSRemindersUsageDescription": "「有迹」需要访问您的提醒事项，以同步行动为系统提醒。",
         "NSPhotoLibraryAddUsageDescription": "「有迹」需要保存图片到您的相册。",
         "NSMicrophoneUsageDescription": "「有迹」需要麦克风以进行语音输入。",
-        "NSSpeechRecognitionUsageDescription": "「有迹」需要语音识别以将语音转为文字。"
+        "NSSpeechRecognitionUsageDescription": "「有迹」需要语音识别以将语音转为文字。",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
