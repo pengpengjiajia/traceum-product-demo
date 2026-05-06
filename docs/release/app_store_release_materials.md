@@ -1,6 +1,6 @@
 # 有迹 App — App Store 发布材料清单
 
-> 最后更新：2026-04-28
+> 最后更新：2026-05-07
 > 用途：记录 iOS 提审前必须存在的文字、截图、隐私和构建证据，避免 `audit:ios-release` 只检查配置文件而忽略发布材料。
 
 ## 1. 元数据
@@ -8,7 +8,7 @@
 - App 名称：有迹
 - Bundle ID：`com.luopengjia.memorywarehouse`
 - 版本号：`1.0.0`
-- iOS Build Number：`8`
+- iOS Build Number：`12`
 - Android Version Code：`5`
 - 副标题：把物品、想法与行动连成生活轨迹
 - 关键词：个人记录, 日记, 行动计划, 物品管理, 白板, 自我认知
@@ -42,6 +42,14 @@
 - 生产构建命令：`npm run build:ios:production`
 - iOS 发布前工程门：`npm run health:ios-release`
 - 双端仓库健康门：`npm run health:all`
+
+### 5.1 最新生产构建记录
+
+- 2026-05-07：EAS production iOS build 已完成，版本 `1.0.0 (12)`。
+- Build ID：`76512d7e-12d6-4861-9d7a-6069909bc249`
+- Artifact：`https://expo.dev/artifacts/eas/fBp3RbP6d5EofEvECFAbqR.ipa`
+- Submission ID：`d8a41f37-f51d-4b6a-a966-85f589c2c4fd`
+- App Store Connect：EAS 已回执 “Submitted your app to Apple App Store Connect”，后续以 Apple 后台处理完成状态为准。
 
 ## 6. 人工终检
 
