@@ -83,7 +83,7 @@
 - 径向菜单高亮态只能使用黑白灰，不使用紫色强调；震动反馈必须集中在径向菜单状态 hook 中，不能散落到每个视觉按钮组件。
 - thought 与 panorama 白板空白长按都必须复用同一组六槽径向菜单：“卡片 / 便签 / 照片 / 拍照 / 导入 / 分组”；菜单外观、滑动高亮、松手选择一致，业务动作按各自真相源落地。
 - thought 白板径向菜单必须包含“分组”槽位，用于在长按坐标附近直接创建空白分组框；panorama 可显示同一槽位，但只能提示规划空间不使用分组框，不得手动新建普通分组。
-- 导入卡片弹窗输入搜索词后必须调用 @ 提及同源的 `searchMentionCandidates(query)`，覆盖想法、实体和规划节点，并保留 `MENTION_SEARCH_DEBOUNCE_MS=120` 防抖与旧请求丢弃；空搜索才按当前 tab 浏览，输入后就是全局搜索，Tab 不得保持选中高亮误导为局部搜索；结果只允许导入 thought / item / goal / project / habit，stage / category 不作为普通白板卡片导入。panorama 中 Action 不作为独立卡片，只随当前 Project 内嵌显示。键盘弹起时结果列表必须保留稳定可见高度，不能出现“搜到了但列表被弹层/键盘坍缩掉”的假空结果。
+- 导入卡片弹窗输入搜索词后必须调用 @ 提及同源的 `searchMentionCandidates(query)`，覆盖想法、实体和规划节点，并保留 `MENTION_SEARCH_DEBOUNCE_MS=120` 防抖与旧请求丢弃；弹窗只保留一个全局搜索框，空搜索不展示默认列表、不加载默认想法、不显示 Tab / 类型筛选横条，搜索框不显示 placeholder 文案；键盘避让只交给共享 `BottomSheet` 壳层，`ImportCardModal` 禁止再监听 `Keyboard.addListener` 或维护 `keyboardHeight` 二次改高度；结果只允许导入 thought / item / goal / project / habit，stage / category 不作为普通白板卡片导入。panorama 中 Action 不作为独立卡片，只随当前 Project 内嵌显示。键盘弹起时结果列表必须保留稳定可见高度，不能出现“搜到了但列表被弹层/键盘坍缩掉”的假空结果。
 - 导入必须落到当前白板实际会读取的投影：thought 走 `board_thought_items`，item 走 `board_item_items`，普通白板 plan 走 `plans.board_parent_id`，panorama 的当前 goal/project 走 `planning_board_items`；禁止出现“弹窗可选中但当前白板不显示”的假成功。
 - thought / panorama 白板的“照片/拍照”动作必须直接生成可视照片卡；创建时必须写入 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记，渲染时通过 `isWhiteboardImageOnlyCard` 强制显示照片本身，不能靠标题/正文为空来猜，也不能显示成“无题/日期”的普通想法模板；禁止把图片卡标记写进用户语义字段 `tag_label`。
 - 编辑模式必须由右侧编辑按钮进入；进入后显示连接端口、连线端点和选中/分组/删除工具。

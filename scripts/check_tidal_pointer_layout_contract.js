@@ -744,6 +744,15 @@ if (!/SCRUB_STEP_MINUTES\s*=\s*5\b/.test(durationScrub) || /return\s+10\s*;/.tes
   fail("Action duration scrub must quantize horizontal card drags in 5-minute increments, not 10-minute steps.");
 }
 
+if (
+  !/resolveGestureStartRatio/.test(durationScrub) ||
+  !/nativeEvent\?\.locationX/.test(durationScrub) ||
+  !/locationX\s*-\s*gestureDx/.test(durationScrub) ||
+  /checked\s*\?\s*maxMinutes/.test(durationScrub)
+) {
+  fail("Action duration scrub must initialize each gesture from the finger's local card position, never from checked/max state.");
+}
+
 if (!/\{displayMinutes\}m/.test(durationScrubberComponent)) {
   fail("Action duration scrub feedback must display minutes only, for example {displayMinutes}m.");
 }

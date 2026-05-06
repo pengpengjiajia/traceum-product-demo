@@ -55,7 +55,6 @@ const RINGS = {
     planningCore: 40,
     thoughtFirst: 120,
     itemSecond: 240,
-    uncategorizedThird: 300,
 };
 
 function getCategoryDepth(n) {
@@ -126,9 +125,6 @@ const HIERARCHY_RELATION_KINDS = ['plan_parent', 'stage_parent', 'stage_project'
 function getRingRadius(type, node) {
     if (type === 'category') {
         return getCategoryRingRadius(node);
-    }
-    if (type === 'item' && node?.isUncategorizedEmergent) {
-        return RINGS.uncategorizedThird + (node.uncategorizedProgress || 0) * 90;
     }
     if (['goal', 'project', 'habit', 'stage'].includes(type)) return RINGS.planningCore;
     if (['thought', 'diary'].includes(type)) return RINGS.thoughtFirst;
@@ -542,7 +538,7 @@ function initGraph(data) {
         });
 
         Object.values(buckets).forEach(bucket => {
-            if (bucket.length <= 1) return;
+            if (bucket.length <= 2) return;
             bucket.sort((a, b) => {
                 const angleDiffValue = Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x);
                 if (angleDiffValue !== 0) return angleDiffValue;

@@ -189,6 +189,7 @@ const requireInSource = (source, snippet, label) => {
   "scheduleImmediateAutoSave();",
   "setBiography: setBiographySynced",
   "if (pendingTemplateStructureRef.current) {",
+  "await flushTemplateStructureSync();",
   "routeItemHydrationPromiseRef",
   "routeItemHydrationFailedRef",
   "await routeItemHydrationPromiseRef.current",
@@ -199,6 +200,23 @@ const requireInSource = (source, snippet, label) => {
     addItemControllerSource,
     snippet,
     `useAddItemScreenController.js missing farewell iteration snapshot prop: ${snippet}`,
+  ),
+);
+
+[
+  "const normalizeCustomBlocks = (fields = [], fieldTemplates = [], existingBlocks = []) =>",
+  "const templatePersistQueueRef = useRef(Promise.resolve());",
+  "const persistTemplateSnapshot = useCallback",
+  "const flushTemplateStructureSync = useCallback",
+  "const syncActiveTemplateCustomBlocks = useCallback",
+  "customBlocks: nextCustomBlocks",
+  "void syncActiveTemplateCustomBlocks(resolvedValue);",
+  "flushTemplateStructureSync,",
+].forEach((snippet) =>
+  requireInSource(
+    itemTemplateHookSource,
+    snippet,
+    `useItemTemplate.js missing active template custom block sync snippet: ${snippet}`,
   ),
 );
 

@@ -64,11 +64,10 @@ const CustomFieldBlock = React.memo(
     const tagSelectedBg = theme.dark ? "rgba(255,255,255,0.06)" : "#FFFDF5";
     const addTagBorder = colors.primaryText;
     const inputBackground = colors.inputBg || colors.background;
-    const dividerColor = colors.line || colors.inputBg;
     const quietText = colors.secondaryText;
 
     return (
-      <View style={[styles.container, { borderBottomColor: dividerColor }]}>
+      <View style={styles.container}>
         <View style={styles.headerRow}>
           <Text style={[styles.title, { color: quietText }]}>{field.title}</Text>
           <View style={styles.headerActions}>
@@ -172,7 +171,6 @@ CustomFieldBlock.displayName = "CustomFieldBlock";
 const styles = StyleSheet.create({
   container: {
     marginBottom: 15,
-    borderBottomWidth: 1,
     paddingBottom: 5,
   },
   headerRow: {

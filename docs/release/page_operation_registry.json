@@ -735,10 +735,10 @@
       "domain": "whiteboard",
       "page": "Whiteboard",
       "surface": "径向菜单",
-      "control": "导入 / 导入实体 / 目标 / 项目 / 行动",
-      "trigger": "选择导入类动作",
+      "control": "导入",
+      "trigger": "选择导入动作并在全局搜索框里搜索源节点",
       "dataImpact": "projection",
-      "successState": "设置 importInitialTab 并打开 ImportCardModal；导入只建投影，不改变源数据归属。",
+      "successState": "打开 ImportCardModal；弹窗通过 searchMentionCandidates 全局搜索可导入的想法、实体和规划节点，导入只建投影，不改变源数据归属。",
       "cancelState": "关闭导入弹窗不写投影。",
       "failureState": "不得修改源 thought parent_id 或实体 category_id。",
       "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-data", "audit:db-orphans", "audit:page-contracts"],
@@ -747,11 +747,11 @@
       "sourceAnchors": [
         {
           "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
-          "snippets": ["setImportInitialTabRef.current?.(initialTab)", "setImportVisibleRef.current?.(true)", "import_entity"]
+          "snippets": ["setImportVisibleRef.current?.(true)", "import_entity"]
         },
         {
           "path": "src/features/Thought/components/ImportCardModal.js",
-          "snippets": ["导入卡片", "Alert.alert(\"导入失败\"", "onPress={() => handleSelect(item)}"]
+          "snippets": ["导入卡片", "searchMentionCandidates(queryText)", "if (!queryText) return []", "Alert.alert(\"导入失败\"", "onPress={() => handleSelect(item)}"]
         }
       ]
     },

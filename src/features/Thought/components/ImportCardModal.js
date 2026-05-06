@@ -14,21 +14,15 @@ import {
   FlatList,
   StyleSheet,
   Alert,
-  Keyboard,
   useWindowDimensions,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  searchThoughts,
   importCardToBoard,
   importItemToBoard,
   importPlanToBoard,
   upsertPlanningCardProjection,
-  searchImportableItems,
 } from "@shared/database";
-import { getAllGoals } from "@shared/database/plans/projects";
-import { getAllPlans } from "@shared/database/plans/planCrud";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import BottomSheet from "@shared/components/ui/BottomSheet";
 import Bounceable from "@shared/components/ui/Bounceable";
@@ -40,36 +34,19 @@ import {
   searchMentionCandidates,
 } from "@engines/thought-template/useMentionBridge";
 
-const TABS = [
-  { key: "thought", label: "想法", icon: "bulb-outline", color: "#007AFF" },
-  { key: "entity", label: "实体", icon: "cube-outline", color: "#1C1C1E" },
-  { key: "goal", label: "目标", icon: "flag-outline", color: "#8B5CF6" },
-  { key: "project", label: "项目", icon: "layers-outline", color: "#3B82F6" },
-  { key: "action", label: "行动", icon: "flash-outline", color: "#10B981" },
-];
-
 const IMPORT_SEARCH_DEBOUNCE_MS = MENTION_SEARCH_DEBOUNCE_MS;
-const IMPORT_SHEET_HEIGHT_RATIO = 0.66;
-const IMPORT_SHEET_MIN_VISIBLE_HEIGHT = 300;
+const IMPORT_SHEET_HEIGHT_RATIO = 0.46;
 const IMPORTABLE_NODE_TYPES = new Set(["thought", "item", "goal", "project", "habit"]);
 const PLAN_NODE_TYPES = new Set(["goal", "project", "habit"]);
 const PANORAMA_NODE_TYPES = new Set(["thought", "item", "goal", "project"]);
 const FINAL_PLAN_STATUSES = new Set(["done", "farewell"]);
 
 const TYPE_CONFIG = {
-  thought: TABS[0],
-  item: TABS[1],
-  goal: TABS[2],
-  project: TABS[3],
-  habit: TABS[4],
-};
-
-const TAB_TO_NODE_TYPE = {
-  thought: "thought",
-  entity: "item",
-  goal: "goal",
-  project: "project",
-  action: "habit",
+  thought: { label: "想法" },
+  item: { label: "实体" },
+  goal: { label: "目标" },
+  project: { label: "项目" },
+  habit: { label: "行动" },
 };
 
 const getNodeType = (item) => {
@@ -78,14 +55,6 @@ const getNodeType = (item) => {
   if (item.type === "entity") return "item";
   if (item.type === "action") return "habit";
   return item.type || null;
-};
-
-const normalizeScopedResult = (item, tab) => {
-  const nodeType = TAB_TO_NODE_TYPE[tab];
-  if (!item || !nodeType) return item;
-  if (nodeType === "thought") return { ...item, type: "thought", subtype: null };
-  if (nodeType === "item") return { ...item, type: "item", subtype: null };
-  return { ...item, type: "plan", subtype: nodeType };
 };
 
 const getBoardCardKey = (item) => {
@@ -134,31 +103,16 @@ const ImportCardModal = ({
   onClose,
   boardId,
   boardType = "thought",
-  initialTab = "thought",
   existingCardIds = [],
   onImported,
 }) => {
-  const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const [activeTab, setActiveTab] = useState("thought");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const inputRef = useRef(null);
   const searchSeqRef = useRef(0);
   const searchTimerRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
-  const visibleTabs = useMemo(
-    () =>
-      TABS.filter((tab) =>
-        isNodeTypeAllowedForBoard(TAB_TO_NODE_TYPE[tab.key], boardType),
-      ),
-    [boardType],
-  );
-  const fallbackTab = visibleTabs[0]?.key || "thought";
-  const effectiveInitialTab = visibleTabs.some((tab) => tab.key === initialTab)
-    ? initialTab
-    : fallbackTab;
   const existingCardIdsKey = existingCardIds.map((id) => String(id)).join("|");
   const existingCardIdSet = useMemo(
     () => new Set(existingCardIdsKey ? existingCardIdsKey.split("|") : []),
@@ -176,63 +130,19 @@ const ImportCardModal = ({
     [boardType, existingCardIdSet],
   );
 
-  const sheetBodyHeight = useMemo(() => {
-    const defaultHeight = Math.round(windowHeight * IMPORT_SHEET_HEIGHT_RATIO);
-    if (!keyboardHeight) {
-      return defaultHeight;
-    }
+  const sheetBodyHeight = useMemo(
+    () => Math.round(windowHeight * IMPORT_SHEET_HEIGHT_RATIO),
+    [windowHeight],
+  );
 
-    const availableHeight =
-      windowHeight - keyboardHeight - (insets.top || 20) - 16;
-    return Math.max(
-      IMPORT_SHEET_MIN_VISIBLE_HEIGHT,
-      Math.min(defaultHeight, availableHeight),
-    );
-  }, [insets.top, keyboardHeight, windowHeight]);
-
-  // 搜索/加载数据
+  // 输入后只走 @ 提及同源的全局搜索；空输入不展示默认列表。
   const loadData = useCallback(
-    async (tab, text) => {
+    async (text) => {
       try {
         const queryText = String(text || "").trim();
-        if (queryText) {
-          const nodes = await searchMentionCandidates(queryText);
-          return filterAlreadyImported(nodes);
-        }
-
-        let data = [];
-        switch (tab) {
-          case "thought": {
-            const all = await searchThoughts("");
-            data = all.map((item) => normalizeScopedResult(item, tab));
-            break;
-          }
-          case "entity": {
-            const items = await searchImportableItems("", 50);
-            data = items.map((item) => normalizeScopedResult(item, tab));
-            break;
-          }
-          case "goal": {
-            const goals = await getAllGoals();
-            data = goals.map((item) => normalizeScopedResult(item, tab));
-            break;
-          }
-          case "project": {
-            const all = await getAllPlans();
-            data = all
-              .filter((item) => item.type === "project")
-              .map((item) => normalizeScopedResult(item, tab));
-            break;
-          }
-          case "action": {
-            const all = await getAllPlans();
-            data = all
-              .filter((item) => item.type === "habit")
-              .map((item) => normalizeScopedResult(item, tab));
-            break;
-          }
-        }
-        return filterAlreadyImported(data);
+        if (!queryText) return [];
+        const nodes = await searchMentionCandidates(queryText);
+        return filterAlreadyImported(nodes);
       } catch (e) {
         console.error("ImportCardModal loadData error:", e);
         return [];
@@ -242,26 +152,13 @@ const ImportCardModal = ({
   );
 
   useEffect(() => {
-    const showSub = Keyboard.addListener("keyboardDidShow", (event) => {
-      setKeyboardHeight(event.endCoordinates?.height || 0);
-    });
-    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
     if (!visible) {
       searchSeqRef.current += 1;
       if (searchTimerRef.current) {
         clearTimeout(searchTimerRef.current);
         searchTimerRef.current = null;
       }
+      setResults([]);
       return undefined;
     }
 
@@ -271,13 +168,18 @@ const ImportCardModal = ({
       clearTimeout(searchTimerRef.current);
     }
 
-    const delay = query.trim() ? IMPORT_SEARCH_DEBOUNCE_MS : 0;
+    const queryText = query.trim();
+    if (!queryText) {
+      setResults([]);
+      return undefined;
+    }
+
     searchTimerRef.current = setTimeout(async () => {
-      const nextResults = await loadData(activeTab, query);
+      const nextResults = await loadData(queryText);
       if (searchSeqRef.current === requestId) {
         setResults(nextResults);
       }
-    }, delay);
+    }, IMPORT_SEARCH_DEBOUNCE_MS);
 
     return () => {
       if (searchTimerRef.current) {
@@ -285,15 +187,15 @@ const ImportCardModal = ({
         searchTimerRef.current = null;
       }
     };
-  }, [visible, activeTab, query, loadData]);
+  }, [visible, query, loadData]);
 
   useEffect(() => {
     if (visible) {
       setQuery("");
-      setActiveTab(effectiveInitialTab);
+      setResults([]);
       setTimeout(() => inputRef.current?.focus(), 300);
     }
-  }, [effectiveInitialTab, visible]);
+  }, [visible]);
 
   const handleSelect = useCallback(
     async (item) => {
@@ -385,9 +287,7 @@ const ImportCardModal = ({
     [],
   );
 
-  const currentTab = visibleTabs.find((t) => t.key === activeTab);
-  const isGlobalSearch = query.trim().length > 0;
-  const searchPlaceholder = "搜索想法、实体、规划...";
+  const hasQuery = query.trim().length > 0;
 
   return (
     <BottomSheet
@@ -403,37 +303,6 @@ const ImportCardModal = ({
           <ToolbarIconButton onPress={onClose} icon="close" color={ac.text3} />
         </View>
 
-        {/* Tab 栏 */}
-        <View style={styles.tabBar}>
-          {visibleTabs.map((tab) => {
-            const tabSelected = !isGlobalSearch && activeTab === tab.key;
-            return (
-              <Bounceable
-                key={tab.key}
-                onPress={() => setActiveTab(tab.key)}
-                contentStyle={[
-                  styles.tab,
-                  tabSelected && { backgroundColor: tab.color + "15" },
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={16}
-                  color={tabSelected ? tab.color : "#8E8E93"}
-                />
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    tabSelected && { color: tab.color, fontWeight: "600" },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </Bounceable>
-            );
-          })}
-        </View>
-
         {/* 搜索框 */}
         <View
           style={[
@@ -445,11 +314,10 @@ const ImportCardModal = ({
           <TextInput
             ref={inputRef}
             style={[styles.searchInput, { color: ac.text1 }]}
-            placeholder={searchPlaceholder}
-            placeholderTextColor="#9CA3AF"
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
+            selectionColor={ac.text1}
           />
           {query.length > 0 && (
             <InlineIconButton
@@ -473,11 +341,12 @@ const ImportCardModal = ({
           initialNumToRender={10}
           maxToRenderPerBatch={5}
           ListEmptyComponent={
-            <Text style={styles.empty}>{query ? "无匹配结果" : "暂无可导入的卡片"}</Text>
+            hasQuery ? (
+              <Text style={styles.empty}>没有找到匹配的内容</Text>
+            ) : null
           }
           renderItem={({ item }) => {
             const info = getItemInfo(item);
-            const itemConfig = TYPE_CONFIG[getNodeType(item)] || currentTab || TABS[0];
             return (
               <Bounceable
                 onPress={() => handleSelect(item)}
@@ -486,12 +355,6 @@ const ImportCardModal = ({
                   { borderBottomColor: ac.isDark ? "rgba(255,255,255,0.06)" : "#F4F5F9" },
                 ]}
               >
-                <View
-                  style={[
-                    styles.typeDot,
-                    { backgroundColor: itemConfig.color || "#3C3C43" },
-                  ]}
-                />
                 <View style={styles.flex1}>
                   <Text style={[styles.resultTitle, { color: ac.text1 }]} numberOfLines={1}>
                     {info.title}
@@ -508,7 +371,7 @@ const ImportCardModal = ({
                 <Ionicons
                   name="add-circle-outline"
                   size={22}
-                  color={itemConfig.color || "#3C3C43"}
+                  color={ac.text3}
                 />
               </Bounceable>
             );
@@ -531,26 +394,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   headerTitle: { fontSize: 17, fontWeight: "600" },
-  tabBar: {
-    flexDirection: "row",
-    paddingHorizontal: 12,
-    marginBottom: 8,
-    gap: 4,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
-  },
-  tabLabel: { fontSize: 13, color: "#8E8E93" },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     marginHorizontal: 16,
+    marginTop: 12,
     marginBottom: 10,
     borderRadius: 20,
     paddingHorizontal: 12,
@@ -565,7 +413,6 @@ const styles = StyleSheet.create({
     gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  typeDot: { width: 6, height: 6, borderRadius: 3 },
   resultTitle: { fontSize: 15, fontWeight: "600", marginBottom: 2 },
   resultPreview: { fontSize: 13 },
   empty: { textAlign: "center", color: "#8E8E93", marginTop: 40, fontSize: 15 },

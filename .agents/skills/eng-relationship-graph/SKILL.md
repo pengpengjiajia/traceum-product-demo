@@ -108,7 +108,7 @@ shared/database/
 > 关系图谱不仅是空间拓扑，更是 4D 时间投影。实体发生**告别**后称为「旧物」；新实体只表达为「接替」，禁止再用「继任」作为用户可见命名。
 > 1. `graphBuilder` 会解析 `basic_properties` 中的「告别日期」，或提取 `link_origin='system'`（接替系统链接）的精确 `created_at` 作为旧物的 `ended_at`。
 > 2. **GraphOverlay 实时滤膜** 不渲染全历史并集，而是以双端时间窗口 `[rangeStart, rangeEnd]` 过滤图谱，并以右端点 `rangeEnd` 作为生命周期快照时间：节点满足 `rangeStart <= created_at <= rangeEnd` 且 `ended_at == null || rangeEnd < ended_at` 才显示；无时间戳节点作为旧数据兼容保留。
-> 3. 默认打开图谱时必须以最新有效图谱时间点为标准：最新时间点是什么实体，就显示什么节点；已告别旧物不得继续作为当前未分类第三环节点出现。
+> 3. 默认打开图谱时必须以最新有效图谱时间点为标准：最新时间点是什么实体，就显示什么节点；已告别旧物不得继续作为当前未分类实体节点出现。
 > 4. 链接同样按时间窗口过滤：两端节点存在，且 `link.created_at == null || rangeStart <= link.created_at <= rangeEnd` 才显示；无时间戳结构边仅要求两端节点存在。
 
 > ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `rangeStart/rangeEnd`、`created_at`、`ended_at` 和 `link.created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
@@ -149,7 +149,7 @@ shared/database/
 
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
-- 三环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；已分类实体/分类归属是第二环；仓库未分类实体是第三环。内层可按连通分量聚拢，外层实体/分类环必须做全环均匀化，并通过软角度牵引保持分散，禁止硬锁坐标或堆在一段弧上
+- 同心环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；实体/分类（item/category）统一在实体环，未分类实体也归入实体环，不再放到更外层。内层可按连通分量聚拢，外层实体/分类环必须做全环均匀化，并通过软角度牵引保持分散，禁止硬锁坐标或堆在一段弧上
 - 初始布局必须做防纠缠：连通分量扇区权重要考虑最大环内密度；规划核心同环节点优先按 `plan_parent/stage_parent/stage_project/auto_goal_project` 层级顺序排布，并使用更大的核心角距、更弱的父子角度吸附和软角度牵引，避免 goal/stage/project 在力模拟后重新挤成一团或穿插；核心层级顺序不得被布局缓存覆盖；跨环节点必须先按已放置邻居的角度排序并轻牵引，外层实体/分类环均匀化时必须保留原始锚点方向，外环确定后想法环还要反向参考外层连接点做二次轻锚定，避免同一组关系被排到相反方向造成直线交叉；同一节点连向多个同环目标时必须做稳定 fan-out；外层实体/分类环要在 fan-out 后按 ring 全环均匀分布；每个环内要保留最小角距，避免多条线无必要地压成一条。所有关系线统一使用直线，减少交叉只能通过初始节点分布、角度排序、扇区分配和力模拟处理，禁止为了掩盖布局问题改成曲线。
 - 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
 - 布局缓存只能作为方向偏好，不能覆盖防纠缠结果；如果缓存角度造成节点/线明显重叠，新的扇区密度、fan-out 和最小角距优先
@@ -218,8 +218,8 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
 | 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
 | 🔴 P0 | **@mention 搜索不得早截断** | `searchNodes` 必须覆盖 thought/item/plan/stage/category 并在 JS 侧跨类型排序；禁止恢复 `LIMIT 20` 让某一类节点把其它类型挤出候选 | ← 双链候选必须全域可信 |
-| 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按时间窗口过滤，并以右端 `rangeEnd` 隐藏已告别旧物。拖动右端看某时间点的生命周期状态，拖动左端缩小观察窗口 | ← 旧物留在当前未分类第三环 |
-| 🔴 P0 | **图谱初始布局防纠缠** | 初始角度分配必须保留三环和连通扇区，同时用环内密度扩扇区、同源多边 fan-out、环内最小角距减少无意义线重叠；缓存角度不得压过防纠缠结果 | ← 打开图谱时线可避免地压在一起 |
+| 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按时间窗口过滤，并以右端 `rangeEnd` 隐藏已告别旧物。拖动右端看某时间点的生命周期状态，拖动左端缩小观察窗口 | ← 旧物留在当前未分类实体 |
+| 🔴 P0 | **图谱初始布局防纠缠** | 初始角度分配必须保留同心环层级和连通扇区，同时用环内密度扩扇区、同源多边 fan-out、环内最小角距减少无意义线重叠；缓存角度不得压过防纠缠结果 | ← 打开图谱时线可避免地压在一起 |
 | 🔴 P0 | **时间轴左端来自第一个有效节点** | `getGraphTimeRange.minTime` 必须来自第一个有效图谱节点时间；禁止 0/1970/系统种子时间污染时间跨度。关系和告别时间只能补充事件范围，不能把左端拉到节点出现前 | ← 时间轴显示 1970.01.01 |
 | 🔴 P0 | **时间轴是双端点且空轨道可收回** | GraphTimeline 必须保留双端 `startTime/endTime/onRangeChange`；只有端点热区拖动，空轨道/高亮线中段点击收回，禁止移动最近端点；触摸热区不小于 56px，标签接近时错层 | ← 时间轴难拖且展开后收不回 |
 | 🔴 P0 | **图谱返回按钮不可被拦截** | GraphOverlay 右上关闭按钮必须有高于时间轴和 WebView 的 `zIndex/elevation` 与足够 hitSlop，点击必须调用 `onClose` 返回主界面 | ← 关闭按钮点击无效 |
@@ -254,7 +254,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | `shared/database/graph.js` | re-export proxy（3 行） |
 | `shared/database/index.js` | barrel export 入口 |
 | `shared/components/charts/GraphView.js` | RN WebView 壳层、数据注入、节点点击回传 |
-| `shared/components/charts/graphViewHtml.js` | Canvas 布局、三环半径、力模拟、绘制与触摸交互 |
+| `shared/components/charts/graphViewHtml.js` | Canvas 布局、同心环半径、力模拟、绘制与触摸交互 |
 | `shared/components/charts/GraphTimeline.js` | 极简时间轴控件（可折叠） |
 | `features/Schedule/components/GraphOverlay.js` | 全屏图谱覆盖层 + 内存实时过滤 |
 | `features/Schedule/hooks/useGraphNodeNavigation.js` | 图谱覆盖层节点点击水合与导航 |
@@ -274,7 +274,7 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 - [ ] 🔴 时间轴是否仍是双端点，并且只有端点可拖、空轨道点击收回、触摸热区/标签错层没有退化？
 - [ ] 🔴 图谱右上返回按钮是否仍高于时间轴/WebView，点击不会被透明触摸层拦截？
 - [ ] 🔴 时间轴左端是否来自第一个有效节点时间，且不会显示 1970.01.01？
-- [ ] 🔴 告别旧物是否有 `ended_at`，且不会继续落在当前未分类第三环？
+- [ ] 🔴 告别旧物是否有 `ended_at`，且不会继续作为当前未分类实体显示？
 - [ ] 🟡 `getGraphData` 边去重用了 `key|reverseKey` Set？
 - [ ] 🟡 `safeSelect` 对每表独立 try-catch？
 - [ ] 🔴 加载实体小记用 `getItemManualNotes` 而非 `getBacklinks`？

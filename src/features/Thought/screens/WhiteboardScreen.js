@@ -111,7 +111,6 @@ export default function WhiteboardScreen({ navigation, route }) {
   const [editMode, setEditMode] = useState(false);
   const [selectedCards, setSelectedCards] = useState(new Set());
   const [importVisible, setImportVisible] = useState(false);
-  const [importInitialTab, setImportInitialTab] = useState("thought");
 
   const toggleEditMode = useCallback(() => {
     setEditMode((prev) => {
@@ -168,7 +167,6 @@ export default function WhiteboardScreen({ navigation, route }) {
     loadGroups,
     setScrollEnabled,
     setImportVisible,
-    setImportInitialTab,
   });
 
   useWhiteboardLifecycle({
@@ -421,7 +419,6 @@ export default function WhiteboardScreen({ navigation, route }) {
         onClose={() => setImportVisible(false)}
         boardId={board?.id}
         boardType={boardType}
-        initialTab={importInitialTab}
         existingCardIds={[
           ...cards.map((card) => card.id),
           ...entityCards.map((entity) => `entity_${entity.id}`),

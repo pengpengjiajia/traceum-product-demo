@@ -114,7 +114,7 @@
 | `WHITEBOARD_LONG_PRESS_OPEN_RADIAL` | Whiteboard | 长按新增菜单 | none |
 | `WHITEBOARD_RADIAL_ADD_CARD` | Whiteboard | 卡片 | writes |
 | `WHITEBOARD_RADIAL_ADD_NOTE` | Whiteboard | 便签 | writes |
-| `WHITEBOARD_RADIAL_IMPORT_EXISTING` | Whiteboard | 导入 / 导入实体 / 目标 / 项目 / 行动 | projection |
+| `WHITEBOARD_RADIAL_IMPORT_EXISTING` | Whiteboard | 导入 | projection |
 | `WHITEBOARD_RADIAL_CREATE_GROUP` | Whiteboard | 分组 | writes |
 | `WHITEBOARD_RADIAL_ADD_PHOTO` | Whiteboard | 照片 / 拍照 | writes |
 | `ACTION_DETAIL_OPEN_BIO_NOTE` | ActionDetailModal | 备注 / 添加备注 | writes |

@@ -23,8 +23,6 @@ export default function HabitLogsSection({
 
   const panelBackground = theme.dark ? colors.card : "#F8F9FA";
   const rowBackground = colors.card;
-  const folderTint = theme.dark ? "rgba(255,255,255,0.08)" : "#E8F5E9";
-  const folderIcon = theme.dark ? colors.primaryText : "#4CAF50";
   const activeBorder = theme.dark ? "rgba(255,255,255,0.18)" : "rgba(76,175,80,0.25)";
   const subtleBorder = colors.line || "rgba(0,0,0,0.04)";
   const strongDot = theme.dark ? colors.primaryText : "#3C3C43";
@@ -46,10 +44,6 @@ export default function HabitLogsSection({
         onPress={() => setShowActionLogs(!showActionLogs)}
         style={styles.headerRow}
       >
-        <View style={[styles.folderIconWrap, { backgroundColor: folderTint }]}>
-          <Ionicons name="fitness" size={18} color={folderIcon} />
-        </View>
-
         <View style={styles.headerTextWrap}>
           <Text style={[styles.headerTitle, { color: colors.primaryText }]}>行动记录</Text>
           <Text style={[styles.headerMeta, { color: quietText }]}>
@@ -173,14 +167,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     padding: 14,
-  },
-  folderIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
   },
   headerTextWrap: {
     flex: 1,

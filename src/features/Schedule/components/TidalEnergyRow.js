@@ -45,7 +45,7 @@ export const ActionRow = React.memo(({
         scrubX, isScrubbing, displayMinutes,
         commitFeedbackVisible, commitFeedbackFade,
         panHandlers, onGestureLayout, shouldSuppressPress,
-    } = useActionDurationScrub({ action, checked, onEnergyFill, onScrollLock });
+    } = useActionDurationScrub({ action, onEnergyFill, onScrollLock });
 
     return (
         <View style={styles.actionRow}>

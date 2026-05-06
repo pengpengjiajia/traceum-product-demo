@@ -416,6 +416,7 @@ export default function useAddItemScreenController({
     handleDeleteTag,
     handleOpenAddBlock,
     syncActiveTemplateInfoFields,
+    flushTemplateStructureSync,
     getDetailTemplates,
     insertDetailTemplate,
     deleteDetailTemplate,
@@ -647,6 +648,7 @@ export default function useAddItemScreenController({
               pendingTemplateStructureRef.current = null;
             }
           }
+          await flushTemplateStructureSync();
 
           if (onSaveRef.current) {
             const returnedId = await onSaveRef.current(newItem);
@@ -677,7 +679,7 @@ export default function useAddItemScreenController({
 
     inFlightSaveRef.current = savePromise;
     return savePromise;
-  }, [isStack, item?.id, syncActiveTemplateInfoFields]);
+  }, [flushTemplateStructureSync, isStack, item?.id, syncActiveTemplateInfoFields]);
 
   useEffect(() => {
     saveDataRef.current = saveData;

@@ -322,7 +322,7 @@
 - 模板切换发生在编辑态，所以模板只决定字段结构，不携带或展示实体数据内容。
 - 若当前选中了具体模板，编辑态新增 / 重命名 / 删除数据项必须同步写回该模板的 `detail_templates.info_fields`，并立即保存当前实体的 `basic_properties`；否则模板只是临时套用，不算真正保存。
 - 非编辑态填写日期 / 价格 / 自定义文本值后，必须防抖自动保存当前实体；具体值只写入实体 `basic_properties.value`，禁止写回模板库。
-- `saveData()` 不能每次保存都调用 `syncActiveTemplateInfoFields(basicPropertiesRef.current)`；模板结构写回只允许由明确的结构变更触发，并通过 `pendingTemplateStructureRef` 等待未完成的结构同步。
+- `saveData()` 不能每次保存都调用 `syncActiveTemplateInfoFields(basicPropertiesRef.current)`；模板结构写回只允许由明确的结构变更触发，并通过 `pendingTemplateStructureRef` / `flushTemplateStructureSync()` 等待未完成的结构同步。
 - 默认日期字段统一命名为 `日期`；历史字段名 `开始日期` / `开始使用` 只能作为兼容输入，进入实体详情 / 模板切换 / 模板写回时必须归一化为 `日期`。
 - `日期` 是全实体唯一的 canonical 日期字段；除生命周期字段外，`basicProperties` 中只能存在一个 `type='date'`。保存 `items.date` 时必须读取这个 canonical 日期，禁止把 `开始落灰` / `告别日期` 当成持有成本起算日期。
 - `价格` 是全实体唯一的 canonical 价格字段；`basicProperties` 中只能存在一个 `type='price'`。保存 `items.price` 时必须读取这个唯一价格字段，用于后续回望持有成本统计。
@@ -397,6 +397,9 @@
 - 新模板只保存当前 `basicProperties` 和 `customFields` 的结构（label/type/title/presetTags），禁止保存 value/content 作为模板数据；模板创建成功后必须刷新模板列表并触发实体自动保存。
 - 选中某模板后修改数据项结构（新增 / 重命名 / 删除）必须即时更新该模板并自动保存实体；值输入只自动保存实体，不写回模板。
 - 选中模板后，数据项结构的真相源是当前模板的 `detail_templates.info_fields`；实体自己的 `basicProperties.value` 只保存该实体的值，禁止把模板字段值写进模板。
+- 选中某模板后添加 / 删除自定义区块必须与数据项同级同步更新该模板的 `detail_templates.custom_blocks`；自定义区块正文 `content` 和当前实体勾选的 `tags` 仍只保存到实体 `items.custom_fields`，禁止污染模板默认数据。
+- 选中模板后，自定义区块结构的真相源是当前模板的 `detail_templates.custom_blocks`；切换到其他实体再选该模板时必须出现相同区块结构。
+- 模板结构持久化必须串行写入最新快照：`info_fields` 与 `custom_blocks` 任一方变更时，都要用当前 `detailTemplatesRef` 中最新的二者一起 `updateDetailTemplate`，避免数据项写回和自定义区块写回互相覆盖。
 - `开始落灰`、`告别日期` 是实体生命周期字段，不属于详情模板结构；保存、告别、新增模板、模板写回时都不得写入 `detail_templates.info_fields`。
 - `detail_templates.info_fields` 中普通日期和价格同样必须唯一：第一个普通 `date` 归一化为 `日期`，第一个 `price` 归一化为 `价格`，重复 date/price 降级为 text；生命周期字段直接过滤。
 - `activeTemplateId` / `detailTemplates` / `customFields` 必须有 ref 真相源；模板选择后立刻点右上角勾保存或自动保存时，`saveData()` 必须读到刚套用的 `detailTemplateId`、`basicProperties` 和 `customFields`，禁止只靠 render 后的 `useEffect` 同步。
@@ -429,6 +432,7 @@
 - 编辑态长按标签可删除，并同步模板库。
 - 新建标签自动补 `#` 前缀。
 - 添加区块入口只能走 `InlineCreateAction label="添加自定义区块"`。
+- 真实模板选中时，添加 / 删除区块要同步写回当前模板 `custom_blocks`；正文输入和标签勾选只改当前实体，不作为模板结构写入。
 
 ## 冷静期
 

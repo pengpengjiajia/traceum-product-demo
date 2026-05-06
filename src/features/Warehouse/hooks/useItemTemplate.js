@@ -90,6 +90,28 @@ const normalizeInfoFields = (properties = []) => {
     .filter((property) => property.label);
 };
 
+const normalizeCustomBlocks = (fields = [], fieldTemplates = [], existingBlocks = []) =>
+  fields
+    .map((field) => {
+      const title = typeof field?.title === "string" ? field.title.trim() : "";
+      if (!title) return null;
+
+      const fieldTemplate = fieldTemplates.find((template) => template.title === title);
+      const existingBlock = existingBlocks.find((block) => block.title === title);
+
+      return {
+        title,
+        presetTags:
+          fieldTemplate?.presetTags ||
+          existingBlock?.presetTags ||
+          [],
+      };
+    })
+    .filter(Boolean);
+
+const areTemplatePartsEqual = (left, right) =>
+  JSON.stringify(left || []) === JSON.stringify(right || []);
+
 const safeParseJsonArray = (value) => {
   if (!value) return [];
   try {
@@ -115,22 +137,51 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
   const [customFields, setCustomFieldsState] = useState(() => {
     return getInitialCustomFields(item);
   });
-  const [fieldTemplates, setFieldTemplates] = useState([]);
+  const [fieldTemplates, setFieldTemplatesState] = useState([]);
   const [detailTemplates, setDetailTemplatesState] = useState([]);
   const [activeTemplateId, setActiveTemplateIdState] = useState(
     getInitialDetailTemplateId(item),
   );
   const customFieldsRef = useRef(customFields);
+  const fieldTemplatesRef = useRef(fieldTemplates);
   const detailTemplatesRef = useRef(detailTemplates);
   const activeTemplateIdRef = useRef(activeTemplateId);
+  const templatePersistQueueRef = useRef(Promise.resolve());
 
-  const setCustomFields = useCallback((nextValue) => {
+  const persistTemplateSnapshot = useCallback((templateId) => {
+    templatePersistQueueRef.current = templatePersistQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        const latestTemplate = detailTemplatesRef.current.find(
+          (template) => template.id === templateId,
+        );
+        if (!latestTemplate) return;
+
+        await updateDetailTemplate(
+          latestTemplate.id,
+          latestTemplate.infoFields || [],
+          latestTemplate.customBlocks || [],
+        );
+      })
+      .catch((error) => {
+        console.error("persistTemplateSnapshot failed", error);
+      });
+
+    return templatePersistQueueRef.current;
+  }, []);
+
+  const flushTemplateStructureSync = useCallback(async () => {
+    await templatePersistQueueRef.current.catch((error) => {
+      console.error("flushTemplateStructureSync failed", error);
+    });
+  }, []);
+
+  const setFieldTemplates = useCallback((nextValue) => {
     const resolvedValue =
-      typeof nextValue === "function" ? nextValue(customFieldsRef.current) : nextValue;
-    customFieldsRef.current = resolvedValue;
-    setCustomFieldsState(resolvedValue);
-    onCustomFieldsChange?.(resolvedValue);
-  }, [onCustomFieldsChange]);
+      typeof nextValue === "function" ? nextValue(fieldTemplatesRef.current) : nextValue;
+    fieldTemplatesRef.current = resolvedValue;
+    setFieldTemplatesState(resolvedValue);
+  }, []);
 
   const setDetailTemplates = useCallback((nextValue) => {
     const resolvedValue =
@@ -146,6 +197,52 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
     setActiveTemplateIdState(resolvedValue || CUSTOM_DETAIL_MODE);
   }, []);
 
+  const syncActiveTemplateCustomBlocks = useCallback(
+    async (nextCustomFields) => {
+      const currentTemplateId = activeTemplateIdRef.current;
+      if (currentTemplateId === CUSTOM_DETAIL_MODE) return;
+
+      const activeTemplate = detailTemplatesRef.current.find(
+        (template) => template.id === currentTemplateId,
+      );
+      if (!activeTemplate) return;
+
+      const nextCustomBlocks = normalizeCustomBlocks(
+        nextCustomFields,
+        fieldTemplatesRef.current,
+        activeTemplate.customBlocks || [],
+      );
+      if (areTemplatePartsEqual(nextCustomBlocks, activeTemplate.customBlocks || [])) {
+        return;
+      }
+
+      const nextTemplate = {
+        ...activeTemplate,
+        customBlocks: nextCustomBlocks,
+      };
+
+      setDetailTemplates((prev) =>
+        prev.map((template) =>
+          template.id === activeTemplate.id ? nextTemplate : template,
+        ),
+      );
+      await persistTemplateSnapshot(activeTemplate.id);
+    },
+    [persistTemplateSnapshot, setDetailTemplates],
+  );
+
+  const setCustomFields = useCallback(
+    (nextValue) => {
+      const resolvedValue =
+        typeof nextValue === "function" ? nextValue(customFieldsRef.current) : nextValue;
+      customFieldsRef.current = resolvedValue;
+      setCustomFieldsState(resolvedValue);
+      onCustomFieldsChange?.(resolvedValue);
+      void syncActiveTemplateCustomBlocks(resolvedValue);
+    },
+    [onCustomFieldsChange, syncActiveTemplateCustomBlocks],
+  );
+
   // ── 初始化：从 DB 加载模板库 ──
   useEffect(() => {
     getFieldTemplates().then(tpls => setFieldTemplates(tpls));
@@ -159,7 +256,7 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
         setActiveTemplateId(CUSTOM_DETAIL_MODE);
       }
     });
-  }, [setActiveTemplateId, setDetailTemplates]);
+  }, [setActiveTemplateId, setDetailTemplates, setFieldTemplates]);
 
   // ── 更新单个区块 ──
   const handleUpdateField = useCallback((fieldIndex, updated) => {
@@ -168,12 +265,12 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
       arr[fieldIndex] = updated;
       return arr;
     });
-  }, []);
+  }, [setCustomFields]);
 
   // ── 删除单个区块 ──
   const handleDeleteField = useCallback((fieldIndex) => {
     setCustomFields(prev => prev.filter((_, i) => i !== fieldIndex));
-  }, []);
+  }, [setCustomFields]);
 
   // ── 删除区块内的某个 Tag，并同步更新模板库 ──
   const handleDeleteTag = useCallback((fieldIndex, deletedTag, fieldTemplatesSnapshot) => {
@@ -188,10 +285,13 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
     if (matchedTemplate && matchedTemplate.presetTags.includes(deletedTag)) {
       const newPresetTags = matchedTemplate.presetTags.filter(t => t !== deletedTag);
       updateFieldTemplate(matchedTemplate.id, matchedTemplate.title, newPresetTags).then(() => {
-        getFieldTemplates().then(tpls => setFieldTemplates(tpls));
+        getFieldTemplates().then((tpls) => {
+          setFieldTemplates(tpls);
+          void syncActiveTemplateCustomBlocks(customFieldsRef.current);
+        });
       });
     }
-  }, [setCustomFields]);
+  }, [setCustomFields, setFieldTemplates, syncActiveTemplateCustomBlocks]);
 
   // ── 打开「添加自定义区块」选择器 ──
   const handleOpenAddBlock = useCallback(() => {
@@ -235,7 +335,7 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
         },
       ],
     });
-  }, [openPicker]);
+  }, [openPicker, setCustomFields, setFieldTemplates]);
 
   const syncActiveTemplateInfoFields = useCallback(
     async (nextBasicProperties) => {
@@ -248,6 +348,10 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
       if (!activeTemplate) return;
 
       const nextInfoFields = normalizeInfoFields(nextBasicProperties);
+      if (areTemplatePartsEqual(nextInfoFields, activeTemplate.infoFields || [])) {
+        return;
+      }
+
       const nextTemplate = {
         ...activeTemplate,
         infoFields: nextInfoFields,
@@ -259,22 +363,9 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
         ),
       );
 
-      try {
-        await updateDetailTemplate(
-          activeTemplate.id,
-          nextInfoFields,
-          activeTemplate.customBlocks || [],
-        );
-      } catch (error) {
-        console.error("syncActiveTemplateInfoFields failed", error);
-        setDetailTemplates((prev) =>
-          prev.map((template) =>
-            template.id === activeTemplate.id ? activeTemplate : template,
-          ),
-        );
-      }
+      await persistTemplateSnapshot(activeTemplate.id);
     },
-    [setDetailTemplates],
+    [persistTemplateSnapshot, setDetailTemplates],
   );
 
   return {
@@ -295,6 +386,8 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
     handleDeleteTag,
     handleOpenAddBlock,
     syncActiveTemplateInfoFields,
+    syncActiveTemplateCustomBlocks,
+    flushTemplateStructureSync,
     // DB helpers（TemplateSwitcher 需要直接调用）
     getDetailTemplates,
     insertDetailTemplate,

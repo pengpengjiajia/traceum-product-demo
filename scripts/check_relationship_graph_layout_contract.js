@@ -279,6 +279,8 @@ const crossRingOrderingGraph = {
   "结构锚点小幅放大",
   "分类层级主要通过位置表达",
   "外层实体/分类环必须做全环均匀化",
+  "未分类实体也归入实体环",
+  "不再放到更外层",
 ].forEach((snippet) => {
   assert(
     relationshipGraphSkill.includes(snippet),
@@ -305,6 +307,8 @@ const crossRingOrderingGraph = {
   "quadraticCurveTo",
   "bezierCurveTo",
   "drawLinkPath",
+  "uncategorizedThird",
+  "uncategorizedProgress || 0) * 90",
 ].forEach((markerSnippet) => {
   assert(!source.includes(markerSnippet), `Graph nodes must not keep non-semantic marker ${markerSnippet}.`);
 });
@@ -419,8 +423,8 @@ assert(initial["goal-1"].ring === 40, "Planning node must stay in the core.");
 assert(initial["thought-1"].ring === 120, "Thought node must stay on the first ring.");
 assert(initial["item-1"].ring === 240, "Categorized item node must stay on the second ring.");
 assert(
-  initial["uncategorized-1"].ring > initial["item-1"].ring,
-  "Uncategorized item node must stay on the third ring outside categorized items.",
+  initial["uncategorized-1"].ring === initial["item-1"].ring,
+  "Uncategorized item node must stay on the same entity ring as categorized items.",
 );
 
 const connectedSpread = Math.max(

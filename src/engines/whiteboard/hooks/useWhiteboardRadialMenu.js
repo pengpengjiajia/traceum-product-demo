@@ -129,7 +129,6 @@ export default function useWhiteboardRadialMenu({
   loadGroups,
   setScrollEnabled,
   setImportVisible,
-  setImportInitialTab,
 }) {
   const boardIdRef = useRef(boardId);
   const boardTypeRef = useRef(boardType);
@@ -139,7 +138,6 @@ export default function useWhiteboardRadialMenu({
   const loadGroupsRef = useRef(loadGroups);
   const setScrollEnabledRef = useRef(setScrollEnabled);
   const setImportVisibleRef = useRef(setImportVisible);
-  const setImportInitialTabRef = useRef(setImportInitialTab);
   const editModeRef = useRef(editMode);
   const radialMenuRef = useRef(CLOSED_MENU);
   const radialItemsRef = useRef([]);
@@ -180,10 +178,6 @@ export default function useWhiteboardRadialMenu({
   useEffect(() => {
     setImportVisibleRef.current = setImportVisible;
   }, [setImportVisible]);
-
-  useEffect(() => {
-    setImportInitialTabRef.current = setImportInitialTab;
-  }, [setImportInitialTab]);
 
   useEffect(() => {
     editModeRef.current = editMode;
@@ -236,7 +230,6 @@ export default function useWhiteboardRadialMenu({
       const handlers = {
         card: () => {
           if (boardTypeRef.current === "warehouse") {
-            setImportInitialTabRef.current?.("entity");
             setImportVisibleRef.current?.(true);
             return;
           }
@@ -298,15 +291,9 @@ export default function useWhiteboardRadialMenu({
           );
         },
         import: () => {
-          const initialTab =
-            boardTypeRef.current === "warehouse"
-              ? "entity"
-              : "thought";
-          setImportInitialTabRef.current?.(initialTab);
           setImportVisibleRef.current?.(true);
         },
         import_entity: () => {
-          setImportInitialTabRef.current?.("entity");
           setImportVisibleRef.current?.(true);
         },
         group: async () => {
