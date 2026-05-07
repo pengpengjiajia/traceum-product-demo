@@ -18,13 +18,14 @@ import {
   exportAllActionsToCalendar,
 } from "@shared/services/appleSync";
 import { canRenderAppleSyncSettings } from "@shared/platform/platformCapabilities";
+import { useLanguage } from "@shared/i18n";
 
 const SEDIMENT_OPTIONS = [
-  { label: "永不", value: 0 },
-  { label: "7天", value: 7 },
-  { label: "15天", value: 15 },
-  { label: "30天", value: 30 },
-  { label: "90天", value: 90 },
+  { labelKey: "settings.sediment.never", value: 0 },
+  { labelKey: "settings.sediment.days7", value: 7 },
+  { labelKey: "settings.sediment.days15", value: 15 },
+  { labelKey: "settings.sediment.days30", value: 30 },
+  { labelKey: "settings.sediment.days90", value: 90 },
 ];
 
 export { SEDIMENT_OPTIONS };
@@ -42,6 +43,7 @@ const formatBackupFileSize = (sizeBytes) => {
 };
 
 export default function useProfileSettings() {
+  const { t } = useLanguage();
   // ── Apple 同步状态 ──
   const [syncCalendar, setSyncCalendar] = useState(false);
   const [syncReminders, setSyncReminders] = useState(false);
@@ -62,16 +64,22 @@ export default function useProfileSettings() {
         setSedimentDays(sed ? parseInt(sed, 10) || 0 : 0);
       } catch (error) {
         console.error("useProfileSettings init failed:", error);
-        Alert.alert("加载失败", "设置项暂时无法读取，请稍后再试。");
+        Alert.alert(
+          t("profileAlerts.loadFailedTitle", "加载失败"),
+          t("profileAlerts.loadFailedMessage", "设置项暂时无法读取，请稍后再试。"),
+        );
       }
     })();
-  }, []);
+  }, [t]);
 
   // ── Apple 同步 Handlers ──
   const handleToggleCalendar = useCallback(
     async (val) => {
       if (!canRenderAppleSyncSettings) {
-        Alert.alert("当前平台暂不支持", "系统日历同步当前仅在 iOS 提供。");
+        Alert.alert(
+          t("profileAlerts.unsupportedTitle", "当前平台暂不支持"),
+          t("profileAlerts.calendarUnsupported", "系统日历同步当前仅在 iOS 提供。"),
+        );
         return;
       }
       const previousValue = syncCalendar;
@@ -79,7 +87,13 @@ export default function useProfileSettings() {
         if (val) {
           const granted = await requestCalendarPermission();
           if (!granted) {
-            Alert.alert("权限未授予", "请在「设置 → 有迹 → 日历」中开启日历权限");
+            Alert.alert(
+              t("profileAlerts.permissionDeniedTitle", "权限未授予"),
+              t(
+                "profileAlerts.calendarPermissionSettings",
+                "请在「设置 → 有径 → 日历」中开启日历权限",
+              ),
+            );
             return;
           }
         }
@@ -88,16 +102,22 @@ export default function useProfileSettings() {
       } catch (error) {
         console.error("handleToggleCalendar failed:", error);
         setSyncCalendar(previousValue);
-        Alert.alert("保存失败", "日历同步设置暂时没有保存成功，请稍后再试。");
+        Alert.alert(
+          t("profileAlerts.saveFailedTitle", "保存失败"),
+          t("profileAlerts.calendarSaveFailed", "日历同步设置暂时没有保存成功，请稍后再试。"),
+        );
       }
     },
-    [syncCalendar],
+    [syncCalendar, t],
   );
 
   const handleToggleReminders = useCallback(
     async (val) => {
       if (!canRenderAppleSyncSettings) {
-        Alert.alert("当前平台暂不支持", "系统提醒事项同步当前仅在 iOS 提供。");
+        Alert.alert(
+          t("profileAlerts.unsupportedTitle", "当前平台暂不支持"),
+          t("profileAlerts.remindersUnsupported", "系统提醒事项同步当前仅在 iOS 提供。"),
+        );
         return;
       }
       const previousValue = syncReminders;
@@ -105,7 +125,13 @@ export default function useProfileSettings() {
         if (val) {
           const granted = await requestRemindersPermission();
           if (!granted) {
-            Alert.alert("权限未授予", "请在「设置 → 有迹 → 提醒事项」中开启提醒权限");
+            Alert.alert(
+              t("profileAlerts.permissionDeniedTitle", "权限未授予"),
+              t(
+                "profileAlerts.reminderPermissionSettings",
+                "请在「设置 → 有径 → 提醒事项」中开启提醒权限",
+              ),
+            );
             return;
           }
         }
@@ -114,77 +140,106 @@ export default function useProfileSettings() {
       } catch (error) {
         console.error("handleToggleReminders failed:", error);
         setSyncReminders(previousValue);
-        Alert.alert("保存失败", "提醒事项同步设置暂时没有保存成功，请稍后再试。");
+        Alert.alert(
+          t("profileAlerts.saveFailedTitle", "保存失败"),
+          t("profileAlerts.remindersSaveFailed", "提醒事项同步设置暂时没有保存成功，请稍后再试。"),
+        );
       }
     },
-    [syncReminders],
+    [syncReminders, t],
   );
 
   const handleImportFromCalendar = useCallback(async () => {
     if (!canRenderAppleSyncSettings) {
-      Alert.alert("当前平台暂不支持", "系统日历导入当前仅在 iOS 提供。");
+      Alert.alert(
+        t("profileAlerts.unsupportedTitle", "当前平台暂不支持"),
+        t("profileAlerts.calendarImportUnsupported", "系统日历导入当前仅在 iOS 提供。"),
+      );
       return;
     }
     const granted = await requestCalendarPermission();
     if (!granted) {
-      Alert.alert("权限未授予", "请开启日历权限后重试");
+      Alert.alert(
+        t("profileAlerts.permissionDeniedTitle", "权限未授予"),
+        t("profileAlerts.calendarPermissionRetry", "请开启日历权限后重试"),
+      );
       return;
     }
     Alert.alert(
-      "导入 Apple 日历",
-      "将读取近 30 天 + 未来 60 天的日历事件，导入为行动。已导入的不会重复。",
+      t("profileAlerts.calendarImportTitle", "导入 Apple 日历"),
+      t(
+        "profileAlerts.calendarImportMessage",
+        "将读取近 30 天 + 未来 60 天的日历事件，导入为行动。已导入的不会重复。",
+      ),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "开始导入",
+          text: t("profileAlerts.startImport", "开始导入"),
           onPress: async () => {
             try {
               const r = await importAllAppleEvents();
               Alert.alert(
-                "导入完成",
-                `✅ 导入 ${r.imported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`,
+                t("profileAlerts.importCompleteTitle", "导入完成"),
+                t(
+                  "profileAlerts.importCompleteMessage",
+                  "✅ 导入 {{imported}} 条\n⏭ 跳过 {{skipped}} 条\n❌ 失败 {{errors}} 条",
+                  r,
+                ),
               );
             } catch (e) {
-              Alert.alert("导入失败", e.message);
+              Alert.alert(t("profileAlerts.importFailedTitle", "导入失败"), e.message);
             }
           },
         },
       ],
     );
-  }, []);
+  }, [t]);
 
   const handleExportToCalendar = useCallback(async () => {
     if (!canRenderAppleSyncSettings) {
-      Alert.alert("当前平台暂不支持", "系统日历导出当前仅在 iOS 提供。");
+      Alert.alert(
+        t("profileAlerts.unsupportedTitle", "当前平台暂不支持"),
+        t("profileAlerts.calendarExportUnsupported", "系统日历导出当前仅在 iOS 提供。"),
+      );
       return;
     }
     const granted = await requestCalendarPermission();
     if (!granted) {
-      Alert.alert("权限未授予", "请开启日历权限后重试");
+      Alert.alert(
+        t("profileAlerts.permissionDeniedTitle", "权限未授予"),
+        t("profileAlerts.calendarPermissionRetry", "请开启日历权限后重试"),
+      );
       return;
     }
     Alert.alert(
-      "导出到 Apple 日历",
-      "将所有有时间的行动写入「有迹 · 行动」日历。已导出的不会重复。",
+      t("profileAlerts.calendarExportTitle", "导出到 Apple 日历"),
+      t(
+        "profileAlerts.calendarExportMessage",
+        "将所有有时间的行动写入「有径 · 行动」日历。已导出的不会重复。",
+      ),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "开始导出",
+          text: t("profileAlerts.startExport", "开始导出"),
           onPress: async () => {
             try {
               const r = await exportAllActionsToCalendar();
               Alert.alert(
-                "导出完成",
-                `✅ 导出 ${r.exported} 条\n⏭ 跳过 ${r.skipped} 条\n❌ 失败 ${r.errors} 条`,
+                t("profileAlerts.exportCompleteTitle", "导出完成"),
+                t(
+                  "profileAlerts.exportCompleteMessage",
+                  "✅ 导出 {{exported}} 条\n⏭ 跳过 {{skipped}} 条\n❌ 失败 {{errors}} 条",
+                  r,
+                ),
               );
             } catch (e) {
-              Alert.alert("导出失败", e.message);
+              Alert.alert(t("profileAlerts.exportFailedTitle", "导出失败"), e.message);
             }
           },
         },
       ],
     );
-  }, []);
+  }, [t]);
 
   // ── 回收周期 ──
   const handleSedimentChange = useCallback(
@@ -196,10 +251,13 @@ export default function useProfileSettings() {
       } catch (error) {
         console.error("handleSedimentChange failed:", error);
         setSedimentDays(previousValue);
-        Alert.alert("保存失败", "未分类回收周期暂时没有保存成功，请稍后再试。");
+        Alert.alert(
+          t("profileAlerts.saveFailedTitle", "保存失败"),
+          t("profileAlerts.sedimentSaveFailed", "未分类回收周期暂时没有保存成功，请稍后再试。"),
+        );
       }
     },
-    [sedimentDays],
+    [sedimentDays, t],
   );
 
   // ── 备份 / 恢复 ──
@@ -207,7 +265,10 @@ export default function useProfileSettings() {
     try {
       const backupFile = await exportDataToBackupFile();
       if (!backupFile) {
-        Alert.alert("导出失败", "无法生成完整备份文件");
+        Alert.alert(
+          t("profileAlerts.backupExportFailedTitle", "导出失败"),
+          t("profileAlerts.backupExportFailedMessage", "无法生成完整备份文件"),
+        );
         return;
       }
 
@@ -218,16 +279,22 @@ export default function useProfileSettings() {
         });
       } else {
         Alert.alert(
-          "导出成功",
-          `备份文件已生成：${backupFile.fileName}\n大小：${formatBackupFileSize(
-            backupFile.sizeBytes,
-          )}\n路径：${backupFile.filePath}`,
+          t("profileAlerts.backupExportSuccessTitle", "导出成功"),
+          t(
+            "profileAlerts.backupExportSuccessMessage",
+            "备份文件已生成：{{fileName}}\n大小：{{size}}\n路径：{{path}}",
+            {
+              fileName: backupFile.fileName,
+              size: formatBackupFileSize(backupFile.sizeBytes),
+              path: backupFile.filePath,
+            },
+          ),
         );
       }
     } catch (error) {
-      Alert.alert("导出错误", error.message);
+      Alert.alert(t("profileAlerts.backupExportErrorTitle", "导出错误"), error.message);
     }
-  }, []);
+  }, [t]);
 
   const handleImport = useCallback(async () => {
     try {
@@ -239,32 +306,45 @@ export default function useProfileSettings() {
       const fileUri = result.assets[0].uri;
       const fileContent = await FileSystem.readAsStringAsync(fileUri);
       Alert.alert(
-        "确认恢复",
-        "恢复备份将覆盖当前的所有数据，且无法撤销。建议先进行备份。确定要继续吗？",
+        t("profileAlerts.restoreConfirmTitle", "确认恢复"),
+        t(
+          "profileAlerts.restoreConfirmMessage",
+          "恢复备份将覆盖当前的所有数据，且无法撤销。建议先进行备份。确定要继续吗？",
+        ),
         [
-          { text: "取消", style: "cancel" },
+          { text: t("common.cancel", "取消"), style: "cancel" },
           {
-            text: "确定恢复",
+            text: t("profileAlerts.restoreConfirmAction", "确定恢复"),
             style: "destructive",
             onPress: async () => {
               try {
                 const success = await importDataFromJSON(fileContent);
                 if (success) {
-                  Alert.alert("恢复成功", "数据已成功恢复，请重启应用以刷新显示。");
+                  Alert.alert(
+                    t("profileAlerts.restoreSuccessTitle", "恢复成功"),
+                    t("profileAlerts.restoreSuccessMessage", "数据已成功恢复，请重启应用以刷新显示。"),
+                  );
                 } else {
-                  Alert.alert("恢复失败", "数据格式错误或文件损坏");
+                  Alert.alert(
+                    t("profileAlerts.restoreFailedTitle", "恢复失败"),
+                    t("profileAlerts.restoreInvalidMessage", "数据格式错误或文件损坏"),
+                  );
                 }
               } catch (error) {
-                Alert.alert("恢复失败", error.message || "导入过程中发生异常");
+                Alert.alert(
+                  t("profileAlerts.restoreFailedTitle", "恢复失败"),
+                  error.message ||
+                    t("profileAlerts.restoreUnknownError", "导入过程中发生异常"),
+                );
               }
             },
           },
         ],
       );
     } catch (error) {
-      Alert.alert("导入错误", error.message);
+      Alert.alert(t("profileAlerts.importFailedTitle", "导入失败"), error.message);
     }
-  }, []);
+  }, [t]);
 
   return {
     // State

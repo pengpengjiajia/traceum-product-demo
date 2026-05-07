@@ -22,6 +22,7 @@ import {
   useTabBarVisibility,
 } from "@shared/context/TabBarVisibilityContext";
 import { useWallpaper } from "@shared/context/WallpaperContext";
+import { useLanguage } from "@shared/i18n";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 
 // Tab 页面（3 个主 Tab）
@@ -378,6 +379,8 @@ const capsuleStyles = StyleSheet.create({
 
 // --- 底部 Tab 导航器（3 个 Tab + 悬浮胶囊）---
 function MainTabs() {
+  const { t } = useLanguage();
+
   return (
     <Tab.Navigator
       initialRouteName="Schedule"
@@ -396,17 +399,17 @@ function MainTabs() {
       <Tab.Screen
         name="Warehouse"
         component={HomeScreen}
-        options={{ title: getScreenProductName("Warehouse") }}
+        options={{ title: getScreenProductName("Warehouse", t) }}
       />
       <Tab.Screen
         name="Schedule"
         component={ScheduleScreen}
-        options={{ title: getScreenProductName("Schedule") }}
+        options={{ title: getScreenProductName("Schedule", t) }}
       />
       <Tab.Screen
         name="Thoughts"
         component={ThoughtsScreen}
-        options={{ title: getScreenProductName("Thoughts") }}
+        options={{ title: getScreenProductName("Thoughts", t) }}
       />
     </Tab.Navigator>
   );
@@ -415,6 +418,8 @@ function MainTabs() {
 // --- 主导航器 (Stack + Tab 嵌套) ---
 export default function AppNavigator() {
   const ac = useAdaptiveColors();
+  const { t } = useLanguage();
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/*
@@ -451,7 +456,7 @@ export default function AppNavigator() {
               name="Profile"
               component={ProfileScreen}
               options={{
-                title: getScreenProductName("Profile"),
+                title: getScreenProductName("Profile", t),
                 headerShown: true,
                 headerShadowVisible: false,
                 headerStyle: { backgroundColor: ac.pageBg },

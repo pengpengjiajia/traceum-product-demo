@@ -17,6 +17,13 @@ description: 涉及 Profile 回望页、DataCenterScreen、ReviewTimeline、Focu
 | 专注变化与日期选择 | `src/features/Profile/components/FocusTrendChart.js` |
 | 回望馆入口 | `src/features/Profile/components/ReviewTimeline.js` |
 | 回望聚合查询 | `src/shared/database/review.js`, `src/shared/database/pomodoro.js` |
+| 设置页语言偏好入口 | `src/features/Profile/screens/ProfileScreen.js`, `src/shared/i18n/*` |
+
+## 设置页语言合同
+
+设置页允许承载全局语言偏好，但它只负责“选择偏好”和“解释当前接入范围”，不复制各业务页的本地化逻辑。语言偏好必须存储在共享 i18n context 中，页面通过 `t(key, fallback)` 读取文案；禁止在 Profile 内维护第二套翻译表，也禁止因为英文模式改变导航结构、数据库字段、删除/导入/导出语义。
+
+当前语言切换是分阶段能力：Profile 设置页、主导航标题和已接入弹窗可以立即切换；未接入页面继续使用原中文文案。任何对外说明只能写“已接入语言系统的界面会立即更新”，不能宣称全 App 已完整英文版。
 
 ## 页面结构合同
 

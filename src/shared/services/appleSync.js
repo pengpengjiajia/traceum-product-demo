@@ -5,7 +5,7 @@
  *
  * 功能：
  * - 请求日历 & 提醒事项权限
- * - 获取/创建 App 专属日历（「有迹」日历）— 私有 helper
+ * - 获取/创建 App 专属日历（「有径」日历）— 私有 helper
  * - 将行动同步到 Apple 日历事件 / 提醒事项
  * - 批量导入 Apple 日历事件到 App
  * - 批量导出 App 行动到 Apple 日历
@@ -27,10 +27,10 @@ import {
 import { formatLocalDate, getTodayDate } from "@shared/utils/date";
 
 // App 专属日历名称
-const APP_CALENDAR_NAME = '有迹 · 行动';
-const APP_REMINDER_CALENDAR_NAME = '有迹 · 提醒';
-const LEGACY_APP_CALENDAR_NAMES = ['减熵 · 行动'];
-const LEGACY_APP_REMINDER_CALENDAR_NAMES = ['减熵 · 提醒'];
+const APP_CALENDAR_NAME = '有径 · 行动';
+const APP_REMINDER_CALENDAR_NAME = '有径 · 提醒';
+const LEGACY_APP_CALENDAR_NAMES = ['有迹 · 行动', '减熵 · 行动'];
+const LEGACY_APP_REMINDER_CALENDAR_NAMES = ['有迹 · 提醒', '减熵 · 提醒'];
 
 // 缓存已获取的日历 ID，避免每次都查询
 let _cachedCalendarId = null;
@@ -188,7 +188,7 @@ export const syncActionToCalendar = async (action, dateStr) => {
 
         const notes = [
             action._contextText ? `来源: ${action._contextText}` : '',
-            `由「有迹」App 同步`,
+            `由「有径」App 同步`,
         ].filter(Boolean).join('\n');
 
         if (action.apple_event_id) {
@@ -241,7 +241,7 @@ export const syncActionToReminder = async (action, dateStr) => {
 
         const notes = [
             action._contextText ? `来源: ${action._contextText}` : '',
-            `由「有迹」App 同步`,
+            `由「有径」App 同步`,
         ].filter(Boolean).join('\n');
 
         if (action.apple_reminder_id) {
@@ -371,7 +371,7 @@ export const exportAllActionsToCalendar = async () => {
 
                 const eventId = await Calendar.createEventAsync(calendarId, {
                     title: action.title, startDate, endDate,
-                    notes: `由「有迹」App 导出`,
+                    notes: `由「有径」App 导出`,
                     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 });
 

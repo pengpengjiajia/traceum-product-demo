@@ -11,6 +11,7 @@
  */
 import React from 'react';
 
+import { LanguageProvider } from '@shared/i18n';
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import { WallpaperProvider } from '@shared/context/WallpaperContext';
 import PlatformDialogHost from '@shared/components/ui/PlatformDialogHost';
@@ -20,12 +21,14 @@ import AppNavigator from './src/navigation/AppNavigator';
 export default function App() {
   return (
     <ThemeProvider>
-      <WallpaperProvider>
-        <DatabaseReadyGate>
-          <AppNavigator />
-          <PlatformDialogHost />
-        </DatabaseReadyGate>
-      </WallpaperProvider>
+      <LanguageProvider>
+        <WallpaperProvider>
+          <DatabaseReadyGate>
+            <AppNavigator />
+            <PlatformDialogHost />
+          </DatabaseReadyGate>
+        </WallpaperProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

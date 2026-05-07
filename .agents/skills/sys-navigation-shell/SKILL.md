@@ -15,6 +15,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 | `src/navigation/AppNavigator.js` | Stack + MainTabs + 底部浮动胶囊 TabBar |
 | `src/shared/context/TabBarVisibilityContext.js` | 底部导航显隐动画 |
 | `src/shared/theme/designTokens.js` | `TAB_BAR` 尺寸、`FLOATING_PILL` 材质 token 与 `getFloatingGlassMaterial()` |
+| `src/shared/navigation/screenNames.js` | 路由标题命名单一真相源；可通过 shared i18n 读取用户可见标题 |
 | `src/features/Schedule/components/SettingsOverlay.js` | 当下页底部上滑设置覆盖层，必须盖住并隐藏底部 TabBar |
 
 ## 底部 TabBar 合同
@@ -31,6 +32,8 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-c
 | 未选中态 | outline 图标 + `#8E8E93`；App icon 小徽标只允许轻微降透明度，不额外加底 |
 | 显隐 | 只能通过 `TabBarVisibilityContext.hide/show`；禁止页面直接改 TabBar 样式 |
 | 设置覆盖层 | `SettingsOverlay` 必须高于底部 TabBar（`zIndex=1200`），并在 `visible` 生命周期中兜底调用 `hide/show`；`ProfileScreen` 必须保留 `insets.bottom + 36` 的底部滚动收尾 |
+
+导航标题可以接入 `src/shared/i18n`，但只能改变用户可见文案；route name、Tab 顺序、图标、显隐、底部胶囊尺寸和导航结构都不得随语言变化。
 
 ### 冻结基线
 

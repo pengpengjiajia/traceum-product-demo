@@ -41,8 +41,14 @@ export const PANEL_NAMES = Object.freeze({
   GlassEditBar: { product: "编辑条", formal: "浮动编辑条" },
 });
 
-export function getScreenProductName(routeName) {
-  return SCREEN_NAMES[routeName]?.product ?? routeName;
+export function getScreenProductName(routeName, translate) {
+  const fallback = SCREEN_NAMES[routeName]?.product ?? routeName;
+
+  if (typeof translate === "function") {
+    return translate(`screens.${routeName}`, fallback);
+  }
+
+  return fallback;
 }
 
 export function getScreenFormalName(routeName) {

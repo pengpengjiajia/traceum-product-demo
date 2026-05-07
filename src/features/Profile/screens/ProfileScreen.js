@@ -4,12 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import useProfileSettings, { SEDIMENT_OPTIONS } from "../hooks/useProfileSettings";
 import ProfileMenuItem from "../components/ProfileMenuItem";
 
 export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
   const { theme } = useTheme();
+  const { languageMode, languageOptions, setLanguageMode, t } = useLanguage();
   const insets = useSafeAreaInsets();
   const COLORS = theme.colors;
   const renderSectionHeader = (title) => (
@@ -35,6 +37,13 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
     handleImport,
   } = useProfileSettings();
 
+  const languageValue =
+    languageOptions.find((option) => option.value === languageMode)?.labelKey ||
+    "settings.language.options.system";
+  const sedimentValue =
+    SEDIMENT_OPTIONS.find((option) => option.value === sedimentDays)?.labelKey ||
+    "settings.sediment.never";
+
   return (
     <View style={[styles.container, { backgroundColor: COLORS.background }]}>
       <ScrollView
@@ -46,58 +55,100 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
         onScrollEndDrag={onScrollEndDrag}
         scrollEventThrottle={16}
       >
-        {renderSectionHeader("数据安全")}
+        {renderSectionHeader(t("settings.sections.preferences", "偏好"))}
+        <View style={[styles.section, { backgroundColor: COLORS.card }]}>
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="language-outline"
+            title={t("settings.language.title", "语言")}
+            value={t(languageValue, "跟随系统")}
+            onPress={() => {
+              showActionSheetWithOptions(
+                {
+                  options: [
+                    ...languageOptions.map((option) =>
+                      t(option.labelKey, String(option.value)),
+                    ),
+                    t("common.cancel", "取消"),
+                  ],
+                  cancelButtonIndex: languageOptions.length,
+                  title: t("settings.language.sheetTitle", "语言"),
+                  message: t(
+                    "settings.language.sheetMessage",
+                    "切换后会立即更新已接入语言系统的界面。",
+                  ),
+                },
+                async (idx) => {
+                  if (idx < languageOptions.length) {
+                    await setLanguageMode(languageOptions[idx].value);
+                  }
+                },
+              );
+            }}
+            isLast={true}
+          />
+        </View>
+
+        {renderSectionHeader(t("settings.sections.dataSafety", "数据安全"))}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <ProfileMenuItem
             colors={COLORS}
             icon="cloud-upload-outline"
-            title="导出备份 (Export)"
+            title={t("settings.items.exportBackup", "导出备份 (Export)")}
             onPress={handleExport}
           />
           <ProfileMenuItem
             colors={COLORS}
             icon="cloud-download-outline"
-            title="恢复数据 (Import)"
+            title={t("settings.items.importBackup", "恢复数据 (Import)")}
             onPress={handleImport}
           />
           <ProfileMenuItem
             colors={COLORS}
             icon="trash-outline"
-            title="回收站"
+            title={t("settings.items.recycleBin", "回收站")}
             onPress={() => navigation.navigate("RecycleBin")}
             isLast={true}
           />
         </View>
 
-        {renderSectionHeader("核心功能")}
+        {renderSectionHeader(t("settings.sections.coreFeatures", "核心功能"))}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <ProfileMenuItem
             colors={COLORS}
             icon="eye-outline"
-            title="回望"
+            title={t("settings.items.review", "回望")}
             onPress={() => navigation.navigate("DataCenter")}
             isLast={true}
           />
         </View>
 
         {/* 仓库 · 未分类生命周期 */}
-        {renderSectionHeader("仓库 · 未分类生命周期")}
+        {renderSectionHeader(
+          t("settings.sections.warehouseLifecycle", "仓库 · 未分类生命周期"),
+        )}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <ProfileMenuItem
             colors={COLORS}
             icon="hourglass-outline"
-            title="回收周期"
-            value={
-              SEDIMENT_OPTIONS.find((o) => o.value === sedimentDays)?.label || "永不"
-            }
+            title={t("settings.items.sedimentCycle", "回收周期")}
+            value={t(sedimentValue, "永不")}
             hasArrow={true}
             onPress={() => {
               showActionSheetWithOptions(
                 {
-                  options: [...SEDIMENT_OPTIONS.map((o) => o.label), "取消"],
+                  options: [
+                    ...SEDIMENT_OPTIONS.map((option) =>
+                      t(option.labelKey, String(option.value)),
+                    ),
+                    t("common.cancel", "取消"),
+                  ],
                   cancelButtonIndex: SEDIMENT_OPTIONS.length,
-                  title: "未分类实体回收周期",
-                  message: "超过设定天数仍未归类的未分类实体，会自动进入回收站",
+                  title: t("settings.sediment.sheetTitle", "未分类实体回收周期"),
+                  message: t(
+                    "settings.sediment.sheetMessage",
+                    "超过设定天数仍未归类的未分类实体，会自动进入回收站",
+                  ),
                 },
                 async (idx) => {
                   if (idx < SEDIMENT_OPTIONS.length) {
@@ -110,19 +161,19 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           <ProfileMenuItem
             colors={COLORS}
             icon="leaf-outline"
-            title="查看实体回收站"
+            title={t("settings.items.itemRecycleBin", "查看实体回收站")}
             onPress={() => navigation.navigate("RecycleBin", { initialFilter: "item" })}
             isLast={true}
           />
         </View>
         {showAppleSyncSection && (
           <>
-            {renderSectionHeader("Apple 同步")}
+            {renderSectionHeader(t("settings.sections.appleSync", "Apple 同步"))}
             <View style={[styles.section, { backgroundColor: COLORS.card }]}>
               <ProfileMenuItem
                 colors={COLORS}
                 icon="calendar-outline"
-                title="同步到日历"
+                title={t("settings.items.syncCalendar", "同步到日历")}
                 hasSwitch={true}
                 hasArrow={false}
                 value={syncCalendar}
@@ -131,7 +182,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
               <ProfileMenuItem
                 colors={COLORS}
                 icon="checkmark-circle-outline"
-                title="同步到提醒事项"
+                title={t("settings.items.syncReminders", "同步到提醒事项")}
                 hasSwitch={true}
                 hasArrow={false}
                 value={syncReminders}
@@ -140,13 +191,13 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
               <ProfileMenuItem
                 colors={COLORS}
                 icon="download-outline"
-                title="从日历导入到 App"
+                title={t("settings.items.importCalendar", "从日历导入到 App")}
                 onPress={handleImportFromCalendar}
               />
               <ProfileMenuItem
                 colors={COLORS}
                 icon="push-outline"
-                title="导出行动到日历"
+                title={t("settings.items.exportCalendar", "导出行动到日历")}
                 onPress={handleExportToCalendar}
                 isLast={true}
               />
