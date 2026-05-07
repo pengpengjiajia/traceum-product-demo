@@ -57,10 +57,10 @@
 
 | 类型 | 数量 | 说明 |
 |---|---:|---|
-| 交互入口总数 | 673 | 扫描 `src/**/*.{js,jsx,ts,tsx}` 的按钮、长按、Switch、ActionSheet、Alert、系统选择器和导航入口 |
-| 已绑定 Operation ID | 557 | 已能直接追到 `page_operation_registry.json` |
-| 低风险本地 UI | 66 | 只做本地 state、关闭、选择、Undo/Redo 等，不直接写库或导航 |
-| 共享基础设施 | 50 | UI primitive、platform dialog runtime、图表等被上层页面承载 |
+| 交互入口总数 | 666 | 扫描 `src/**/*.{js,jsx,ts,tsx}` 的按钮、长按、Switch、ActionSheet、Alert、系统选择器和导航入口 |
+| 已绑定 Operation ID | 562 | 已能直接追到 `page_operation_registry.json` |
+| 低风险本地 UI | 53 | 只做本地 state、关闭、选择、Undo/Redo 等，不直接写库或导航 |
+| 共享基础设施 | 51 | UI primitive、platform dialog runtime、图表等被上层页面承载 |
 | 业务域冻结基线 | 0 | 业务域未登记入口已清零；后续新增必须绑定 Operation ID 或显式低风险规则 |
 
 ## Operation ID 首批登记
@@ -73,6 +73,7 @@
 |---|---|---|---|
 | `NAV_TAB_SWITCH` | Main | 底部三 Tab 图标 | none |
 | `PROFILE_EXPORT_BACKUP` | ProfileScreen | 导出备份 (Export) | backup |
+| `PROFILE_SET_LANGUAGE` | ProfileScreen | 语言 | systemPreference |
 | `PROFILE_IMPORT_BACKUP` | ProfileScreen | 恢复数据 (Import) | restore |
 | `PROFILE_OPEN_RECYCLE_BIN` | ProfileScreen | 回收站 | none |
 | `PROFILE_OPEN_DATA_CENTER` | ProfileScreen | 回望 | none |

@@ -55,11 +55,37 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"导出备份 (Export)\"", "onPress={handleExport}"]
+          "snippets": ["settings.items.exportBackup", "onPress={handleExport}"]
         },
         {
           "path": "src/features/Profile/hooks/useProfileSettings.js",
           "snippets": ["exportDataToBackupFile()", "Sharing.shareAsync(backupFile.filePath"]
+        }
+      ]
+    },
+    {
+      "id": "PROFILE_SET_LANGUAGE",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "ProfileScreen",
+      "surface": "偏好",
+      "control": "语言",
+      "trigger": "点击语言菜单项，在 ActionSheet 里选择跟随系统 / 简体中文 / English",
+      "dataImpact": "systemPreference",
+      "successState": "语言模式写入 AsyncStorage；已接入 i18n 的设置页、导航标题和系统提示即时刷新。",
+      "cancelState": "取消 ActionSheet 时不写入语言偏好。",
+      "failureState": "写入失败时保持当前语言模式，不影响其他设置项或数据库数据。",
+      "autoGates": ["audit:page-contracts", "audit:page-interactions", "audit:navigation-shell"],
+      "manualEvidence": ["device-smoke:profile-language-switch"],
+      "releaseBlocker": true,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ProfileScreen.js",
+          "snippets": ["settings.language.title", "setLanguageMode(languageOptions[idx].value)"]
+        },
+        {
+          "path": "src/shared/i18n/LanguageContext.js",
+          "snippets": ["AsyncStorage.setItem(LANGUAGE_STORAGE_KEY", "setLanguageMode"]
         }
       ]
     },
@@ -81,7 +107,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"恢复数据 (Import)\"", "onPress={handleImport}"]
+          "snippets": ["settings.items.importBackup", "onPress={handleImport}"]
         },
         {
           "path": "src/features/Profile/hooks/useProfileSettings.js",
@@ -107,7 +133,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"回收站\"", "navigation.navigate(\"RecycleBin\")"]
+          "snippets": ["settings.items.recycleBin", "navigation.navigate(\"RecycleBin\")"]
         }
       ]
     },
@@ -129,7 +155,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"回望\"", "navigation.navigate(\"DataCenter\")"]
+          "snippets": ["settings.items.review", "navigation.navigate(\"DataCenter\")"]
         },
         {
           "path": "src/features/Profile/screens/DataCenterScreen.js",
@@ -155,7 +181,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"回收周期\"", "handleSedimentChange(SEDIMENT_OPTIONS[idx].value)"]
+          "snippets": ["settings.items.sedimentCycle", "handleSedimentChange(SEDIMENT_OPTIONS[idx].value)"]
         },
         {
           "path": "src/features/Profile/hooks/useProfileSettings.js",
@@ -181,7 +207,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["title=\"查看实体回收站\"", "navigation.navigate(\"RecycleBin\", { initialFilter: \"item\" })"]
+          "snippets": ["settings.items.itemRecycleBin", "navigation.navigate(\"RecycleBin\", { initialFilter: \"item\" })"]
         }
       ]
     },

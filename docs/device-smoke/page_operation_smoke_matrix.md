@@ -72,6 +72,7 @@
 - `device-smoke:plan-tree-delete-restore` — planned
 - `device-smoke:profile-apple-calendar-import-export` — planned
 - `device-smoke:profile-apple-sync-permissions` — planned
+- `device-smoke:profile-language-switch` — planned
 - `device-smoke:profile-open-data-center` — planned
 - `device-smoke:profile-open-recycle-bin` — planned
 - `device-smoke:project-detail-link-actions` — planned
