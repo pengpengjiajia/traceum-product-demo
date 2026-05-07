@@ -3,10 +3,11 @@ import { Animated, PanResponder, Text, View, StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { COLOR, FONT, getFlatPillChrome } from "@shared/theme";
 import { formatLocalDate } from "@shared/utils/date";
 
-const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_PLATE_W = 38;
 const DAY_PLATE_H = 42;
@@ -179,10 +180,16 @@ export default function WeekDateStrip({
   onScrollLock,
   ac,
 }) {
+  const { t } = useLanguage();
   const weekDragX = useRef(new Animated.Value(0)).current;
   const ignorePressUntilRef = useRef(0);
   const isWeekAnimatingRef = useRef(false);
   const [weekWidth, setWeekWidth] = useState(0);
+
+  const weekdayLabels = useMemo(
+    () => WEEKDAY_KEYS.map((key) => t(`schedule.weekdays.${key}`, key)),
+    [t],
+  );
 
   const days = useMemo(() => {
     const weekStart = startOfWeekMonday(parseDate(selectedDate || todayStr));
@@ -192,11 +199,11 @@ export default function WeekDateStrip({
       return {
         date,
         dateStr,
-        weekday: WEEKDAY_LABELS[index],
+        weekday: weekdayLabels[index],
         dayOfMonth: date.getDate(),
       };
     });
-  }, [selectedDate, todayStr]);
+  }, [selectedDate, todayStr, weekdayLabels]);
 
   const primaryText = ac?.text1 || COLOR.textPrimary;
   const secondaryText = ac?.text2 || COLOR.textSecondary;

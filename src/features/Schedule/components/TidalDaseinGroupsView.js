@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { View, Text } from "react-native";
+import { useLanguage } from "@shared/i18n";
 import styles from "./DaseinView.styles";
 import {
   getActionDurationMinutes,
@@ -23,6 +24,7 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
   renderAction,
   ac,
 }) {
+  const { t } = useLanguage();
   const allMins = useMemo(
     () => selectedActions.reduce((sum, action) => sum + getActionMinutes(action), 0),
     [selectedActions],
@@ -64,7 +66,9 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
                   },
                 ]}
               >
-                {group.id !== "__none__" ? `→ ${group.title}` : "→ 自由生长"}
+                {group.id !== "__none__"
+                  ? `→ ${group.title}`
+                  : `→ ${t("schedule.direction.freeGrowth", "自由生长")}`}
               </Text>
             </View>
 
@@ -73,7 +77,10 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
                 <Text
                   style={[styles.daseinGroupMeta, { color: ac?.text3 || "#C7C7CC" }]}
                 >
-                  今天 {timeStr} · 占你 {pct}% 的存在
+                  {t("schedule.direction.todayPresence", "今天 {{time}} · 占你 {{percent}}% 的存在", {
+                    time: timeStr,
+                    percent: pct,
+                  })}
                 </Text>
               )
             ) : (
@@ -84,7 +91,10 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
                   { color: ac?.text3 || "#C7C7CC" },
                 ]}
               >
-                不急着命名，让方向从行动中自己长出来
+                {t(
+                  "schedule.direction.freeGrowthHint",
+                  "不急着命名，让方向从行动中自己长出来",
+                )}
               </Text>
             )}
 

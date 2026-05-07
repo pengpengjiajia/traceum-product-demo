@@ -994,11 +994,11 @@ if (
 }
 
 if (
-  !/const\s+modeLabel\s*=\s*isDaseinView\s*\?\s*["']朝向["']\s*:\s*["']当下["']/.test(
-    header,
-  )
+  !/const\s+modeLabel\s*=\s*isDaseinView\s*\?/.test(header) ||
+  !/schedule\.header\.direction/.test(header) ||
+  !/schedule\.header\.now/.test(header)
 ) {
-  fail("TidalFlowHeader.js must derive the visible mode label from isDaseinView/viewMode state.");
+  fail("TidalFlowHeader.js must derive the visible mode label from isDaseinView/viewMode state through the language layer.");
 }
 
 if (!/onPress=\{toggleDaseinView\}/.test(header)) {

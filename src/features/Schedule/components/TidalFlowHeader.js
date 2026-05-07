@@ -3,6 +3,7 @@ import { View, Text, Animated, Easing } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { SelectionPillSurface } from "@shared/components/ui/SelectionPill";
+import { useLanguage } from "@shared/i18n";
 import styles from "./DaseinView.styles";
 
 const DIARY_ICON_IDLE_COLOR = "rgba(28, 28, 30, 0.72)";
@@ -154,7 +155,10 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
   focusDisplay = "0m",
   onNavigatePlanning,
 }) {
-  const modeLabel = isDaseinView ? "朝向" : "当下";
+  const { t } = useLanguage();
+  const modeLabel = isDaseinView
+    ? t("schedule.header.direction", "朝向")
+    : t("schedule.header.now", "当下");
   const titleText = displayedTitle || modeLabel;
   const titleColor = ac?.text1 || "#1C1C1E";
 
@@ -243,7 +247,7 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
                     { color: ac?.text2 || "#8E8E93" },
                   ]}
                 >
-                  全景
+                  {t("schedule.header.panorama", "全景")}
                 </Text>
               </View>
             )}

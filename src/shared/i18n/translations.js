@@ -56,6 +56,30 @@ export const translations = Object.freeze({
       ReviewPlanningMuseum: "规划馆",
       RecycleBin: "回收站",
     },
+    schedule: {
+      weekdays: {
+        mon: "一",
+        tue: "二",
+        wed: "三",
+        thu: "四",
+        fri: "五",
+        sat: "六",
+        sun: "日",
+      },
+      header: {
+        now: "当下",
+        direction: "朝向",
+        panorama: "全景",
+      },
+      direction: {
+        freeGrowth: "自由生长",
+        freeGrowthHint: "不急着命名，让方向从行动中自己长出来",
+        todayPresence: "今天 {{time}} · 占你 {{percent}}% 的存在",
+      },
+      date: {
+        monthDay: "{{month}}月{{day}}日",
+      },
+    },
     settings: {
       sections: {
         preferences: "偏好",
@@ -169,6 +193,30 @@ export const translations = Object.freeze({
       ReviewThoughtMuseum: "Thought Museum",
       ReviewPlanningMuseum: "Planning Museum",
       RecycleBin: "Recycle Bin",
+    },
+    schedule: {
+      weekdays: {
+        mon: "Mon",
+        tue: "Tue",
+        wed: "Wed",
+        thu: "Thu",
+        fri: "Fri",
+        sat: "Sat",
+        sun: "Sun",
+      },
+      header: {
+        now: "Now",
+        direction: "Direction",
+        panorama: "Panorama",
+      },
+      direction: {
+        freeGrowth: "Free growth",
+        freeGrowthHint: "No need to name it yet. Let the direction grow from action.",
+        todayPresence: "Today {{time}} · {{percent}}% of your presence",
+      },
+      date: {
+        monthDay: "{{monthName}} {{day}}",
+      },
     },
     settings: {
       sections: {

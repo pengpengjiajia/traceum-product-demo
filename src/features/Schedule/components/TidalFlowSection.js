@@ -29,6 +29,7 @@
 
 import React, { useCallback, useEffect } from "react";
 import { View, Animated } from "react-native";
+import { useLanguage } from "@shared/i18n";
 import DayRecordCard from "./DayRecordCard";
 import TidalTimelinePane from "./TidalTimelinePane";
 import TidalFlowHeader from "./TidalFlowHeader";
@@ -66,6 +67,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   exploreLabel,
   ac,
 }) {
+  const { t } = useLanguage();
   const {
     timelineHeight: timelineCanvasHeight,
     daseinGroups,
@@ -90,7 +92,9 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
     onToggleDaseinView?.();
   }, [onToggleDaseinView]);
 
-  const modeLabel = isDaseinView ? "朝向" : "当下";
+  const modeLabel = isDaseinView
+    ? t("schedule.header.direction", "朝向")
+    : t("schedule.header.now", "当下");
 
   const { titleFade, displayedTitle, displayedIsContextTitle } = useTidalHeaderState({
     exploreLabel,

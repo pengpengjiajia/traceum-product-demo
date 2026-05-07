@@ -32,6 +32,7 @@ import useDaseinData from "../hooks/useDaseinData";
 import useDaseinHandlers from "../hooks/useDaseinHandlers";
 import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 
 import { ActionRow } from "./TidalEnergyRow";
 import useOverlayGesture from "../hooks/useOverlayGesture";
@@ -42,6 +43,21 @@ import {
   getActionStartTime,
   hasActionTimeAnchor,
 } from "../utils/actionTime";
+
+const EN_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 // =============================================
 // 主组件
@@ -65,6 +81,7 @@ const DaseinView = ({
   graphData,
 }) => {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   // --- (已废弃：日记卡片展开动画) ---
 
   // =============================================
@@ -216,8 +233,12 @@ const DaseinView = ({
     const d = new Date(selectedDate + "T00:00:00");
     const m = d.getMonth() + 1;
     const day = d.getDate();
-    return `${m}月${day}日`;
-  }, [selectedDate, todayStr]);
+    return t("schedule.date.monthDay", "{{month}}月{{day}}日", {
+      month: m,
+      monthName: EN_MONTH_NAMES[m - 1],
+      day,
+    });
+  }, [selectedDate, t, todayStr]);
 
   // ---- 仪表盘预计算（避免 JSX 内 .filter/.reduce）----
   const checkedCount = useMemo(
