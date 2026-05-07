@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "有迹",
+    "name": "有径",
     "slug": "memory-warehouse",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -17,13 +17,13 @@
       "bundleIdentifier": "com.luopengjia.memorywarehouse",
       "buildNumber": "8",
       "infoPlist": {
-        "NSCameraUsageDescription": "「有迹」需要相机拍照记录您的物品。",
-        "NSPhotoLibraryUsageDescription": "「有迹」需要访问相册以选择和保存图片。",
-        "NSCalendarsUsageDescription": "「有迹」需要访问您的日历，以同步行动安排到系统日历。",
-        "NSRemindersUsageDescription": "「有迹」需要访问您的提醒事项，以同步行动为系统提醒。",
-        "NSPhotoLibraryAddUsageDescription": "「有迹」需要保存图片到您的相册。",
-        "NSMicrophoneUsageDescription": "「有迹」需要麦克风以进行语音输入。",
-        "NSSpeechRecognitionUsageDescription": "「有迹」需要语音识别以将语音转为文字。",
+        "NSCameraUsageDescription": "「有径」需要相机拍照记录您的物品。",
+        "NSPhotoLibraryUsageDescription": "「有径」需要访问相册以选择和保存图片。",
+        "NSCalendarsUsageDescription": "「有径」需要访问您的日历，以同步行动安排到系统日历。",
+        "NSRemindersUsageDescription": "「有径」需要访问您的提醒事项，以同步行动为系统提醒。",
+        "NSPhotoLibraryAddUsageDescription": "「有径」需要保存图片到您的相册。",
+        "NSMicrophoneUsageDescription": "「有径」需要麦克风以进行语音输入。",
+        "NSSpeechRecognitionUsageDescription": "「有径」需要语音识别以将语音转为文字。",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -48,23 +48,23 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "「有迹」需要访问您的相册以选择物品图片。",
-          "cameraPermission": "「有迹」需要相机拍照记录您的物品。"
+          "photosPermission": "「有径」需要访问您的相册以选择物品图片。",
+          "cameraPermission": "「有径」需要相机拍照记录您的物品。"
         }
       ],
       [
         "expo-calendar",
         {
-          "calendarPermission": "「有迹」需要访问您的日历，以同步行动安排到系统日历。",
-          "remindersPermission": "「有迹」需要访问您的提醒事项，以同步行动为系统提醒。"
+          "calendarPermission": "「有径」需要访问您的日历，以同步行动安排到系统日历。",
+          "remindersPermission": "「有径」需要访问您的提醒事项，以同步行动为系统提醒。"
         }
       ],
       "expo-sqlite",
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "「有迹」需要麦克风以进行语音输入。",
-          "speechRecognitionPermission": "「有迹」需要语音识别以将语音转为文字。"
+          "microphonePermission": "「有径」需要麦克风以进行语音输入。",
+          "speechRecognitionPermission": "「有径」需要语音识别以将语音转为文字。"
         }
       ]
     ],

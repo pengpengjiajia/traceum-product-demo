@@ -2428,7 +2428,7 @@
       "control": "导入 Apple 日历 / 导出到 Apple 日历",
       "trigger": "点击导入或导出并在二次确认里开始",
       "dataImpact": "writes",
-      "successState": "导入读取近 30 天和未来 60 天事件并创建行动；导出将有时间的行动写入有迹日历；完成后显示导入/导出、跳过、失败数。",
+      "successState": "导入读取近 30 天和未来 60 天事件并创建行动；导出将有时间的行动写入有径日历；完成后显示导入/导出、跳过、失败数。",
       "cancelState": "平台不支持、权限拒绝或二次确认取消时不导入/导出。",
       "failureState": "导入/导出异常必须 Alert 失败原因。",
       "autoGates": ["audit:ios-release", "audit:platform-capabilities", "audit:page-contracts"],
