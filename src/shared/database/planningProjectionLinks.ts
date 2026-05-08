@@ -104,7 +104,8 @@ export const getPlanningBoardLinks = async (
        FROM links
        WHERE link_origin IN ('whiteboard', 'auto_goal_project')
          AND source_id IN (${placeholders})
-         AND target_id IN (${placeholders})`,
+         AND target_id IN (${placeholders})
+       GROUP BY source_id, target_id`,
       ...cardIds,
       ...cardIds,
     )) as PlanningBoardLink[];

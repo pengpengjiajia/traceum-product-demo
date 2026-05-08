@@ -57,7 +57,7 @@ export const WhiteboardLinkLayer = React.memo(function WhiteboardLinkLayer({
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {computedLinks.map((cl) => (
         <LinkCurve
-          key={`lc-${cl.source_id}-${cl.target_id}`}
+          key={`lc-${cl.id}`}
           cl={{
             ...cl,
             lineColor: planColorMap.get(cl.source_id) || "#8E9AAF",
@@ -76,7 +76,7 @@ export const WhiteboardLinkLayer = React.memo(function WhiteboardLinkLayer({
 
       {editMode &&
         computedLinks.map((cl) => (
-          <React.Fragment key={`ep-${cl.source_id}-${cl.target_id}`}>
+          <React.Fragment key={`ep-${cl.id}`}>
             <Bounceable
               onPress={() => handleEditLabel(cl)}
               style={{
